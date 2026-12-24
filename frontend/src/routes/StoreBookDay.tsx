@@ -20,7 +20,7 @@ import {
   type ColumnTone,
 } from "../components/DayBookChrome";
 import { canDo } from "../lib/access";
-import { ApiError } from "../lib/api";
+import { ApiError, apiErrorMessage } from "../lib/api";
 import { useApiErrorToast } from "../lib/useApiErrorToast";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import {
@@ -133,6 +133,10 @@ export default function StoreBookDay() {
   // so one bad figure never keeps the others from saving.
   const refused = useRef(new Set<string>());
   const hydratedFor = useRef<string | null>(null);
+  // The day on screen: a save can end after the person moved on, and
+  // the boxes are then the other day's.
+  const shown = useRef(day);
+  useEffect(() => { shown.current = day; }, [day]);
 
   function touch(key: string) {
     dirty.current.set(key, (dirty.current.get(key) ?? 0) + 1);
@@ -267,6 +271,10 @@ export default function StoreBookDay() {
     const sent = all.map((k) => [k, dirty.current.get(k)] as const);
     try {
       const next = await updateStoreBookDay(day, bodyFor(all, over));
+      if (shown.current !== day) {
+        store(next);
+        return true;
+      }
       // Typed in again while the save was on its way: still unsaved.
       for (const [k, stamp] of sent) {
         failed.current.delete(k);
@@ -280,15 +288,31 @@ export default function StoreBookDay() {
       setSavedAt(waiting ? null : new Date());
       return true;
     } catch (err) {
+      if (shown.current !== day) {
+        // Another day is on the page: say which one was not saved.
+        toast({
+          message: t("fuel.dayNotSaved", {
+            day: formatDayLabel(day), reason: apiErrorMessage(err, t("sbDay.saveFailed")),
+          }),
+          tone: "error",
+        });
+        return false;
+      }
       const said = err instanceof ApiError && err.status >= 400 && err.status < 500;
       const held = said ? refused : failed;
       for (const k of all) {
         failed.current.delete(k);
         held.current.add(k);
       }
-      // Refused with boxes from an earlier try in it: these alone may
-      // be fine.
-      if (said && all.length > keys.length) return await save(keys, over);
+      // Refused with boxes from an earlier try in it: one bad figure
+      // among them, so each goes on its own.
+      if (said && all.length > keys.length) {
+        let done = await save(keys, over);
+        for (const k of all) {
+          if (!keys.includes(k)) done = await save([k], over) && done;
+        }
+        return done;
+      }
       // Never "Saved" over a number the server does not have.
       setSavedAt(null);
       setSaveFailed(true);
@@ -364,6 +388,8 @@ export default function StoreBookDay() {
       if (!locked && !await save([...dirty.current.keys()])) return;
       const next = await setStoreBookLock(day, !locked);
       store(next);
+      // The Lottery day sheet is view only on a locked day too.
+      void qc.invalidateQueries({ queryKey: ["lottery", "sheet"] });
       toast({
         message: next.is_locked ? t("sbDay.locked") : t("sbDay.unlocked"),
         tone: "success",
@@ -378,11 +404,19 @@ export default function StoreBookDay() {
 
   async function onRestore(fieldKey: string) {
     setBusy(true);
-    // The register's number is what the box should now show, whatever
-    // was typed in it.
-    dirty.current.delete(fieldKey);
+    const stamp = dirty.current.get(fieldKey);
     try {
-      store(await restoreStoreBookField(day, fieldKey));
+      const next = await restoreStoreBookField(day, fieldKey);
+      // The register's number is what the box should now show, whatever
+      // was typed in it before.
+      if (shown.current === day && dirty.current.get(fieldKey) === stamp) {
+        dirty.current.delete(fieldKey);
+        failed.current.delete(fieldKey);
+        refused.current.delete(fieldKey);
+        setSaveFailed([...failed.current, ...refused.current].some(
+          (k) => dirty.current.has(k)));
+      }
+      store(next);
       toast({ message: t("sbDay.restored"), tone: "success" });
     } catch (err) {
       toastApiError(err, t("sbDay.restoreFailed"));

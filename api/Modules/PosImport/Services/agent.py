@@ -192,13 +192,14 @@ def agent_store_block(db: Session, store_id: int) -> AgentStoreBlock | None:
 class StageResult:
     file: PosJournalFile
     duplicate: bool
-    # Fuel prepay completions for deposits on an EARLIER business day
-    # that is already booked: those days still count the deposit and
-    # need re-booking (``rebook_for_late_completion``).
+    # Fuel prepay completions for deposits on an EARLIER business day:
+    # one that is booked still counts the deposit and needs re-booking
+    # (``rebook_for_late_completion``). Whether it is booked is asked
+    # once it is this upload's turn: another one may be booking it now.
     rebook_days: list[date] = field(default_factory=list)
-    # A business-day close report for an already-booked day, the first
-    # of its period to arrive: the day's transactions now know their
-    # period and need re-dating (``rebook_after_day_report``).
+    # The day of a business-day close report, the first of its period
+    # to arrive: a booked day's transactions now know their period and
+    # need re-dating (``rebook_after_day_report``). Asked in turn too.
     redate_day: date | None = None
     # Business days of the file's events that are already booked and
     # are not the open (newest) day: each is marked for re-booking
@@ -527,8 +528,8 @@ def stage_journal_file(
     A prepaid fuel ticket arrives twice (deposit, then the
     completion that restates it — naxml module docstring). The live
     hourly preview counts it once whichever half lands first, and a
-    completion whose deposit sits on an earlier, already-booked day
-    reports that day in ``rebook_days``.
+    completion whose deposit sits on an earlier day reports that day
+    in ``rebook_days``.
 
     An event of a business day that is already booked and is not the
     store's newest (open) day is late: the day is marked for
@@ -536,8 +537,8 @@ def stage_journal_file(
     its closes and transactions take the event in. The day comes from
     the event's BusinessDate, never the JournalHeader. A re-sent file
     (same name) is a duplicate and changes nothing, unless the stored
-    copy could not be read (cut off while Passport was writing it) and
-    this one can: then it takes its place.
+    copy could not be read whole (cut off while Passport was writing
+    it) and more of this one can: then it takes its place.
 
     A combined file with some unreadable events keeps the others, and
     ``parse_error`` says how many were left out.
@@ -592,7 +593,7 @@ def stage_journal_file(
             ingest_movement_report(
                 db, store_id, report, source_file=filename,
             )
-            if new_period and is_booked(db, store_id, business_date):
+            if new_period:
                 redate_day = business_date
         else:
             try:
@@ -616,7 +617,9 @@ def stage_journal_file(
                     events[0].kind if len(events) == 1 else COMBINED_KIND
                 )
 
-    if existing is not None and parse_error:
+    if existing is not None and parse_error and len(events) <= db.query(
+        PosJournalEvent.id,
+    ).filter(PosJournalEvent.file_id == existing.id).count():
         # No better than the copy we have.
         return StageResult(file=existing, duplicate=True)
     row = existing if existing is not None else PosJournalFile(
@@ -708,11 +711,17 @@ def book_after_upload(
     for day in result.days:
         if (
             newest is not None and day < newest
-            and day not in result.late_days
             and is_booked(db, store_id, day)
             and _has_late_files(db, store_id, day)
         ):
             mark_late_day(db, store_id, day)
+    # Marked again: a booking that ran since the staging wrote the
+    # day's rows anew (an unbooked day has none).
+    for day in {
+        *result.rebook_days,
+        *([result.redate_day] if result.redate_day is not None else []),
+    }:
+        mark_late_day(db, store_id, day)
     # A fresh register file may mean the business day just rolled:
     # book any completed, fully mapped earlier day (G-1). A movement
     # report is never that signal.
@@ -821,7 +830,6 @@ def _stage_event(
         and business_date is not None
         and deposit.business_date < business_date
         and deposit.business_date not in result.rebook_days
-        and is_booked(db, store_id, deposit.business_date)
     ):
         result.rebook_days.append(deposit.business_date)
 

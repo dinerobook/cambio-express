@@ -149,6 +149,9 @@ function InvoiceForm({
   // Until someone types a subtotal it follows the lines' total, so an
   // invoice keyed line by line needs no sum done by hand. A saved one
   // that is the lines' total was not typed: it goes on following them.
+  // Emptied to be typed again: the lines' total comes back only when
+  // the cursor leaves the box.
+  const [emptying, setEmptying] = useState(false);
   const [subtotalTyped, setSubtotalTyped] = useState(
     existing != null && existing.subtotal !== 0
     && Math.round(existing.subtotal * 100) !== Math.round(
@@ -195,7 +198,7 @@ function InvoiceForm({
     // A line keyed with only its printed total is a line too.
     || Number.parseFloat(line.lineTotal) > 0);
   const linesTotal = used.reduce((sum, line) => sum + lineAmount(line), 0);
-  const effectiveSubtotal = subtotalTyped
+  const effectiveSubtotal = subtotalTyped && (subtotal !== 0 || emptying)
     ? subtotal
     : Math.round(linesTotal * 100) / 100;
   const { dirty } = useDirtyBaseline({
@@ -262,7 +265,8 @@ function InvoiceForm({
       invoice_date: invoiceDate,
       due_date: dueDate || null,
       ...(invoiceId != null && !dueDate ? { clear_due_date: true } : {}),
-      subtotal: effectiveSubtotal,
+      // Saved with Enter from an emptied box: the lines' total.
+      subtotal: effectiveSubtotal || Math.round(linesTotal * 100) / 100,
       tax,
       other,
       status,
@@ -360,13 +364,24 @@ function InvoiceForm({
                   onChange={(e) => setDueDate(e.target.value)}
                 />
               </Field>
-              <MoneyInput
-                label={t("invForm.subtotal")} value={effectiveSubtotal}
-                hint={!subtotalTyped && lines.length > 0
-                  ? t("invForm.subtotalFromLines") : undefined}
-                onChange={(n) => { setSubtotal(n); setSubtotalTyped(n !== 0); }}
-                fullWidth
-              />
+              <div
+                onBlur={() => {
+                  setEmptying(false);
+                  if (subtotal === 0) setSubtotalTyped(false);
+                }}
+              >
+                <MoneyInput
+                  label={t("invForm.subtotal")} value={effectiveSubtotal}
+                  hint={!subtotalTyped && lines.length > 0
+                    ? t("invForm.subtotalFromLines") : undefined}
+                  onChange={(n) => {
+                    setSubtotal(n);
+                    setSubtotalTyped(true);
+                    setEmptying(n === 0);
+                  }}
+                  fullWidth
+                />
+              </div>
               <MoneyInput label={t("invForm.tax")} value={tax} onChange={setTax} fullWidth />
               <MoneyInput
                 label={

@@ -30,8 +30,13 @@ export default function StoreBookMonth() {
   const t = useT();
   const [sp, setSP] = useSearchParams();
   const now = storeNow();
-  const year = Number(sp.get("year") ?? now.getFullYear());
-  const month = Number(sp.get("month") ?? now.getMonth() + 1);
+  // A month nobody can show ("2026-12", 13) opens this one.
+  const askedYear = Number(sp.get("year"));
+  const askedMonth = Number(sp.get("month"));
+  const year = askedYear >= 2000 && askedYear < 2100
+    ? Math.trunc(askedYear) : now.getFullYear();
+  const month = Number.isInteger(askedMonth) && askedMonth >= 1 && askedMonth <= 12
+    ? askedMonth : now.getMonth() + 1;
 
   const { data, isLoading, isError, refetch } =
     useStoreBookMonth(year, month);

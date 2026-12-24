@@ -103,7 +103,7 @@ export default function LotteryDaySheet() {
     // meantime stays theirs.
     const body: LotterySheetWrite = {};
     for (const key of Object.keys(draft) as (keyof Draft)[]) {
-      const value = draft[key];
+      const value = key === "settlements_register" ? draft[key] || null : draft[key];
       if (value !== saved[key]) body[key] = value == null ? null : cents(value);
     }
     try {
@@ -224,15 +224,21 @@ export default function LotteryDaySheet() {
               })}
               <div className={styles.row}>
                 <span className={styles.label}>{t("lot.sheet.settlementsRegister")}</span>
-                <div className={styles.box}>
+                <div
+                  className={styles.box}
+                  // Left empty (0 is an empty box here): the register's
+                  // figure again, never a typed nothing. Not while
+                  // typing, or the box fills itself under the cursor.
+                  onBlur={() => {
+                    if (draft.settlements_register === 0) edit({ settlements_register: null });
+                  }}
+                >
                   <MoneyInput
                     aria-label={t("lot.sheet.settlementsRegister")}
                     value={draft.settlements_register ?? (rows.get("settlements")?.own_cents ?? 0) / 100}
                     disabled={!canSave || busy}
                     fullWidth dense
-                    // Emptied (0 is an empty box here): the register's
-                    // figure again, never a typed nothing.
-                    onChange={(v) => edit({ settlements_register: v === 0 ? null : v })}
+                    onChange={(v) => edit({ settlements_register: v })}
                   />
                 </div>
                 {draft.settlements_register != null && canSave && (

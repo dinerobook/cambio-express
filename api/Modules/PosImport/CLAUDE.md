@@ -11,13 +11,17 @@ stored, nothing is lost whatever comes next), then
 (`lock_store`) while it books, so two uploads at once cannot leave a
 ticket behind.
 
+- **Whether a day is booked is asked after the lock, never decided at
+  staging**: another upload may be booking it that very moment. Staging
+  only notes which days a file touches (`rebook_days`, `redate_day`,
+  `days`).
 - **A ticket that comes after its day was booked re-books that day**
   (`mark_late_day` at staging). One whose department number was not set
   up yet is booked when the number is added (`book_late_after_mapping`,
   called by DayClose).
 - **A day books with what can be read.** A file that cannot be read is
   kept and shown on Developer → Files; it stops no day. Sent again, a
-  readable copy replaces it. One bad ticket in a combined file does not
+  copy with more readable tickets replaces it. One bad ticket in a combined file does not
   drop the others.
 - Only the dates a day was or is shown on are rebuilt. The drawer count
   and its note stay on the date they were typed on.

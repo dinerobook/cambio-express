@@ -342,7 +342,22 @@ function ReviewRow({
             <option key={g.key} value={g.key}>{groupName(g)}</option>
           ))}
         </Select>
-        {needsLook && <span className={styles.lookHint}>{t("deptImport.checkThis")}</span>}
+        {needsLook && (
+          <span className={styles.lookHint}>
+            {t("deptImport.checkThis")}
+            {/* Picking the answer already shown changes nothing, so a
+                right guess needs its own yes. */}
+            {group && (
+              <Button
+                tone="ghost" size="sm" disabled={disabled}
+                aria-label={t("deptImport.isRightAria", { name: row.name })}
+                onClick={() => onChange({ said: true })}
+              >
+                {t("deptImport.isRight")}
+              </Button>
+            )}
+          </span>
+        )}
       </td>
       <td><TaxText row={row} /></td>
       <td>

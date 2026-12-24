@@ -1032,11 +1032,18 @@ def test_rebook_is_refused_when_the_day_holds_upload_only_tickets():
         assert _close(sid, DAY).gross_sales_cents == 4200 + 299
 
 
+def _closes_of(sid):
+    from api.Modules.DayClose.Models import RegisterClose
+    return db.session.query(RegisterClose).filter_by(store_id=sid).count()
+
+
 def test_no_rebook_when_the_deposit_day_is_not_booked():
     with db_session():
         sid = _store("prepay-no-rebook")
         _stage(sid, "PJR-dep.xml", _cross_day_deposit())
-        assert _stage(sid, "PJR-comp.xml", _cross_day_completion()).rebook_day is None
+        _stage(sid, "PJR-comp.xml", _cross_day_completion())
+        assert rebook_for_late_completion(db.session, sid, DAY) is None
+        assert _closes_of(sid) == 0
 
 
 # ── 2. Prepaid fuel: the transaction viewer ────────────────

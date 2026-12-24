@@ -119,7 +119,8 @@ export function useDepartmentAnswer({ name, existing, negative = false }: {
       x.group_key === row(plain)?.group_key && x.allow_negative_sales))?.key;
   const mayPayOut = payoutType != null && !keeps;
   // A type of the superadmin's own that takes a commission keeps it itself.
-  const type = maySwitch && keeps && !row(base)?.takes_commission ? COMMISSION_TYPE
+  const type = maySwitch && keeps
+    && (base === COMMISSION_TYPE || !row(base)?.takes_commission) ? COMMISSION_TYPE
     : negative && mayPayOut ? payoutType : plain;
   const rules = row(type);
   const group = groupOfType(type, types, groups);

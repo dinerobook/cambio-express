@@ -373,6 +373,17 @@ def update_department(
     typ = _check_department_type(
         db, department_type if department_type is not None else dept.department_type,
     )
+    negative = extras.get("is_negative_sales")
+    if typ.key != was[0] or (negative is not None and bool(negative) != was[1]):
+        # Another kind from today: the days it sold on keep the kind and
+        # the percent they were booked with. Written down before anything
+        # changes, so a new line or number in this save finds it done.
+        from api.Modules.StoreBook.Services.accounts import (
+            remember_line, targets_for,
+        )
+        remember_line(
+            db, dept, targets_for(db, store_id, [dept])[int(dept.id)],
+        )
     if commission_rate is None and typ.key != was[0]:
         # Another kind now: it starts with that kind's percent.
         commission_rate = typ.commission_rate or 0

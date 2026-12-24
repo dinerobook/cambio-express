@@ -72,10 +72,13 @@ engine (2026-12-22). Every total is worked out on each read
   - The box stays open like every automatic one. A figure a person said
     is for the days with no receipt then (`for_days`): only a receipt
     typed for one of those days takes its share off, never a new percent.
+    With a receipt on every one of those days the change is over: the
+    days since are the estimate's again.
   - The estimate itself is worked out on every read, so a new percent
     moves past months nobody changed.
-  - **Moving, renumbering, re-placing the refunds of or deleting a
-    department leaves the days before it** as they were
+  - **Moving, renumbering, re-placing the refunds of, deleting a
+    department or giving it another answer leaves the days before it**
+    as they were
     (`DepartmentPastLine`, StoreBook `remember_line`: where it was, its
     numbers and percent, from which day to which). Adding one never
     changes a day before it came.

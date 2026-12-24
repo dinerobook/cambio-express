@@ -393,6 +393,22 @@ describe("PurchaseInvoiceForm", () => {
     expect(subtotal).toHaveValue("8.00");
   });
 
+  it("does not fill the subtotal itself while it is retyped", async () => {
+    editing(EXISTING.lines, { subtotal: 119.94 });
+    renderAt("/purchase-invoices/5");
+    const box = await screen.findByLabelText(/^Merchandise subtotal/);
+    await userEvent.click(box);
+    await userEvent.clear(box);
+    expect(box).toHaveValue("");
+    await userEvent.type(box, "55");
+    await userEvent.tab();
+    expect(box).toHaveValue("55.00");
+    await userEvent.clear(box);
+    await userEvent.tab();
+    // Left empty: the lines' total again.
+    expect(box).toHaveValue("119.94");
+  });
+
   it("a saved subtotal that is the lines' total follows an edited line", async () => {
     const user = userEvent.setup();
     editing(EXISTING.lines, { subtotal: 119.94 });

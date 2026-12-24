@@ -350,11 +350,14 @@ def create_invoice_route(
     claims: dict[str, Any] = Depends(get_principal),
 ) -> FuelInvoiceResponse:
     from api.Modules.Fuel.Services.invoices import (
-        FuelInvoiceError, create_invoice, describe,
+        FuelInvoiceError, FuelInvoiceTwin, create_invoice, describe,
     )
     store_id = _store(db, claims, "update")
     try:
         inv = create_invoice(db, store_id, _invoice_body(body), user_id=int(claims["sub"]))
+    except FuelInvoiceTwin as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail=str(exc))
     except FuelInvoiceError as exc:
         db.rollback()
         raise HTTPException(status_code=422, detail=str(exc))
@@ -374,7 +377,8 @@ def update_invoice_route(
     claims: dict[str, Any] = Depends(get_principal),
 ) -> FuelInvoiceResponse:
     from api.Modules.Fuel.Services.invoices import (
-        FuelInvoiceError, FuelInvoiceNotFound, describe, update_invoice,
+        FuelInvoiceError, FuelInvoiceNotFound, FuelInvoiceTwin, describe,
+        update_invoice,
     )
     store_id = _store(db, claims, "update")
     try:
@@ -384,6 +388,9 @@ def update_invoice_route(
     except FuelInvoiceNotFound as exc:
         db.rollback()
         raise HTTPException(status_code=404, detail=str(exc))
+    except FuelInvoiceTwin as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail=str(exc))
     except FuelInvoiceError as exc:
         db.rollback()
         raise HTTPException(status_code=422, detail=str(exc))

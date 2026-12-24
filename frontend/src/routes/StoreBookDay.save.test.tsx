@@ -20,6 +20,7 @@ const DAY = "2026-09-14";
 const fetchDay = vi.fn();
 const updateStoreBookDay = vi.fn();
 const setStoreBookLock = vi.fn();
+const restoreStoreBookField = vi.fn();
 
 vi.mock("../api/storebook", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../api/storebook")>()),
@@ -28,6 +29,7 @@ vi.mock("../api/storebook", async (importOriginal) => ({
   }),
   updateStoreBookDay: (...a: unknown[]) => updateStoreBookDay(...a),
   setStoreBookLock: (...a: unknown[]) => setStoreBookLock(...a),
+  restoreStoreBookField: (...a: unknown[]) => restoreStoreBookField(...a),
 }));
 
 const LAYOUT = [
@@ -113,6 +115,70 @@ describe("Store daily book: saving", () => {
     await type("Lottery sales", "40");
     await waitFor(() => expect(sent()).toHaveLength(2));
     expect(sent()[1]).toEqual({ taxable_sales: 2_500, lottery_sales: 4_000 });
+  });
+
+  it("one bad figure from an earlier try holds back no other", async () => {
+    // The connection drops for two boxes; the first of them is then
+    // refused with everything it is sent with.
+    updateStoreBookDay
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockImplementation((_d: string, body: { values: Record<string, number> }) => (
+        "taxable_sales" in body.values
+          ? Promise.reject(refuse()) : Promise.resolve(sheet(body.values))));
+    await renderPage();
+    await type("Taxable", "999999999");
+    await type("Lottery sales", "40");
+    await waitFor(() => expect(sent()).toHaveLength(2));
+    await type("Closing cash", "7");
+    await waitFor(() => expect(sent()).toContainEqual({ lottery_sales: 4_000 }));
+    expect(sent()).toContainEqual({ closing_cash: 700 });
+    expect(await screen.findByText("Not saved")).toBeInTheDocument();
+  });
+
+  it("a save that fails after the next day opened says which day", async () => {
+    let fail: (err: Error) => void = () => {};
+    updateStoreBookDay.mockImplementationOnce(() => new Promise((_ok, no) => { fail = no; }));
+    fetchDay.mockImplementation((d: string) => Promise.resolve(sheet({}, { entry_date: d })));
+    await renderPage();
+    await type("Taxable", "25");
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    await userEvent.click(screen.getByRole("button", { name: "Next day" }));
+    await waitFor(() => expect(fetchDay).toHaveBeenLastCalledWith("2026-09-15"));
+    await screen.findByLabelText("Taxable");
+    fail(refuse());
+    expect(await screen.findByText(/Sep 14, 2026 was not saved: That figure is too big/))
+      .toBeInTheDocument();
+    // The day on screen is not the one that failed.
+    expect(screen.queryByText("Not saved")).not.toBeInTheDocument();
+  });
+
+  it("Use clears Not saved, and a Use that failed keeps the figure to send", async () => {
+    fetchDay.mockResolvedValue(sheet({ taxable_sales: 100 }, {
+      originals: { taxable_sales: 5_000 },
+      register_day: {
+        has_data: true, ready: true, pending: false, problem: "",
+        period_start: null, period_end: null, received_at: null,
+        unmapped: [], unplaced: [], department_split: {}, period_count: 1,
+        sales_check: null, card_brands: [], chevron_rewards_cents: 0,
+        lines: ["taxable_sales"],
+      },
+    }));
+    updateStoreBookDay.mockRejectedValueOnce(refuse());
+    restoreStoreBookField
+      .mockReset()
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValue(sheet({ taxable_sales: 5_000 }));
+    await renderPage();
+    await type("Taxable", "999999999");
+    expect(await screen.findByText("Not saved")).toBeInTheDocument();
+    const use = () => screen.getByRole("button", { name: /^Use/ });
+    await userEvent.click(use());
+    await waitFor(() => expect(restoreStoreBookField).toHaveBeenCalledTimes(1));
+    expect(screen.getByText("Not saved")).toBeInTheDocument();
+    await userEvent.click(use());
+    await waitFor(() => expect(screen.queryByText("Not saved")).not.toBeInTheDocument());
+    expect(screen.getByLabelText("Taxable")).toHaveValue("50.00");
   });
 
   it("does not lock a day whose figure could not be saved", async () => {

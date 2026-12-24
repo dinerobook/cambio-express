@@ -123,8 +123,11 @@ def apply_figures(
                 out if whole == (out.d_from, out.d_to) else work_out(*whole)
             )
         month = months[row.month]
-        if row.key == LOTTERY_ESTIMATE and row.month in said:
-            continue                    # the month's commission is said
+        if row.key == LOTTERY_ESTIMATE and (
+            row.month in said           # the month's commission is said
+            or (row.amount_cents and _all_receipts(row, month))
+        ):
+            continue
         if row.key == FUEL_COST:
             if month.fuel is not None:
                 fuel.append((row, replace(month.fuel)))
@@ -203,16 +206,28 @@ def _counting(row: RetailPLFigure, month: RetailPL) -> int:
     return max(row.amount_cents - since, 0)
 
 
-def _estimate_counting(row: RetailPLFigure, month: RetailPL) -> int:
-    """The same for the lottery's estimate, by its days: a day the
-    figure was said for whose receipt is typed since takes its share of
-    the estimate off. A new percent or a corrected sale moves nothing."""
+def _said_for(row: RetailPLFigure, month: RetailPL) -> tuple[int, int]:
+    """Of the days a lottery estimate was changed for: what they come to
+    by the percent, and how much of it a receipt has replaced."""
     said_for = {int(day) for day in (row.for_days or "").split(",") if day}
     days = [
         x for day, x in month.lottery_days.items() if day.day in said_for
     ]
-    whole = sum(cents for cents, _real in days)
-    replaced = sum(real for _cents, real in days)
+    return sum(cents for cents, _real in days), sum(real for _cents, real in days)
+
+
+def _all_receipts(row: RetailPLFigure, month: RetailPL) -> bool:
+    """Every day the figure was said for has its receipt now: nothing is
+    left of it, and the days since are the estimate's again."""
+    whole, replaced = _said_for(row, month)
+    return 0 < whole == replaced
+
+
+def _estimate_counting(row: RetailPLFigure, month: RetailPL) -> int:
+    """The same for the lottery's estimate, by its days: a day the
+    figure was said for whose receipt is typed since takes its share of
+    the estimate off. A new percent or a corrected sale moves nothing."""
+    whole, replaced = _said_for(row, month)
     if row.amount_cents <= 0 or whole <= 0 or not 0 < replaced <= whole:
         return row.amount_cents
     return (row.amount_cents * (whole - replaced) * 2 + whole) // (whole * 2)

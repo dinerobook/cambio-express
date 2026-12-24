@@ -207,6 +207,23 @@ describe("FuelDay", () => {
     }));
   });
 
+  it("Retry sends a Use that did not arrive again, not the figure it replaced", async () => {
+    fetchDay.mockResolvedValue(day({
+      lines: [line({
+        grade_id: 1, register_gallons: 508.114, gallons_sold: 500, sold_gallons: 500,
+      })],
+    }));
+    updateFuelDay.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    renderPage();
+    const regular = await gradeRow("Regular");
+    await userEvent.click(regular.getByRole("button", { name: "Use: Register 508.114 gal" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(updateFuelDay).toHaveBeenCalledTimes(2));
+    expect(updateFuelDay).toHaveBeenLastCalledWith(DAY, {
+      lines: [{ grade_id: 1, gallons_sold: null }],
+    });
+  });
+
   it("keeps a row that failed on the page until that row is saved", async () => {
     updateFuelDay.mockRejectedValueOnce(new ApiError(400, "Regular: the closing stick is too big.", null));
     renderPage();

@@ -104,6 +104,29 @@ describe("Lottery day sheet", () => {
     expect(screen.queryByText("Register $275.00")).not.toBeInTheDocument();
   });
 
+  it("does not fill the register's settlements itself while they are retyped", async () => {
+    const user = userEvent.setup();
+    renderSheet();
+    const box = screen.getByLabelText("Register's scratch-off sales (for settlements)");
+    await user.click(box);
+    await user.keyboard("{Backspace}{Backspace}{Backspace}");
+    expect(box).toHaveValue("");
+    await user.type(box, "320");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(saveLotterySheet).toHaveBeenCalledWith(
+      expect.any(String), { settlements_register: 32_000 }));
+  });
+
+  it("gives the register's figure back when the box is left empty", async () => {
+    const user = userEvent.setup();
+    renderSheet();
+    const box = screen.getByLabelText("Register's scratch-off sales (for settlements)");
+    await user.clear(box);
+    await user.tab();
+    expect(box).toHaveValue("300.00");
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
+  });
+
   it("shows one payouts row when the store rings both prizes together", () => {
     useLotterySheet.mockReturnValue({
       ...answer,

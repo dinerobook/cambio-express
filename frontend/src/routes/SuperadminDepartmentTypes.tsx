@@ -536,7 +536,7 @@ function TypeModal({ row, groups, bookLines, onClose, onSaved }: {
         </Field>
         )}
         {/* Money paid out keeps no commission. */}
-        {mode === "commission_only" && side !== "out" && (
+        {mode === "commission_only" && (bookLine !== "" || side !== "out") && (
           <Field label={t("dtype.commission")} hint={t("dtype.commissionHint")}>
             <Input value={commission} inputMode="decimal" maxLength={8} disabled={busy}
               className="ds-mono" onChange={(e) => setCommission(e.target.value)} />

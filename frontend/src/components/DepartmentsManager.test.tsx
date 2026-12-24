@@ -307,6 +307,21 @@ describe("<DepartmentsManager>", () => {
     })));
   });
 
+  it("keeps a commission department one when it is opened and saved", async () => {
+    departments = [{
+      ...BASE, id: 8, name: "Gift cards", department_type: "commission_sale",
+      commission_rate: 0.1, pos_codes: ["21"],
+    }];
+    renderManager();
+    await userEvent.click(screen.getByRole("button", { name: "Open Gift cards" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("checkbox", { name: "We keep a commission" })).toBeChecked();
+    await press(dialog, "Save changes");
+    await waitFor(() => expect(updateDepartment).toHaveBeenCalledWith(8, expect.objectContaining({
+      department_type: "commission_sale", commission_rate: 0.1,
+    })));
+  });
+
   it("leaves a saved answer and percent alone when only the name changes", async () => {
     departments = [{ ...LOTTERY, commission_rate: 0.06 }];
     renderManager();

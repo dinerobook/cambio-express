@@ -70,6 +70,12 @@ describe("StoreBookMonth", () => {
     expect(screen.getByTestId("loc")).toHaveTextContent("year=2025&month=12");
   });
 
+  it("opens this month for an address with no month in it", () => {
+    renderPage("/store-book?month=2026-12");
+    expect(screen.getByLabelText("Month")).toBeInTheDocument();
+    expect(screen.queryByText(/broke on this page/)).not.toBeInTheDocument();
+  });
+
   it("shows the month's totals in dollars", () => {
     renderPage();
     expect(useStoreBookMonth).toHaveBeenLastCalledWith(2026, 12);

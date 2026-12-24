@@ -30,6 +30,10 @@ class FuelInvoiceError(ValueError):
     """An invoice the book cannot take."""
 
 
+class FuelInvoiceTwin(FuelInvoiceError):
+    """The same number from the same payee is saved already (409)."""
+
+
 class FuelInvoiceNotFound(LookupError):
     """Not this store's invoice."""
 
@@ -131,7 +135,7 @@ def _refuse_twin(
     )
     for twin in twins:
         if but is None or int(twin.id) != but:
-            raise FuelInvoiceError(
+            raise FuelInvoiceTwin(
                 f"Invoice {number} is already saved, dated "
                 f"{twin.invoice_date.isoformat()}.",
             )

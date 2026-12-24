@@ -89,6 +89,11 @@ export default function FuelDay() {
   const [serverError, setServerError] = useState<string | null>(null);
   // What the last save of it refused: a grade's row, or the notes.
   // Shown until that very part is saved, whatever else saves meanwhile.
+  // The day on screen: a save can end after the person moved on.
+  const shown = useRef(day);
+  useEffect(() => { shown.current = day; }, [day]);
+  // Boxes going back to the register's figure whose save has not landed.
+  const taking = useRef(new Set<string>());
   const [failed, setFailed] = useState<ReadonlySet<number | typeof NOTES_KEY>>(new Set());
   const [savedAt, setSavedAt] = useState<Date | null>(null);
   // Boxes typed in and not saved yet (`grade:field`), each with how
@@ -105,6 +110,7 @@ export default function FuelDay() {
       setSavedAt(null);
       setServerError(null);
       setFailed(new Set());
+      taking.current.clear();
     }
     const typing = dirty.current;
     setBoxes((prev) => {
@@ -132,6 +138,7 @@ export default function FuelDay() {
 
   function setBox(gradeId: number, key: FieldKey, value: string) {
     const k = `${gradeId}:${key}`;
+    taking.current.delete(k);
     dirty.current.set(k, (dirty.current.get(k) ?? 0) + 1);
     setBoxes((b) => ({ ...b, [gradeId]: { ...b[gradeId], [key]: value } }));
   }
@@ -144,9 +151,10 @@ export default function FuelDay() {
     try {
       const next = await updateFuelDay(day, body);
       const storeId = getCurrentIdentity()?.store_id;
-      const here = hydratedFor.current === day;
+      const here = shown.current === day;
       if (here) {
         for (const [k, stamp] of sent) {
+          taking.current.delete(k);
           if (dirty.current.get(k) === stamp) dirty.current.delete(k);
         }
       }
@@ -166,7 +174,7 @@ export default function FuelDay() {
       setSavedAt(new Date());
     } catch (err) {
       const reason = apiErrorMessage(err, t("fuel.saveFailed"));
-      if (hydratedFor.current !== day) {
+      if (shown.current !== day) {
         // The page already shows another day: say which one failed.
         toast({
           message: t("fuel.dayNotSaved", { day: formatDayLabel(day), reason }),
@@ -186,9 +194,12 @@ export default function FuelDay() {
    *  register's figure. */
   function saveRow(line: FuelDayLine, take?: "gallons_sold" | "amount_sold") {
     if (!canEdit) return;
-    if (take) dirty.current.delete(`${line.grade_id}:${take}`);
-    const typed = FIELDS.filter((k) => dirty.current.has(`${line.grade_id}:${k}`));
-    if (typed.length === 0 && !take) return;
+    const id = (k: FieldKey) => `${line.grade_id}:${k}`;
+    if (take) taking.current.add(id(take));
+    // Still not saved from an earlier try: goes again with this one.
+    const taken = FIELDS.filter((k) => taking.current.has(id(k)));
+    const typed = FIELDS.filter((k) => dirty.current.has(id(k)) && !taken.includes(k));
+    if (typed.length === 0 && taken.length === 0) return;
     const box = boxes[line.grade_id] ?? boxesOf(line);
     const write: FuelDayLineWrite = { grade_id: line.grade_id };
     for (const k of typed) {
@@ -199,9 +210,9 @@ export default function FuelDay() {
         write[k] = value;
       }
     }
-    if (take === "gallons_sold") write.gallons_sold = null;
-    if (take === "amount_sold") write.amount_sold_cents = null;
-    void send(line.grade_id, typed.map((k) => `${line.grade_id}:${k}`), { lines: [write] });
+    if (taken.includes("gallons_sold")) write.gallons_sold = null;
+    if (taken.includes("amount_sold")) write.amount_sold_cents = null;
+    void send(line.grade_id, [...typed, ...taken].map(id), { lines: [write] });
   }
 
   function saveNotes() {

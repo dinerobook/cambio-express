@@ -107,7 +107,7 @@ describe("<DepartmentImportModal>", () => {
     expect(checkModisoftDepartments).toHaveBeenCalledWith(file);
     expect(importDepartments).not.toHaveBeenCalled();
 
-    expect(screen.getByText(/names of the marked departments do not say/)).toBeInTheDocument();
+    expect(screen.getByText(/Check each marked department/)).toBeInTheDocument();
     expect(screen.getAllByText("Check this")).toHaveLength(2);
     expect(screen.getByText(/1 department has no register number/)).toBeInTheDocument();
     expect(screen.getByText(/1 tax rate or age could not be read/)).toBeInTheDocument();
@@ -155,6 +155,21 @@ describe("<DepartmentImportModal>", () => {
     expect(sent[1].department_type).toBe("lotto_cash");
     expect(await screen.findByText("Departments imported: 3 new, 1 updated.")).toBeInTheDocument();
     expect(onDone).toHaveBeenCalled();
+  });
+
+  it("takes a right guess as the person's answer with one press", async () => {
+    renderModal();
+    await chooseFile();
+    await screen.findByText("6 departments in the file.");
+    await userEvent.click(screen.getByRole("button", {
+      name: "LOTTO PAID OUT: the answer shown is right",
+    }));
+    expect(screen.getAllByText("Check this")).toHaveLength(1);
+    await userEvent.click(screen.getByRole("button", { name: "Import 4 departments" }));
+    await waitFor(() => expect(importDepartments).toHaveBeenCalledTimes(1));
+    const sent = importDepartments.mock.calls[0][0] as { answered: boolean }[];
+    // DEBIT FEES was not looked at: it goes on asking.
+    expect(sent.map((r) => r.answered)).toEqual([true, true, false, true]);
   });
 
   it("can show only the rows whose type needs a check", async () => {

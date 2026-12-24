@@ -395,3 +395,24 @@ def test_a_changed_estimate_moves_only_with_a_receipt():
         assert shown() == 9_000
         receipt(days[1])                                # half of what it covers
         assert shown() == 4_500
+
+
+def test_a_changed_estimate_ends_when_its_last_day_has_a_receipt():
+    """Seen in the browser, 2026-12-23: the estimate was changed on the
+    22nd, that day's receipt was typed, and the sales of the 23rd then
+    earned nothing for the rest of the month."""
+    from api.Modules.Lottery.Models import LotteryDaySheet
+    with db_session():
+        sid = _store("est-ends")
+        d = _dept(sid, "Lottery", "lottery_sell")
+        _sell(sid, d, 100_000, D)
+        _change(sid, "lottery_estimate", 4_800)
+        _sell(sid, d, 200_000, D + timedelta(days=1))
+        assert _amounts(_pl(sid).other_income)[EST] == 4_800    # still the month's
+        db.session.add(LotteryDaySheet(store_id=sid, day=D, commissions_cents=5_200))
+        db.session.commit()
+        pl = _pl(sid)
+        assert _amounts(pl.other_income) == {
+            ("lottery", "lottery_commission"): 5_200, EST: 10_000,
+        }, _amounts(pl.other_income)
+        assert next(x for x in pl.other_income if x.key == EST[1]).auto_cents is None

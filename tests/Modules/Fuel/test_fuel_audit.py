@@ -183,6 +183,24 @@ def test_a_fee_whose_card_money_is_gone_can_be_taken_off_or_paid():
         assert open_items(db.session, sid).cards == []
 
 
+def test_an_invoice_saved_already_answers_409(client, on):
+    token = login_admin(client, on)
+    with db_session():
+        reg, _p, _s = _grades(on)
+        other = _invoice(on, reg, invoice_no="IN-2").id
+    body = {
+        "invoice_date": str(D), "invoice_no": "IN-1", "payee": "SC Fuels",
+        "lines": [{"grade_id": reg, "net_gallons": 10, "amount_cents": 5}],
+    }
+    for number, want in (("IN-1", 201), ("in-1", 409)):
+        r = client.post(
+            f"{FUEL}/invoices", headers=_h(token), json={**body, "invoice_no": number},
+        )
+        assert r.status_code == want, r.text
+    r = client.put(f"{FUEL}/invoices/{other}", headers=_h(token), json=body)
+    assert r.status_code == 409 and "already saved" in r.json()["detail"]
+
+
 def test_a_payment_is_the_amount_the_person_saw(client, on):
     token = login_admin(client, on)
     with db_session():
