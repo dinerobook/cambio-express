@@ -250,11 +250,11 @@ def test_an_unknown_type_is_refused(client, test_store_id):
 
 def test_a_types_daily_book_side_round_trips(client, test_store_id):
     """Where a store's line for the type sits: Sales (in) or Tenders
-    (out). The two cashed lottery types start out."""
+    (out). The cashed lottery types and money paid out start out."""
     sa = _sa(client)
     rows = {r["key"]: r for r in client.get(TYPES, headers=sa).json()["types"]}
     assert {k for k, r in rows.items() if r["book_side"] == "out"} == {
-        "lottery_cash", "lotto_cash",
+        "lottery_cash", "lotto_cash", "money_paid_out",
     }
     made = client.post(TYPES, headers=sa, json={
         "name": "Bill pay payout", "group_key": "services", "book_side": "out",

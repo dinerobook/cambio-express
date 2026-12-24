@@ -322,11 +322,13 @@ def suggest_department_route(
     claims: dict[str, Any] = Depends(get_principal),
 ) -> DepartmentSuggestionResponse:
     """What a department called this is (null = a person has to say),
-    and the type it gets under each answer."""
+    and the type it gets when its money comes in or goes out."""
     resolve_store_scope(claims)
     require_permission(claims, "day_close", "read")
-    kind, by_group = suggest(name, list_types(db))
-    return DepartmentSuggestionResponse(department_type=kind, by_group=by_group)
+    kind, by_way = suggest(name, list_types(db))
+    return DepartmentSuggestionResponse.model_validate(
+        {"department_type": kind, "by_way": by_way},
+    )
 
 
 @router.get(
@@ -478,7 +480,7 @@ def _check_row(p: PlannedRow) -> DepartmentImportCheckRow:
         modisoft_type=r.modisoft_type,
         type_group=r.group,
         department_type=p.department_type,
-        type_sure=p.type_sure, by_group=p.by_group,
+        type_sure=p.type_sure, money_out=p.money_out, by_way=p.by_way,
         is_taxable=r.is_taxable, tax_rate=r.tax_rate, min_age=r.min_age,
         nacs_code=r.nacs_code, items=r.items,
         status=p.status,

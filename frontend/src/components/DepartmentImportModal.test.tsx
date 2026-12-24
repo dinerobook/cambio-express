@@ -13,7 +13,7 @@ import { englishLeftovers } from "../test/i18n";
 
 // Account → Departments → Import from Modisoft. Pinned: nothing is
 // sent until Import; a row whose name leaves a doubt is marked; every
-// row is one of the six answers, and the type under the person's pick
+// row is In or Out, and the type behind the person's pick
 // (what the row's name says) is what gets imported; a row Modisoft does not use starts
 // unticked and a refused row cannot be ticked; Spanish.
 
@@ -35,6 +35,7 @@ const ROW = {
   status: "new", existing_id: null as number | null, existing_name: "",
   existing_type: null as string | null, changes: [] as string[],
   problem: null as string | null, problem_name: "", unused: false, include: true,
+  money_out: false,
 };
 
 const CHECK = {
@@ -46,7 +47,7 @@ const CHECK = {
     {
       ...ROW, line: 7, name: "LOTTO PAID OUT", pos_code: "16",
       modisoft_type: "Lottery", type_group: "lottery",
-      department_type: "lotto_cash", type_sure: false,
+      department_type: "lotto_cash", type_sure: false, money_out: true,
       is_taxable: false, tax_rate: null,
     },
     {
@@ -68,7 +69,7 @@ const CHECK = {
       existing_id: 3, existing_name: "Wine & Beer", existing_type: "merchandise",
       changes: ["name", "tax"],
     },
-  ]).map((r) => ({ ...r, by_group: seedSuggestion(r.name).by_group })),
+  ]).map((r) => ({ ...r, by_way: seedSuggestion(r.name).by_way })),
 };
 
 const onDone = vi.fn();
@@ -113,12 +114,11 @@ describe("<DepartmentImportModal>", () => {
     expect(screen.getByText(/1 tax rate or age could not be read/)).toBeInTheDocument();
 
     const lotto = within(rowOf("LOTTO PAID OUT")).getByRole("combobox", {
-      name: "What LOTTO PAID OUT is",
+      name: "LOTTO PAID OUT: In or Out",
     });
-    expect(lotto).toHaveDisplayValue("Lottery or Lotto prizes paid");
+    expect(lotto).toHaveDisplayValue("Out: money goes out");
     expect(within(lotto).getAllByRole("option").map((o) => o.textContent)).toEqual([
-      "Store sales", "Gas", "Lottery or Lotto sold", "Lottery or Lotto prizes paid",
-      "Money for others", "Fees we keep",
+      "In: money comes in", "Out: money goes out",
     ]);
 
     const chips = rowOf("CHIPS");
@@ -134,7 +134,7 @@ describe("<DepartmentImportModal>", () => {
     await chooseFile();
     await screen.findByText("6 departments in the file.");
     await userEvent.selectOptions(
-      within(rowOf("DEBIT FEES")).getByRole("combobox"), "services",
+      within(rowOf("DEBIT FEES")).getByRole("combobox"), "out",
     );
     await userEvent.click(within(rowOf("BEVERAGES")).getByRole("checkbox"));
     await userEvent.click(screen.getByRole("button", { name: "Import 5 departments" }));
@@ -147,11 +147,12 @@ describe("<DepartmentImportModal>", () => {
     expect(sent[0]).toEqual({
       name: "BEER", pos_code: "4", department_type: "merchandise",
       is_taxable: true, tax_rate: 0.0825, min_age: 21, nacs_code: "481",
-      answered: true,
+      answered: true, money_out: false,
     });
     // A person said what this one is; it stops asking.
-    expect(sent[2]).toMatchObject({ answered: true });
-    expect(sent[2].department_type).toBe("other_money");
+    expect(sent[2]).toMatchObject({
+      answered: true, department_type: "misc", money_out: true,
+    });
     expect(sent[1].department_type).toBe("lotto_cash");
     expect(await screen.findByText("Departments imported: 3 new, 1 updated.")).toBeInTheDocument();
     expect(onDone).toHaveBeenCalled();
@@ -204,7 +205,7 @@ describe("<DepartmentImportModal>", () => {
     await screen.findByText("6 departamentos en el archivo.");
     expect(screen.getAllByText("Revise esto")).toHaveLength(2);
     expect(within(rowOf("LOTTO PAID OUT")).getByRole("combobox")).toHaveDisplayValue(
-      "Premios de Lotería o Lotto pagados",
+      "Sale: el dinero sale",
     );
     // Modisoft's own type names and the file's name are data, shown as
     // the file has them.

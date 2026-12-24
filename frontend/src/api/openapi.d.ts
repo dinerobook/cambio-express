@@ -4337,7 +4337,7 @@ export interface paths {
         /**
          * Suggest Department Route
          * @description What a department called this is (null = a person has to say),
-         *     and the type it gets under each answer.
+         *     and the type it gets when its money comes in or goes out.
          */
         get: operations["suggest_department_route_dayclose_departments_suggest_get"];
         put?: never;
@@ -13369,8 +13369,8 @@ export interface components {
          * @description One department of the file, planned against the store.
          */
         DepartmentImportCheckRow: {
-            /** By Group */
-            by_group: {
+            /** By Way */
+            by_way: {
                 [key: string]: string;
             };
             /** Changes */
@@ -13395,6 +13395,8 @@ export interface components {
             min_age: number | null;
             /** Modisoft Type */
             modisoft_type: string;
+            /** Money Out */
+            money_out: boolean;
             /** Nacs Code */
             nacs_code: string | null;
             /** Name */
@@ -13465,6 +13467,8 @@ export interface components {
             is_taxable?: boolean | null;
             /** Min Age */
             min_age?: number | null;
+            /** Money Out */
+            money_out?: boolean | null;
             /** Nacs Code */
             nacs_code?: string | null;
             /** Name */
@@ -13559,12 +13563,12 @@ export interface components {
         /**
          * DepartmentSuggestionResponse
          * @description What a department's name says. `department_type` is null when a
-         *     person has to say it; `by_group` is the type it gets when a person
-         *     picks a group.
+         *     person has to say it; `by_way` is the type it gets when its money
+         *     comes "in" and when it goes "out".
          */
         DepartmentSuggestionResponse: {
-            /** By Group */
-            by_group: {
+            /** By Way */
+            by_way: {
                 [key: string]: string;
             };
             /** Department Type */
@@ -13606,8 +13610,7 @@ export interface components {
         };
         /**
          * DepartmentTypeGroupRow
-         * @description An answer to "What is this department?" and the heading its types
-         *     sit under, in the superadmin's order.
+         * @description The heading a kind of type sits under in a type picker.
          */
         DepartmentTypeGroupRow: {
             /** Example */

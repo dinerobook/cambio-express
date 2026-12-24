@@ -13,7 +13,7 @@ export type ChoiceCard<T extends string> = {
 /** One answer out of a handful, each a big button with its example.
  *
  *  For a question a first-time person must understand to answer
- *  ("What is this department?"), where a dropdown would hide the
+ *  ("Does its money come in or go out?"), where a dropdown would hide the
  *  answers and an example says more than the word (UI-STANDARDS §1).
  *  Real radio inputs underneath: arrow keys move, a screen reader
  *  says "2 of 6", and the dot (not colour alone) marks the choice.

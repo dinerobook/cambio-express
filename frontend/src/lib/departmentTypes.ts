@@ -3,41 +3,33 @@
 // the superadmin's (`/dayclose/department-types`, owner 2026-12-10:
 // one list for every retail store, each type with its rules), grouped
 // under the superadmin's groups (owner 2026-12-14: "superadmin khud
-// group bana aur badal sake"). The groups are the answers to the
-// department form's one question, "What is this department?" (owner
-// 2026-12-23); the type inside one comes from the department's name.
-import type { DepartmentTypeGroup, DepartmentTypeInfo } from "../api/dayclose";
+// group bana aur badal sake"). A store never picks one: it says In or
+// Out and whether a commission is kept (owner, 2026-12-23), and the
+// type comes from the department's name.
+import type { Department, DepartmentTypeGroup, DepartmentTypeInfo } from "../api/dayclose";
 import { t, type MessageKey } from "../i18n";
 
 // The starting groups, in English and Spanish while the superadmin keeps
 // the name they started with. A group the superadmin made or renamed
 // shows its own name, untranslated, like every name a person typed.
-const SEED_GROUPS: Record<string, {
-  name: string; label: MessageKey; example: string; exampleLabel: MessageKey;
-}> = {
+const SEED_GROUPS: Record<string, { name: string; label: MessageKey }> = {
   merchandise: {
     name: "Store sales", label: "dept.group.merchandise",
-    example: "Food, drinks, tobacco, car wash", exampleLabel: "dept.groupEx.merchandise",
   },
   fuel: {
     name: "Gas", label: "dept.group.fuel",
-    example: "Gas and diesel", exampleLabel: "dept.groupEx.fuel",
   },
   lottery: {
     name: "Lottery or Lotto sold", label: "dept.group.lottery",
-    example: "Scratch and Lotto tickets", exampleLabel: "dept.groupEx.lottery",
   },
   lottery_paid: {
     name: "Lottery or Lotto prizes paid", label: "dept.group.lottery_paid",
-    example: "You paid a winner", exampleLabel: "dept.groupEx.lottery_paid",
   },
   services: {
     name: "Money for others", label: "dept.group.services",
-    example: "Money orders, money transfers, bills", exampleLabel: "dept.groupEx.services",
   },
   fees: {
     name: "Fees we keep", label: "dept.group.fees",
-    example: "Money order fee, check fee, ATM", exampleLabel: "dept.groupEx.fees",
   },
 };
 
@@ -47,19 +39,18 @@ export function groupName(group: Pick<DepartmentTypeGroup, "key" | "name">): str
   return seed && group.name === seed.name ? t(seed.label) : group.name;
 }
 
-/** What belongs under a group, in a few words ("" = not said). */
-export function groupExample(group: Pick<DepartmentTypeGroup, "key" | "example">): string {
-  const seed = SEED_GROUPS[group.key];
-  return seed && group.example === seed.example ? t(seed.exampleLabel) : group.example;
-}
+/** Does the money come in or go out. */
+export type MoneyWay = "in" | "out";
 
-/** The answer a department's type belongs to, null for a type that is
- *  gone (or while the list loads). */
-export function groupOfType(
-  key: string, types: DepartmentTypeInfo[] = [], groups: DepartmentTypeGroup[] = [],
-): DepartmentTypeGroup | null {
-  const wanted = types.find((x) => x.key === key)?.group_key;
-  return groups.find((g) => g.key === wanted) ?? null;
+/** Which way a department's money goes, null for a type that is gone
+ *  (or while the list loads). */
+export function wayOfDepartment(
+  dept: Pick<Department, "department_type" | "is_negative_sales">,
+  types: DepartmentTypeInfo[] = [],
+): MoneyWay | null {
+  const type = types.find((x) => x.key === dept.department_type);
+  if (!type) return null;
+  return dept.is_negative_sales || type.book_side === "out" ? "out" : "in";
 }
 
 // The starting types every store has, in English and Spanish while the
@@ -82,7 +73,12 @@ const SEED: Record<string, { name: string; label: MessageKey }> = {
   misc: { name: "Misc", label: "dept.type.misc" },
   other_money: { name: "Bills and other money", label: "dept.type.other_money" },
   commission_sale: { name: "Commission sales", label: "dept.type.commission_sale" },
+  money_paid_out: { name: "Money paid out for others", label: "dept.type.money_paid_out" },
 };
+
+/** One every store has from the start: a department's name falls back
+ *  on it, so it is never deleted. */
+export const isStartingType = (key: string): boolean => key in SEED;
 
 /** A type's name in the person's language. Call during render. */
 export function typeName(key: string, types?: DepartmentTypeInfo[]): string {

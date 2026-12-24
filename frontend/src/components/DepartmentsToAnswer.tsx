@@ -65,7 +65,6 @@ function AskOne({ department, moveFocus, onLater, onSaved }: {
 }) {
   const answer = useDepartmentAnswer({
     name: department.name, existing: department,
-    negative: department.is_negative_sales,
   });
   const toast = useToast();
   const [busy, setBusy] = useState(false);
@@ -107,7 +106,7 @@ function AskOne({ department, moveFocus, onLater, onSaved }: {
         {department.needs && <p className={styles.why}>{t(WHY[department.needs])}</p>}
       </div>
       {error && <Alert tone="error">{error}</Alert>}
-      <DepartmentAnswerFields answer={answer} name={department.name} disabled={busy} />
+      <DepartmentAnswerFields answer={answer} disabled={busy} />
       <div className={styles.buttons}>
         <Button type="submit" size="lg" busy={busy} disabled={busy || !answer.settled}>
           {t("dept.ask.save")}

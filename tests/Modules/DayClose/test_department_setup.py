@@ -217,7 +217,7 @@ def test_the_migration_seeds_the_starting_types_the_code_lists():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     # Later changed by the one question's migration: a type's group, and
-    # two more types (test_department_question.py pins its rows).
+    # three more types (test_department_question.py pins its rows).
     path = path.parent / "e4b9c7a1d3f6_department_one_question.py"
     spec = importlib.util.spec_from_file_location("question_migration", path)
     later = importlib.util.module_from_spec(spec)
@@ -225,7 +225,7 @@ def test_the_migration_seeds_the_starting_types_the_code_lists():
     moved = {kind: after for kind, _before, after in later._MOVES}
     rows = [(k, n, moved.get(k, g), *rest) for k, n, g, *rest in module._SEED]
     rows += [
-        (key, name, group, mode, tax, False, False, False, order)
-        for key, name, group, mode, tax, order in later._NEW_TYPES
+        (key, name, group, mode, tax, False, out, False, order)
+        for key, name, group, mode, tax, out, order in later._NEW_TYPES
     ]
     assert tuple(rows) == DEFAULT_DEPARTMENT_TYPES

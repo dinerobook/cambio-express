@@ -263,9 +263,9 @@ on and Edit on the daily book). The owner asked for it on 2026-11-28
      `book_line_name` on the department routes: `type`, `new`,
      `merchandise`, `none` or a line's key; needs the register feed and
      `chart_of_accounts.update`, asked before anything is written). It
-     says "Goes to: <line>, money in / out" from the answer; a line
-     the store does not have is shown as new and made by that Save, and
-     the full list is behind "Change";
+     only says the line ("Daily book: In · <line>"); a line the store
+     does not have is shown as new and made by that Save. Another
+     place is picked on the Chart of accounts page, and stays;
   2. Chart of accounts → Lines → Add ready-made lines (below);
   3. Chart of accounts → Lines → Add line.
   A type with no line yet leaves its departments on `none`; the day,
@@ -276,21 +276,29 @@ on and Edit on the daily book). The owner asked for it on 2026-11-28
   it is when the type's side changes. A type's line that nothing uses
   goes with its last department only when the app had made it itself
   (`delete_unused_made_line`).
-- **One question on a department** (owner, 2026-12-23): "What is this
-  department?", six answers (Store sales, Gas, Lottery or Lotto sold,
-  Lottery or Lotto prizes paid, Money for others, Fees we keep). They
-  are the superadmin's type groups (`name`, `example`); the types are
-  the rules under them. Nobody picks In or Out.
-  - The name says the answer and the type (`DayClose/Services/
-    department_guess.py`, `GET /dayclose/departments/suggest`); a name
-    that leaves a doubt (Check Cash, phone card, gift card, deposit,
-    ATM, MO, WU) says nothing and the person picks.
-  - `needs` (`department_status.py`): `kind` (never answered and the
-    name doubts it), `line` (on no line, nobody chose that) or
-    `commission` (nobody said the percent). The Departments page asks
-    only those, `line` only of a person with the Chart of accounts
-    box. An answer given is never asked again, "no line" and "no
-    commission" included (`answered`).
+- **In or Out, and a commission** (owner, 2026-12-23: "usko srif yeh
+  dikhaye k in mein jayega k out mein aur commission ha k nahi"). That
+  is all the department form, "3 need you" and the Modisoft import ask
+  about the money. The type (the superadmin's) is worked out from the
+  name and the way, never shown; the form says what the Daily book and
+  the Retail P&L do with it (`lib/useDepartmentAnswer.ts`).
+  - `DayClose/Services/department_guess.py`, `GET /dayclose/
+    departments/suggest`: the type a name says, and `by_way`, the type
+    for In and for Out. **Check Cash is Out, Check Cash Fee is In**
+    (owner). A name that leaves a doubt (phone card, gift card,
+    deposit, ATM, MO, WU) says nothing and the person picks.
+  - **Money out has two kinds.** A coupon or a bottle refund is the
+    store's own money: `misc` + `is_negative_sales`, off the sales. A
+    check cashed or a transfer paid is not: `money_paid_out`
+    (`OUT_MONEY_TYPE`, pass_through), so the P&L never moves.
+  - The commission: a type's own percent, else `commission_sale`; 0% is
+    money handed on (`other_money`, none of it income).
+  - `needs` (`department_status.py`): `kind` (never answered, and the
+    name doubts it or says something else), `line` (on no line, nobody
+    chose that) or `commission` (nobody said the percent). The
+    Departments page asks only those, `line` only of a person with the
+    Chart of accounts box. An answer given is never asked again, "no
+    line" and "no commission" included (`answered`).
   - The answer is kept: a new name never changes it, and a minus amount
     never moves money between In and Out. `wrong_way` flags one the
     register keeps sending the other way.
@@ -298,11 +306,12 @@ on and Edit on the daily book). The owner asked for it on 2026-11-28
     what a NEW department starts with; a saved one never follows a
     change. The whole sale goes on the Daily book, the commission only
     on the Retail P&L.
-  - "Negative sales" on a store sales department (a coupon, a bottle
-    refund) picks the type of the same answer that may pay money out.
   - A line of the store's own that never held money takes the category
     of the type put on it (`fit_category`), so tickets never read as
     store sales; one that did is named on the P&L instead.
+  - The superadmin's Department types page is the same three things: a
+    name, In or Out, the starting commission. The group routes stay on
+    the server; the pages only read the groups, as headings.
 - **A negative department** (`is_negative_sales`, the prompt: "a minus
   POS value shows plus in OUT") pays money out whatever its type: it
   lands on its type's own line when that line is in Tenders, else on the

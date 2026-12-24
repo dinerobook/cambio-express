@@ -46,10 +46,12 @@ def _h(token):
     ("Lotto Paid Out", "lotto_cash"), ("LOTTERY ONLINE", "lotto_sell"),
     ("Money Order", "money_order"), ("Money Order Fee", "money_order_fee"),
     ("MONEY TRANS FEE", "money_transfer_fee"), ("Western Union", "money_transfer"),
-    ("CHECK CASHING FEE", "check_cash_fee"), ("ATM Fee", "service"),
+    ("CHECK CASHING FEE", "check_cash_fee"), ("Cheque cash fees", "check_cash_fee"),
+    ("Check Cash", "money_paid_out"), ("CHEQUE CASHING", "money_paid_out"),
+    ("ATM Fee", "service"),
     ("Bill Payment", "other_money"),
     # Could be two things: a person says it.
-    ("Check Cash", None), ("Phone Cards", None), ("Gift card", None),
+    ("Checks", None), ("Phone Cards", None), ("Gift card", None),
     ("Bottle deposit", None), ("ATM", None), ("MO", None), ("WU", None),
     ("Paid Out", None), ("Donations", None), ("7", None), ("--", None),
 ])
@@ -66,13 +68,19 @@ def test_the_answer_picks_the_kind_from_the_name(client, test_store_id):
         return r.json()
 
     assert said("WU")["department_type"] is None
-    assert said("WU")["by_group"]["services"] == "money_transfer"
-    assert said("Check Cash")["by_group"]["fees"] == "check_cash_fee"
-    assert said("Check Cash")["by_group"]["services"] == "other_money"
-    assert said("Powerball")["by_group"]["lottery"] == "lotto_sell"
-    assert said("Powerball")["by_group"]["lottery_paid"] == "lotto_cash"
-    plain = said("Phone cards")["by_group"]
-    assert (plain["merchandise"], plain["fees"]) == ("merchandise", "service")
+    assert said("WU")["by_way"]["in"] == "money_transfer"
+    assert said("Check Cash")["by_way"]["in"] == "check_cash_fee"
+    assert said("Check Cash")["by_way"]["out"] == "money_paid_out"
+    assert said("Powerball")["by_way"]["in"] == "lotto_sell"
+    assert said("Powerball")["by_way"]["out"] == "lotto_cash"
+    # A check cashed is money out, its fee money in (owner, 2026-12-23).
+    assert said("Check Cash")["department_type"] == "money_paid_out"
+    assert said("Check Cash Fee")["department_type"] == "check_cash_fee"
+    # Owed to the card's company, whichever way it goes; a coupon or a
+    # bottle refund is the store's own money.
+    assert said("Phone cards")["by_way"] == {"in": "other_money", "out": "money_paid_out"}
+    assert said("Coupons")["by_way"] == {"in": "merchandise", "out": "misc"}
+    assert said("Bottle deposit")["by_way"] == {"in": "merchandise", "out": "misc"}
 
 
 def test_a_name_never_suggests_a_type_the_superadmin_deleted(client, test_store_id):
@@ -85,7 +93,7 @@ def test_a_name_never_suggests_a_type_the_superadmin_deleted(client, test_store_
         f"{URL}/suggest", headers=h, query_string={"name": "Money order fee"},
     ).json()
     assert said["department_type"] is None
-    assert said["by_group"]["fees"] == "service"
+    assert said["by_way"]["in"] == "merchandise"
     # One the superadmin made is suggested to a department of its name.
     assert client.post(TYPES, headers=sa_, json={
         "name": "Bitcoin", "group_key": "services", "revenue_mode": "pass_through",
@@ -181,7 +189,7 @@ def test_the_page_asks_only_what_the_name_leaves_open(client, test_store_id):
     rows = _rows(client, h)
     assert {n: d["needs"] for n, d in rows.items()} == {
         "Beer": None, "Fuel": None, "Money Order": None,
-        "Check Cash": "kind",           # the fee, or the money?
+        "Check Cash": "kind",           # set to the fee, its name is money out
         "Lotto (Cashed)": "kind",       # set to goods, its name says a payout
         "Lotto (Sell)": "commission",
         "Old": "kind",                  # its type was deleted

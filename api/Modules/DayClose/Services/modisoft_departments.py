@@ -50,7 +50,7 @@ from sqlalchemy.orm import Session
 from api.Core.Xlsx import Cell, XlsxError, iter_first_sheet
 from api.Modules.DayClose.Models import Department
 from api.Modules.DayClose.Services.department_guess import (
-    guess_kind, types_by_group,
+    guess_kind, types_by_way,
 )
 from api.Modules.DayClose.Services import (
     DayCloseStateError,
@@ -86,11 +86,12 @@ GROUP_TYPES: dict[str, tuple[str, ...]] = {
     "services": (
         "money_order", "money_order_fee", "money_transfer",
         "money_transfer_fee", "check_cash_fee", "service", "other_money",
+        "money_paid_out",
     ),
     "misc": ("misc",),
 }
-# … and the answers to "What is this department?" (type groups) it
-# covers: a type the store already chose under one of them stays.
+# … and the type groups it covers: a type the store already chose under
+# one of them stays.
 _ANSWERS: dict[str, tuple[str, ...]] = {
     "merchandise": ("merchandise",), "fuel": ("fuel",),
     "lottery": ("lottery", "lottery_paid"), "services": ("services", "fees"),
@@ -181,7 +182,9 @@ class PlannedRow:
     problem_name: str = ""
     unused: bool = False
     include: bool = True
-    by_group: dict[str, str] = field(default_factory=dict)
+    # Its money goes out, and the type it gets either way.
+    money_out: bool = False
+    by_way: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass
@@ -323,6 +326,8 @@ class _Store:
     codes: dict[int, list[str]]
     # Types without sales tax: a tax in the file is not theirs.
     untaxed: set[str]
+    # Types whose money goes out by themselves.
+    out_side: set[str]
 
 
 def _load_store(db: Session, store_id: int) -> _Store:
@@ -346,6 +351,7 @@ def _load_store(db: Session, store_id: int) -> _Store:
         by_name={(d.name or "").lower(): d for d in depts},
         by_code=by_code, codes=codes,
         untaxed={str(t.key) for t in list_types(db) if not t.allow_tax},
+        out_side={str(t.key) for t in list_types(db) if t.book_side == "out"},
     )
 
 
@@ -361,6 +367,8 @@ class _Wanted:
     nacs_code: str | None
     # A person, or a name without a doubt, said the type.
     answered: bool = True
+    # Its money goes out (None = leave alone).
+    money_out: bool | None = None
 
 
 def _target(
@@ -379,11 +387,20 @@ def _target(
     return target, None, ""
 
 
+def _negative(store: _Store, want: _Wanted) -> bool | None:
+    """The department's "money goes out" tick: a type that is on the Out
+    side by itself needs none."""
+    return None if want.department_type in store.out_side else want.money_out
+
+
 def _changes(store: _Store, dept: Department, want: _Wanted) -> list[str]:
     out: list[str] = []
     if want.name != (dept.name or ""):
         out.append("name")
-    if want.department_type != (dept.department_type or "merchandise"):
+    negative = _negative(store, want)
+    if want.department_type != (dept.department_type or "merchandise") or (
+        negative is not None and negative != bool(dept.is_negative_sales)
+    ):
         out.append("type")
     if want.is_taxable is not None and want.department_type not in store.untaxed:
         rate = want.tax_rate if want.is_taxable else None
@@ -408,17 +425,15 @@ def check_file(db: Session, store_id: int, data: bytes) -> CheckReport:
     store = _load_store(db, store_id)
     types = list_types(db)
     group_of = {str(t.key): str(t.group_key) for t in types}
+    way_of = {str(t.key): "out" if t.book_side == "out" else "in" for t in types}
     seen_names: set[str] = set()
     seen_codes: set[str] = set()
     for row in rows:
         guess, sure = guess_type(row.group, row.name)
-        by_group = types_by_group(row.name, types)
+        by_way = types_by_way(row.name, types)
         if guess not in group_of:
             # The superadmin deleted that starting type.
-            guess, sure = next(
-                (by_group[g] for g in _ANSWERS.get(row.group, ()) if g in by_group),
-                next(iter(by_group.values()), guess),
-            ), False
+            guess, sure = by_way.get("in", guess), False
         want = _Wanted(
             name=row.name, pos_code=row.pos_code, department_type=guess,
             is_taxable=row.is_taxable, tax_rate=row.tax_rate,
@@ -427,9 +442,8 @@ def check_file(db: Session, store_id: int, data: bytes) -> CheckReport:
         planned = PlannedRow(row=row, department_type=guess, type_sure=sure, status="new")
         planned.unused = row.pos_code is None and not row.items
         planned.include = not planned.unused
-        planned.by_group = {
-            **by_group, group_of.get(guess, ""): guess,
-        }
+        planned.money_out = way_of.get(guess) == "out"
+        planned.by_way = {**by_way, way_of.get(guess, "in"): guess}
         report.rows.append(planned)
 
         key = row.name.lower()
@@ -459,7 +473,10 @@ def check_file(db: Session, store_id: int, data: bytes) -> CheckReport:
         if (target.kind_answered and kept) or kept in _ANSWERS.get(row.group, ()):
             planned.department_type = want.department_type = planned.existing_type
             planned.type_sure = True
-            planned.by_group[kept] = planned.existing_type
+            planned.money_out = bool(target.is_negative_sales) or (
+                way_of[planned.existing_type] == "out"
+            )
+            planned.by_way["out" if planned.money_out else "in"] = planned.existing_type
         planned.changes = _changes(store, target, want)
         planned.status = "update" if planned.changes else "same"
     return report
@@ -527,6 +544,8 @@ def apply_rows(db: Session, store_id: int, rows: list[dict[str, Any]]) -> ApplyR
                 nacs_code=want.nacs_code or "",
                 pos_codes=[want.pos_code] if want.pos_code else None,
                 answered=want.answered,
+                # Held only by a type that allows it.
+                is_negative_sales=bool(_negative(store, want)),
             )
             store.by_name[dept.name.lower()] = dept
             if want.pos_code:
@@ -553,6 +572,7 @@ def apply_rows(db: Session, store_id: int, rows: list[dict[str, Any]]) -> ApplyR
             min_age=want.min_age,
             nacs_code=want.nacs_code,
             pos_codes=new_codes,
+            is_negative_sales=_negative(store, want),
             # The import never asked what the store keeps of its sales:
             # the Departments page still does.
             answered=want.answered and (

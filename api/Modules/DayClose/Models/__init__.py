@@ -69,17 +69,21 @@ DEFAULT_DEPARTMENT_TYPES: tuple[tuple[str, str, str, str, bool, bool, bool, bool
     ("check_cash_fee", "Check cashing fee", "fees", "full_sale", False, False, False, False, 110),
     ("service", "Other service", "fees", "full_sale", True, False, False, False, 120),
     ("misc", "Misc", "merchandise", "full_sale", True, False, True, False, 130),
-    # The two the one question needs (owner, 2026-12-23): money kept for
-    # others that is no money order or transfer (bills, deposits), and
-    # goods sold for a commission (phone cards, gift cards).
+    # The three behind "In or Out, and a commission?" (owner,
+    # 2026-12-23): money taken for others that is no money order or
+    # transfer (bills, gift cards), and goods sold for a commission.
     ("other_money", "Bills and other money", "services", "pass_through", False, False, False, False, 140),
     ("commission_sale", "Commission sales", "merchandise", "commission_only", True, False, False, False, 150),
+    # Out, and nobody's sale: cash given for a check, a transfer paid to
+    # its receiver. Without it such a payout would lower the store's sales.
+    ("money_paid_out", "Money paid out for others", "services", "pass_through", False, False, True, False, 160),
 )
 DEPARTMENT_TYPES: tuple[str, ...] = tuple(row[0] for row in DEFAULT_DEPARTMENT_TYPES)
 # The type a store-sales department gets while "We keep a commission" is
 # ticked on it: its sales leave the store's own sales for a line of
 # their own, and only the commission is income.
 COMMISSION_TYPE = "commission_sale"
+OUT_MONEY_TYPE = "money_paid_out"
 # What a new department of these types starts with in its commission
 # box (owner, 2026-12-23: "phele se hi 5 likha aye"), a fraction.
 DEFAULT_COMMISSIONS: dict[str, float] = {"lottery_sell": 0.05, "lotto_sell": 0.05}
@@ -102,7 +106,9 @@ REVENUE_MODES: tuple[str, ...] = (
 # Where a store's Daily book line for a type sits (``DepartmentType.
 # book_side``). The two cashed lottery types pay money out.
 BOOK_SIDES: tuple[str, ...] = ("in", "out")
-OUT_SIDE_TYPES: frozenset[str] = frozenset({"lottery_cash", "lotto_cash"})
+OUT_SIDE_TYPES: frozenset[str] = frozenset({
+    "lottery_cash", "lotto_cash", OUT_MONEY_TYPE,
+})
 # The starting types whose sales already have a place on the Daily book
 # (``DepartmentType.book_line``): merchandise in the tax report's
 # Taxable / Non tax split, fuel on the built-in fuel line.
@@ -112,11 +118,11 @@ DEFAULT_BOOK_LINES: dict[str, str] = {
     "fuel": "fuel_amount",
 }
 
-# The groups every database starts with: the six answers to "What is
+# The groups every database starts with, once the six answers to "What is
 # this department?" (owner, 2026-12-23; until then Modisoft's five
-# "Depart Type" values). A store picks a group; the type inside it comes
+# "Depart Type" values). A store never picks one; its type comes
 # from the department's name (``Services/department_guess``). The list
-# itself is the table, which the superadmin edits. key, name, example,
+# itself is a table. key, name, example,
 # sort order. The migration ``e4b9c7a1d3f6`` spells the same rows out (a
 # test keeps the two equal).
 DEFAULT_TYPE_GROUPS: tuple[tuple[str, str, str, int], ...] = (
@@ -130,7 +136,7 @@ DEFAULT_TYPE_GROUPS: tuple[tuple[str, str, str, int], ...] = (
 
 
 class DepartmentTypeGroup(Base):
-    """One answer to "What is this department?" and the types under it,
+    """A heading for the types in the pickers (no page edits it now),
     one list for every retail store, edited by the superadmin. A type
     names its group by ``key``, which never changes once made."""
 
@@ -207,7 +213,7 @@ class Department(Base):
     # the Retail P&L's estimate. NULL = no commission. The store's own
     # number: a change of the type's default never reaches it.
     commission_rate = Column(Float, nullable=True)
-    # A person answered "What is this department?" for it. False = the
+    # A person said In or Out for it. False = the
     # Departments page asks when the name leaves a doubt.
     kind_answered = Column(Boolean, nullable=False, default=False, server_default=false())
     # Minimum buyer age (18 lottery, 21 beer / tobacco). NULL = none.

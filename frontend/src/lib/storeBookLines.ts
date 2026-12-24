@@ -179,13 +179,3 @@ export const STARTER_LEVELS: {
   { key: "more", label: "readyLines.level.more", hint: "readyLines.levelHint.more" },
   { key: "advanced", label: "readyLines.level.advanced", hint: "readyLines.levelHint.advanced" },
 ];
-
-export type Way = "in" | "out" | null;
-
-/** Which way a line's money goes: the Daily book's own two columns;
- *  null for a line in neither (Deposit & balance, P&L only). */
-export function wayOfLine(data: StoreBookAccounts, line: string): Way {
-  if (line === MERCHANDISE) return "in";
-  const column = data.lines.find((l) => l.key === line)?.column;
-  return column === "sales" ? "in" : column === "tenders" ? "out" : null;
-}

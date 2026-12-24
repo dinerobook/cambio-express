@@ -1,17 +1,21 @@
 """DayClose — what a department is, from its name.
 
-The department form asks one question, "What is this department?"
-(owner, 2026-12-23), and answers it from the name first. The answers a
-person sees are the superadmin's groups (``DepartmentTypeGroup``); the
-type inside a group (Lottery or Lotto, money order or transfer) is
-picked here, so nobody is asked to tell thirteen kinds apart.
+The department form asks two things only: does the money come In or go
+Out, and does the store keep a commission (owner, 2026-12-23: "usko
+srif yeh dikhaye k in mein jayega k out mein aur commission ha k
+nahi"). The type behind them (Lottery or Lotto, money order or its fee)
+is worked out here and never shown.
 
 * ``guess_kind``: the type a name says, or None when a person has to
   say it. A name with nothing about money in it is store sales. A name
-  that could be either (Check Cash, phone card, gift card, deposit, ATM,
-  MO, WU) is asked, never guessed.
-* ``types_by_group``: for every group, the type a department of that
-  name gets when a person picks the group.
+  that could be either (phone card, gift card, deposit, ATM, MO, WU) is
+  asked, never guessed. "Check Cash" is the cash handed over for a
+  check, Out; "Check Cash Fee" is what the store keeps, In (owner,
+  2026-12-23).
+* ``types_by_way``: the type a department of that name gets when a
+  person says In, and when they say Out. Money that is only handed on
+  (gift cards, transfers, checks cashed) never reads as store sales or
+  takes from them: the form says what the P&L will do with it.
 
 The minus sign plays no part: goods come in minus on a day of refunds.
 """
@@ -21,7 +25,7 @@ import re
 from collections.abc import Iterable
 from typing import Any
 
-from api.Modules.DayClose.Models import COMMISSION_TYPE
+from api.Modules.DayClose.Models import COMMISSION_TYPE, OUT_MONEY_TYPE
 
 _LOTTERY = (" LOTTER", " LOTER", " LOTTO", " SCRATCH", " POWERBALL", " MEGA MILLION")
 # Draw games from the lottery terminal; anything else is scratch tickets.
@@ -38,7 +42,8 @@ _TRANSFER = (
     " ENVIO ", " ENVIOS ",
 )
 _BILL = (" BILL PAY", " BILLPAY", " BILL PMT")
-_CHECK = (" CHECK ", " CHECKS ", " CHEQUE", " CHECK CASH")
+_CHECK = (" CHECK ", " CHECKS ", " CHEQUE")
+_CHECK_CASHED = (" CHECK CASH", " CHECKS CASH", " CHEQUE CASH", " CHEQUES CASH")
 _GAS = (
     " FUEL", " GAS ", " GASOLIN", " DIESEL", " UNLEADED", " KEROSENE", " GAS PUMP",
 )
@@ -55,10 +60,19 @@ _ASK = (
     " CASH BACK", " CASHBACK", " COMMISSION", " DONATION", " CHARITY", " TIPS ",
     " COUPON", " DISCOUNT",
 )
-# The type each group starts from, when the name does not say.
-_START = (
-    "merchandise", "fuel", "lottery_sell", "lottery_cash", "other_money", "service",
+# Money that belongs to somebody else: none of it is a sale when it
+# comes in, and paying it out takes nothing from the sales.
+_HANDED_ON = (
+    " MO ", " MT ", " WU ", " MG ", " MONEY ", " GIRO", " BILL ", " BILLS ",
+    " DONATION", " CHARITY", " TIPS ", " BITCOIN", " CRYPTO", " PAID IN", " PAY IN",
 )
+# Sold off a rack, owed to the card's company less the store's share.
+_CARDS = (
+    " PHONE CARD", " CALLING CARD", " PREPAID", " GIFT CARD", " GIFTCARD",
+    " TOP UP", " TOPUP", " RECHARGE", " RECARGA", " RELOAD",
+)
+# Cash handed over the counter for something as good as cash.
+_CASHED = (" ATM", " CASH BACK", " CASHBACK")
 
 
 def _words(name: str) -> str:
@@ -85,6 +99,8 @@ def _service(words: str) -> str | None:
         return "money_transfer_fee" if fee else "money_transfer"
     if fee and _has(words, _CHECK):
         return "check_cash_fee"
+    if _has(words, _CHECK_CASHED):
+        return OUT_MONEY_TYPE
     if _has(words, _BILL) and not fee:
         return "other_money"
     return "service" if fee else None
@@ -113,59 +129,92 @@ def _named_in(words: str, typ: Any) -> bool:
     return len(name.strip()) > 2 and name in words
 
 
-def types_by_group(name: str, types: Iterable[Any]) -> dict[str, str]:
-    """``{group key: type key}``: what a department called ``name``
-    becomes when a person picks the group. ``types`` are the
-    superadmin's, in order. "Sold for a commission" is never picked by
-    a name: ticking the commission box picks it."""
+def _comes_in(words: str, kind: str | None) -> str:
+    """The starting type of a department whose money comes in."""
+    if kind in ("lottery_cash", "lotto_cash"):
+        return kind.replace("cash", "sell")
+    if kind is not None and kind != OUT_MONEY_TYPE:
+        return kind
+    if " MO " in words:
+        return "money_order"
+    if _has(words, (" MT ", " WU ", " MG ")):
+        return "money_transfer"
+    if _has(words, _HANDED_ON) or _has(words, _CARDS):
+        return "other_money"
+    if _has(words, _CHECK):
+        return "check_cash_fee"
+    return "service" if _has(words, (" ATM", " COMMISSION")) else "merchandise"
+
+
+def _goes_out(words: str, kind: str | None) -> str:
+    """The starting type of a department whose money goes out."""
+    if kind in ("lottery_sell", "lotto_sell"):
+        return kind.replace("sell", "cash")
+    if kind in ("lottery_cash", "lotto_cash", OUT_MONEY_TYPE):
+        return kind
+    if not _has(words, _FEE) and (
+        kind in ("money_order", "money_transfer", "other_money")
+        or _has(words, (*_HANDED_ON, *_CARDS, *_CHECK, *_CASHED))
+    ):
+        return OUT_MONEY_TYPE
+    return "misc"               # a coupon, a bottle refund: off the sales
+
+
+def types_by_way(name: str, types: Iterable[Any]) -> dict[str, str]:
+    """``{"in": type key, "out": type key}``: what a department called
+    ``name`` becomes when a person says its money comes in, or goes
+    out. ``types`` are the superadmin's, in order; one the superadmin
+    made wins when the department carries its name. "Sold for a
+    commission" is never picked by a name: ticking the box picks it."""
+    held = [t for t in types if t.key != COMMISSION_TYPE]
     words = _words(name)
-    has_order = _has(words, _MONEY_ORDER) or " MO " in words
-    has_transfer = _has(words, _TRANSFER) or _has(words, (" MT ", " WU ", " MG "))
-    draw = _has(words, _DRAW)
-    first = [
-        *(("lotto_sell", "lotto_cash") if draw else ()),
-        *(("money_order", "money_order_fee") if has_order else ()),
-        *(("money_transfer", "money_transfer_fee") if has_transfer else ()),
-        *(("check_cash_fee",) if _has(words, _CHECK) else ()),
-        *_START,
-    ]
+    kind = guess_kind(name)
+    want = {"in": _comes_in(words, kind), "out": _goes_out(words, kind)}
     out: dict[str, str] = {}
-    rows: dict[str, list[Any]] = {}
-    for typ in types:
-        rows.setdefault(str(typ.group_key), []).append(typ)
-    for group, held in rows.items():
-        keys = [str(t.key) for t in held if t.key != COMMISSION_TYPE]
-        named = [
-            str(t.key) for t in held
-            if str(t.key) in keys and str(t.key) not in KNOWN and _named_in(words, t)
+    for way, key in want.items():
+        # Money goes out of a type on that side, or of one that allows it.
+        fits = [t for t in held if (t.book_side == "out") == (way == "out")] + [
+            t for t in held
+            if way == "out" and t.book_side != "out" and t.allow_negative_sales
         ]
-        picks = [*named, *(k for k in first if k in keys), *keys]
+        keys = [str(t.key) for t in fits]
+        named = [
+            str(t.key) for t in fits
+            if str(t.key) not in KNOWN and _named_in(words, t)
+        ]
+        picks = [*named, *(k for k in (key, *_FALLBACK[way]) if k in keys), *keys]
         if picks:
-            out[group] = picks[0]
+            out[way] = picks[0]
     return out
 
 
+# The type taken when the superadmin deleted the one a name says.
+_FALLBACK = {"in": ("merchandise",), "out": ("misc", OUT_MONEY_TYPE)}
+
 # The starting types a name can say; the rest are the superadmin's own.
 KNOWN = frozenset({
-    *_START, "lotto_sell", "lotto_cash", "money_order", "money_order_fee",
-    "money_transfer", "money_transfer_fee", "check_cash_fee", "misc",
-    COMMISSION_TYPE,
+    "merchandise", "fuel", "lottery_sell", "lottery_cash", "lotto_sell",
+    "lotto_cash", "money_order", "money_order_fee", "money_transfer",
+    "money_transfer_fee", "check_cash_fee", "service", "misc", "other_money",
+    OUT_MONEY_TYPE, COMMISSION_TYPE,
 })
 
 
 def suggest(name: str, types: Iterable[Any]) -> tuple[str | None, dict[str, str]]:
-    """(the type the name says or None, the type for each group). A
+    """(the type the name says or None, the type for In and for Out). A
     type the superadmin deleted is never suggested; one the superadmin
     made is, when the department carries its name."""
     held = list(types)
-    by_group = types_by_group(name, held)
     words = _words(name)
     own = [
         str(t.key) for t in held
         if str(t.key) not in KNOWN and _named_in(words, t)
     ]
     kind = own[0] if len(own) == 1 else guess_kind(name)
-    return (kind if kind in {str(t.key) for t in held} else None), by_group
+    return (
+        kind if kind in {str(t.key) for t in held} else None,
+        types_by_way(name, held),
+    )
 
 
-__all__ = ["guess_kind", "suggest", "types_by_group"]
+__all__ = ["guess_kind", "suggest", "types_by_way"]

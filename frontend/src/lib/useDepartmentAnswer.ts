@@ -2,43 +2,53 @@ import { useState } from "react";
 
 import {
   useDepartmentSuggestion, useDepartmentTypes, type Department,
-  type DepartmentTypeGroup, type DepartmentTypeInfo,
+  type DepartmentTypeInfo,
 } from "../api/dayclose";
 import { useSessionStatus } from "../api/account";
 import { useStoreBookAccounts, type StoreBookAccounts } from "../api/storebook";
 import { REGISTER_DAY_FLAG } from "../components/navConfig";
 import { canDo } from "./access";
 import {
-  groupOfType, parseRatePercent, ratePercentText, typeName,
+  parseRatePercent, ratePercentText, typeName, wayOfDepartment, type MoneyWay,
 } from "./departmentTypes";
-import { LINE_NEW, LINE_TYPE, typePlace } from "./storeBookLines";
+import { LINE_NEW, LINE_TYPE, MERCHANDISE, NONE, typePlace } from "./storeBookLines";
 import { useDebouncedValue } from "./useDebouncedValue";
 import { t } from "../i18n";
 
-// The one question on a department, "What is this department?" (owner,
-// 2026-12-23), and all that follows from its answer: the type, whether
-// the money comes in or goes out, the Daily book line and the
-// commission. The department form and the Departments page's "3 need
-// you" ask it the same way, so the rules live here once.
+// What a store says about a department's money (owner, 2026-12-23:
+// "usko srif yeh dikhaye k in mein jayega k out mein aur commission ha
+// k nahi"): does it come In or go Out, and is a commission kept. All
+// the rest follows and is shown, never asked: the type, the Daily book
+// line and what the Retail P&L does with it. The department form and
+// the Departments page's "3 need you" ask the same way, so the rules
+// live here once.
 //
-// The answers are the superadmin's type groups; the type inside one is
-// what the department's name says (`/departments/suggest`).
+// The type comes from the name (`/departments/suggest`); its other
+// place is picked on the Chart of accounts page.
 
 /** The type a store-sales department gets while "We keep a commission"
  *  is ticked on it (`COMMISSION_TYPE` in DayClose/Models). */
 const COMMISSION_TYPE = "commission_sale";
+/** Money handed on, nothing kept: a commission of 0. */
+const HANDED_ON_TYPE = "other_money";
 /** The person who may say where the sales go. */
 const LINE_PERM = "chart_of_accounts.update";
 const LINE_NAME_MAX = 40;
 
-/** Where the sales go; "" = nothing picked. */
-export type BookLineChoice = { line: string; name: string };
+/** Where the sales go. */
+type BookLineChoice = { line: string; name: string };
+
+/** What the Retail P&L does with the department's money. */
+export type OnPl =
+  | { kind: "all" | "none" | "lowers" | "expense" | "unchanged" }
+  | { kind: "part"; rate: number };
 
 export type DepartmentAnswer = ReturnType<typeof useDepartmentAnswer>;
 
 /** What a save sends of the answer. */
 export type AnswerBody = {
   department_type: string;
+  is_negative_sales: boolean;
   commission_rate: number;
   book_line?: string;
   book_line_name?: string | null;
@@ -56,77 +66,99 @@ function lineNamed(
   ))?.key ?? null;
 }
 
-export function useDepartmentAnswer({ name, existing, negative = false }: {
+/** The type when the name could not be looked up. */
+function fallbackType(way: MoneyWay, types: DepartmentTypeInfo[]): string {
+  const usual = way === "in" ? "merchandise" : "misc";
+  return types.some((x) => x.key === usual) ? usual
+    : types.find((x) => x.book_side === way)?.key ?? "";
+}
+
+/** What kind of money a type's own line holds (the server's
+ *  `TYPE_CATEGORY`). */
+const TYPE_CATEGORY: Record<DepartmentTypeInfo["revenue_mode"], string> = {
+  full_sale: "revenue", commission_only: "liability",
+  pass_through: "liability", offset_expense: "expense",
+};
+
+function onPl(category: string | null, out: boolean, rate: number): OnPl {
+  if (category === "revenue") return { kind: out ? "lowers" : "all" };
+  if (category === "expense" || category === "cogs") return { kind: "expense" };
+  if (out) return { kind: "unchanged" };
+  if (category === null || rate <= 0) return { kind: "none" };
+  return rate >= 1 ? { kind: "all" } : { kind: "part", rate };
+}
+
+export function useDepartmentAnswer({ name, existing }: {
   /** The department's name as it reads now. */
   name: string;
   existing: Department | null;
-  /** "Negative sales" ticked under More settings. */
-  negative?: boolean;
 }) {
   const kinds = useDepartmentTypes();
   const list = kinds.data;
   const types: DepartmentTypeInfo[] = list?.types ?? [];
-  const groups: DepartmentTypeGroup[] = (list?.groups ?? []).filter(
-    (g) => types.some((x) => x.group_key === g.key),
-  );
   const typed = name.trim();
   const asked = useDebouncedValue(typed);
   const said = useDepartmentSuggestion(asked);
   const looked = typed === "" || (
     typed === asked && !said.isFetching && !said.isPlaceholderData);
-  const byGroup = said.data?.by_group;
+  const byWay = typed === "" ? undefined : said.data?.by_way;
 
-  const [picked, setPicked] = useState<string | null>(null);
+  const [picked, setPicked] = useState<MoneyWay | null>(null);
   const [commissionOn, setCommissionOn] = useState<boolean | null>(null);
   const [percent, setPercent] = useState<string | null>(null);
-  const [linePicked, setLinePicked] = useState<BookLineChoice | null>(null);
   const [tried, setTried] = useState(false);
+  const row = (key: string) => types.find((x) => x.key === key);
 
-  // ── The type ──
-  const saved = existing != null && types.some((x) => x.key === existing.department_type)
+  // ── In or Out ──
+  const saved = existing != null && row(existing.department_type)
     ? existing.department_type : "";
-  const savedGroup = groupOfType(saved, types, groups)?.key ?? "";
   // Settled already: its own answer, whatever its name reads like now.
   // New, or its name left a doubt: what the name says, if it says it.
-  const auto = saved && existing?.needs !== "kind"
-    ? saved : (typed === "" ? "" : said.data?.department_type ?? "");
-  const base = picked == null ? auto
-    : picked === savedGroup ? saved
-      : byGroup?.[picked] ?? types.find((x) => x.group_key === picked)?.key ?? "";
-  const row = (key: string) => types.find((x) => x.key === key);
-  const saleType = row(COMMISSION_TYPE);
-  // Store sales have the box too, off: ticking it moves them to the
-  // type whose sales are not the store's own.
-  const maySwitch = saleType != null && base !== ""
-    && row(base)?.group_key === saleType.group_key;
+  const settledSaved = saved !== "" && existing?.needs !== "kind";
+  const nameSays = typed === "" ? "" : said.data?.department_type ?? "";
+  const auto = settledSaved ? saved : nameSays;
+  const autoWay: MoneyWay | "" = settledSaved
+    ? wayOfDepartment(existing!, types) ?? ""
+    : nameSays === "" ? "" : row(nameSays)?.book_side === "out" ? "out" : "in";
+  const way = picked ?? autoWay;
+  const base = way === "" ? "" : way === autoWay ? auto
+    : byWay?.[way] ?? (looked && typed !== "" ? fallbackType(way, types) : "");
 
-  // ── The commission ──
+  // ── The commission ── On everything that comes in but gas, which has
+  // its own line and books. Store sales have the box too, off: ticking
+  // it moves them to the type whose sales are not the store's own.
+  const hasCommission = way === "in" && base !== ""
+    && row(base)?.book_line !== "fuel_amount"
+    && (Boolean(row(base)?.takes_commission) || row(COMMISSION_TYPE) != null);
   const startRate = base !== "" && base === saved && (
     existing?.commission_rate != null || existing?.answered)
     ? existing?.commission_rate ?? null
     : row(base)?.commission_rate ?? null;
-  const hasCommission = Boolean(row(base)?.takes_commission) || maySwitch;
-  const keeps = hasCommission && (commissionOn ?? startRate != null);
+  const keeps = hasCommission && (
+    commissionOn ?? (startRate != null || base === COMMISSION_TYPE));
   const percentText = percent ?? (startRate != null ? ratePercentText(startRate) : "");
-  const plain = base === COMMISSION_TYPE
-    ? types.find((x) => (
-      x.group_key === saleType?.group_key && x.key !== COMMISSION_TYPE))?.key ?? base
-    : base;
-  // "Negative sales" (a coupon, a bottle refund): the type of the same
-  // answer that may pay money out, when the plain one may not.
-  const payoutType = row(plain)?.allow_negative_sales ? plain
-    : types.find((x) => (
-      x.group_key === row(plain)?.group_key && x.allow_negative_sales))?.key;
-  const mayPayOut = payoutType != null && !keeps;
-  // A type of the superadmin's own that takes a commission keeps it itself.
-  const type = maySwitch && keeps
-    && (base === COMMISSION_TYPE || !row(base)?.takes_commission) ? COMMISSION_TYPE
-    : negative && mayPayOut ? payoutType : plain;
-  const rules = row(type);
-  const group = groupOfType(type, types, groups);
+  const rate = keeps ? parseRatePercent(percentText) : 0;
 
-  // ── The Daily book line ── Asked of nobody in a store without the
-  // register feed, nor of a person without the Chart of accounts box.
+  // ── The type ──
+  let type = base;
+  if (keeps) {
+    if (rate === 0 && (base === COMMISSION_TYPE || !row(base)?.takes_commission)) {
+      type = row(HANDED_ON_TYPE) ? HANDED_ON_TYPE : base;
+    } else if (!row(base)?.takes_commission) type = COMMISSION_TYPE;
+  } else if (base === COMMISSION_TYPE) {
+    type = byWay?.in ?? types.find((x) => x.revenue_mode === "full_sale")?.key ?? base;
+  }
+  const rules = row(type);
+  // A saved one keeps its tick as it was; a new one needs it only on a
+  // type that is not on the Out side by itself.
+  const negative = existing != null && type === existing.department_type
+    && way === autoWay ? existing.is_negative_sales
+    : way === "out" && rules?.book_side !== "out";
+  const same = existing != null && existing.department_type === type
+    && existing.is_negative_sales === negative;
+
+  // ── The Daily book line ── None in a store without the register
+  // feed, nor for a person without the Chart of accounts box.
   const feedOn = useSessionStatus().data?.features?.includes(REGISTER_DAY_FLAG) ?? false;
   const chart = useStoreBookAccounts(feedOn && canDo(LINE_PERM));
   const accounts = chart.data;
@@ -137,75 +169,76 @@ export function useDepartmentAnswer({ name, existing, negative = false }: {
   /** The kinds or the store's lines did not load: nothing can be
    *  answered until they do. */
   const failed = (kinds.isError && list == null) || chart.isError;
-  const takesOut = Boolean(rules?.allow_negative_sales) && negative;
-  const out = takesOut || rules?.book_side === "out";
+  const out = way === "out";
   const follows = accounts && type !== ""
-    ? typePlace(accounts, type, rules?.book_line ?? null, takesOut) : null;
-  const sameType = existing != null && existing.department_type === type;
+    ? typePlace(accounts, type, rules?.book_line ?? null, negative) : null;
   let line: BookLineChoice = { line: "", name: "" };
-  if (linePicked) line = linePicked;
-  else if (accounts && type !== "") {
-    const own = (takesOut && rules?.book_side !== "out"
-      ? t("dept.line.payouts") : typeName(type, types)).slice(0, LINE_NAME_MAX);
+  if (accounts && type !== "") {
+    const own = (negative ? t("dept.line.payouts") : typeName(type, types))
+      .slice(0, LINE_NAME_MAX);
     const named = lineNamed(accounts, own, out);
-    if (sameType && !existing.book_line_from_type) line = { line: existing.book_line, name: "" };
+    // A place picked on the Chart of accounts page stays.
+    if (same && !existing.book_line_from_type) line = { line: existing.book_line, name: "" };
     else if (follows != null) line = { line: LINE_TYPE, name: "" };
     // No line for it yet: the one of that name, else a new one, shown
     // as new and made only when the person saves.
     else if (named) line = { line: named, name: "" };
     else line = { line: LINE_NEW, name: own };
   }
-  const savedLine = !sameType ? null
+  const savedLine = !same ? null
     : existing.book_line_from_type ? LINE_TYPE : existing.book_line;
+  /** The line it lands on: a key, `new`, or "" while unknown. */
+  const lands = line.line === LINE_TYPE ? follows ?? NONE : line.line;
+  const category = lands === MERCHANDISE ? "revenue" : lands === NONE ? null
+    : accounts?.lines.find((l) => l.key === lands)?.category
+      ?? (rules ? TYPE_CATEGORY[rules.revenue_mode] : null);
 
-  const rate = keeps ? parseRatePercent(percentText) : 0;
   const errors = {
-    kind: type === "" ? t("dept.kind.needed") : null,
-    // Ticked with 0 would take the sales off the store's and keep
-    // nothing of them.
-    commission: keeps && !rate ? t("dept.commission.invalid") : null,
-    line: line.line === LINE_NEW && !line.name.trim() ? t("dept.line.needName") : null,
+    way: way === "" ? t("dept.way.needed") : null,
+    commission: keeps && (rate == null || Number.isNaN(rate))
+      ? t("dept.commission.invalid") : null,
   };
 
   return {
-    types, groups, type, rules, group, settled, accounts, failed,
+    types, type, rules, way, settled, accounts, failed,
     retry() {
       if (kinds.isError) void kinds.refetch();
       if (chart.isError) void chart.refetch();
     },
     /** Nothing about where its money goes was changed here. */
-    asSaved: sameType && (accounts == null || line.line === savedLine)
-      && negative === existing.is_negative_sales,
+    asSaved: same,
     /** The saved type's own rules, to say what a new answer takes off. */
     savedRules: row(saved),
     /** The name said it, nobody picked: worth a word under the cards. */
-    guessed: picked == null && type !== "" && (existing == null || existing.needs === "kind"),
-    unclear: picked == null && type === "" && typed !== "" && settled,
-    pick(key: string) {
-      setPicked(key); setCommissionOn(null); setPercent(null); setLinePicked(null);
+    guessed: picked == null && way !== "" && !settledSaved,
+    unclear: picked == null && way === "" && typed !== "" && settled,
+    pick(next: MoneyWay) {
+      setPicked(next); setCommissionOn(null); setPercent(null);
     },
     hasCommission, keeps, percentText,
-    /** "Negative sales" may be ticked on it. */
-    mayPayOut,
-    setKeeps(next: boolean) { setCommissionOn(next); setLinePicked(null); },
-    setPercent,
-    line, follows, setLine: setLinePicked, takesOut: out,
+    setKeeps: setCommissionOn, setPercent,
+    lands, lineName: line.name,
+    /** What the P&L does with it; null = this store's P&L does not read
+     *  the register, or nothing is answered yet. */
+    onPl: feedOn && type !== "" && !errors.commission
+      ? onPl(category, out, rate ?? 0) : null,
     /** Shown only once somebody pressed Save. */
-    errors: tried ? errors : { kind: null, commission: null, line: null },
+    errors: tried ? errors : { way: null, commission: null },
     /** The answer to send, or null while something is missing (which
      *  then shows beside its box). */
     check(): AnswerBody | null {
       setTried(true);
-      if (!settled || errors.kind || errors.commission || errors.line) return null;
+      if (!settled || type === "" || errors.way || errors.commission) return null;
       const lineAsSaved = savedLine != null ? line.line === savedLine : (
         existing == null && line.line === LINE_TYPE);
       return {
         department_type: type,
+        is_negative_sales: negative,
         // 0 = none kept; a type without one ignores it.
         commission_rate: rate ?? 0,
         ...(accounts != null && !lineAsSaved && {
           book_line: line.line,
-          book_line_name: line.line === LINE_NEW ? line.name.trim() : null,
+          book_line_name: line.line === LINE_NEW ? line.name : null,
         }),
       };
     },

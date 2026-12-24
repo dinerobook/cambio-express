@@ -24,9 +24,10 @@ const SEED: Seed[] = [
   ["misc", "Misc", "merchandise", "full_sale", true, false, true, false],
   ["other_money", "Bills and other money", "services", "pass_through", false, false, false, false],
   ["commission_sale", "Commission sales", "merchandise", "commission_only", true, false, false, false],
+  ["money_paid_out", "Money paid out for others", "services", "pass_through", false, false, true, false],
 ];
 
-const isOut = (key: string) => key === "lottery_cash" || key === "lotto_cash";
+const isOut = (key: string) => ["lottery_cash", "lotto_cash", "money_paid_out"].includes(key);
 
 export const SEED_TYPES: DepartmentTypeInfo[] = SEED.map(
   ([key, name, group_key, revenue_mode, allow_tax, inv, neg, margin], i) => ({
@@ -48,7 +49,7 @@ export const SEED_BOOK_LINES: string[] = [
   "house_account", "paid_out_purchases", "safe_drop",
 ];
 
-// The six starting answers (`DEFAULT_TYPE_GROUPS`).
+// The starting groups (`DEFAULT_TYPE_GROUPS`).
 export const SEED_GROUPS: DepartmentTypeGroup[] = ([
   ["merchandise", "Store sales", "Food, drinks, tobacco, car wash"],
   ["fuel", "Gas", "Gas and diesel"],
@@ -65,18 +66,16 @@ export const SEED_GROUPS: DepartmentTypeGroup[] = ([
  *  (the server's own rules: department_guess.py). */
 export function seedSuggestion(name: string): DepartmentSuggestion {
   const n = name.toLowerCase();
-  const lotto = n.includes("lotto");
-  const by_group: Record<string, string> = {
-    merchandise: "merchandise", fuel: "fuel",
-    lottery: lotto ? "lotto_sell" : "lottery_sell",
-    lottery_paid: lotto ? "lotto_cash" : "lottery_cash",
-    services: n.includes("money order") ? "money_order" : "other_money",
-    fees: n.includes("check") ? "check_cash_fee" : "service",
-  };
-  const group = /check cash|phone/.test(n) ? null
-    : /lott/.test(n) ? (/paid out|cashed/.test(n) ? "lottery_paid" : "lottery")
-      : /money order/.test(n) ? "services" : "merchandise";
-  return { department_type: group && by_group[group], by_group };
+  const game = n.includes("lotto") ? "lotto" : "lottery";
+  const by_way = /lott/.test(n) ? { in: `${game}_sell`, out: `${game}_cash` }
+    : /money order/.test(n) ? { in: "money_order", out: "money_paid_out" }
+      : /check cash/.test(n) ? { in: "check_cash_fee", out: "money_paid_out" }
+        : /phone/.test(n) ? { in: "other_money", out: "money_paid_out" }
+          : { in: "merchandise", out: "misc" };
+  const department_type = /phone|coupon/.test(n) ? null
+    : /check cash/.test(n) ? by_way.out
+    : /lott/.test(n) && /paid out|cashed/.test(n) ? by_way.out : by_way.in;
+  return { department_type, by_way };
 }
 
 /** `useDepartmentSuggestion()` in a test: answered at once. */

@@ -1,49 +1,36 @@
-import { useState } from "react";
-
-import { groupExample, groupName } from "../lib/departmentTypes";
-import {
-  LINE_NEW, LINE_TYPE, MERCHANDISE, NONE, lineNaming, wayOfLine, type Way,
-} from "../lib/storeBookLines";
-import type { StoreBookAccounts } from "../api/storebook";
+import { ratePercentText, type MoneyWay } from "../lib/departmentTypes";
+import { LINE_NEW, MERCHANDISE, NONE, lineNaming } from "../lib/storeBookLines";
 import type { DepartmentAnswer } from "../lib/useDepartmentAnswer";
-import DepartmentBookLine from "./DepartmentBookLine";
-import { Button, Checkbox, ChoiceCards, ErrorState, Field, Input } from "./ui";
+import { Checkbox, ChoiceCards, ErrorState, Field, Input } from "./ui";
 import { useT } from "../i18n";
 import styles from "./DepartmentAnswerFields.module.css";
 
-/** "What is this department?" with what follows from the answer, in
- *  words: where the money goes and what the store keeps. Nobody picks
- *  In or Out. */
-export default function DepartmentAnswerFields({ answer, name, disabled = false }: {
+/** In or Out, and is a commission kept: all a store says about where a
+ *  department's money goes (owner, 2026-12-23). What follows from it is
+ *  shown under them, never asked. */
+export default function DepartmentAnswerFields({ answer, disabled = false }: {
   answer: DepartmentAnswer;
-  name: string;
   disabled?: boolean;
 }) {
   const t = useT();
   return (
     <div className={styles.answer}>
       {answer.failed && (
-        <ErrorState message={t("dept.kind.loadFailed")} onRetry={answer.retry} />
+        <ErrorState message={t("dept.way.loadFailed")} onRetry={answer.retry} />
       )}
-      <ChoiceCards
-        label={t("dept.kind.label")}
-        value={answer.group?.key ?? ""}
+      <ChoiceCards<MoneyWay>
+        label={t("dept.way.label")}
+        value={answer.way}
         onChange={answer.pick}
         disabled={disabled}
-        error={answer.errors.kind}
-        hint={answer.guessed ? t("dept.kind.guessed")
-          : answer.unclear ? t("dept.kind.unclear") : undefined}
-        options={answer.groups.map((g) => ({
-          value: g.key, label: groupName(g), example: groupExample(g),
-        }))}
+        error={answer.errors.way}
+        hint={answer.guessed ? t("dept.way.guessed")
+          : answer.unclear ? t("dept.way.unclear") : undefined}
+        options={[
+          { value: "in", label: t("dept.way.in"), example: t("dept.way.inEx") },
+          { value: "out", label: t("dept.way.out"), example: t("dept.way.outEx") },
+        ]}
       />
-      {answer.accounts && answer.type !== "" && (
-        // A new answer starts folded again.
-        <GoesTo
-          key={answer.type} answer={answer} accounts={answer.accounts}
-          name={name} disabled={disabled}
-        />
-      )}
       {answer.hasCommission && (
         <div className={styles.commission}>
           <Checkbox checked={answer.keeps} onChange={answer.setKeeps} disabled={disabled}>
@@ -63,54 +50,44 @@ export default function DepartmentAnswerFields({ answer, name, disabled = false 
           )}
         </div>
       )}
+      <Result answer={answer} />
     </div>
   );
 }
 
-function GoesTo({ answer, accounts, name, disabled }: {
-  answer: DepartmentAnswer;
-  accounts: StoreBookAccounts;
-  name: string;
-  disabled: boolean;
-}) {
+/** Where the money shows, in words: the Daily book and the P&L. */
+function Result({ answer }: { answer: DepartmentAnswer }) {
   const t = useT();
-  const [changing, setChanging] = useState(false);
-  const { line, follows } = answer;
-  const key = line.line === LINE_TYPE ? follows ?? NONE : line.line;
-  const way: Way = key === LINE_NEW
-    ? (answer.takesOut ? "out" : "in") : wayOfLine(accounts, key);
-  const where = key === LINE_NEW ? line.name
-    : key === MERCHANDISE ? t("dept.line.merchandise")
-      : key === NONE ? t("dept.line.none")
-        : lineNaming(accounts).get(key) ?? key;
-  if (changing) {
-    return (
-      <div className={styles.lineForm}>
-        <DepartmentBookLine
-          data={accounts} value={line} onChange={answer.setLine}
-          follows={follows} departmentName={name} error={answer.errors.line}
-        />
-      </div>
-    );
-  }
+  const { accounts, lands, onPl, way } = answer;
+  if (way === "" || (accounts == null && onPl == null)) return null;
+  const line = lands === LINE_NEW ? answer.lineName
+    : lands === MERCHANDISE ? t("dept.line.merchandise")
+      : accounts ? lineNaming(accounts).get(lands) ?? lands : "";
   return (
-    <div className={styles.goesTo}>
-      <p className={styles.goesText}>
-        <span className="ds-muted">{t("dept.goes.label")}</span>{" "}
-        <strong>{where}</strong>
-        {key === LINE_NEW && <> {t("dept.goes.new")}</>}
-        {way && (
-          <span className={styles.way}>
-            {way === "in" ? t("dept.goes.in") : t("dept.goes.out")}
-          </span>
-        )}
-      </p>
-      <Button
-        type="button" tone="secondary" size="sm" disabled={disabled}
-        aria-label={t("dept.goes.changeAria")} onClick={() => setChanging(true)}
-      >
-        {t("dept.goes.change")}
-      </Button>
-    </div>
+    <dl className={styles.result}>
+      {accounts && lands !== "" && (
+        <div>
+          <dt>{t("dept.result.book")}</dt>
+          <dd>
+            {lands === NONE ? t("dept.line.none") : (
+              <>
+                {way === "in" ? t("dept.way.inShort") : t("dept.way.outShort")}
+                {" · "}{line}{lands === LINE_NEW && ` ${t("dept.result.new")}`}
+              </>
+            )}
+          </dd>
+        </div>
+      )}
+      {onPl && (
+        <div>
+          <dt>{t("dept.result.pl")}</dt>
+          <dd>
+            {onPl.kind === "part"
+              ? t("dept.pl.part", { rate: ratePercentText(onPl.rate) })
+              : t(`dept.pl.${onPl.kind}`)}
+          </dd>
+        </div>
+      )}
+    </dl>
   );
 }

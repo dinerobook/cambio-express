@@ -18,10 +18,10 @@ import { englishLeftovers } from "../test/i18n";
 // refused save shows inside the popup; the Modisoft-style setup
 // fields (register number, type, tax, age, NACS) are sent as typed;
 // a register number already held by another department is caught at
-// the field; the list searches by name and number and filters by what a
-// department is. "What is this department?" is the form's one question
-// (owner, 2026-12-23): the name picks the answer, the answer says where
-// the money goes and whether a commission is kept.
+// the field; the list searches by name and number and filters by In or
+// Out. The form asks two things about the money (owner, 2026-12-23): In
+// or Out, and is a commission kept. The name fills them in; the type,
+// the Daily book line and the P&L follow and are only shown.
 
 const createDepartment = vi.fn();
 const updateDepartment = vi.fn();
@@ -78,7 +78,9 @@ function renderManager(
   );
 }
 
-/** The answer card, by its name. */
+const IN = "In: money comes in";
+const OUT = "Out: money goes out";
+/** The In or Out card. */
 const answer = (box: HTMLElement, name: string) => (
   within(box).getByRole("radio", { name: new RegExp(`^${name}`) })
 );
@@ -176,39 +178,41 @@ describe("<DepartmentsManager>", () => {
     departments = [TOBACCO, LOTTERY];
     renderManager();
     expect(screen.getAllByRole("columnheader").map((h) => (h.textContent ?? "").replace(/[↕▲▼]/g, ""))).toEqual(
-      ["POS no", "Department", "What it is", "Tax", "Min age", "NACS", ""],
+      ["POS no", "Department", "In or Out", "Tax", "Min age", "NACS", ""],
     );
     const lottery = screen.getByText("LOTTERY").closest("tr")!;
     expect(within(lottery).getByText("14")).toBeInTheDocument();
-    expect(within(lottery).getByText("Lottery or Lotto sold")).toBeInTheDocument();
+    expect(within(lottery).getByText("In")).toBeInTheDocument();
     expect(within(lottery).getByText("Non-taxable")).toBeInTheDocument();
     expect(within(lottery).getByText("18+")).toBeInTheDocument();
     expect(screen.getByText("2 departments")).toBeInTheDocument();
   });
 
-  it("searches by name or register number and filters by what it is", async () => {
-    departments = [TOBACCO, LOTTERY];
+  it("searches by name or register number and filters by In or Out", async () => {
+    departments = [TOBACCO, {
+      ...LOTTERY, name: "LOTTERY PAID OUT", department_type: "lottery_cash",
+    }];
     renderManager();
     const search = screen.getByRole("searchbox", { name: "Search departments" });
     await userEvent.type(search, "14");
     expect(screen.queryByText("Tobacco")).not.toBeInTheDocument();
-    expect(screen.getByText("LOTTERY")).toBeInTheDocument();
+    expect(screen.getByText("LOTTERY PAID OUT")).toBeInTheDocument();
     await userEvent.clear(search);
-    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Filter by what it is" }), "merchandise");
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Filter by In or Out" }), "in");
     expect(screen.getByText("Tobacco")).toBeInTheDocument();
-    expect(screen.queryByText("LOTTERY")).not.toBeInTheDocument();
+    expect(screen.queryByText("LOTTERY PAID OUT")).not.toBeInTheDocument();
     expect(screen.getByText("1 department")).toBeInTheDocument();
   });
 
-  it("picks what it is from the name, and the rest follows", async () => {
+  it("picks In or Out from the name, and the rest follows", async () => {
     departments = [TOBACCO];
     renderManager();
     const dialog = await openAdd();
     // Nothing typed, nothing picked for them.
     for (const radio of within(dialog).getAllByRole("radio")) expect(radio).not.toBeChecked();
-    expect(within(dialog).getAllByRole("radio")).toHaveLength(6);
+    expect(within(dialog).getAllByRole("radio")).toHaveLength(2);
     await userEvent.type(within(dialog).getByLabelText("Name"), "LOTTO");
-    await waitFor(() => expect(answer(dialog, "Lottery or Lotto sold")).toBeChecked());
+    await waitFor(() => expect(answer(dialog, IN)).toBeChecked());
     expect(within(dialog).getByText("Picked from the name. Change it if it is wrong."))
       .toBeInTheDocument();
     // Lotto is never taxed (its type's rule, owner 2026-12-10): no box.
@@ -235,7 +239,7 @@ describe("<DepartmentsManager>", () => {
     const dialog = await openAdd();
     const name = within(dialog).getByLabelText("Name");
     await userEvent.type(name, "LOTTO");
-    await waitFor(() => expect(answer(dialog, "Lottery or Lotto sold")).toBeChecked());
+    await waitFor(() => expect(answer(dialog, IN)).toBeChecked());
     await userEvent.type(name, " PAID OUT");
     // Still being looked up: no saving it as sold.
     expect(within(dialog).getByRole("button", { name: "Add department" })).toBeDisabled();
@@ -249,8 +253,8 @@ describe("<DepartmentsManager>", () => {
     renderManager();
     const dialog = await openAdd();
     await userEvent.type(within(dialog).getByLabelText("Name"), "LOTTO");
-    await waitFor(() => expect(answer(dialog, "Lottery or Lotto sold")).toBeChecked());
-    await userEvent.click(answer(dialog, "Lottery or Lotto prizes paid"));
+    await waitFor(() => expect(answer(dialog, IN)).toBeChecked());
+    await userEvent.click(answer(dialog, OUT));
     // Prizes paid keep no commission: no box.
     expect(within(dialog).queryByRole("checkbox", { name: "We keep a commission" })).toBeNull();
     await press(dialog, "Add department");
@@ -262,31 +266,56 @@ describe("<DepartmentsManager>", () => {
   it("asks when the name does not say", async () => {
     renderManager();
     const dialog = await openAdd();
-    await userEvent.type(within(dialog).getByLabelText("Name"), "CHECK CASH");
+    await userEvent.type(within(dialog).getByLabelText("Name"), "PHONE CARDS");
     expect(await within(dialog).findByText("The name does not say. Please choose one."))
       .toBeInTheDocument();
     await press(dialog, "Add department");
-    expect(within(dialog).getByText("Choose one.")).toBeInTheDocument();
+    expect(within(dialog).getByText("Choose In or Out.")).toBeInTheDocument();
     expect(createDepartment).not.toHaveBeenCalled();
-    await userEvent.click(answer(dialog, "Fees we keep"));
+    await userEvent.click(answer(dialog, IN));
     await press(dialog, "Add department");
     await waitFor(() => expect(createDepartment).toHaveBeenCalledWith(expect.objectContaining({
-      department_type: "check_cash_fee",
+      department_type: "other_money",
     })));
   });
 
-  it("takes a store sales department whose money goes out", async () => {
+  it("takes a department whose money goes out", async () => {
     renderManager();
     const dialog = await openAdd();
     await userEvent.type(within(dialog).getByLabelText("Name"), "COUPONS");
-    await waitFor(() => expect(answer(dialog, "Store sales")).toBeChecked());
-    await userEvent.click(within(dialog).getByText("More settings"));
-    await userEvent.click(within(dialog).getByRole("checkbox", { name: /^Money goes out/ }));
-    expect(answer(dialog, "Store sales")).toBeChecked();
+    await userEvent.click(answer(dialog, OUT));
+    // Money going out is not taxed, and keeps no commission.
+    expect(within(dialog).getByRole("checkbox", { name: "Taxable (sales tax applies)" })).not.toBeChecked();
+    expect(within(dialog).queryByRole("checkbox", { name: "We keep a commission" })).toBeNull();
     await press(dialog, "Add department");
-    // The type of the same answer that may pay money out.
     await waitFor(() => expect(createDepartment).toHaveBeenCalledWith(expect.objectContaining({
       name: "COUPONS", department_type: "misc", is_negative_sales: true, commission_rate: 0,
+    })));
+  });
+
+  it("puts a check cashed on its own type, not on the store's sales", async () => {
+    // Cash handed over for a check comes back from the bank: taken off
+    // the sales it would make the P&L wrong.
+    renderManager();
+    const dialog = await openAdd();
+    await userEvent.type(within(dialog).getByLabelText("Name"), "CHECK CASH");
+    await waitFor(() => expect(answer(dialog, OUT)).toBeChecked());
+    await press(dialog, "Add department");
+    await waitFor(() => expect(createDepartment).toHaveBeenCalledWith(expect.objectContaining({
+      department_type: "money_paid_out", is_negative_sales: false,
+    })));
+  });
+
+  it("saves 0% as money that is all handed on", async () => {
+    renderManager();
+    const dialog = await openAdd();
+    await userEvent.type(within(dialog).getByLabelText("Name"), "GROCERY");
+    await waitFor(() => expect(answer(dialog, IN)).toBeChecked());
+    await userEvent.click(within(dialog).getByRole("checkbox", { name: "We keep a commission" }));
+    await userEvent.type(within(dialog).getByRole("textbox", { name: /^Commission/ }), "0");
+    await press(dialog, "Add department");
+    await waitFor(() => expect(createDepartment).toHaveBeenCalledWith(expect.objectContaining({
+      department_type: "other_money", commission_rate: 0,
     })));
   });
 
@@ -294,12 +323,12 @@ describe("<DepartmentsManager>", () => {
     renderManager();
     const dialog = await openAdd();
     await userEvent.type(within(dialog).getByLabelText("Name"), "GIFT CARDS");
-    await waitFor(() => expect(answer(dialog, "Store sales")).toBeChecked());
+    await waitFor(() => expect(answer(dialog, IN)).toBeChecked());
     const keep = within(dialog).getByRole("checkbox", { name: "We keep a commission" });
     expect(keep).not.toBeChecked();
     await userEvent.click(keep);
     await press(dialog, "Add department");
-    expect(within(dialog).getByText("Enter your percent, like 5, or untick the box.")).toBeInTheDocument();
+    expect(within(dialog).getByText("Enter your percent from 0 to 100, like 5, or untick the box.")).toBeInTheDocument();
     await userEvent.type(within(dialog).getByRole("textbox", { name: /^Commission/ }), "3.5");
     await press(dialog, "Add department");
     await waitFor(() => expect(createDepartment).toHaveBeenCalledWith(expect.objectContaining({
@@ -361,7 +390,7 @@ describe("<DepartmentsManager>", () => {
     // The register's number and name are filled in, and the name says what it is.
     expect(within(dialog).getByLabelText("Name")).toHaveValue("MONEY ORDER");
     expect(within(dialog).getByLabelText(/^POS dept no/)).toHaveValue("4");
-    await waitFor(() => expect(answer(dialog, "Money for others")).toBeChecked());
+    await waitFor(() => expect(answer(dialog, IN)).toBeChecked());
     await press(dialog, "Add department");
     await waitFor(() => expect(createDepartment).toHaveBeenCalledWith(expect.objectContaining({
       name: "MONEY ORDER", department_type: "money_order", pos_codes: ["4"],
@@ -483,7 +512,7 @@ describe("<DepartmentsManager>", () => {
     expect(within(more).getByLabelText(/^Parent department/)).toBeInTheDocument();
     // Outside: what a department needs.
     for (const box of [within(dialog).getByLabelText("Name"),
-      within(dialog).getByLabelText(/^POS dept no/), answer(dialog, "Store sales")]) {
+      within(dialog).getByLabelText(/^POS dept no/), answer(dialog, IN)]) {
       expect(more.contains(box)).toBe(false);
     }
   });
@@ -518,10 +547,10 @@ describe("<DepartmentsManager>", () => {
     departments = [TOBACCO];
     renderManager();
     expect(screen.getAllByRole("columnheader").map((h) => (h.textContent ?? "").replace(/[↕▲▼]/g, ""))).toEqual(
-      ["N.º POS", "Departamento", "Qué es", "Impuesto", "Edad mín.", "NACS", ""],
+      ["N.º POS", "Departamento", "Entra o sale", "Impuesto", "Edad mín.", "NACS", ""],
     );
     const row = screen.getByText("Tobacco").closest("tr")!;
-    expect(within(row).getByText("Ventas de la tienda")).toBeInTheDocument();
+    expect(within(row).getByText("Entra")).toBeInTheDocument();
     expect(within(row).getByText("Gravable")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Abrir Tobacco" }));
     const dialog = await screen.findByRole("dialog", { name: "Editar Tobacco" });
@@ -531,10 +560,10 @@ describe("<DepartmentsManager>", () => {
   });
 });
 
-// Owner, 2026-12-23: one question. Where the sales go follows from the
-// answer and is said in words, with money in or out; the full list is
-// behind "Change". A line that does not exist yet is shown as new and
-// made only by the person's Save.
+// Owner, 2026-12-23: where the money goes follows from In or Out and is
+// only said, with what the P&L does. A line that does not exist yet is
+// shown as new and made only by the person's Save; the place is changed
+// on the Chart of accounts page.
 const line = (key: string, over: Record<string, unknown> = {}) => ({
   key, name: key, column: "sales", custom: true, hidden: false,
   type_key: null, type_payout: false, in_use: false, ...over,
@@ -551,55 +580,85 @@ const chart = (lines: Record<string, unknown>[] = []) => ({
   departments: [], fixed: [], last_close: null, payment_types: [],
 });
 
-describe("where its sales go on the Daily book", () => {
-  const LABEL = "Where do its sales go on the Daily book?";
-  const CHANGE = "Change where its sales go";
-  /** The "Goes to: …" line's words. */
-  const goesTo = (box: HTMLElement) => (
-    within(box).getByText("Goes to:").closest("p")!.textContent
+describe("what follows from In or Out", () => {
+  /** The words under the two questions: [Daily book, Retail P&L]. */
+  const said = (box: HTMLElement) => (
+    within(box).getAllByRole("definition").map((d) => d.textContent)
   );
-
-  it("is not shown without the register feed or the Chart of accounts box", async () => {
+  async function add(name: string) {
     renderManager();
-    let dialog = await openAdd();
-    await userEvent.type(within(dialog).getByLabelText("Name"), "Grocery");
-    await waitFor(() => expect(answer(dialog, "Store sales")).toBeChecked());
-    expect(within(dialog).queryByText("Goes to:")).not.toBeInTheDocument();
-    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    const dialog = await openAdd();
+    await userEvent.type(within(dialog).getByLabelText("Name"), name);
+    return dialog;
+  }
+
+  it("is not shown without the register feed", async () => {
+    const dialog = await add("Grocery");
+    await waitFor(() => expect(answer(dialog, IN)).toBeChecked());
+    expect(within(dialog).queryByRole("definition")).not.toBeInTheDocument();
+  });
+
+  it("leaves out the line for a person without the Chart of accounts box", async () => {
     accounts = chart();
     setCurrentIdentity({
       ...TEST_ADMIN, role: "employee",
       permissions: ["departments.create", "departments.update"],
     });
-    renderManager();
-    await userEvent.click(screen.getAllByRole("button", { name: "+ Add department" }).at(-1)!);
-    dialog = await screen.findByRole("dialog", { name: "Add a department" });
-    await userEvent.type(within(dialog).getByLabelText("Name"), "Grocery");
-    await waitFor(() => expect(answer(dialog, "Store sales")).toBeChecked());
-    expect(within(dialog).queryByText("Goes to:")).not.toBeInTheDocument();
+    const dialog = await add("Grocery");
+    await waitFor(() => expect(said(dialog)).toEqual(["All of it is your income"]));
   });
 
   it("says where store sales go, and sends nothing extra", async () => {
     accounts = chart();
-    renderManager();
-    const dialog = await openAdd();
-    await userEvent.type(within(dialog).getByLabelText("Name"), "Grocery");
-    await waitFor(() => expect(answer(dialog, "Store sales")).toBeChecked());
-    expect(goesTo(dialog)).toBe("Goes to: Store sales (Taxable / Non tax)Money in");
-    // The long list is not asked, only offered.
-    expect(within(dialog).queryByLabelText(LABEL)).not.toBeInTheDocument();
+    const dialog = await add("Grocery");
+    await waitFor(() => expect(said(dialog)).toEqual([
+      "In · Store sales (Taxable / Non tax)", "All of it is your income",
+    ]));
+    // Only said: no list to pick a line from.
+    expect(within(dialog).queryByRole("button", { name: /Change where/ })).toBeNull();
     await press(dialog, "Add department");
     await waitFor(() => expect(createDepartment).toHaveBeenCalledTimes(1));
     expect(createDepartment.mock.calls[0][0]).not.toHaveProperty("book_line");
   });
 
+  it("follows the commission as it is typed", async () => {
+    accounts = chart();
+    const dialog = await add("LOTTERY");
+    await waitFor(() => expect(said(dialog)).toEqual([
+      "In · Lottery sales (new line)", "Only your 5% is your income",
+    ]));
+    const percent = within(dialog).getByRole("textbox", { name: /^Commission/ });
+    await userEvent.clear(percent);
+    await userEvent.type(percent, "6");
+    expect(said(dialog)[1]).toBe("Only your 6% is your income");
+    await userEvent.click(within(dialog).getByRole("checkbox", { name: "We keep a commission" }));
+    expect(said(dialog)[1]).toBe("None of it is your income");
+  });
+
+  it("takes a coupon off the sales, and leaves a prize or a check alone", async () => {
+    accounts = chart();
+    const dialog = await add("COUPONS");
+    await userEvent.click(answer(dialog, OUT));
+    await waitFor(() => expect(said(dialog)).toEqual([
+      "Out · Payouts (new line)", "Taken off your sales",
+    ]));
+    const name = within(dialog).getByLabelText("Name");
+    await userEvent.clear(name);
+    await userEvent.type(name, "LOTTERY PAID OUT");
+    await waitFor(() => expect(said(dialog)).toEqual([
+      "Out · Lottery paid out (new line)", "Does not change it",
+    ]));
+    await userEvent.clear(name);
+    await userEvent.type(name, "CHECK CASH");
+    await waitFor(() => expect(said(dialog)).toEqual([
+      "Out · Money paid out for others (new line)", "Does not change it",
+    ]));
+  });
+
   it("shows a line it does not have as new, and makes it with the save", async () => {
     accounts = chart();
-    renderManager();
-    const dialog = await openAdd();
-    await userEvent.type(within(dialog).getByLabelText("Name"), "LOTTERY PAID OUT");
-    await waitFor(() => expect(answer(dialog, "Lottery or Lotto prizes paid")).toBeChecked());
-    expect(goesTo(dialog)).toBe("Goes to: Lottery paid out (new line)Money out");
+    const dialog = await add("LOTTERY PAID OUT");
+    await waitFor(() => expect(answer(dialog, OUT)).toBeChecked());
     await press(dialog, "Add department");
     await waitFor(() => expect(createDepartment).toHaveBeenCalledTimes(1));
     expect(createDepartment.mock.calls[0][0]).toMatchObject({
@@ -608,73 +667,37 @@ describe("where its sales go on the Daily book", () => {
   });
 
   it("uses the line of that name the store already has", async () => {
-    accounts = chart([line("line:9", { name: "lottery sales" })]);
-    renderManager();
-    const dialog = await openAdd();
-    await userEvent.type(within(dialog).getByLabelText("Name"), "LOTTERY");
-    await waitFor(() => expect(answer(dialog, "Lottery or Lotto sold")).toBeChecked());
-    expect(goesTo(dialog)).toBe("Goes to: lottery salesMoney in");
+    accounts = chart([line("line:9", { name: "lottery sales", category: "liability" })]);
+    const dialog = await add("LOTTERY");
+    await waitFor(() => expect(said(dialog)[0]).toBe("In · lottery sales"));
     await press(dialog, "Add department");
     await waitFor(() => expect(createDepartment).toHaveBeenCalledTimes(1));
     expect(createDepartment.mock.calls[0][0]).toMatchObject({ book_line: "line:9" });
   });
 
   it("follows the type's own line once the store has it", async () => {
-    accounts = chart([line("line:9", { name: "Scratch", type_key: "lottery_sell" })]);
-    renderManager();
-    const dialog = await openAdd();
-    await userEvent.type(within(dialog).getByLabelText("Name"), "LOTTERY");
-    await waitFor(() => expect(answer(dialog, "Lottery or Lotto sold")).toBeChecked());
-    expect(goesTo(dialog)).toBe("Goes to: ScratchMoney in");
+    accounts = chart([line("line:9", { name: "Scratch", type_key: "lottery_sell", category: "liability" })]);
+    const dialog = await add("LOTTERY");
+    await waitFor(() => expect(said(dialog)[0]).toBe("In · Scratch"));
     await press(dialog, "Add department");
     await waitFor(() => expect(createDepartment).toHaveBeenCalledTimes(1));
     expect(createDepartment.mock.calls[0][0]).not.toHaveProperty("book_line");
   });
 
-  it("opens the full list behind Change, and refuses a new line with no name", async () => {
-    accounts = chart();
-    renderManager();
-    const dialog = await openAdd();
-    await userEvent.type(within(dialog).getByLabelText("Name"), "LOTTERY");
-    await waitFor(() => expect(answer(dialog, "Lottery or Lotto sold")).toBeChecked());
-    await userEvent.click(within(dialog).getByRole("button", { name: CHANGE }));
-    expect(within(dialog).getByLabelText(LABEL)).toHaveValue("new");
-    const name = within(dialog).getByLabelText(/^Name of the new line/);
-    expect(name).toHaveValue("Lottery sales");
-    await userEvent.clear(name);
-    await press(dialog, "Add department");
-    expect(within(dialog).getByText("Name the new line.")).toBeInTheDocument();
-    expect(createDepartment).not.toHaveBeenCalled();
-    await userEvent.type(name, "Scratch");
-    await press(dialog, "Add department");
-    await waitFor(() => expect(createDepartment).toHaveBeenCalledTimes(1));
-    expect(createDepartment.mock.calls[0][0]).toMatchObject({
-      department_type: "lottery_sell", book_line: "new", book_line_name: "Scratch",
-    });
-  });
-
-  it("keeps a saved choice and sends it only when changed", async () => {
-    accounts = chart([line("line:9", { name: "Scratch" })]);
+  it("keeps the place picked on the Chart of accounts page", async () => {
+    accounts = chart([line("line:9", { name: "Scratch", category: "revenue" })]);
     departments = [{ ...LOTTERY, book_line: "line:9", book_line_from_type: false }];
     renderManager();
     // The list says it too.
     const row = screen.getByText("LOTTERY").closest("tr")!;
     expect(within(row).getByText("Scratch")).toBeInTheDocument();
-    expect(within(row).getByText("Money in")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Open LOTTERY" }));
     const dialog = await screen.findByRole("dialog");
-    expect(goesTo(dialog)).toBe("Goes to: ScratchMoney in");
+    // The line's own kind of money counts, not the type's.
+    expect(said(dialog)).toEqual(["In · Scratch", "All of it is your income"]);
     await press(dialog, "Save changes");
     await waitFor(() => expect(updateDepartment).toHaveBeenCalledTimes(1));
     expect(updateDepartment.mock.calls[0][1]).not.toHaveProperty("book_line");
-    await userEvent.click(screen.getByRole("button", { name: "Open LOTTERY" }));
-    const again = await screen.findByRole("dialog");
-    await userEvent.click(within(again).getByRole("button", { name: CHANGE }));
-    await userEvent.selectOptions(within(again).getByLabelText(LABEL), "none");
-    await press(again, "Save changes");
-    await waitFor(() => expect(updateDepartment).toHaveBeenCalledTimes(2));
-    expect(updateDepartment.mock.calls[1][1])
-      .toMatchObject({ book_line: "none", book_line_name: null });
   });
 
   it("reads in Spanish", async () => {
@@ -685,13 +708,10 @@ describe("where its sales go on the Daily book", () => {
       await userEvent.click(screen.getAllByRole("button", { name: /Agregar departamento/ })[0]);
       const dialog = await screen.findByRole("dialog");
       await userEvent.type(within(dialog).getByLabelText("Nombre"), "LOTTO");
-      await waitFor(() => expect(answer(dialog, "Lotería o Lotto vendido")).toBeChecked());
-      expect(within(dialog).getByText("Dinero que entra")).toBeInTheDocument();
-      expect(englishLeftovers(dialog, ["dept.kind.", "dept.goes.", "dept.commission.", "dept.groupEx."])).toEqual([]);
-      await userEvent.click(within(dialog).getByRole("button", { name: "Cambiar a dónde van sus ventas" }));
-      expect(within(dialog).getByLabelText("¿A dónde van sus ventas en el libro diario?"))
-        .toBeInTheDocument();
-      expect(englishLeftovers(dialog, ["dept.line."])).toEqual([]);
+      await waitFor(() => expect(answer(dialog, "Entra: el dinero entra")).toBeChecked());
+      expect(within(dialog).getByText("Solo su 5 % es ingreso suyo")).toBeInTheDocument();
+      expect(englishLeftovers(dialog, ["dept.way.", "dept.pl.", "dept.commission.", "dept.result."]))
+        .toEqual([]);
     } finally {
       setLanguage("en");
     }
@@ -701,8 +721,8 @@ describe("where its sales go on the Daily book", () => {
 // Owner, 2026-12-23: "22 are done. 3 need you." Only what is unclear is
 // asked, one at a time.
 describe("the departments that need an answer", () => {
-  const CHECKS = {
-    ...BASE, id: 21, name: "Check Cash", pos_codes: ["31"], answered: false, needs: "kind",
+  const PHONE = {
+    ...BASE, id: 21, name: "Phone cards", pos_codes: ["31"], answered: false, needs: "kind",
   };
   const PRIZES = {
     ...BASE, id: 22, name: "Lottery Paid Out", pos_codes: ["32"], answered: false, needs: "kind",
@@ -715,35 +735,35 @@ describe("the departments that need an answer", () => {
     expect(screen.queryByRole("region", { name: "Departments that need you" })).toBeNull();
     unmount();
     setCurrentIdentity({ ...TEST_ADMIN, permissions: ["day_close.read", "departments.create"] });
-    departments = [TOBACCO, CHECKS];
+    departments = [TOBACCO, PHONE];
     renderManager();
     expect(screen.queryByRole("region", { name: "Departments that need you" })).toBeNull();
   });
 
   it("asks one at a time and goes to the next after a save", async () => {
-    departments = [TOBACCO, LOTTERY, CHECKS, PRIZES];
+    departments = [TOBACCO, LOTTERY, PHONE, PRIZES];
     renderManager();
     expect(ask()).toHaveTextContent("2 are done. 2 need you.");
-    expect(within(ask()).getByRole("heading", { name: /Check Cash/ })).toHaveTextContent("Number 31");
+    expect(within(ask()).getByRole("heading", { name: /Phone cards/ })).toHaveTextContent("Number 31");
     expect(within(ask()).queryByText("Lottery Paid Out")).toBeNull();
     // Unclear: nothing is picked, and a quick Save asks.
     for (const radio of within(ask()).getAllByRole("radio")) expect(radio).not.toBeChecked();
     await press(ask(), "Save and next");
-    expect(within(ask()).getByText("Choose one.")).toBeInTheDocument();
+    expect(within(ask()).getByText("Choose In or Out.")).toBeInTheDocument();
     expect(updateDepartment).not.toHaveBeenCalled();
-    await userEvent.click(answer(ask(), "Fees we keep"));
+    await userEvent.click(answer(ask(), IN));
     await press(ask(), "Save and next");
     await waitFor(() => expect(updateDepartment).toHaveBeenCalledWith(21, {
-      department_type: "check_cash_fee", commission_rate: 0,
+      department_type: "other_money", is_negative_sales: false, commission_rate: 0,
     }));
     // The next one, its answer read from its name, with the focus on it.
     const next = await within(ask()).findByRole("heading", { name: /Lottery Paid Out/ });
     expect(next).toHaveFocus();
     expect(ask()).toHaveTextContent("3 are done. 1 needs you.");
-    expect(answer(ask(), "Lottery or Lotto prizes paid")).toBeChecked();
+    expect(answer(ask(), OUT)).toBeChecked();
     await press(ask(), "Save and next");
     await waitFor(() => expect(updateDepartment).toHaveBeenCalledWith(22, {
-      department_type: "lottery_cash", commission_rate: 0,
+      department_type: "lottery_cash", is_negative_sales: false, commission_rate: 0,
     }));
     await waitFor(() => expect(
       screen.queryByRole("region", { name: "Departments that need you" }),
@@ -751,25 +771,25 @@ describe("the departments that need an answer", () => {
   });
 
   it("puts one off with Not now, and offers it again", async () => {
-    departments = [CHECKS];
+    departments = [PHONE];
     renderManager();
     expect(ask()).toHaveTextContent("1 needs you.");
     expect(ask()).not.toHaveTextContent("done");
     await userEvent.click(within(ask()).getByRole("button", { name: "Not now" }));
     expect(within(ask()).queryByRole("radio")).toBeNull();
     await userEvent.click(within(ask()).getByRole("button", { name: "Answer now" }));
-    expect(within(ask()).getByRole("heading", { name: /Check Cash/ })).toBeInTheDocument();
+    expect(within(ask()).getByRole("heading", { name: /Phone cards/ })).toBeInTheDocument();
     expect(updateDepartment).not.toHaveBeenCalled();
   });
 
   it("keeps the one whose save was refused, with the reason", async () => {
     updateDepartment.mockRejectedValue(new ApiError(409, "Somebody changed it.", null));
-    departments = [CHECKS];
+    departments = [PHONE];
     renderManager();
-    await userEvent.click(answer(ask(), "Money for others"));
+    await userEvent.click(answer(ask(), IN));
     await press(ask(), "Save and next");
     expect(await within(ask()).findByText("Somebody changed it.")).toBeInTheDocument();
-    expect(within(ask()).getByRole("heading", { name: /Check Cash/ })).toBeInTheDocument();
+    expect(within(ask()).getByRole("heading", { name: /Phone cards/ })).toBeInTheDocument();
   });
 
   it("asks a settled one only for the line it has none of", async () => {
@@ -779,10 +799,10 @@ describe("the departments that need an answer", () => {
     }];
     renderManager();
     expect(within(ask()).getByText("Its sales are on no Daily book line yet.")).toBeInTheDocument();
-    expect(answer(ask(), "Lottery or Lotto sold")).toBeChecked();
+    expect(answer(ask(), IN)).toBeChecked();
     await press(ask(), "Save and next");
     await waitFor(() => expect(updateDepartment).toHaveBeenCalledWith(7, {
-      department_type: "lottery_sell", commission_rate: 0.05,
+      department_type: "lottery_sell", is_negative_sales: false, commission_rate: 0.05,
       book_line: "new", book_line_name: "Lottery sales",
     }));
   });
@@ -795,13 +815,13 @@ describe("the departments that need an answer", () => {
     await userEvent.click(within(ask()).getByRole("checkbox", { name: "We keep a commission" }));
     await press(ask(), "Save and next");
     await waitFor(() => expect(updateDepartment).toHaveBeenCalledWith(7, {
-      department_type: "lottery_sell", commission_rate: 0,
+      department_type: "lottery_sell", is_negative_sales: false, commission_rate: 0,
     }));
   });
 
   it("reads in Spanish", () => {
     setLanguage("es");
-    departments = [TOBACCO, CHECKS];
+    departments = [TOBACCO, PHONE];
     renderManager();
     const box = screen.getByRole("region", { name: "Departamentos que lo necesitan" });
     expect(box).toHaveTextContent("1 está listo. 1 lo necesita.");

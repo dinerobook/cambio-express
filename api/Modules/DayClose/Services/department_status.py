@@ -3,7 +3,7 @@
 The Departments page says "22 are done. 3 need you." (owner,
 2026-12-23) and asks only those. A department needs a person when:
 
-* ``kind``: nobody answered "What is this department?" for it and its
+* ``kind``: nobody said In or Out for it and its
   name leaves a doubt, or says something else than what it is set to;
 * ``line``: its sales have no line on the Daily book (a store with the
   register feed on; a no-line a person chose is a choice, and nobody
@@ -95,8 +95,11 @@ def department_status(
         if typ is None:
             needs = "kind"
         elif not d.kind_answered:
-            said, _by_group = suggest(str(d.name or ""), types)
-            if said is None or by_key[said].group_key != typ.group_key:
+            said, _by_way = suggest(str(d.name or ""), types)
+            out = bool(d.is_negative_sales) or typ.book_side == "out"
+            if said is None or by_key[said].group_key != typ.group_key or (
+                by_key[said].book_side == "out" and not out
+            ):
                 needs = "kind"
         if needs is None and asks_line and places[int(d.id)] == (NONE, True):
             needs = "line"

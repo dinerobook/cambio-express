@@ -10,7 +10,8 @@ department asks what commission the store keeps.
 * the five starting groups become the six answers. A group the
   superadmin renamed keeps its name, a type the superadmin moved stays
   where it was put, and Misc goes only when nothing is left in it;
-* two types: "Bills and other money" and "Commission sales";
+* three types: "Bills and other money", "Commission sales" and "Money
+  paid out for others";
 * the percent a NEW lottery department starts with, 5, where none was
   set.
 
@@ -70,10 +71,11 @@ _MOVES = (
     ("service", "services", "fees"),
     ("misc", "misc", "merchandise"),
 )
-# key, name, group, revenue mode, allow tax, sort order
+# key, name, group, revenue mode, allow tax, money goes out, sort order
 _NEW_TYPES = (
-    ("other_money", "Bills and other money", "services", "pass_through", False, 140),
-    ("commission_sale", "Commission sales", "merchandise", "commission_only", True, 150),
+    ("other_money", "Bills and other money", "services", "pass_through", False, False, 140),
+    ("commission_sale", "Commission sales", "merchandise", "commission_only", True, False, 150),
+    ("money_paid_out", "Money paid out for others", "services", "pass_through", False, True, 160),
 )
 _COMMISSIONS = {"lottery_sell": 0.05, "lotto_sell": 0.05}
 
@@ -144,13 +146,14 @@ def upgrade() -> None:
             groups.c.key == "misc", groups.c.name == "Misc",
         ))
     known = {k for (k,) in bind.execute(sa.select(types.c.key))}
-    for key, name, group, mode, tax, order in _NEW_TYPES:
+    for key, name, group, mode, tax, out, order in _NEW_TYPES:
         if key not in known:
             bind.execute(types.insert().values(
                 key=key, name=name, group_key=group, revenue_mode=mode,
                 commission_rate=None, allow_tax=tax,
-                default_track_inventory=False, allow_negative_sales=False,
-                enable_margin=False, book_side="in", sort_order=order,
+                default_track_inventory=False, allow_negative_sales=out,
+                enable_margin=False, book_side="out" if out else "in",
+                sort_order=order,
             ))
     _keep_formula_rates(bind, types)
     for key, rate in _COMMISSIONS.items():

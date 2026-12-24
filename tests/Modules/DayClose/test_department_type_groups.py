@@ -56,7 +56,7 @@ def test_the_list_starts_with_the_six_answers(client, test_store_id):
     counts = {g["key"]: g["type_count"] for g in groups}
     assert counts == {
         "merchandise": 3, "fuel": 1, "lottery": 2, "lottery_paid": 2,
-        "services": 3, "fees": 4,
+        "services": 4, "fees": 4,
     }
 
 

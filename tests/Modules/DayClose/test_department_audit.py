@@ -105,7 +105,9 @@ def test_an_import_without_the_starting_types(client, test_store_id):
         [50, "STUFF", "Misc", "", 0, "No Restriction", 3],
         [51, "LOTTO", "Lottery", "", 0, 18, 3],
     )).json()["rows"]
-    assert [r["department_type"] for r in rows] == ["merchandise", "lottery_sell"]
+    # The lottery one falls back on a sale, and is marked to be checked.
+    assert [r["department_type"] for r in rows] == ["merchandise", "merchandise"]
+    assert [r["type_sure"] for r in rows] == [False, False]
     done = client.post(IMPORT_URL, headers=h, json={"rows": _reviewed(rows)})
     assert done.json()["created"] == 2
 
@@ -144,3 +146,33 @@ def test_a_name_of_spaces_is_refused(client, test_store_id):
     assert client.post(URL, headers=h, json={"name": "   "}).status_code == 422
     with db_session():
         assert db.session.query(Department).filter_by(store_id=test_store_id).count() == 0
+
+
+def test_the_import_carries_in_and_out(client, test_store_id):
+    """Check Cash is money out, its fee money in (owner, 2026-12-23);
+    goods a person puts on Out come off the sales."""
+    h = _h(login_admin(client, test_store_id))
+    file = _file(
+        [30, "CHECK CASH", "Services", "", 0, "No Restriction", 3],
+        [31, "CHECK CASH FEE", "Services", "", 0, "No Restriction", 3],
+        [32, "COUPONS", "Merchandise", "", 0, "No Restriction", 3],
+    )
+    rows = _check(client, h, file).json()["rows"]
+    assert [(r["department_type"], r["type_sure"], r["money_out"]) for r in rows] == [
+        ("money_paid_out", True, True), ("check_cash_fee", True, False),
+        ("merchandise", True, False),
+    ]
+    sent = _reviewed(rows)
+    sent[2].update(department_type=rows[2]["by_way"]["out"], money_out=True)
+    done = client.post(IMPORT_URL, headers=h, json={"rows": sent})
+    assert done.json()["created"] == 3
+    held = _rows(client, h)
+    assert {n: (d["department_type"], d["is_negative_sales"]) for n, d in held.items()} == {
+        "CHECK CASH": ("money_paid_out", False),
+        "CHECK CASH FEE": ("check_cash_fee", False), "COUPONS": ("misc", True),
+    }
+    # The same file again keeps the person's answer.
+    again = _check(client, h, file).json()["rows"]
+    assert [(r["status"], r["money_out"]) for r in again] == [
+        ("same", True), ("same", False), ("same", True),
+    ]

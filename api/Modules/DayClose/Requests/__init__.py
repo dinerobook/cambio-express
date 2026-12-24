@@ -67,8 +67,7 @@ class DepartmentTypeRow(BaseModel):
 
 
 class DepartmentTypeGroupRow(BaseModel):
-    """An answer to "What is this department?" and the heading its types
-    sit under, in the superadmin's order."""
+    """The heading a kind of type sits under in a type picker."""
     model_config = ConfigDict(extra="forbid")
 
     id: int
@@ -290,12 +289,12 @@ class DepartmentListResponse(BaseModel):
 
 class DepartmentSuggestionResponse(BaseModel):
     """What a department's name says. `department_type` is null when a
-    person has to say it; `by_group` is the type it gets when a person
-    picks a group."""
+    person has to say it; `by_way` is the type it gets when its money
+    comes "in" and when it goes "out"."""
     model_config = ConfigDict(extra="forbid")
 
     department_type: DepartmentType | None
-    by_group: dict[str, DepartmentType]
+    by_way: dict[Literal["in", "out"], DepartmentType]
 
 
 class MissingDepartmentNumber(BaseModel):
@@ -355,8 +354,10 @@ class DepartmentImportCheckRow(BaseModel):
     # name leaves a doubt).
     department_type: DepartmentType
     type_sure: bool
-    # The type the row gets when the person picks a group.
-    by_group: dict[str, DepartmentType]
+    # Its money goes out; the type it gets when the person picks In or
+    # Out.
+    money_out: bool
+    by_way: dict[Literal["in", "out"], DepartmentType]
     is_taxable: bool | None
     tax_rate: float | None
     # 0 = no age limit, None = the cell was blank.
@@ -400,6 +401,8 @@ class DepartmentImportRow(BaseModel):
     name:       DepartmentName
     pos_code:   PosCode | None = None
     department_type: DepartmentType
+    # The person's In (false) or Out (true); None leaves it.
+    money_out:  bool | None = None
     is_taxable: bool | None = None
     tax_rate:   float | None = Field(None, ge=0, le=1)
     # 0 = no age limit.

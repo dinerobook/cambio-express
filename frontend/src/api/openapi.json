@@ -9913,12 +9913,18 @@
         "additionalProperties": false,
         "description": "One department of the file, planned against the store.",
         "properties": {
-          "by_group": {
+          "by_way": {
             "additionalProperties": {
               "pattern": "^[a-z0-9_]{1,30}$",
               "type": "string"
             },
-            "title": "By Group",
+            "propertyNames": {
+              "enum": [
+                "in",
+                "out"
+              ]
+            },
+            "title": "By Way",
             "type": "object"
           },
           "changes": {
@@ -10012,6 +10018,10 @@
           "modisoft_type": {
             "title": "Modisoft Type",
             "type": "string"
+          },
+          "money_out": {
+            "title": "Money Out",
+            "type": "boolean"
           },
           "nacs_code": {
             "anyOf": [
@@ -10110,7 +10120,8 @@
           "type_group",
           "department_type",
           "type_sure",
-          "by_group",
+          "money_out",
+          "by_way",
           "is_taxable",
           "tax_rate",
           "min_age",
@@ -10242,6 +10253,17 @@
               }
             ],
             "title": "Min Age"
+          },
+          "money_out": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Money Out"
           },
           "nacs_code": {
             "anyOf": [
@@ -10579,14 +10601,20 @@
       },
       "DepartmentSuggestionResponse": {
         "additionalProperties": false,
-        "description": "What a department's name says. `department_type` is null when a\nperson has to say it; `by_group` is the type it gets when a person\npicks a group.",
+        "description": "What a department's name says. `department_type` is null when a\nperson has to say it; `by_way` is the type it gets when its money\ncomes \"in\" and when it goes \"out\".",
         "properties": {
-          "by_group": {
+          "by_way": {
             "additionalProperties": {
               "pattern": "^[a-z0-9_]{1,30}$",
               "type": "string"
             },
-            "title": "By Group",
+            "propertyNames": {
+              "enum": [
+                "in",
+                "out"
+              ]
+            },
+            "title": "By Way",
             "type": "object"
           },
           "department_type": {
@@ -10604,7 +10632,7 @@
         },
         "required": [
           "department_type",
-          "by_group"
+          "by_way"
         ],
         "title": "DepartmentSuggestionResponse",
         "type": "object"
@@ -10688,7 +10716,7 @@
       },
       "DepartmentTypeGroupRow": {
         "additionalProperties": false,
-        "description": "An answer to \"What is this department?\" and the heading its types\nsit under, in the superadmin's order.",
+        "description": "The heading a kind of type sits under in a type picker.",
         "properties": {
           "example": {
             "title": "Example",
@@ -53048,7 +53076,7 @@
     },
     "/dayclose/departments/suggest": {
       "get": {
-        "description": "What a department called this is (null = a person has to say),\nand the type it gets under each answer.",
+        "description": "What a department called this is (null = a person has to say),\nand the type it gets when its money comes in or goes out.",
         "operationId": "suggest_department_route_dayclose_departments_suggest_get",
         "parameters": [
           {

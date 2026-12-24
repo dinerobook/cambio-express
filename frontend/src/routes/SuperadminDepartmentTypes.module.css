@@ -1,66 +1,23 @@
-/* Superadmin → System → Department types. */
-.intro {
-  margin: 0 0 0.75rem;
-  color: var(--db-text-muted);
-  font-size: 0.9rem;
-}
-
-.group + .group {
-  margin-top: 1.25rem;
-}
-
-/* A group's heading and its Rename / Move / Delete actions, on one row. */
-.groupHead {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  margin-bottom: 0.5rem;
-}
-
-.groupTitle {
-  margin: 0;
-  min-width: 0;
-  overflow-wrap: anywhere;
-  font-family: var(--db-font-display);
-  font-size: 0.95rem;
-  font-weight: 600;
-}
-
-/* What the store's button says under the answer. */
-.example {
-  margin: 0.1rem 0 0;
-  color: var(--db-text-muted);
-  font-size: 0.875rem;
-}
-
-.pills {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
-}
-
 .form {
-  display: flex;
-  flex-direction: column;
+  display: grid;
   gap: 1rem;
 }
 
-.checks {
+.way {
+  margin: 0;
+  font-size: 1rem;
+}
+
+/* The tick and its percent on one row, wrapping on a phone. */
+.commission {
   display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 1.5rem;
 }
 
-/* What a rule's box does, in plain words, under the box. */
-.checkHint {
-  margin: 0.15rem 0 0 1.75rem;
-  color: var(--db-text-muted);
-  font-size: 0.82rem;
-}
-
-.reachList {
-  margin: 0.75rem 0 0;
-  padding-left: 1.25rem;
-  font-weight: 600;
+.percent {
+  max-width: 8rem;
+  font-family: var(--db-font-mono);
+  font-variant-numeric: tabular-nums;
 }
