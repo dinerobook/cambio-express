@@ -73,10 +73,13 @@ pytest tests/ -q                     # ~6,100 tests
 python -m mypy                       # strict ratchet (api/CLAUDE.md)
 cd frontend && npm run lint -- --max-warnings 0 && npm run build && npx vitest run
 ```
-All three must be clean, and CI runs every one of them (the SPA's
-Vitest suite in its own `spa-tests` job). `npm run build` (not
-`tsc --noEmit`) is the type check CI runs; delete `frontend/dist` afterwards. Running the app
-locally, seed logins and the cron scripts: `api/CLAUDE.md`.
+All three must be clean. CI runs every one of them plus the browser
+tests (`tests/smoke/`) in parallel jobs; the last job, "Syntax + Import
++ Tests", is the one main requires and is green only when all are. A
+new CI job joins its `needs`, and no check may be `continue-on-error`.
+To rerun one red API share: `pytest --ignore=tests/smoke --shard=2/6`.
+`npm run build` (not `tsc --noEmit`) is the type check CI runs; delete
+`frontend/dist` afterwards. Running the app locally, seed logins and the cron scripts: `api/CLAUDE.md`.
 
 ## Git & PR workflow
 - Develop on the branch the session names; never push to `main`.

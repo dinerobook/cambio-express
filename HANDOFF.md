@@ -663,10 +663,9 @@ separate `_audit_store(...)`.
 
 ## 4. Launch gates
 
-One list: `BACKLOG.md` → "Before going live". Two decisions from the old
-list still stand: the Playwright steps in CI stay `continue-on-error`
-until they are reliably green, and the transfer receipt is a live feature
-(2026-12-16), not a hidden one.
+One list: `BACKLOG.md` → "Before going live". One decision from the old
+list still stands: the transfer receipt is a live feature (2026-12-16),
+not a hidden one. The Playwright tests block a merge since 2026-12-24.
 
 ---
 
