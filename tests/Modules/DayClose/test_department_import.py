@@ -248,7 +248,7 @@ def test_unreadable_cells_are_reported(client, test_store_id):
 @pytest.mark.parametrize("data, needle", [
     (b"not a zip", "xlsx"),
     (make_xlsx([["Name", "Price"], ["Water", 1]]), "No header row"),
-])
+], ids=["not_a_zip", "no_header_row"])
 def test_a_file_that_is_not_a_department_export_is_refused(
     client, test_store_id, data, needle,
 ):

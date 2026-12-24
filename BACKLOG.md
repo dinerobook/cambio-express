@@ -250,11 +250,9 @@ infrastructure that's still relevant in the FastAPI-only world.
       `tests/smoke/test_chrome_smoke.py` covers chrome regressions
       (every authed route loads with no JS errors, the topbar
       avatar-dropdown opens, +New Transfer entry-point clickable,
-      return-checks list has an Edit affordance). Still missing:
-      end-to-end **flow** tests — full login → log a transfer →
-      see it in the list → run a report — and CI wiring so the
-      browser layer runs on every PR, not just locally when
-      Chromium is installed.
+      a returned check's row opens it), and it blocks a merge. Still
+      missing: end-to-end **flow** tests — full login → log a
+      transfer → see it in the list → run a report.
 
 ### F. Documentation
 
@@ -898,25 +896,12 @@ Not built yet:
       away in PRs #546–#550 when Flask itself was removed. Only
       `templates/tv_display_public.html` + `templates/offline.html`
       survive — both standalone, both already on `--db-*` tokens.
-- [ ] **Browser smoke layer — make CI green**. PR #200 added a
-      Playwright-based smoke layer (`tests/smoke/`) that catches
-      silent JS errors in chrome wiring. It runs locally (14 tests
-      passing), but the "Install Playwright browser" step fails on
-      ubuntu-latest with exit code 1 — root cause not yet visible
-      from the public log reader. Steps are marked
-      `continue-on-error: true` in `.github/workflows/ci.yml` so
-      failures don't block PRs while we iterate. Most-likely
-      culprits to investigate: (a) `playwright install chromium`
-      download / network on the runner, (b) Python 3.12 wheel
-      availability for the playwright version pip resolves, (c)
-      missing OS deps that `--with-deps` would have provided
-      (we removed it because the apt path was brittle locally).
-      The current `set -ex` in the install step echoes each
-      command, so the next failed run's log will pinpoint the
-      exact failing line. Drop `continue-on-error` once smoke
-      runs reliably for a week. Doesn't block the software —
-      smoke layer adds value either way (devs can run it locally
-      with `pytest tests/smoke/`).
+- [x] **Browser smoke layer — make CI green** (2026-12-24). The tests
+      failed on every run behind `continue-on-error`: the sign-in form
+      had changed, and the test server shared one in-memory database
+      connection between threads, so pages came back 403 / 404. Now the
+      server has its own database file, each page is checked by its
+      heading and its API calls, and a failure blocks the merge.
 - [ ] Graduate inline chat smoke tests to committed regression tests in
       `tests/`. Current gap: subscription, superadmin controls, customer
       directory, forgot-password flow.
