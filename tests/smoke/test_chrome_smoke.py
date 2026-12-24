@@ -6,47 +6,57 @@ button) ship to production: the unit suite never executes JS.
 
 These tests target the React SPA chrome at ``/app/*``. The topbar
 exposes a circular avatar button (PR #577) — click to open a
-dropdown with Profile / Notifications / Sign out. The dropdown
+dropdown with Settings / Notifications / Sign out. The dropdown
 itself is rendered conditionally via React state, so the smoke
 tests open it explicitly before asserting on the menu items.
 """
+import re
+
 import pytest
 
+playwright_sync = pytest.importorskip("playwright.sync_api")
+expect = playwright_sync.expect
 
-# Routes that should render under the admin AppShell without
-# throwing. Every one is a public-to-the-store-admin SPA route
-# served at `/app/<path>`.
+
+# Pages a store Admin opens every day, with the heading each one
+# shows. The heading is what proves the page itself rendered: the
+# "You don't have access" and "not found" screens throw no JS error,
+# so checking for errors alone passed on both.
 _ADMIN_SPA_ROUTES = [
-    "/app/dashboard",
-    "/app/transfers",
-    "/app/return-checks",
-    "/app/batches",
-    "/app/daily",
-    "/app/customers",
-    "/app/admin/audit-log",
-    # PR #577 added these to the user-menu dropdown — verify the
-    # routes themselves still render. (The dropdown link reachability
-    # is covered by `test_admin_user_menu_dropdown_opens` below.)
-    # Profile collapsed from /account/profile into the first
-    # tab of /settings; the old URL still redirects there.
-    "/app/settings/profile",
-    "/app/account/notifications",
+    ("/app/dashboard", "Dashboard"),
+    ("/app/transfers", "Transfers"),
+    ("/app/return-checks", "Returned checks"),
+    # The old batches page is a tab of Reconcile now.
+    ("/app/batches", "Reconcile"),
+    ("/app/daily", "MSB daily book"),
+    ("/app/customers", "Customers"),
+    ("/app/admin/audit-log", "Audit log"),
+    ("/app/settings/profile", "Personal info"),
+    ("/app/account/notifications", "Notifications"),
 ]
+
+
+def _assert_healthy(page):
+    """No uncaught JS error, and no API call refused or crashed."""
+    assert not page.js_errors, f"{page.url} threw JS errors: {page.js_errors}"
+    assert not page.api_errors, f"{page.url} had failed API calls: {page.api_errors}"
 
 
 # ── Pages render with no uncaught JS errors ─────────────────────
 
 
-@pytest.mark.parametrize("path", _ADMIN_SPA_ROUTES)
-def test_admin_page_loads_without_js_errors(admin_page, smoke_server, path):
+@pytest.mark.parametrize("path, heading", _ADMIN_SPA_ROUTES)
+def test_admin_page_loads_without_js_errors(admin_page, smoke_server, path, heading):
     admin_page.goto(smoke_server + path)
+    # "Audit log" is read out as "Audit log More info" when the
+    # heading carries an (i), so match how it starts.
+    title = re.compile(rf"^{re.escape(heading)}\b")
+    expect(admin_page.get_by_role("heading", name=title).first).to_be_visible()
     admin_page.wait_for_load_state("networkidle")
-    assert not admin_page.js_errors, (
-        f"page {path} threw JS errors: {admin_page.js_errors}"
-    )
+    _assert_healthy(admin_page)
 
 
-# ── User-menu dropdown (avatar button → Profile / Sign out) ─────
+# ── User-menu dropdown (avatar button → Settings / Sign out) ─────
 
 
 def _open_user_menu(page):
@@ -56,24 +66,23 @@ def _open_user_menu(page):
     set by ``UserMenu.tsx`` — that's the stable selector across
     role flavors."""
     avatar = page.locator("button[aria-label^='User menu for']").first
-    avatar.wait_for(state="visible", timeout=2000)
     avatar.click()
 
 
 def test_admin_user_menu_dropdown_opens(admin_page, smoke_server):
-    """Click the topbar avatar → Profile / Notifications / Sign out
+    """Click the topbar avatar → Settings / Notifications / Sign out
     items appear. PR #577 restored this dropdown after the SPA
     migration dropped it. Without it, users had no entry into the
     per-user account screens."""
     admin_page.goto(smoke_server + "/app/dashboard")
     admin_page.wait_for_load_state("networkidle")
     _open_user_menu(admin_page)
-    # menuitem role covers both the <Link>s (Profile / Notifications)
+    # menuitem role covers both the <Link>s (Settings / Notifications)
     # and the <button> (Sign out) — they all share that semantic role.
-    assert admin_page.get_by_role("menuitem", name="Profile").first.is_visible()
-    assert admin_page.get_by_role("menuitem", name="Notifications").first.is_visible()
-    assert admin_page.get_by_role("menuitem", name="Sign out").first.is_visible()
-    assert not admin_page.js_errors
+    expect(admin_page.get_by_role("menuitem", name="Settings").first).to_be_visible()
+    expect(admin_page.get_by_role("menuitem", name="Notifications").first).to_be_visible()
+    expect(admin_page.get_by_role("menuitem", name="Sign out").first).to_be_visible()
+    _assert_healthy(admin_page)
 
 
 # ── Critical entry-point: +New Transfer ─────────────────────────
@@ -83,27 +92,22 @@ def test_new_transfer_button_reachable(admin_page, smoke_server):
     """The +New Transfer entry point must always be live. If the
     sidebar nav breaks (CSS regression, JS error, missing route),
     cashiers can't log work."""
-    admin_page.goto(smoke_server + "/app/dashboard")
-    admin_page.wait_for_load_state("networkidle")
-    # Sidebar link + any in-page CTA both point at the same SPA URL.
-    new_xfer = admin_page.locator("a[href='/app/transfers/new']").first
-    new_xfer.wait_for(state="visible", timeout=2000)
-    new_xfer.click()
+    admin_page.goto(smoke_server + "/app/transfers")
+    admin_page.locator("a[href='/app/transfers/new']").first.click()
     admin_page.wait_for_url("**/app/transfers/new")
-    # The form must render the sender input — that's the entry field.
-    assert admin_page.locator("input[name='sender_name']").first.is_visible()
-    assert not admin_page.js_errors
+    # The form must render its sender section and its Save button.
+    expect(admin_page.get_by_role("heading", name="Sender", exact=True)).to_be_visible()
+    expect(admin_page.get_by_role("button", name="Save transfer")).to_be_visible()
+    _assert_healthy(admin_page)
 
 
-# ── Return checks: list-page Edit button reachable ──────────────
+# ── Return checks: a row opens its check ──────────────
 
 
-def test_return_checks_list_has_edit_affordance(admin_page, smoke_server):
-    """PR #578 added an explicit "Edit / Record payment" button on
-    every return-check row after a user reported the list page felt
-    inert (rows weren't clearly clickable). This smoke locks in
-    that affordance — if it disappears or the link target breaks,
-    cashiers lose access to the edit page.
+def test_return_check_row_opens_the_check(admin_page, smoke_server):
+    """A click on a returned check's row opens it, with its "Record
+    payment" button. If that breaks, cashiers lose the only way from
+    the list to the check.
 
     Seeds one return check first so the table renders at least one
     row."""
@@ -130,19 +134,14 @@ def test_return_checks_list_has_edit_affordance(admin_page, smoke_server):
 
     admin_page.goto(smoke_server + "/app/return-checks")
     admin_page.wait_for_load_state("networkidle")
-    # Look for any link pointing at the edit page for this row.
-    edit_link = admin_page.locator(
-        f"a[href='/app/return-checks/{rc_id}/edit']",
-    ).first
-    edit_link.wait_for(state="visible", timeout=2000)
-    edit_link.click()
+    # The whole row opens the check.
+    admin_page.get_by_role("cell", name="Smoke Test Co").first.click()
     admin_page.wait_for_url(f"**/return-checks/{rc_id}/edit")
-    # The edit form's customer_name input is the canonical entry field.
-    assert admin_page.locator("input[type='text']").first.is_visible()
+    expect(admin_page.get_by_role("heading", name=f"Returned check #{rc_id}")).to_be_visible()
     # Record-payment form is the partial-pay UI added in PR #576.
     # The "Record payment" button is the discoverable affordance.
-    assert admin_page.get_by_role("button", name="Record payment").first.is_visible()
-    assert not admin_page.js_errors
+    expect(admin_page.get_by_role("button", name="Record payment").first).to_be_visible()
+    _assert_healthy(admin_page)
 
 
 # ── Customer directory: search-box debounce + live results ─────
@@ -156,8 +155,8 @@ def test_customers_search_finds_seeded_row(admin_page, smoke_server):
 
     Seeds one customer first so a search has something to match.
     The search debounces 300ms (CLAUDE.md "Table search UX"), so
-    the test fills the input and waits for the API call to
-    settle via ``networkidle`` rather than asserting immediately.
+    the test fills the input and waits for the search to reach the
+    URL rather than asserting immediately.
     """
     from api.Modules.Customers.Models import Customer
     from api.Modules.Tenancy.Models import Store
@@ -185,13 +184,12 @@ def test_customers_search_finds_seeded_row(admin_page, smoke_server):
     # uses that across every list page (CLAUDE.md "Table search
     # UX").
     search = admin_page.locator("input[type='search']").first
-    search.wait_for(state="visible", timeout=2000)
     search.fill("Smoke")
-    # Debounce window (300ms) + API round-trip + render.
-    admin_page.wait_for_load_state("networkidle")
-    # The result row renders the seeded full_name verbatim.
-    assert admin_page.get_by_text("Smoke Customer LLC").first.is_visible()
-    assert not admin_page.js_errors
+    # The search reached the URL (after the 300ms debounce), and the
+    # result row renders the seeded full_name verbatim.
+    admin_page.wait_for_url("**/customers?*Smoke*")
+    expect(admin_page.get_by_text("Smoke Customer LLC").first).to_be_visible()
+    _assert_healthy(admin_page)
 
 
 # ── Admin subscription: page renders without crash ─────────────
@@ -208,21 +206,20 @@ def test_admin_subscription_page_loads(admin_page, smoke_server):
     admin_page.wait_for_load_state("networkidle")
     # PageHeader's title is the canonical "did the page render"
     # marker.
-    assert admin_page.get_by_role("heading", name="Billing & Subscription").first.is_visible()
+    expect(admin_page.get_by_role("heading", name="Store settings", exact=True)).to_be_visible()
     # On a trial store, the "Choose a Plan" link is the visible
     # CTA. The link target may be ``/subscribe`` or a Stripe
     # portal URL depending on plan state — assert by role rather
     # than href so the test isn't tied to a specific plan flow.
     cta = admin_page.get_by_role("link", name=re_choose())
-    assert cta.first.is_visible()
-    assert not admin_page.js_errors
+    expect(cta.first).to_be_visible()
+    _assert_healthy(admin_page)
 
 
 def re_choose():
     """Helper — Playwright's ``get_by_role`` accepts a regex via
     ``re.compile``. Matches the "Choose a Plan" CTA whether the
     plan is trial / inactive / paid."""
-    import re
     return re.compile(r"Choose|Change.*plan", re.IGNORECASE)
 
 
@@ -231,7 +228,7 @@ def re_choose():
 
 def test_forgot_password_form_submits(page, smoke_server):
     """Logged-out flow: a user lands on /app/login, taps "Forgot
-    password?", submits their username, and gets the
+    password?", submits their email, and gets the
     "Check your email" generic response (regardless of whether the
     account exists — CLAUDE.md invariant #10).
 
@@ -240,14 +237,8 @@ def test_forgot_password_form_submits(page, smoke_server):
     pre-logged-in ``admin_page``)."""
     page.goto(smoke_server + "/app/forgot-password")
     page.wait_for_load_state("networkidle")
-    page.fill("input[name='username']", "admin@test.com")
+    page.locator("input[type='email']").fill("admin@test.com")
     page.click("button[type='submit']")
-    # The success-state is a brief generic message; CLAUDE.md
-    # invariant #10 is "always respond with `Check your email`
-    # regardless of whether the account exists." Wait for the
-    # text to appear (server round-trip + re-render).
-    page.wait_for_load_state("networkidle")
-    assert page.get_by_text("Check your email", exact=False).first.is_visible(
-        timeout=3000,
-    )
-    assert not page.js_errors
+    # Invariant #10: the same message whether or not the account exists.
+    expect(page.get_by_text("Check your email", exact=False).first).to_be_visible()
+    _assert_healthy(page)

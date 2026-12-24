@@ -24,7 +24,6 @@ Design choices:
 Run only the smoke layer: `pytest tests/smoke/`
 Run everything else:     `pytest tests/ --ignore=tests/smoke`
 """
-import os
 import socket
 import threading
 import time
@@ -59,26 +58,54 @@ def _free_port():
     return port
 
 
+def _bind_everything_to(engine):
+    """Point the app and the test shim at ``engine``.
+
+    The parent conftest imports the app, which builds the engine from
+    ``sqlite:///:memory:`` before any fixture runs, so changing
+    ``DATABASE_URL`` here is too late. That database is one connection
+    shared by every thread: fine for the unit suite, but a real server
+    answering several requests at once trips over it, and an Admin's
+    pages came back as 403 and 404."""
+    from api.Core.Database import session as core_session
+    from api.Core.Permissions import _reset_enforcer
+    from tests import _app
+
+    db.session.remove()
+    core_session._engine = engine
+    core_session._session_factory = None
+    _app._engine = engine
+    _app._Session.configure(bind=engine)
+    type(db).engine = engine
+    _reset_enforcer()
+
+
 @pytest.fixture(scope="session")
 def smoke_server(tmp_path_factory):
     """Boot uvicorn in a daemon thread bound to a tempfile SQLite.
     Yields a base URL for Playwright to point at; shuts the server
-    down when the session ends."""
+    down when the session ends and hands the unit suite its own
+    database back."""
     import uvicorn
+    from sqlalchemy import create_engine
+
+    from api.Core.Permissions import seed_defaults
+    from tests.conftest import seed_test_data
 
     db_path = tmp_path_factory.mktemp("smoke") / "smoke.db"
-    # Force the app's DATABASE_URL to our smoke DB. The ``asgi``
-    # module is already imported by the parent conftest at this
-    # point, so we have to re-bind SQLAlchemy's engine. Set the env
-    # var so anything that reads it later sees the right value, then
-    # dispose the cached engine so the next bind uses the new URI.
-    os.environ["DATABASE_URL"] = f"sqlite:///{db_path}"
+    unit_engine = db.engine
+    smoke_engine = create_engine(
+        f"sqlite:///{db_path}", future=True,
+        connect_args={"check_same_thread": False, "timeout": 30},
+    )
+    _bind_everything_to(smoke_engine)
     with db_session():
-        db.engine.dispose()
         db.create_all()
-        # Seed the same fixture data the unit conftest creates so
+        # Permissions first: they build their own table over a second
+        # connection, which SQLite refuses while a seed is uncommitted.
+        seed_defaults()
+        # Then the same fixture data the unit conftest creates, so
         # our test logins match what the rest of the suite expects.
-        from tests.conftest import seed_test_data
         seed_test_data()
 
     from asgi import asgi_app
@@ -101,7 +128,9 @@ def smoke_server(tmp_path_factory):
             time.sleep(0.05)
     yield f"http://127.0.0.1:{port}"
     srv.should_exit = True
-    t.join(timeout=2)
+    t.join(timeout=5)
+    _bind_everything_to(unit_engine)
+    smoke_engine.dispose()
 
 
 @pytest.fixture(scope="session")
@@ -139,26 +168,27 @@ def page(browser):
     aren't bugs in our code. `pageerror` only fires for genuine
     uncaught JS exceptions, which is what we care about."""
     ctx = browser.new_context()
+    ctx.set_default_timeout(15_000)
     p = ctx.new_page()
     js_errors = []
     p.on("pageerror", lambda e: js_errors.append(str(e)))
     p.js_errors = js_errors  # Tests read this directly.
+    # Any API call the server refused or crashed on.
+    api_errors = []
+    p.on("response", lambda r: api_errors.append(f"{r.status} {r.url}")
+         if "/api/v2/" in r.url and r.status >= 400 else None)
+    p.api_errors = api_errors
     yield p
     ctx.close()
 
 
-def _login_via_form(page, base_url, username, password, store_slug=None):
-    """Drive the password-login flow. Used by the role-fixtures below."""
-    if store_slug:
-        page.goto(f"{base_url}/login?store={store_slug}")
-    else:
-        page.goto(f"{base_url}/login")
-    page.fill("input[name='username']", username)
-    page.fill("input[name='password']", password)
-    page.click("button[type='submit']")
-    # Wait for the post-login redirect to settle. The dashboard is
-    # the standard landing for an admin; loading state covers
-    # both paths.
+def _login_via_form(page, base_url, username, password):
+    """Sign in the way a person does: by the labels on the form."""
+    page.goto(f"{base_url}/app/login")
+    page.locator("input[autocomplete='username']").fill(username)
+    page.locator("input[type='password']").fill(password)
+    page.get_by_role("button", name="Sign in").click()
+    page.wait_for_url("**/app/dashboard")
     page.wait_for_load_state("networkidle")
 
 
@@ -167,8 +197,7 @@ def admin_page(page, smoke_server):
     """A `page` already signed in as the seeded test admin."""
     _login_via_form(page, smoke_server,
                      username="admin@test.com",
-                     password="testpass123!",
-                     store_slug="test-store")
+                     password="testpass123!")
     return page
 
 
