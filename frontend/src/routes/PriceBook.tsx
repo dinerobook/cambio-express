@@ -58,7 +58,6 @@ export default function PriceBook() {
             <InfoTip text={t("pb.tip")} />
           </>
         }
-        subtitle={t("pb.subtitle")}
       />
       <TabsBar>
         <TabsButton active={tab === "items"} onClick={() => setTab("items")}>
@@ -408,6 +407,7 @@ function SeedPreview({
               new: <strong>{preview.new_count}</strong>,
               existing: preview.existing_count,
             })}
+            <InfoTip text={t("pb.foundTip")} />
           </p>
           <div style={{ maxHeight: "18rem", overflowY: "auto" }}>
             <Table>

@@ -167,7 +167,7 @@ export default function CheckCashingReport() {
   return (
     <PageShell>
       <PageCrumbs />
-      <PageHeader title={title} subtitle={t("checkCashing.repSubtitle")} />
+      <PageHeader title={title} tip={t("checkCashing.repSubtitle")} />
       <Card className={styles.search}>
         <div className={styles.fieldGrid}>
           <Field label={t("checkCashing.from")}>

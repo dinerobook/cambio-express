@@ -10,6 +10,7 @@ import { FeeFields, type FeeKind } from "../components/CheckCashingFields";
 import { DeskColumns, DeskForm, DeskPage, DeskPane } from "../components/DeskPage";
 import { PageCrumbs } from "../components/PageCrumbs";
 import {
+  InfoTip,
   Alert, Button, Card, ConfirmDialog, ErrorState, Field, FormActions, Input, Loading, MoneyInput,
   PageHeader, SectionTitle, Select, Switch, useToast,
 } from "../components/ui";
@@ -141,14 +142,13 @@ export default function CheckCashingSettings() {
   return (
     <DeskPage>
       <PageCrumbs />
-      <PageHeader title={title} subtitle={t("checkCashing.settingsSubtitle")} />
+      <PageHeader title={title} />
 
       <DeskColumns>
         <DeskForm onSubmit={onSubmit}>
           <DeskPane className="ds-form">
           <Card>
-            <SectionTitle>{t("checkCashing.defaultFee")}</SectionTitle>
-            <p className={styles.note}>{t("checkCashing.defaultFeeHint")}</p>
+            <SectionTitle tip={t("checkCashing.defaultFeeHint")}>{t("checkCashing.defaultFee")}</SectionTitle>
             <div className={styles.fieldGrid}>
               <FeeFields
                 label={t("checkCashing.feeType")}
@@ -205,7 +205,7 @@ export default function CheckCashingSettings() {
           </Card>
 
           <Card>
-            <SectionTitle>{t("checkCashing.dailyLimit")}</SectionTitle>
+            <SectionTitle tip={t("checkCashing.dailyLimitHint")}>{t("checkCashing.dailyLimit")}</SectionTitle>
             <Switch
               checked={form.limit_on}
               onChange={(on) => setForm({ ...form, limit_on: on })}
@@ -221,12 +221,10 @@ export default function CheckCashingSettings() {
                 />
               </div>
             )}
-            <p className={styles.note}>{t("checkCashing.dailyLimitHint")}</p>
           </Card>
 
           <Card>
-            <SectionTitle>{t("checkCashing.ctrSettings")}</SectionTitle>
-            <p className={styles.note}>{t("checkCashing.ctrSettingsHint")}</p>
+            <SectionTitle tip={t("checkCashing.ctrSettingsHint")}>{t("checkCashing.ctrSettings")}</SectionTitle>
             <div className={styles.fieldGrid}>
               <Field label={t("checkCashing.legalName")}>
                 <Input
@@ -283,13 +281,15 @@ export default function CheckCashingSettings() {
                 />
               </Field>
             </div>
-            <Switch
-              checked={form.gto_enabled}
-              onChange={(on) => setForm({ ...form, gto_enabled: on })}
-            >
-              {t("checkCashing.gtoOn")}
-            </Switch>
-            <p className={styles.note}>{t("checkCashing.gtoHint")}</p>
+            <div className={styles.switchTip}>
+              <Switch
+                checked={form.gto_enabled}
+                onChange={(on) => setForm({ ...form, gto_enabled: on })}
+              >
+                {t("checkCashing.gtoOn")}
+              </Switch>
+              <InfoTip text={t("checkCashing.gtoHint")} />
+            </div>
           </Card>
 
           </DeskPane>
@@ -339,7 +339,7 @@ function ThisComputer() {
 
   return (
     <Card>
-      <SectionTitle>{t("checkCashing.computerTitle")}</SectionTitle>
+      <SectionTitle tip={t("checkCashing.computerHint")}>{t("checkCashing.computerTitle")}</SectionTitle>
       {d && (
         <p className={styles.note}>
           {t("checkCashing.computerLine", {
@@ -348,7 +348,6 @@ function ThisComputer() {
           })}
         </p>
       )}
-      <p className={styles.note}>{t("checkCashing.computerHint")}</p>
       <Button type="button" tone="danger" size="sm" onClick={() => { setError(null); setConfirming(true); }}>
         {t("checkCashing.switchOff")}
       </Button>

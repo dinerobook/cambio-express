@@ -426,7 +426,7 @@ def test_columns_found_by_name_in_any_order(client, test_store_id):
         '<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>&a;</t></is></c></row>'
         '</sheetData></worksheet>'
     )), "could not be read"),
-])
+], ids=["not_a_zip", "no_price_column", "no_header_row", "xml_entity"])
 def test_unreadable_files_are_refused(client, test_store_id, data, needle):
     h = _admin(client, test_store_id)
     resp = _post_import(client, h, data)

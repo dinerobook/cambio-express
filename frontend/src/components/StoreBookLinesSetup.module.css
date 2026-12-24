@@ -5,16 +5,6 @@
  * form's fields stack, two to a row from 40rem. Tokens only. */
 
 .hint,
-.intro {
-  margin: 0.75rem 0 0;
-  font-size: 0.85rem;
-  color: var(--db-text-muted);
-}
-
-.intro {
-  margin: 0 0 0.75rem;
-}
-
 .columns {
   display: flex;
   flex-direction: column;

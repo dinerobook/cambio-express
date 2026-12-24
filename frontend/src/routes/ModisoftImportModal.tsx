@@ -6,6 +6,7 @@ import {
   type ModisoftImportReport,
 } from "../api/catalog";
 import {
+  InfoTip,
   Alert, Button, Checkbox, KpiCard, KpiGrid, Modal, ModalActions, useToast,
 } from "../components/ui";
 import { apiErrorMessage } from "../lib/api";
@@ -100,7 +101,10 @@ export function ModisoftImportModal({
       onClose={() => { reset(); onClose(); }}
     >
       <div className={styles.pane}>
-        <p className={styles.lead}>{t("pb.importLead")}</p>
+        <p className={styles.lead}>
+          {t("pb.importLead")}
+          <InfoTip text={t("pb.importLeadTip")} />
+        </p>
         <div className={styles.uploadRow}>
           <input
             ref={fileRef}

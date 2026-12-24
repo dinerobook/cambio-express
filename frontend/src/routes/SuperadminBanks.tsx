@@ -5,6 +5,7 @@ import { api, apiErrorMessage } from "../lib/api";
 import { canDo } from "../lib/access";
 import type { components } from "../api/openapi";
 import {
+  InfoTip,
   Alert, Button, Checkbox, ConfirmDialog, Empty, ErrorState, Field, Input, Modal,
   ModalActions, PageHeader, PageShell, PageSkeleton, Pill, RowActions, Section,
   Table, Textarea, tdStyle, thStyle, useToast,
@@ -68,7 +69,7 @@ export default function SuperadminBanks() {
       <PageCrumbs />
       <PageHeader
         title={navWord("Banks")}
-        subtitle={t("banks.subtitle")}
+        tip={t("banks.subtitle")}
         actions={(
           <Button perm="sa_banks.create" onClick={() => setEditing("new")}>
             {t("banks.add")}
@@ -217,12 +218,14 @@ function BankForm({
         <Field label={t("banks.accounts")} hint={t("banks.accountsHint")} required>
           <Textarea rows={2} value={accounts} onChange={(e) => setAccounts(e.target.value)} />
         </Field>
-        <Field label={t("banks.transfer")} hint={t("banks.transferHint")}>
+        <Field label={t("banks.transfer")} hint={t("banks.transferHint")} tip={t("banks.transferTip")}>
           <Textarea rows={2} value={transfer} onChange={(e) => setTransfer(e.target.value)} />
         </Field>
         <fieldset className={styles.rulesBox}>
-          <legend className={styles.legend}>{tn("banks.rulesCount", rules.length)}</legend>
-          <p className={styles.hint}>{t("banks.rulesHint")}</p>
+          <legend className={styles.legend}>
+            {tn("banks.rulesCount", rules.length)}
+            <InfoTip text={t("banks.rulesHint")} />
+          </legend>
           <div className={styles.rules}>
             {rules.map((r, i) => (
               <div key={i} className={styles.rule}>

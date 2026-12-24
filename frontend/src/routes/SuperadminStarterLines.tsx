@@ -110,7 +110,7 @@ export default function SuperadminStarterLines() {
       <PageCrumbs />
       <PageHeader
         title={navWord("Starting lines")}
-        subtitle={t("starterLine.subtitle")}
+        tip={t("starterLine.subtitle")}
         actions={(
           <Button perm={`${PERM}.create`} onClick={() => setEditing("new")}>
             {t("starterLine.add")}
@@ -229,7 +229,7 @@ function StarterForm({
             ))}
           </Select>
         </Field>
-        <Field label={t("starterLine.type")} hint={t("starterLine.typeHint")}>
+        <Field label={t("starterLine.type")} tip={t("starterLine.typeHint")}>
           <Select value={type} onChange={(e) => setType(e.target.value)}>
             <option value="">{t("starterLine.typeNone")}</option>
             {!known && <option value={type}>{typeName(type, types)}</option>}

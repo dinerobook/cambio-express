@@ -11,6 +11,7 @@ import { ApiError } from "../lib/api";
 import { englishLeftovers } from "../test/i18n";
 import { renderRoute, signInAs } from "../test/renderRoute";
 import { TEST_ADMIN } from "../test/setup";
+import { tipText } from "../test/tips";
 
 // Currency Transaction Reports (CheckCashing INVARIANTS "CTR"): the
 // Compliance page lists the reports, soonest deadline first, for the
@@ -114,11 +115,12 @@ describe("who opens Compliance", () => {
 describe("the Compliance page", () => {
   it("lists reports to file first, with the deadline", () => {
     renderRoute(<CheckCompliance />);
-    expect(screen.getByRole("heading", { name: "Compliance" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /^Compliance/ })).toBeInTheDocument();
     expect(api.useCtrs).toHaveBeenLastCalledWith(expect.objectContaining({ status: "to_file", q: "" }));
     expect(screen.getByText("Persona Prueba")).toBeInTheDocument();
     expect(screen.getByText("$10,450.00")).toBeInTheDocument();
-    expect(screen.getByText(/bsaefiling.fincen.treas.gov/)).toBeInTheDocument();
+    expect(screen.queryByText(/bsaefiling.fincen.treas.gov/)).not.toBeInTheDocument();
+    expect(tipText(screen.getByRole("heading", { level: 1 }))).toMatch(/bsaefiling.fincen.treas.gov/);
     expect(screen.getByRole("button", { name: /Export CSV/i })).toBeInTheDocument();
   });
 

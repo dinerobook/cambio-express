@@ -146,7 +146,7 @@ export default function SuperadminBilling() {
       <PageCrumbs />
       <PageHeader
         title={navWord("Billing")}
-        subtitle={t("saBill.subtitle")}
+        tip={t("saBill.subtitle")}
       />
       <BillingTabs />
 
@@ -193,7 +193,7 @@ export default function SuperadminBilling() {
           </div>
 
           <StoreList
-            title={t("saBill.trialEnded")} hint={t("saBill.trialEndedHint")}
+            title={t("saBill.trialEnded")} tip={t("saBill.trialEndedHint")}
             rows={data.trial_ended} empty={t("saBill.noTrialEnded")}
             render={(s) => (
               <>
@@ -205,7 +205,7 @@ export default function SuperadminBilling() {
 
           <div className={styles.grid}>
             <StoreList
-              title={t("saBill.toDelete")} hint={t("saBill.queueHint")}
+              title={t("saBill.toDelete")} tip={t("saBill.queueHint")}
               rows={data.retention_queue} empty={t("saBill.noQueue")}
               meta={(s) => t("saBill.deletedOn", { date: formatDate(s.data_retention_until) })}
               render={(s) => (
@@ -218,7 +218,7 @@ export default function SuperadminBilling() {
               )}
             />
             <StoreList
-              title={t("saBill.dataKept")} hint={t("saBill.keptHint")}
+              title={t("saBill.dataKept")} tip={t("saBill.keptHint")}
               rows={data.data_kept} empty={t("saBill.noKept")}
               meta={(s) => (s.canceled_at
                 ? t("saBill.cancelledOn", { date: formatDate(s.canceled_at) })
@@ -363,18 +363,17 @@ function Tile({ label, rows, tone }: {
 /** One card of stores: a title, an optional line saying what the
  *  list means, the rows (each opens the store's page) or the empty
  *  line. */
-function StoreList({ title, hint, rows, empty, meta, render }: {
+function StoreList({ title, tip, rows, empty, meta, render }: {
   title: string;
-  hint?: string;
+  tip?: string;
   rows: BillingRow[];
   empty: string;
   meta?: (row: BillingRow) => ReactNode;
   render: (row: BillingRow) => ReactNode;
 }) {
   return (
-    <Section title={title}>
+    <Section title={title} tip={tip}>
       <Card>
-        {hint && <p className={styles.hint}>{hint}</p>}
         {rows.length === 0 ? (
           <EmptyState title={empty} />
         ) : (

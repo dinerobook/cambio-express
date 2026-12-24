@@ -1,14 +1,34 @@
 name: CI
 
+# Every check runs on every pull request, tested as it will be once
+# merged into main, and again on main after the merge. A push to a
+# branch runs nothing by itself: with an open pull request it would
+# run every check twice.
 on:
   push:
-    branches: ["**"]
+    branches: [main]
   pull_request:
     branches: ["**"]
 
+permissions:
+  contents: read
+
+env:
+  DATABASE_URL: "sqlite:///:memory:"
+  SECRET_KEY: "ci-secret"
+  STRIPE_SECRET_KEY: "sk_test_ci"
+  STRIPE_BASIC_PRICE_ID: "price_basic_ci"
+  STRIPE_PRO_PRICE_ID: "price_pro_ci"
+  STRIPE_WEBHOOK_SECRET: "whsec_ci"
+
+# The jobs below run at the same time. The last one, ``build``, is the
+# check main requires before a merge: it is green only when every
+# other job is. A new job must be added to its ``needs``
+# (tests/test_ci_workflow.py fails otherwise).
 jobs:
-  build:
-    name: Syntax + Import + Tests
+  # ── Syntax, import, types, SPA lint and build ───────────────
+  checks:
+    name: Types, lint and build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -16,77 +36,27 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          # Pinned to 3.11. The leaked-TestClient pathology that
-          # originally forced this pin was fixed in PR #555 (every
-          # bare ``TestClient(api_app)`` site migrated to a
-          # ``yield``-managed fixture; the conftest's autoclose
-          # monkey-patch deleted). 3.12 has not been validated end-
-          # to-end yet — bumping deserves its own PR.
+          # Pinned to 3.11 in every job: 3.12 has not been validated
+          # end-to-end yet, and bumping deserves its own PR.
           python-version: "3.11"
           cache: pip
 
       - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
-          pip install coverage
+        run: pip install -r requirements.txt
 
       - name: Compile check (catches syntax/indentation errors)
         run: python -m compileall -q .
 
       - name: Import smoke test (catches runtime import errors)
         env:
-          DATABASE_URL: "sqlite:///:memory:"
-          SECRET_KEY: "ci-secret"
-          STRIPE_SECRET_KEY: "sk_test_ci"
-          STRIPE_BASIC_PRICE_ID: "price_basic_ci"
-          STRIPE_PRO_PRICE_ID: "price_pro_ci"
-          STRIPE_WEBHOOK_SECRET: "whsec_ci"
           DINEROBOOK_SKIP_INIT_DB: "1"
         run: python -c "import asgi; print('import OK')"
 
-      - name: Run tests with coverage
-        # --source=api covers the FastAPI tree. PR #550 (kill Flask)
-        # removed the legacy ``app.py`` monolith; ``api/Modules/`` is
-        # the entirety of production code now.
-        #
-        # --fail-under=80 reflects the broader scope across api/.
-        # Raise this by 5pt each time we clear a sustained ~5pt
-        # buffer so new code is incentivized to carry its own tests.
-        #
-        # tests/smoke/ excluded here — that layer needs Playwright +
-        # a real browser and runs in the dedicated step below.
-        # --tb=short -rfE surfaces the first failing test name +
-        # short traceback in the GitHub Actions log so we can debug
-        # without downloading raw artifacts.
-        env:
-          DATABASE_URL: "sqlite:///:memory:"
-          SECRET_KEY: "ci-secret"
-          STRIPE_SECRET_KEY: "sk_test_ci"
-          STRIPE_BASIC_PRICE_ID: "price_basic_ci"
-          STRIPE_PRO_PRICE_ID: "price_pro_ci"
-          STRIPE_WEBHOOK_SECRET: "whsec_ci"
-        run: |
-          coverage run --source=api -m pytest --tb=short -rfE --ignore=tests/smoke
-          coverage report --fail-under=80
-
-      # ── mypy strict on the ratchet subset ─────────────────────
-      # E5 (BACKLOG.md).  ``pyproject.toml`` enumerates the files
-      # currently held to ``--strict``; the rest of the tree is
-      # checked permissively (or not at all).  New files are added
-      # to the ratchet as each module gets cleaned up — this step
-      # exists so a regression on the already-clean subset can't
-      # land silently.
+      # ``pyproject.toml`` lists the files held to ``--strict``; the
+      # list grows as each module gets cleaned up.
       - name: Type check (mypy strict ratchet)
         run: python -m mypy
 
-      # ── SPA build + lint gate ─────────────────────────────────
-      # Catches TS regressions and eslint violations before they
-      # ship. The SPA is served as static assets out of
-      # frontend/dist/ — when the build silently breaks, every
-      # /app/* route returns a 503 fallback (we hit this multiple
-      # times during the SPA migration). Build here so a broken
-      # bundle is a red CI light, not a production discovery.
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
@@ -100,73 +70,97 @@ jobs:
 
       - name: Lint frontend (eslint --max-warnings 0)
         working-directory: frontend
-        # `--max-warnings 0` makes ANY warning a CI failure. eslint
-        # config currently has 0 errors + 0 warnings on main; new
-        # rules added later default to error severity and need to
-        # be cleaned up before they reach this gate.
         run: npm run lint -- --max-warnings 0
 
+      # When the build silently breaks, every /app/* route returns a
+      # 503 fallback, so a broken bundle must be a red light here.
       - name: Build frontend (tsc + vite)
         working-directory: frontend
         run: npm run build
 
-      # ── Browser smoke layer ───────────────────────────────────
-      # Catches silent JS errors in the page chrome — the gap that
-      # let PR #197 (owner avatar dropdown) and PR #198 (return-check
-      # +Payment button) ship. Runs after the unit suite; if the unit
-      # suite fails first we don't pay the Chromium-download cost.
-      #
-      # Marked `continue-on-error: true` so a flaky Playwright install
-      # / browser-launch issue doesn't gate the unit suite. The smoke
-      # layer is a high-value signal but the unit suite is the
-      # ground-truth CI gate. When smoke is reliably passing for a
-      # week, drop continue-on-error.
-      #
-      # `set -x` echoes commands so the failing line is obvious in the
-      # raw log; `set -e` ensures the first non-zero exit propagates.
-      - name: Install Playwright browser
-        continue-on-error: true
-        # ``--with-deps`` lets Playwright apt-install the OS libraries
-        # (libnss3, libatk-1.0-0, libxkbcommon0, libgbm1, libasound2t64,
-        # etc.) that Chromium needs at launch time. Without this the
-        # ``playwright install chromium`` step downloads the binary
-        # successfully but the first Chromium spawn in
-        # ``smoke_server`` fails with a cryptic shared-library error,
-        # which is what was masking this slot earlier.
-        #
-        # Diagnostics: print python + playwright + apt versions on
-        # every run so the next failure (if any) is self-diagnosing
-        # from the raw log without having to add ``set -x`` later.
+  # ── API tests ───────────────────────────────────────────────
+  # The whole suite, split in six by ``--shard`` (tests/_shards.py).
+  # Each share measures its own coverage and writes down which tests
+  # it ran; ``build`` adds both up.
+  api-tests:
+    name: API tests (${{ matrix.shard }}/6)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt coverage
+
+      # tests/smoke/ needs a real browser and runs in browser-tests.
+      - name: Run tests with coverage (share ${{ matrix.shard }} of 6)
+        env:
+          COVERAGE_FILE: ci-report/coverage-${{ matrix.shard }}
         run: |
-          set -ex
-          python --version
-          pip --version
-          pip install -r requirements-smoke.txt
-          playwright --version
-          which playwright
-          playwright install --with-deps chromium
+          mkdir ci-report
+          coverage run --source=api -m pytest --tb=short -rfE --ignore=tests/smoke --shard=${{ matrix.shard }}/6 --shard-report=ci-report/shard-${{ matrix.shard }}.json
+
+      - name: Keep the coverage and the list of tests run
+        uses: actions/upload-artifact@v4
+        with:
+          name: api-tests-${{ matrix.shard }}
+          path: ci-report/
+          if-no-files-found: error
+          retention-days: 1
+
+  # ── Browser tests ───────────────────────────────────────────
+  # The built app in a real Chromium: sign in, open the everyday
+  # pages, fail on any JS error or refused API call. A failure blocks
+  # the merge. (Until Dec 2026 this step was allowed to fail, and
+  # every test in it had been failing unseen for weeks.)
+  browser-tests:
+    name: Browser tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt -r requirements-smoke.txt
+
+      - name: Build frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+
+      # ``--with-deps`` installs the OS libraries Chromium needs.
+      - name: Install Playwright browser
+        run: playwright install --with-deps chromium
 
       - name: Run browser smoke tests
-        continue-on-error: true
-        env:
-          DATABASE_URL: "sqlite:///:memory:"
-          SECRET_KEY: "ci-secret"
-          STRIPE_SECRET_KEY: "sk_test_ci"
-          STRIPE_BASIC_PRICE_ID: "price_basic_ci"
-          STRIPE_PRO_PRICE_ID: "price_pro_ci"
-          STRIPE_WEBHOOK_SECRET: "whsec_ci"
-        # `-v --tb=short` makes any failure self-diagnosing; `-rA`
-        # shows skip/xfail summaries so an unintended import-skip
-        # doesn't quietly mask a regression.
         run: pytest tests/smoke/ -v --tb=short -rA
 
   # ── SPA unit tests (Vitest) ─────────────────────────────────
   # The ~3,000 SPA tests (screens, the kit, the consistency and
-  # Spanish guards) ran only on a developer's computer until Dec
-  # 2026, so a screen could break on main with CI green (#1137 was
-  # one). Four parallel shards keep the wall time near five
-  # minutes; each shard is its own job, so one red shard names the
-  # failing files in its own log.
+  # Spanish guards) in four parallel shards. Each shard is its own
+  # job, so one red shard names the failing files in its own log.
   spa-tests:
     name: SPA tests (${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
@@ -191,3 +185,44 @@ jobs:
       - name: Run Vitest (shard ${{ matrix.shard }} of 4)
         working-directory: frontend
         run: npx vitest run --shard=${{ matrix.shard }}/4
+
+  # ── The one check main requires ─────────────────────────────
+  # ``always()``: without it GitHub skips this job when another one
+  # fails, and a skipped required check counts as passed.
+  build:
+    name: Syntax + Import + Tests
+    runs-on: ubuntu-latest
+    needs: [checks, api-tests, browser-tests, spa-tests]
+    if: always()
+    steps:
+      - name: Every other job passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          for result in $RESULTS; do [ "$result" = success ] || exit 1; done
+
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Collect the API test reports
+        uses: actions/download-artifact@v4
+        with:
+          pattern: api-tests-*
+          path: ci-report
+          merge-multiple: true
+
+      - name: Every API test ran exactly once
+        run: python -m tests._shards ci-report 6
+
+      # Raise this by 5pt each time we clear a sustained ~5pt buffer
+      # so new code is incentivized to carry its own tests.
+      - name: Coverage of the whole suite
+        run: |
+          pip install coverage
+          coverage combine ci-report/coverage-*
+          coverage report --fail-under=80

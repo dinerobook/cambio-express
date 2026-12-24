@@ -531,39 +531,66 @@ describe("explanations go behind the (i)", () => {
   const LONG = 90;
   // Screens not swept yet. This list only gets shorter.
   const LATER = new Set<string>([
-    "banks.subtitle",
-    "banks.transferHint",
     "cats.subtitle",
-    "checkCashing.cashSubtitle",
-    "checkCashing.ctrHowTo",
-    "coa.form.carryHint",
-    "coa.form.formulaHint",
-    "dept.pageSubtitle",
-    "dev.subtitle",
-    "dtype.lineHint",
-    "dtype.sideHint",
-    "posTx.subtitle",
-    "saBill.keptHint",
-    "saBill.queueHint",
-    "saBill.trialEndedHint",
-    "saDisc.subtitle",
-    "saMaint.messageHint",
-    "saMaint.subtitle",
-    "starter.subtitle",
-    "starterLine.subtitle",
-    "starterLine.typeHint",
+    "daily.expensesCashNote",
+    "daily.expensesCheckNote",
+    "daily.payrollCheckNote",
+    "daily.purchasesCashNote",
+    "daily.purchasesCheckNote",
+    "starter.storeHelp",
+    "transfer.paidByCardHint",
+  ]);
+  // Read before a person acts, or the only thing on the screen: a
+  // warning, a consequence of saving, a state with its next step.
+  const KEEP = new Set<string>([
+    "adminSub.cancelLead",
+    "bank.connectBody",
+    "bankTxn.lockedLine",
+    "checkCashing.appOnly",
+    "checkCashing.badWriteOffMessage",
+    "checkCashing.desktopOnly",
+    "checkCashing.needsApp",
+    "checkCashing.needsManager",
+    "checkCashing.reportBadMessage",
+    "coa.applies",
+    "customer.mergeLead",
+    "daily.noMoneyOrderCompanies",
+    "dtype.reachBody",
+    "forgot.subtitle",
+    "fuel.noRegister",
+    "fuel.pay.noCardsBody",
+    "intermex.lead",
+    "match.beforeLead",
+    "money.bankChangeMessage",
+    "notify.pushNotConfigured",
+    "notify.pushUnsupported",
+    "paystub.footer",
+    "pb.found",
+    "referral.unlockLead",
+    "reset.missingHint",
+    "saMaint.confirmOnBody",
+    "sbDay.reg.shifts",
+    "sbDay.reg.taxSplit",
+    "sbDay.reg.twoCloses",
+    "signup.referral",
+    "subOk.pendingLead",
+    "tfa.saveSub",
+    "tfa.setupSub",
+    "tv.regenCopy",
   ]);
   const text = en as Record<string, string>;
   const found = routeFiles.flatMap(([, src]) => [
-    ...src.matchAll(/(?:hint|subtitle)=\{t\(\s*"([^"]+)"/g),
-    ...src.matchAll(/<p className="ds-muted">\s*\{t\(\s*"([^"]+)"/g),
-  ].map((m) => m[1]).filter((k) => (text[k] ?? "").length > LONG));
+    ...src.matchAll(/(?:\w*[hH]int|subtitle|\w*[nN]ote)=\{t\(\s*"([^"]+)"/g),
+    ...src.matchAll(/<(?:p|span|div|li|Alert tone="info")\b[^>]*>\s*\{\s*(?:t|tNodes)\(\s*"([^"]+)"/g),
+  ].map((m) => m[1])
+    // The public home page sells: its words are the page (`site.*`).
+    .filter((k) => !k.startsWith("site.") && (text[k] ?? "").length > LONG));
 
   it("puts no new long text straight on a page", () => {
-    expect([...new Set(found)].filter((k) => !LATER.has(k))).toEqual([]);
+    expect([...new Set(found)].filter((k) => !LATER.has(k) && !KEEP.has(k))).toEqual([]);
   });
 
-  it("drops a swept text from the list above", () => {
-    expect([...LATER].filter((k) => !found.includes(k))).toEqual([]);
+  it("drops a swept text from the lists above", () => {
+    expect([...LATER, ...KEEP].filter((k) => !found.includes(k))).toEqual([]);
   });
 });

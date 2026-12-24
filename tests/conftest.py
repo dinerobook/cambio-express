@@ -37,6 +37,43 @@ _ph.generate_password_hash = lambda pw, method="pbkdf2:sha256:1", salt_length=8:
 from tests._app import db, db_session
 
 
+# ─────────────────────────────────────────────────────────────
+# ``--shard N/TOTAL``: CI runs the suite in several jobs at once
+# (tests/_shards.py). Without the option every test runs.
+# ─────────────────────────────────────────────────────────────
+
+def pytest_addoption(parser):
+    parser.addoption("--shard", default=None, metavar="N/TOTAL",
+                     help="run only this share of the suite")
+    parser.addoption("--shard-report", default=None, metavar="FILE",
+                     help="write what this share collected and ran")
+
+
+def pytest_collection_modifyitems(config, items):
+    if not config.getoption("--shard"):
+        return
+    import json
+    from collections import Counter
+    from pathlib import Path
+
+    from tests._shards import parse_shard, select
+    try:
+        index, total = parse_shard(config.getoption("--shard"))
+    except ValueError as exc:
+        raise pytest.UsageError(str(exc)) from None
+    files = [item.nodeid.split("::", 1)[0] for item in items]
+    keep = select(files, index, total)
+    if config.getoption("--shard-report"):
+        Path(config.getoption("--shard-report")).write_text(json.dumps({
+            "index": index, "total": total,
+            "collected": Counter(files),
+            "selected": Counter(f for f, mine in zip(files, keep) if mine),
+        }))
+    config.hook.pytest_deselected(
+        items=[item for item, mine in zip(items, keep) if not mine])
+    items[:] = [item for item, mine in zip(items, keep) if mine]
+
+
 
 # ─────────────────────────────────────────────────────────────
 # Flask-compatible test client backed by Starlette's TestClient

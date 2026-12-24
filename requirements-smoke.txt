@@ -2,9 +2,8 @@
 # requirements.txt so the production / dev install stays small —
 # Playwright pulls ~150 MB of Chromium binaries on first run.
 #
-# Versions intentionally unpinned so CI always picks a mutually
-# compatible playwright + pytest-playwright pair. If we ever need
-# to lock the matrix, do it then with explicit pins.
+# Pinned: these tests block a merge, so a new Playwright release must
+# not turn CI red by itself. Bump both together.
 #
 # Install path:
 #   pip install -r requirements-smoke.txt
@@ -12,5 +11,5 @@
 #
 # Run:
 #   pytest tests/smoke/
-playwright
-pytest-playwright
+playwright==1.66.1
+pytest-playwright==0.10.0

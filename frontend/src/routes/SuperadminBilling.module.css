@@ -8,13 +8,6 @@
   .grid { grid-template-columns: minmax(0, 1fr); }
 }
 
-/* What a list means, in one line over its rows. */
-.hint {
-  margin: 0 0 0.5rem;
-  font-size: 0.85rem;
-  color: var(--db-text-muted);
-}
-
 /* A store's row: the name's link is stretched over the whole row
    (::after), so a click anywhere opens the store; the buttons sit
    above it and keep their own click. */

@@ -17,6 +17,7 @@ import { ApiError } from "../lib/api";
 import { englishLeftovers } from "../test/i18n";
 import { renderRoute, signInAs } from "../test/renderRoute";
 import { TEST_ADMIN } from "../test/setup";
+import { tipText } from "../test/tips";
 
 // Check cashing (standalone module behind the store's `check_desk`
 // switch): the sidebar group and route rights, the two lists, the
@@ -532,6 +533,14 @@ describe("settings", () => {
       legal_name: "Cambios Prueba LLC", ein: "123456789", street: "1 Test Ave",
       city: "Laredo", state: "TX", zip_code: "78040", gto_enabled: true,
     })));
+  });
+
+  it("a tap on the border order's (i) explains it and never flips the switch", () => {
+    renderRoute(<CheckCashingSettings />);
+    const gto = screen.getByRole("switch", { name: /Border order/ });
+    const tip = tipText(gto.closest("label")!.parentElement!);
+    expect(tip).toMatch(/Geographic Targeting Order/);
+    expect(gto).not.toBeChecked();
   });
 
   it("shows the base charge fields only when switched on, and wants both amounts", async () => {

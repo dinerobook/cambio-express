@@ -271,12 +271,13 @@ export default function CheckCustomerForm() {
           )}
 
           <Card>
-            <SectionTitle>{t("checkCashing.statusAndFee")}</SectionTitle>
+            <SectionTitle tip={canManage ? t("checkCashing.customerFeeHint") : undefined}>
+              {t("checkCashing.statusAndFee")}
+            </SectionTitle>
             {canManage ? (
               <PartyRulesFields
                 rules={rules}
                 onChange={setRules}
-                feeHint={t("checkCashing.customerFeeHint")}
               />
             ) : (
               <div className={styles.statusCell}>
