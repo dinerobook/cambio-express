@@ -7,6 +7,7 @@ to 404/422 so the service layer stays HTTP-free.
 """
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from sqlalchemy import func
@@ -262,7 +263,7 @@ def update_item(
         raise CatalogNotFoundError("Item not found.")
     # "Item 0123" is the stand-in for an item that came without a name.
     code_was = str(item.pos_code or "")
-    named = str(item.name or "") != f"Item {code_was}"
+    named = not re.fullmatch(r"Item \d+", str(item.name or ""))
     if changes.get("pos_code") is not None:
         pos_code = str(changes["pos_code"]).strip()
         if not pos_code:
@@ -479,9 +480,12 @@ def create_invoice(
         tax_cents=to_cents(fields.get("tax") or 0),
         other_cents=to_cents(fields.get("other") or 0),
         status=status,
-        paid_on=fields.get("paid_on"),
+        # Not paid: it came out of nothing yet.
+        paid_on=fields.get("paid_on") if status == "paid" else None,
         notes=str(fields.get("notes") or "").strip(),
-        paid_from_register=bool(fields.get("paid_from_register")),
+        paid_from_register=(
+            status == "paid" and bool(fields.get("paid_from_register"))
+        ),
         created_by=created_by,
     )
     invoice.lines = _build_lines(db, store_id, fields.get("lines") or [])

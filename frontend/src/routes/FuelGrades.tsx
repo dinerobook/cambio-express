@@ -43,8 +43,11 @@ export default function FuelGrades() {
 
   function replace(next: FuelGradesData) {
     qc.setQueryData(["fuel", "grades", getCurrentIdentity()?.store_id], next);
-    // The day pages list the grades too.
+    // The day pages and the invoices list the grades too, and the
+    // fuel's cost on the P&L is worked out from the tanks.
     void qc.invalidateQueries({ queryKey: ["fuel", "day"] });
+    void qc.invalidateQueries({ queryKey: ["fuel", "invoices"] });
+    void qc.invalidateQueries({ queryKey: ["retail-pl"] });
   }
 
   const title = (

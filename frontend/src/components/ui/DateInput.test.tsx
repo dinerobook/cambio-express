@@ -82,4 +82,11 @@ describe("DateInput", () => {
     expect(onClose).not.toHaveBeenCalled();
     expect(screen.getByRole("dialog", { name: "Other cash out" })).toBeInTheDocument();
   });
+
+  it("a day typed the US way does not break the calendar", async () => {
+    render(<Controlled />);
+    await userEvent.type(screen.getByLabelText("Due date"), "12/01/2026");
+    expect(screen.getByLabelText("Due date")).toHaveValue("12/01/2026");
+    expect(screen.getByRole("grid")).toBeInTheDocument();
+  });
 });

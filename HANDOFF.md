@@ -170,10 +170,9 @@ doubt, write it here rather than leaving it in chat.
 >   Never auto-seed a catalog; an empty one offers Add and Import
 >   (the starter departments list was removed, owner 2026-12-16).
 >   Always editable after. Deactivate-not-delete so
->   customizing never orphans history. Sub-departments are the
->   designed extension: a nullable `Department.parent_id` when the
->   price book lands — extend that table, don't invent a second
->   catalog.
+>   customizing never orphans history. Sub-departments
+>   were removed again (owner, 2026-12-23: a department has only
+>   Gilbarco's own fields).
 > - **MSB and back-office never blur in the UI** (owner directive,
 >   2026-08-27). Sidebar IA: Dashboard is its own top entry;
 >   "MSB Daily book" is the MSB ledger's name; Returned checks
@@ -302,7 +301,8 @@ in flight as the P2 series):**
   newest sale wins, departments via PosMerchandiseMap) and
   creates the missing items with source="gilbarco"; existing
   scan codes are never overwritten, so re-seeding is safe.
-- ✅ P2-4 — sub-departments via nullable `Department.parent_id`,
+- ✅ P2-4 (removed 2026-12-23: a department has only Gilbarco's own
+  fields) — sub-departments via nullable `Department.parent_id`,
   one level deep (Service-enforced: parent must be top-level, no
   self/cycle, a department with children can't be nested; 0
   clears the link on update). Day-close department picker +

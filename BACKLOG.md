@@ -1467,6 +1467,15 @@ The owner role and every `/owner/*` page were removed on 2026-12-04
   alerts (never sent) were removed; a later revision drops them once
   the release that still maps them is gone.
 
+- **Drop the retired department columns** (2026-12-23). Only the fields
+  of Gilbarco's Department Maintenance are kept on a department (owner).
+  `retail_department.parent_id`, `sort_order`,
+  `track_inventory`, `retail_margin`, `min_ring_cents`,
+  `max_ring_cents`, `age_time_restricted`, `import_to_deli`, `pos_icon`
+  and `retail_department_type.default_track_inventory`, `enable_margin`
+  are read by nothing; a later revision drops them once the release
+  that still reads them is gone.
+
 - **Drop the retired retail Daily book columns** (2026-12-10). Migration
   `e7a2c9d4b6f1` emptied the 45 money columns and 6 count columns in
   `RETIRED_FIELDS` / `RETIRED_COUNT_FIELDS` (`api/Modules/StoreBook/Models`)

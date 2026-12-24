@@ -79,6 +79,16 @@ def is_shift_report(model: Any) -> Any:
     )
 
 
+def is_shift_report(model: Any) -> Any:
+    """The SQL test for a Shift Close's rows: a part of the business
+    day, never read into it. Its one reader asks whether shifts are all
+    a day has."""
+    return and_(
+        model.primary_report_period == DAY_REPORT_PERIOD,
+        model.secondary_report_period > 0,
+    )
+
+
 def ingest_movement_report(
     db: Session, store_id: int, report: MovementReport, *, source_file: str,
 ) -> int:

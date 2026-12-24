@@ -51,6 +51,8 @@ export default function FuelPayments() {
   // A change answers with the open items; the page reads them again.
   function refreshOpen() {
     void qc.invalidateQueries({ queryKey: ["fuel", "payments"] });
+    // Card fees are an expense on the Retail P&L.
+    void qc.invalidateQueries({ queryKey: ["retail-pl"] });
   }
 
   async function removeFee() {
@@ -325,7 +327,7 @@ function FeeModal({ title, initial, withDay = false, onClose, onSave }: {
   }
 
   return (
-    <Modal open onClose={onClose} title={title}>
+    <Modal open onClose={onClose} title={title} disabled={busy}>
       <form onSubmit={onSubmit} className={styles.form} noValidate>
         {error && <Alert tone="error">{error}</Alert>}
         {withDay && (
@@ -417,7 +419,7 @@ function PayModal({ open, onStale, onClose, onSaved }: {
   }
 
   return (
-    <Modal open onClose={onClose} title={t("fuel.pay.record")} size="lg">
+    <Modal open onClose={onClose} title={t("fuel.pay.record")} size="lg" disabled={busy}>
       <form onSubmit={onSubmit} className={styles.form} noValidate>
         {error && <Alert tone="error">{error}</Alert>}
         <div className={styles.head}>

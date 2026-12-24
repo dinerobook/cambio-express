@@ -19,7 +19,9 @@ hand takes the lowest percent, so it never says too much.
 A department that moved, left, or got another register number wrote its
 old place down (``DepartmentPastLine``); one that arrived later says
 nothing of the days before it. Days before everybody (a book typed for
-the months before the departments were made) go by the first ones.
+the months before the departments were made) go by the first ones. A
+percent that changed counts from its day on (``commission_dates``): one
+department is then one ``Seller`` per percent.
 
 **It is an estimate and comes last.** The real figure replaces it, never
 adds to it:
@@ -38,8 +40,8 @@ from __future__ import annotations
 
 import re
 from collections import defaultdict
-from dataclasses import dataclass, field
-from datetime import date
+from dataclasses import dataclass, field, replace
+from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, cast
 
@@ -72,6 +74,8 @@ class Seller:
     # Its first and last day on the line (None: always, still).
     since: date | None = None
     until: date | None = None
+    # The day it came to the line, whatever its percent did since.
+    came: date | None = None
 
     @property
     def beside(self) -> set[str]:
@@ -95,33 +99,38 @@ class SoldLine:
     names: dict[str, set[str]] = field(default_factory=dict)
     # Places departments had on it before (``until`` is their last day).
     past: list[Seller] = field(default_factory=list)
+    # The percents each had before it came: for days before everybody.
+    early: list[Seller] = field(default_factory=list)
 
     @property
     def everyone(self) -> list[Seller]:
-        return [*self.sellers, *self.past]
+        return [*self.sellers, *self.past, *self.early]
 
     def on(self, day: date | None) -> list[Seller]:
         """Who was on the line that day; before everybody the first
         ones, in a gap the last who left."""
         if day is None:
             return self.sellers
-        there = [
-            s for s in self.everyone
-            if (s.since is None or s.since <= day)
-            and (s.until is None or day <= s.until)
-        ]
-        if there or not self.everyone:
-            return there
-        gone = [s.until for s in self.everyone if s.until and s.until < day]
+        def there(among: list[Seller]) -> list[Seller]:
+            return [
+                s for s in among
+                if (s.since is None or s.since <= day)
+                and (s.until is None or day <= s.until)
+            ]
+        placed = [*self.sellers, *self.past]
+        found = there(placed)
+        if found or not placed:
+            return found
+        gone = [s.until for s in placed if s.until and s.until < day]
         if gone:
-            return [s for s in self.everyone if s.until == max(gone)]
-        first = min(s.since for s in self.everyone if s.since)
-        return [s for s in self.everyone if s.since == first]
+            return [s for s in placed if s.until == max(gone)]
+        first = min(s.came for s in placed if s.came)
+        return there([s for s in self.early if s.came == first])
 
     @property
     def needs_register(self) -> bool:
         return (
-            len({(s.rate, s.key) for s in self.sellers}) > 1
+            len({(s.rate, s.key) for s in [*self.sellers, *self.early]}) > 1
             or bool(self.past) or any(s.beside for s in self.sellers)
         )
 
@@ -136,13 +145,16 @@ def commission_lines(
     ``sales_lines``: the lines that are store sales already."""
     from api.Modules.DayClose.Models import Department
     from api.Modules.DayClose.Services import pos_codes_by_department
+    from api.Modules.DayClose.Services.commission_dates import (
+        Period, commission_periods, rate_on,
+    )
     from api.Modules.DayClose.Services.department_types import (
         list_types, takes_commission,
     )
     from api.Modules.Lottery.Services.day_sheet import LOTTERY_TYPES
     from api.Modules.StoreBook.Models import DepartmentPastLine, line_key
     from api.Modules.StoreBook.Services.accounts import (
-        arrival, target_columns, targets_for,
+        Target, arrival, target_columns, targets_for,
     )
     from api.Modules.StoreBook.Services.lines import off_lines
     from api.Modules.StoreBook.Services.type_lines import type_lines
@@ -153,9 +165,10 @@ def commission_lines(
     was_there = db.query(DepartmentPastLine).filter_by(
         store_id=store_id,
     ).order_by(DepartmentPastLine.until, DepartmentPastLine.id).all()
+    periods = commission_periods(db, store_id)
     if not any(d.commission_rate for d in rows) and not any(
         r.commission_rate for r in was_there
-    ):
+    ) and not periods:
         return {}
     types = list_types(db)
     keeps = {str(t.key) for t in types if takes_commission(t)}
@@ -180,19 +193,54 @@ def commission_lines(
             sellers=[], way=effect if columns.get(key) == "tenders" else 1,
         ))
 
+    def _rate(value: Any) -> float | None:
+        return None if value is None else float(value)
+
+    def by_percent(
+        seller: Seller, dept_id: int, rate: float | None, kind: str,
+    ) -> tuple[list[Seller], list[Seller]]:
+        """The seller once per percent it had in its days, and the same
+        for the days before it came."""
+        came = seller.since
+        seller = replace(seller, came=came)
+        early = [] if came is None else over(
+            replace(seller, since=None, until=came - timedelta(days=1)),
+            dept_id, rate, kind,
+        )
+        return over(seller, dept_id, rate, kind), early
+
+    def over(
+        seller: Seller, dept_id: int, rate: float | None, kind: str,
+    ) -> list[Seller]:
+        if kind not in keeps:
+            return [replace(seller, rate=Decimal(0))]
+        # Its percents by day, whatever it is called or sold as now.
+        out: list[Seller] = []
+        for p in periods.get(dept_id) or [Period(float(rate or 0))]:
+            since = max((x for x in (seller.since, p.since) if x), default=None)
+            until = min((x for x in (seller.until, p.until) if x), default=None)
+            if since is None or until is None or since <= until:
+                out.append(replace(
+                    seller, rate=Decimal(str(p.rate)), since=since, until=until,
+                ))
+        return out
+
     # A department deleted before its place was written down speaks for
     # its line only when no other one is on it.
     active: Sellers = {}
     deleted: Sellers = {}
     apart: dict[str, set[str]] = defaultdict(set)
-    rates: dict[tuple[str, bool], list[float]] = defaultdict(list)
+    # (type, still there) → each one's percents.
+    percents: dict[tuple[str, bool], list[list[Period]]] = defaultdict(list)
     for dept in rows:
         dept_id = int(dept.id)
         target = targets[dept_id]
         kind = str(dept.department_type)
         rate = dept.commission_rate if kind in keeps else None
-        if rate:
-            rates[(kind, bool(dept.is_active))].append(float(rate))
+        if kind in keeps and (rate or dept_id in periods):
+            percents[(kind, bool(dept.is_active))].append(
+                periods.get(dept_id) or [Period(float(rate or 0))],
+            )
         if dept.is_active:
             for line in (on(target.discount_line), on(target.refund_line)):
                 if line is not None:
@@ -204,48 +252,68 @@ def commission_lines(
         on_line = line_of(
             active if dept.is_active else deleted, target.line, target.effect,
         )
-        on_line.sellers.append(Seller(
+        its, early = by_percent(Seller(
             codes=tuple(codes.get(dept_id, [])),
-            rate=Decimal(str(rate or 0)), key=estimate(kind),
+            rate=Decimal(0), key=estimate(kind),
             effect=target.effect,
             discount_line=on(target.discount_line),
             refund_line=on(target.refund_line), kind=kind,
             paid_out=kind in pays_out or bool(dept.is_negative_sales),
             since=arrival(dept, left.get(dept_id)) if dept.is_active else None,
-        ))
+        ), dept_id, _rate(rate), kind)
+        on_line.sellers.append(its[-1])
+        on_line.past.extend(its[:-1])
+        on_line.early.extend(early)
         on_line.names.setdefault(estimate(kind), set()).add(str(dept.name or ""))
     out: Sellers = {**deleted, **active}
     for row in was_there:
-        if row.line in sales_lines:
+        if row.line in sales_lines or not Target(str(row.line)).is_line:
             continue
         kind = str(row.department_type)
         now = by_id.get(int(row.department_id))
-        # A new percent is a department's for all its days.
+        # A percent with no dates is a department's for all its days.
         rate = now.commission_rate if (
             now is not None and now.is_active and now.department_type == kind
         ) else row.commission_rate
         effect = int(row.effect or 1)
         on_line = line_of(out, str(row.line), effect)
-        on_line.past.append(Seller(
+        its, early = by_percent(Seller(
             codes=tuple(x for x in str(row.pos_codes or "").split(",") if x),
-            rate=Decimal(str((rate if kind in keeps else 0) or 0)),
+            rate=Decimal(0),
             key=estimate(kind), effect=effect,
             discount_line=on(row.discount_line),
             refund_line=on(row.refund_line), kind=kind,
-            paid_out=kind in pays_out, since=cast("date | None", row.since),
+            paid_out=kind in pays_out or bool(
+                row.is_negative_sales if row.is_negative_sales is not None
+                else now is not None and now.is_negative_sales
+            ),
+            since=cast("date | None", row.since),
             until=cast(date, row.until),
-        ))
+        ), int(row.department_id), _rate(rate), kind)
+        on_line.past.extend(its)
+        on_line.early.extend(early)
         on_line.names.setdefault(estimate(kind), set()).add(str(row.name or ""))
     # A type's own line whose departments were all put on another one
     # still holds the days before that: they keep their commission.
     for kind, own in type_lines(db, store_id).items():
         key = line_key(int(own.id))
-        was = rates[(kind, True)] or rates[(kind, False)]
+        was = percents[(kind, True)] or percents[(kind, False)]
         if was and key not in out and key not in sales_lines:
-            out[key] = SoldLine(sellers=[Seller(
-                codes=(), rate=Decimal(str(min(was))), key=estimate(kind),
-                kind=kind,
-            )], names={estimate(kind): {str(own.name or "")}})
+            starts = sorted({p.since for its in was for p in its if p.since})
+            *before, last = [
+                Seller(
+                    codes=(), rate=Decimal(str(min(
+                        rate_on(its, since or date.min) for its in was
+                    ))),
+                    key=estimate(kind), kind=kind, since=since,
+                    until=after - timedelta(days=1) if after else None,
+                )
+                for since, after in zip([None, *starts], [*starts, None])
+            ]
+            out[key] = SoldLine(
+                sellers=[last], past=before,
+                names={estimate(kind): {str(own.name or "")}},
+            )
     out = {
         line: on_it for line, on_it in out.items()
         if any(s.rate for s in on_it.everyone)
@@ -418,7 +486,7 @@ def day_commissions(
     line that day, the register's figures say who it is made of."""
     there = line.on(day)
     past = [s for s in line.past if day is None or day <= (s.until or day)]
-    crews = [there, line.sellers, [*line.sellers, *past], past]
+    crews = [there, line.sellers, _each_once([*line.sellers, *past]), past]
     for crew in crews if sold else ():
         exact, parts, back = _by_seller(line, crew, sold)
         if any(parts) and sum(parts) == cents:
@@ -443,6 +511,18 @@ def day_commissions(
     if len(earners) < len(there):
         kept = max(kept, Decimal(0))        # more prizes than tickets
     return _rounded({earners[0].key: kept})
+
+
+def _each_once(crew: list[Seller]) -> list[Seller]:
+    """One seller a register number: a department that was on the line in
+    two stretches sold its day once."""
+    seen: set[str] = set()
+    out: list[Seller] = []
+    for seller in crew:
+        if not seen.intersection(seller.codes):
+            out.append(seller)
+            seen.update(seller.codes)
+    return out
 
 
 def _correct_back(
@@ -553,8 +633,11 @@ def _given_back(
         cents = figures.get(key, 0) * lines[line].back_sign[key]
         if len(mains) > 1:
             sales = {main: abs(_sales_of(main, figures)) for main in mains}
+            # No sales at all (only refunds that day): evenly.
+            whole = sum(sales.values())
             cents = _cents(
-                Decimal(cents) * sales[line] / (sum(sales.values()) or 1),
+                Decimal(cents) * sales[line] / whole if whole
+                else Decimal(cents) / len(mains),
             )
         own = own and len(mains) == 1 and key in figures
         total += cents

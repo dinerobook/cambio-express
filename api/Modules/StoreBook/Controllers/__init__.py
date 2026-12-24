@@ -50,8 +50,9 @@ from api.Modules.StoreBook.Services import (
     restore_original, set_lock, update_entry,
 )
 from api.Modules.StoreBook.Services.accounts import (
-    AccountDepartmentNotFound, overview, save_changes,
+    AccountDepartmentNotFound, overview,
 )
+from api.Modules.StoreBook.Services.department_line import place_departments
 from api.Modules.StoreBook.Services.formulas import previous_entry, worked_day
 from api.Modules.StoreBook.Services.payment_types import save_payment_types
 from api.Modules.StoreBook.Services.lines import (
@@ -525,7 +526,8 @@ def storebook_accounts_update_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> StoreBookAccountsResponse:
-    """Put departments on other lines (or back on their type's) and
+    """Put departments In, Out, on a line or on none (or back where
+    the register has a place for them), and
     say what the register's payment type numbers are. All of it lands
     or none. Days already taken follow the next time they are opened;
     a locked day keeps its figures until it is unlocked."""
@@ -535,7 +537,7 @@ def storebook_accounts_update_route(
     _require_register_feed(db, store_id)
     require_permission(claims, "chart_of_accounts", "update")
     try:
-        changed = save_changes(
+        changed = place_departments(
             # Not sent = as stored (discount / refund lines).
             db, store_id,
             [c.model_dump(exclude_unset=True) for c in body.departments],

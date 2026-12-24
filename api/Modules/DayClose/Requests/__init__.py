@@ -5,22 +5,21 @@ cents stay in the DB + Services (P0-3 convention). ``cash_counted``
 is nullable end-to-end: null means "drawer not counted", which is
 different from a counted $0.00.
 """
+from datetime import date
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from api.Core.Uploads import b64_len
 
-# A department type's key. The list is the superadmin's
-# (``retail_department_type``, owner 2026-12-10), so it is checked
-# against the table, not spelled out here.
+# A department type's key: a row of ``retail_department_type``, so it is
+# checked against the table, not spelled out here.
 DepartmentType = Annotated[
     str, StringConstraints(strip_whitespace=True, pattern=r"^[a-z0-9_]{1,30}$"),
 ]
 RevenueMode = Literal["full_sale", "commission_only", "pass_through", "offset_expense"]
-# A department type group's key. The list is the superadmin's
-# (``retail_department_type_group``, owner 2026-12-14), checked against
-# the table.
+# One of the five types a person picks (its group's key), checked
+# against ``retail_department_type_group``.
 TypeGroupKey = Annotated[
     str, StringConstraints(strip_whitespace=True, pattern=r"^[a-z0-9_]{1,20}$"),
 ]
@@ -30,9 +29,6 @@ BookSide = Literal["in", "out"]
 # A name of spaces is no name.
 DepartmentName = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80),
-]
-TypeName = Annotated[
-    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60),
 ]
 
 
@@ -46,9 +42,7 @@ class DepartmentTypeRow(BaseModel):
     revenue_mode: RevenueMode
     commission_rate: float | None
     allow_tax: bool
-    default_track_inventory: bool
     allow_negative_sales: bool
-    enable_margin: bool
     book_side: BookSide
     # Where the Daily book puts the type's sales: null = the store's own
     # line for the type, "merchandise" = the tax report's Taxable / Non
@@ -57,13 +51,6 @@ class DepartmentTypeRow(BaseModel):
     # Whether a department of the type may keep a commission.
     takes_commission: bool
     sort_order: int
-    # How many of the stores' departments have it, deleted ones too:
-    # the count Delete is refused on (superadmin list only; 0 on the
-    # store's own read).
-    department_count: int
-    # The departments stores still use (not deleted): the number the
-    # superadmin's list shows.
-    active_department_count: int = 0
 
 
 class DepartmentTypeGroupRow(BaseModel):
@@ -76,101 +63,34 @@ class DepartmentTypeGroupRow(BaseModel):
     # What belongs under it, in a few words ("" = none).
     example: str
     sort_order: int
-    # How many types sit in it (a group with any cannot be deleted).
-    type_count: int
 
 
 class DepartmentTypeListResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     types: list[DepartmentTypeRow]
-    # Every group, in order, with or without types.
+    # Every group, in order.
     groups: list[DepartmentTypeGroupRow]
-    # What a type's `book_line` may be ("merchandise" = the tax report's
-    # split, then the built-in Daily book lines), for the type form.
-    book_lines: list[str]
-
-
-class DepartmentTypeGroupResponse(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    group: DepartmentTypeGroupRow
-
-
-class DepartmentTypeGroupWriteRequest(BaseModel):
-    """A group's words (superadmin): a new group goes last. No example
-    = it stays as it is."""
-    model_config = ConfigDict(extra="forbid")
-
-    name: TypeName
-    example: str | None = Field(None, max_length=120)
-
-
-class DepartmentTypeGroupOrderRequest(BaseModel):
-    """Every group's id, in the new order."""
-    model_config = ConfigDict(extra="forbid")
-
-    ids: list[int] = Field(..., min_length=1, max_length=200)
-
-
-class DepartmentTypeResponse(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    type: DepartmentTypeRow
-
-
-class DepartmentTypeChangesResponse(BaseModel):
-    """What saving a type's rules would change in the stores (read
-    only): how many departments lose tax, "negative sales" or their
-    margin, and in how many stores. The edit popup asks first when
-    it is not 0."""
-    model_config = ConfigDict(extra="forbid")
-
-    departments: int
-    stores: int
-
-
-class DepartmentTypeWriteRequest(BaseModel):
-    """A type and its rules (superadmin). On an edit, an omitted field
-    is left as it is; ``commission_rate`` 0 clears it."""
-    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
-
-    name: TypeName | None = None
-    group_key: TypeGroupKey | None = None
-    revenue_mode: RevenueMode | None = None
-    # A fraction (0.06 = 6 %), only for commission_only.
-    commission_rate: float | None = Field(None, ge=0, le=1)
-    allow_tax: bool | None = None
-    default_track_inventory: bool | None = None
-    allow_negative_sales: bool | None = None
-    enable_margin: bool | None = None
-    # Sales (money in) or Tenders (money paid out). Decides where a
-    # store's line for the type is made; a line made already stays.
-    book_side: BookSide | None = None
-    # "" = the store's own line for the type; "merchandise" = the tax
-    # report's split; else a built-in Daily book line's key.
-    book_line: str | None = Field(None, max_length=30)
-    sort_order: int | None = Field(None, ge=0, le=10000)
 
 
 class _DepartmentExtras(BaseModel):
-    """A department's own settings (owner, 2026-12-10). None leaves one
-    as it is; 0 clears the margin and the ring limits."""
+    """The ticks of Gilbarco's Department Maintenance and the type a
+    person picks. None leaves one as it is."""
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
-    track_inventory: bool | None = None
     is_negative_sales: bool | None = None
     is_ebt: bool | None = None
-    # A fraction (0.30 = 30 %).
-    retail_margin: float | None = Field(None, ge=0, le=1)
     # The share of its sales the store keeps, a fraction (0.05 = 5 %).
     # 0 clears it; a type that keeps no commission never has one.
     commission_rate: float | None = Field(None, ge=0, le=1)
-    min_ring_cents: int | None = Field(None, ge=0, le=100_000_000)
-    max_ring_cents: int | None = Field(None, ge=0, le=100_000_000)
-    age_time_restricted: bool | None = None
-    import_to_deli: bool | None = None
-    pos_icon: str | None = Field(None, max_length=40)
+    is_discountable: bool | None = None
+    is_department_key: bool | None = None
+    is_coupon_key: bool | None = None
+    on_till_report: bool | None = None
+    # The type a person picked (Merchandise, Lottery, Service, Fuel,
+    # Misc); its rule row follows from it. Wins over `department_type`.
+    type_group: TypeGroupKey | None = None
+
 
 # The register's department number ("POS Dept No"): digits as the
 # register sends them, kept as text so leading zeros survive.
@@ -182,51 +102,27 @@ NacsCode = Annotated[
 ]
 
 
-# Where a department's sales go on the store Daily book: "type" (what
-# its type says), "new" (a line made now, named ``book_line_name``),
-# "merchandise" (the tax report's split), "none", or a line's key.
-BookLineChoice = Annotated[
-    str, StringConstraints(
-        strip_whitespace=True, max_length=40, pattern=r"^([a-z_]+|line:\d+)$",
-    ),
-]
-BookLineName = Annotated[
-    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40),
-]
-
-
 class DepartmentWriteRequest(_DepartmentExtras):
 
     name:       DepartmentName
-    sort_order: int = Field(0, ge=0, le=10000)
-    parent_id:  int | None = Field(None, ge=1)
     department_type: DepartmentType = "merchandise"
     is_taxable: bool = True
-    # The department's own tax rate as a fraction (0.0825 = 8.25 %);
-    # None = not set. Ignored (stored as none) when not taxable.
+    # A fraction (0.0825 = 8.25 %); None = not said. Stored as none
+    # when not taxable.
     tax_rate:   float | None = Field(None, ge=0, le=1)
     min_age:    int | None = Field(None, ge=1, le=99)
     nacs_code:  NacsCode = ""
     pos_codes:  list[PosCode] = Field(default_factory=list, max_length=20)
-    # None = follows its type; sent only by a person who may change the
-    # Chart of accounts.
-    book_line:  BookLineChoice | None = None
-    book_line_name: BookLineName | None = None
 
 
 class DepartmentUpdateRequest(_DepartmentExtras):
 
     name:       DepartmentName | None = None
-    sort_order: int | None = Field(None, ge=0, le=10000)
     # No is_active: a department is deleted, never switched off
     # (owner, 2026-12-10).
-    # 0 clears the parent link (None = leave unchanged — see the
-    # PATCH-style semantics in update_department).
-    parent_id:  int | None = Field(None, ge=0)
     department_type: DepartmentType | None = None
     is_taxable: bool | None = None
-    # A fraction (0.0825 = 8.25 %). 0 clears it, None = leave
-    # unchanged. Turning taxable off clears it too.
+    # 0 clears it, None = leave unchanged. Non taxable clears it too.
     tax_rate:   float | None = Field(None, ge=0, le=1)
     # 0 clears the age limit (None = leave unchanged).
     min_age:    int | None = Field(None, ge=0, le=99)
@@ -234,9 +130,15 @@ class DepartmentUpdateRequest(_DepartmentExtras):
     # The complete list of register numbers for this department
     # (None = leave unchanged, [] = none).
     pos_codes:  list[PosCode] | None = Field(None, max_length=20)
-    # None = its Daily book line stays as it is.
-    book_line:  BookLineChoice | None = None
-    book_line_name: BookLineName | None = None
+    # The first day a new commission counts; None = today. The days
+    # before keep the one they had.
+    commission_since: date | None = None
+
+    @model_validator(mode="after")
+    def _since_has_a_percent(self) -> "DepartmentUpdateRequest":
+        if self.commission_since is not None and self.commission_rate is None:
+            raise ValueError("commission_since needs commission_rate")
+        return self
 
 
 class DepartmentRow(BaseModel):
@@ -244,38 +146,37 @@ class DepartmentRow(BaseModel):
 
     id: int
     name: str
-    sort_order: int
     is_active: bool
-    parent_id: int | None
-    parent_name: str
+    # The type a person picks ("" when it is gone), and the rule row
+    # behind it.
+    type_group: str
     department_type: DepartmentType
     is_taxable: bool
     tax_rate: float | None
     min_age: int | None
     nacs_code: str
     pos_codes: list[str]
-    track_inventory: bool
     is_negative_sales: bool
     is_ebt: bool
-    retail_margin: float | None
+    # What the store keeps of it, a fraction: 1 for a fee.
     commission_rate: float | None
-    min_ring_cents: int | None
-    max_ring_cents: int | None
-    age_time_restricted: bool
-    import_to_deli: bool
-    pos_icon: str
+    # The day this commission started, null = from the start.
+    commission_since: str | None
+    is_discountable: bool
+    is_department_key: bool
+    is_coupon_key: bool
+    on_till_report: bool
     # Where its sales go on the Daily book: a line's key, "merchandise"
-    # (the tax report's split) or "none"; and whether that is what its
-    # type says rather than the store's own choice.
+    # (the tax report's split) or "none".
     book_line: str
-    book_line_from_type: bool
+    # Nobody has said on the Chart of accounts whether it shows there.
+    waiting: bool
     # A person said what it is (and what is kept of its sales).
     answered: bool
     # Why the Departments page asks what this one is, None = settled:
-    # "kind" (its name leaves a doubt or says something else), "line"
-    # (no Daily book line yet), "commission" (nobody said what the
-    # store keeps).
-    needs: Literal["kind", "line", "commission"] | None
+    # "kind" (its name leaves a doubt or says something else),
+    # "commission" (nobody said what the store keeps).
+    needs: Literal["kind", "commission"] | None
     # In the last 30 days it came in the other way round on most of its
     # days: sales as a minus, or payouts as a plus.
     wrong_way: bool
@@ -288,13 +189,14 @@ class DepartmentListResponse(BaseModel):
 
 
 class DepartmentSuggestionResponse(BaseModel):
-    """What a department's name says. `department_type` is null when a
-    person has to say it; `by_way` is the type it gets when its money
-    comes "in" and when it goes "out"."""
+    """What a department's name says. `type_group` is null when it could
+    be more than one type and a person has to say; `commission_rate` is
+    what its box starts with (1 for a fee)."""
     model_config = ConfigDict(extra="forbid")
 
-    department_type: DepartmentType | None
-    by_way: dict[Literal["in", "out"], DepartmentType]
+    type_group: TypeGroupKey | None
+    is_negative_sales: bool
+    commission_rate: float | None
 
 
 class MissingDepartmentNumber(BaseModel):
@@ -328,10 +230,6 @@ class DepartmentResponse(BaseModel):
 MAX_DEPARTMENT_IMPORT_BYTES = 2 * 1024 * 1024
 MAX_DEPARTMENT_IMPORT_ROWS = 2_000
 
-# DineroBook's type group for a Modisoft type ("" = blank or unknown).
-TypeGroup = Literal["merchandise", "fuel", "lottery", "services", "misc", ""]
-
-
 class DepartmentImportCheckRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -348,16 +246,12 @@ class DepartmentImportCheckRow(BaseModel):
     name: str
     pos_code: str | None
     modisoft_type: str
-    type_group: TypeGroup
-    # DineroBook's type: from Modisoft's for Fuel / Merchandise / Misc,
-    # from the name for Lottery / Services (type_sure false when the
-    # name leaves a doubt).
-    department_type: DepartmentType
+    # The type it would get: Modisoft's, unless the name says money and
+    # Modisoft says something else ("Money Order Fee" under Misc). Not
+    # sure = the person is asked to look.
+    type_group: TypeGroupKey
     type_sure: bool
-    # Its money goes out; the type it gets when the person picks In or
-    # Out.
-    money_out: bool
-    by_way: dict[Literal["in", "out"], DepartmentType]
+    is_negative_sales: bool
     is_taxable: bool | None
     tax_rate: float | None
     # 0 = no age limit, None = the cell was blank.
@@ -367,7 +261,7 @@ class DepartmentImportCheckRow(BaseModel):
     status: Literal["new", "update", "same", "skip"]
     existing_id: int | None
     existing_name: str
-    existing_type: DepartmentType | None
+    existing_type_group: str | None
     changes: list[Literal["name", "type", "tax", "age", "nacs", "pos"]]
     problem: Literal["duplicate_name", "duplicate_pos", "pos_taken", "name_taken"] | None
     problem_name: str
@@ -394,15 +288,14 @@ class DepartmentImportCheckResponse(BaseModel):
 
 
 class DepartmentImportRow(BaseModel):
-    """A reviewed row: the file's values plus the type the person chose.
+    """A reviewed row: the file's values plus the type the person picked.
     None leaves a matched department's value alone."""
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
     name:       DepartmentName
     pos_code:   PosCode | None = None
-    department_type: DepartmentType
-    # The person's In (false) or Out (true); None leaves it.
-    money_out:  bool | None = None
+    type_group: TypeGroupKey
+    is_negative_sales: bool = False
     is_taxable: bool | None = None
     tax_rate:   float | None = Field(None, ge=0, le=1)
     # 0 = no age limit.

@@ -32,6 +32,9 @@ export const SERVER_MESSAGES: Record<string, MessageKey> = {
   "The city name is too long.": "address.cityLong",
   "Pick a US state.": "address.stateBad",
   "Enter a 5-digit ZIP code, or ZIP+4 (12345-6789).": "address.zipBad",
+  // Departments (DayClose)
+  "The commission can't start after today.": "dept.commission.sinceInvalid",
+  "Changing departments you have needs Departments Edit.": "dept.needsEdit",
   // Retail P&L (RetailPL/Services/entries.py)
   "Pick what the money was for.": "rpl.entry.whatNeeded",
   "Give the category a name.": "rpl.entry.newNameNeeded",

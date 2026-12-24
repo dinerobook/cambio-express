@@ -7,12 +7,12 @@ from api.Modules.DayClose.Models import Department
 from api.Modules.DayClose.Services import delete_department
 from api.Modules.DayClose.Services.department_guess import guess_kind
 from tests._app import db, db_session
-from tests.conftest import login_admin, login_superadmin
+from tests.conftest import login_admin
 from tests.Modules.DayClose.test_department_import import (
     IMPORT_URL, _check, _file, _reviewed,
 )
 from tests.Modules.DayClose.test_department_question import (
-    TYPES, URL, _h, _old, _rows,
+    URL, _h, _old, _rows,
 )
 
 
@@ -64,11 +64,11 @@ def test_an_import_goes_through_beside_a_deleted_name(client, test_store_id):
 
 def test_a_department_made_again_starts_with_what_was_typed(client, test_store_id):
     h = _h(login_admin(client, test_store_id))
-    old = _add(client, h, name="Beer", min_ring_cents=5_000, retail_margin=0.4, is_ebt=True)
+    old = _add(client, h, name="Beer", min_age=21, is_ebt=True, is_discountable=True)
     _delete(test_store_id, old["id"])
-    new = _add(client, h, name="Beer", max_ring_cents=2_000)
-    assert (new["min_ring_cents"], new["max_ring_cents"]) == (None, 2_000)
-    assert (new["retail_margin"], new["is_ebt"]) == (None, False)
+    new = _add(client, h, name="Beer", on_till_report=True)
+    assert new["id"] == old["id"] and new["on_till_report"] is True
+    assert (new["min_age"], new["is_ebt"], new["is_discountable"]) == (None, False, False)
 
 
 def test_an_untouched_row_of_an_import_still_asks(client, test_store_id):
@@ -96,48 +96,34 @@ def test_an_import_twice_changes_nothing_the_second_time(client, test_store_id):
 
 
 def test_an_import_without_the_starting_types(client, test_store_id):
-    sa = _h(login_superadmin(client))
+    from api.Modules.DayClose.Models import DepartmentType
     h = _h(login_admin(client, test_store_id))
-    ids = {t["key"]: t["id"] for t in client.get(TYPES, headers=sa).json()["types"]}
-    for key in ("misc", "lotto_sell"):
-        assert client.delete(f"{TYPES}/{ids[key]}", headers=sa).status_code == 200
+    with db_session():
+        # Deleted while the superadmin's page still could.
+        for key in ("misc", "lotto_sell"):
+            db.session.query(DepartmentType).filter_by(key=key).delete()
+        db.session.commit()
     rows = _check(client, h, _file(
         [50, "STUFF", "Misc", "", 0, "No Restriction", 3],
         [51, "LOTTO", "Lottery", "", 0, 18, 3],
     )).json()["rows"]
-    # The lottery one falls back on a sale, and is marked to be checked.
-    assert [r["department_type"] for r in rows] == ["merchandise", "merchandise"]
-    assert [r["type_sure"] for r in rows] == [False, False]
+    # Misc has nothing behind it now: marked to be checked. Lotto is
+    # still lottery.
+    assert [(r["type_group"], r["type_sure"]) for r in rows] == [
+        ("merchandise", False), ("lottery", False),
+    ]
     done = client.post(IMPORT_URL, headers=h, json={"rows": _reviewed(rows)})
     assert done.json()["created"] == 2
 
 
-def test_a_deleted_department_is_not_counted_on_a_type(client, test_store_id):
-    sa = _h(login_superadmin(client))
-    h = _h(login_admin(client, test_store_id))
-    _delete(test_store_id, _add(client, h, name="Old one")["id"])
-    row = next(
-        t for t in client.get(TYPES, headers=sa).json()["types"]
-        if t["key"] == "merchandise"
-    )
-    changes = client.get(
-        f"{TYPES}/{row['id']}/changes?allow_tax=false", headers=sa,
-    ).json()
-    assert changes == {"departments": 0, "stores": 0}
-
-
 def test_money_paid_out_takes_no_commission(client, test_store_id):
-    sa = _h(login_superadmin(client))
-    h = _h(login_admin(client, test_store_id))
-    row = next(
-        t for t in client.get(TYPES, headers=sa).json()["types"]
-        if t["key"] == "lottery_cash"
+    from api.Modules.DayClose.Services.department_types import (
+        takes_commission, type_by_key,
     )
-    saved = client.put(
-        f"{TYPES}/{row['id']}", headers=sa, json={"commission_rate": 0.01},
-    ).json()["type"]
-    assert (saved["commission_rate"], saved["takes_commission"]) == (None, False)
-    made = _add(client, h, name="Paid", department_type="lottery_cash")
+    h = _h(login_admin(client, test_store_id))
+    with db_session():
+        assert not takes_commission(type_by_key(db.session, "lottery_cash"))
+    made = _add(client, h, name="Paid", department_type="lottery_cash", commission_rate=0.01)
     assert made["commission_rate"] is None
 
 
@@ -148,31 +134,33 @@ def test_a_name_of_spaces_is_refused(client, test_store_id):
         assert db.session.query(Department).filter_by(store_id=test_store_id).count() == 0
 
 
-def test_the_import_carries_in_and_out(client, test_store_id):
-    """Check Cash is money out, its fee money in (owner, 2026-12-23);
-    goods a person puts on Out come off the sales."""
+def test_the_import_carries_the_negative_tick(client, test_store_id):
+    """A check cashed is money handed out, its fee is not (owner,
+    2026-12-23); a coupon comes off the sales."""
     h = _h(login_admin(client, test_store_id))
     file = _file(
         [30, "CHECK CASH", "Services", "", 0, "No Restriction", 3],
-        [31, "CHECK CASH FEE", "Services", "", 0, "No Restriction", 3],
+        [31, "CHECK CASH FEE", "Misc", "", 0, "No Restriction", 3],
         [32, "COUPONS", "Merchandise", "", 0, "No Restriction", 3],
     )
     rows = _check(client, h, file).json()["rows"]
-    assert [(r["department_type"], r["type_sure"], r["money_out"]) for r in rows] == [
-        ("money_paid_out", True, True), ("check_cash_fee", True, False),
-        ("merchandise", True, False),
+    assert [
+        (r["type_group"], r["type_sure"], r["is_negative_sales"]) for r in rows
+    ] == [
+        ("services", True, True), ("services", False, False),
+        ("misc", False, True),
     ]
-    sent = _reviewed(rows)
-    sent[2].update(department_type=rows[2]["by_way"]["out"], money_out=True)
+    sent = _reviewed(rows, COUPONS="merchandise")
     done = client.post(IMPORT_URL, headers=h, json={"rows": sent})
     assert done.json()["created"] == 3
     held = _rows(client, h)
     assert {n: (d["department_type"], d["is_negative_sales"]) for n, d in held.items()} == {
-        "CHECK CASH": ("money_paid_out", False),
-        "CHECK CASH FEE": ("check_cash_fee", False), "COUPONS": ("misc", True),
+        "CHECK CASH": ("money_paid_out", True),
+        "CHECK CASH FEE": ("check_cash_fee", False),
+        "COUPONS": ("merchandise", True),
     }
-    # The same file again keeps the person's answer.
+    # The same file again keeps the person's answers.
     again = _check(client, h, file).json()["rows"]
-    assert [(r["status"], r["money_out"]) for r in again] == [
-        ("same", True), ("same", False), ("same", True),
+    assert [(r["status"], r["type_group"]) for r in again] == [
+        ("same", "services"), ("same", "services"), ("same", "merchandise"),
     ]

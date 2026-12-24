@@ -20,8 +20,9 @@ vi.mock("../api/dayclose", async (importOriginal) => ({
   useDepartments: () => ({
     data: {
       departments: [{
-        id: 1, name: "BEER", parent_id: null, parent_name: "", sort_order: 0,
-        is_active: true, department_type: "merchandise", is_taxable: true, tax_rate: null,
+        id: 1, name: "BEER",
+        is_active: true, type_group: "merchandise", waiting: false,
+        department_type: "merchandise", is_taxable: true,
         min_age: 21, nacs_code: "481", pos_codes: ["4"],
         answered: true, needs: null, wrong_way: false, commission_rate: null,
       }],

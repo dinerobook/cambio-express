@@ -1,112 +1,280 @@
-"""StoreBook — the Daily book line a person picks for a department.
+"""StoreBook — a person says In or Out for a department.
 
-The owner (2026-12-22): what Gilbarco has built in shows by itself; the
-rest a person makes, first on the register, then here. So saving a
-department never makes a line. Its form asks where the sales go
-(``book_line`` on the department routes):
+The owner (2026-12-23): which departments show on the Daily book, and
+whether their money is In or Out, is the store's choice and is made on
+the Chart of accounts, never on the department's own form. What the
+register has a place for (merchandise in the tax report's split, gas)
+shows by itself; every other department waits until somebody says:
 
-* ``type``: what the department's type says (the default): its
-  built-in place, or the store's line for that type. No line yet = the
-  department is on no line, and the day lists it;
-* a line's key, ``merchandise`` or ``none``: as on the Chart of
-  accounts page, which can change it later. On a line in Out the
-  department subtracts, because the register reports money paid out as
-  a minus amount;
-* ``new``: a line the person names, made now. The type's first line is
-  the type's own (its other departments follow it); a further one is a
-  plain line of the store's with this department on it.
+* ``in`` / ``out``: a line of the store's own with the department's
+  name in Sales or Tenders, made now. One it is on, or had before, is
+  used, so a second press adds nothing and a change of mind leaves no
+  trail (``_side_line``);
+* a line's key, ``merchandise`` or ``none``: as before.
+
+On a line in Out the department subtracts, because the register reports
+money paid out as a minus amount: the line then holds a plus figure, and
+In less Out stays what the register rang.
 """
 from __future__ import annotations
+
+import re
+from typing import Any
 
 from sqlalchemy.orm import Session
 
 from api.Modules.DayClose.Models import Department, DepartmentType
-from api.Modules.StoreBook.Models import StoreBookLine, line_id_of, line_key
+from api.Modules.StoreBook.Models import (
+    DepartmentPastLine, StoreBookAccount, StoreBookLine, line_id_of, line_key,
+)
 from api.Modules.StoreBook.Services.accounts import (
-    ADD, SUBTRACT, save_changes, target_columns,
+    ADD, SUBTRACT, WAITING, AccountDepartmentNotFound, Target, save_changes,
+    targets_for, wait_for_person,
 )
-from api.Modules.StoreBook.Services.lines import add_line, delete_unused_made_line
+from api.Modules.StoreBook.Services.lines import (
+    add_line, delete_unused_made_line, only_on_it, others_on, own_lines,
+)
 from api.Modules.StoreBook.Services.type_lines import (
-    TYPE_CATEGORY, ensure_type_line, fit_category, line_type_key, type_lines,
+    TYPE_CATEGORY, fit_category, line_category, line_type_key, type_categories,
+    type_lines,
 )
 
-FOLLOW = "type"
-NEW = "new"
+NAME_MAX = 40
+# What a person says → the column its line sits in.
+SIDES = {"in": "sales", "out": "tenders"}
 
 
-def _type_line_key(db: Session, dept_type: str, negative: bool) -> str | None:
-    """The ``type_key`` a department of this type lands on, None for a
-    type with a built-in place (or one that is gone)."""
+def _type_of(db: Session, dept: Department) -> DepartmentType | None:
+    return db.query(DepartmentType).filter_by(
+        key=str(dept.department_type),
+    ).first()
+
+
+def _side_line(
+    db: Session, store_id: int, dept: Department, side: str, *,
+    user_id: int | None,
+) -> tuple[StoreBookLine, str | None]:
+    """The store's line for ``dept`` on ``side``, and what was done for
+    it, in words (None: nothing). In order: the line it is on when that
+    is the side already and no other department shares it; one of its
+    name there; the empty one it is leaving, moved across; a new one."""
+    column = SIDES[side]
+    name = " ".join(str(dept.name or "").split())[:NAME_MAX]
+    lines = own_lines(db, store_id)
+    here = targets_for(db, store_id, [dept])[int(dept.id)].line
+    earned = _earned_before(db, dept)
+    category = _category_of(db, dept)
+    kinds = type_categories(db)
+    takes = [x for x in lines if x.source == "entry" and x.in_total]
+    names = {
+        str(n).lower() for (n,) in db.query(Department.name).filter(
+            Department.store_id == store_id, Department.is_active.is_(True),
+        )
+    }
+
+    def its(x: StoreBookLine) -> bool:
+        """"Scratch 2" is its own when it was there, or when nobody and
+        no money ever was: else it may be another department's."""
+        said = str(x.name or "").lower()
+        return said == name.lower() or _is_named(said, name) and (
+            line_key(int(x.id)) in {here, *earned}
+            or said not in names and only_on_it(db, store_id, x, dept)
+        )
+
+    mine = [
+        x for x in takes if its(x) and category in (
+            earned.get(line_key(int(x.id)), category), line_category(x, kinds),
+        )
+    ]
+    alone = [
+        x for x in takes if line_key(int(x.id)) == here
+        and not others_on(db, store_id, x, dept)
+    ]
+    for line in [*alone, *mine]:
+        if line.column == column:
+            line.hidden = False
+            return line, None
+    for line in mine:
+        if line_key(int(line.id)) == here and not line.type_key and (
+            only_on_it(db, store_id, line, dept)
+        ):
+            line.column = column
+            line.updated_by = user_id
+            db.flush()
+            return line, f"daily book line {line.name!r} moved to {column}"
+    taken = {str(x.name or "").lower() for x in lines}
+    free, n = name, 2
+    while free.lower() in taken:
+        free = f"{name[:NAME_MAX - len(f' {n}')]} {n}"
+        n += 1
+    line = add_line(
+        db, store_id, name=free, column=column, user_id=user_id,
+        # What the money is: tickets sold are not the store's sales.
+        category=category,
+    )
+    return line, f"new daily book line {line.name!r} ({line.column})"
+
+
+def _is_named(line: str, name: str) -> bool:
+    """A line called what the department is, or the "Coupons 2" made
+    when that name was taken."""
+    base, said = line.lower(), name.lower()
+    if base == said:
+        return True
+    end = re.search(r" \d+$", base)
+    return end is not None and (
+        base[:end.start()] == said[:NAME_MAX - len(end.group())].rstrip()
+    )
+
+
+def _category_of(db: Session, dept: Department) -> str | None:
+    """The category of a line for what ``dept`` earns now."""
+    dtype = _type_of(db, dept)
+    return None if dtype is None else TYPE_CATEGORY.get(str(dtype.revenue_mode or ""))
+
+
+def _earned_before(db: Session, dept: Department) -> dict[str, str | None]:
+    """Line → the category of what ``dept`` was while it was there. A
+    line whose days it earned another way on is not used again: a line
+    has one category for all its days."""
+    kinds = type_categories(db)
+    return {
+        str(row.line): kinds.get(str(row.department_type))
+        for row in db.query(DepartmentPastLine).filter_by(
+            store_id=int(dept.store_id), department_id=int(dept.id),
+        ).order_by(DepartmentPastLine.until, DepartmentPastLine.id)
+    }
+
+
+def kind_changed(
+    db: Session, dept: Department, before: Target,
+    was: DepartmentType | None, now: DepartmentType, *, another: bool,
+    turned: bool,
+) -> None:
+    """After ``dept`` got another rule row, ``before`` being where it
+    was. ``another``: a person says it is something else now. What the
+    register has a place for (goods, gas) then shows by itself, whatever
+    was chosen for the other thing, and one that only followed its type
+    waits to be asked. Else it stays on its line.
+
+    A line of its own then takes what it earns now, while it is empty.
+    One that holds figures, or others' money, keeps its category for the
+    days it has; a built-in line is the store's own sales; and a tick
+    turns the money round. In those the department waits for a new In or
+    Out instead."""
+    store_id = int(dept.store_id)
+    row = db.query(StoreBookAccount).filter_by(
+        store_id=store_id, department_id=int(dept.id),
+    ).first()
+    if another:
+        if row is not None and now.book_line and (
+            was is None or was.key != now.key
+        ):
+            row.line = WAITING      # nothing to ask: goes where it shows
+        wait_for_person(db, dept)
+    elif not before.is_line:
+        # Only its percent or its share changed: it still waits for a
+        # person, whatever line its new rule row has.
+        wait_for_person(db, dept)
+    elif targets_for(db, store_id, [dept])[
+        int(dept.id)
+    ].line != before.line:
+        if row is None:
+            row = StoreBookAccount(store_id=store_id, department_id=int(dept.id))
+            db.add(row)
+        row.line, row.effect = before.line, before.effect
+        db.flush()
+    place = targets_for(db, store_id, [dept])[int(dept.id)].line
+    if now.book_line or not before.is_line or place != before.line:
+        return
+    line = db.query(StoreBookLine).filter_by(
+        id=line_id_of(place), store_id=store_id,
+    ).first()
+    earned = TYPE_CATEGORY.get(str(was.revenue_mode or "")) if was else None
+    earns = TYPE_CATEGORY.get(str(now.revenue_mode or ""))
+    if not turned:
+        if earned == earns or (
+            line is not None
+            and line_category(line, type_categories(db)) != earned
+        ):
+            return      # the same money, or a person picked the category
+        if line is not None and not line.type_key and (
+            only_on_it(db, store_id, line, dept)
+        ):
+            line.category = earns
+            db.flush()
+            return
+    row = db.query(StoreBookAccount).filter_by(
+        store_id=store_id, department_id=int(dept.id),
+    ).first()
+    if row is None:
+        row = StoreBookAccount(
+            store_id=store_id, department_id=int(dept.id), effect=ADD,
+        )
+        db.add(row)
+    row.line = WAITING
+    db.flush()
+
+
+def place_departments(
+    db: Session, store_id: int, changes: list[dict[str, Any]], *,
+    user_id: int | None,
+) -> list[str]:
+    """``accounts.save_changes`` where a change's ``line`` may also be
+    ``in`` or ``out``. What changed, in words, for the audit log. The
+    caller rolls back on ``StoreBookError``."""
+    made: list[str] = []
+    ready: list[dict[str, Any]] = []
+    for change in changes:
+        side = change.get("line")
+        if side in SIDES:
+            dept = db.get(Department, int(change["department_id"]))
+            if dept is None or int(dept.store_id) != store_id:
+                raise AccountDepartmentNotFound("Department not found.")
+            line, done = _side_line(
+                db, store_id, dept, str(side), user_id=user_id,
+            )
+            if done:
+                made.append(done)
+            change = {
+                **change, "line": line_key(int(line.id)),
+                "effect": SUBTRACT if side == "out" else ADD,
+            }
+        _fit(db, store_id, change)
+        ready.append(change)
+    return made + save_changes(db, store_id, ready, user_id=user_id)
+
+
+def _fit(db: Session, store_id: int, change: dict[str, Any]) -> None:
+    """A line of the store's own takes what its department earns."""
+    line_id = line_id_of(str(change.get("line") or ""))
+    dept = db.get(Department, int(change["department_id"]))
+    if line_id is None or dept is None or int(dept.store_id) != store_id:
+        return
+    line = db.query(StoreBookLine).filter_by(
+        id=line_id, store_id=store_id,
+    ).first()
+    dtype = _type_of(db, dept)
+    if line is not None and dtype is not None:
+        fit_category(db, line, dtype)
+
+
+def leave_type_line(
+    db: Session, store_id: int, dept_type: str, negative: bool,
+) -> str | None:
+    """After a department left a type (deleted, or changed): the type's
+    line goes with it when the app made that line itself and nothing
+    uses it (``delete_unused_made_line``). Its name, else None."""
     dtype = db.query(DepartmentType).filter_by(key=dept_type).first()
     if dtype is None or dtype.book_line:
         return None
     side = "out" if dtype.book_side == "out" else "in"
-    return line_type_key(dept_type, negative=negative, side=side)
-
-
-def place_department(
-    db: Session, store_id: int, dept: Department, choice: str, *,
-    name: str | None = None, user_id: int | None,
-) -> list[str]:
-    """Put ``dept`` where the person chose. What changed, in words, for
-    the audit log. Raises ``StoreBookError`` for a line the sheet does
-    not offer or a name already taken; the caller rolls back."""
-    dept_id = int(dept.id)
-    negative = bool(dept.is_negative_sales)
-    made: list[str] = []
-    dtype = db.query(DepartmentType).filter_by(
-        key=str(dept.department_type),
-    ).first()
-    line: str | None = None if choice == FOLLOW else choice
-    if choice == NEW:
-        key = _type_line_key(db, str(dept.department_type), negative)
-        if key is not None and key not in type_lines(db, store_id):
-            new = ensure_type_line(
-                db, store_id, str(dept.department_type), negative=negative,
-                name=name or str(dept.name), user_id=user_id,
-            )
-            line = None  # it is the type's line: the department follows it
-        else:
-            out = negative or (dtype is not None and dtype.book_side == "out")
-            new = add_line(
-                db, store_id, name=name or str(dept.name),
-                column="tenders" if out else "sales", user_id=user_id,
-                # As on the type's own line: tickets are not sales.
-                category=TYPE_CATEGORY.get(
-                    str(dtype.revenue_mode or ""),
-                ) if dtype is not None else None,
-            )
-            line = line_key(int(new.id))
-        if new is not None:
-            made.append(f"new daily book line {new.name!r} ({new.column})")
-    elif dtype is not None and (own := db.query(StoreBookLine).filter(
-        StoreBookLine.store_id == store_id,
-        StoreBookLine.id == line_id_of(choice),
-    ).first()) is not None:
-        fit_category(db, own, dtype)
-    effect = ADD
-    if line is not None and target_columns(db, store_id).get(line) == "tenders":
-        effect = SUBTRACT
-    return made + save_changes(
-        db, store_id,
-        [{"department_id": dept_id, "line": line, "effect": effect}],
-        user_id=user_id,
+    line = type_lines(db, store_id).get(
+        line_type_key(dept_type, negative=negative, side=side),
     )
+    return None if line is None else delete_unused_made_line(db, store_id, line)
 
 
-def leave_type_line(
-    db: Session, store_id: int, dept_type: str, negative: bool, *,
-    keep: str | None = None,
-) -> str | None:
-    """After a department left a type (deleted, or changed): the type's
-    line goes with it when the app made that line itself and nothing
-    uses it (``delete_unused_made_line``), unless it is ``keep``, the
-    line the person just picked. Its name, else None."""
-    key = _type_line_key(db, dept_type, negative)
-    line = type_lines(db, store_id).get(key) if key else None
-    if line is None or line_key(int(line.id)) == keep:
-        return None
-    return delete_unused_made_line(db, store_id, line)
-
-
-__all__ = ["FOLLOW", "NEW", "leave_type_line", "place_department"]
+__all__ = [
+    "SIDES", "kind_changed", "leave_type_line", "place_departments",
+]

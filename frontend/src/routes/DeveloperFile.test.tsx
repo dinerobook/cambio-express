@@ -22,7 +22,7 @@ const detail = (over: Record<string, unknown> = {}, file: Record<string, unknown
   file: {
     id: 7, filename: "PJR3402603031228513195298.xml", kind: "unknown",
     event_kind: "", business_date: null, received_at: "2026-03-03T18:28:51",
-    imported: false, reason: "Not a NAXML POSJournal document (root <ItemMaintenance>).",
+    partly: false, imported: false, reason: "Not a NAXML POSJournal document (root <ItemMaintenance>).",
     repeat: "", repeat_of_id: null, repeat_of_file: "",
     ...file,
   },
@@ -64,7 +64,7 @@ describe("Developer tab — one file", () => {
             { id: 5, filename: "PJR-first.xml", role: "first", differs: true },
           ],
         }, {
-          kind: "journal", event_kind: "sale", imported: true, reason: "",
+          kind: "journal", event_kind: "sale", partly: false, imported: true, reason: "",
           repeat: "different", repeat_of_id: 5, repeat_of_file: "PJR-first.xml",
         }),
       },
@@ -100,7 +100,7 @@ describe("Developer tab — one file", () => {
       "GET /api/v2/auth/session-status": { body: impersonating },
       "GET /api/v2/developer/files/7": {
         body: detail({ truncated: true }, {
-          kind: "journal", event_kind: "sale", imported: true, reason: "",
+          kind: "journal", event_kind: "sale", partly: false, imported: true, reason: "",
           business_date: "2026-03-02",
         }),
       },

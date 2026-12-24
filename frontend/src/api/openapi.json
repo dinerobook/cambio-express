@@ -9913,20 +9913,6 @@
         "additionalProperties": false,
         "description": "One department of the file, planned against the store.",
         "properties": {
-          "by_way": {
-            "additionalProperties": {
-              "pattern": "^[a-z0-9_]{1,30}$",
-              "type": "string"
-            },
-            "propertyNames": {
-              "enum": [
-                "in",
-                "out"
-              ]
-            },
-            "title": "By Way",
-            "type": "object"
-          },
           "changes": {
             "items": {
               "enum": [
@@ -9941,11 +9927,6 @@
             },
             "title": "Changes",
             "type": "array"
-          },
-          "department_type": {
-            "pattern": "^[a-z0-9_]{1,30}$",
-            "title": "Department Type",
-            "type": "string"
           },
           "existing_id": {
             "anyOf": [
@@ -9962,20 +9943,23 @@
             "title": "Existing Name",
             "type": "string"
           },
-          "existing_type": {
+          "existing_type_group": {
             "anyOf": [
               {
-                "pattern": "^[a-z0-9_]{1,30}$",
                 "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Existing Type"
+            "title": "Existing Type Group"
           },
           "include": {
             "title": "Include",
+            "type": "boolean"
+          },
+          "is_negative_sales": {
+            "title": "Is Negative Sales",
             "type": "boolean"
           },
           "is_taxable": {
@@ -10018,10 +10002,6 @@
           "modisoft_type": {
             "title": "Modisoft Type",
             "type": "string"
-          },
-          "money_out": {
-            "title": "Money Out",
-            "type": "boolean"
           },
           "nacs_code": {
             "anyOf": [
@@ -10092,14 +10072,7 @@
             "title": "Tax Rate"
           },
           "type_group": {
-            "enum": [
-              "merchandise",
-              "fuel",
-              "lottery",
-              "services",
-              "misc",
-              ""
-            ],
+            "pattern": "^[a-z0-9_]{1,20}$",
             "title": "Type Group",
             "type": "string"
           },
@@ -10118,10 +10091,8 @@
           "pos_code",
           "modisoft_type",
           "type_group",
-          "department_type",
           "type_sure",
-          "money_out",
-          "by_way",
+          "is_negative_sales",
           "is_taxable",
           "tax_rate",
           "min_age",
@@ -10130,7 +10101,7 @@
           "status",
           "existing_id",
           "existing_name",
-          "existing_type",
+          "existing_type_group",
           "changes",
           "problem",
           "problem_name",
@@ -10218,17 +10189,17 @@
       },
       "DepartmentImportRow": {
         "additionalProperties": false,
-        "description": "A reviewed row: the file's values plus the type the person chose.\nNone leaves a matched department's value alone.",
+        "description": "A reviewed row: the file's values plus the type the person picked.\nNone leaves a matched department's value alone.",
         "properties": {
           "answered": {
             "default": true,
             "title": "Answered",
             "type": "boolean"
           },
-          "department_type": {
-            "pattern": "^[a-z0-9_]{1,30}$",
-            "title": "Department Type",
-            "type": "string"
+          "is_negative_sales": {
+            "default": false,
+            "title": "Is Negative Sales",
+            "type": "boolean"
           },
           "is_taxable": {
             "anyOf": [
@@ -10253,17 +10224,6 @@
               }
             ],
             "title": "Min Age"
-          },
-          "money_out": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Money Out"
           },
           "nacs_code": {
             "anyOf": [
@@ -10307,11 +10267,16 @@
               }
             ],
             "title": "Tax Rate"
+          },
+          "type_group": {
+            "pattern": "^[a-z0-9_]{1,20}$",
+            "title": "Type Group",
+            "type": "string"
           }
         },
         "required": [
           "name",
-          "department_type"
+          "type_group"
         ],
         "title": "DepartmentImportRow",
         "type": "object"
@@ -10349,10 +10314,6 @@
       "DepartmentRow": {
         "additionalProperties": false,
         "properties": {
-          "age_time_restricted": {
-            "title": "Age Time Restricted",
-            "type": "boolean"
-          },
           "answered": {
             "title": "Answered",
             "type": "boolean"
@@ -10360,10 +10321,6 @@
           "book_line": {
             "title": "Book Line",
             "type": "string"
-          },
-          "book_line_from_type": {
-            "title": "Book Line From Type",
-            "type": "boolean"
           },
           "commission_rate": {
             "anyOf": [
@@ -10376,6 +10333,17 @@
             ],
             "title": "Commission Rate"
           },
+          "commission_since": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commission Since"
+          },
           "department_type": {
             "pattern": "^[a-z0-9_]{1,30}$",
             "title": "Department Type",
@@ -10385,12 +10353,20 @@
             "title": "Id",
             "type": "integer"
           },
-          "import_to_deli": {
-            "title": "Import To Deli",
-            "type": "boolean"
-          },
           "is_active": {
             "title": "Is Active",
+            "type": "boolean"
+          },
+          "is_coupon_key": {
+            "title": "Is Coupon Key",
+            "type": "boolean"
+          },
+          "is_department_key": {
+            "title": "Is Department Key",
+            "type": "boolean"
+          },
+          "is_discountable": {
+            "title": "Is Discountable",
             "type": "boolean"
           },
           "is_ebt": {
@@ -10405,17 +10381,6 @@
             "title": "Is Taxable",
             "type": "boolean"
           },
-          "max_ring_cents": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Max Ring Cents"
-          },
           "min_age": {
             "anyOf": [
               {
@@ -10426,17 +10391,6 @@
               }
             ],
             "title": "Min Age"
-          },
-          "min_ring_cents": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Min Ring Cents"
           },
           "nacs_code": {
             "title": "Nacs Code",
@@ -10451,7 +10405,6 @@
               {
                 "enum": [
                   "kind",
-                  "line",
                   "commission"
                 ],
                 "type": "string"
@@ -10462,20 +10415,9 @@
             ],
             "title": "Needs"
           },
-          "parent_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Parent Id"
-          },
-          "parent_name": {
-            "title": "Parent Name",
-            "type": "string"
+          "on_till_report": {
+            "title": "On Till Report",
+            "type": "boolean"
           },
           "pos_codes": {
             "items": {
@@ -10483,25 +10425,6 @@
             },
             "title": "Pos Codes",
             "type": "array"
-          },
-          "pos_icon": {
-            "title": "Pos Icon",
-            "type": "string"
-          },
-          "retail_margin": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Retail Margin"
-          },
-          "sort_order": {
-            "title": "Sort Order",
-            "type": "integer"
           },
           "tax_rate": {
             "anyOf": [
@@ -10514,8 +10437,12 @@
             ],
             "title": "Tax Rate"
           },
-          "track_inventory": {
-            "title": "Track Inventory",
+          "type_group": {
+            "title": "Type Group",
+            "type": "string"
+          },
+          "waiting": {
+            "title": "Waiting",
             "type": "boolean"
           },
           "wrong_way": {
@@ -10526,28 +10453,24 @@
         "required": [
           "id",
           "name",
-          "sort_order",
           "is_active",
-          "parent_id",
-          "parent_name",
+          "type_group",
           "department_type",
           "is_taxable",
           "tax_rate",
           "min_age",
           "nacs_code",
           "pos_codes",
-          "track_inventory",
           "is_negative_sales",
           "is_ebt",
-          "retail_margin",
           "commission_rate",
-          "min_ring_cents",
-          "max_ring_cents",
-          "age_time_restricted",
-          "import_to_deli",
-          "pos_icon",
+          "commission_since",
+          "is_discountable",
+          "is_department_key",
+          "is_coupon_key",
+          "on_till_report",
           "book_line",
-          "book_line_from_type",
+          "waiting",
           "answered",
           "needs",
           "wrong_way"
@@ -10601,38 +10524,40 @@
       },
       "DepartmentSuggestionResponse": {
         "additionalProperties": false,
-        "description": "What a department's name says. `department_type` is null when a\nperson has to say it; `by_way` is the type it gets when its money\ncomes \"in\" and when it goes \"out\".",
+        "description": "What a department's name says. `type_group` is null when it could\nbe more than one type and a person has to say; `commission_rate` is\nwhat its box starts with (1 for a fee).",
         "properties": {
-          "by_way": {
-            "additionalProperties": {
-              "pattern": "^[a-z0-9_]{1,30}$",
-              "type": "string"
-            },
-            "propertyNames": {
-              "enum": [
-                "in",
-                "out"
-              ]
-            },
-            "title": "By Way",
-            "type": "object"
-          },
-          "department_type": {
+          "commission_rate": {
             "anyOf": [
               {
-                "pattern": "^[a-z0-9_]{1,30}$",
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commission Rate"
+          },
+          "is_negative_sales": {
+            "title": "Is Negative Sales",
+            "type": "boolean"
+          },
+          "type_group": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z0-9_]{1,20}$",
                 "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Department Type"
+            "title": "Type Group"
           }
         },
         "required": [
-          "department_type",
-          "by_way"
+          "type_group",
+          "is_negative_sales",
+          "commission_rate"
         ],
         "title": "DepartmentSuggestionResponse",
         "type": "object"
@@ -10661,59 +10586,6 @@
         "title": "DepartmentTotalRow",
         "type": "object"
       },
-      "DepartmentTypeChangesResponse": {
-        "additionalProperties": false,
-        "description": "What saving a type's rules would change in the stores (read\nonly): how many departments lose tax, \"negative sales\" or their\nmargin, and in how many stores. The edit popup asks first when\nit is not 0.",
-        "properties": {
-          "departments": {
-            "title": "Departments",
-            "type": "integer"
-          },
-          "stores": {
-            "title": "Stores",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "departments",
-          "stores"
-        ],
-        "title": "DepartmentTypeChangesResponse",
-        "type": "object"
-      },
-      "DepartmentTypeGroupOrderRequest": {
-        "additionalProperties": false,
-        "description": "Every group's id, in the new order.",
-        "properties": {
-          "ids": {
-            "items": {
-              "type": "integer"
-            },
-            "maxItems": 200,
-            "minItems": 1,
-            "title": "Ids",
-            "type": "array"
-          }
-        },
-        "required": [
-          "ids"
-        ],
-        "title": "DepartmentTypeGroupOrderRequest",
-        "type": "object"
-      },
-      "DepartmentTypeGroupResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "group": {
-            "$ref": "#/components/schemas/DepartmentTypeGroupRow"
-          }
-        },
-        "required": [
-          "group"
-        ],
-        "title": "DepartmentTypeGroupResponse",
-        "type": "object"
-      },
       "DepartmentTypeGroupRow": {
         "additionalProperties": false,
         "description": "The heading a kind of type sits under in a type picker.",
@@ -10737,10 +10609,6 @@
           "sort_order": {
             "title": "Sort Order",
             "type": "integer"
-          },
-          "type_count": {
-            "title": "Type Count",
-            "type": "integer"
           }
         },
         "required": [
@@ -10748,51 +10616,14 @@
           "key",
           "name",
           "example",
-          "sort_order",
-          "type_count"
+          "sort_order"
         ],
         "title": "DepartmentTypeGroupRow",
-        "type": "object"
-      },
-      "DepartmentTypeGroupWriteRequest": {
-        "additionalProperties": false,
-        "description": "A group's words (superadmin): a new group goes last. No example\n= it stays as it is.",
-        "properties": {
-          "example": {
-            "anyOf": [
-              {
-                "maxLength": 120,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Example"
-          },
-          "name": {
-            "maxLength": 60,
-            "minLength": 1,
-            "title": "Name",
-            "type": "string"
-          }
-        },
-        "required": [
-          "name"
-        ],
-        "title": "DepartmentTypeGroupWriteRequest",
         "type": "object"
       },
       "DepartmentTypeListResponse": {
         "additionalProperties": false,
         "properties": {
-          "book_lines": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Book Lines",
-            "type": "array"
-          },
           "groups": {
             "items": {
               "$ref": "#/components/schemas/DepartmentTypeGroupRow"
@@ -10810,33 +10641,14 @@
         },
         "required": [
           "types",
-          "groups",
-          "book_lines"
+          "groups"
         ],
         "title": "DepartmentTypeListResponse",
-        "type": "object"
-      },
-      "DepartmentTypeResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "type": {
-            "$ref": "#/components/schemas/DepartmentTypeRow"
-          }
-        },
-        "required": [
-          "type"
-        ],
-        "title": "DepartmentTypeResponse",
         "type": "object"
       },
       "DepartmentTypeRow": {
         "additionalProperties": false,
         "properties": {
-          "active_department_count": {
-            "default": 0,
-            "title": "Active Department Count",
-            "type": "integer"
-          },
           "allow_negative_sales": {
             "title": "Allow Negative Sales",
             "type": "boolean"
@@ -10874,18 +10686,6 @@
               }
             ],
             "title": "Commission Rate"
-          },
-          "default_track_inventory": {
-            "title": "Default Track Inventory",
-            "type": "boolean"
-          },
-          "department_count": {
-            "title": "Department Count",
-            "type": "integer"
-          },
-          "enable_margin": {
-            "title": "Enable Margin",
-            "type": "boolean"
           },
           "group_key": {
             "pattern": "^[a-z0-9_]{1,20}$",
@@ -10931,205 +10731,18 @@
           "revenue_mode",
           "commission_rate",
           "allow_tax",
-          "default_track_inventory",
           "allow_negative_sales",
-          "enable_margin",
           "book_side",
           "book_line",
           "takes_commission",
-          "sort_order",
-          "department_count"
+          "sort_order"
         ],
         "title": "DepartmentTypeRow",
-        "type": "object"
-      },
-      "DepartmentTypeWriteRequest": {
-        "additionalProperties": false,
-        "description": "A type and its rules (superadmin). On an edit, an omitted field\nis left as it is; ``commission_rate`` 0 clears it.",
-        "properties": {
-          "allow_negative_sales": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Allow Negative Sales"
-          },
-          "allow_tax": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Allow Tax"
-          },
-          "book_line": {
-            "anyOf": [
-              {
-                "maxLength": 30,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Book Line"
-          },
-          "book_side": {
-            "anyOf": [
-              {
-                "enum": [
-                  "in",
-                  "out"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Book Side"
-          },
-          "commission_rate": {
-            "anyOf": [
-              {
-                "maximum": 1.0,
-                "minimum": 0.0,
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Commission Rate"
-          },
-          "default_track_inventory": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Default Track Inventory"
-          },
-          "enable_margin": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Enable Margin"
-          },
-          "group_key": {
-            "anyOf": [
-              {
-                "pattern": "^[a-z0-9_]{1,20}$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Group Key"
-          },
-          "name": {
-            "anyOf": [
-              {
-                "maxLength": 60,
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Name"
-          },
-          "revenue_mode": {
-            "anyOf": [
-              {
-                "enum": [
-                  "full_sale",
-                  "commission_only",
-                  "pass_through",
-                  "offset_expense"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Revenue Mode"
-          },
-          "sort_order": {
-            "anyOf": [
-              {
-                "maximum": 10000.0,
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Sort Order"
-          }
-        },
-        "title": "DepartmentTypeWriteRequest",
         "type": "object"
       },
       "DepartmentUpdateRequest": {
         "additionalProperties": false,
         "properties": {
-          "age_time_restricted": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Age Time Restricted"
-          },
-          "book_line": {
-            "anyOf": [
-              {
-                "maxLength": 40,
-                "pattern": "^([a-z_]+|line:\\d+)$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Book Line"
-          },
-          "book_line_name": {
-            "anyOf": [
-              {
-                "maxLength": 40,
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Book Line Name"
-          },
           "commission_rate": {
             "anyOf": [
               {
@@ -11142,6 +10755,18 @@
               }
             ],
             "title": "Commission Rate"
+          },
+          "commission_since": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commission Since"
           },
           "department_type": {
             "anyOf": [
@@ -11155,7 +10780,7 @@
             ],
             "title": "Department Type"
           },
-          "import_to_deli": {
+          "is_coupon_key": {
             "anyOf": [
               {
                 "type": "boolean"
@@ -11164,7 +10789,29 @@
                 "type": "null"
               }
             ],
-            "title": "Import To Deli"
+            "title": "Is Coupon Key"
+          },
+          "is_department_key": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Department Key"
+          },
+          "is_discountable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Discountable"
           },
           "is_ebt": {
             "anyOf": [
@@ -11199,19 +10846,6 @@
             ],
             "title": "Is Taxable"
           },
-          "max_ring_cents": {
-            "anyOf": [
-              {
-                "maximum": 100000000.0,
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Max Ring Cents"
-          },
           "min_age": {
             "anyOf": [
               {
@@ -11224,19 +10858,6 @@
               }
             ],
             "title": "Min Age"
-          },
-          "min_ring_cents": {
-            "anyOf": [
-              {
-                "maximum": 100000000.0,
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Min Ring Cents"
           },
           "nacs_code": {
             "anyOf": [
@@ -11263,17 +10884,16 @@
             ],
             "title": "Name"
           },
-          "parent_id": {
+          "on_till_report": {
             "anyOf": [
               {
-                "minimum": 0.0,
-                "type": "integer"
+                "type": "boolean"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Parent Id"
+            "title": "On Till Report"
           },
           "pos_codes": {
             "anyOf": [
@@ -11291,44 +10911,6 @@
             ],
             "title": "Pos Codes"
           },
-          "pos_icon": {
-            "anyOf": [
-              {
-                "maxLength": 40,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Pos Icon"
-          },
-          "retail_margin": {
-            "anyOf": [
-              {
-                "maximum": 1.0,
-                "minimum": 0.0,
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Retail Margin"
-          },
-          "sort_order": {
-            "anyOf": [
-              {
-                "maximum": 10000.0,
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Sort Order"
-          },
           "tax_rate": {
             "anyOf": [
               {
@@ -11342,16 +10924,17 @@
             ],
             "title": "Tax Rate"
           },
-          "track_inventory": {
+          "type_group": {
             "anyOf": [
               {
-                "type": "boolean"
+                "pattern": "^[a-z0-9_]{1,20}$",
+                "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Track Inventory"
+            "title": "Type Group"
           }
         },
         "title": "DepartmentUpdateRequest",
@@ -11360,43 +10943,6 @@
       "DepartmentWriteRequest": {
         "additionalProperties": false,
         "properties": {
-          "age_time_restricted": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Age Time Restricted"
-          },
-          "book_line": {
-            "anyOf": [
-              {
-                "maxLength": 40,
-                "pattern": "^([a-z_]+|line:\\d+)$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Book Line"
-          },
-          "book_line_name": {
-            "anyOf": [
-              {
-                "maxLength": 40,
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Book Line Name"
-          },
           "commission_rate": {
             "anyOf": [
               {
@@ -11416,7 +10962,7 @@
             "title": "Department Type",
             "type": "string"
           },
-          "import_to_deli": {
+          "is_coupon_key": {
             "anyOf": [
               {
                 "type": "boolean"
@@ -11425,7 +10971,29 @@
                 "type": "null"
               }
             ],
-            "title": "Import To Deli"
+            "title": "Is Coupon Key"
+          },
+          "is_department_key": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Department Key"
+          },
+          "is_discountable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Discountable"
           },
           "is_ebt": {
             "anyOf": [
@@ -11454,19 +11022,6 @@
             "title": "Is Taxable",
             "type": "boolean"
           },
-          "max_ring_cents": {
-            "anyOf": [
-              {
-                "maximum": 100000000.0,
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Max Ring Cents"
-          },
           "min_age": {
             "anyOf": [
               {
@@ -11480,19 +11035,6 @@
             ],
             "title": "Min Age"
           },
-          "min_ring_cents": {
-            "anyOf": [
-              {
-                "maximum": 100000000.0,
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Min Ring Cents"
-          },
           "nacs_code": {
             "default": "",
             "pattern": "^[0-9A-Za-z]{0,10}$",
@@ -11505,17 +11047,16 @@
             "title": "Name",
             "type": "string"
           },
-          "parent_id": {
+          "on_till_report": {
             "anyOf": [
               {
-                "minimum": 1.0,
-                "type": "integer"
+                "type": "boolean"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Parent Id"
+            "title": "On Till Report"
           },
           "pos_codes": {
             "items": {
@@ -11525,38 +11066,6 @@
             "maxItems": 20,
             "title": "Pos Codes",
             "type": "array"
-          },
-          "pos_icon": {
-            "anyOf": [
-              {
-                "maxLength": 40,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Pos Icon"
-          },
-          "retail_margin": {
-            "anyOf": [
-              {
-                "maximum": 1.0,
-                "minimum": 0.0,
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Retail Margin"
-          },
-          "sort_order": {
-            "default": 0,
-            "maximum": 10000.0,
-            "minimum": 0.0,
-            "title": "Sort Order",
-            "type": "integer"
           },
           "tax_rate": {
             "anyOf": [
@@ -11571,16 +11080,17 @@
             ],
             "title": "Tax Rate"
           },
-          "track_inventory": {
+          "type_group": {
             "anyOf": [
               {
-                "type": "boolean"
+                "pattern": "^[a-z0-9_]{1,20}$",
+                "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Track Inventory"
+            "title": "Type Group"
           }
         },
         "required": [
@@ -11848,6 +11358,10 @@
             "title": "Kind",
             "type": "string"
           },
+          "partly": {
+            "title": "Partly",
+            "type": "boolean"
+          },
           "reason": {
             "title": "Reason",
             "type": "string"
@@ -11892,6 +11406,7 @@
           "received_at",
           "imported",
           "reason",
+          "partly",
           "repeat",
           "repeat_of_id",
           "repeat_of_file"
@@ -15684,13 +15199,13 @@
           "quantity": {
             "default": 1,
             "exclusiveMinimum": 0.0,
-            "maximum": 10000000000.0,
+            "maximum": 1000000.0,
             "title": "Quantity",
             "type": "number"
           },
           "unit_cost": {
             "default": 0,
-            "maximum": 10000000000.0,
+            "maximum": 10000000.0,
             "minimum": 0.0,
             "title": "Unit Cost",
             "type": "number"
@@ -26998,10 +26513,18 @@
             },
             "title": "Rows",
             "type": "array"
+          },
+          "types": {
+            "items": {
+              "$ref": "#/components/schemas/StarterLineType"
+            },
+            "title": "Types",
+            "type": "array"
           }
         },
         "required": [
-          "rows"
+          "rows",
+          "types"
         ],
         "title": "StarterLineListResponse",
         "type": "object"
@@ -27088,6 +26611,26 @@
           "note"
         ],
         "title": "StarterLineRow",
+        "type": "object"
+      },
+      "StarterLineType": {
+        "additionalProperties": false,
+        "description": "A department type a line can be for.",
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "name"
+        ],
+        "title": "StarterLineType",
         "type": "object"
       },
       "StarterLineWriteRequest": {
@@ -27220,7 +26763,7 @@
       },
       "StoreBookAccountChange": {
         "additionalProperties": false,
-        "description": "Put one department on a line. `line` null puts it back on what\nits type says. `discount_line` / `refund_line` send its discounts\n(with promotions) and its refunds to a line of their own; null\nleaves them in its sales, and a field not sent keeps what is\nstored.",
+        "description": "Put one department on a line. `line` \"in\" or \"out\" puts it on a\nline of its own name in that column, made now when there is none\n(`effect` is then the column's); null puts it back on what its type\nsays. `discount_line` / `refund_line` send its discounts\n(with promotions) and its refunds to a line of their own; null\nleaves them in its sales, and a field not sent keeps what is\nstored.",
         "properties": {
           "department_id": {
             "minimum": 1.0,
@@ -27391,6 +26934,10 @@
               }
             ],
             "title": "Refund Line"
+          },
+          "waiting": {
+            "title": "Waiting",
+            "type": "boolean"
           }
         },
         "required": [
@@ -27404,6 +26951,7 @@
           "default_line",
           "default_effect",
           "is_default",
+          "waiting",
           "discount_line",
           "refund_line",
           "last_amount_cents",
@@ -52644,7 +52192,7 @@
     },
     "/dayclose/department-types": {
       "get": {
-        "description": "The superadmin's type list with its rules, for the department\nform and picker (owner, 2026-12-10).",
+        "description": "The types and the rules behind them, for the department form and\npicker: one list for every store.",
         "operationId": "list_department_types_route_dayclose_department_types_get",
         "parameters": [
           {
@@ -53076,7 +52624,7 @@
     },
     "/dayclose/departments/suggest": {
       "get": {
-        "description": "What a department called this is (null = a person has to say),\nand the type it gets when its money comes in or goes out.",
+        "description": "What a department called this is (null = a person has to say).",
         "operationId": "suggest_department_route_dayclose_departments_suggest_get",
         "parameters": [
           {
@@ -59069,7 +58617,7 @@
     },
     "/posimport/pricebook/preview": {
       "get": {
-        "description": "Distinct sellable items harvested from the store's staged\njournal files \u2014 what a seed run would create. Writes the price\nbook, so it carries catalog.update rather than the day-close\npermission the rest of this router uses.",
+        "description": "Distinct sellable items the store's register sold (its booked\ndays, and the newest week still waiting to be booked): what a seed\nrun would create. Writes the price\nbook, so it carries catalog.update rather than the day-close\npermission the rest of this router uses.",
         "operationId": "pricebook_preview_route_posimport_pricebook_preview_get",
         "parameters": [
           {
@@ -64550,7 +64098,7 @@
         ]
       },
       "put": {
-        "description": "Put departments on other lines (or back on their type's) and\nsay what the register's payment type numbers are. All of it lands\nor none. Days already taken follow the next time they are opened;\na locked day keeps its figures until it is unlocked.",
+        "description": "Put departments In, Out, on a line or on none (or back where\nthe register has a place for them), and\nsay what the register's payment type numbers are. All of it lands\nor none. Days already taken follow the next time they are opened;\na locked day keeps its figures until it is unlocked.",
         "operationId": "storebook_accounts_update_route_storebook_accounts_put",
         "parameters": [
           {
@@ -66494,739 +66042,6 @@
           }
         },
         "summary": "Dashboard Route",
-        "tags": [
-          "superadmin"
-        ]
-      }
-    },
-    "/superadmin/department-type-groups": {
-      "post": {
-        "description": "A new group, last in the list.",
-        "operationId": "superadmin_create_department_type_group_route_superadmin_department_type_groups_post",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/DepartmentTypeGroupWriteRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DepartmentTypeGroupResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Superadmin Create Department Type Group Route",
-        "tags": [
-          "superadmin"
-        ]
-      },
-      "put": {
-        "description": "Put the groups in a new order (every group's id, once).",
-        "operationId": "superadmin_order_department_type_groups_route_superadmin_department_type_groups_put",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/DepartmentTypeGroupOrderRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DepartmentTypeListResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Superadmin Order Department Type Groups Route",
-        "tags": [
-          "superadmin"
-        ]
-      }
-    },
-    "/superadmin/department-type-groups/{group_id}": {
-      "delete": {
-        "description": "Delete a group no type sits in (409 names how many do).",
-        "operationId": "superadmin_delete_department_type_group_route_superadmin_department_type_groups__group_id__delete",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "group_id",
-            "required": true,
-            "schema": {
-              "minimum": 1,
-              "title": "Group Id",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OkResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Superadmin Delete Department Type Group Route",
-        "tags": [
-          "superadmin"
-        ]
-      },
-      "put": {
-        "description": "Change a group's words. Its key, and every type in it, stay.",
-        "operationId": "superadmin_rename_department_type_group_route_superadmin_department_type_groups__group_id__put",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "group_id",
-            "required": true,
-            "schema": {
-              "minimum": 1,
-              "title": "Group Id",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/DepartmentTypeGroupWriteRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DepartmentTypeGroupResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Superadmin Rename Department Type Group Route",
-        "tags": [
-          "superadmin"
-        ]
-      }
-    },
-    "/superadmin/department-types": {
-      "get": {
-        "description": "Every department type, its rules and how many departments use it.",
-        "operationId": "superadmin_department_types_route_superadmin_department_types_get",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DepartmentTypeListResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Superadmin Department Types Route",
-        "tags": [
-          "superadmin"
-        ]
-      },
-      "post": {
-        "operationId": "superadmin_create_department_type_route_superadmin_department_types_post",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/DepartmentTypeWriteRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DepartmentTypeResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Superadmin Create Department Type Route",
-        "tags": [
-          "superadmin"
-        ]
-      }
-    },
-    "/superadmin/department-types/{type_id}": {
-      "delete": {
-        "description": "Delete a type no department has (409 names how many have it).",
-        "operationId": "superadmin_delete_department_type_route_superadmin_department_types__type_id__delete",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "type_id",
-            "required": true,
-            "schema": {
-              "minimum": 1,
-              "title": "Type Id",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OkResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Superadmin Delete Department Type Route",
-        "tags": [
-          "superadmin"
-        ]
-      },
-      "put": {
-        "description": "Change a type's name, group or rules. The rules reach every\nstore's departments of the type at once (a type that stops\nallowing tax takes tax off them).",
-        "operationId": "superadmin_update_department_type_route_superadmin_department_types__type_id__put",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "type_id",
-            "required": true,
-            "schema": {
-              "minimum": 1,
-              "title": "Type Id",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/DepartmentTypeWriteRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DepartmentTypeResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Superadmin Update Department Type Route",
-        "tags": [
-          "superadmin"
-        ]
-      }
-    },
-    "/superadmin/department-types/{type_id}/changes": {
-      "get": {
-        "description": "What saving these rules would change in the stores, read only:\nthe departments that would lose tax, \"negative sales\" or their\nmargin, and how many stores they are in. The edit popup asks\nfirst, naming both, before the PUT.",
-        "operationId": "superadmin_department_type_changes_route_superadmin_department_types__type_id__changes_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "type_id",
-            "required": true,
-            "schema": {
-              "minimum": 1,
-              "title": "Type Id",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "query",
-            "name": "allow_tax",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "boolean"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Allow Tax"
-            }
-          },
-          {
-            "in": "query",
-            "name": "allow_negative_sales",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "boolean"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Allow Negative Sales"
-            }
-          },
-          {
-            "in": "query",
-            "name": "enable_margin",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "boolean"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Enable Margin"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DepartmentTypeChangesResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Superadmin Department Type Changes Route",
         "tags": [
           "superadmin"
         ]

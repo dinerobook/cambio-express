@@ -1,7 +1,7 @@
 """What money paid out does to the books (owner, 2026-12-23: "Check cash
 OUT mein hi jata ha aur Check cash fees IN mein").
 
-The form asks only In or Out; the type behind it decides. A coupon or a
+The type and "Negative department" decide. A coupon or a
 bottle refund is the store's own money and comes off its sales. A check
 cashed comes back from the bank: Out on the Daily book, nothing on the
 P&L.
@@ -11,10 +11,10 @@ from __future__ import annotations
 import pytest
 
 from api.Modules.DayClose.Services import create_department
-from api.Modules.DayClose.Services.department_guess import types_by_way
+from api.Modules.DayClose.Services.department_guess import suggest
 from api.Modules.DayClose.Services.department_types import list_types
 from api.Modules.StoreBook.Services import column_totals
-from api.Modules.StoreBook.Services.department_line import place_department
+from tests._place_department import place_department
 from tests._app import db, db_session
 from tests.Modules.RetailPL.test_commission_history import (
     DAY, OCT, _register, _settled,
@@ -23,16 +23,17 @@ from tests.Modules.RetailPL.test_retail_pl import _pl, _store
 
 
 def _said(sid, name, way, code):
-    """The department as the form saves it for In or Out."""
-    types = {t.key: t for t in list_types(db.session)}
-    kind = types_by_way(name, types.values())[way]
+    """The department as the form saves it, and In or Out for it on the
+    Chart of accounts."""
+    said = suggest(name, list_types(db.session))
+    assert said.negative is (way == "out"), name
     dept = create_department(
-        db.session, sid, name=name, department_type=kind, is_taxable=False,
-        is_negative_sales=way == "out" and types[kind].book_side != "out",
-        pos_codes=[code],
+        db.session, sid, name=name, type_group=said.type_group,
+        is_taxable=False, is_negative_sales=said.negative,
+        commission_rate=said.commission_rate, pos_codes=[code], answered=True,
     )
-    if kind != "merchandise":
-        place_department(db.session, sid, dept, "new", name=name, user_id=None)
+    if said.type_group != "merchandise":
+        place_department(db.session, sid, dept, way, user_id=None)
     db.session.commit()
 
 

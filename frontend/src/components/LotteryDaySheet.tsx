@@ -97,8 +97,6 @@ export default function LotteryDaySheet() {
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     if (!draft || !saved || !dirty || busy) return;
-    setBusy(true);
-    setError(null);
     // Only what was changed here: a figure somebody else saved in the
     // meantime stays theirs.
     const body: LotterySheetWrite = {};
@@ -106,6 +104,14 @@ export default function LotteryDaySheet() {
       const value = key === "settlements_register" ? draft[key] || null : draft[key];
       if (value !== saved[key]) body[key] = value == null ? null : cents(value);
     }
+    // Back to what was saved: nothing to send, and no receipt of zeros
+    // on a day nobody typed.
+    if (Object.keys(body).length === 0) {
+      setEdits({});
+      return;
+    }
+    setBusy(true);
+    setError(null);
     try {
       kept(await saveLotterySheet(day, body));
       toast({ message: t("lot.sheet.saved"), tone: "success" });

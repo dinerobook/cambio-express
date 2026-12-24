@@ -296,6 +296,8 @@ class StoreBookAccountDepartment(BaseModel):
     default_line: str
     default_effect: Literal[1, -1]
     is_default: bool
+    # On no line because nobody has said In, Out or "Don't show" yet.
+    waiting: bool
     discount_line: str | None
     refund_line: str | None
     last_amount_cents: int | None
@@ -414,8 +416,10 @@ class StoreBookAccountsResponse(BaseModel):
 
 
 class StoreBookAccountChange(BaseModel):
-    """Put one department on a line. `line` null puts it back on what
-    its type says. `discount_line` / `refund_line` send its discounts
+    """Put one department on a line. `line` "in" or "out" puts it on a
+    line of its own name in that column, made now when there is none
+    (`effect` is then the column's); null puts it back on what its type
+    says. `discount_line` / `refund_line` send its discounts
     (with promotions) and its refunds to a line of their own; null
     leaves them in its sales, and a field not sent keeps what is
     stored."""
@@ -519,10 +523,19 @@ class StarterLineRow(BaseModel):
     note: str
 
 
+class StarterLineType(BaseModel):
+    """A department type a line can be for."""
+    model_config = ConfigDict(extra="forbid")
+
+    key: str
+    name: str
+
+
 class StarterLineListResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     rows: list[StarterLineRow]
+    types: list[StarterLineType]
 
 
 class StarterLineResponse(BaseModel):

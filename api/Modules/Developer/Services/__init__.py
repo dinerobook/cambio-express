@@ -10,7 +10,9 @@ the booked data).
 
 "Not imported" means the readers could not read the file (it is
 not well-formed XML, not a Passport document, or holds no event
-they know), so nothing from it reached any tab. A file that did
+they know), so nothing from it reached any tab. A combined file read
+but for some of its events is "partly": what was read counts, and the
+file is listed with the ones that need a look. A file that did
 read is "imported"; whether its day is booked yet is not this list's
 business (a day books itself once the register's day rolls).
 
@@ -156,6 +158,8 @@ def file_row(f: PosJournalFile) -> dict[str, Any]:
         ),
         "received_at": iso_or_none(f.received_at),
         "imported": not reason,
+        # Some of its events were read, and count.
+        "partly": bool(reason) and _kind_of(event_kind) == KIND_JOURNAL,
         "reason": reason,
         "repeat": REPEAT_NONE,
         "repeat_of_id": None,
@@ -547,9 +551,13 @@ def delete_plan(
     if end >= locks.open_day:
         plan.blocked.append(max(start, locks.open_day))
     # A file nothing could read (or that holds no event) is "failed",
-    # whatever it was meant to be.
+    # whatever it was meant to be; one read in part is not.
     failed = or_(
-        PosJournalFile.parse_error != "", PosJournalFile.event_kind == "",
+        PosJournalFile.event_kind == "",
+        and_(
+            PosJournalFile.parse_error != "",
+            PosJournalFile.event_kind == MOVEMENT_KIND,
+        ),
     )
     journal, reports, broken = db.query(
         func.sum(case(

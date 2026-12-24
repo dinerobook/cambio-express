@@ -8,7 +8,7 @@ import {
   type FuelGrade,
 } from "../api/fuel";
 import {
-  Alert, Button, ButtonLink, Card, EmptyState, ErrorState, Field, Input, Loading,
+  Alert, Button, ButtonLink, Card, ConfirmDialog, EmptyState, ErrorState, Field, Input, Loading,
   PageShell, PeriodStepper, Pill, Textarea, useToast,
 } from "../components/ui";
 import { DayStepLabel, DayToolbar } from "../components/DayBookChrome";
@@ -20,6 +20,8 @@ import { ApiError, apiErrorMessage } from "../lib/api";
 import { getCurrentIdentity } from "../lib/auth";
 import { addDaysIso, formatDate, formatDayLabel, formatTime, todayIso } from "../lib/datetime";
 import { fmtMoney2, fmtQuantity } from "../lib/formatters";
+import { useInTurn } from "../lib/useInTurn";
+import { useUnsavedGuard } from "../lib/useUnsavedGuard";
 import { useT } from "../i18n";
 import styles from "./FuelDay.module.css";
 
@@ -91,7 +93,10 @@ export default function FuelDay() {
   // Shown until that very part is saved, whatever else saves meanwhile.
   // The day on screen: a save can end after the person moved on.
   const shown = useRef(day);
-  useEffect(() => { shown.current = day; }, [day]);
+  // Counts the days opened: back on the same day is another visit, and
+  // a save still waiting from the one before is not this one's.
+  const visit = useRef(0);
+  useEffect(() => { shown.current = day; visit.current += 1; }, [day]);
   // Boxes going back to the register's figure whose save has not landed.
   const taking = useRef(new Set<string>());
   const [failed, setFailed] = useState<ReadonlySet<number | typeof NOTES_KEY>>(new Set());
@@ -130,10 +135,20 @@ export default function FuelDay() {
     if (!typing.has(NOTES_KEY)) setNotes(data.notes);
   }, [data]);
 
-  function goToDay(next: string) {
-    const params = new URLSearchParams(sp);
-    params.set("date", next);
-    setSP(params, { replace: true });
+  const inTurn = useInTurn();
+  // What the server does not have is lost with the page: asked first,
+  // whichever way the person leaves.
+  const guard = useUnsavedGuard(failed.size > 0);
+  async function goToDay(next: string) {
+    const go = () => {
+      setFailed(new Set());
+      const params = new URLSearchParams(sp);
+      params.set("date", next);
+      setSP(params, { replace: true });
+    };
+    // One more try before asking.
+    if (failed.size === 0 || await saveAgain()) go();
+    else guard.confirmLeave(go);
   }
 
   function setBox(gradeId: number, key: FieldKey, value: string) {
@@ -146,10 +161,17 @@ export default function FuelDay() {
   async function send(
     part: number | typeof NOTES_KEY, keys: string[],
     body: Parameters<typeof updateFuelDay>[1],
-  ) {
+  ): Promise<boolean> {
     const sent = keys.map((k) => [k, dirty.current.get(k)] as const);
+    const asked = visit.current;
     try {
-      const next = await updateFuelDay(day, body);
+      const next = await inTurn(async () => {
+        // The save before this one took it along: nothing left to send.
+        const left = visit.current !== asked
+          || keys.some((k) => dirty.current.has(k) || taking.current.has(k));
+        return left ? updateFuelDay(day, body) : null;
+      });
+      if (next == null) return true;
       const storeId = getCurrentIdentity()?.store_id;
       const here = shown.current === day;
       if (here) {
@@ -165,13 +187,14 @@ export default function FuelDay() {
         predicate: (q) => q.queryKey[3] !== next.day,
       });
       void qc.invalidateQueries({ queryKey: ["retail-pl"] });
-      if (!here) return;
+      if (!here) return true;
       setFailed((was) => {
         const left = new Set(was);
         left.delete(part);
         return left;
       });
       setSavedAt(new Date());
+      return true;
     } catch (err) {
       const reason = apiErrorMessage(err, t("fuel.saveFailed"));
       if (shown.current !== day) {
@@ -180,11 +203,12 @@ export default function FuelDay() {
           message: t("fuel.dayNotSaved", { day: formatDayLabel(day), reason }),
           tone: "error",
         });
-        return;
+        return false;
       }
       setServerError(reason);
       setFailed((was) => new Set(was).add(part));
       setSavedAt(null);
+      return false;
     }
   }
 
@@ -192,14 +216,16 @@ export default function FuelDay() {
    *  figure shown in a box nobody touched is never stored as typed and
    *  what somebody else saved meanwhile stays. `take` goes back to the
    *  register's figure. */
-  function saveRow(line: FuelDayLine, take?: "gallons_sold" | "amount_sold") {
-    if (!canEdit) return;
+  async function saveRow(
+    line: FuelDayLine, take?: "gallons_sold" | "amount_sold",
+  ): Promise<boolean> {
+    if (!canEdit) return true;
     const id = (k: FieldKey) => `${line.grade_id}:${k}`;
     if (take) taking.current.add(id(take));
     // Still not saved from an earlier try: goes again with this one.
     const taken = FIELDS.filter((k) => taking.current.has(id(k)));
     const typed = FIELDS.filter((k) => dirty.current.has(id(k)) && !taken.includes(k));
-    if (typed.length === 0 && taken.length === 0) return;
+    if (typed.length === 0 && taken.length === 0) return true;
     const box = boxes[line.grade_id] ?? boxesOf(line);
     const write: FuelDayLineWrite = { grade_id: line.grade_id };
     for (const k of typed) {
@@ -212,18 +238,19 @@ export default function FuelDay() {
     }
     if (taken.includes("gallons_sold")) write.gallons_sold = null;
     if (taken.includes("amount_sold")) write.amount_sold_cents = null;
-    void send(line.grade_id, [...typed, ...taken].map(id), { lines: [write] });
+    return send(line.grade_id, [...typed, ...taken].map(id), { lines: [write] });
   }
 
-  function saveNotes() {
-    if (canEdit && dirty.current.has(NOTES_KEY)) {
-      void send(NOTES_KEY, [NOTES_KEY], { notes });
-    }
+  async function saveNotes(): Promise<boolean> {
+    if (!canEdit || !dirty.current.has(NOTES_KEY)) return true;
+    return send(NOTES_KEY, [NOTES_KEY], { notes });
   }
 
-  function saveAgain() {
-    for (const line of data?.lines ?? []) if (failed.has(line.grade_id)) saveRow(line);
-    if (failed.has(NOTES_KEY)) saveNotes();
+  async function saveAgain(): Promise<boolean> {
+    const tries = (data?.lines ?? [])
+      .filter((line) => failed.has(line.grade_id)).map((line) => saveRow(line));
+    if (failed.has(NOTES_KEY)) tries.push(saveNotes());
+    return (await Promise.all(tries)).every(Boolean);
   }
 
   const grades = new Map<number, FuelGrade>(
@@ -235,7 +262,8 @@ export default function FuelDay() {
     <PageShell gap="1rem">
       <DayToolbar
         lead={<PageCrumbs current={formatDayLabel(day)} />}
-        trail={savedAt ? (
+        // Never "Saved" beside a row that was not.
+        trail={savedAt && failed.size === 0 ? (
           <Pill tone="accent">{t("daily.savedAt", { time: formatTime(savedAt) })}</Pill>
         ) : null}
       >
@@ -243,9 +271,9 @@ export default function FuelDay() {
           unit="day"
           variant="chevrons"
           arrowKeys
-          onPrev={() => goToDay(addDaysIso(day, -1))}
-          onNext={() => goToDay(addDaysIso(day, 1))}
-          onToday={day === todayIso() ? undefined : () => goToDay(todayIso())}
+          onPrev={() => { void goToDay(addDaysIso(day, -1)); }}
+          onNext={() => { void goToDay(addDaysIso(day, 1)); }}
+          onToday={day === todayIso() ? undefined : () => { void goToDay(todayIso()); }}
         >
           <DayStepLabel>{formatDayLabel(day)}</DayStepLabel>
         </PeriodStepper>
@@ -287,7 +315,7 @@ export default function FuelDay() {
           {serverError && failed.size > 0 && (
             <Alert tone="error">
               <span className={styles.alertText}>{serverError}</span>
-              <Button tone="secondary" size="sm" onClick={saveAgain}>
+              <Button tone="secondary" size="sm" onClick={() => { void saveAgain(); }}>
                 {t("common.retry")}
               </Button>
             </Alert>
@@ -336,8 +364,8 @@ export default function FuelDay() {
                   readOnly={!canEdit}
                   large={data.large_over_short_gallons}
                   onBox={(key, value) => setBox(line.grade_id, key, value)}
-                  onLeave={() => saveRow(line)}
-                  onUseRegister={(key) => saveRow(line, key)}
+                  onLeave={() => { void saveRow(line); }}
+                  onUseRegister={(key) => { void saveRow(line, key); }}
                 />
               );
             })}
@@ -365,12 +393,13 @@ export default function FuelDay() {
                   dirty.current.set(NOTES_KEY, (dirty.current.get(NOTES_KEY) ?? 0) + 1);
                   setNotes(e.target.value);
                 }}
-                onBlur={saveNotes}
+                onBlur={() => { void saveNotes(); }}
               />
             </Field>
           </Card>
         </>
       )}
+      <ConfirmDialog {...guard.dialogProps} />
     </PageShell>
   );
 }

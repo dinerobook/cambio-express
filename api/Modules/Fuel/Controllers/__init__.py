@@ -48,7 +48,7 @@ from api.Modules.Fuel.Requests import (
 from api.Modules.Fuel.Services import (
     LARGE_OVER_SHORT_GALLONS, DayFigures, FuelError, FuelGradeInUse,
     FuelGradeNotFound, add_grade, delete_grade, fuel_day, fuel_enabled,
-    grade_row, grades_overview, save_day, store_grades, update_grade,
+    grade_row, grades_overview, register_codes, save_day, store_grades, update_grade,
 )
 
 router = APIRouter(prefix="/fuel", tags=["fuel"])
@@ -180,7 +180,11 @@ def fuel_grade_delete_route(
 
 
 def _day_payload(db: Session, figures: DayFigures) -> FuelDayResponse:
-    rows = [grade_row(db, g, figures.grades) for g in figures.grades]
+    sold = (
+        register_codes(db, int(figures.grades[0].store_id))
+        if figures.grades else {}
+    )
+    rows = [grade_row(db, g, figures.grades, sold) for g in figures.grades]
     return FuelDayResponse(
         day=figures.day.isoformat(),
         grades=[FuelBookGrade(**r) for r in rows],

@@ -58,8 +58,9 @@ engine (2026-12-22). Every total is worked out on each read
 - **A Daily book commission line holds a typed commission back only in a
   month it comes to something** (`line_months`).
 - **The estimate** (`Services/commission.py`, owner 2026-12-23):
-  each day's money on the department's Daily book line x its own
-  `commission_rate` (DayClose); a line that is store sales earns none
+  each day's money on the department's Daily book line x the percent
+  that counted that day (`commission_periods`, DayClose; a new percent
+  never moves the days before its start); a line that is store sales earns none
   on top. Departments with different percents (or prizes) on one line,
   and refunds taken apart, are split by the register's day report: each
   one's own net sale; the lowest percent where nothing splits it.
@@ -74,14 +75,17 @@ engine (2026-12-22). Every total is worked out on each read
     typed for one of those days takes its share off, never a new percent.
     With a receipt on every one of those days the change is over: the
     days since are the estimate's again.
-  - The estimate itself is worked out on every read, so a new percent
-    moves past months nobody changed.
+  - The estimate itself is worked out on every read, each day with the
+    percent of that day.
   - **Moving, renumbering, re-placing the refunds of, deleting a
     department or giving it another answer leaves the days before it**
     as they were
     (`DepartmentPastLine`, StoreBook `remember_line`: where it was, its
-    numbers and percent, from which day to which). Adding one never
-    changes a day before it came.
+    numbers, percent and negative tick, from which day to which; the time on no line
+    too, `none`, so one put on a shared line today says nothing of its
+    older days). Adding one never changes a day before it came. A day
+    before everybody takes the first ones' percent of that day
+    (`SoldLine.early`).
   - What was given back comes off the departments whose refunds or
     discounts go to that line, by the crew of that day; a line switched
     off does not count.

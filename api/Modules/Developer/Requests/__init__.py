@@ -16,6 +16,8 @@ class DevFileRow(BaseModel):
     imported: bool
     # Why it did not import ("" when it did).
     reason: str
+    # Read but for some of its events: what was read counts.
+    partly: bool
     # P11 — the file brought a transaction already staged from another
     # file (same register, transaction number and event start):
     # "different" (other content), "same" (sent before), "" (no).

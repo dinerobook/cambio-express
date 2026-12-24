@@ -101,8 +101,9 @@ export default function FuelInvoices() {
 
   function refresh() {
     // The day's Delivered and the Payments tab's unpaid invoices both
-    // follow the invoices.
+    // follow the invoices, and so does the fuel's cost on the P&L.
     void qc.invalidateQueries({ queryKey: ["fuel"] });
+    void qc.invalidateQueries({ queryKey: ["retail-pl"] });
   }
 
   async function doDelete() {
@@ -249,9 +250,11 @@ function InvoiceModal({ row, tanks, readOnly, onClose, onSaved }: {
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    const noGallons = tanks.find((g) => lines[g.id].amount !== 0 && !(Number(lines[g.id].gallons) > 0));
+    const noGallons = tanks.find((g) => (
+      lines[g.id].amount !== 0 || lines[g.id].gallons.trim() !== ""
+    ) && !(Number(lines[g.id].gallons) > 0));
     if (noGallons) {
-      // Its amount would be left out of the invoice without a word.
+      // It would be left out of the invoice without a word.
       setError(t("fuel.inv.needGallons", { grade: noGallons.name }));
       return;
     }

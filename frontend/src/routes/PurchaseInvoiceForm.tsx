@@ -40,6 +40,8 @@ interface LineDraft {
   itemName: string;
   code: string;
   codeStatus: "" | "ok" | "missing";
+  /** The code its item was found by. */
+  linkedCode: string;
   description: string;
   quantity: string;
   unitCost: string;
@@ -47,7 +49,7 @@ interface LineDraft {
 }
 
 const EMPTY_LINE: LineDraft = {
-  itemId: null, itemName: "", code: "", codeStatus: "",
+  itemId: null, itemName: "", code: "", codeStatus: "", linkedCode: "",
   description: "", quantity: "1", unitCost: "", lineTotal: "",
 };
 
@@ -75,6 +77,7 @@ function lineFromDetail(line: InvoiceDetail["lines"][number]): LineDraft {
     itemName: line.item_name,
     code: line.item_pos_code,
     codeStatus: line.item_id != null ? "ok" : "",
+    linkedCode: line.item_id != null ? line.item_pos_code : "",
     description: line.description,
     quantity: String(line.quantity),
     unitCost: String(line.unit_cost),
@@ -82,12 +85,14 @@ function lineFromDetail(line: InvoiceDetail["lines"][number]): LineDraft {
   };
 }
 
+/** Each line in whole cents, as the server stores it: adding the
+ *  fractions first made the invoice a cent off its own lines. */
 function lineAmount(line: LineDraft): number {
   const keyed = Number.parseFloat(line.lineTotal);
-  if (!Number.isNaN(keyed)) return keyed;
+  if (!Number.isNaN(keyed)) return Math.round(keyed * 100) / 100;
   const qty = Number.parseFloat(line.quantity) || 0;
   const cost = Number.parseFloat(line.unitCost) || 0;
-  return qty * cost;
+  return Math.round(qty * Math.round(cost * 100)) / 100;
 }
 
 export default function PurchaseInvoiceForm() {
@@ -103,7 +108,8 @@ export default function PurchaseInvoiceForm() {
       </PageShell>
     );
   }
-  if (id != null && (existing.isError || !existing.data)) {
+  // A later refresh that failed takes no half-keyed invoice away.
+  if (id != null && !existing.data) {
     return (
       <PageShell maxWidth="64rem">
         <ErrorState
@@ -225,6 +231,7 @@ function InvoiceForm({
               itemName: item.name,
               code: item.pos_code,
               codeStatus: "ok",
+              linkedCode: item.pos_code,
               description: line.description || item.name,
             }
           : line,
@@ -237,17 +244,23 @@ function InvoiceForm({
     // An empty box looks nothing up and never drops a line's link:
     // it is how a linked line used to lose its item on a stray blur.
     if (!trimmed) return;
+    const failure = t("invForm.lookupFailed");
     try {
       const found = await lookupScanCode(trimmed);
+      setError((was) => (was === failure ? null : was));
       if (found.item != null) {
         linkItem(index, found.item);
         return;
       }
       setScans((prev) => ({ ...prev, [trimmed]: found }));
-      patchLine(index, { itemId: null, itemName: "", codeStatus: "missing" });
+      patchLine(index, { itemId: null, itemName: "", codeStatus: "missing", linkedCode: "" });
     } catch {
-      // Not looked up (no connection): the line keeps what it had.
-      setError(t("invForm.lookupFailed"));
+      // Not looked up (no connection). Another code is another item:
+      // the line never keeps the one before it.
+      if (lines[index]?.linkedCode !== trimmed) {
+        patchLine(index, { itemId: null, itemName: "", codeStatus: "", linkedCode: "" });
+      }
+      setError(failure);
     }
   }
 
@@ -288,6 +301,8 @@ function InvoiceForm({
         ? await createInvoice(body)
         : await updateInvoice(invoiceId, body);
       void qc.invalidateQueries({ queryKey: ["catalog"] });
+      // The invoice is a cost on the Retail P&L.
+      void qc.invalidateQueries({ queryKey: ["retail-pl"] });
       toast({
         message: result.items_cost_updated > 0
           ? tn("invForm.savedCosts", result.items_cost_updated)

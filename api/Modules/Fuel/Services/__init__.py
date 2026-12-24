@@ -23,6 +23,7 @@ back office on 17 real days, 2026-11-11 .. 11-27)::
 """
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Any, Iterable
@@ -129,29 +130,35 @@ def _has_figures(db: Session, grade: FuelGrade) -> bool:
     return has_lines or on_invoice
 
 
-def _in_use(db: Session, grade: FuelGrade) -> bool:
+def _in_use(
+    db: Session, grade: FuelGrade, sold: Collection[str] | None = None,
+) -> bool:
     """A grade holds figures (a typed number on any day, a delivery on
     an invoice, gallons the register sold), or another grade is mixed
     from it. An invoice line has no cascade: deleting its grade would
     fail or orphan it; a sold blend's gallons would go back into the
-    tanks of every past day."""
+    tanks of every past day. ``sold``: ``register_codes``, when the
+    caller has them."""
     is_source = db.query(FuelBlendPart.id).filter(
         FuelBlendPart.source_grade_id == grade.id,
     ).first() is not None
     return (
         is_source or _has_figures(db, grade)
-        or grade.code in register_codes(db, int(grade.store_id))
+        or grade.code in (
+            register_codes(db, int(grade.store_id)) if sold is None else sold
+        )
     )
 
 
 def grades_overview(db: Session, store_id: int) -> dict[str, Any]:
     grades = store_grades(db, store_id)
     known = {g.code for g in grades}
+    sold = register_codes(db, store_id)
     return {
-        "grades": [grade_row(db, g, grades) for g in grades],
+        "grades": [grade_row(db, g, grades, sold) for g in grades],
         "register_codes": [
             {"code": code, "last_day": last.isoformat()}
-            for code, last in sorted(register_codes(db, store_id).items())
+            for code, last in sorted(sold.items())
             if code not in known
         ],
     }
@@ -159,6 +166,7 @@ def grades_overview(db: Session, store_id: int) -> dict[str, Any]:
 
 def grade_row(
     db: Session, grade: FuelGrade, grades: list[FuelGrade],
+    sold: Collection[str] | None = None,
 ) -> dict[str, Any]:
     names = {g.id: g.name for g in grades}
     return {
@@ -175,7 +183,7 @@ def grade_row(
             }
             for p in grade.blend_parts
         ],
-        "in_use": _in_use(db, grade),
+        "in_use": _in_use(db, grade, sold),
     }
 
 

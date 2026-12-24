@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import SuperadminStarterLines from "./SuperadminStarterLines";
 import { callsTo, mockFetch } from "../test/fetchMock";
 import { renderRoute } from "../test/renderRoute";
-import { SEED_BOOK_LINES, SEED_GROUPS, SEED_TYPES } from "../test/departmentTypes";
+import { SEED_TYPES } from "../test/departmentTypes";
 import { setCurrentIdentity } from "../lib/auth";
 import { setLanguage } from "../i18n";
 import { englishLeftovers } from "../test/i18n";
@@ -17,7 +17,7 @@ import { englishLeftovers } from "../test/i18n";
 const ALL = ["read", "create", "update", "delete"].map((a) => `sa_starter_lines.${a}`);
 const SA = {
   user_id: 1, username: "superadmin", full_name: "Owner", role: "superadmin",
-  store_id: null, permissions: [...ALL, "sa_department_types.read"],
+  store_id: null, permissions: ALL,
 };
 const ROWS = [
   {
@@ -37,10 +37,10 @@ const URL = "/api/v2/superadmin/starter-lines";
 
 function routes(over: Record<string, unknown> = {}) {
   return {
-    [`GET ${URL}`]: { body: { rows: ROWS } },
-    "GET /api/v2/superadmin/department-types": {
-      body: { types: SEED_TYPES, groups: SEED_GROUPS, book_lines: SEED_BOOK_LINES },
-    },
+    [`GET ${URL}`]: { body: {
+      rows: ROWS,
+      types: SEED_TYPES.filter((x) => !x.book_line).map(({ key, name }) => ({ key, name })),
+    } },
     [`POST ${URL}`]: { status: 201, body: { row: ROWS[0] } },
     [`PUT ${URL}/*`]: { body: { row: ROWS[1] } },
     [`DELETE ${URL}/*`]: { body: { ok: true } },
@@ -64,7 +64,8 @@ describe("SuperadminStarterLines", () => {
       (await screen.findByText("Scratch tickets sold.")).closest("tr") as HTMLElement,
     );
     // The line's name, and the type whose departments land on it.
-    expect(await lottery.findAllByText("Lottery sales")).toHaveLength(2);
+    expect(lottery.getByText("Lottery sales")).toBeInTheDocument();
+    expect(await lottery.findByText("Lottery Sales")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Advanced" })).toBeInTheDocument();
     expect(screen.getByText("No lines at this level yet.")).toBeInTheDocument();
   });

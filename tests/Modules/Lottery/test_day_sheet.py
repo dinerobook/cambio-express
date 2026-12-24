@@ -10,6 +10,8 @@ prizes 5.00 (dept 37), scratch-off prizes 120.00 (dept 6).
 """
 from __future__ import annotations
 
+from datetime import datetime
+
 from api.Modules.Lottery.Models import LotteryDaySheet
 from api.Modules.Lottery.Services.day_sheet import (
     day_sheet, lottery_over_short, save_sheet,
@@ -258,3 +260,34 @@ def test_a_receipt_on_the_wrong_day_is_taken_off(client, test_store_id):
         "lottery": {"read": True},
     })
     assert client.delete(URL, headers=_h(reader)).status_code == 403
+
+
+def test_a_day_closed_with_no_lottery_department_stays_that_way(client, test_store_id):
+    """The numbers are written down with the receipt, "none" too: a
+    department added after the day was locked is not read into it."""
+    from api.Modules.StoreBook.Services import get_or_create_entry
+    with db_session():
+        sid = _store("ls-none-kept")
+        _seed_reports(sid, families=("MCM",))
+        save_sheet(db.session, sid, DAY, RECEIPT, user_id=None)
+        entry = get_or_create_entry(db.session, sid, DAY)
+        entry.locked_at = datetime(2026, 9, 15)
+        db.session.commit()
+        before = day_sheet(db.session, sid, DAY).over_short_cents
+        assert db.session.query(LotteryDaySheet).filter_by(
+            store_id=sid,
+        ).one().register_codes == "{}"
+        _setup_departments(sid)
+        after = day_sheet(db.session, sid, DAY)
+    assert after.over_short_cents == before
+    assert not any(r.register_cents for r in after.rows)
+
+
+def test_saving_nothing_starts_no_receipt():
+    with db_session():
+        sid = _ready("ls-nothing")
+        assert save_sheet(
+            db.session, sid, DAY, dict.fromkeys(RECEIPT), user_id=None,
+        ) == []
+        db.session.commit()
+        assert db.session.query(LotteryDaySheet).filter_by(store_id=sid).count() == 0

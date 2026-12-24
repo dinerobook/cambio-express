@@ -350,4 +350,23 @@ describe("FuelDay", () => {
     expect(screen.getAllByText("Inventario en libros").length).toBeGreaterThan(0);
     expect(englishLeftovers(document.body, ["fuel."])).toEqual([]);
   });
+
+  it("asks before a day with an unsaved row is left, and never says Saved beside it", async () => {
+    updateFuelDay.mockRejectedValue(new ApiError(400, "Regular: the closing stick is too big.", null));
+    renderPage();
+    const regular = await gradeRow("Regular");
+    await userEvent.clear(regular.getByLabelText("Closing stick gallons, Regular"));
+    await userEvent.type(regular.getByLabelText("Closing stick gallons, Regular"), "99999");
+    await userEvent.click(screen.getByLabelText("Notes"));
+    await screen.findByText("Regular: the closing stick is too big.");
+    // The notes save: the row still is not.
+    updateFuelDay.mockResolvedValueOnce(day());
+    await userEvent.type(screen.getByLabelText("Notes"), "x");
+    await userEvent.tab();
+    await waitFor(() => expect(updateFuelDay).toHaveBeenCalledTimes(2));
+    expect(screen.queryByText(/^Saved/)).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Previous day" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Leave" }));
+    await waitFor(() => expect(fetchDay).toHaveBeenLastCalledWith("2026-11-24"));
+  });
 });

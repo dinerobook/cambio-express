@@ -1,41 +1,46 @@
-"""A Daily book line for a department type (owner, 2026-12-22): what
-Gilbarco has built in shows by itself; the rest a person makes, first on
-the register, then here. Replaces 2026-12-10's line that made itself.
+"""In or Out for a department (owner, 2026-12-23): said on the Chart of
+accounts, never on the department's own form; what Gilbarco has built in
+shows by itself.
 
 Pinned:
-* saving a department (any type, negative too) makes no line; the
-  department is on no line until a person says where;
-* the department form's choice: follow the type, a line, merchandise,
-  no line, or a new line the person names;
-* the first new line for a type is the type's own (Sales, or Tenders
-  subtracting for money paid out) and its other departments follow it;
-* a taken name is refused, the store's own line of that name is linked;
+* saving a department (any type, negative too) makes no line; it waits
+  until a person says where, also beside a type that has a line;
+* In makes a line of the department's name in Sales, Out one in Tenders
+  that it subtracts from; a second press makes no second line, a change
+  of mind moves the empty one across, and only a line that holds money
+  gets a second one beside it (with a number);
+* a ready-made type line a person takes gets its waiting departments;
 * a line the app made itself (before this rule) goes with its last
   department; a line a person made, or one in use, stays;
-* the routes: chart_of_accounts.update and the register feed.
+* the route: chart_of_accounts.update and the register feed.
 """
+from datetime import date
+
 import pytest
 
 from api.Modules.DayClose.Services import (
     create_department, delete_department, update_department,
 )
 from api.Modules.StoreBook.Models import (
-    StoreBookAccount, StoreBookLine, line_key,
+    StoreBookLine, line_key,
 )
-from api.Modules.StoreBook.Services import StoreBookError
+from api.Modules.StoreBook.Services import (
+    StoreBookError, get_or_create_entry, set_cents,
+)
 from api.Modules.StoreBook.Services.accounts import (
     ADD, NONE, SUBTRACT, Target, department_places, targets_for,
 )
-from api.Modules.StoreBook.Services.department_line import place_department
+from tests._place_department import place_department
 from api.Modules.StoreBook.Services.lines import add_line, lines_overview
 from api.Modules.StoreBook.Services.type_lines import (
-    ensure_type_line, type_line_targets,
+    ensure_type_line,
 )
 from tests._app import db, db_session
 from tests.conftest import login_admin
 from tests.Modules.StoreBook.test_register_day import _flag_on, _store
 
 DEPTS = "/api/v2/dayclose/departments"
+ACCOUNTS = "/api/v2/storebook/accounts"
 
 
 def _own_lines(store_id):
@@ -54,10 +59,8 @@ def _dept(sid, name, kind, **extra):
     )
 
 
-def _place(sid, dept, choice, name=None):
-    return place_department(
-        db.session, sid, dept, choice, name=name, user_id=None,
-    )
+def _place(sid, dept, choice):
+    return place_department(db.session, sid, dept, choice, user_id=None)
 
 
 def _target(sid, dept):
@@ -96,65 +99,118 @@ def test_merchandise_and_fuel_keep_their_built_in_place():
 # ── The person picks ───────────────────────────────────────
 
 
-def test_a_new_line_is_the_types_and_its_other_departments_follow():
+def test_in_and_out_make_a_line_of_the_departments_name():
     with db_session():
         sid = _store("tl-new")
-        first = _dept(sid, "Scratch PO", "lottery_cash")
-        _place(sid, first, "new", "Scratch paid out")
-        second = _dept(sid, "Scratch PO 2", "lottery_cash")
-        assert _own_lines(sid) == [("Scratch paid out", "tenders", "lottery_cash")]
-        key, effect = type_line_targets(db.session, sid)["lottery_cash"]
-        assert effect == SUBTRACT
-        assert _target(sid, first) == _target(sid, second) == Target(key, SUBTRACT)
-        # It follows its type: nothing stored apart.
-        assert db.session.query(StoreBookAccount).filter_by(store_id=sid).count() == 0
+        sold = _dept(sid, "Lottery Sales", "lottery_sell")
+        paid = _dept(sid, "Lottery Paid Out", "lottery_cash")
+        assert _place(sid, sold, "in")[0] == "new daily book line 'Lottery Sales' (sales)"
+        _place(sid, paid, "out")
+        assert _own_lines(sid) == [
+            ("Lottery Sales", "sales", None), ("Lottery Paid Out", "tenders", None),
+        ]
+        a, b = _target(sid, sold), _target(sid, paid)
+        assert (a.effect, b.effect) == (ADD, SUBTRACT)
+        assert {r["name"]: r["category"] for r in lines_overview(db.session, sid)
+                if r["key"] in (a.line, b.line)} == {
+            "Lottery Sales": "liability", "Lottery Paid Out": "liability",
+        }
+        # Pressed again: nothing changes.
+        assert _place(sid, sold, "in") == []
+        assert len(_own_lines(sid)) == 2
 
 
-def test_a_second_new_line_of_a_type_is_a_plain_line_with_that_department():
+def test_a_change_of_mind_leaves_no_trail_of_lines():
     with db_session():
         sid = _store("tl-second")
-        a = _dept(sid, "MO 1", "money_order")
-        b = _dept(sid, "MO 2", "money_order")
-        _place(sid, a, "new", "Money orders")
-        _place(sid, b, "new", "Money orders desk 2")
+        dept = _dept(sid, "Bottles", "misc")
+        _place(sid, dept, "in")
+        assert _place(sid, dept, "out")[0] == "daily book line 'Bottles' moved to tenders"
+        assert _own_lines(sid) == [("Bottles", "tenders", None)]
+        assert _target(sid, dept).effect == SUBTRACT
+        _place(sid, dept, "in")
+        # Money on it: its days stay In, so Out is a line of its own.
+        entry = get_or_create_entry(db.session, sid, date(2026, 10, 1))
+        set_cents(entry, _target(sid, dept).line, 500)
+        db.session.flush()
+        for side in ("out", "out", "in", "out"):
+            _place(sid, dept, side)
         assert _own_lines(sid) == [
-            ("Money orders", "sales", "money_order"),
-            ("Money orders desk 2", "sales", None),
+            ("Bottles", "sales", None), ("Bottles 2", "tenders", None),
         ]
-        assert _target(sid, a) != _target(sid, b)
-        assert department_places(db.session, sid, [b])[int(b.id)][1] is False
-        # And back on its type.
-        _place(sid, b, "type")
-        assert _target(sid, a) == _target(sid, b)
+        assert _target(sid, dept).effect == SUBTRACT
 
 
-def test_a_new_line_for_merchandise_is_a_plain_in_line():
+def test_a_line_others_are_on_never_moves_across():
+    with db_session():
+        sid = _store("tl-shared")
+        a, b = _dept(sid, "Bottles", "misc"), _dept(sid, "Cans", "misc")
+        _place(sid, a, "in")
+        shared = _target(sid, a).line
+        _place(sid, b, shared)
+        _place(sid, a, "out")
+        assert _target(sid, b) == Target(shared, ADD)
+        assert _own_lines(sid) == [
+            ("Bottles", "sales", None), ("Bottles 2", "tenders", None),
+        ]
+
+
+def test_corrected_to_goods_or_gas_it_shows_by_itself():
+    with db_session():
+        sid = _store("tl-corrected")
+        ensure_type_line(db.session, sid, "lottery_sell")
+        dept = _dept(sid, "Scratch Ice", "lottery_sell")
+        for group, line in (("merchandise", "merchandise"), ("fuel", "fuel_amount")):
+            update_department(db.session, sid, int(dept.id), type_group="lottery")
+            assert department_places(db.session, sid, [dept])[int(dept.id)] == (NONE, True)
+            update_department(db.session, sid, int(dept.id), type_group=group)
+            assert department_places(db.session, sid, [dept])[int(dept.id)] == (line, False)
+
+
+def test_the_ready_made_line_takes_no_department_that_pays_out():
+    from api.Modules.StoreBook.Services.accounts import stop_waiting
+    with db_session():
+        sid = _store("tl-coupon")
+        coupon = _dept(sid, "Coupons", "misc", is_negative_sales=True)
+        donation = _dept(sid, "Donations", "misc")
+        line = ensure_type_line(db.session, sid, "misc")
+        stop_waiting(db.session, sid, "misc")
+        assert _target(sid, donation) == Target(line_key(line.id), ADD)
+        assert department_places(db.session, sid, [coupon]) == {
+            int(coupon.id): (NONE, True),
+        }
+
+
+def test_goods_may_have_a_line_of_their_own():
     with db_session():
         sid = _store("tl-merch")
         beer = _dept(sid, "Beer", "merchandise")
-        _place(sid, beer, "new", "Beer")
+        _place(sid, beer, "in")
         line = db.session.query(StoreBookLine).filter_by(store_id=sid).one()
         assert (line.name, line.column, line.type_key) == ("Beer", "sales", None)
         assert _target(sid, beer) == Target(line_key(line.id), ADD)
+        _place(sid, beer, None)         # back in the tax report's split
+        assert _target(sid, beer).line == "merchandise"
 
 
-def test_a_negative_department_gets_its_types_payout_line_in_out():
+def test_a_new_department_waits_beside_a_type_that_has_a_line():
+    from api.Modules.StoreBook.Services.accounts import stop_waiting
     with db_session():
-        sid = _store("tl-negative")
-        sale = _dept(sid, "Bottle sale", "misc")
-        back = _dept(sid, "Bottle refund", "misc", is_negative_sales=True)
-        _place(sid, sale, "new", "Bottles")
-        _place(sid, back, "new", "Bottles paid back")
-        assert _own_lines(sid) == [
-            ("Bottles", "sales", "misc"),
-            ("Bottles paid back", "tenders", "misc:out"),
-        ]
-        by_type = type_line_targets(db.session, sid)
-        assert _target(sid, sale) == Target(by_type["misc"][0], ADD)
-        assert _target(sid, back) == Target(by_type["misc:out"][0], SUBTRACT)
-        row = next(r for r in lines_overview(db.session, sid)
-                   if r["name"] == "Bottles paid back")
-        assert (row["in_use"], row["type_key"], row["type_payout"]) == (True, "misc", True)
+        sid = _store("tl-wait")
+        old = _dept(sid, "Scratch PO", "lottery_cash")
+        line = ensure_type_line(db.session, sid, "lottery_cash")
+        assert _target(sid, old).line == line_key(line.id)      # as before
+        new = _dept(sid, "Scratch PO 2", "lottery_cash")
+        assert department_places(db.session, sid, [new]) == {int(new.id): (NONE, True)}
+        moved = _dept(sid, "Bills", "other_money")
+        update_department(db.session, sid, int(moved.id), department_type="lottery_cash")
+        assert _target(sid, moved) == Target(NONE)
+        # A person takes the ready-made line: its departments go on it.
+        stop_waiting(db.session, sid, "lottery_cash")
+        db.session.expire_all()
+        assert _target(sid, new) == _target(sid, moved) == Target(
+            line_key(line.id), SUBTRACT,
+        )
 
 
 def test_picking_an_out_line_subtracts_an_in_line_adds_and_none_is_none():
@@ -172,27 +228,22 @@ def test_picking_an_out_line_subtracts_an_in_line_adds_and_none_is_none():
             _place(sid, dept, "closing_cash")
 
 
-def test_the_stores_own_line_of_that_name_is_linked_a_taken_one_refused():
+def test_the_stores_own_line_of_that_name_is_used():
     with db_session():
         sid = _store("tl-link")
         add_line(db.session, sid, name="lotto SALES", column="sales", user_id=None)
-        lotto = _dept(sid, "Lotto", "lotto_sell")
-        _place(sid, lotto, "new", "Lotto sales")
-        assert _own_lines(sid) == [("lotto SALES", "sales", "lotto_sell")]
-        # On the other side it cannot take a payout: say so.
-        paid = _dept(sid, "Lotto PO", "lotto_cash")
-        with pytest.raises(StoreBookError, match="already a line"):
-            _place(sid, paid, "new", "Lotto Sales")
-        with pytest.raises(StoreBookError, match="at most 40"):
-            _place(sid, paid, "new", "x" * 41)
+        _place(sid, _dept(sid, "Lotto Sales", "lotto_sell"), "in")
+        assert _own_lines(sid) == [("lotto SALES", "sales", None)]
+        long = _dept(sid, "x" * 80, "misc")
+        _place(sid, long, "in")
+        assert _own_lines(sid)[-1][0] == "x" * 40
 
 
-def test_one_stores_type_lines_are_its_own():
+def test_one_stores_lines_are_its_own():
     with db_session():
         a, b = _store("tl-a"), _store("tl-b")
-        _place(a, _dept(a, "Lottery", "lottery_sell"), "new", "Lottery")
+        _place(a, _dept(a, "Lottery", "lottery_sell"), "in")
         assert _own_lines(b) == []
-        assert type_line_targets(db.session, b) == {}
 
 
 # ── A line the app once made goes with its last department ─
@@ -231,21 +282,7 @@ def test_a_line_a_person_made_changed_or_uses_stays():
         assert ("Money order", "sales", "money_order") in _own_lines(sid)
 
 
-def test_a_line_the_person_picks_while_leaving_its_type_is_kept():
-    with db_session():
-        sid = _store("tl-keep")
-        dept = _dept(sid, "Lottery", "lottery_sell")
-        line = ensure_type_line(db.session, sid, "lottery_sell")
-        key = line_key(line.id)
-        update_department(
-            db.session, sid, int(dept.id), department_type="service",
-            book_line=key,
-        )
-        _place(sid, dept, key)
-        assert _target(sid, dept) == Target(key, ADD)
-
-
-# ── The routes ─────────────────────────────────────────────
+# ── The route ──────────────────────────────────────────────
 
 
 @pytest.fixture
@@ -255,41 +292,56 @@ def admin(client, test_store_id):
     return {"Authorization": f"Bearer {login_admin(client, test_store_id)}"}
 
 
-def test_the_department_form_makes_the_line_and_says_where_it_goes(
-    client, admin, test_store_id,
-):
-    resp = client.post(DEPTS, headers=admin, json={
-        "name": "Lottery", "department_type": "lottery_sell", "is_taxable": False,
-        "book_line": "new", "book_line_name": "Scratch tickets",
-    })
-    assert resp.status_code == 201, resp.text
-    row = resp.get_json()["department"]
-    assert row["book_line"].startswith("line:")
-    assert row["book_line_from_type"] is True
+def _made(client, headers, **body):
+    r = client.post(DEPTS, headers=headers, json=body)
+    assert r.status_code == 201, r.text
+    return r.json()["department"]
+
+
+def test_the_chart_of_accounts_says_in_or_out(client, admin, test_store_id):
+    sold = _made(client, admin, name="Lottery Sales", type_group="lottery")
+    paid = _made(client, admin, name="Lottery Paid Out", type_group="lottery",
+                 is_negative_sales=True)
+    rows = {d["name"]: d for d in client.get(ACCOUNTS, headers=admin).json()["departments"]}
+    assert rows["Lottery Sales"]["waiting"] and rows["Lottery Paid Out"]["waiting"]
+    r = client.put(ACCOUNTS, headers=admin, json={"departments": [
+        {"department_id": sold["id"], "line": "in", "effect": 1},
+        {"department_id": paid["id"], "line": "out", "effect": 1},
+    ]})
+    assert r.status_code == 200, r.text
+    rows = {d["name"]: d for d in r.json()["departments"]}
+    assert {n: (d["effect"], d["waiting"]) for n, d in rows.items()} == {
+        "Lottery Sales": (1, False), "Lottery Paid Out": (-1, False),
+    }
     # The person who made it is on the line.
-    line = db.session.query(StoreBookLine).filter_by(store_id=test_store_id).one()
-    assert line.updated_by is not None
+    with db_session():
+        assert all(x.updated_by for x in db.session.query(StoreBookLine).filter_by(
+            store_id=test_store_id,
+        ))
+    r = client.put(ACCOUNTS, headers=admin, json={"departments": [
+        {"department_id": sold["id"], "line": "none", "effect": 1},
+    ]})
+    row = next(d for d in r.json()["departments"] if d["name"] == "Lottery Sales")
+    assert (row["line"], row["waiting"]) == ("none", False)
 
-    # Left out: the line stays as it is.
-    resp = client.put(f"{DEPTS}/{row['id']}", headers=admin, json={"name": "Lottery 2"})
-    assert resp.get_json()["department"]["book_line"] == row["book_line"]
-    resp = client.put(f"{DEPTS}/{row['id']}", headers=admin, json={"book_line": "none"})
-    after = resp.get_json()["department"]
-    assert (after["book_line"], after["book_line_from_type"]) == ("none", False)
 
-    # A refused line saves nothing of the form.
-    resp = client.put(f"{DEPTS}/{row['id']}", headers=admin, json={
-        "name": "Renamed", "book_line": "line:999999"})
-    assert resp.status_code == 422
-    listed = client.get(DEPTS, headers=admin).get_json()["departments"]
-    assert [d["name"] for d in listed] == ["Lottery 2"]
+def test_a_refused_choice_makes_no_line(client, admin, test_store_id):
+    dept = _made(client, admin, name="Lottery", type_group="lottery")
+    for bad in ({"department_id": 999_999, "line": "in", "effect": 1},
+                {"department_id": dept["id"], "line": "closing_cash", "effect": 1}):
+        r = client.put(ACCOUNTS, headers=admin, json={"departments": [
+            {"department_id": _made(
+                client, admin, name=f"D{bad['line']}", type_group="misc",
+            )["id"], "line": "in", "effect": 1}, bad,
+        ]})
+        assert r.status_code in (404, 422), r.text
+    with db_session():
+        assert _own_lines(test_store_id) == []
 
 
 def test_the_choice_needs_the_register_feed_and_the_chart_box(client, test_store_id):
     headers = {"Authorization": f"Bearer {login_admin(client, test_store_id)}"}
-    body = {"name": "Lottery", "department_type": "lottery_sell",
-            "is_taxable": False, "book_line": "none"}
-    assert client.post(DEPTS, headers=headers, json=body).status_code == 404
-    # Without the choice the form works in every store.
-    del body["book_line"]
-    assert client.post(DEPTS, headers=headers, json=body).status_code == 201
+    # The department form works in every store.
+    dept = _made(client, headers, name="Lottery", type_group="lottery")
+    body = {"departments": [{"department_id": dept["id"], "line": "in", "effect": 1}]}
+    assert client.put(ACCOUNTS, headers=headers, json=body).status_code == 404

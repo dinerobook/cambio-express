@@ -13,7 +13,8 @@ audit trail records every submission.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
+from typing import Any
 
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -56,7 +57,7 @@ def list_departments(
     q = db.query(Department).filter_by(store_id=store_id)
     if not include_inactive:
         q = q.filter(Department.is_active == True)  # noqa: E712
-    return q.order_by(Department.sort_order, Department.name).all()
+    return q.order_by(Department.name).all()
 
 
 def _department_named(
@@ -88,86 +89,81 @@ def _claim_name(
     db.flush()
 
 
-def _resolve_parent(
-    db: Session, store_id: int, parent_id: int, *,
-    child_id: int | None = None,
-) -> int:
-    """Validate a sub-department link (P2-4). One level deep only:
-    the parent must be a top-level department in the same store,
-    and a department that already has children can't itself be
-    nested. Self-parenting is a cycle by definition."""
-    if child_id is not None and parent_id == child_id:
-        raise DayCloseStateError(
-            "A department can't be its own parent.",
-        )
-    parent = db.get(Department, parent_id)
-    if parent is None or parent.store_id != store_id:
-        raise DayCloseNotFoundError("Parent department not found")
-    if parent.parent_id is not None:
-        raise DayCloseStateError(
-            "Sub-departments go one level deep — pick a top-level "
-            "department as the parent.",
-        )
-    if child_id is not None:
-        has_children = (
-            db.query(Department.id)
-              .filter_by(store_id=store_id, parent_id=child_id)
-              .first()
-        ) is not None
-        if has_children:
-            raise DayCloseStateError(
-                "This department has sub-departments of its own — "
-                "move those first.",
-            )
-    return parent.id
-
-
 def _check_department_type(db: Session, department_type: str) -> DepartmentType:
-    """The type, from the superadmin's list (owner, 2026-12-10)."""
+    """The type's row, or a refusal."""
     from api.Modules.DayClose.Services.department_types import require_type
     return require_type(db, str(department_type or ""))
 
 
-# A department's own settings (owner, 2026-12-10). None leaves one as
-# it is; for the margin and the ring limits 0 clears it.
+# The ticks of Passport's Department Maintenance. None leaves one as it
+# is. Only Gilbarco's own fields are kept (owner, 2026-12-23: "sirf
+# gilbarco wali field rakho").
 EXTRA_FIELDS: tuple[str, ...] = (
-    "track_inventory", "is_negative_sales", "is_ebt", "retail_margin",
-    "min_ring_cents", "max_ring_cents", "age_time_restricted",
-    "import_to_deli", "pos_icon",
+    "is_negative_sales", "is_ebt", "is_discountable", "is_department_key",
+    "is_coupon_key", "on_till_report",
 )
-_CLEAR_ON_ZERO = frozenset({"retail_margin", "min_ring_cents", "max_ring_cents"})
 
 
 def _set_extras(dept: Department, extras: dict[str, object]) -> None:
     for key in EXTRA_FIELDS:
         value = extras.get(key)
-        if value is None:
-            continue
-        if key in _CLEAR_ON_ZERO:
-            setattr(dept, key, value or None)
-        elif key == "pos_icon":
-            setattr(dept, key, str(value).strip())
-        else:
+        if value is not None:
             setattr(dept, key, bool(value))
-    if (
-        dept.min_ring_cents is not None and dept.max_ring_cents is not None
-        and int(dept.min_ring_cents) > int(dept.max_ring_cents)
-    ):
-        raise DayCloseStateError(
-            "The smallest ring can't be more than the largest.",
-        )
+
+
+def _kind(
+    db: Session, department_type: str, type_group: str | None, name: str, *,
+    negative: bool, kept: float | None, current: str | None = None,
+) -> DepartmentType:
+    """The rule row a department gets: the one behind the type a person
+    picked (``type_group``), else the one named (``department_type``)."""
+    from api.Modules.DayClose.Services.department_guess import kind_for
+    from api.Modules.DayClose.Services.department_types import (
+        DepartmentTypeError, list_types,
+    )
+    if type_group is None:
+        return _check_department_type(db, department_type)
+    key = kind_for(
+        list_types(db), type_group, name, negative=negative, kept=kept,
+        current=current,
+    )
+    if key is None:
+        raise DepartmentTypeError(f"Unknown department type {type_group!r}.", 422)
+    return _check_department_type(db, key)
+
+
+def _kept(typ: DepartmentType | None, rate: Any) -> float | None:
+    """The share a saved department keeps: all of a fee, else its own.
+    None when its type is gone."""
+    if typ is None:
+        return None
+    if typ.revenue_mode == "full_sale":
+        return 1.0
+    return float(rate) if rate is not None else 0.0
 
 
 def _set_commission(
-    dept: Department, typ: DepartmentType, rate: float | None,
+    db: Session, dept: Department, typ: DepartmentType, rate: float | None,
+    *, since: date | None = None, dated: bool = False,
 ) -> None:
     """The share of its sales the store keeps (a fraction). None leaves
-    it, 0 clears it; a type that keeps none gets none. Only an answer
-    changes it: a rename while the superadmin has the type's side wrong
-    must not lose it."""
-    from api.Modules.DayClose.Services.department_types import takes_commission
-    if rate is not None:
-        dept.commission_rate = (float(rate) or None) if takes_commission(typ) else None
+    it, 0 clears it; a type that keeps none, or all of it, holds none.
+    Only an answer changes it: a rename must not lose it. ``dated``: the days before
+    ``since`` (today) keep the percent they had."""
+    from api.Core.Clock import store_local_today
+    from api.Modules.DayClose.Services.commission_dates import set_commission
+    from api.Modules.DayClose.Services.department_types import (
+        DepartmentTypeError, takes_commission,
+    )
+    if rate is None:
+        return
+    today = store_local_today(db, int(dept.store_id))
+    if since is not None and since > today:
+        raise DepartmentTypeError("The commission can't start after today.", 422)
+    if not takes_commission(typ):
+        # From tomorrow: what it sold today was still the other type's.
+        rate, since = None, today + timedelta(days=1) if dated else None
+    set_commission(db, dept, rate, since=since, today=today, dated=dated)
 
 
 def pos_codes_by_department(db: Session, store_id: int) -> dict[int, list[str]]:
@@ -267,9 +263,9 @@ def _set_pos_codes(
 
 
 def create_department(
-    db: Session, store_id: int, *, name: str, sort_order: int = 0,
-    parent_id: int | None = None,
+    db: Session, store_id: int, *, name: str,
     department_type: str = "merchandise",
+    type_group: str | None = None,
     is_taxable: bool = True,
     tax_rate: float | None = None,
     min_age: int | None = None,
@@ -279,22 +275,24 @@ def create_department(
     answered: bool = False,
     **extras: object,
 ) -> Department:
-    """Add a department. ``answered``: a person said what it is. With
-    no ``commission_rate`` it starts with its type's."""
+    """Add a department of the type a person picked (``type_group``; its
+    rule row follows). ``answered``: a person said what it is. With no
+    ``commission_rate`` it starts with its type's."""
+    from api.Core.Database import lock_store
     from api.Modules.DayClose.Services.department_types import apply_type_rules
+    # Two saves at once wait for each other: one name, one number.
+    lock_store(db, store_id)
     same = _department_named(db, store_id, name)
     if same is not None and same.is_active:
         raise DayCloseStateError(
             f"A department named {name!r} already exists.",
         )
-    resolved_parent = (
-        _resolve_parent(db, store_id, parent_id)
-        if parent_id is not None else None
+    typ = _kind(
+        db, department_type, type_group, name,
+        negative=bool(extras.get("is_negative_sales")), kept=commission_rate,
     )
-    typ = _check_department_type(db, department_type)
     fields = dict(
-        name=name, sort_order=sort_order,
-        parent_id=resolved_parent,
+        name=name,
         department_type=typ.key,
         is_taxable=bool(is_taxable),
         tax_rate=float(tax_rate) if is_taxable and tax_rate else None,
@@ -305,8 +303,8 @@ def create_department(
     if same is not None:
         # A deleted department of this name comes back as this one:
         # its old days are the same department's (one name, one row).
-        # Its settings are the new one's: an age or ring limit of the
-        # old one would come back unseen.
+        # Its settings are the new one's: a tick of the old one would
+        # come back unseen.
         dept = same
         # Its new places start now; the old ones are written down.
         dept.created_at = utc_now()
@@ -319,16 +317,18 @@ def create_department(
     else:
         dept = Department(store_id=store_id, **fields)
         db.add(dept)
-    if extras.get("track_inventory") is None:
-        # A new department starts with its type's default.
-        dept.track_inventory = bool(typ.default_track_inventory)
     _set_extras(dept, extras)
     apply_type_rules(dept, typ)
+    db.flush()
     _set_commission(
-        dept, typ,
-        typ.commission_rate or 0 if commission_rate is None else commission_rate,
+        db, dept, typ,
+        float(typ.commission_rate or 0) if commission_rate is None
+        else commission_rate,
+        # One that comes back: its old days keep the old percent.
+        dated=same is not None,
     )
     db.flush()
+    _wait(db, dept)
     if pos_codes:
         _set_pos_codes(db, store_id, dept, pos_codes)
     return dept
@@ -336,64 +336,94 @@ def create_department(
 
 def update_department(
     db: Session, store_id: int, department_id: int, *,
-    name: str | None = None, sort_order: int | None = None,
-    parent_id: int | None = None,
+    name: str | None = None,
     department_type: str | None = None,
+    type_group: str | None = None,
     is_taxable: bool | None = None,
     tax_rate: float | None = None,
     min_age: int | None = None,
     nacs_code: str | None = None,
     pos_codes: list[str] | None = None,
-    book_line: str | None = None,
     commission_rate: float | None = None,
+    commission_since: date | None = None,
     answered: bool = False,
     **extras: object,
 ) -> Department:
-    """Change a department. ``book_line`` is the Daily book line the
-    person picked with it (put on it by the route, ``department_line``):
-    never cleaned up as a line nobody uses."""
-    from api.Modules.DayClose.Services.department_types import apply_type_rules
-    dept = db.get(Department, department_id)
+    """Change a department. ``commission_since``: the first day a new
+    percent counts (today when left out)."""
+    from api.Core.Database import lock_store
+    from api.Modules.DayClose.Services.department_types import (
+        apply_type_rules, type_by_key,
+    )
+    lock_store(db, store_id)
+    dept = db.get(Department, department_id, populate_existing=True)
     if dept is None or dept.store_id != store_id or not dept.is_active:
         raise DayCloseNotFoundError("Department not found")
     was = (str(dept.department_type), bool(dept.is_negative_sales))
+    from api.Modules.DayClose.Services.commission_dates import (
+        has_history, has_percents, made_today,
+    )
+    # A guess nobody looked at was no answer: the first one counts for
+    # all the department's days. One that was deleted and came back
+    # today has days from before.
+    fresh = made_today(db, dept)
+    dated = has_percents(db, dept) or (
+        bool(dept.kind_answered) and (not fresh or has_history(db, dept))
+    )
     if name is not None:
         _claim_name(db, store_id, name, dept)
         dept.name = name
-    if sort_order is not None:
-        dept.sort_order = int(sort_order)
-    # parent_id: None = leave unchanged, 0 = clear, else re-link.
-    if parent_id is not None:
-        dept.parent_id = (
-            None if int(parent_id) == 0
-            else _resolve_parent(
-                db, store_id, int(parent_id), child_id=dept.id,
-            )
-        )
-    typ = _check_department_type(
-        db, department_type if department_type is not None else dept.department_type,
-    )
     negative = extras.get("is_negative_sales")
-    if typ.key != was[0] or (negative is not None and bool(negative) != was[1]):
+    now = type_by_key(db, was[0])
+    typ = _kind(
+        db, department_type if department_type is not None else was[0],
+        type_group, str(dept.name),
+        negative=was[1] if negative is None else bool(negative),
+        # The share it keeps says something only inside its own type: all
+        # of the groceries are the store's, not all of a money order.
+        kept=commission_rate if commission_rate is not None
+        else None if now is None or type_group not in (None, now.group_key)
+        else _kept(now, dept.commission_rate),
+        current=was[0],
+    )
+    # What a person says it is: one of the five types and the negative
+    # tick. The rule row behind them may move alone (a fee that is only
+    # a percent now), which is no reason to take it off its line.
+    another = (negative is not None and bool(negative) != was[1]) or (
+        now is None or typ.group_key != now.group_key
+        or (type_group is None and typ.key != was[0])
+    )
+    from api.Modules.StoreBook.Services.accounts import Target
+    before: Target | None = None
+    if typ.key != was[0] or another:
         # Another kind from today: the days it sold on keep the kind and
         # the percent they were booked with. Written down before anything
         # changes, so a new line or number in this save finds it done.
         from api.Modules.StoreBook.Services.accounts import (
             remember_line, targets_for,
         )
-        remember_line(
-            db, dept, targets_for(db, store_id, [dept])[int(dept.id)],
-        )
+        before = targets_for(db, store_id, [dept])[int(dept.id)]
+        remember_line(db, dept, before)
+    if typ.key != was[0] and dept.commission_rate and not fresh:
+        # Something else now, asked or not: what it earned stays.
+        dated = True
     if commission_rate is None and typ.key != was[0]:
         # Another kind now: it starts with that kind's percent.
-        commission_rate = typ.commission_rate or 0
+        commission_rate = float(typ.commission_rate or 0)
     dept.department_type = typ.key
     if answered:
         dept.kind_answered = True
+    if another and typ.group_key == "merchandise" and (
+        now is None or now.group_key != "merchandise"
+    ):
+        # Goods now, like a new one of them: taxable, unless this save
+        # says otherwise.
+        if is_taxable is None:
+            is_taxable = True
     if is_taxable is not None:
         dept.is_taxable = bool(is_taxable)
-    # tax_rate: None = leave unchanged, 0 = clear. A department that is
-    # not taxable has no rate, whatever was sent.
+    # tax_rate: None = leave unchanged, 0 = clear. One that is not
+    # taxable has none, whatever was sent.
     if tax_rate is not None:
         dept.tax_rate = float(tax_rate) or None
     if not dept.is_taxable:
@@ -405,23 +435,39 @@ def update_department(
         dept.nacs_code = nacs_code.strip()
     _set_extras(dept, extras)
     apply_type_rules(dept, typ)
-    _set_commission(dept, typ, commission_rate)
-    if pos_codes is not None:
-        _set_pos_codes(db, store_id, dept, pos_codes)
+    _set_commission(
+        db, dept, typ, commission_rate, since=commission_since, dated=dated,
+    )
     db.flush()
-    if (str(dept.department_type), bool(dept.is_negative_sales)) != was:
-        _leave_type_line(db, store_id, *was, keep=book_line)
+    if before is not None:
+        from api.Modules.StoreBook.Services.department_line import kind_changed
+        kind_changed(
+            db, dept, before, now, typ, another=another,
+            turned=bool(dept.is_negative_sales) != was[1],
+        )
+        _leave_type_line(db, store_id, *was)
+    if pos_codes is not None:
+        # Last: the old number's days belong to the place it had, and a
+        # late file books on the new one.
+        _set_pos_codes(db, store_id, dept, pos_codes)
+        db.flush()
     return dept
 
 
+def _wait(db: Session, dept: Department) -> None:
+    """A department never takes a Daily book line by itself: a person
+    says In or Out on the Chart of accounts (owner, 2026-12-23)."""
+    from api.Modules.StoreBook.Services.accounts import wait_for_person
+    wait_for_person(db, dept)
+
+
 def _leave_type_line(
-    db: Session, store_id: int, department_type: str, negative: bool, *,
-    keep: str | None = None,
+    db: Session, store_id: int, department_type: str, negative: bool,
 ) -> None:
     """A type line the app made by itself goes with the last department
     on it (StoreBook ``department_line``)."""
     from api.Modules.StoreBook.Services.department_line import leave_type_line
-    leave_type_line(db, store_id, department_type, negative, keep=keep)
+    leave_type_line(db, store_id, department_type, negative)
 
 
 def delete_department(
@@ -436,15 +482,16 @@ def delete_department(
     - its place on the Daily book (chart of accounts) goes, and with the
       last department of a type the line the app made for that type,
       when nothing else uses it; a line a person made stays;
-    - its sub-departments become top-level;
     - price-book items in it have no department.
     """
+    from api.Core.Database import lock_store
     from api.Modules.Catalog.Models import PriceBookItem
     from api.Modules.PosImport.Models import PosMerchandiseMap
     from api.Modules.StoreBook.Models import StoreBookAccount
     from api.Modules.StoreBook.Services.accounts import remember_line, targets_for
 
-    dept = db.get(Department, department_id)
+    lock_store(db, store_id)
+    dept = db.get(Department, department_id, populate_existing=True)
     if dept is None or dept.store_id != store_id or not dept.is_active:
         raise DayCloseNotFoundError("Department not found")
     # The days it sold on keep its commission.
@@ -455,14 +502,10 @@ def delete_department(
     db.query(StoreBookAccount).filter_by(
         store_id=store_id, department_id=dept.id,
     ).delete(synchronize_session=False)
-    db.query(Department).filter_by(
-        store_id=store_id, parent_id=dept.id,
-    ).update({Department.parent_id: None}, synchronize_session=False)
     db.query(PriceBookItem).filter_by(
         store_id=store_id, department_id=dept.id,
     ).update({PriceBookItem.department_id: None}, synchronize_session=False)
     dept.is_active = False
-    dept.parent_id = None
     db.flush()
     _leave_type_line(
         db, store_id, str(dept.department_type), bool(dept.is_negative_sales),
@@ -619,7 +662,7 @@ def day_summary(db: Session, store_id: int, day: date) -> DayCloseSummary:
 
     ordered = sorted(
         dept_totals.values(),
-        key=lambda t: (t.department.sort_order, t.department.name or ""),
+        key=lambda t: t.department.name or "",
     )
     return DayCloseSummary(
         closes=closes,

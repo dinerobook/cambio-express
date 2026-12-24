@@ -155,15 +155,15 @@ def test_deleting_frees_everything_but_keeps_the_days_it_sold_on(
     from api.Modules.PosImport.Models import PosMerchandiseMap
     from api.Modules.StoreBook.Models import StoreBookAccount
     h = _h(login_admin(client, test_store_id))
-    parent = _add(client, h, "Tobacco", pos_codes=["12"])
-    child = _add(client, h, "Vape", parent_id=parent["id"])
+    gone = _add(client, h, "Tobacco", pos_codes=["12"])
+    _add(client, h, "Vape")
     with db_session():
         db.session.add(PriceBookItem(
             store_id=test_store_id, pos_code="0001", name="Lighter",
-            department_id=parent["id"],
+            department_id=gone["id"],
         ))
         db.session.add(StoreBookAccount(
-            store_id=test_store_id, department_id=parent["id"],
+            store_id=test_store_id, department_id=gone["id"],
             line="merchandise", effect=1,
         ))
         close = RegisterClose(
@@ -174,33 +174,32 @@ def test_deleting_frees_everything_but_keeps_the_days_it_sold_on(
         db.session.flush()
         db.session.add(DepartmentSale(
             store_id=test_store_id, register_close_id=close.id,
-            department_id=parent["id"], amount_cents=12_345,
+            department_id=gone["id"], amount_cents=12_345,
         ))
         db.session.commit()
     _give_admin_delete(client, test_store_id)
-    assert client.delete(f"{DEPTS}/{parent['id']}", headers=h).status_code == 200
+    assert client.delete(f"{DEPTS}/{gone['id']}", headers=h).status_code == 200
     # Twice is a 404: it is gone.
-    assert client.delete(f"{DEPTS}/{parent['id']}", headers=h).status_code == 404
-    assert client.put(f"{DEPTS}/{parent['id']}", headers=h,
+    assert client.delete(f"{DEPTS}/{gone['id']}", headers=h).status_code == 404
+    assert client.put(f"{DEPTS}/{gone['id']}", headers=h,
                       json={"name": "x"}).status_code == 404
     listed = client.get(DEPTS, headers=h).json()["departments"]
-    assert [(d["name"], d["parent_id"]) for d in listed] == [("Vape", None)]
+    assert [d["name"] for d in listed] == ["Vape"]
     with db_session():
         assert db.session.query(PosMerchandiseMap).filter_by(
             store_id=test_store_id, merchandise_code="12",
         ).count() == 0
         assert db.session.query(StoreBookAccount).filter_by(
-            department_id=parent["id"],
+            department_id=gone["id"],
         ).count() == 0
         assert db.session.query(PriceBookItem).filter_by(
             name="Lighter",
         ).one().department_id is None
         # The day it sold on keeps its number, under the same row.
         assert db.session.query(DepartmentSale).filter_by(
-            department_id=parent["id"],
+            department_id=gone["id"],
         ).one().amount_cents == 12_345
-        assert db.session.get(Department, parent["id"]).name == "Tobacco"
-        assert db.session.get(Department, child["id"]).parent_id is None
+        assert db.session.get(Department, gone["id"]).name == "Tobacco"
     # The freed number can go to another department.
     _add(client, h, "Cigars", pos_codes=["12"])
 

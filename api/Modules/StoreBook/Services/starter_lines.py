@@ -11,7 +11,8 @@ its own lines, once.
   or delete.
 * A line for a department type becomes that type's line
   (``type_lines``), on the side the type says; the store's departments
-  of the type follow it.
+  of the type go on it, for the person who ticked it asked for just
+  that. One added later waits to be asked (``accounts.WAITING``).
 * A line the store already has (the same name, or its type's line) is
   skipped, so pressing twice adds nothing twice.
 """
@@ -26,6 +27,7 @@ from api.Modules.StoreBook.Models import (
     ACCOUNT_CATEGORIES, COLUMN_CATEGORY, StarterLine,
 )
 from api.Modules.StoreBook.Services import StoreBookError
+from api.Modules.StoreBook.Services.accounts import stop_waiting
 from api.Modules.StoreBook.Services.lines import (
     COLUMNS, add_line, clean_name, own_lines,
 )
@@ -140,6 +142,7 @@ def take(
             )
             if line is not None:
                 line.category = row.category
+                stop_waiting(db, store_id, str(row.type_key))
         if line is None:
             # No type, or a type that has been deleted since or given a
             # built-in place: a plain line of the store's own.

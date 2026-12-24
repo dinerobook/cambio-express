@@ -214,4 +214,15 @@ describe("Lottery day sheet", () => {
     expect(within(document.body).getByText("Sobrante / faltante de lotería")).toBeInTheDocument();
     expect(englishLeftovers(document.body, ["lot."])).toEqual([]);
   });
+
+  it("sends nothing when what was typed is what was saved", async () => {
+    const user = userEvent.setup();
+    renderSheet();
+    const box = screen.getByLabelText("Register's scratch-off sales (for settlements)");
+    await user.clear(box);
+    await user.type(box, "0{Enter}");
+    await user.tab();
+    await waitFor(() => expect(box).toHaveValue("300.00"));
+    expect(saveLotterySheet).not.toHaveBeenCalled();
+  });
 });

@@ -5,7 +5,7 @@ import {
 } from "../api/storebook";
 import { apiErrorMessage } from "../lib/api";
 import { fmtNumber } from "../lib/formatters";
-import { LINE_COLUMNS, STARTER_LEVELS, withoutLine } from "../lib/storeBookLines";
+import { LINE_COLUMNS, STARTER_LEVELS, waitingDepartments } from "../lib/storeBookLines";
 import {
   InfoTip,
   Alert, Button, Checkbox, Empty, ErrorState, Loading, Modal, ModalActions,
@@ -89,7 +89,7 @@ function PickLines({
     }
   }
 
-  const waiting = withoutLine(data);
+  const waiting = waitingDepartments(data);
   const waitingFor = (type: string | null) => (type == null ? [] : waiting
     .filter((d) => d.department_type === type).map((d) => d.name));
   const columnName = (key: string) => {

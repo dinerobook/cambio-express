@@ -102,7 +102,7 @@ def test_a_change_leaves_the_days_before_it(change):
             delete_department(db.session, sid, a.id)
             db.session.commit()
         if change == "again":
-            _dept(sid, "Scratch", "lottery_sell", 0.05, line="type", codes=["3"])
+            _dept(sid, "Scratch", "lottery_sell", 0.05, codes=["3"])
         elif change == "renumber":
             update_department(db.session, sid, a.id, pos_codes=["33"])
         elif change == "move":
@@ -114,23 +114,23 @@ def test_a_change_leaves_the_days_before_it(change):
         assert _october(sid) == {LOT: 5_000, OTHER: 2_000}
 
 
-@pytest.mark.parametrize("line", ["type", "new"])
+@pytest.mark.parametrize("line", ["none", "in"])
 def test_another_answer_leaves_the_days_before_it(line):
     """Scratch, 5 percent, becomes "Money for others": October was the
     lottery's, and Lotto on the same line keeps its own 10 percent."""
-    from api.Modules.StoreBook.Services.department_line import place_department
+    from tests._place_department import place_department
     with db_session():
         sid = _store(f"past-kind-{line}")
         a = _dept(sid, "Scratch", "lottery_sell", 0.05, codes=["3"])
-        _dept(sid, "Lotto", "lottery_sell", 0.1, line="type", codes=["4"])
+        _dept(sid, "Lotto", "lottery_sell", 0.1, line=_where(sid, a), codes=["4"])
         _settled(sid)
         _register(sid, DAY, {"3": (100_000, 0), "4": (100_000, 0)})
         assert _october(sid) == {LOT: 15_000}
         a = update_department(
             db.session, sid, a.id, department_type="other_money",
-            answered=True, book_line=line,
+            answered=True,
         )
-        place_department(db.session, sid, a, line, name="Bills", user_id=None)
+        place_department(db.session, sid, a, line, user_id=None)
         db.session.commit()
         assert _october(sid) == {LOT: 15_000}
         assert db.session.query(DepartmentPastLine).filter_by(store_id=sid).count() == 1
@@ -157,7 +157,31 @@ def test_adding_a_department_writes_no_past_place():
         assert db.session.query(DepartmentPastLine).filter_by(store_id=sid).count() == 0
 
 
-def test_a_new_percent_is_for_every_day():
+def test_a_new_percent_leaves_the_days_before_it():
+    """The state raised the lottery's percent (owner, 2026-12-23): the
+    months before keep the one they had."""
+    with db_session():
+        sid, a, _b = _two_on_a_line("past-dated")
+        a.created_at = datetime(2026, 9, 1)
+        db.session.commit()
+        update_department(
+            db.session, sid, a.id, commission_rate=0.06,
+            commission_since=date(2026, 11, 1), answered=True,
+        )
+        db.session.commit()
+        assert _october(sid) == {LOT: 5_000, OTHER: 2_000}
+        november = (date(2026, 11, 1), date(2026, 11, 30))
+        _register(sid, date(2026, 11, 5), {"3": (100_000, 0)})
+        assert _amounts(_pl(sid, *november).other_income) == {("estimate", LOT): 6_000}
+        # It was really so from the middle of October.
+        update_department(
+            db.session, sid, a.id, commission_rate=0.06, commission_since=DAY,
+        )
+        db.session.commit()
+        assert _october(sid)[LOT] == 6_000
+
+
+def test_a_percent_set_the_day_it_is_added_is_for_every_day():
     with db_session():
         sid, a, _b = _two_on_a_line("past-rate")
         update_department(db.session, sid, a.id, pos_codes=["33"])
@@ -190,7 +214,7 @@ def test_a_corrected_refund_line_and_one_that_is_off():
         sid = _store("fix-refund")
         a = _dept(sid, "Lotto", "lotto_sell", 0.05, codes=["3"])
         back = _line(sid, "Lottery refunds", column="tenders", category="liability")
-        _put(sid, a, None, refund_line=back)
+        _put(sid, a, _where(sid, a), refund_line=back)
         entry = _register(sid, DAY, {"3": (100_000, -10_000)})
         assert _october(sid) == {LOT: 4_500}
         set_cents(entry, back, 1_000)
@@ -199,7 +223,7 @@ def test_a_corrected_refund_line_and_one_that_is_off():
 
         off = _store("off-refund")
         b = _dept(off, "Lotto", "lotto_sell", 0.05, codes=["3"])
-        _put(off, b, None, refund_line="pay_ins")       # off by default
+        _put(off, b, _where(off, b), refund_line="pay_ins")       # off by default
         _register(off, DAY, {"3": (100_000, -10_000)})
         assert _october(off) == {LOT: 4_500}
 
@@ -211,7 +235,7 @@ def test_two_departments_sharing_a_refund_line():
         b = _dept(sid, "Phone cards", "commission_sale", 0.1)
         back = _line(sid, "Given back", column="tenders", category="liability")
         for d in (a, b):
-            _put(sid, d, None, refund_line=back)
+            _put(sid, d, _where(sid, d), refund_line=back)
             _sell(sid, d, 100_000, DAY)
         entry = db.session.query(StoreDailyEntry).filter_by(store_id=sid).one()
         set_cents(entry, back, 10_000)

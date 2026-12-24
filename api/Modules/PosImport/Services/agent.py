@@ -53,6 +53,7 @@ from api.Modules.PosImport.Services.ingest import (
     IMPORT_SOURCE,
     CommitDayResult,
     PosImportError,
+    UnmappedCodesError,
 )
 from api.Modules.PosImport.Services.movement import (
     MOVEMENT_KIND,
@@ -837,6 +838,45 @@ def _stage_event(
 AUTO_COMMIT_LOOKBACK_DAYS = 3
 
 
+# (store, day) → the register numbers that day could not be booked for.
+# Only a note of this process, so an upload does not read a whole day's
+# files again to be refused for the same number: a day not in here is
+# simply tried.
+_REFUSED: dict[tuple[int, date], frozenset[str]] = {}
+
+
+def _refused_days(db: Session, store_id: int) -> set[date]:
+    """The days still held back by a number nobody has mapped."""
+    from api.Modules.PosImport.Models import PosMerchandiseMap
+    mine = {day: codes for (sid, day), codes in _REFUSED.items() if sid == store_id}
+    if not mine:
+        return set()
+    mapped = {
+        str(code) for (code,) in db.query(PosMerchandiseMap.merchandise_code)
+        .filter(PosMerchandiseMap.store_id == store_id)
+    }
+    return {day for day, codes in mine.items() if codes - mapped}
+
+
+def _book_staged_day(
+    db: Session, store_id: int, day: date,
+) -> CommitDayResult | None:
+    """Book a day from its staged files; None when it cannot be yet."""
+    from api.Modules.PosImport.Services.ingest import commit_business_day
+    try:
+        result = commit_business_day(
+            db, store_id, day,
+            events=staged_events_for_day(db, store_id, day), created_by=None,
+        )
+    except UnmappedCodesError as exc:
+        _REFUSED[store_id, day] = frozenset(exc.codes)
+        return None
+    except PosImportError:
+        return None
+    _REFUSED.pop((store_id, day), None)
+    return result
+
+
 def auto_commit_rolled_days(db: Session, store_id: int) -> list:
     """Auto-book recently ROLLED business days (G-1 — the
     hands-off ingestion loop). Called after each agent upload; a
@@ -854,19 +894,15 @@ def auto_commit_rolled_days(db: Session, store_id: int) -> list:
       * D is inside a short lookback window — the backlog from a
         fresh agent install is not booked in one go,
       * every merchandise code is mapped (commit_business_day's
-        gate) — an unmapped day is skipped silently and retried on
-        the next upload, so mapping completion is all an operator
-        needs to do.
+        gate) — an unmapped day is skipped silently and retried once
+        its numbers are mapped (``_REFUSED``), so mapping completion
+        is all an operator needs to do.
 
     Each booked day writes a system operator-audit row. Caller
     commits. Returns the CommitDayResult list (empty = nothing was
     ready)."""
 
     from api.Modules.Audit.Services import record_operator_action
-    from api.Modules.PosImport.Services.ingest import (
-        PosImportError,
-        commit_business_day,
-    )
 
     latest = newest_business_date(db, store_id)
     if latest is None:
@@ -897,17 +933,12 @@ def auto_commit_rolled_days(db: Session, store_id: int) -> list:
         .all()
     }
     results = []
-    for day in sorted(candidates):
-        if day in booked_dates:
-            continue
-        events = staged_events_for_day(db, store_id, day)
-        try:
-            result = commit_business_day(
-                db, store_id, day, events=events, created_by=None,
-            )
-        except PosImportError:
-            # Unmapped codes (or an empty day) — leave it staged;
-            # the next upload retries after the operator maps.
+    for day in sorted(
+        set(candidates) - booked_dates - _refused_days(db, store_id),
+    ):
+        result = _book_staged_day(db, store_id, day)
+        if result is None:
+            # Unmapped codes (or an empty day): it stays staged.
             continue
         record_operator_action(
             db,
@@ -1103,7 +1134,6 @@ def _book_one_backlog_day(
 
     from api.Modules.Audit.Services import record_operator_action
     from api.Modules.PosImport.Models import PosTransaction
-    from api.Modules.PosImport.Services.ingest import commit_business_day
 
     latest = newest_business_date(db, store_id)
     if latest is None:
@@ -1117,6 +1147,7 @@ def _book_one_backlog_day(
         RegisterClose.source != IMPORT_SOURCE,
     )
     dates = journal_dates(store_id)
+    refused = _refused_days(db, store_id)
     candidates = [
         d for (d,) in db.query(dates.c.business_date)
         .filter(
@@ -1127,6 +1158,7 @@ def _book_one_backlog_day(
         )
         .order_by(dates.c.business_date.desc())
         .all()
+        if d not in refused
     ]
     # The newest, and when that one cannot be booked yet (a department
     # number not mapped — the bell says so) one of the others, another
@@ -1136,13 +1168,8 @@ def _book_one_backlog_day(
         turn = db.query(func.max(PosJournalFile.id)).scalar() or 0
         candidates[1:] = [candidates[1 + turn % (len(candidates) - 1)]]
     for day in candidates:
-        try:
-            result = commit_business_day(
-                db, store_id, day,
-                events=staged_events_for_day(db, store_id, day),
-                created_by=None,
-            )
-        except PosImportError:
+        result = _book_staged_day(db, store_id, day)
+        if result is None:
             continue
         record_operator_action(
             db,

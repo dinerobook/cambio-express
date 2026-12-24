@@ -53,10 +53,10 @@ def test_admin_summary_with_a_day_close_by_department(client, test_store_id):
         db.session.commit()
     h = {"Authorization": f"Bearer {login_admin(client, test_store_id)}"}
     dept = client.post("/api/v2/dayclose/departments", headers=h,
-                       json={"name": "Grocery", "sort_order": 0}).json()["department"]
+                       json={"name": "Grocery"}).json()["department"]
     # A paid-out department is a minus line; the card shows it as it is.
     paid = client.post("/api/v2/dayclose/departments", headers=h,
-                       json={"name": "Lottery (Cashed)", "sort_order": 1}).json()["department"]
+                       json={"name": "Lottery (Cashed)"}).json()["department"]
     resp = client.post("/api/v2/dayclose/day/2026-08-20/closes", headers=h, json={
         "register_label": "Register 1", "gross_sales": 1000.0,
         "sales_tax": 80.0, "cash_total": 400.0, "card_total": 600.0,

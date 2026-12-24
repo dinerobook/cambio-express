@@ -534,3 +534,60 @@ describe("PurchaseInvoiceForm", () => {
     expect(englishLeftovers(document.body, ["invForm.", "inv."])).toEqual([]);
   });
 });
+
+describe("PurchaseInvoiceForm: the scout, 2026-12-23", () => {
+  beforeEach(() => {
+    lookupScanCode.mockReset().mockResolvedValue(scan());
+    updateInvoice.mockReset().mockResolvedValue({ invoice: EXISTING, items_cost_updated: 0 });
+    vendorList = [{ id: 3, name: "Coca-Cola Bottling" }];
+  });
+  const LINKED = {
+    id: 1, item_id: 9, item_name: "Coke 20oz", item_pos_code: "049000006346",
+    description: "Coke", quantity: 1, unit_cost: 1.1, line_total: 1.1,
+  };
+
+  it("another code whose lookup failed never keeps the item before it", async () => {
+    editing([LINKED], { subtotal: 1.1 });
+    lookupScanCode.mockRejectedValue(new TypeError("Failed to fetch"));
+    const user = userEvent.setup();
+    renderAt("/purchase-invoices/5");
+    const code = screen.getByLabelText("Scan code");
+    await user.clear(code);
+    await user.type(code, "012345678905");
+    await user.tab();
+    await waitFor(() => expect(screen.queryByText("Coke 20oz")).toBeNull());
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(updateInvoice).toHaveBeenCalledTimes(1));
+    expect(updateInvoice.mock.calls[0][1].lines[0].item_id).toBeNull();
+  });
+
+  it("the same code whose lookup failed keeps its item", async () => {
+    editing([LINKED], { subtotal: 1.1 });
+    lookupScanCode.mockRejectedValue(new TypeError("Failed to fetch"));
+    const user = userEvent.setup();
+    renderAt("/purchase-invoices/5");
+    await user.click(screen.getByLabelText("Scan code"));
+    await user.tab();
+    await waitFor(() => expect(lookupScanCode).toHaveBeenCalled());
+    expect(screen.getByText("Coke 20oz")).toBeInTheDocument();
+  });
+
+  it("adds whole cents, like the lines it shows", async () => {
+    const half = { ...LINKED, item_id: null, item_name: "", item_pos_code: "", quantity: 1.5, unit_cost: 0.33, line_total: 0.5 };
+    editing([{ ...half, id: 1 }, { ...half, id: 2 }, { ...half, id: 3 }], { subtotal: 1.5 });
+    const user = userEvent.setup();
+    renderAt("/purchase-invoices/5");
+    await user.type(screen.getByLabelText("Invoice #"), "A");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(updateInvoice).toHaveBeenCalledTimes(1));
+    expect(updateInvoice.mock.calls[0][1].subtotal).toBe(1.5);
+  });
+
+  it("a refresh that failed takes no open invoice off the page", () => {
+    useInvoice.mockReturnValue({
+      data: { invoice: EXISTING }, isLoading: false, isError: true, refetch: vi.fn(),
+    });
+    renderAt("/purchase-invoices/5");
+    expect(screen.getByLabelText("Invoice #")).toHaveValue("INV-77");
+  });
+});

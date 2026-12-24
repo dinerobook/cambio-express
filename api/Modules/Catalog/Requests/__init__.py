@@ -251,8 +251,9 @@ class InvoiceLineWrite(BaseModel):
 
     item_id:     int | None = Field(None, ge=1)
     description: str = Field("", max_length=160)
-    quantity:    float = Field(1, gt=0, le=MAX_MONEY)
-    unit_cost:   float = Field(0, ge=0, le=MAX_MONEY)
+    # Capped apart: their product has to fit the line's money column.
+    quantity:    float = Field(1, gt=0, le=1_000_000)
+    unit_cost:   float = Field(0, ge=0, le=10_000_000)
     # The printed extended amount — omit to derive quantity × cost.
     line_total:  float | None = Field(None, ge=0, le=MAX_MONEY)
 

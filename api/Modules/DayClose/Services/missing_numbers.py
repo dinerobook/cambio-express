@@ -11,8 +11,8 @@ months after it opened; with its old back office that took a phone
 call. Here the register tells the store: the bell counts these numbers
 (``departments.missing``), and the Departments page lists them, each
 with "Set up", which opens the department form with the number and the
-register's own name for it filled in; the form asks which Daily book
-line its sales go to (StoreBook ``department_line``).
+register's own name for it filled in. The Chart of accounts then asks
+whether its sales show on the Daily book, In or Out.
 
 A number counts when it sold something in the last ``LOOK_BACK_DAYS``
 store days. A pure read.

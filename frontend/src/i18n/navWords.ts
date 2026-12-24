@@ -48,7 +48,6 @@ export const NAV_WORDS_ES: Record<string, string> = {
   "MSB daily book": "Libro diario MSB",
   "MSB reports": "Reportes MSB",
   "Maintenance": "Mantenimiento",
-  "Department types": "Tipos de departamento",
   "Starting categories": "Categorías iniciales",
   "Starting lines": "Líneas iniciales",
   "My activity": "Mi actividad",

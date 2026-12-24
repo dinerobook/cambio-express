@@ -259,6 +259,12 @@ export const MONTH_NAMES_SHORT = [
  *  "now": use ``todayIso`` / ``storeNow``, which follow the store's
  *  timezone. ``toISOString().slice(0, 10)`` reads the UTC day,
  *  which is already tomorrow for a US store after about 7pm. */
+export function isIsoDay(text: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return false;
+  const day = new Date(`${text}T00:00:00`);
+  return !Number.isNaN(day.getTime()) && toIsoDate(day) === text;
+}
+
 export function toIsoDate(d: Date): string {
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, "0");

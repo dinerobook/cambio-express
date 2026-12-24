@@ -24,7 +24,6 @@ import { t, useT } from "../i18n";
 // (api/Modules/StoreBook/Services/starter_lines.py).
 
 type List = components["schemas"]["StarterLineListResponse"];
-type TypeList = components["schemas"]["DepartmentTypeListResponse"];
 
 const URL = "/api/v2/superadmin/starter-lines";
 const KEY = ["superadmin", "starter-lines"] as const;
@@ -41,13 +40,9 @@ export default function SuperadminStarterLines() {
     queryFn: () => api<List>(URL),
     enabled: canDo(`${PERM}.read`),
   });
-  // Only for a type's name and the form's choices; someone without the
-  // Department types box still sees and edits the list.
-  const types = useQuery<TypeList>({
-    queryKey: ["superadmin", "department-types"],
-    queryFn: () => api<TypeList>("/api/v2/superadmin/department-types"),
-    enabled: canDo("sa_department_types.read"),
-  }).data?.types;
+  // The types a line can be for (one with a built-in place, like
+  // merchandise, needs no line).
+  const types = list.data?.types;
   const [editing, setEditing] = useState<StarterLineRow | "new" | null>(null);
   const [deleting, setDeleting] = useState<StarterLineRow | null>(null);
   const [busy, setBusy] = useState(false);
@@ -169,7 +164,7 @@ function StarterForm({
   row, types, onClose, onSaved,
 }: {
   row: StarterLineRow | null;
-  types: TypeList["types"] | undefined;
+  types: List["types"] | undefined;
   onClose: () => void;
   onSaved: (name: string) => void;
 }) {
@@ -181,8 +176,7 @@ function StarterForm({
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
-  // A type with a built-in place (merchandise, fuel) needs no line.
-  const choices = (types ?? []).filter((x) => !x.book_line);
+  const choices = types ?? [];
   const known = !type || choices.some((x) => x.key === type);
 
   async function onSubmit(e: FormEvent) {

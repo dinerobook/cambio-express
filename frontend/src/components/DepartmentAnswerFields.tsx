@@ -1,93 +1,119 @@
-import { ratePercentText, type MoneyWay } from "../lib/departmentTypes";
-import { LINE_NEW, MERCHANDISE, NONE, lineNaming } from "../lib/storeBookLines";
+import type { ReactNode } from "react";
+
+import { todayIso } from "../lib/datetime";
+import { groupExample, groupName, groupNameOf } from "../lib/departmentTypes";
 import type { DepartmentAnswer } from "../lib/useDepartmentAnswer";
-import { Checkbox, ChoiceCards, ErrorState, Field, Input } from "./ui";
+import {
+  Alert, Button, Checkbox, DateInput, ErrorState, Field, InfoTip, Input, Select,
+} from "./ui";
 import { useT } from "../i18n";
 import styles from "./DepartmentAnswerFields.module.css";
 
-/** In or Out, and is a commission kept: all a store says about where a
- *  department's money goes (owner, 2026-12-23). What follows from it is
- *  shown under them, never asked. */
-export default function DepartmentAnswerFields({ answer, disabled = false }: {
+/** The five types, one select box. Its own part, so a form can put it
+ *  beside another box. */
+export function DepartmentTypeField({ answer, disabled = false }: {
   answer: DepartmentAnswer;
   disabled?: boolean;
 }) {
   const t = useT();
+  const picked = answer.groups.find((g) => g.key === answer.group);
+  return (
+    <Field
+      label={t("dept.typePick.label")} required error={answer.errors.type}
+      hint={answer.guessed ? t("dept.typePick.guessed")
+        : answer.unclear ? t("dept.typePick.unclear")
+          : (picked && groupExample(picked)) || undefined}
+    >
+      <Select
+        value={answer.group} disabled={disabled}
+        onChange={(e) => answer.pick(e.target.value)}
+      >
+        {!picked && <option value="">{t("common.selectPlaceholder")}</option>}
+        {answer.groups.map((g) => (
+          <option key={g.key} value={g.key}>{groupName(g)}</option>
+        ))}
+      </Select>
+    </Field>
+  );
+}
+
+/** What a department is: its type, the box that type opens, and the
+ *  "Negative department" tick (owner, 2026-12-23). */
+export default function DepartmentAnswerFields({
+  answer, disabled = false, typeApart = false, children,
+}: {
+  answer: DepartmentAnswer;
+  disabled?: boolean;
+  /** The form draws `DepartmentTypeField` itself. */
+  typeApart?: boolean;
+  /** The box Merchandise opens (Taxable / Non taxable), where the form
+   *  has one. */
+  children?: ReactNode;
+}) {
+  const t = useT();
+  const looksLike = answer.looksLike;
   return (
     <div className={styles.answer}>
       {answer.failed && (
-        <ErrorState message={t("dept.way.loadFailed")} onRetry={answer.retry} />
+        <ErrorState message={t("dept.typePick.loadFailed")} onRetry={answer.retry} />
       )}
-      <ChoiceCards<MoneyWay>
-        label={t("dept.way.label")}
-        value={answer.way}
-        onChange={answer.pick}
-        disabled={disabled}
-        error={answer.errors.way}
-        hint={answer.guessed ? t("dept.way.guessed")
-          : answer.unclear ? t("dept.way.unclear") : undefined}
-        options={[
-          { value: "in", label: t("dept.way.in"), example: t("dept.way.inEx") },
-          { value: "out", label: t("dept.way.out"), example: t("dept.way.outEx") },
-        ]}
-      />
-      {answer.hasCommission && (
-        <div className={styles.commission}>
-          <Checkbox checked={answer.keeps} onChange={answer.setKeeps} disabled={disabled}>
-            {t("dept.commission.keep")}
-          </Checkbox>
-          {answer.keeps && (
-            <Field
-              label={t("dept.commission.rate")} tip={t("dept.commission.tip")}
-              error={answer.errors.commission} required
+      {!typeApart && <DepartmentTypeField answer={answer} disabled={disabled} />}
+      {looksLike && (
+        <Alert tone="warning">
+          <span className={styles.looksLike}>
+            {t("dept.typePick.looksLike", {
+              type: groupNameOf(looksLike, answer.groups),
+            })}
+            <Button
+              type="button" size="sm" tone="secondary" disabled={disabled}
+              onClick={() => answer.pick(looksLike)}
             >
-              <Input
-                type="text" inputMode="decimal" maxLength={8} disabled={disabled}
-                value={answer.percentText} className={styles.percent}
-                onChange={(e) => answer.setPercent(e.target.value)}
+              {t("dept.typePick.use", { type: groupNameOf(looksLike, answer.groups) })}
+            </Button>
+          </span>
+        </Alert>
+      )}
+      {children}
+      {answer.hasCommission && (
+        <div className={styles.pair}>
+          <Field
+            label={t("dept.commission.rate")} tip={t("dept.commission.tip")}
+            hint={t("dept.commission.hint")}
+            error={answer.errors.commission} required
+          >
+            <Input
+              type="text" inputMode="decimal" maxLength={8} disabled={disabled}
+              value={answer.percentText} className={styles.percent}
+              onChange={(e) => answer.setPercent(e.target.value)}
+            />
+          </Field>
+          {answer.dated && (
+            <Field
+              label={t("dept.commission.since")} hint={t("dept.commission.sinceHint")}
+              error={answer.errors.since}
+            >
+              <DateInput
+                value={answer.since} disabled={disabled}
+                isDayDisabled={(day) => day > todayIso()}
+                onChange={(e) => answer.setSince(e.target.value)}
               />
             </Field>
           )}
         </div>
       )}
-      <Result answer={answer} />
+      <div>
+        <span className={styles.negative}>
+          <Checkbox
+            checked={answer.negative} onChange={answer.setNegative} disabled={disabled}
+          >
+            {t("dept.negative")}
+          </Checkbox>
+          <InfoTip text={t("dept.negativeTip")} />
+        </span>
+        {answer.looksNegative && (
+          <p className={styles.note}>{t("dept.negativeLooks")}</p>
+        )}
+      </div>
     </div>
-  );
-}
-
-/** Where the money shows, in words: the Daily book and the P&L. */
-function Result({ answer }: { answer: DepartmentAnswer }) {
-  const t = useT();
-  const { accounts, lands, onPl, way } = answer;
-  if (way === "" || (accounts == null && onPl == null)) return null;
-  const line = lands === LINE_NEW ? answer.lineName
-    : lands === MERCHANDISE ? t("dept.line.merchandise")
-      : accounts ? lineNaming(accounts).get(lands) ?? lands : "";
-  return (
-    <dl className={styles.result}>
-      {accounts && lands !== "" && (
-        <div>
-          <dt>{t("dept.result.book")}</dt>
-          <dd>
-            {lands === NONE ? t("dept.line.none") : (
-              <>
-                {way === "in" ? t("dept.way.inShort") : t("dept.way.outShort")}
-                {" · "}{line}{lands === LINE_NEW && ` ${t("dept.result.new")}`}
-              </>
-            )}
-          </dd>
-        </div>
-      )}
-      {onPl && (
-        <div>
-          <dt>{t("dept.result.pl")}</dt>
-          <dd>
-            {onPl.kind === "part"
-              ? t("dept.pl.part", { rate: ratePercentText(onPl.rate) })
-              : t(`dept.pl.${onPl.kind}`)}
-          </dd>
-        </div>
-      )}
-    </dl>
   );
 }

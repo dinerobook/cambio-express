@@ -15,6 +15,7 @@ import { englishLeftovers } from "../test/i18n";
 
 const useEmployees = vi.fn();
 const updateEmployee = vi.fn();
+const assignAccessRole = vi.fn();
 const sendInvite = vi.fn();
 const cancelInvite = vi.fn();
 let inviteRows: unknown[] = [];
@@ -32,7 +33,10 @@ vi.mock("../api/invites", async (importOriginal) => ({
 }));
 vi.mock("../api/roles", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../api/roles")>()),
-  useAccessRoles: () => ({ data: { roles: [{ id: 5, name: "Cashier" }] } }),
+  useAccessRoles: () => ({ data: { roles: [
+    { id: 5, name: "Cashier", matrix: {} }, { id: 6, name: "Manager", matrix: {} },
+  ] } }),
+  assignAccessRole: (...a: unknown[]) => assignAccessRole(...a),
 }));
 const updateAdminUser = vi.fn();
 const { adminDetail, adminPerms } = vi.hoisted(() => ({
@@ -240,46 +244,136 @@ describe("EmployeeForm: a new password on the Profile card", () => {
   });
 });
 
-describe("EmployeeForm: Login & access opens its popup at once", () => {
-  // Owner, 2026-12-10: "wapis Login Aur Access Per Q click karna pharta
-  // ha woo direct popup show hona. aur ushi card k uper unlink bhi aye".
+describe("EmployeeForm: Login & access is on the tab's own card", () => {
+  // Owner, 2026-12-23: the role and access show on the card of the tab,
+  // never in a popup, and no button is needed to open them.
   const LOGIN = {
     user_id: 9, username: "ana@x.com", role: "employee", is_active: true,
     has_custom_permissions: false, store_role_name: "Cashier", can_manage: true,
   };
+  function withLogin(login: Partial<typeof LOGIN> = {}) {
+    useEmployees.mockReturnValue({
+      data: { rows: [{ ...ANA, email: "ana@x.com", login: { ...LOGIN, ...login } }], login_only: [] },
+      isLoading: false, isError: false, refetch: vi.fn(),
+    });
+  }
   beforeEach(() => {
     window.localStorage.setItem("db.identity", JSON.stringify({
       user_id: 1, username: "boss@x.com", full_name: "Boss", role: "admin",
       store_id: 3, permissions: ["users.create", "users.update", "users.read"],
     }));
-    useEmployees.mockReturnValue({
-      data: { rows: [{ ...ANA, email: "ana@x.com", login: LOGIN }], login_only: [] },
-      isLoading: false, isError: false, refetch: vi.fn(),
-    });
+    updateAdminUser.mockReset().mockResolvedValue({});
+    assignAccessRole.mockReset().mockResolvedValue({});
+    withLogin();
+  });
+  const openTab = () => renderRouteWithGuard(<EmployeeForm />, {
+    path: "/employees/:id/edit", at: "/employees/4/edit?tab=login",
   });
 
-  it("opens the role and access popup on the tab's first click, with Unlink on it", async () => {
+  it("shows role, active and Unlink on the card: no popup, no Edit button", async () => {
     const user = userEvent.setup();
     renderEdit();
-    expect(screen.queryByRole("dialog")).toBeNull();
     await user.click(screen.getByRole("tab", { name: "Login & access" }));
-    const popup = await screen.findByRole("dialog", { name: "Edit login & access" });
-    expect(within(popup).getByText("ana@x.com")).toBeInTheDocument();
-    expect(within(popup).getByLabelText(/^Role/)).toHaveValue("saved:5");
+    expect(screen.getByText("ana@x.com")).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Role/)).toHaveValue("saved:5");
+    expect(screen.getByRole("checkbox", { name: "Account is active" })).toBeChecked();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Edit login/ })).toBeNull();
+    expect(screen.getAllByRole("button", { name: "Save changes" })).toHaveLength(1);
+    expect(screen.queryByText("Unsaved changes")).toBeNull();
 
-    await user.click(within(popup).getByRole("button", { name: "Unlink login" }));
+    await user.click(screen.getByRole("button", { name: "Unlink login" }));
     expect(await screen.findByRole("dialog", { name: "Unlink this login?" })).toBeInTheDocument();
   });
 
-  it("opens straight from Manage access, and Edit brings it back once closed", async () => {
+  it("keeps a new role over a tab switch and stores it with the page's one Save", async () => {
     const user = userEvent.setup();
-    renderRouteWithGuard(<EmployeeForm />, {
-      path: "/employees/:id/edit", at: "/employees/4/edit?tab=login",
+    openTab();
+    await user.selectOptions(screen.getByLabelText(/^Role/), "saved:6");
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: "Profile" }));
+    await user.type(screen.getByLabelText(/^Full name/), " Jr");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await vi.waitFor(() => expect(updateEmployee).toHaveBeenCalled());
+    expect(updateEmployee.mock.calls[0]?.[1]).toMatchObject({ name: "Ana Ruiz Jr" });
+    expect(updateAdminUser).toHaveBeenCalledWith(9, { role: "employee", is_active: true });
+    expect(assignAccessRole).toHaveBeenCalledWith(9, 6);
+  });
+
+  it("does not touch the login when only the profile changed", async () => {
+    const user = userEvent.setup();
+    renderEdit();
+    await user.type(screen.getByLabelText(/^Full name/), " Jr");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await vi.waitFor(() => expect(updateEmployee).toHaveBeenCalled());
+    expect(updateAdminUser).not.toHaveBeenCalled();
+    expect(assignAccessRole).not.toHaveBeenCalled();
+  });
+
+  it("goes back to the tab with the words of a refusal, and stores nothing else", async () => {
+    updateAdminUser.mockRejectedValue(new ApiError(403, "You can't give this role.", null));
+    const user = userEvent.setup();
+    openTab();
+    await user.selectOptions(screen.getByLabelText(/^Role/), "admin");
+    await user.click(screen.getByRole("tab", { name: "Payroll" }));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(await screen.findByText("You can't give this role.")).toBeInTheDocument();
+    expect(await screen.findByLabelText(/^Role/)).toHaveValue("admin");
+    expect(updateEmployee).not.toHaveBeenCalled();
+  });
+
+  it("only shows a login the viewer may not change", () => {
+    withLogin({ can_manage: false, role: "admin" });
+    openTab();
+    expect(screen.getByText("ana@x.com")).toBeInTheDocument();
+    expect(screen.queryByLabelText(/^Role/)).toBeNull();
+  });
+});
+
+describe("EmployeeForm: a save that only half went through", () => {
+  beforeEach(() => {
+    window.localStorage.setItem("db.identity", JSON.stringify({
+      user_id: 1, username: "boss@x.com", full_name: "Boss", role: "admin",
+      store_id: 3, permissions: ["users.create", "users.update", "users.read"],
+    }));
+  });
+  const signedIn = () => ({
+    ...ANA, user_id: 9, login: {
+      user_id: 9, username: "ana@x.com", role: "employee", is_active: true,
+      can_manage: true, has_custom_permissions: false,
+    },
+  });
+  const show = (row: unknown) => useEmployees.mockReturnValue({
+    data: { rows: [row], login_only: [] }, isLoading: false, isError: false, refetch: vi.fn(),
+  });
+
+  it("keeps what is typed when the list comes back, and says what was saved", async () => {
+    show(signedIn());
+    updateAdminUser.mockReset().mockResolvedValue({});
+    assignAccessRole.mockReset().mockImplementation(async () => {
+      // The list fetched again with the saved role, before the refusal.
+      show({ ...signedIn(), phone: "+15125550100" });
     });
-    const popup = await screen.findByRole("dialog", { name: "Edit login & access" });
-    await user.click(within(popup).getByRole("button", { name: "Cancel" }));
-    await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    await user.click(screen.getByRole("button", { name: "Edit login & access" }));
-    expect(await screen.findByRole("dialog", { name: "Edit login & access" })).toBeInTheDocument();
+    updateEmployee.mockRejectedValue(new ApiError(422, "Enter a valid email address.", null));
+    const user = userEvent.setup();
+    renderEdit();
+    await user.type(screen.getByLabelText(/^Full name/), " Jr");
+    await user.click(screen.getByRole("tab", { name: "Login & access" }));
+    await user.selectOptions(screen.getByLabelText(/^Role/), "Manager");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(await screen.findByText(
+      "The login and access were saved. The rest was not: Enter a valid email address.",
+    )).toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: "Profile" }));
+    expect(screen.getByLabelText(/^Full name/)).toHaveValue("Ana Ruiz Jr");
+  });
+
+  it("offers no Unlink for a login above the viewer's own", async () => {
+    const row = signedIn();
+    show({ ...row, login: { ...row.login, role: "admin", can_manage: false } });
+    renderEdit();
+    await userEvent.click(screen.getByRole("tab", { name: "Login & access" }));
+    expect(screen.getByText("ana@x.com")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Unlink/ })).toBeNull();
   });
 });

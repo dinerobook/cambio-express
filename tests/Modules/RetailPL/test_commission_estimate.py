@@ -19,7 +19,7 @@ from api.Modules.RetailPL.Services.commission import (
 from api.Modules.StoreBook.Models import StoreDailyEntry, line_key
 from api.Modules.StoreBook.Services import set_cents
 from api.Modules.StoreBook.Services.accounts import save_changes, targets_for
-from api.Modules.StoreBook.Services.department_line import place_department
+from tests._place_department import place_department
 from api.Modules.StoreBook.Services.lines import add_line
 from tests._app import db, db_session
 from tests.Modules.RetailPL.test_retail_pl import (
@@ -30,11 +30,14 @@ EST = ("estimate", "lottery_estimate")
 
 
 def _dept(sid, name, kind, rate=None, line="new", codes=None):
+    """``line`` "new": what a person's In or Out makes for it."""
     d = create_department(
         db.session, sid, name=name, department_type=kind, commission_rate=rate,
         is_taxable=False, pos_codes=codes,
     )
-    place_department(db.session, sid, d, line, name=name, user_id=None)
+    if line == "new":
+        line = "out" if d.is_negative_sales else "in"
+    place_department(db.session, sid, d, line, user_id=None)
     db.session.commit()
     return d
 
@@ -331,7 +334,7 @@ def test_refunds_on_their_own_line_come_off():
         sid = _store("way-refunds")
         d = _dept(sid, "Lottery", "lottery_sell")
         back = _line(sid, "Lottery refunds", column="tenders", category="liability")
-        _put(sid, d, None, refund_line=back)
+        _put(sid, d, targets_for(db.session, sid, [d])[d.id].line, refund_line=back)
         _sell(sid, d, 100_000)
         entry = db.session.query(StoreDailyEntry).filter_by(store_id=sid).one()
         set_cents(entry, back, 10_000)
@@ -345,7 +348,7 @@ def test_moving_a_department_leaves_past_months():
         sid = _store("way-moved")
         d = _dept(sid, "Lottery", "lottery_sell")
         _sell(sid, d, 100_000, date(2026, 10, 10))
-        place_department(db.session, sid, d, "new", name="Tickets", user_id=None)
+        place_department(db.session, sid, d, _line(sid, "Tickets"), user_id=None)
         db.session.commit()
         _sell(sid, d, 40_000)
         pl = _pl(sid)

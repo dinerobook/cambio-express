@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 
@@ -14,7 +14,9 @@ import { updateAdminUser } from "../api/admin";
 import { MIN_PASSWORD } from "../lib/loginFields";
 import { choiceFromPick, type RolePick } from "../lib/rolePick";
 import { StoreRolePicker } from "../components/StoreRolePicker";
-import { LoginAccessForm } from "../components/LoginAccessForm";
+import { LoginAccessFields } from "../components/LoginAccessForm";
+import { showFirstError } from "../lib/showFirstError";
+import { useLoginAccess } from "../lib/useLoginAccess";
 import { InviteTable } from "../components/StoreInvites";
 import { apiErrorMessage } from "../lib/api";
 import { useApiErrorToast } from "../lib/useApiErrorToast";
@@ -22,7 +24,7 @@ import { accountTypeLabel } from "../lib/permissions";
 import {
   InfoTip,
   Alert, Button, Card, ConfirmDialog, ErrorState, Field,
-  FormActions, Modal, PageHeader, PageShell, PageSkeleton, PasswordInput,
+  FormActions, PageHeader, PageShell, PageSkeleton, PasswordInput,
   Pill, Section, Select, TabsBar, TabsButton, useToast,
 } from "../components/ui";
 import {
@@ -46,10 +48,10 @@ import { useT } from "../i18n";
 // fields (components/EmployeeFields.tsx). Split across tabs (E-3) so
 // one person's record doesn't read as one endless form: Profile
 // (who they are), Payroll (what they cost), Login & access (how
-// they sign in). A person with a login gets its role and access in a
-// popup the moment the Login & access tab opens (owner, 2026-12-10:
-// "direct popup show hona", Unlink on it too): the shared
-// LoginAccessForm, also behind the old /admin/users/:uid/edit page.
+// they sign in). A login's role and access are right on that tab's
+// card, with Unlink beside the sign-in: no popup, and no button to
+// open one (owner, 2026-12-23). The boxes are the shared
+// LoginAccessFields, also behind the old /admin/users/:uid/edit page.
 //
 // The tab lives in `?tab=` rather than component state so the
 // Employees list can deep-link straight at a person's access
@@ -102,19 +104,17 @@ export default function EmployeeForm() {
   const [searchParams, setSearchParams] = useSearchParams();
   const tab = resolveEmployeeTab(searchParams.get("tab"), true);
 
-  // The access popup opens whenever the Login & access tab does
-  // (a click, or "Manage access" on the list): closing it only hides
-  // it until the tab, or its Edit button, is picked again.
-  const [accessClosed, setAccessClosed] = useState(false);
-
   function goTab(next: EmployeeTabKey) {
     const p = new URLSearchParams(searchParams);
     if (next === "profile") p.delete("tab");
     else p.set("tab", next);
     setSearchParams(p, { replace: true });
-    if (next === "login") setAccessClosed(false);
   }
 
+  // What the boxes were filled with, and whose. A list that comes back
+  // while somebody types (a role saved, a login linked) refreshes only
+  // the boxes nobody touched.
+  const filled = useRef<{ id: number; from: EmployeeDraft } | null>(null);
   useEffect(() => {
     if (!existing) return;
     const hydrated: EmployeeDraft = {
@@ -132,8 +132,15 @@ export default function EmployeeForm() {
       zip_code: existing.zip_code,
       payroll_schedule: existing.payroll_schedule,
     };
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- hydrate local editable draft + dirty baseline from the fetched employee row
-    setDraft(hydrated);
+    const was = filled.current?.id === existing.id ? filled.current.from : null;
+    filled.current = { id: existing.id, from: hydrated };
+     
+    setDraft((d) => (was == null ? hydrated : {
+      ...hydrated,
+      ...Object.fromEntries(Object.entries(d).filter(
+        ([key, value]) => value !== was[key as keyof EmployeeDraft],
+      )),
+    }));
     setBaseline(hydrated);
   }, [existing]);
 
@@ -141,9 +148,12 @@ export default function EmployeeForm() {
   // (owner, 2026-12-09); blank keeps theirs.
   const [password, setPassword] = useState("");
   const [passwordError, setPasswordError] = useState<string | null>(null);
-  const canSetPassword = existing?.login != null
+  // Rank rule: an account above the viewer's own is shown, not edited.
+  const canEditLogin = existing?.login != null
     && existing.login.can_manage !== false && canDo("users.update");
-  const isDirty = JSON.stringify(draft) !== JSON.stringify(baseline) || password !== "";
+  const access = useLoginAccess(canEditLogin ? existing.login?.user_id ?? null : null);
+  const isDirty = JSON.stringify(draft) !== JSON.stringify(baseline)
+    || password !== "" || access.isDirty;
   const guard = useUnsavedGuard(isDirty && !busy, {
     message: t("employee.unsavedMessage"),
   });
@@ -166,12 +176,14 @@ export default function EmployeeForm() {
     if (!draft.name.trim()) {
       setNameError(t("employee.nameRequired"));
       goTab("profile");
+      showFirstError();
       return;
     }
     setNameError(null);
     if (password && password.length < MIN_PASSWORD) {
       setPasswordError(t("employee.passwordShort", { n: String(MIN_PASSWORD) }));
       goTab("profile");
+      showFirstError();
       return;
     }
     setPasswordError(null);
@@ -179,10 +191,24 @@ export default function EmployeeForm() {
     setAddressErrors(badAddress);
     if (Object.keys(badAddress).length) {
       goTab("profile");
+      showFirstError();
       return;
     }
     setBusy(true);
     setServerError(null);
+    // The login first: a role the store may not give is refused before
+    // anything else here is stored.
+    const withLogin = access.isDirty;
+    if (withLogin) {
+      const saved = await access.save();
+      if (!saved.ok) {
+        setServerError(saved.message);
+        setBusy(false);
+        goTab("login");
+        showFirstError();
+        return;
+      }
+    }
     try {
       const body: EmployeeUpdateBody = {
         name: draft.name,
@@ -206,9 +232,11 @@ export default function EmployeeForm() {
       refresh();
       guard.proceed(() => navigate("/employees"));
     } catch (err) {
+      const reason = apiErrorMessage(err, t("employee.saveFailed"));
       setServerError(
-        apiErrorMessage(err, t("employee.saveFailed")),
+        withLogin ? t("employee.loginSavedRestNot", { reason }) : reason,
       );
+      showFirstError();
     } finally {
       setBusy(false);
     }
@@ -285,7 +313,6 @@ export default function EmployeeForm() {
     try {
       await unlinkEmployeeLogin(empId);
       toast({ message: t("employee.loginUnlinked"), tone: "success" });
-      setAccessClosed(true);
       refresh();
     } catch (err) {
       toastApiError(err, t("employee.unlinkFailed"));
@@ -315,12 +342,26 @@ export default function EmployeeForm() {
     );
   }
 
+  // An account above the viewer's own is not theirs to unlink.
+  const unlinkButton = existing?.login?.can_manage !== false && (
+    <Button
+      type="button" tone="secondary" size="sm"
+      perm="users.update"
+      onClick={() => setConfirmUnlink(true)}
+      disabled={busy}
+    >
+      {t("employee.unlinkLogin")}
+    </Button>
+  );
+
   return (
     <PageShell maxWidth="44rem">
       <PageCrumbs current={t("employee.editTitle")} />
       <PageHeader title={t("employee.editTitle")} />
 
-      {serverError && <Alert tone="error">{serverError}</Alert>}
+      {serverError && (
+        <div data-save-error tabIndex={-1}><Alert tone="error">{serverError}</Alert></div>
+      )}
 
       <TabsBar>
         {visibleEmployeeTabs(true).map((tb) => (
@@ -347,7 +388,7 @@ export default function EmployeeForm() {
               }}
               showActive
             />
-            {canSetPassword && (
+            {canEditLogin && (
               <Field
                 label={t("employee.newPassword")}
                 error={passwordError ?? undefined}
@@ -377,43 +418,40 @@ export default function EmployeeForm() {
           <Card>
             <Section title={t("employee.login")}>
               {existing?.login ? (
-                <div className={styles.stack}>
-                  <div>
-                    <strong>{existing.login.username}</strong>{" "}
-                    <Pill tone={existing.login.role === "employee" ? "neutral" : "accent"}>
-                      {accountTypeLabel(existing.login.role)}
-                    </Pill>{" "}
-                    <Pill tone={existing.login.is_active ? "accent" : "neutral"}>
-                      {existing.login.is_active ? t("common.active") : t("common.inactive")}
-                    </Pill>
-                    {existing.login.has_custom_permissions && (
+                canEditLogin ? (
+                  <LoginAccessFields
+                    access={access}
+                    busy={busy}
+                    top={(user) => (
                       <>
-                        {" "}
-                        <Pill tone="neutral">{t("employee.customAccess")}</Pill>
+                        <span>
+                          <span className="ds-muted">{t("userForm.signsInWith")}</span>{" "}
+                          <strong>{user.username}</strong>
+                        </span>
+                        {unlinkButton}
                       </>
                     )}
+                  />
+                ) : (
+                  <div className={styles.stack}>
+                    <div>
+                      <strong>{existing.login.username}</strong>{" "}
+                      <Pill tone={existing.login.role === "employee" ? "neutral" : "accent"}>
+                        {accountTypeLabel(existing.login.role)}
+                      </Pill>{" "}
+                      <Pill tone={existing.login.is_active ? "accent" : "neutral"}>
+                        {existing.login.is_active ? t("common.active") : t("common.inactive")}
+                      </Pill>
+                      {existing.login.has_custom_permissions && (
+                        <>
+                          {" "}
+                          <Pill tone="neutral">{t("employee.customAccess")}</Pill>
+                        </>
+                      )}
+                    </div>
+                    {unlinkButton && <div>{unlinkButton}</div>}
                   </div>
-                  <div className={styles.actionRow}>
-                    {/* Rank rule: an account above the viewer's
-                        own (the owner's) is shown, not edited. */}
-                    {existing.login.can_manage !== false && (
-                      <Button
-                        type="button" tone="secondary" size="sm"
-                        perm="users.update"
-                        onClick={() => setAccessClosed(false)}
-                      >
-                        {t("employee.editLogin")}
-                      </Button>
-                    )}
-                    <Button
-                      type="button" tone="secondary" size="sm"
-                      onClick={() => setConfirmUnlink(true)}
-                      disabled={busy}
-                    >
-                      {t("employee.unlinkLogin")}
-                    </Button>
-                  </div>
-                </div>
+                )
               ) : (
                 <div className={styles.stack}>
                   <p className={styles.note}>
@@ -513,41 +551,6 @@ export default function EmployeeForm() {
         onConfirm={() => { if (cancelRow) void onCancelInvite(cancelRow); }}
         onCancel={() => setCancelRow(null)}
       />
-      {existing?.login && (
-        <Modal
-          open={
-            tab === "login" && !accessClosed && !confirmUnlink
-            && existing.login.can_manage !== false && canDo("users.update")
-          }
-          onClose={() => setAccessClosed(true)}
-          title={t("employee.editLogin")}
-          size="lg"
-        >
-          <LoginAccessForm
-            key={existing.login.user_id}
-            uid={existing.login.user_id}
-            inPopup
-            top={(user) => (
-              <>
-                <span>
-                  <span className="ds-muted">{t("userForm.signsInWith")}</span>{" "}
-                  <strong>{user.username}</strong>
-                </span>
-                <Button
-                  type="button" tone="secondary" size="sm"
-                  perm="users.update"
-                  onClick={() => setConfirmUnlink(true)}
-                  disabled={busy}
-                >
-                  {t("employee.unlinkLogin")}
-                </Button>
-              </>
-            )}
-            onSaved={() => setAccessClosed(true)}
-            onCancel={() => setAccessClosed(true)}
-          />
-        </Modal>
-      )}
       <ConfirmDialog
         open={confirmUnlink}
         title={t("employee.unlinkTitle")}

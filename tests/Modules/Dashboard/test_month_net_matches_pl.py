@@ -37,3 +37,20 @@ def test_dashboard_month_net_is_none_without_a_pl_row(client, test_store_id):
     h = {"Authorization": f"Bearer {login_admin(client, test_store_id)}"}
     summary = client.get("/api/v2/dashboard/summary", headers=h).get_json()
     assert summary["kpis"]["net_income_month"] is None
+
+
+def test_a_retail_only_store_never_shows_the_msb_months_net(client, test_store_id):
+    """Its tile is the Retail P&L; the Monthly P&L is not its book."""
+    from api.Core.Clock import local_today
+    from api.Modules.Billing.Models import StoreFeatureOverride
+    today = local_today("")
+    _seed_month(test_store_id, today.year, today.month)
+    with db_session():
+        for key, on in (("module_day_close", True), ("module_money_services", False)):
+            db.session.add(StoreFeatureOverride(
+                store_id=test_store_id, flag_key=key, enabled=on,
+            ))
+        db.session.commit()
+    h = {"Authorization": f"Bearer {login_admin(client, test_store_id)}"}
+    summary = client.get("/api/v2/dashboard/summary", headers=h).get_json()
+    assert summary["kpis"]["net_income_month"] is None

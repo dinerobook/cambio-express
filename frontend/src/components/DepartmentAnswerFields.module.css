@@ -1,52 +1,44 @@
-/* In or Out, the commission, and what follows from them. */
+/* A department's type, the box it opens, and the negative tick. */
 
 .answer {
   display: grid;
-  gap: 0.85rem;
+  gap: 1.25rem;
   min-width: 0;
 }
 
-/* The tick and its percent on one row, wrapping on a phone. */
-.commission {
+.looksLike {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.6rem 1.5rem;
+  gap: 0.5rem 0.75rem;
+}
+
+/* Two boxes that belong together (the percent and the day it starts),
+   side by side; one under the other on a phone. */
+.pair {
+  display: grid;
+  gap: 1.25rem;
+}
+
+@media (min-width: 36rem) {
+  .pair {
+    grid-template-columns: 1fr 1fr;
+  }
 }
 
 .percent {
-  max-width: 8rem;
   font-family: var(--db-font-mono);
   font-variant-numeric: tabular-nums;
 }
 
-.result {
-  display: grid;
-  gap: 0.4rem;
-  margin: 0;
-  padding: 0.75rem 0.9rem;
-  border: 1px solid var(--db-border);
-  border-radius: var(--db-radius-md);
-  background: var(--db-surface-2);
-  font-size: 1rem;
-  line-height: 1.45;
+.negative {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
 }
 
-.result > div {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 0.75rem;
-}
-
-.result dt {
-  flex: 0 0 6.5rem;
+.note {
+  margin: 0.35rem 0 0;
   color: var(--db-text-muted);
-}
-
-.result dd {
-  flex: 1 1 14rem;
-  min-width: 0;
-  margin: 0;
-  font-weight: 600;
-  overflow-wrap: anywhere;
+  font-size: 0.95rem;
 }

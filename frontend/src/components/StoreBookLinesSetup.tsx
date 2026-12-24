@@ -29,8 +29,8 @@ import styles from "./StoreBookLinesSetup.module.css";
 // built-in lines are only what the register's day close fills, plus
 // Opening balance and Closing cash, which are always on. No line makes
 // itself (owner, 2026-12-22): a person adds one here, ticks ready-made
-// ones the superadmin prepared (`StarterLinesModal`), or names one on
-// the department form. A line marked "For <type>" takes the
+// ones the superadmin prepared (`StarterLinesModal`), or says In or Out
+// for a department on the Departments tab. A line marked "For <type>" takes the
 // departments of that type. The rules live on the server (`api/Modules/StoreBook/Services/lines.py`):
 // the register leaves a line that is off empty, an off line comes back
 // on a day that holds money on it, and only an unused line of the

@@ -423,7 +423,7 @@ def test_a_type_line_with_departments_of_its_type_is_in_use():
         dept = db.session.get(Department, _dept_id(sid, "Lotto Paid In"))
         dept.is_active = False
         db.session.commit()
-        assert delete_line(db.session, sid, lotto) == "Lotto sales"
+        assert delete_line(db.session, sid, lotto) == "Lotto Sales"
 
 
 # ── Routes ──────────────────────────────────────────────────

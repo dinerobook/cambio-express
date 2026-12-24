@@ -25,7 +25,6 @@ the kit first, then use it — never hand-roll one in a route.
 | Enum (3+ meaningful values) | `<Select>` | radios for >2 options unless all options must be visible at once |
 | Two-to-four **modes that change what's below** (not a boolean) | radio group or `<TabsButton>` segmented control | — |
 | One of two-to-four **values of a field** that is not a boolean, where seeing every option is the point ("Add" / "Subtract" on the Chart of accounts) | `<SegmentedControl>` (real buttons with `aria-pressed`, a named group) | a two-option `<Select>`; a page's own button pair |
-| The **one question that decides the rest of a form**, up to about six answers in plain words ("Does its money come in or go out?", owner 2026-12-23) | `<ChoiceCards>` (big radio cards, each with an example; draws its own label, hint and error). What follows from the answer is said in words under it, and a value the app can guess comes picked with "Change it if it is wrong", never silently | a long `<Select>` of technical types; a second question for what the first already says |
 | Free text | `<Field>` + `<Input>` / `<Textarea>` | raw inputs |
 | Money | `<MoneyInput>` — reads as money ("1,250.50") when not being typed in, the plain number while typing (owner, 2026-12-17) | raw number inputs |
 | Date | `<DateInput>` | raw `type="date"` |
@@ -219,13 +218,14 @@ and its invite sent (`store_employee_id`), and the person sets their
 own password from the email. The same invite is on the person's page,
 Sign-in tab, while they have no sign-in. No store form types a
 password for someone else: `/admin/users/new` opens Add employee. A
-login's access (`LoginAccessForm`) holds only what is the login's own:
+login's access (`LoginAccessFields`) holds only what is the login's own:
 the role picker, custom access and the active switch, with the sign-in
 shown (owner, 2026-12-09: the two pages showed the same fields). It is
-a popup that opens the moment the person's "Login & access" tab does,
-with Unlink login beside the sign-in (owner, 2026-12-10: "direct popup
-show hona", never a second click to a page); `/admin/users/:uid/edit`
-shows the same form on a page for an old bookmark. The record's name, email, phone and
+right on the card of the person's "Login & access" tab, with Unlink
+login beside the sign-in and the page's one Save (owner, 2026-12-23:
+no popup and no button that opens one; what a tab holds is on the
+tab); `/admin/users/:uid/edit` shows the same boxes on a page for an
+old bookmark. The record's name, email, phone and
 address are the login's too (the server keeps both rows in step,
 `api/Modules/Admin/Services/employees.py`), and the person's Profile
 card carries the login's new password (blank keeps it).
@@ -1217,23 +1217,35 @@ This is enforced by the kit, not by per-page checks:
   the register, not set up": number, the register's name, what it sold
   on its latest day) with **Set up**, which opens Add with the number
   and that name filled in; the store only picks the type.
-- **Department types are the superadmin's one list** (owner,
-  2026-12-10, retail only). System → Department types
-  (`SuperadminDepartmentTypes`, `sa_department_types`) holds every
-  type with its group, how its sales count, its commission and four
-  rules; every store's type picker is that list
-  (`DepartmentTypeOptions`, `useDepartmentTypes`). A department's form
-  follows its type: no Taxable box where the type is never taxed, the
-  Negative sales box only where it allows them, the margin only where
-  it has one, Track inventory starting from the type. A starting
-  type's name shows in the person's language (`typeName`); a type the
-  superadmin made or renamed shows the name typed. The groups the
-  types sit under are the superadmin's list too (owner, 2026-12-14):
-  "Add group" on the same page, and each group's heading carries
-  Rename, Move up / Move down and Delete (only a group no type sits
-  in). A group's key never changes, so a rename moves no type; every
-  picker orders its groups the superadmin's way (`groupedTypes`) and
-  names a starting group in the person's language (`groupName`).
+- **A department is one of five types** (owner, 2026-12-23, retail
+  only): Merchandise, Lottery, Service, Fuel, Misc (Other Income), in one
+  "Department type" select box, never a wall of cards
+  (`DepartmentAnswerFields`, `useDepartmentAnswer`); a line under it
+  says what the picked type holds.
+  Each opens only its own box: Taxable / Non taxable for Merchandise,
+  "Your commission (%)" for Lottery and Service, none for the other
+  two. The name picks the type and the percent beforehand; a pick that
+  does not look like the name says "This name looks like ..." with a
+  button that takes it, and never refuses the save. A changed percent
+  asks "Starts on". Under it sits every field of the register's own
+  department screen ("Same as on your register"), visible, and **no
+  field that screen does not have** (owner, 2026-12-23: "sirf gilbarco
+  wali field rakho"), but one he asked for: Taxable opens **"Sales tax
+  (%)"**, which may stay empty. "Negative department" is there for every
+  type. The type sits beside POS dept no, on one row.
+- **A form of more than a few boxes gets room** (owner, 2026-12-23:
+  "spacing itni out ha"): `ds-form--roomy` on the `ds-form` (larger
+  labels and boxes, one gap between rows, a hint nearer its own box than
+  the next label), short boxes two to a row, never one stretched over
+  the whole popup. Look at it on a desktop and at 375px before it ships.
+- **In or Out belongs to the Chart of accounts, never to the
+  department's form.** A department nobody has placed is first in that
+  list as "Waiting for you", with In, Out and Don't show side by side
+  (`SegmentedControl`); sharing another line is under More settings.
+  The Departments page shows the place and one banner with a link.
+- **The five department types are fixed** (owner, 2026-12-23): no page
+  adds, renames or deletes them, and the accounting rules behind them
+  never show. A name shows in the person's language (`groupName`).
   There is no ready-made list of departments to pick from (owner,
   2026-12-16): an empty list offers "+ Add department" and "Import
   from Modisoft", the same two buttons as the page header.

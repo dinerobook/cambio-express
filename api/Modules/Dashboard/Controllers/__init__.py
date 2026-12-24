@@ -498,6 +498,13 @@ def _clocked_in_block(db: Session, store_id: int) -> list[dict[str, Any]]:
     ]
 
 
+def _retail_only(modules: list[str]) -> bool:
+    return (
+        "module_day_close" in modules
+        and "module_money_services" not in modules
+    )
+
+
 def _pl_month_block(
     db: Session, store: Any, store_id: int, claims: dict[str, Any],
     today: date, summary: Any, modules: list[str],
@@ -532,10 +539,7 @@ def _pl_month_block(
         and store_feature_enabled(db, store, "bank_sync")
         else None
     )
-    if (
-        "module_day_close" in modules
-        and "module_money_services" not in modules
-    ):
+    if _retail_only(modules):
         from calendar import monthrange
 
         from api.Modules.RetailPL.Services import retail_pl
@@ -701,11 +705,12 @@ def _admin_summary(
         if _can("daily_book") else None
     )
     # The store's Monthly P&L net (live bank feed included), so the
-    # KPI matches /monthly rather than the legacy model property.
+    # KPI matches /monthly rather than the legacy model property. A
+    # retail-only store's tile is its Retail P&L (``_pl_month_block``).
     from api.Modules.Monthly.Services import summarize_monthly
     month_summary = (
         summarize_monthly(db, store_id, today.year, today.month)
-        if _can("monthly") else None
+        if _can("monthly") and not _retail_only(modules) else None
     )
     pl_month = _pl_month_block(
         db, store, store_id, claims, today, month_summary, modules,

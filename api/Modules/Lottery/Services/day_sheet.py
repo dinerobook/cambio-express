@@ -124,10 +124,12 @@ def _codes(
 ) -> dict[str, str]:
     """The lottery numbers of one day (see "A past day keeps its
     departments")."""
-    kept: dict[str, str] = {}
-    if row is not None and row.register_codes:
-        kept = dict(json.loads(str(row.register_codes)))
-    if kept and locked:
+    # "{}": written down, and there was none.
+    said = row is not None and row.register_codes is not None
+    kept: dict[str, str] = (
+        dict(json.loads(str(row.register_codes))) if row is not None and said else {}
+    )
+    if said and locked:
         return kept
     return {
         code: kind for code, kind in {**kept, **current}.items()
@@ -307,7 +309,7 @@ def keep_setup(db: Session, store_id: int, day: date) -> None:
     if row is None:
         return
     codes = _codes(row, _current_types(db, store_id), False)
-    row.register_codes = json.dumps(codes, sort_keys=True) if codes else None
+    row.register_codes = json.dumps(codes, sort_keys=True)
 
 
 def clear_sheet(db: Session, store_id: int, day: date) -> bool:
@@ -328,9 +330,12 @@ def save_sheet(
 ) -> list[str]:
     """Save the receipt's figures (cents). A figure not in ``values``
     stays as it is; ``settlements_register`` None = take the register's.
-    Returns what changed, for the audit log. The caller commits."""
+    Returns what changed, for the audit log. The caller commits. Saving
+    nothing on a day with no receipt starts none."""
     _refuse_locked(db, store_id, day)
     new = _sheet_row(db, store_id, day) is None
+    if new and all(v is None for v in values.values()):
+        return []
     row: LotteryDaySheet = one_row(
         db, LotteryDaySheet, {"store_id": store_id, "day": day},
     )

@@ -40,7 +40,10 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import date
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from typing import cast
+
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
@@ -268,20 +271,6 @@ def mentions(text: str | None) -> set[str]:
         return set()
 
 
-def types_named(db: Session) -> set[str]:
-    """Every department type a stored formula takes the commission of,
-    over all stores."""
-    found: set[str] = set()
-    for (text,) in db.query(StoreBookLine.formula).filter(
-        StoreBookLine.formula.isnot(None),
-    ):
-        try:
-            found |= types_in(parse(text))
-        except FormulaError:
-            continue
-    return found
-
-
 # ── A store's chart ────────────────────────────────────────────
 
 
@@ -487,33 +476,91 @@ _MOST = Decimal(10) ** 12
 
 def _commissions(
     db: Session, store_id: int, codes: set[str],
-) -> dict[str, Decimal]:
-    """What ``COMMISSION(<type>)`` stands for: the percent on the
-    store's own departments of the type (the lowest when they differ; 0
-    where a person said none is kept). Never the type's: that is only
-    what a new department starts with, and the superadmin changing it
-    must not move a store's figures. A type whose last department was
-    deleted keeps that one's percent for the days it sold on."""
-    if not codes:
-        return {}
-    from sqlalchemy import func
-
+) -> Callable[[date], dict[str, Decimal]]:
+    """What ``COMMISSION(<type>)`` stands for on a day: the percent on
+    the store's own departments that were of the type then (the lowest
+    when they differ; 0 where a person said none is kept). Never the
+    type's: that is only what a new department starts with. A department
+    that joins, leaves or is deleted later moves no day before
+    (``DepartmentPastLine``); a day before everybody goes by the first
+    ones, one after the last by those who left last."""
     from api.Modules.DayClose.Models import Department
-    rows = db.query(
-        Department.department_type, Department.is_active,
-        func.min(func.coalesce(Department.commission_rate, 0)),
-    ).filter(
-        Department.store_id == store_id,
-        Department.department_type.in_(codes),
+    from api.Modules.DayClose.Services.commission_dates import (
+        commission_periods, rate_on,
+    )
+    from api.Modules.StoreBook.Models import DepartmentPastLine
+    from api.Modules.StoreBook.Services.accounts import arrival
+    if not codes:
+        return lambda _day: {}
+    # type → who was of it: the department, the percent on it, from
+    # which day to which.
+    held: dict[str, list[_Held]] = {}
+    last: dict[int, DepartmentPastLine] = {}
+    for row in db.query(DepartmentPastLine).filter_by(
+        store_id=store_id,
+    ).order_by(DepartmentPastLine.until, DepartmentPastLine.id):
+        last[int(row.department_id)] = row
+        if row.commission_rate is not None and row.department_type in codes:
+            held.setdefault(str(row.department_type), []).append(_Held(
+                int(row.department_id), float(row.commission_rate),
+                cast("date | None", row.since), cast(date, row.until),
+            ))
+    # Deleted before its days were written down: speaks only for a type
+    # nobody else says anything of.
+    gone: dict[str, list[_Held]] = {}
+    for d in db.query(Department).filter(
+        Department.store_id == store_id, Department.department_type.in_(codes),
         or_(
             Department.commission_rate.isnot(None),
             Department.kind_answered.is_(True),
         ),
-    ).group_by(Department.department_type, Department.is_active).all()
-    return {
-        str(kind): Decimal(str(rate or 0))
-        for kind, _active, rate in sorted(rows, key=lambda r: bool(r[1]))
-    }
+    ):
+        was = last.get(int(d.id))
+        if d.is_active or was is None:
+            (held if d.is_active else gone).setdefault(
+                str(d.department_type), [],
+            ).append(_Held(
+                int(d.id), float(d.commission_rate or 0),
+                arrival(d, was) if d.is_active else None, None,
+            ))
+    periods = commission_periods(db, store_id)
+
+    def on(day: date) -> dict[str, Decimal]:
+        out: dict[str, Decimal] = {}
+        for kind, them in {**gone, **held}.items():
+            out[kind] = Decimal(str(min(
+                rate_on(periods[x.dept_id], day) if x.dept_id in periods else x.rate
+                for x in _there(them, day)
+            )))
+        return out
+
+    return on
+
+
+@dataclass(frozen=True)
+class _Held:
+    """A department that was of a type, ``since`` to ``until``."""
+    dept_id: int
+    rate: float
+    since: date | None
+    until: date | None
+
+
+def _there(them: list[_Held], day: date) -> list[_Held]:
+    """Who was there that day; in a gap the last who left, before
+    everybody the first ones."""
+    found = [
+        x for x in them
+        if (x.since is None or x.since <= day)
+        and (x.until is None or day <= x.until)
+    ]
+    if found:
+        return found
+    left = [x.until for x in them if x.until and x.until < day]
+    if left:
+        return [x for x in them if x.until == max(left)]
+    first = min(x.since for x in them if x.since)
+    return [x for x in them if x.since == first]
 
 
 def _tax_rate(db: Session, store_id: int) -> Decimal:
@@ -673,7 +720,8 @@ def worked_days(
             source.key: get_cents(before, source.key) for source in carried
         } if before is not None else {}
         out.append(work_out(
-            chart, figures, previous=previous, commissions=commissions,
+            chart, figures, previous=previous,
+            commissions=commissions(cast(date, entry.entry_date)),
             tax_rate=tax_rate,
         ))
         before = entry
@@ -707,5 +755,5 @@ __all__ = [
     "Account", "Chart", "FormulaError", "RESERVED", "SECTION_COLUMNS",
     "WorkedDay", "build_chart", "builtin_accounts", "check_chart",
     "clean_code", "code_from", "free_code", "mentions", "parse",
-    "previous_entry", "store_accounts", "types_named", "work_out", "worked_day", "worked_days",
+    "previous_entry", "store_accounts", "work_out", "worked_day", "worked_days",
 ]

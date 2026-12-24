@@ -7,13 +7,14 @@ register, then here (2026-12-22, replacing 2026-12-10's line that made
 itself with the first department of a type). So:
 
 * a type with no built-in line (anything but ``merchandise`` and
-  ``fuel``) has no line until a person makes one, from the department's
-  form (``department_line``) or on the Lines tab;
-* the first line made from a department's form is its type's own
-  (``StoreBookLine.type_key`` links the two), in Sales or Tenders by
-  the type's ``book_side``; every department of that type lands on it
-  until the store puts one elsewhere. A line in Tenders subtracts,
-  because the register reports money paid out as a minus amount;
+  ``fuel``) has no line until a person makes one on the Chart of
+  accounts: In or Out beside a department (``department_line``), a
+  ready-made line, or Add line;
+* a line made for a type (``StoreBookLine.type_key`` links the two) is
+  in Sales or Tenders by the type's ``book_side``; the departments
+  waiting for one land on it until the store puts them elsewhere. A
+  line in Tenders subtracts, because the register reports money paid
+  out as a minus amount;
 * a department whose type has no line is on no line; the day lists it.
 
 So "Lottery cashed" and "Lotto cashed" can have a line each; a
@@ -30,16 +31,12 @@ from __future__ import annotations
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from api.Modules.DayClose.Models import DEFAULT_BOOK_LINES, DepartmentType
+from api.Modules.DayClose.Models import DepartmentType
 from api.Modules.StoreBook.Models import (
     COLUMN_CATEGORY, StoreBookLine, line_key,
 )
 from api.Modules.StoreBook.Services import StoreBookError
 
-# The starting types whose sales already have a place on the sheet
-# (merchandise in the tax report's split, fuel on the built-in fuel
-# line). A type's own ``book_line`` decides (superadmin).
-BUILTIN_TYPES: frozenset[str] = frozenset(DEFAULT_BOOK_LINES)
 _NAME_MAX = 40
 # ``StoreBookLine.type_key`` of the payout line of a type whose own line
 # is in Sales: where its negative departments land.
@@ -170,8 +167,7 @@ def ensure_type_line(
 ) -> StoreBookLine | None:
     """The store's line for a department of ``type_key`` (its payout
     line when ``negative``), made now when it has none. Called only
-    because a person asked for the line (``department_line``), with the
-    ``name`` they gave it; the type's name when left out. None for a
+    because a person asked for the line, with the ``name`` they gave it; the type's name when left out. None for a
     type with a built-in place (merchandise, fuel) or one that does not
     exist. A line of the store's own that carries the line's name, made
     for no type, is linked instead of a second one. The caller commits."""
@@ -233,6 +229,6 @@ def ensure_type_line(
 
 
 __all__ = [
-    "BUILTIN_TYPES", "PAYOUT_SUFFIX", "TYPE_CATEGORY", "fit_category", "line_category", "type_categories", "store_codes", "ensure_type_line", "line_type_key",
+    "PAYOUT_SUFFIX", "TYPE_CATEGORY", "fit_category", "line_category", "type_categories", "store_codes", "ensure_type_line", "line_type_key",
     "payout_key", "split_type_key", "type_line_targets", "type_lines",
 ]

@@ -58,17 +58,15 @@ export function codeFromName(name: string): string {
 export const MERCHANDISE = "merchandise";
 /** On no line of the sheet. */
 export const NONE = "none";
-/** The department form's two other answers: what the type says, and a
- *  line the person names now (DayClose `BookLineChoice`). */
-export const LINE_TYPE = "type";
-export const LINE_NEW = "new";
+/** What a person says for a department: a line of its own in the In or
+ *  the Out column, made by the server on save if the store has none of
+ *  that name (`department_line.place_departments`). */
+export const IN = "in";
+export const OUT = "out";
 
-/** The departments on no line because nobody chose one; "No line"
- *  picked by a person over what the type says is an answer. */
-export function withoutLine(data: StoreBookAccounts) {
-  return data.departments.filter(
-    (d) => d.is_active && d.line === NONE && d.is_default,
-  );
+/** The departments nobody has said In, Out or "Don't show" for. */
+export function waitingDepartments(data: StoreBookAccounts) {
+  return data.departments.filter((d) => d.is_active && d.waiting);
 }
 
 /** What the register puts on a line today: the departments on it (their
@@ -148,26 +146,12 @@ export function lineGroups(
   return groups;
 }
 
-/** The line a department's type puts it on today, null when there is
- *  none yet: the type's built-in place, else the store's own line for
- *  it (a payout line first for a department that pays money out). Same
- *  rule as the server's `accounts.default_target`. */
-export function typePlace(
-  data: StoreBookAccounts, type: string, builtIn: string | null,
-  negative: boolean,
-): string | null {
-  if (builtIn) return builtIn;
-  const own = data.lines.filter((l) => l.type_key === type);
-  const line = (negative ? own.find((l) => l.type_payout) : undefined)
-    ?? own.find((l) => !l.type_payout);
-  return line?.key ?? null;
-}
-
 /** The sign a department starts with on a line: the register reports
  *  money paid out as a minus amount, so a line in Out subtracts it
  *  (`department_line.place_department`). */
 export function usualEffect(data: StoreBookAccounts, line: string): 1 | -1 {
-  return data.lines.find((l) => l.key === line)?.column === "tenders" ? -1 : 1;
+  return line === OUT
+    || data.lines.find((l) => l.key === line)?.column === "tenders" ? -1 : 1;
 }
 
 // ── Ready-made lines (owner, 2026-12-22) ─────────────────────

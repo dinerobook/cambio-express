@@ -290,6 +290,8 @@ def add_own_fee(
 
 
 def delete_own_fee(db: Session, store_id: int, fee_id: int) -> None:
+    # One being paid at this moment is not deleted under its payment.
+    lock_store(db, store_id)
     fee = db.get(FuelCardFee, fee_id)
     if fee is None or int(fee.store_id) != store_id or fee.code is not None:
         raise FuelPaymentNotFound("That fee was not found.")

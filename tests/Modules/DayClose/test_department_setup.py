@@ -222,10 +222,19 @@ def test_the_migration_seeds_the_starting_types_the_code_lists():
     spec = importlib.util.spec_from_file_location("question_migration", path)
     later = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(later)
-    moved = {kind: after for kind, _before, after in later._MOVES}
-    rows = [(k, n, moved.get(k, g), *rest) for k, n, g, *rest in module._SEED]
-    rows += [
+    rows = list(module._SEED) + [
         (key, name, group, mode, tax, False, out, False, order)
         for key, name, group, mode, tax, out, order in later._NEW_TYPES
     ]
-    assert tuple(rows) == DEFAULT_DEPARTMENT_TYPES
+    # And by the five types' one: its type, the lottery names, and
+    # "Negative department" on goods and gas.
+    path = path.parent / "b6e3a9d1c7f4_department_five_types.py"
+    spec = importlib.util.spec_from_file_location("five_migration", path)
+    five = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(five)
+    names = {kind: name for kind, _before, name in five._NAMES}
+    assert tuple(
+        (k, names.get(k, n), five._BELONGS[k], mode, tax, inv,
+         neg or k in ("merchandise", "fuel"), margin, order)
+        for k, n, _g, mode, tax, inv, neg, margin, order in rows
+    ) == DEFAULT_DEPARTMENT_TYPES

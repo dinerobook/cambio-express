@@ -6,10 +6,11 @@ import {
   devFileTypeLabel, useDevDeletePreview, useDevFiles, type DevFileRow,
 } from "../api/developer";
 import { DeleteFilesDialog } from "../components/DeleteFilesDialog";
+import { DevImportPill } from "../components/DevImportPill";
 import { DevRepeatPill } from "../components/DevRepeatPill";
 import {
   AppLink, Button, Card, DataTable, DateInput, InfoTip, Input, KpiCard, KpiGrid,
-  PageHeader, PageShell, Pill, Section, Select, tokens, type DataColumn,
+  PageHeader, PageShell, Section, Select, tokens, type DataColumn,
 } from "../components/ui";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { homePathFor } from "../lib/access";
@@ -75,9 +76,7 @@ const columns = (): DataColumn<DevFileRow>[] => [
     key: "status", header: t("dev.colStatus"),
     render: (r) => (
       <div className={styles.statusCell}>
-        {r.imported
-          ? <Pill tone="success">{t("dev.imported")}</Pill>
-          : <Pill tone="negative">{t("dev.notImported")}</Pill>}
+        <DevImportPill row={r} />
         <DevRepeatPill row={r} />
       </div>
     ),

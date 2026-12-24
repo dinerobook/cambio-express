@@ -2,7 +2,7 @@ import type { StoreBookAccounts } from "../api/storebook";
 import { useMissingDepartmentNumbers } from "../api/dayclose";
 import { canDo } from "../lib/access";
 import { fmtNumber } from "../lib/formatters";
-import { withoutLine } from "../lib/storeBookLines";
+import { waitingDepartments } from "../lib/storeBookLines";
 import { Button, ButtonLink, Card } from "./ui";
 import { tn, useT } from "../i18n";
 import styles from "./StoreBookSetupSteps.module.css";
@@ -15,10 +15,10 @@ import styles from "./StoreBookSetupSteps.module.css";
 // left has the bright button: that is the one to press now.
 
 export default function StoreBookSetupSteps({
-  data, onShowNoLine, onAddLines, onOpenPayments,
+  data, onShowWaiting, onAddLines, onOpenPayments,
 }: {
   data: StoreBookAccounts;
-  onShowNoLine: () => void;
+  onShowWaiting: () => void;
   onAddLines: () => void;
   onOpenPayments: () => void;
 }) {
@@ -28,12 +28,12 @@ export default function StoreBookSetupSteps({
   // null = not known (this person may not ask, or the answer failed):
   // the step is left out, never ticked.
   const missing = canAdd ? numbers.data?.numbers.length ?? null : null;
-  const noLine = withoutLine(data).length;
+  const waiting = waitingDepartments(data).length;
   const unplaced = data.payment_types.filter((p) => p.place == null).length;
 
   if (canAdd && numbers.isLoading) return null;
 
-  const next = missing ? "numbers" : noLine ? "lines" : "payments";
+  const next = missing ? "numbers" : waiting ? "lines" : "payments";
   const tone = (key: string) => (key === next ? "primary" : "secondary");
 
   const steps = [
@@ -48,16 +48,16 @@ export default function StoreBookSetupSteps({
       ),
     }]),
     {
-      key: "lines", left: noLine,
-      todo: tn("coa.steps.lines", noLine, fmtNumber),
+      key: "lines", left: waiting,
+      todo: tn("coa.steps.lines", waiting, fmtNumber),
       done: t("coa.steps.linesDone"),
       action: (
         <>
-          <Button tone="secondary" onClick={onShowNoLine}>
-            {t("coa.steps.linesGo")}
-          </Button>
-          <Button tone={tone("lines")} onClick={onAddLines}>
+          <Button tone="secondary" onClick={onAddLines}>
             {t("readyLines.open")}
+          </Button>
+          <Button tone={tone("lines")} onClick={onShowWaiting}>
+            {t("coa.steps.linesGo")}
           </Button>
         </>
       ),

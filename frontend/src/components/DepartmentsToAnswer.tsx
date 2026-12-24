@@ -3,15 +3,18 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { updateDepartment, type Department } from "../api/dayclose";
 import { apiErrorMessage } from "../lib/api";
 import { fmtNumber } from "../lib/formatters";
+import { showFirstError } from "../lib/showFirstError";
 import { useDepartmentAnswer } from "../lib/useDepartmentAnswer";
+import { useDepartmentTax } from "../lib/useDepartmentTax";
 import DepartmentAnswerFields from "./DepartmentAnswerFields";
+import { DepartmentTaxFields } from "./DepartmentTaxFields";
 import { Alert, Button, useToast } from "./ui";
 import { t, tn, useT } from "../i18n";
 import styles from "./DepartmentsToAnswer.module.css";
 
 /** "22 are done. 3 need you." (owner, 2026-12-23): the departments
- *  whose name leaves a doubt, whose sales are on no Daily book line, or
- *  whose commission nobody said (`needs`), asked one at a time. What is
+ *  whose name leaves a doubt, or whose commission nobody said
+ *  (`needs`), asked one at a time. What is
  *  done is never asked again; "Not now" puts one off until the next
  *  visit. */
 export function DepartmentsToAnswer({ departments, onSaved }: {
@@ -53,7 +56,7 @@ export function DepartmentsToAnswer({ departments, onSaved }: {
 }
 
 const WHY = {
-  kind: "dept.ask.whyKind", line: "dept.ask.whyLine", commission: "dept.ask.whyCommission",
+  kind: "dept.ask.whyKind", commission: "dept.ask.whyCommission",
 } as const;
 
 function AskOne({ department, moveFocus, onLater, onSaved }: {
@@ -66,6 +69,7 @@ function AskOne({ department, moveFocus, onLater, onSaved }: {
   const answer = useDepartmentAnswer({
     name: department.name, existing: department,
   });
+  const tax = useDepartmentTax(answer, department);
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -76,14 +80,20 @@ function AskOne({ department, moveFocus, onLater, onSaved }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function onSubmit(e: FormEvent) {
+  async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    const taxed = tax.check();
     const said = answer.check();
-    if (said == null) return;
+    if (said == null || taxed == null) {
+      showFirstError(e.currentTarget);
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
-      await updateDepartment(department.id, said);
+      await updateDepartment(department.id, {
+        ...said, is_taxable: taxed.is_taxable, tax_rate: taxed.tax_rate ?? 0,
+      });
       toast({ message: t("dept.ask.saved", { name: department.name }), tone: "success" });
       onSaved();
     } catch (err) {
@@ -93,7 +103,7 @@ function AskOne({ department, moveFocus, onLater, onSaved }: {
   }
 
   return (
-    <form className={styles.ask} onSubmit={onSubmit} noValidate>
+    <form className={`ds-form--roomy ${styles.ask}`} onSubmit={onSubmit} noValidate>
       <div>
         <h3 className={styles.name} tabIndex={-1} ref={head}>
           {department.name}
@@ -106,7 +116,9 @@ function AskOne({ department, moveFocus, onLater, onSaved }: {
         {department.needs && <p className={styles.why}>{t(WHY[department.needs])}</p>}
       </div>
       {error && <Alert tone="error">{error}</Alert>}
-      <DepartmentAnswerFields answer={answer} disabled={busy} />
+      <DepartmentAnswerFields answer={answer} disabled={busy}>
+        <DepartmentTaxFields tax={tax} existing={department} disabled={busy} />
+      </DepartmentAnswerFields>
       <div className={styles.buttons}>
         <Button type="submit" size="lg" busy={busy} disabled={busy || !answer.settled}>
           {t("dept.ask.save")}

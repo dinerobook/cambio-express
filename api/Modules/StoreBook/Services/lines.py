@@ -187,7 +187,44 @@ def own_values(
     }
 
 
-def _in_use(db: Session, store_id: int, line: StoreBookLine) -> bool:
+def only_on_it(
+    db: Session, store_id: int, line: StoreBookLine, dept: Department,
+) -> bool:
+    """Whether an own line holds nothing yet but the place of ``dept``:
+    no figure, no other department, no formula that names it."""
+    return not _in_use(db, store_id, line, but=dept) and (
+        str(line.code or "") not in _users_of_codes(db, store_id)
+    )
+
+
+def others_on(
+    db: Session, store_id: int, line: StoreBookLine, dept: Department,
+) -> bool:
+    """Whether another department (or its discounts, refunds) is on an
+    own line beside ``dept``."""
+    return _placed(db, store_id, line_key(int(line.id)), but=dept)
+
+
+def _placed(
+    db: Session, store_id: int, key: str, *, but: Department | None,
+) -> bool:
+    """A department on the line (by choice or by its type), or its
+    discounts or refunds."""
+    from api.Modules.StoreBook.Services.accounts import targets_for
+    departments = db.query(Department).filter(
+        Department.store_id == store_id, Department.is_active.is_(True),
+        *([Department.id != but.id] if but is not None else []),
+    ).all()
+    return any(
+        key in (t.line, t.discount_line, t.refund_line)
+        for t in targets_for(db, store_id, departments).values()
+    )
+
+
+def _in_use(
+    db: Session, store_id: int, line: StoreBookLine, *,
+    but: Department | None = None,
+) -> bool:
     key = line_key(int(line.id))
     money = (
         db.query(func.count(StoreDailyLineValue.id))
@@ -203,17 +240,7 @@ def _in_use(db: Session, store_id: int, line: StoreBookLine) -> bool:
             StoreDailyEntryOriginal.field_key == key,
         ).scalar()
     )
-    # A department on it (by choice or by its type), or its discounts
-    # or refunds.
-    from api.Modules.StoreBook.Services.accounts import targets_for
-    departments = db.query(Department).filter(
-        Department.store_id == store_id, Department.is_active.is_(True),
-    ).all()
-    placed = any(
-        key in (t.line, t.discount_line, t.refund_line)
-        for t in targets_for(db, store_id, departments).values()
-    )
-    return bool(money or figures or placed)
+    return bool(money or figures or _placed(db, store_id, key, but=but))
 
 
 def lines_overview(db: Session, store_id: int) -> list[dict[str, Any]]:
@@ -597,7 +624,7 @@ def delete_line(db: Session, store_id: int, key: str) -> str:
 
 
 __all__ = [
-    "COLUMNS", "HIDDEN_COLUMN", "LineNotFound", "OWN_SECTION_KEY", "add_line", "clean_name", "delete_line",
+    "COLUMNS", "HIDDEN_COLUMN", "only_on_it", "others_on", "LineNotFound", "OWN_SECTION_KEY", "add_line", "clean_name", "delete_line",
     "delete_unused_made_line",
     "layout_for", "lines_overview", "off_lines", "own_lines",
     "own_values", "update_line",

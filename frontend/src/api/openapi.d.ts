@@ -4229,8 +4229,8 @@ export interface paths {
         };
         /**
          * List Department Types Route
-         * @description The superadmin's type list with its rules, for the department
-         *     form and picker (owner, 2026-12-10).
+         * @description The types and the rules behind them, for the department form and
+         *     picker: one list for every store.
          */
         get: operations["list_department_types_route_dayclose_department_types_get"];
         put?: never;
@@ -4336,8 +4336,7 @@ export interface paths {
         };
         /**
          * Suggest Department Route
-         * @description What a department called this is (null = a person has to say),
-         *     and the type it gets when its money comes in or goes out.
+         * @description What a department called this is (null = a person has to say).
          */
         get: operations["suggest_department_route_dayclose_departments_suggest_get"];
         put?: never;
@@ -5611,8 +5610,9 @@ export interface paths {
         };
         /**
          * Pricebook Preview Route
-         * @description Distinct sellable items harvested from the store's staged
-         *     journal files — what a seed run would create. Writes the price
+         * @description Distinct sellable items the store's register sold (its booked
+         *     days, and the newest week still waiting to be booked): what a seed
+         *     run would create. Writes the price
          *     book, so it carries catalog.update rather than the day-close
          *     permission the rest of this router uses.
          */
@@ -6481,7 +6481,8 @@ export interface paths {
         get: operations["storebook_accounts_route_storebook_accounts_get"];
         /**
          * Storebook Accounts Update Route
-         * @description Put departments on other lines (or back on their type's) and
+         * @description Put departments In, Out, on a line or on none (or back where
+         *     the register has a place for them), and
          *     say what the register's payment type numbers are. All of it lands
          *     or none. Days already taken follow the next time they are opened;
          *     a locked day keeps its figures until it is unlocked.
@@ -6890,124 +6891,6 @@ export interface paths {
          *     disabled, and the stores on a trial, a paid plan or no plan.
          */
         get: operations["dashboard_route_superadmin_dashboard_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/superadmin/department-type-groups": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Superadmin Order Department Type Groups Route
-         * @description Put the groups in a new order (every group's id, once).
-         */
-        put: operations["superadmin_order_department_type_groups_route_superadmin_department_type_groups_put"];
-        /**
-         * Superadmin Create Department Type Group Route
-         * @description A new group, last in the list.
-         */
-        post: operations["superadmin_create_department_type_group_route_superadmin_department_type_groups_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/superadmin/department-type-groups/{group_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Superadmin Rename Department Type Group Route
-         * @description Change a group's words. Its key, and every type in it, stay.
-         */
-        put: operations["superadmin_rename_department_type_group_route_superadmin_department_type_groups__group_id__put"];
-        post?: never;
-        /**
-         * Superadmin Delete Department Type Group Route
-         * @description Delete a group no type sits in (409 names how many do).
-         */
-        delete: operations["superadmin_delete_department_type_group_route_superadmin_department_type_groups__group_id__delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/superadmin/department-types": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Superadmin Department Types Route
-         * @description Every department type, its rules and how many departments use it.
-         */
-        get: operations["superadmin_department_types_route_superadmin_department_types_get"];
-        put?: never;
-        /** Superadmin Create Department Type Route */
-        post: operations["superadmin_create_department_type_route_superadmin_department_types_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/superadmin/department-types/{type_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Superadmin Update Department Type Route
-         * @description Change a type's name, group or rules. The rules reach every
-         *     store's departments of the type at once (a type that stops
-         *     allowing tax takes tax off them).
-         */
-        put: operations["superadmin_update_department_type_route_superadmin_department_types__type_id__put"];
-        post?: never;
-        /**
-         * Superadmin Delete Department Type Route
-         * @description Delete a type no department has (409 names how many have it).
-         */
-        delete: operations["superadmin_delete_department_type_route_superadmin_department_types__type_id__delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/superadmin/department-types/{type_id}/changes": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Superadmin Department Type Changes Route
-         * @description What saving these rules would change in the stores, read only:
-         *     the departments that would lose tax, "negative sales" or their
-         *     margin, and how many stores they are in. The edit popup asks
-         *     first, naming both, before the PUT.
-         */
-        get: operations["superadmin_department_type_changes_route_superadmin_department_types__type_id__changes_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -13369,22 +13252,18 @@ export interface components {
          * @description One department of the file, planned against the store.
          */
         DepartmentImportCheckRow: {
-            /** By Way */
-            by_way: {
-                [key: string]: string;
-            };
             /** Changes */
             changes: ("name" | "type" | "tax" | "age" | "nacs" | "pos")[];
-            /** Department Type */
-            department_type: string;
             /** Existing Id */
             existing_id: number | null;
             /** Existing Name */
             existing_name: string;
-            /** Existing Type */
-            existing_type: string | null;
+            /** Existing Type Group */
+            existing_type_group: string | null;
             /** Include */
             include: boolean;
+            /** Is Negative Sales */
+            is_negative_sales: boolean;
             /** Is Taxable */
             is_taxable: boolean | null;
             /** Items */
@@ -13395,8 +13274,6 @@ export interface components {
             min_age: number | null;
             /** Modisoft Type */
             modisoft_type: string;
-            /** Money Out */
-            money_out: boolean;
             /** Nacs Code */
             nacs_code: string | null;
             /** Name */
@@ -13414,11 +13291,8 @@ export interface components {
             status: "new" | "update" | "same" | "skip";
             /** Tax Rate */
             tax_rate: number | null;
-            /**
-             * Type Group
-             * @enum {string}
-             */
-            type_group: "merchandise" | "fuel" | "lottery" | "services" | "misc" | "";
+            /** Type Group */
+            type_group: string;
             /** Type Sure */
             type_sure: boolean;
             /** Unused */
@@ -13452,7 +13326,7 @@ export interface components {
         };
         /**
          * DepartmentImportRow
-         * @description A reviewed row: the file's values plus the type the person chose.
+         * @description A reviewed row: the file's values plus the type the person picked.
          *     None leaves a matched department's value alone.
          */
         DepartmentImportRow: {
@@ -13461,14 +13335,15 @@ export interface components {
              * @default true
              */
             answered: boolean;
-            /** Department Type */
-            department_type: string;
+            /**
+             * Is Negative Sales
+             * @default false
+             */
+            is_negative_sales: boolean;
             /** Is Taxable */
             is_taxable?: boolean | null;
             /** Min Age */
             min_age?: number | null;
-            /** Money Out */
-            money_out?: boolean | null;
             /** Nacs Code */
             nacs_code?: string | null;
             /** Name */
@@ -13477,6 +13352,8 @@ export interface components {
             pos_code?: string | null;
             /** Tax Rate */
             tax_rate?: number | null;
+            /** Type Group */
+            type_group: string;
         };
         /** DepartmentListResponse */
         DepartmentListResponse: {
@@ -13489,58 +13366,50 @@ export interface components {
         };
         /** DepartmentRow */
         DepartmentRow: {
-            /** Age Time Restricted */
-            age_time_restricted: boolean;
             /** Answered */
             answered: boolean;
             /** Book Line */
             book_line: string;
-            /** Book Line From Type */
-            book_line_from_type: boolean;
             /** Commission Rate */
             commission_rate: number | null;
+            /** Commission Since */
+            commission_since: string | null;
             /** Department Type */
             department_type: string;
             /** Id */
             id: number;
-            /** Import To Deli */
-            import_to_deli: boolean;
             /** Is Active */
             is_active: boolean;
+            /** Is Coupon Key */
+            is_coupon_key: boolean;
+            /** Is Department Key */
+            is_department_key: boolean;
+            /** Is Discountable */
+            is_discountable: boolean;
             /** Is Ebt */
             is_ebt: boolean;
             /** Is Negative Sales */
             is_negative_sales: boolean;
             /** Is Taxable */
             is_taxable: boolean;
-            /** Max Ring Cents */
-            max_ring_cents: number | null;
             /** Min Age */
             min_age: number | null;
-            /** Min Ring Cents */
-            min_ring_cents: number | null;
             /** Nacs Code */
             nacs_code: string;
             /** Name */
             name: string;
             /** Needs */
-            needs: ("kind" | "line" | "commission") | null;
-            /** Parent Id */
-            parent_id: number | null;
-            /** Parent Name */
-            parent_name: string;
+            needs: ("kind" | "commission") | null;
+            /** On Till Report */
+            on_till_report: boolean;
             /** Pos Codes */
             pos_codes: string[];
-            /** Pos Icon */
-            pos_icon: string;
-            /** Retail Margin */
-            retail_margin: number | null;
-            /** Sort Order */
-            sort_order: number;
             /** Tax Rate */
             tax_rate: number | null;
-            /** Track Inventory */
-            track_inventory: boolean;
+            /** Type Group */
+            type_group: string;
+            /** Waiting */
+            waiting: boolean;
             /** Wrong Way */
             wrong_way: boolean;
         };
@@ -13562,17 +13431,17 @@ export interface components {
         };
         /**
          * DepartmentSuggestionResponse
-         * @description What a department's name says. `department_type` is null when a
-         *     person has to say it; `by_way` is the type it gets when its money
-         *     comes "in" and when it goes "out".
+         * @description What a department's name says. `type_group` is null when it could
+         *     be more than one type and a person has to say; `commission_rate` is
+         *     what its box starts with (1 for a fee).
          */
         DepartmentSuggestionResponse: {
-            /** By Way */
-            by_way: {
-                [key: string]: string;
-            };
-            /** Department Type */
-            department_type: string | null;
+            /** Commission Rate */
+            commission_rate: number | null;
+            /** Is Negative Sales */
+            is_negative_sales: boolean;
+            /** Type Group */
+            type_group: string | null;
         };
         /** DepartmentTotalRow */
         DepartmentTotalRow: {
@@ -13582,31 +13451,6 @@ export interface components {
             department_id: number;
             /** Department Name */
             department_name: string;
-        };
-        /**
-         * DepartmentTypeChangesResponse
-         * @description What saving a type's rules would change in the stores (read
-         *     only): how many departments lose tax, "negative sales" or their
-         *     margin, and in how many stores. The edit popup asks first when
-         *     it is not 0.
-         */
-        DepartmentTypeChangesResponse: {
-            /** Departments */
-            departments: number;
-            /** Stores */
-            stores: number;
-        };
-        /**
-         * DepartmentTypeGroupOrderRequest
-         * @description Every group's id, in the new order.
-         */
-        DepartmentTypeGroupOrderRequest: {
-            /** Ids */
-            ids: number[];
-        };
-        /** DepartmentTypeGroupResponse */
-        DepartmentTypeGroupResponse: {
-            group: components["schemas"]["DepartmentTypeGroupRow"];
         };
         /**
          * DepartmentTypeGroupRow
@@ -13623,40 +13467,16 @@ export interface components {
             name: string;
             /** Sort Order */
             sort_order: number;
-            /** Type Count */
-            type_count: number;
-        };
-        /**
-         * DepartmentTypeGroupWriteRequest
-         * @description A group's words (superadmin): a new group goes last. No example
-         *     = it stays as it is.
-         */
-        DepartmentTypeGroupWriteRequest: {
-            /** Example */
-            example?: string | null;
-            /** Name */
-            name: string;
         };
         /** DepartmentTypeListResponse */
         DepartmentTypeListResponse: {
-            /** Book Lines */
-            book_lines: string[];
             /** Groups */
             groups: components["schemas"]["DepartmentTypeGroupRow"][];
             /** Types */
             types: components["schemas"]["DepartmentTypeRow"][];
         };
-        /** DepartmentTypeResponse */
-        DepartmentTypeResponse: {
-            type: components["schemas"]["DepartmentTypeRow"];
-        };
         /** DepartmentTypeRow */
         DepartmentTypeRow: {
-            /**
-             * Active Department Count
-             * @default 0
-             */
-            active_department_count: number;
             /** Allow Negative Sales */
             allow_negative_sales: boolean;
             /** Allow Tax */
@@ -13670,12 +13490,6 @@ export interface components {
             book_side: "in" | "out";
             /** Commission Rate */
             commission_rate: number | null;
-            /** Default Track Inventory */
-            default_track_inventory: boolean;
-            /** Department Count */
-            department_count: number;
-            /** Enable Margin */
-            enable_margin: boolean;
             /** Group Key */
             group_key: string;
             /** Id */
@@ -13694,88 +13508,43 @@ export interface components {
             /** Takes Commission */
             takes_commission: boolean;
         };
-        /**
-         * DepartmentTypeWriteRequest
-         * @description A type and its rules (superadmin). On an edit, an omitted field
-         *     is left as it is; ``commission_rate`` 0 clears it.
-         */
-        DepartmentTypeWriteRequest: {
-            /** Allow Negative Sales */
-            allow_negative_sales?: boolean | null;
-            /** Allow Tax */
-            allow_tax?: boolean | null;
-            /** Book Line */
-            book_line?: string | null;
-            /** Book Side */
-            book_side?: ("in" | "out") | null;
-            /** Commission Rate */
-            commission_rate?: number | null;
-            /** Default Track Inventory */
-            default_track_inventory?: boolean | null;
-            /** Enable Margin */
-            enable_margin?: boolean | null;
-            /** Group Key */
-            group_key?: string | null;
-            /** Name */
-            name?: string | null;
-            /** Revenue Mode */
-            revenue_mode?: ("full_sale" | "commission_only" | "pass_through" | "offset_expense") | null;
-            /** Sort Order */
-            sort_order?: number | null;
-        };
         /** DepartmentUpdateRequest */
         DepartmentUpdateRequest: {
-            /** Age Time Restricted */
-            age_time_restricted?: boolean | null;
-            /** Book Line */
-            book_line?: string | null;
-            /** Book Line Name */
-            book_line_name?: string | null;
             /** Commission Rate */
             commission_rate?: number | null;
+            /** Commission Since */
+            commission_since?: string | null;
             /** Department Type */
             department_type?: string | null;
-            /** Import To Deli */
-            import_to_deli?: boolean | null;
+            /** Is Coupon Key */
+            is_coupon_key?: boolean | null;
+            /** Is Department Key */
+            is_department_key?: boolean | null;
+            /** Is Discountable */
+            is_discountable?: boolean | null;
             /** Is Ebt */
             is_ebt?: boolean | null;
             /** Is Negative Sales */
             is_negative_sales?: boolean | null;
             /** Is Taxable */
             is_taxable?: boolean | null;
-            /** Max Ring Cents */
-            max_ring_cents?: number | null;
             /** Min Age */
             min_age?: number | null;
-            /** Min Ring Cents */
-            min_ring_cents?: number | null;
             /** Nacs Code */
             nacs_code?: string | null;
             /** Name */
             name?: string | null;
-            /** Parent Id */
-            parent_id?: number | null;
+            /** On Till Report */
+            on_till_report?: boolean | null;
             /** Pos Codes */
             pos_codes?: string[] | null;
-            /** Pos Icon */
-            pos_icon?: string | null;
-            /** Retail Margin */
-            retail_margin?: number | null;
-            /** Sort Order */
-            sort_order?: number | null;
             /** Tax Rate */
             tax_rate?: number | null;
-            /** Track Inventory */
-            track_inventory?: boolean | null;
+            /** Type Group */
+            type_group?: string | null;
         };
         /** DepartmentWriteRequest */
         DepartmentWriteRequest: {
-            /** Age Time Restricted */
-            age_time_restricted?: boolean | null;
-            /** Book Line */
-            book_line?: string | null;
-            /** Book Line Name */
-            book_line_name?: string | null;
             /** Commission Rate */
             commission_rate?: number | null;
             /**
@@ -13783,8 +13552,12 @@ export interface components {
              * @default merchandise
              */
             department_type: string;
-            /** Import To Deli */
-            import_to_deli?: boolean | null;
+            /** Is Coupon Key */
+            is_coupon_key?: boolean | null;
+            /** Is Department Key */
+            is_department_key?: boolean | null;
+            /** Is Discountable */
+            is_discountable?: boolean | null;
             /** Is Ebt */
             is_ebt?: boolean | null;
             /** Is Negative Sales */
@@ -13794,12 +13567,8 @@ export interface components {
              * @default true
              */
             is_taxable: boolean;
-            /** Max Ring Cents */
-            max_ring_cents?: number | null;
             /** Min Age */
             min_age?: number | null;
-            /** Min Ring Cents */
-            min_ring_cents?: number | null;
             /**
              * Nacs Code
              * @default
@@ -13807,23 +13576,14 @@ export interface components {
             nacs_code: string;
             /** Name */
             name: string;
-            /** Parent Id */
-            parent_id?: number | null;
+            /** On Till Report */
+            on_till_report?: boolean | null;
             /** Pos Codes */
             pos_codes?: string[];
-            /** Pos Icon */
-            pos_icon?: string | null;
-            /** Retail Margin */
-            retail_margin?: number | null;
-            /**
-             * Sort Order
-             * @default 0
-             */
-            sort_order: number;
             /** Tax Rate */
             tax_rate?: number | null;
-            /** Track Inventory */
-            track_inventory?: boolean | null;
+            /** Type Group */
+            type_group?: string | null;
         };
         /** DevDeleteFilesRequest */
         DevDeleteFilesRequest: {
@@ -13923,6 +13683,8 @@ export interface components {
             imported: boolean;
             /** Kind */
             kind: string;
+            /** Partly */
+            partly: boolean;
             /** Reason */
             reason: string;
             /** Received At */
@@ -20141,6 +19903,8 @@ export interface components {
         StarterLineListResponse: {
             /** Rows */
             rows: components["schemas"]["StarterLineRow"][];
+            /** Types */
+            types: components["schemas"]["StarterLineType"][];
         };
         /** StarterLineResponse */
         StarterLineResponse: {
@@ -20171,6 +19935,16 @@ export interface components {
             note: string;
             /** Type Key */
             type_key: string | null;
+        };
+        /**
+         * StarterLineType
+         * @description A department type a line can be for.
+         */
+        StarterLineType: {
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
         };
         /**
          * StarterLineWriteRequest
@@ -20227,8 +20001,10 @@ export interface components {
         };
         /**
          * StoreBookAccountChange
-         * @description Put one department on a line. `line` null puts it back on what
-         *     its type says. `discount_line` / `refund_line` send its discounts
+         * @description Put one department on a line. `line` "in" or "out" puts it on a
+         *     line of its own name in that column, made now when there is none
+         *     (`effect` is then the column's); null puts it back on what its type
+         *     says. `discount_line` / `refund_line` send its discounts
          *     (with promotions) and its refunds to a line of their own; null
          *     leaves them in its sales, and a field not sent keeps what is
          *     stored.
@@ -20301,6 +20077,8 @@ export interface components {
             pos_codes: string[];
             /** Refund Line */
             refund_line: string | null;
+            /** Waiting */
+            waiting: boolean;
         };
         /**
          * StoreBookAccountFixed
@@ -37729,337 +37507,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SuperadminDashboardResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    superadmin_order_department_type_groups_route_superadmin_department_type_groups_put: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DepartmentTypeGroupOrderRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DepartmentTypeListResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    superadmin_create_department_type_group_route_superadmin_department_type_groups_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DepartmentTypeGroupWriteRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DepartmentTypeGroupResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    superadmin_rename_department_type_group_route_superadmin_department_type_groups__group_id__put: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                group_id: number;
-            };
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DepartmentTypeGroupWriteRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DepartmentTypeGroupResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    superadmin_delete_department_type_group_route_superadmin_department_type_groups__group_id__delete: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                group_id: number;
-            };
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    superadmin_department_types_route_superadmin_department_types_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DepartmentTypeListResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    superadmin_create_department_type_route_superadmin_department_types_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DepartmentTypeWriteRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DepartmentTypeResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    superadmin_update_department_type_route_superadmin_department_types__type_id__put: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                type_id: number;
-            };
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DepartmentTypeWriteRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DepartmentTypeResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    superadmin_delete_department_type_route_superadmin_department_types__type_id__delete: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                type_id: number;
-            };
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    superadmin_department_type_changes_route_superadmin_department_types__type_id__changes_get: {
-        parameters: {
-            query?: {
-                allow_tax?: boolean | null;
-                allow_negative_sales?: boolean | null;
-                enable_margin?: boolean | null;
-            };
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                type_id: number;
-            };
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DepartmentTypeChangesResponse"];
                 };
             };
             /** @description Validation Error */

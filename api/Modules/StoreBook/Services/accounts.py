@@ -13,9 +13,9 @@ other 300.00, put 800.00 on Taxable.
 **The default is the department's type.** A store that never opens
 the page gets exactly what the type says: merchandise stays in the tax
 report split, fuel goes on the fuel line, and every other type on the
-store's own line for it (``type_lines``: made with the type's first
-department). The table (``StoreBookAccount``) holds only what a store
-changed.
+store's own line for it (``type_lines``), or on none while the store has
+no such line. The table (``StoreBookAccount``) holds what a store
+changed, and the departments that wait for a person's In or Out.
 
 A department goes to one of:
 
@@ -53,7 +53,8 @@ from api.Modules.PosImport.Services.movement_ingest import (
 )
 from api.Modules.StoreBook.Models import (
     ALWAYS_ON_FIELDS, FIELD_COLUMN, MONEY_FIELDS, NOT_IN_TOTAL_FIELDS,
-    DepartmentPastLine, StoreBookAccount, StoreBookLine, line_key,
+    DepartmentPastLine, StoreBookAccount, StoreBookLine, StoreDailyLineValue,
+    line_id_of, line_key,
 )
 from api.Modules.StoreBook.Services import StoreBookError
 from api.Modules.StoreBook.Services.type_lines import (
@@ -66,6 +67,10 @@ NONE = "none"
 # department's discounts or refunds apart: the department itself keeps
 # following its type.
 FOLLOW_TYPE = "type"
+# Stored in ``StoreBookAccount.line`` for a new department whose type has
+# a line of the store's own: it goes on no line until a person says In or
+# Out (owner, 2026-12-23), whatever the type's other departments do.
+WAITING = "waiting"
 ADD = 1
 SUBTRACT = -1
 
@@ -77,9 +82,8 @@ MERCHANDISE_TYPE = "merchandise"
 
 # Department type → built-in line, for the types that have one. Every
 # other type goes on the store's own line for it (``type_lines``).
-# Where each type's sales go on the sheet is the type's ``book_line``
-# (superadmin, Department types; owner 2026-12-15). This is the
-# starting list, used when no list from the database is passed.
+# Where each type's sales go on the sheet is the type's ``book_line``.
+# This is the starting list, used when no list from the database is passed.
 TYPE_LINES: dict[str, str] = dict(DEFAULT_BOOK_LINES)
 
 
@@ -208,6 +212,8 @@ def _stored_target(
     line = str(row.line or "")
     if line in (MERCHANDISE, NONE):
         return Target(line)
+    if line == WAITING:
+        return Target(NONE)
     if line == FOLLOW_TYPE or line not in targets:
         return None
     return Target(line, SUBTRACT if int(row.effect or ADD) < 0 else ADD)
@@ -254,26 +260,105 @@ def _chose_none(db: Session, store_id: int) -> set[int]:
 def department_places(
     db: Session, store_id: int, departments: Iterable[Department],
 ) -> dict[int, tuple[str, bool]]:
-    """``{department id: (where its sales go, whether its type says
-    so)}`` for the department list and form."""
+    """``{department id: (where its sales go, whether it waits for a
+    person to say In, Out or neither)}`` for the department list."""
     rows = list(departments)
-    targets = targets_for(db, store_id, rows)
-    by_type = type_line_targets(db, store_id)
-    places = type_places(db)
     chose_none = _chose_none(db, store_id)
-    out: dict[int, tuple[str, bool]] = {}
-    for d in rows:
-        default = default_target(
-            d.department_type, by_type, negative=bool(d.is_negative_sales),
-            places=places,
+    return {
+        dept_id: (
+            target.line, target.line == NONE and dept_id not in chose_none,
         )
-        target = targets[int(d.id)]
-        out[int(d.id)] = (
-            target.line,
-            (target.line, target.effect) == (default.line, default.effect)
-            and int(d.id) not in chose_none,
+        for dept_id, target in targets_for(db, store_id, rows).items()
+    }
+
+
+def wait_for_person(db: Session, dept: Department) -> None:
+    """A new department, or one of another kind now, takes no line of
+    the store's own by itself. What the register has a place for
+    (merchandise, fuel) shows by itself, and what a person chose stays."""
+    store_id = int(dept.store_id)
+    row = db.query(StoreBookAccount).filter_by(
+        store_id=store_id, department_id=int(dept.id),
+    ).first()
+    if row is not None and row.line not in (FOLLOW_TYPE, WAITING):
+        return
+    target = default_target(
+        str(dept.department_type), type_line_targets(db, store_id),
+        negative=bool(dept.is_negative_sales), places=type_places(db),
+    )
+    if target.line == MERCHANDISE or target.line in FIELD_COLUMN:
+        if row is not None and row.line == WAITING:
+            _follow_type(db, row)
+        return
+    if row is None and not target.is_line and (
+        not dept.is_negative_sales
+        or _side(db, str(dept.department_type)) == "out"
+    ):
+        # No line it could go on by itself yet, and the one its type may
+        # get later goes the way its money does.
+        return
+    if row is None:
+        row = StoreBookAccount(
+            store_id=store_id, department_id=int(dept.id), effect=ADD,
         )
-    return out
+        db.add(row)
+    row.line = WAITING
+    db.flush()
+
+
+def _side(db: Session, department_type: str) -> str:
+    """In or Out: where the type's money goes."""
+    return str(db.query(DepartmentType.book_side).filter_by(
+        key=department_type,
+    ).scalar() or "in")
+
+
+def _follow_type(db: Session, row: StoreBookAccount) -> None:
+    """A waiting department goes where its type goes; the lines a person
+    took its discounts or refunds to stay."""
+    if row.discount_line or row.refund_line:
+        row.line = FOLLOW_TYPE
+    else:
+        db.delete(row)
+    db.flush()
+
+
+def stop_waiting(db: Session, store_id: int, department_type: str) -> None:
+    """A person took the ready-made line of a type: its departments
+    that were waiting go on it. Not one whose money goes the other way
+    (a coupon under Misc): that one still waits for its Out."""
+    out = _side(db, department_type) == "out"
+    ids = [
+        int(i) for (i, negative) in db.query(
+            Department.id, Department.is_negative_sales,
+        ).filter_by(store_id=store_id, department_type=department_type)
+        if out or not negative
+    ]
+    rows = {
+        int(r.department_id): r for r in db.query(StoreBookAccount).filter(
+            StoreBookAccount.store_id == store_id,
+            StoreBookAccount.department_id.in_(ids),
+        )
+    }
+    for dept_id in ids:
+        row = rows.get(dept_id)
+        if row is not None and row.line not in (WAITING, FOLLOW_TYPE):
+            continue
+        dept = db.get(Department, dept_id)
+        if dept is not None and dept.is_active:
+            remember_line(db, dept, Target(NONE))
+        if row is not None and row.line == WAITING:
+            _follow_type(db, row)
+    # The ones left out were on no line; they do not go on this one.
+    into = type_line_targets(db, store_id).get(department_type)
+    for dept in db.query(Department).filter(
+        Department.store_id == store_id, Department.is_active.is_(True),
+        Department.department_type == department_type,
+        Department.id.notin_(ids),
+    ).all():
+        now = targets_for(db, store_id, [dept])[int(dept.id)]
+        if into is not None and now.line == into[0]:
+            wait_for_person(db, dept)
 
 
 def _stored_apart(
@@ -471,8 +556,8 @@ def _plus(
 
 def overview(db: Session, store_id: int) -> dict[str, Any]:
     """Everything the Chart of accounts page shows: each department
-    the register can report (one that has a register number), where
-    it goes now and by default, what it sold on the latest day close,
+    (a deleted one only while it holds a register number), where it
+    goes now and by default, what it sold on the latest day close,
     and what that close puts on the sheet with the saved choices."""
     # Imported here: ``register_day`` reads this module's targets.
     from api.Modules.StoreBook.Services.lines import off_lines
@@ -487,9 +572,9 @@ def overview(db: Session, store_id: int) -> dict[str, Any]:
     departments = [
         d for d in db.query(Department)
         .filter(Department.store_id == store_id)
-        .order_by(Department.sort_order, Department.name)
+        .order_by(Department.name)
         .all()
-        if codes.get(int(d.id))
+        if d.is_active or codes.get(int(d.id))
     ]
     targets = targets_for(db, store_id, departments)
     by_type = type_line_targets(db, store_id)
@@ -519,6 +604,7 @@ def overview(db: Session, store_id: int) -> dict[str, Any]:
             "default_effect": default.effect,
             # "No line" a person chose is an answer, not the default.
             "is_default": target == default and int(d.id) not in chose_none,
+            "waiting": target.line == NONE and int(d.id) not in chose_none,
             "discount_line": target.discount_line,
             "refund_line": target.refund_line,
             "last_amount_cents": (
@@ -698,35 +784,61 @@ def arrival(dept: Department, last: DepartmentPastLine | None) -> date | None:
     return max(made, after) if made else after
 
 
+def _only_ones_money(db: Session, dept: Department, line: str) -> bool:
+    """Whether a line of the store's own has money on a day, and no
+    other department is or was on it."""
+    store_id, line_id = int(dept.store_id), line_id_of(line)
+    if line_id is None or db.query(StoreDailyLineValue.id).filter(
+        StoreDailyLineValue.line_id == line_id,
+        StoreDailyLineValue.amount_cents != 0,
+    ).first() is None:
+        return False
+    others = db.query(Department).filter(
+        Department.store_id == store_id, Department.id != dept.id,
+        Department.is_active == True,  # noqa: E712
+    ).all()
+    return not any(
+        t.line == line for t in targets_for(db, store_id, others).values()
+    ) and db.query(DepartmentPastLine.id).filter(
+        DepartmentPastLine.store_id == store_id,
+        DepartmentPastLine.line == line,
+        DepartmentPastLine.department_id != dept.id,
+    ).first() is None
+
+
 def remember_line(db: Session, dept: Department, was: Target) -> None:
     """Write down where ``dept`` was, before its line, its register
     number or where its refunds go changes, or it is deleted: the days
     before keep their commission (``DepartmentPastLine``). Nothing on the
-    day it was made (a store being set up tries a few places), nor for a
-    place it never was on for a day."""
-    if not was.is_line:
+    day it was made (a store being set up tries a few places) unless the
+    line already holds money that is only its, nor for a place it never
+    was on for a day. The time on no line (or in the tax report's split)
+    is written down too, up to yesterday: it says from which day the
+    department is on the next line, so the older days of that line stay
+    those of the ones who were there."""
+    from api.Core.Clock import store_local_today
+    from api.Modules.DayClose.Services.commission_dates import made_today
+    if made_today(db, dept) and not _only_ones_money(db, dept, was.line):
         return
-    from api.Core.Clock import local_day_start_utc, local_today
-    from api.Modules.Tenancy.Models import Store
     store_id = int(dept.store_id)
-    store = db.get(Store, store_id)
-    timezone = store.timezone if store is not None else None
-    today = local_today(timezone)
-    if dept.created_at and dept.created_at >= local_day_start_utc(today, timezone):
-        return
+    today = store_local_today(db, store_id)
     last = db.query(DepartmentPastLine).filter_by(
         store_id=store_id, department_id=int(dept.id),
     ).order_by(DepartmentPastLine.until.desc(), DepartmentPastLine.id.desc()).first()
     since = arrival(dept, last)
-    if since is not None and since > today:
+    until = today if was.is_line else today - timedelta(days=1)
+    if since is not None and since > until:
         return
     codes = pos_codes_by_department(db, store_id).get(int(dept.id), [])
     db.add(DepartmentPastLine(
         store_id=store_id, department_id=int(dept.id),
-        name=str(dept.name or ""), line=was.line, since=since, until=today,
+        name=str(dept.name or ""), line=was.line, since=since, until=until,
         pos_codes=",".join(codes),
         department_type=str(dept.department_type or MERCHANDISE_TYPE),
-        commission_rate=dept.commission_rate, effect=was.effect,
+        # 0: a person said none of it is kept (None: nobody said).
+        commission_rate=dept.commission_rate if dept.commission_rate is not None
+        else 0.0 if dept.kind_answered else None,
+        is_negative_sales=bool(dept.is_negative_sales), effect=was.effect,
         discount_line=was.discount_line, refund_line=was.refund_line,
     ))
     db.flush()
@@ -767,6 +879,7 @@ __all__ = [
     "mcm_reports_net", "target_columns",
     "MERCHANDISE", "MERCHANDISE_TYPE", "NONE", "NON_TAXABLE_LINE",
     "SUBTRACT", "TARGET_LINES", "TAXABLE_LINE", "TYPE_LINES", "Target",
+    "WAITING", "stop_waiting", "wait_for_person",
     "type_places",
     "arrival", "remember_line", "store_targets",
     "default_target", "department_net_cents", "department_places", "overview", "save_changes",

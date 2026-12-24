@@ -6,9 +6,9 @@ Mounts at `/api/v2/dayclose/*`:
   GET    /departments/missing      register numbers no department holds
   GET    /departments/suggest      what a department's name says it is
   POST   /departments              create department
-  PUT    /departments/{id}         rename / reorder, and the setup
-                                   fields (type, taxable, min age,
-                                   NACS code, register numbers)
+  PUT    /departments/{id}         change any field of the form (name,
+                                   type, tax, commission, age, product
+                                   code, register numbers, the ticks)
   DELETE /departments/{id}         delete (Departments Delete: off for
                                    a store's Admin until the platform
                                    gives it, owner 2026-12-10)
@@ -45,7 +45,6 @@ from api.Core.Uploads import decode_base64
 from api.Modules.Auth.Controllers import get_principal
 from api.Modules.Auth.Services.principal import (
     has_permission,
-    has_permission,
     require_permission,
     resolve_store_scope,
 )
@@ -76,7 +75,6 @@ from api.Modules.DayClose.Requests import (
 )
 from api.Modules.StoreBook.Services import (
     DayLockedError,
-    StoreBookError,
     assert_day_writable,
 )
 from api.Modules.DayClose.Services import (
@@ -96,7 +94,9 @@ from api.Modules.DayClose.Services.department_types import (
     list_groups,
     list_types,
     takes_commission,
+    type_by_key,
 )
+from api.Modules.DayClose.Services.commission_dates import commission_periods
 from api.Modules.DayClose.Services.department_guess import suggest
 from api.Modules.DayClose.Services.department_status import (
     Status, department_status,
@@ -113,75 +113,60 @@ router = APIRouter(prefix="/dayclose", tags=["dayclose"])
 
 def _department_row(
     d: Department, pos_codes: list[str], place: tuple[str, bool],
-    status: Status,
+    status: Status, typ: Any, since: date | None,
 ) -> DepartmentRow:
+    # A fee is the store's own in full.
+    fee = typ is not None and typ.group_key == "services" and (
+        typ.revenue_mode == "full_sale"
+    )
     return DepartmentRow(
         id=d.id, name=d.name or "",
-        sort_order=int(d.sort_order or 0),
         is_active=bool(d.is_active),
-        parent_id=d.parent_id,
-        parent_name=(d.parent.name or "") if d.parent else "",
+        type_group=str(typ.group_key) if typ is not None else "",
         department_type=d.department_type or "merchandise",
         is_taxable=bool(d.is_taxable),
         tax_rate=float(d.tax_rate) if d.tax_rate else None,
         min_age=int(d.min_age) if d.min_age else None,
         nacs_code=d.nacs_code or "",
         pos_codes=pos_codes,
-        track_inventory=bool(d.track_inventory),
         is_negative_sales=bool(d.is_negative_sales),
         is_ebt=bool(d.is_ebt),
-        retail_margin=float(d.retail_margin) if d.retail_margin else None,
-        commission_rate=float(d.commission_rate) if d.commission_rate else None,
-        min_ring_cents=int(d.min_ring_cents) if d.min_ring_cents is not None else None,
-        max_ring_cents=int(d.max_ring_cents) if d.max_ring_cents is not None else None,
-        age_time_restricted=bool(d.age_time_restricted),
-        import_to_deli=bool(d.import_to_deli),
-        pos_icon=d.pos_icon or "",
-        book_line=place[0], book_line_from_type=place[1],
+        commission_rate=1.0 if fee else (
+            float(d.commission_rate) if d.commission_rate else None
+        ),
+        commission_since=since.isoformat() if since else None,
+        is_discountable=bool(d.is_discountable),
+        is_department_key=bool(d.is_department_key),
+        is_coupon_key=bool(d.is_coupon_key),
+        on_till_report=bool(d.on_till_report),
+        book_line=place[0], waiting=status.waiting,
         answered=bool(d.kind_answered),
         needs=status.needs, wrong_way=status.wrong_way,
     )
 
 
-def _may_place(
-    db: Session, sid: int, body: Any, claims: dict[str, Any],
-) -> bool:
-    """Whether this person may pick a Daily book line. A department sent
-    with one needs the store switch and the box the Chart of accounts
-    page needs, else it is refused. Asked before anything of the form is
-    written."""
-    may = has_permission(claims, "chart_of_accounts", "update")
-    if body.book_line is None:
-        return may
-    from api.Modules.StoreBook.Services.register_day import register_day_enabled
-    if not register_day_enabled(db, sid):
-        raise HTTPException(
-            status_code=404,
-            detail="The register feed is not switched on for this store.",
-        )
-    require_permission(claims, "chart_of_accounts", "update")
-    return may
+def _said(db: Session, d: Department) -> dict[str, str]:
+    """What the audit log compares: the answers that move money, and the
+    name and numbers it goes by."""
+    typ = type_by_key(db, str(d.department_type))
+    return {
+        "name": str(d.name or ""),
+        "type": str(typ.group_key if typ is not None else d.department_type),
+        "negative": "yes" if d.is_negative_sales else "no",
+        "commission": f"{round(float(d.commission_rate or 0) * 100, 4):g}%",
+        "tax": (
+            "no" if not d.is_taxable
+            else f"{round(float(d.tax_rate) * 100, 4):g}%" if d.tax_rate else "yes"
+        ),
+        "POS": ", ".join(
+            pos_codes_by_department(db, int(d.store_id)).get(int(d.id), []),
+        ) or "none",
+    }
 
 
-def _place(
-    db: Session, sid: int, dept: Department, body: Any,
-    claims: dict[str, Any],
-) -> str:
-    """Put the department on the Daily book line the person picked in
-    its form, if they picked one (``_may_place`` ran first). What
-    changed, for the audit log."""
-    if body.book_line is None:
-        return ""
-    from api.Modules.StoreBook.Services.department_line import place_department
-    try:
-        changed = place_department(
-            db, sid, dept, body.book_line, name=body.book_line_name,
-            user_id=int(claims["sub"]),
-        )
-    except StoreBookError as exc:
-        db.rollback()
-        raise HTTPException(status_code=422, detail=str(exc))
-    return "; " + "; ".join(changed) if changed else ""
+def _answered(body: Any) -> bool:
+    """A person said what the department is."""
+    return bool({"type_group", "department_type"} & body.model_fields_set)
 
 
 def _extras(body: Any) -> dict[str, Any]:
@@ -189,38 +174,27 @@ def _extras(body: Any) -> dict[str, Any]:
     return {key: getattr(body, key) for key in EXTRA_FIELDS}
 
 
-def type_row(
-    t: Any, department_count: int = 0, active_department_count: int = 0,
-) -> DepartmentTypeRow:
+def type_row(t: Any) -> DepartmentTypeRow:
     return DepartmentTypeRow(
         id=int(t.id), key=str(t.key), name=str(t.name or ""),
         group_key=t.group_key, revenue_mode=t.revenue_mode,
         commission_rate=float(t.commission_rate) if t.commission_rate else None,
         allow_tax=bool(t.allow_tax),
-        default_track_inventory=bool(t.default_track_inventory),
         allow_negative_sales=bool(t.allow_negative_sales),
-        enable_margin=bool(t.enable_margin),
         book_side="out" if t.book_side == "out" else "in",
         book_line=str(t.book_line) if t.book_line else None,
         takes_commission=takes_commission(t),
         sort_order=int(t.sort_order or 0),
-        department_count=int(department_count),
-        active_department_count=int(active_department_count),
     )
 
 
-def group_rows(db: Session, types: list[Any]) -> list[DepartmentTypeGroupRow]:
-    """Every group in the superadmin's order, with how many of
-    ``types`` sit in it."""
-    counts: dict[str, int] = {}
-    for t in types:
-        counts[str(t.group_key)] = counts.get(str(t.group_key), 0) + 1
+def group_rows(db: Session) -> list[DepartmentTypeGroupRow]:
+    """The five types a person picks from, in order."""
     return [
         DepartmentTypeGroupRow(
             id=int(g.id), key=str(g.key), name=str(g.name or ""),
             example=str(g.example or ""),
             sort_order=int(g.sort_order or 0),
-            type_count=counts.get(str(g.key), 0),
         )
         for g in list_groups(db)
     ]
@@ -230,6 +204,8 @@ def _department_rows(
     db: Session, sid: int, rows: list[Department], *, may_place: bool,
 ) -> list[DepartmentRow]:
     from api.Modules.StoreBook.Services.accounts import department_places
+    types = {str(t.key): t for t in list_types(db)}
+    periods = commission_periods(db, sid)
     codes = pos_codes_by_department(db, sid)
     places = department_places(db, sid, rows)
     status = department_status(
@@ -240,6 +216,8 @@ def _department_rows(
     return [
         _department_row(
             d, codes.get(d.id, []), places[int(d.id)], status[int(d.id)],
+            types.get(str(d.department_type)),
+            periods[int(d.id)][-1].since if int(d.id) in periods else None,
         )
         for d in rows
     ]
@@ -271,9 +249,7 @@ def _close_row(c: RegisterClose) -> RegisterCloseRow:
             )
             for line in sorted(
                 c.department_sales,
-                key=lambda l: (
-                    l.department.sort_order, l.department.name or "",
-                ),
+                key=lambda l: l.department.name or "",
             )
         ],
     )
@@ -287,15 +263,12 @@ def list_department_types_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> DepartmentTypeListResponse:
-    """The superadmin's type list with its rules, for the department
-    form and picker (owner, 2026-12-10)."""
+    """The types and the rules behind them, for the department form and
+    picker: one list for every store."""
     resolve_store_scope(claims)
     require_permission(claims, "day_close", "read")
-    from api.Modules.DayClose.Services.department_types import book_lines
-    types = list_types(db)
     return DepartmentTypeListResponse(
-        types=[type_row(t) for t in types], groups=group_rows(db, types),
-        book_lines=list(book_lines()),
+        types=[type_row(t) for t in list_types(db)], groups=group_rows(db),
     )
 
 
@@ -321,13 +294,13 @@ def suggest_department_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> DepartmentSuggestionResponse:
-    """What a department called this is (null = a person has to say),
-    and the type it gets when its money comes in or goes out."""
+    """What a department called this is (null = a person has to say)."""
     resolve_store_scope(claims)
     require_permission(claims, "day_close", "read")
-    kind, by_way = suggest(name, list_types(db))
-    return DepartmentSuggestionResponse.model_validate(
-        {"department_type": kind, "by_way": by_way},
+    said = suggest(name, list_types(db))
+    return DepartmentSuggestionResponse(
+        type_group=said.type_group, is_negative_sales=said.negative,
+        commission_rate=said.commission_rate,
     )
 
 
@@ -365,30 +338,26 @@ def create_department_route(
 ) -> DepartmentResponse:
     sid = resolve_store_scope(claims)
     require_permission(claims, "departments", "create")
-    may_place = _may_place(db, sid, body, claims)
+    # Asked before anything of the form is written.
+    may_place = has_permission(claims, "chart_of_accounts", "update")
     try:
         dept = create_department(
-            db, sid, name=body.name.strip(), sort_order=body.sort_order,
-            parent_id=body.parent_id,
+            db, sid, name=body.name.strip(),
             department_type=body.department_type,
+            type_group=body.type_group,
             is_taxable=body.is_taxable,
             tax_rate=body.tax_rate,
             min_age=body.min_age,
             nacs_code=body.nacs_code,
             pos_codes=body.pos_codes,
             commission_rate=body.commission_rate,
-            answered="department_type" in body.model_fields_set,
+            answered=_answered(body),
             **_extras(body),
         )
     except DepartmentTypeError as exc:
         raise HTTPException(status_code=exc.status, detail=exc.message)
-    except DayCloseNotFoundError:
-        raise HTTPException(
-            status_code=404, detail="Parent department not found",
-        )
     except DayCloseStateError as exc:
         raise HTTPException(status_code=409, detail=str(exc))
-    placed = _place(db, sid, dept, body, claims)
     row = _department_rows(db, sid, [dept], may_place=may_place)[0]
     audit_operator(
         db, claims, action="create_department",
@@ -396,7 +365,7 @@ def create_department_route(
         summary=(
             f"department {dept.name} ({row.department_type}"
             + (f", POS {', '.join(row.pos_codes)}" if row.pos_codes else "")
-            + ")" + placed
+            + ")"
         )[:500],
     )
     db.commit()
@@ -412,36 +381,43 @@ def update_department_route(
 ) -> DepartmentResponse:
     sid = resolve_store_scope(claims)
     require_permission(claims, "departments", "update")
-    may_place = _may_place(db, sid, body, claims)
+    # Asked before anything of the form is written.
+    may_place = has_permission(claims, "chart_of_accounts", "update")
+    found = db.get(Department, department_id)
+    was = _said(db, found) if found is not None and found.store_id == sid else {}
     try:
         dept = update_department(
             db, sid, department_id,
             name=body.name.strip() if body.name is not None else None,
-            sort_order=body.sort_order,
-            parent_id=body.parent_id,
             department_type=body.department_type,
+            type_group=body.type_group,
             is_taxable=body.is_taxable,
             tax_rate=body.tax_rate,
             min_age=body.min_age,
             nacs_code=body.nacs_code,
             pos_codes=body.pos_codes,
-            book_line=body.book_line,
             commission_rate=body.commission_rate,
-            answered="department_type" in body.model_fields_set,
+            commission_since=body.commission_since,
+            answered=_answered(body),
             **_extras(body),
         )
+        now = _said(db, dept)
     except DepartmentTypeError as exc:
         raise HTTPException(status_code=exc.status, detail=exc.message)
     except DayCloseNotFoundError:
         raise HTTPException(status_code=404, detail="Department not found")
     except DayCloseStateError as exc:
         raise HTTPException(status_code=409, detail=str(exc))
-    placed = _place(db, sid, dept, body, claims)
     row = _department_rows(db, sid, [dept], may_place=may_place)[0]
     audit_operator(
         db, claims, action="update_department",
         target_type="department", target_id=str(dept.id),
-        summary=f"department {dept.name} updated{placed}"[:500],
+        summary="; ".join([f"department {dept.name} updated", *(
+            f"{key} {was.get(key)} -> {value}"
+            + (f" from {body.commission_since}"
+               if key == "commission" and body.commission_since else "")
+            for key, value in now.items() if value != was.get(key)
+        )])[:500],
     )
     db.commit()
     return DepartmentResponse(department=row)
@@ -478,14 +454,13 @@ def _check_row(p: PlannedRow) -> DepartmentImportCheckRow:
     return DepartmentImportCheckRow(
         line=r.line, name=r.name, pos_code=r.pos_code,
         modisoft_type=r.modisoft_type,
-        type_group=r.group,
-        department_type=p.department_type,
-        type_sure=p.type_sure, money_out=p.money_out, by_way=p.by_way,
+        type_group=p.type_group, type_sure=p.type_sure,
+        is_negative_sales=p.negative,
         is_taxable=r.is_taxable, tax_rate=r.tax_rate, min_age=r.min_age,
         nacs_code=r.nacs_code, items=r.items,
         status=p.status,
         existing_id=p.existing_id, existing_name=p.existing_name,
-        existing_type=p.existing_type,
+        existing_type_group=p.existing_type_group,
         changes=p.changes,
         problem=p.problem,
         problem_name=p.problem_name,

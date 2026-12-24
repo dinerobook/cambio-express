@@ -26,7 +26,7 @@ from api.Modules.Monthly.Requests.transactions import (
 )
 from api.Modules.StoreBook.Requests import (
     StarterLineListResponse, StarterLineResponse, StarterLineRow,
-    StarterLineWriteRequest,
+    StarterLineType, StarterLineWriteRequest,
 )
 from api.Core.Address import (
     AddressError, address_of, address_row, clean_address,
@@ -110,12 +110,6 @@ from api.Modules.Superadmin.Requests import (
 from typing import Any
 from api.Core.Clock import utc_now
 from api.Core.Responses import MaintenanceState, OkResponse
-from api.Modules.DayClose.Requests import (
-    DepartmentTypeChangesResponse,
-    DepartmentTypeGroupOrderRequest, DepartmentTypeGroupResponse,
-    DepartmentTypeGroupWriteRequest, DepartmentTypeListResponse,
-    DepartmentTypeResponse, DepartmentTypeWriteRequest,
-)
 from api.Modules.Superadmin.Services.trials import (
     TrialWindowError, apply_plan_change, extend_store_trial,
 )
@@ -2392,184 +2386,6 @@ def superadmin_delete_store_role_route(
     return {"deleted": name}
 
 
-# ── Retail department types (owner, 2026-12-10) ──────────────────
-#
-# "Department Types … Super Admin creates and manages from a UI screen",
-# "Sirf superadmin, sab stores ke liye": one list for every retail
-# store, each type with its rules (DayClose/Services/department_types).
-
-
-def _types_answer(db: Session) -> DepartmentTypeListResponse:
-    from api.Modules.DayClose.Controllers import group_rows, type_row
-    from api.Modules.DayClose.Services.department_types import (
-        book_lines, department_counts, list_types,
-    )
-    # Deleted departments too: the count Delete is refused on; the
-    # list shows the ones stores still use.
-    counts = department_counts(db)
-    active = department_counts(db, active_only=True)
-    types = list_types(db)
-    return DepartmentTypeListResponse(
-        types=[
-            type_row(t, int(counts.get(t.key, 0)), int(active.get(t.key, 0)))
-            for t in types
-        ],
-        groups=group_rows(db, types),
-        book_lines=list(book_lines()),
-    )
-
-
-@router.get("/department-types", response_model=DepartmentTypeListResponse)
-def superadmin_department_types_route(
-    db: Session = Depends(get_db),
-    claims: dict[str, Any] = Depends(get_principal),
-) -> DepartmentTypeListResponse:
-    """Every department type, its rules and how many departments use it."""
-    _gate(db, claims, "sa_department_types", "read")
-    return _types_answer(db)
-
-
-@router.post(
-    "/department-types", response_model=DepartmentTypeResponse,
-    status_code=201,
-)
-def superadmin_create_department_type_route(
-    body: DepartmentTypeWriteRequest,
-    db: Session = Depends(get_db),
-    claims: dict[str, Any] = Depends(get_principal),
-) -> DepartmentTypeResponse:
-    from api.Modules.DayClose.Controllers import type_row
-    from api.Modules.DayClose.Services.department_types import (
-        DepartmentTypeError, create_type,
-    )
-    sa = _gate(db, claims, "sa_department_types", "create")
-    if not body.name:
-        raise HTTPException(
-            status_code=422,
-            detail={"message": "Give the type a name.",
-                    "field_errors": {"name": "Give the type a name."}},
-        )
-    fields = body.model_dump(exclude_none=True, exclude={"name"})
-    try:
-        typ = create_type(db, name=body.name, **fields)
-    except DepartmentTypeError as exc:
-        raise HTTPException(status_code=exc.status, detail=exc.message)
-    _audit_and_commit(
-        db, sa, "create_department_type", target_id=str(typ.id),
-        details=f"{typ.name} ({typ.key}, {typ.group_key}, {typ.revenue_mode})",
-    )
-    return DepartmentTypeResponse(type=type_row(typ))
-
-
-@router.get(
-    "/department-types/{type_id}/changes",
-    response_model=DepartmentTypeChangesResponse,
-)
-def superadmin_department_type_changes_route(
-    type_id: int = Path(..., ge=1),
-    allow_tax: bool | None = Query(None),
-    allow_negative_sales: bool | None = Query(None),
-    enable_margin: bool | None = Query(None),
-    db: Session = Depends(get_db),
-    claims: dict[str, Any] = Depends(get_principal),
-) -> DepartmentTypeChangesResponse:
-    """What saving these rules would change in the stores, read only:
-    the departments that would lose tax, "negative sales" or their
-    margin, and how many stores they are in. The edit popup asks
-    first, naming both, before the PUT."""
-    from api.Modules.DayClose.Models import DepartmentType
-    from api.Modules.DayClose.Services.department_types import rule_changes
-    _gate(db, claims, "sa_department_types", "update")
-    typ = db.get(DepartmentType, type_id)
-    if typ is None:
-        raise HTTPException(status_code=404, detail="Department type not found")
-    departments, stores = rule_changes(
-        db, typ, allow_tax=allow_tax,
-        allow_negative_sales=allow_negative_sales, enable_margin=enable_margin,
-    )
-    return DepartmentTypeChangesResponse(departments=departments, stores=stores)
-
-
-@router.put(
-    "/department-types/{type_id}", response_model=DepartmentTypeResponse,
-)
-def superadmin_update_department_type_route(
-    body: DepartmentTypeWriteRequest,
-    type_id: int = Path(..., ge=1),
-    db: Session = Depends(get_db),
-    claims: dict[str, Any] = Depends(get_principal),
-) -> DepartmentTypeResponse:
-    """Change a type's name, group or rules. The rules reach every
-    store's departments of the type at once (a type that stops
-    allowing tax takes tax off them)."""
-    from api.Modules.DayClose.Controllers import type_row
-    from api.Modules.DayClose.Models import DepartmentType
-    from api.Modules.DayClose.Services.department_types import (
-        DepartmentTypeError, departments_using, rule_changes, type_values,
-        update_type,
-    )
-    sa = _gate(db, claims, "sa_department_types", "update")
-    before = db.get(DepartmentType, type_id)
-    old = type_values(before) if before is not None else {}
-    reached = (0, 0)
-    if before is not None:
-        reached = rule_changes(
-            db, before, allow_tax=body.allow_tax,
-            allow_negative_sales=body.allow_negative_sales,
-            enable_margin=body.enable_margin,
-        )
-    try:
-        typ = update_type(db, type_id, **body.model_dump())
-    except DepartmentTypeError as exc:
-        raise HTTPException(status_code=exc.status, detail=exc.message)
-    new = type_values(typ)
-    # Old and new values, so a change that reached every store's
-    # departments can be put back by hand.
-    changed = ", ".join(
-        f"{k}: {old.get(k)!r} -> {v!r}" for k, v in new.items()
-        if old.get(k) != v
-    )
-    reach = (
-        f"; departments changed: {reached[0]} in {reached[1]} store(s)"
-        if reached[0] else ""
-    )
-    _audit_and_commit(
-        db, sa, "update_department_type", target_id=str(typ.id),
-        details=f"{typ.name} ({typ.key}): {changed or 'no change'}{reach}",
-    )
-    from api.Modules.DayClose.Services.department_types import (
-        department_counts,
-    )
-    return DepartmentTypeResponse(
-        type=type_row(
-            typ, departments_using(db, typ.key),
-            department_counts(db, active_only=True).get(str(typ.key), 0),
-        ),
-    )
-
-
-@router.delete("/department-types/{type_id}", response_model=OkResponse)
-def superadmin_delete_department_type_route(
-    type_id: int = Path(..., ge=1),
-    db: Session = Depends(get_db),
-    claims: dict[str, Any] = Depends(get_principal),
-) -> OkResponse:
-    """Delete a type no department has (409 names how many have it)."""
-    from api.Modules.DayClose.Services.department_types import (
-        DepartmentTypeError, delete_type,
-    )
-    sa = _gate(db, claims, "sa_department_types", "delete")
-    try:
-        typ = delete_type(db, type_id)
-    except DepartmentTypeError as exc:
-        raise HTTPException(status_code=exc.status, detail=exc.message)
-    _audit_and_commit(
-        db, sa, "delete_department_type", target_id=str(type_id),
-        details=f"{typ.name} ({typ.key})",
-    )
-    return OkResponse(ok=True)
-
-
 # ── Starting P&L categories (owner, 2026-12-18) ──────────────────
 #
 # One list per kind of business, kept here; a store takes one or more
@@ -2704,9 +2520,17 @@ def superadmin_starter_lines_route(
     claims: dict[str, Any] = Depends(get_principal),
 ) -> StarterLineListResponse:
     """Every ready-made line, basic first."""
+    from api.Modules.DayClose.Services.department_types import list_types
     from api.Modules.StoreBook.Services.starter_lines import list_starters
     _gate(db, claims, "sa_starter_lines", "read")
-    return StarterLineListResponse(rows=[_starter_row(r) for r in list_starters(db)])
+    return StarterLineListResponse(
+        rows=[_starter_row(r) for r in list_starters(db)],
+        types=[
+            StarterLineType(key=str(t.key), name=str(t.name or ""))
+            # One with a built-in place (goods, gas) needs no line.
+            for t in list_types(db) if not t.book_line
+        ],
+    )
 
 
 @router.post(
@@ -2886,129 +2710,6 @@ def superadmin_remove_bank_route(
     _audit_and_commit(
         db, sa, "reset_bank" if what == "reset" else "delete_bank", target_id=key,
         details=what,
-    )
-    return OkResponse(ok=True)
-
-
-# ── Department type groups (owner, 2026-12-14) ───────────────────
-#
-# "superadmin khud group bana aur badal sake": the headings the types
-# sit under are the superadmin's list too. Same permission as the types.
-
-
-def _group_answer(db: Session, group: Any) -> DepartmentTypeGroupResponse:
-    from api.Modules.DayClose.Controllers import group_rows
-    from api.Modules.DayClose.Services.department_types import list_types
-    row = next(
-        r for r in group_rows(db, list_types(db)) if r.id == int(group.id)
-    )
-    return DepartmentTypeGroupResponse(group=row)
-
-
-@router.post(
-    "/department-type-groups", response_model=DepartmentTypeGroupResponse,
-    status_code=201,
-)
-def superadmin_create_department_type_group_route(
-    body: DepartmentTypeGroupWriteRequest,
-    db: Session = Depends(get_db),
-    claims: dict[str, Any] = Depends(get_principal),
-) -> DepartmentTypeGroupResponse:
-    """A new group, last in the list."""
-    from api.Modules.DayClose.Services.department_types import (
-        DepartmentTypeError, create_group,
-    )
-    sa = _gate(db, claims, "sa_department_types", "create")
-    if not body.name.strip():
-        raise HTTPException(
-            status_code=422,
-            detail={"message": "Give the group a name.",
-                    "field_errors": {"name": "Give the group a name."}},
-        )
-    try:
-        group = create_group(db, body.name, body.example or "")
-    except DepartmentTypeError as exc:
-        raise HTTPException(status_code=exc.status, detail=exc.message)
-    _audit_and_commit(
-        db, sa, "create_department_type_group", target_id=str(group.id),
-        details=f"{group.name} ({group.key})",
-    )
-    return _group_answer(db, group)
-
-
-@router.put(
-    "/department-type-groups", response_model=DepartmentTypeListResponse,
-)
-def superadmin_order_department_type_groups_route(
-    body: DepartmentTypeGroupOrderRequest,
-    db: Session = Depends(get_db),
-    claims: dict[str, Any] = Depends(get_principal),
-) -> DepartmentTypeListResponse:
-    """Put the groups in a new order (every group's id, once)."""
-    from api.Modules.DayClose.Services.department_types import (
-        DepartmentTypeError, order_groups,
-    )
-    sa = _gate(db, claims, "sa_department_types", "update")
-    try:
-        groups = order_groups(db, list(body.ids))
-    except DepartmentTypeError as exc:
-        raise HTTPException(status_code=exc.status, detail=exc.message)
-    _audit_and_commit(
-        db, sa, "order_department_type_groups", target_id="",
-        details=", ".join(str(g.name) for g in groups),
-    )
-    return _types_answer(db)
-
-
-@router.put(
-    "/department-type-groups/{group_id}",
-    response_model=DepartmentTypeGroupResponse,
-)
-def superadmin_rename_department_type_group_route(
-    body: DepartmentTypeGroupWriteRequest,
-    group_id: int = Path(..., ge=1),
-    db: Session = Depends(get_db),
-    claims: dict[str, Any] = Depends(get_principal),
-) -> DepartmentTypeGroupResponse:
-    """Change a group's words. Its key, and every type in it, stay."""
-    from api.Modules.DayClose.Models import DepartmentTypeGroup
-    from api.Modules.DayClose.Services.department_types import (
-        DepartmentTypeError, rename_group,
-    )
-    sa = _gate(db, claims, "sa_department_types", "update")
-    before = db.get(DepartmentTypeGroup, group_id)
-    old_name = str(before.name) if before is not None else ""
-    try:
-        group = rename_group(db, group_id, body.name, body.example)
-    except DepartmentTypeError as exc:
-        raise HTTPException(status_code=exc.status, detail=exc.message)
-    _audit_and_commit(
-        db, sa, "update_department_type_group", target_id=str(group.id),
-        details=f"{old_name} -> {group.name} ({group.key})",
-    )
-    return _group_answer(db, group)
-
-
-@router.delete(
-    "/department-type-groups/{group_id}", response_model=OkResponse,
-)
-def superadmin_delete_department_type_group_route(
-    group_id: int = Path(..., ge=1),
-    db: Session = Depends(get_db),
-    claims: dict[str, Any] = Depends(get_principal),
-) -> OkResponse:
-    """Delete a group no type sits in (409 names how many do)."""
-    from api.Modules.DayClose.Services.department_types import (
-        DepartmentTypeError, delete_group,
-    )
-    sa = _gate(db, claims, "sa_department_types", "delete")
-    try:
-        group = delete_group(db, group_id)
-    except DepartmentTypeError as exc:
-        raise HTTPException(status_code=exc.status, detail=exc.message)
-    _audit_and_commit(
-        db, sa, "delete_department_type_group", target_id=str(group_id),
-        details=f"{group.name} ({group.key})",
     )
     return OkResponse(ok=True)
 

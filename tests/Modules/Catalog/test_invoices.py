@@ -623,7 +623,7 @@ def test_an_invoice_keeps_whether_the_register_paid_it(client, test_store_id):
         return resp.json()["invoice"]
 
     assert add("1")["paid_from_register"] is False
-    ticked = add("2", paid_from_register=True)
+    ticked = add("2", status="paid", paid_from_register=True)
     assert ticked["paid_from_register"] is True
     url = f"/api/v2/catalog/invoices/{ticked['id']}"
     # A save that does not mention it leaves it.
@@ -710,3 +710,30 @@ def test_a_price_change_names_no_product(client, test_store_id):
     assert client.put(url, headers=h, json={"name": "Pepsi"}).status_code == 200
     with db_session():
         assert db.session.query(Product).count() == 1
+
+
+def test_an_open_invoice_was_paid_by_nothing_yet(client, test_store_id):
+    h = _admin(client, test_store_id)
+    vendor = _mk_vendor(client, h, "Open vendor")
+    invoice = client.post("/api/v2/catalog/invoices", headers=h, json={
+        "vendor_id": vendor["id"], "invoice_number": "OPEN-1",
+        "invoice_date": "2026-08-20", "subtotal": 10, "status": "open",
+        "paid_on": "2026-08-21", "paid_from_register": True, "lines": [],
+    })
+    assert invoice.status_code == 201, invoice.text
+    row = invoice.json()["invoice"]
+    assert (row["paid_on"], row["paid_from_register"]) == (None, False)
+
+
+def test_a_line_is_capped_so_its_total_fits(client, test_store_id):
+    h = _admin(client, test_store_id)
+    vendor = _mk_vendor(client, h, "Big vendor")
+    for line in (
+        {"quantity": 1_000_001, "unit_cost": 1}, {"quantity": 1, "unit_cost": 10_000_001},
+    ):
+        resp = client.post("/api/v2/catalog/invoices", headers=h, json={
+            "vendor_id": vendor["id"], "invoice_number": "BIG-1",
+            "invoice_date": "2026-08-20", "subtotal": 10,
+            "lines": [{"description": "x", **line}],
+        })
+        assert resp.status_code == 422, line

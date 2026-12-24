@@ -45,6 +45,17 @@ class PosImportError(Exception):
     """User-safe ingest failure (bad file, unmapped codes…)."""
 
 
+class UnmappedCodesError(PosImportError):
+    """A day sold under register numbers no department holds."""
+
+    def __init__(self, codes: list[str]) -> None:
+        self.codes = codes
+        super().__init__(
+            "Unmapped merchandise codes: " + ", ".join(codes)
+            + ". Map every code to one of your departments first.",
+        )
+
+
 # ── Mapping ────────────────────────────────────────────────
 
 
@@ -435,10 +446,7 @@ def commit_business_day(
         )
     _, unmapped = mapping_status(db, store_id, days)
     if unmapped:
-        raise PosImportError(
-            "Unmapped merchandise codes: " + ", ".join(unmapped)
-            + ". Map every code to one of your departments first.",
-        )
+        raise UnmappedCodesError(unmapped)
 
     # A booking from before reporting dates existed was shown on ``day``.
     shown_before = {
@@ -568,10 +576,7 @@ def _book_reporting_date(
     aggs = [a for a in aggregate_events(pool) if a.business_date == shown]
     mapped, unmapped = mapping_status(db, store_id, aggs)
     if unmapped:
-        raise PosImportError(
-            "Unmapped merchandise codes: " + ", ".join(unmapped)
-            + ". Map every code to one of your departments first.",
-        )
+        raise UnmappedCodesError(unmapped)
 
     registers: list[str] = []
     for agg in aggs:

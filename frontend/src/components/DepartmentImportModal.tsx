@@ -3,16 +3,17 @@ import { useMemo, useRef, useState } from "react";
 import {
   checkModisoftDepartments,
   importDepartments,
+  useDepartmentTypes,
   type DepartmentImportCheck,
   type DepartmentImportCheckRow,
-  type DepartmentType,
+  type DepartmentTypeGroup,
 } from "../api/dayclose";
 import { apiErrorMessage } from "../lib/api";
-import { ratePercentText, type MoneyWay } from "../lib/departmentTypes";
+import { MERCHANDISE_GROUP, groupName, taxText } from "../lib/departmentTypes";
 import { fmtNumber } from "../lib/formatters";
 import {
   InfoTip,
-  Alert, Button, Checkbox, KpiCard, KpiGrid, Modal, ModalActions, Pill,
+  Alert, Button, Checkbox, ErrorState, KpiCard, KpiGrid, Modal, ModalActions, Pill,
   Select, Table, useToast,
 } from "./ui";
 import styles from "./DepartmentImportModal.module.css";
@@ -20,9 +21,9 @@ import { t, tn, useT, type MessageKey, type PluralBase } from "../i18n";
 
 // Account → Departments → "Import from Modisoft" (owner, 2026-11-19).
 // The person picks Modisoft's departments export; the server CHECKS it
-// (nothing written) and plans each row: what it is comes from its name
-// and Modisoft's type. A row whose name leaves a doubt is marked, and
-// the person says In or Out here (owner, 2026-12-23) before anything
+// (nothing written) and plans each row: its type comes from its name
+// and Modisoft's type. A row the two disagree on is marked, and the
+// person picks the type here (owner, 2026-12-23) before anything
 // saves. Rules:
 // api/Modules/DayClose/Services/modisoft_departments.py.
 
@@ -47,8 +48,8 @@ const CHANGE_TEXT: Record<string, MessageKey> = {
 
 interface Choice {
   include: boolean;
-  way: MoneyWay;
-  type: DepartmentType;
+  group: string;
+  negative: boolean;
   /** A person picked the answer. */
   said?: boolean;
 }
@@ -70,6 +71,8 @@ export function DepartmentImportModal({
   const [busy, setBusy] = useState<"" | "check" | "import">("");
   const [error, setError] = useState<string | null>(null);
   const toast = useToast();
+  const types = useDepartmentTypes();
+  const groups = types.data?.groups ?? [];
 
   function reset() {
     setFile(null); setReport(null); setChoices({}); setOnlyToCheck(false);
@@ -84,8 +87,8 @@ export function DepartmentImportModal({
       setReport(r);
       setChoices(Object.fromEntries(r.rows.map((row) => [
         row.line, {
-          include: row.include, type: row.department_type,
-          way: row.money_out ? "out" : "in",
+          include: row.include, group: row.type_group,
+          negative: row.is_negative_sales,
         },
       ])));
     } catch (err) {
@@ -108,8 +111,8 @@ export function DepartmentImportModal({
       const done = await importDepartments(picked.map((r) => ({
         name: r.name,
         pos_code: r.pos_code,
-        department_type: choices[r.line].type,
-        money_out: choices[r.line].way === "out",
+        type_group: choices[r.line].group,
+        is_negative_sales: choices[r.line].negative,
         is_taxable: r.is_taxable,
         tax_rate: r.tax_rate,
         min_age: r.min_age,
@@ -136,8 +139,10 @@ export function DepartmentImportModal({
     setChoices((c) => ({ ...c, [line]: { ...c[line], ...next } }));
   }
 
+  // The last one looked at: the box that filters is gone, so is its
+  // filter.
   const shown = (report?.rows ?? []).filter(
-    (r) => !onlyToCheck || (!r.type_sure && choices[r.line]?.include),
+    (r) => !(onlyToCheck && toCheck.length > 0) || (!r.type_sure && choices[r.line]?.include),
   );
 
   return (
@@ -175,6 +180,12 @@ export function DepartmentImportModal({
           {file && <span className={styles.fileName}>{file.name}</span>}
         </div>
         {error && <Alert tone="error">{error}</Alert>}
+        {types.isError && !types.data && (
+          <ErrorState
+            message={t("dept.typePick.loadFailed")}
+            onRetry={() => { void types.refetch(); }}
+          />
+        )}
         {report && (
           <ReviewSummary
             report={report} picked={picked} toCheck={toCheck.length}
@@ -194,7 +205,7 @@ export function DepartmentImportModal({
                 <th>{t("dept.colPos")}</th>
                 <th>{t("dept.colDepartment")}</th>
                 <th>{t("deptImport.colModisoftType")}</th>
-                <th>{t("dept.colWay")}</th>
+                <th>{t("dept.colType")}</th>
                 <th>{t("dept.colTax")}</th>
                 <th>{t("dept.colAge")}</th>
                 <th>{t("common.status")}</th>
@@ -206,6 +217,7 @@ export function DepartmentImportModal({
                   key={row.line}
                   row={row}
                   choice={choices[row.line]}
+                  groups={groups}
                   disabled={busy !== ""}
                   onChange={(next) => setChoice(row.line, next)}
                 />
@@ -236,14 +248,18 @@ export function DepartmentImportModal({
   );
 }
 
-/** "New", "Update" or "Up to date" for a row, counting an In or Out
- *  the person changed. */
-function rowStatus(row: DepartmentImportCheckRow, { type, way }: Choice) {
+/** "New", "Update" or "Up to date" for a row, counting a type the
+ *  person changed. */
+function rowStatus(row: DepartmentImportCheckRow, { group, negative }: Choice) {
   if (row.status === "new" || row.status === "skip") {
     return { status: row.status, changes: row.changes };
   }
   const others = row.changes.filter((c) => c !== "type");
-  const moved = row.existing_type !== type || row.money_out !== (way === "out");
+  // As planned: what the server found. Changed here: against the file's
+  // department, and a changed tick always counts.
+  const planned = row.type_group === group && row.is_negative_sales === negative;
+  const moved = planned ? row.changes.includes("type")
+    : row.existing_type_group !== group || row.is_negative_sales !== negative;
   const changes = moved ? [...others, "type" as const] : others;
   return { status: changes.length ? "update" : "same", changes };
 }
@@ -301,10 +317,11 @@ function ReviewSummary({
 }
 
 function ReviewRow({
-  row, choice, disabled, onChange,
+  row, choice, groups, disabled, onChange,
 }: {
   row: DepartmentImportCheckRow;
   choice: Choice;
+  groups: DepartmentTypeGroup[];
   disabled: boolean;
   onChange: (next: Partial<Choice>) => void;
 }) {
@@ -312,6 +329,7 @@ function ReviewRow({
   const skip = row.status === "skip";
   const needsLook = !row.type_sure && choice.include && !choice.said;
   const { status, changes } = rowStatus(row, choice);
+  const typeBox = useRef<HTMLSelectElement>(null);
   return (
     <tr className={needsLook ? styles.needsLook : skip ? styles.skipped : undefined}>
       <td className={styles.tick}>
@@ -332,19 +350,25 @@ function ReviewRow({
       <td>{row.modisoft_type || <span className={styles.muted}>—</span>}</td>
       <td>
         <Select
+          ref={typeBox}
           className={styles.typePick}
           aria-label={t("deptImport.typeAria", { name: row.name })}
-          value={choice.way}
+          value={choice.group}
           disabled={disabled || skip}
-          // The type behind it is what this row's name says.
-          onChange={(e) => {
-            const way = e.target.value as MoneyWay;
-            onChange({ way, type: row.by_way[way] ?? choice.type, said: true });
-          }}
+          onChange={(e) => onChange({ group: e.target.value, said: true })}
         >
-          <option value="in">{t("dept.way.in")}</option>
-          <option value="out">{t("dept.way.out")}</option>
+          {groups.map((g) => (
+            <option key={g.key} value={g.key}>{groupName(g)}</option>
+          ))}
         </Select>
+        {(choice.negative || row.is_negative_sales) && (
+          <Checkbox
+            checked={choice.negative} disabled={disabled || skip}
+            onChange={(negative) => onChange({ negative, said: true })}
+          >
+            {t("dept.negativeShort")}
+          </Checkbox>
+        )}
         {needsLook && (
           <span className={styles.lookHint}>
             {t("deptImport.checkThis")}
@@ -353,14 +377,18 @@ function ReviewRow({
             <Button
               tone="ghost" size="sm" disabled={disabled}
               aria-label={t("deptImport.isRightAria", { name: row.name })}
-              onClick={() => onChange({ said: true })}
+              onClick={() => {
+                // This button goes with the question: stay on the row.
+                typeBox.current?.focus();
+                onChange({ said: true });
+              }}
             >
               {t("deptImport.isRight")}
             </Button>
           </span>
         )}
       </td>
-      <td><TaxText row={row} /></td>
+      <td><TaxText row={row} group={choice.group} /></td>
       <td>
         {row.min_age
           ? t("dept.agePlus", { age: String(row.min_age) })
@@ -371,17 +399,11 @@ function ReviewRow({
   );
 }
 
-function TaxText({ row }: { row: DepartmentImportCheckRow }) {
+/** Only goods are saved with a tax. */
+function TaxText({ row, group }: { row: DepartmentImportCheckRow; group: string }) {
   useT(); // re-render on a language switch
-  if (row.is_taxable == null) return <span className={styles.muted}>—</span>;
-  if (!row.is_taxable) return <>{t("dept.nonTaxable")}</>;
-  return (
-    <>
-      {row.tax_rate != null
-        ? t("dept.taxableAt", { rate: ratePercentText(row.tax_rate) })
-        : t("dept.taxable")}
-    </>
-  );
+  if (row.is_taxable == null || group !== MERCHANDISE_GROUP) return <span className={styles.muted}>—</span>;
+  return <>{taxText(row)}</>;
 }
 
 function StatusCell({

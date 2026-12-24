@@ -9,12 +9,13 @@ import {
 import { canDo } from "../lib/access";
 import { ApiError, apiErrorMessage } from "../lib/api";
 import { getCurrentIdentity } from "../lib/auth";
-import { typeName } from "../lib/departmentTypes";
+import { groupOfType } from "../lib/departmentTypes";
 import { useDepartmentTypes, useMissingDepartmentNumbers } from "../api/dayclose";
 import { formatDayLabel } from "../lib/datetime";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import {
-  MERCHANDISE, NONE, isLine, lineGroups, lineNaming, usualEffect,
+  IN, MERCHANDISE, NONE, OUT, isLine, lineGroups, lineNaming, usualEffect,
+  waitingDepartments,
   type LineGroup,
 } from "../lib/storeBookLines";
 import { useUnsavedGuard } from "../lib/useUnsavedGuard";
@@ -46,7 +47,10 @@ import styles from "./StoreBookAccounts.module.css";
 //
 // A department goes to a daily book line, to MERCHANDISE (its sales
 // stay in the register's tax report split, Taxable / Non tax) or to
-// NONE (on no line). Its discounts and its refunds may go to lines of
+// NONE (on no line). What the register has no place for WAITS until a
+// person says In, Out or Don't show (owner, 2026-12-23): those rows
+// come first with three buttons, and In / Out makes a line of the
+// department's own name on save. Its discounts and its refunds may go to lines of
 // their own ("Discounts go to" / "Refunds go to", default "Leave in
 // sales"; owner 2026-12-16): its sales line then holds the net sale
 // less what was taken apart, so its lines still add up to the net.
@@ -66,7 +70,7 @@ type Choice = {
   /** Back to what its type says, "No line" of its own included. */
   reset?: true;
 };
-type Show = "all" | "changed" | "none";
+type Show = "all" | "waiting" | "changed" | "none";
 
 const FIXED_SOURCE: Record<string, MessageKey> = {
   tax_report_taxed: "coa.fixed.tax_report_taxed",
@@ -144,9 +148,12 @@ export default function StoreBookAccounts() {
   });
   const isSaved = (d: StoreBookAccountDepartment) => {
     const choice = choiceOf(d);
+    // "Don't show" is an answer, though it is on no line already.
+    if (d.waiting) return draft[d.department_id] == null;
     return sameChoice(choice, saved(d)) && (!choice.reset || d.is_default);
   };
   const followsType = (d: StoreBookAccountDepartment) => {
+    if (d.waiting) return true;
     const choice = choiceOf(d);
     return sameChoice(choice, defaultOf(d))
       && (choice.line !== NONE || Boolean(choice.reset) || d.is_default);
@@ -172,6 +179,8 @@ export default function StoreBookAccounts() {
       ["storebook", "accounts", getCurrentIdentity()?.store_id], next,
     );
     void queryClient.invalidateQueries({ queryKey: ["storebook", "day"] });
+    void queryClient.invalidateQueries({ queryKey: ["storebook", "month"] });
+    void queryClient.invalidateQueries({ queryKey: ["retail-pl"] });
   }
 
   function choose(d: StoreBookAccountDepartment, next: Choice) {
@@ -245,16 +254,24 @@ export default function StoreBookAccounts() {
   }
 
   const needle = search.trim().toLowerCase();
-  const rows = departments.filter((d) => {
-    const choice = choiceOf(d);
-    if (show === "changed" && followsType(d)) return false;
-    if (show === "none" && choice.line !== NONE) return false;
+  const waiting = new Set(waitingDepartments(data));
+  // The ones that wait for an answer first.
+  const rows = [
+    ...departments.filter((d) => waiting.has(d)),
+    ...departments.filter((d) => !waiting.has(d)),
+  ].filter((d) => {
+    // A row must not leave the moment it is answered: by what is saved,
+    // or still being changed.
+    if (show === "changed" && followsType(d) && isSaved(d)) return false;
+    if (show === "waiting" && !waiting.has(d)) return false;
+    if (show === "none" && (d.line !== NONE || d.waiting)) return false;
     if (!needle) return true;
     return (
       d.name.toLowerCase().includes(needle)
       || d.pos_codes.some((code) => code.toLowerCase().includes(needle))
     );
   });
+  const waitingCount = waiting.size;
   const changedCount = departments.filter(
     (d) => !followsType(d),
   ).length;
@@ -295,7 +312,7 @@ export default function StoreBookAccounts() {
       <>
       <StoreBookSetupSteps
         data={data}
-        onShowNoLine={() => { setSearch(""); setShow("none"); }}
+        onShowWaiting={() => { setSearch(""); setShow("waiting"); }}
         onAddLines={() => setReadyMade(true)}
         onOpenPayments={() => openTab("payments")}
       />
@@ -331,6 +348,8 @@ export default function StoreBookAccounts() {
                 placeholder={t("coa.search")}
                 aria-label={t("coa.search")}
                 onChange={(e) => setSearch(e.target.value)}
+                // Enter looks, it does not save the page.
+                onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault(); }}
               />
               <Select
                 className={styles.show}
@@ -338,6 +357,9 @@ export default function StoreBookAccounts() {
                 onChange={(e) => setShow(e.target.value as Show)}
               >
                 <option value="all">{t("coa.show.all")}</option>
+                <option value="waiting">
+                  {t("coa.show.waiting", { count: fmtNumber(waitingCount) })}
+                </option>
                 <option value="changed">
                   {t("coa.show.changed", { count: fmtNumber(changedCount) })}
                 </option>
@@ -446,17 +468,57 @@ function DepartmentRow({
   const t = useT();
   const onLine = isLine(choice.line);
   const sold = d.last_amount_cents;
-  const types = useDepartmentTypes().data?.types;
-  const typeText = d.department_type ? typeName(d.department_type, types) : "";
+  const typeText = groupOfType(d.department_type, useDepartmentTypes().data);
   // A line the sheet dropped since this was saved still shows, so the
   // person sees what is stored instead of a silently different value.
-  const knownLine = !onLine || lineNames.has(choice.line);
+  const ownSide = choice.line === IN || choice.line === OUT;
+  const knownLine = !onLine || ownSide || lineNames.has(choice.line);
 
   // "In" or "Out" beside the figure: money paid out arrives as a minus
   // and is a plus figure on an Out line.
-  const columnLabel = groups.find(
-    (g) => g.lines.some((line) => line.key === choice.line),
-  )?.label;
+  const columnLabel = choice.line === IN ? t("coa.way.in")
+    : choice.line === OUT ? t("coa.way.out")
+      : groups.find(
+        (g) => g.lines.some((line) => line.key === choice.line),
+      )?.label;
+  const pick = (line: string) => onChoose({
+    ...choice, reset: undefined, line,
+    // A fresh line starts on what the type says when that is its
+    // line, else on the line's column's usual sign.
+    effect: line === d.default_line ? d.default_effect : usual(line),
+  });
+  // One that waits is asked with three buttons; a line it shares with
+  // others is picked in its More settings.
+  const lineSelect = (
+    <Select
+      value={d.waiting && isSaved ? "" : choice.line} disabled={disabled}
+      aria-label={t("coa.goesToOf", { name: d.name })}
+      onChange={(e) => pick(e.target.value)}
+    >
+      {d.waiting && isSaved && <option value="" disabled>{t("coa.form.pick")}</option>}
+      <optgroup label={t("coa.group.own")}>
+        <option value={IN}>{t("coa.opt.in", { name: d.name })}</option>
+        <option value={OUT}>{t("coa.opt.out", { name: d.name })}</option>
+      </optgroup>
+      {groups.map((group) => (
+        <optgroup key={group.label} label={group.label}>
+          {group.lines
+            // A hidden line is offered only while it is the choice.
+            .filter((line) => !line.hidden || line.key === choice.line)
+            .map((line) => (
+              <option key={line.key} value={line.key}>
+                {line.hidden ? t("coa.lines.hiddenOption", { name: line.label }) : line.label}
+              </option>
+            ))}
+        </optgroup>
+      ))}
+      <optgroup label={t("coa.group.other")}>
+        <option value={MERCHANDISE}>{t("coa.opt.merchandise")}</option>
+        <option value={NONE}>{t("coa.opt.none")}</option>
+        {!knownLine && <option value={choice.line}>{choice.line}</option>}
+      </optgroup>
+    </Select>
+  );
 
   // What its sales line keeps: the net sale less what goes apart.
   const salesPart = sold == null ? null : sold
@@ -465,6 +527,7 @@ function DepartmentRow({
 
   let result: string;
   if (choice.line === MERCHANDISE) result = t("coa.result.merchandise");
+  else if (d.waiting && isSaved) result = t("coa.result.waiting");
   else if (choice.line === NONE) result = t("coa.result.none");
   else if (salesPart == null) result = "—";
   else result = signedMoney(choice.effect * salesPart);
@@ -474,12 +537,22 @@ function DepartmentRow({
       <div className={styles.dept}>
         <span className={styles.name}>{d.name}</span>
         <span className={styles.meta}>
-          {t("coa.number", { numbers: d.pos_codes.join(", ") })}
-          {typeText ? ` · ${typeText}` : ""}
+          {[
+            d.pos_codes.length > 0
+              ? t("coa.number", { numbers: d.pos_codes.join(", ") }) : t("coa.noNumber"),
+            typeText,
+          ].filter(Boolean).join(" · ")}
         </span>
         <span className={styles.tags}>
           {!d.is_active && <Pill tone="neutral">{t("coa.inactive")}</Pill>}
-          {!isDefault && <Pill tone="info">{t("coa.changed")}</Pill>}
+          {/* Swapped, never taken off: the rows below must not move
+              under the next click. */}
+          {d.waiting && (
+            <Pill tone={isSaved ? "warning" : "accent"}>
+              {t(isSaved ? "coa.waiting" : "coa.answered")}
+            </Pill>
+          )}
+          {!isDefault && !d.waiting && <Pill tone="info">{t("coa.changed")}</Pill>}
           {!isDefault && (
             <button
               type="button" className={styles.reset} disabled={disabled}
@@ -500,36 +573,19 @@ function DepartmentRow({
       </div>
 
       <div className={styles.goesTo}>
-        <Select
-          value={choice.line} disabled={disabled}
-          aria-label={t("coa.goesToOf", { name: d.name })}
-          onChange={(e) => onChoose({
-            ...choice, reset: undefined,
-            line: e.target.value,
-            // A fresh line starts on what the type says when that is
-            // its line, else on the line's column's usual sign.
-            effect: e.target.value === d.default_line
-              ? d.default_effect : usual(e.target.value),
-          })}
-        >
-          {groups.map((group) => (
-            <optgroup key={group.label} label={group.label}>
-              {group.lines
-                // A hidden line is offered only while it is the choice.
-                .filter((line) => !line.hidden || line.key === choice.line)
-                .map((line) => (
-                  <option key={line.key} value={line.key}>
-                    {line.hidden ? t("coa.lines.hiddenOption", { name: line.label }) : line.label}
-                  </option>
-                ))}
-            </optgroup>
-          ))}
-          <optgroup label={t("coa.group.other")}>
-            <option value={MERCHANDISE}>{t("coa.opt.merchandise")}</option>
-            <option value={NONE}>{t("coa.opt.none")}</option>
-            {!knownLine && <option value={choice.line}>{choice.line}</option>}
-          </optgroup>
-        </Select>
+        {d.waiting ? (
+          <SegmentedControl<string>
+            fullWidth disabled={disabled}
+            aria-label={t("coa.wayOf", { name: d.name })}
+            value={isSaved ? "" : choice.line}
+            onChange={pick}
+            options={[
+              { value: IN, label: t("coa.way.in") },
+              { value: OUT, label: t("coa.way.out") },
+              { value: NONE, label: t("coa.way.none") },
+            ]}
+          />
+        ) : lineSelect}
       </div>
 
       <div className={styles.result}>
@@ -545,8 +601,9 @@ function DepartmentRow({
       {/* Seldom needed, so folded away: whether it adds or subtracts
           (set by the line's column on its own), and lines apart for its
           discounts and refunds. Open while one of them is not as usual.
-          A department on no line puts nothing on the sheet: no fold. */}
-      {choice.line !== NONE && (
+          A department on no line puts nothing on the sheet: no fold,
+          but for one still asked, which may share another's line. */}
+      {(choice.line !== NONE || d.waiting) && (
         <div className={styles.more}>
           <Disclosure
             summary={t("coa.more")}
@@ -555,7 +612,8 @@ function DepartmentRow({
                 && choice.effect !== d.default_effect)}
           >
             <div className={styles.apart}>
-              {onLine && (
+              {d.waiting && <Field label={t("coa.shareLine")}>{lineSelect}</Field>}
+              {onLine && !ownSide && (
                 <div className={styles.effect}>
                   <span className={styles.effectLabel}>{t("coa.col.effect")}</span>
                   <SegmentedControl<1 | -1>
@@ -576,6 +634,7 @@ function DepartmentRow({
                   />
                 </div>
               )}
+              {choice.line !== NONE && (<>
               <ApartSelect
                 label={t("coa.apart.discounts")}
                 ariaLabel={t("coa.apart.discountsOf", { name: d.name })}
@@ -592,6 +651,7 @@ function DepartmentRow({
                 groups={groups} lineNames={lineNames} disabled={disabled}
                 onChange={(refund) => onChoose({ ...choice, reset: undefined, refund })}
               />
+              </>)}
             </div>
           </Disclosure>
         </div>

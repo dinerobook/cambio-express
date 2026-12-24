@@ -232,3 +232,96 @@ describe("Store daily book: a day not on the sheet yet", () => {
     expect(screen.queryByText("Register $0.00")).not.toBeInTheDocument();
   });
 });
+
+// The scout, 2026-12-23: two saves on their way at once, and what a
+// person loses by leaving.
+describe("Store daily book: one save after another", () => {
+  function held() {
+    let settle!: { ok: () => void; no: (err: unknown) => void };
+    const answer = (values: Record<string, number>) => new Promise((resolve, reject) => {
+      settle = { ok: () => resolve(sheet(values)), no: reject };
+    });
+    return { answer, ok: () => settle.ok(), no: (err: unknown) => settle.no(err) };
+  }
+
+  it("the next box waits for the save before it", async () => {
+    const first = held();
+    updateStoreBookDay.mockImplementationOnce(() => first.answer({ taxable_sales: 2_500 }));
+    await renderPage();
+    await type("Taxable", "25");
+    await type("Lottery sales", "40");
+    expect(sent()).toEqual([{ taxable_sales: 2_500 }]);
+    first.ok();
+    await waitFor(() => expect(sent()).toHaveLength(2));
+    expect(sent()[1]).toEqual({ lottery_sales: 4_000 });
+  });
+
+  it("a figure corrected during a second try is the one that stays", async () => {
+    const second = held();
+    updateStoreBookDay
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockImplementationOnce(() => second.answer({}));
+    await renderPage();
+    await type("Taxable", "25");
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    await type("Lottery sales", "40");
+    await waitFor(() => expect(sent()).toHaveLength(2));
+    await type("Taxable", "30");
+    second.no(refuse());
+    await waitFor(() => expect(sent()).toHaveLength(5));
+    expect(sent().slice(2)).toEqual([
+      { lottery_sales: 4_000 }, { taxable_sales: 2_500 }, { taxable_sales: 3_000 },
+    ]);
+    expect(screen.getByLabelText("Taxable")).toHaveValue("30.00");
+  });
+
+  it("asks before a day with an unsaved figure is left", async () => {
+    updateStoreBookDay.mockRejectedValue(refuse());
+    await renderPage();
+    await type("Taxable", "999999999");
+    await screen.findByText("Not saved");
+    await userEvent.click(screen.getByRole("button", { name: "Next day" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Keep editing" }));
+    expect(fetchDay).toHaveBeenCalledTimes(1);
+    await userEvent.click(screen.getByRole("button", { name: "Next day" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Leave" }));
+    await waitFor(() => expect(fetchDay).toHaveBeenLastCalledWith("2026-09-15"));
+  });
+
+  it("leaves without asking once the second try saved it", async () => {
+    updateStoreBookDay.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await renderPage();
+    await type("Taxable", "25");
+    await screen.findByText("Not saved");
+    await userEvent.click(screen.getByRole("button", { name: "Next day" }));
+    await waitFor(() => expect(fetchDay).toHaveBeenLastCalledWith("2026-09-15"));
+    expect(sent()).toEqual([{ taxable_sales: 2_500 }, { taxable_sales: 2_500 }]);
+  });
+
+  it("shows what the day was locked with when somebody locked it meanwhile", async () => {
+    updateStoreBookDay.mockRejectedValue(new ApiError(409, "This day is locked.", null));
+    await renderPage();
+    fetchDay.mockResolvedValue(sheet({ taxable_sales: 1_000 }, { is_locked: true }));
+    await type("Taxable", "25");
+    await waitFor(() => expect(screen.getByLabelText("Taxable")).toHaveValue("10.00"));
+    expect(screen.getByLabelText("Taxable")).toBeDisabled();
+    expect(screen.queryByText("Not saved")).toBeNull();
+  });
+
+  it("a figure still waiting is sent after a quick look at another day", async () => {
+    const first = held();
+    updateStoreBookDay.mockImplementationOnce(() => first.answer({ taxable_sales: 2_500 }));
+    fetchDay.mockImplementation((day: string) => Promise.resolve(
+      { ...sheet(), entry_date: day }));
+    await renderPage();
+    await type("Taxable", "25");
+    await type("Lottery sales", "40");
+    await userEvent.click(screen.getByRole("button", { name: "Next day" }));
+    await waitFor(() => expect(screen.getByLabelText("Taxable")).toHaveValue(""));
+    await userEvent.click(screen.getByRole("button", { name: "Previous day" }));
+    first.ok();
+    await waitFor(() => expect(sent()).toHaveLength(2));
+    expect(updateStoreBookDay.mock.calls[1]).toEqual(
+      [DAY, { values: { lottery_sales: 4_000 } }]);
+  });
+});

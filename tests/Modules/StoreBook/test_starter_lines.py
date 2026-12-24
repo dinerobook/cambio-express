@@ -108,7 +108,11 @@ def test_staff_need_the_box_and_a_store_has_no_way_in(client, sa, listed, admin)
     view = _role(client, sa, "Starter view", ["sa_starter_lines.read"])
     _staff(client, sa, "starterview", view)
     h = _login(client, "starterview")
-    assert client.get(LIST, headers=h).status_code == 200
+    # The box alone brings the types a line can be for.
+    answer = client.get(LIST, headers=h)
+    assert answer.status_code == 200
+    keys = {t["key"] for t in answer.json()["types"]}
+    assert "lottery_sell" in keys and not keys & {"merchandise", "fuel"}
     assert client.post(LIST, headers=h, json=dict(level="basic", name="X")).status_code == 403
     assert client.delete(f"{LIST}/{row['id']}", headers=h).status_code == 403
 

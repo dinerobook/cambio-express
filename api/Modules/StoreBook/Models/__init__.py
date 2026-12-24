@@ -32,7 +32,8 @@ from api.Core.Clock import utc_now
 # and Closing cash (owner, 2026-12-10: "bs wahi rehne do jo built in
 # gilbarco se ati ha"). Everything else a store needs (lottery, money
 # orders, deposits...) is a line of its own that a person makes: by
-# hand, from a department's form (``Services.department_line``), or
+# hand, with In or Out on the Chart of accounts
+# (``Services.department_line``), or
 # from the superadmin's ready-made list (``Services.starter_lines``).
 #
 # Per field:
@@ -393,10 +394,11 @@ class StoreBookAccount(Base):
     what a store changed and a store that never opened the page gets
     exactly the figures it got before the page existed.
 
-    ``line`` is a daily book money line, or one of two words:
+    ``line`` is a daily book money line, or one of three words:
     ``merchandise`` (its sales stay in the register's tax report
-    split, Taxable / Non tax) and ``none`` (on no line; the day page
-    lists it). ``effect`` is +1 to add the department's sales to the
+    split, Taxable / Non tax), ``none`` (on no line; the day page
+    lists it) and ``waiting`` (on no line until a person says In, Out
+    or neither). ``effect`` is +1 to add the department's sales to the
     line and -1 to subtract them: a paid-out department arrives as a
     minus amount, and subtracting it leaves the positive figure a
     paid-out line holds.
@@ -578,7 +580,8 @@ class StoreDailyLineValue(Base):
 class DepartmentPastLine(Base):
     """Where a department was, ``since`` (None: always) to ``until``,
     both included: written when it moves to another Daily book line,
-    changes its register number or is deleted. Those days keep the
+    changes its register number or is deleted; ``none`` for the time it
+    was on no line. Those days keep the
     commission their line held of it (RetailPL ``commission``); nothing
     else reads it."""
 
@@ -596,6 +599,9 @@ class DepartmentPastLine(Base):
     pos_codes       = Column(Text, nullable=False, default="")
     department_type = Column(String(30), nullable=False)
     commission_rate = Column(Float, nullable=True)
+    # Whether it paid money out then; None = written down before this
+    # was kept.
+    is_negative_sales = Column(Boolean, nullable=True)
     effect          = Column(Integer, nullable=False, default=1)
     # The lines its discounts and refunds went to, when apart.
     discount_line   = Column(String(40), nullable=True)

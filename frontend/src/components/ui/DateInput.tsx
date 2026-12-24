@@ -4,7 +4,7 @@ import { DayPicker } from "react-day-picker";
 import "react-day-picker/src/style.css";
 import "./dayPicker.css";
 
-import { toIsoDate } from "../../lib/datetime";
+import { isIsoDay, toIsoDate } from "../../lib/datetime";
 import { Input } from "./Input";
 import styles from "./DateInput.module.css";
 
@@ -51,7 +51,8 @@ export function DateInput({
   const [open, setOpen] = useState(false);
   const anchorRef = useRef<HTMLDivElement>(null);
 
-  const selected = value ? new Date(value + "T00:00:00") : undefined;
+  // Half typed, or typed another way (12/01/2026): no day to show yet.
+  const selected = isIsoDay(value) ? new Date(value + "T00:00:00") : undefined;
 
   function handleSelect(day: Date | undefined) {
     if (!day) return;

@@ -292,8 +292,9 @@ def pricebook_preview_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> PriceBookHarvestResponse:
-    """Distinct sellable items harvested from the store's staged
-    journal files — what a seed run would create. Writes the price
+    """Distinct sellable items the store's register sold (its booked
+    days, and the newest week still waiting to be booked): what a seed
+    run would create. Writes the price
     book, so it carries catalog.update rather than the day-close
     permission the rest of this router uses."""
     sid = resolve_store_scope(claims)
