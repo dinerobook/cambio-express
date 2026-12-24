@@ -3334,7 +3334,7 @@ export const en = {
   "sb.non_taxable_sales": "Non tax",
   "sb.sales_tax": "Sales tax",
   "sb.fuel_sales": "Fuel sales",
-  "sb.fuel_amount": "Amount",
+  "sb.fuel_amount": "Fuel sales",
   "sb.store_lines": "Your lines",
   "sb.closing_cash": "Closing cash",
   "sb.pay_ins": "Pay-ins",

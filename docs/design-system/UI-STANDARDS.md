@@ -762,7 +762,7 @@ Known shared components, and what they own:
 
 | Use this | Instead of |
 |---|---|
-| `MonthCalendar` + `MonthCalendarLegend` | a month grid, cell states, money/variance containment; a day's separate check mark (`check`: ✓ / ✗ + a word, both figures on hover and read out, never mixed into the over / short pill — the Daily book's "transactions match the register's sales", owner 2026-12-16; `note`: words in the pill's place while there is no figure yet, "Not counted", never a made-up red minus) |
+| `MonthCalendar` + `MonthCalendarLegend` | a month grid, cell states, money/variance containment; a day's separate check mark (`check`: ✓ / ✗ + a word, both figures on hover and read out, never mixed into the over / short pill — the Daily book's "transactions match the register's sales", owner 2026-12-16; `note`: words in the pill's place while there is no figure yet, "Not counted", never a made-up red minus; `showZero`: an even day shows a green $0.00 — the Retail Daily book gives every day with a sheet its over / short, owner 2026-12-24) |
 | `PeriodStepper` (+ `shiftMonth` / `addDaysIso` / `mondayOfIso` / `monthRangeIso` / `formatWeekRange` in `lib/datetime`) | a ← / label / → day, week or month bar, its "Previous month" labels, "Today" button, ← / → key handling, or your own month/week arithmetic |
 | `useStoreSelection` | a hand-rolled "Select all / N of M selected" store picker |
 | `ReportCenterPage` (`components/ReportCenter.tsx`) | a reports landing page with its own list fetch, scope message and load-error card — Reports is one page |

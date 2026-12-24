@@ -293,11 +293,14 @@ describe("Store daily book: taking the register's day close", () => {
     expect(pullStoreBookRegister).not.toHaveBeenCalled();
   });
 
-  it("shows no shortage in red until the closing cash is typed", async () => {
+  it("shows a shortage in red and says the closing cash is missing", async () => {
     const note = "Closing cash not typed yet";
     fetchDay.mockResolvedValue(TAKEN);
     const { unmount } = renderPage();
-    expect(await screen.findByText(note)).toBeInTheDocument();
+    const said = await screen.findByText(note);
+    // The same colour as the calendar's (owner, 2026-12-24).
+    expect(within(said.parentElement!).getByText(/^-\$/))
+      .toHaveStyle({ color: "var(--db-negative)" });
     unmount();
     const layout = LAYOUT.map((c) => (c.column !== "tenders" ? c : {
       ...c, sections: [...c.sections, { key: "cash", label: "Cash", fields: [
@@ -318,8 +321,7 @@ describe("Store daily book: taking the register's day close", () => {
     expect(within(wrong.parentElement!).getByRole("img")).toBeInTheDocument();
     expect(screen.queryByText(note)).not.toBeInTheDocument();
     typed.unmount();
-    // A lock is not a count: a store may lock its days and never count
-    // the cash (owner, 2026-12-22), and that is not a loss.
+    // A lock is not a count: the note stays.
     fetchDay.mockResolvedValue({ ...TAKEN, is_locked: true });
     renderPage();
     expect(await screen.findByText(note)).toBeInTheDocument();
@@ -700,10 +702,10 @@ describe("Store daily book: what the register could not place", () => {
 });
 
 // A line the store added itself (Chart of accounts → Lines) comes in
-// the layout under "Your lines", named as the store named it, and
+// the layout as its own section, named as the store named it, and
 // saves under its key like any other box.
 describe("Store daily book: the store's own lines", () => {
-  it("shows the store's own line under Your lines and saves it by its key", async () => {
+  it("shows the store's own line with no heading of its own and saves it by its key", async () => {
     const withOwn = (values: Record<string, number>) => sheet({
       layout: [
         LAYOUT[0],
@@ -725,12 +727,28 @@ describe("Store daily book: the store's own lines", () => {
     updateStoreBookDay.mockResolvedValue(withOwn({ "line:8": 4_000 }));
     const user = userEvent.setup();
     renderPage();
-    expect(await screen.findByRole("group", { name: "Your lines" })).toBeInTheDocument();
-    const ebt = screen.getByLabelText("EBT");
+    const ebt = await screen.findByLabelText("EBT");
+    expect(screen.queryByText("Your lines")).not.toBeInTheDocument();
     await user.type(ebt, "40");
     await user.tab();
     await waitFor(() => expect(updateStoreBookDay).toHaveBeenCalledTimes(1));
     expect(updateStoreBookDay).toHaveBeenCalledWith(DAY, { values: { "line:8": 4_000 } });
+  });
+});
+
+describe("Store daily book: the fuel line", () => {
+  it("is one row named Fuel sales, with no heading over it", async () => {
+    fetchDay.mockResolvedValue(sheet({
+      layout: [{ column: "sales", label: "In", sections: [
+        { key: "fuel_sales", label: "Fuel sales", fields: [
+          { key: "fuel_amount", label: "Fuel sales", gallons_field: "fuel_gallons" },
+        ] },
+      ] }],
+    }));
+    renderPage();
+    expect(await screen.findByLabelText("Fuel sales")).toBeInTheDocument();
+    expect(screen.getAllByText("Fuel sales")).toHaveLength(1);
+    expect(screen.queryByText("Amount")).not.toBeInTheDocument();
   });
 });
 

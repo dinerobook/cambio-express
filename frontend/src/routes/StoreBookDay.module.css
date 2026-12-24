@@ -127,6 +127,16 @@
   border-top: 1px solid var(--db-border);
 }
 
+/* The store's own lines go on from the lines above: one list. */
+.group + .readsOn {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.group:has(+ .readsOn) {
+  padding-bottom: 0;
+}
+
 .groupHead {
   display: flex;
   align-items: baseline;

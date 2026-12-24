@@ -23,6 +23,7 @@ import { canDo } from "../lib/access";
 import { ApiError, apiErrorMessage } from "../lib/api";
 import { useApiErrorToast } from "../lib/useApiErrorToast";
 import { useInTurn } from "../lib/useInTurn";
+import { OWN_SECTION } from "../lib/storeBookLines";
 import { useUnsavedGuard } from "../lib/useUnsavedGuard";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import {
@@ -85,6 +86,7 @@ const OPENING_BALANCE = "opening_balance";
 // The group holding Taxable and Non tax, where the department sums
 // button sits.
 const SALES_SECTION = "sales";
+const PAID_OUT_SECTION = "paid_out";
 
 /** A box as it was when its save was asked for: that figure goes, also
  *  on a second try, and a later one waits for its own save. */
@@ -556,10 +558,9 @@ export default function StoreBookDay() {
                 : t("sbDay.overShortTipLottery", { amount: fmtMoney2(lotteryOverShort / 100) })}
               value={(totals.overShort + (lotteryOverShort ?? 0)) / 100}
               negative={totals.overShort + (lotteryOverShort ?? 0) < 0}
-              // Before the cash is counted the day always looks short:
-              // not a loss, so no red until Closing cash is typed. A
-              // lock is not a count: a store may lock and never count.
-              pending={totals.overShort !== 0 && !money[CLOSING_CASH]
+              // The figure and its colour are the calendar's, whatever is
+              // still missing (owner, 2026-12-24); the note says why.
+              note={totals.overShort !== 0 && !money[CLOSING_CASH]
                 ? t("sbDay.overShortPending") : undefined}
             />
             {locked ? (
@@ -645,24 +646,30 @@ export default function StoreBookDay() {
                 />
                 {/* One card per column: a ledger, not a wall of boxes.
                     A group's heading is left out when it would only
-                    repeat the name of its one line. */}
+                    repeat the name of its one line, and the store's
+                    own lines have none: they read on from the lines
+                    above them (owner, 2026-12-24). */}
                 <Card className={styles.sheet} padding="0.2rem 0.9rem">
-                  {column.sections.map((section) => {
+                  {column.sections.map((section, i) => {
                     const title = storeBookLabel(section.key, section.label);
-                    const only = section.fields.length === 1
-                      ? section.fields[0] : null;
-                    const repeats = only != null
-                      && storeBookLabel(only.key, only.label) === title;
+                    const own = section.key === OWN_SECTION;
+                    const bare = own || headingRepeats(section);
+                    const above = column.sections[i - 1];
+                    // No rule between the two, unless the lines above
+                    // stand under a heading that is not theirs too.
+                    const readsOn = own && above != null
+                      && (headingRepeats(above) || above.key === PAID_OUT_SECTION);
                     const titleId = `${groupIdBase}-${section.key}`;
                     return (
                       <div
-                        key={section.key} className={styles.group}
+                        key={section.key}
+                        className={`${styles.group}${readsOn ? ` ${styles.readsOn}` : ""}`}
                         // A group of one line that carries the same
                         // name needs no second announcement.
-                        role={repeats ? undefined : "group"}
-                        aria-labelledby={repeats ? undefined : titleId}
+                        role={bare ? undefined : "group"}
+                        aria-labelledby={bare ? undefined : titleId}
                       >
-                        {!repeats && (
+                        {!bare && (
                           <div className={styles.groupHead}>
                             <div id={titleId} className={styles.groupTitle}>
                               {title}
@@ -758,6 +765,14 @@ export default function StoreBookDay() {
       <ConfirmDialog {...guard.dialogProps} />
     </PageShell>
   );
+}
+
+
+/** A group of one line whose name is the group's name. */
+function headingRepeats(section: StoreBookSheet["layout"][number]["sections"][number]) {
+  const only = section.fields.length === 1 ? section.fields[0] : null;
+  return only != null
+    && storeBookLabel(only.key, only.label) === storeBookLabel(section.key, section.label);
 }
 
 

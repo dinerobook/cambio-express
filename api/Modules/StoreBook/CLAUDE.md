@@ -17,10 +17,12 @@ Modisoft; until then Sales and Tenders, and the code keeps the keys
 `sales` / `tenders`). Over/short is Out minus In. Money is integer cents.
 
 ## The sheet
-- **A day with no closing cash typed is not short** (owner,
-  2026-12-22: not every store counts). The month calendar gives it no
-  over / short pill (`StoreBookMonthRow.cash_counted`) and the day page
-  no red, locked or not.
+- **Over / short always shows, green (over or even) or red (short)**,
+  in every calendar day that has a sheet and on the day page, whatever
+  the person left out (owner, 2026-12-24, replacing the "no closing
+  cash, no red" of 2026-12-22): a missing figure is theirs to type. The
+  day page still says "Closing cash not typed yet" under it. The
+  Retail P&L still counts no loss on a day with no closing cash.
 - **Only the register's own lines are built in** (owner, 2026-12-10:
   "bs wahi rehne do jo built in gilbarco se ati ha"): Taxable, Non
   tax, Sales tax, Fuel (+ gallons), Cards, Gas POS cards, Purchases,
@@ -487,7 +489,8 @@ its own daily book fields; two of their stores show different sets.
 - **A store adds a line**: name (unique among its own, at most 40) and
   column (Sales, Tenders, Deposit & balance). Its key is `line:<id>`;
   it sits at the end of its column in the section `store_lines`
-  ("Your lines"). Its Sales and Tenders lines are chart of accounts
+  ("Your lines"; the day page shows no such heading: they read on from
+  the lines above, owner 2026-12-24). Its Sales and Tenders lines are chart of accounts
   targets (`store_targets`), its Deposit lines are not, like the
   built-in ones.
 - **A store switches a line off** it does not use, built-in or its

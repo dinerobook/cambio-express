@@ -550,8 +550,6 @@ def month_summary(
             "deposit_cents": totals["deposit"],
             "over_short_cents": totals["tenders"] - totals["sales"],
             "is_locked": entry.locked_at is not None,
-            # Nobody counted the cash: the day only looks short.
-            "cash_counted": bool(get_cents(entry, "closing_cash")),
         })
     return out
 

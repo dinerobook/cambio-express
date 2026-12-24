@@ -27882,10 +27882,6 @@
       "StoreBookMonthRow": {
         "additionalProperties": false,
         "properties": {
-          "cash_counted": {
-            "title": "Cash Counted",
-            "type": "boolean"
-          },
           "deposit_cents": {
             "title": "Deposit Cents",
             "type": "integer"
@@ -27933,8 +27929,7 @@
           "tenders_cents",
           "deposit_cents",
           "over_short_cents",
-          "is_locked",
-          "cash_counted"
+          "is_locked"
         ],
         "title": "StoreBookMonthRow",
         "type": "object"

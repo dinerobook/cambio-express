@@ -30,6 +30,9 @@ export interface MonthCalendarDay {
   /** Variance in DOLLARS. A non-zero value renders the +/- pill,
    *  tinted by sign. Pass 0 or omit for no pill. */
   variance?: number;
+  /** Shows the pill for a variance of 0 too, in green ("$0.00"): the
+   *  day balances. Without it an even day has no pill. */
+  showZero?: boolean;
   /** Renders the lock mark and a dashed border. */
   locked?: boolean;
   /** Tints the cell as "this day has something in it". */
@@ -118,7 +121,9 @@ export function MonthCalendar({
           const iso = isoDate(year, month, day);
           const info = dayFor(iso);
           const variance = info?.variance ?? 0;
-          const hasVariance = Math.abs(variance) >= 0.005;
+          const even = Math.abs(variance) < 0.005;
+          const hasVariance = !even || Boolean(info?.showZero);
+          const short = !even && variance < 0;
           const cls = [
             styles.cell,
             info?.hasData ? styles.hasData : "",
@@ -179,7 +184,7 @@ export function MonthCalendar({
                   {hasVariance && (
                     <span
                       className={`${styles.dot} ${
-                        variance > 0 ? styles.dotOverPos : styles.dotOverNeg
+                        short ? styles.dotOverNeg : styles.dotOverPos
                       }`}
                     />
                   )}
@@ -195,11 +200,11 @@ export function MonthCalendar({
                   {hasVariance && (
                     <span
                       className={`${styles.pill} ${
-                        variance > 0 ? styles.pillOver : styles.pillShort
+                        short ? styles.pillShort : styles.pillOver
                       }`}
                       title={info.varianceTitle}
                     >
-                      {variance > 0 ? "+" : "−"}
+                      {even ? "" : short ? "−" : "+"}
                       {Math.abs(variance).toLocaleString(undefined, {
                         style: "currency", currency: "USD",
                       })}

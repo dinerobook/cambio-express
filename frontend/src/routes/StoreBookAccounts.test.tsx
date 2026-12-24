@@ -73,7 +73,7 @@ const LAYOUT = [
         { key: "lotto_sales", label: "Lotto sales" },
       ] },
       { key: "fuel_sales", label: "Fuel sales", fields: [
-        { key: "fuel_amount", label: "Amount", gallons_field: "fuel_gallons" },
+        { key: "fuel_amount", label: "Fuel sales", gallons_field: "fuel_gallons" },
       ] },
     ],
   },

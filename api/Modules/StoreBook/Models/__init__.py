@@ -60,7 +60,7 @@ FIELD_GROUPS: list[dict] = [
                 {"key": "sales_tax", "label": "Sales tax"},
             ]},
             {"key": "fuel_sales", "label": "Fuel sales", "fields": [
-                {"key": "fuel_amount", "label": "Amount",
+                {"key": "fuel_amount", "label": "Fuel sales",
                  "gallons_field": "fuel_gallons"},
             ]},
             {"key": "cash_in", "label": "Cash in", "fields": [

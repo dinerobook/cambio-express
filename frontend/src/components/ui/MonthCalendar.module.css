@@ -276,7 +276,7 @@
      pill's padding + border push it back outside the cell. */
   box-sizing: border-box;
   font-family: var(--db-font-mono);
-  font-size: clamp(0.55rem, 9cqi, 0.65rem);
+  font-size: clamp(0.55rem, 11.5cqi, 0.75rem);
   font-weight: 600;
   padding: 0.1rem 0.35rem;
   border-radius: 0.3rem;

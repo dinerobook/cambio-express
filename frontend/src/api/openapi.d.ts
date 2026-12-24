@@ -20430,8 +20430,6 @@ export interface components {
         };
         /** StoreBookMonthRow */
         StoreBookMonthRow: {
-            /** Cash Counted */
-            cash_counted: boolean;
             /** Deposit Cents */
             deposit_cents: number;
             /** Entry Date */

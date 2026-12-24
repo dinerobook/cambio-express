@@ -3338,7 +3338,7 @@ export const es: Record<MessageKey, string> = {
   "sb.non_taxable_sales": "No gravable",
   "sb.sales_tax": "Impuesto de venta",
   "sb.fuel_sales": "Ventas de combustible",
-  "sb.fuel_amount": "Monto",
+  "sb.fuel_amount": "Ventas de combustible",
   "sb.store_lines": "Tus líneas",
   "sb.closing_cash": "Efectivo al cierre",
   "sb.pay_ins": "Entradas de caja",
