@@ -9,6 +9,8 @@ Mounts at `/api/v2/monthly/*`. Read-side endpoints:
   GET /monthly/{year}/{month} → single-month P&L, live from the daily
                                 books + bank feed; 404 only when
                                 nothing at all feeds the month
+  POST /monthly/{year}/{month}/close, /reopen
+                              → keep a month's figures, or let them move
   GET /monthly/{year}/{month}/transactions
                               → every dollar of the month, one row
                                 each (flag `pl_transactions`)
@@ -20,17 +22,27 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Path, Query
 from sqlalchemy.orm import Session
 
 from api.Core.Audit import audit_operator
+from api.Core.Clock import store_local_today
 from api.Core.Database import get_db
 from api.Core.Pagination import PaginationParams, pagination_dep, paginate_list
 from api.Modules.Auth.Controllers import get_principal
 from api.Modules.Auth.Services import resolve_store_scope
-from api.Modules.Auth.Services.principal import require_permission
+from api.Modules.Auth.Services.principal import has_permission, require_permission
 from api.Modules.Monthly.Repositories import list_logged_months
+from api.Modules.Monthly.Requests.monthly import (
+    MonthCloseRequest, MonthReopenResponse, ProfitOwnerShare, ProfitOwnersResponse,
+    ProfitOwnersUpdateRequest,
+)
+from api.Modules.Monthly.Requests.tally import (
+    TallyPlace, TallyReason, TallyResponse, TallyUnknown,
+)
 from api.Modules.Monthly.Requests.transactions import (
     StarterApplyRequest, StarterApplyResponse, StarterType, StarterTypesResponse,
 )
 from api.Modules.Monthly.Requests import (
     MonthLogged,
+    MonthCloseChange,
+    MonthCloseInfo,
     MonthlyAutoFigure,
     MonthlyCustomLine,
     MonthlyLabelsResponse,
@@ -138,6 +150,43 @@ def _to_row(db: Session, s: MonthlySummary) -> MonthlyRow:
         # return-check workflow), not only what was last saved.
         kw[f] = s.value(f)
     return MonthlyRow(**kw)
+
+
+def _shares(owners: list[Any]) -> list[ProfitOwnerShare]:
+    return [ProfitOwnerShare(name=o.name, percent=o.share_bp / 100.0) for o in owners]
+
+
+def _close_info(db: Session, sid: int, y: int, m: int) -> MonthCloseInfo | None:
+    from api.Modules.Monthly.Services.closing import changes, find_close
+    from api.Modules.Monthly.Services.monthly import live_summary
+    from api.Modules.Tenancy.Models import User
+
+    close = find_close(db, sid, y, m)
+    if close is None:
+        return None
+    who = db.get(User, close.closed_by) if close.closed_by else None
+    return MonthCloseInfo(
+        closed_at=close.closed_at, tallied=bool(close.tallied),
+        closed_by=str(who.full_name or who.username) if who is not None else "",
+        changes=[
+            MonthCloseChange(
+                line=c.line, name=c.name, was=c.was_cents / 100.0, now=c.now_cents / 100.0,
+            )
+            for c in changes(close, live_summary(db, sid, y, m))
+        ],
+    )
+
+
+def _refuse_closed(db: Session, sid: int, y: int, m: int) -> None:
+    """409 while the month is closed: its P&L is changed by reopening
+    it, never under it."""
+    from api.Modules.Monthly.Services.closing import find_close
+
+    if find_close(db, sid, y, m) is not None:
+        raise HTTPException(status_code=409, detail={
+            "code": "month_closed",
+            "message": "This month is closed. Reopen it to change it.",
+        })
 
 
 def _month_labels(db: Session, store_id: int) -> dict[str, str]:
@@ -461,11 +510,17 @@ def monthly_route(
             status_code=404,
             detail="Nothing recorded for this month yet",
         )
+    from api.Modules.Monthly.Services.closing import can_close, find_close, owners_of
     from api.Modules.Monthly.Services.ledger import pl_transactions_enabled
     return MonthlyResponse(
         report=_to_row(db, summary),
         labels=_month_labels(db, store_id),
         transactions_enabled=pl_transactions_enabled(db, store_id),
+        close=_close_info(db, store_id, int(year), int(month)),
+        can_close=can_close(int(year), int(month), store_local_today(db, store_id)),
+        owners=_shares(owners_of(
+            db, store_id, find_close(db, store_id, int(year), int(month)),
+        )) if has_permission(claims, "profit_split", "read") else None,
     )
 
 
@@ -555,6 +610,47 @@ def monthly_transactions_route(
     )
 
 
+@router.get("/{year}/{month}/tally", response_model=TallyResponse)
+def tally_route(
+    year: int = Path(..., ge=2000, le=2100),
+    month: int = Path(..., ge=1, le=12),
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> TallyResponse:
+    """The month-end tally: the money counted (cash, bank, on its way,
+    owed) against the P&L, and what is on one side only
+    (Services/tally.py). It lists bank rows, so it needs
+    `bank_sync.read` beside `monthly.read`. Read only."""
+    from api.Modules.Monthly.Services.tally import FIRST_MONTH, Tally, tally_month
+
+    require_permission(claims, "monthly", "read")
+    require_permission(claims, "bank_sync", "read")
+    sid = resolve_store_scope(claims)
+    y, m = int(year), int(month)
+    started = (y, m) >= FIRST_MONTH
+    t = (tally_month(db, sid, y, m, today=store_local_today(db, sid)) if started
+         else Tally(date(y, m, 1), None))
+
+    def reasons(rows: list[Any]) -> list[TallyReason]:
+        return [TallyReason(
+            key=r.key, amount=r.cents / 100.0, day=r.day, text=r.text,
+            transaction_id=r.transaction_id) for r in rows]
+
+    return TallyResponse(
+        started=started, opening_day=t.start, as_of=t.as_of, final=t.final,
+        tallies=t.tallies,
+        places=[TallyPlace(key=p.key, opening=p.opening_cents / 100.0,
+                           closing=p.closing_cents / 100.0)
+                for p in t.places if p.opening_cents or p.closing_cents],
+        opening=t.opening_cents / 100.0, closing=t.closing_cents / 100.0,
+        net_profit=t.net_profit_cents / 100.0, taken_out=t.taken_out_cents / 100.0,
+        gap=t.gap_cents / 100.0, reasons=reasons(t.reasons),
+        unexplained=t.unexplained_cents / 100.0,
+        unknown=[TallyUnknown(key=u.key, text=u.text) for u in t.unknown],
+        slow=reasons(t.slow),
+    )
+
+
 def _acceptable(r: Any) -> bool:
     """A daily entry still on its own line, with a suggestion. A bank
     row's suggestion is answered in Reconcile, never here (owner,
@@ -594,6 +690,7 @@ def accept_suggestions_route(
             },
         )
     y, m = int(year), int(month)
+    _refuse_closed(db, sid, y, m)
     wanted = set(body.entry_ids)
     moved = _put_entries(db, sid, [
         (int(r.entry_id), r.suggested_slug)
@@ -681,6 +778,7 @@ def entry_category_route(
             status_code=422,
             detail="Only cash and check expenses and purchases can go on another line.",
         )
+    _refuse_closed(db, sid, item.report_date.year, item.report_date.month)
     slug = body.slug.strip()
     if slug and not is_valid_target(db, sid, slug):
         raise HTTPException(
@@ -725,6 +823,7 @@ def update_monthly_route(
     """
     require_permission(claims, "monthly", "update")
     sid = resolve_store_scope(claims)
+    _refuse_closed(db, sid, int(year), int(month))
     payload = body.model_dump(exclude_unset=True)
     notes_sent = "notes" in payload
     notes = payload.pop("notes", "")
@@ -769,6 +868,102 @@ def update_monthly_route(
     return MonthlyResponse(
         report=_to_row(db, summary),
         labels=_month_labels(db, sid),
+    )
+
+
+@router.put("/owners", response_model=ProfitOwnersResponse)
+def save_owners_route(
+    body: ProfitOwnersUpdateRequest = Body(...),
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> ProfitOwnersResponse:
+    """Save who owns the store and each one's share of the profit, all
+    together: they add up to 100% (422 with a `field` when not). Needs
+    `profit_split.update`. A closed month keeps its own. Audited."""
+    from api.Modules.Monthly.Services.profit_split import SplitError, save_owners
+
+    require_permission(claims, "profit_split", "update")
+    sid = resolve_store_scope(claims)
+    try:
+        owners = save_owners(db, sid, [(o.name, o.percent) for o in body.owners])
+    except SplitError as exc:
+        raise HTTPException(status_code=422, detail={
+            "field": "owners", "message": str(exc),
+        }) from exc
+    audit_operator(
+        db, claims, action="profit_owners_update", target_type="store",
+        target_id=str(sid), target_label="Profit split",
+        summary=(", ".join(f"{o.name} {o.share_bp / 100:g}%" for o in owners)
+                 or "removed")[:500],
+    )
+    db.commit()
+    return ProfitOwnersResponse(owners=_shares(owners))
+
+
+@router.post("/{year}/{month}/close", response_model=MonthCloseInfo)
+def close_month_route(
+    year: int = Path(..., ge=2000, le=2100),
+    month: int = Path(..., ge=1, le=12),
+    body: MonthCloseRequest = Body(...),
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> MonthCloseInfo:
+    """Keep the month's P&L as it stands (Services/closing.py). Needs
+    its own box, `month_close.update`. 409 with a `code` when it is
+    not over, does not tally, or cannot be tallied and the person did
+    not say to close it anyway (`without_tally`). Audited."""
+    from api.Modules.Monthly.Services.closing import CannotClose, close_month
+
+    require_permission(claims, "month_close", "update")
+    sid = resolve_store_scope(claims)
+    y, m = int(year), int(month)
+    try:
+        close = close_month(
+            db, sid, y, m, user_id=int(claims["sub"]),
+            today=store_local_today(db, sid), without_tally=body.without_tally,
+        )
+    except CannotClose as exc:
+        raise HTTPException(
+            status_code=409, detail={"code": exc.code, "message": exc.message},
+        ) from exc
+    _audit_close(db, claims, "month_close", y, m,
+                 "closed" if close.tallied else "closed without a tally")
+    db.commit()
+    info = _close_info(db, sid, y, m)
+    assert info is not None
+    return info
+
+
+@router.post("/{year}/{month}/reopen", response_model=MonthReopenResponse)
+def reopen_month_route(
+    year: int = Path(..., ge=2000, le=2100),
+    month: int = Path(..., ge=1, le=12),
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> MonthReopenResponse:
+    """Open a closed month again: its P&L is live from now on. Needs
+    `month_close.update`; an open month answers `reopened: false`.
+    Audited."""
+    from api.Modules.Monthly.Services.closing import find_close
+
+    require_permission(claims, "month_close", "update")
+    sid = resolve_store_scope(claims)
+    y, m = int(year), int(month)
+    close = find_close(db, sid, y, m)
+    if close is None:
+        return MonthReopenResponse(reopened=False)
+    db.delete(close)
+    _audit_close(db, claims, "month_reopen", y, m, "reopened")
+    db.commit()
+    return MonthReopenResponse(reopened=True)
+
+
+def _audit_close(
+    db: Session, claims: dict[str, Any], action: str, y: int, m: int, summary: str,
+) -> None:
+    audit_operator(
+        db, claims, action=action, target_type="monthly",
+        target_id=f"{y}-{m:02d}", target_label=f"{y}-{m:02d}", summary=summary,
     )
 
 

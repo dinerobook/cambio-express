@@ -1,0 +1,52 @@
+/* The month-end tally (MonthTally.tsx). */
+.amount {
+  font-family: var(--db-font-mono);
+  white-space: nowrap;
+}
+
+.own {
+  font-weight: 600;
+}
+
+.detail {
+  display: block;
+  margin-top: 0.15rem;
+  font-size: 0.78rem;
+  color: var(--db-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.unknown {
+  margin: 0.4rem 0 0;
+  padding-left: 1.1rem;
+}
+
+/* Four columns do not fit a phone: the name, then its three amounts
+ * under it, each with its heading. The cells' padding is inline (the
+ * kit's), so it moves to the row. */
+@media (max-width: 36rem) {
+  .stackHead {
+    display: none;
+  }
+
+  .stackRow {
+    display: block;
+    padding: 0.6rem 0.25rem;
+    border-bottom: 1px solid var(--db-border-subtle);
+  }
+
+  .stackRow > td {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.1rem 0 !important;
+    border: 0 !important;
+  }
+
+  .stackRow > td[data-label]::before {
+    content: attr(data-label);
+    font-family: var(--db-font-body);
+    font-weight: 400;
+    color: var(--db-text-muted);
+  }
+}

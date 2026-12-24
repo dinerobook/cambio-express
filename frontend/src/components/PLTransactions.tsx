@@ -16,6 +16,7 @@ import { hasPermission } from "../lib/permissions";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import { csvDate, formatDate } from "../lib/datetime";
 import { csvMoney } from "../lib/csv";
+import { reconcileRowLink } from "../lib/reconcile";
 import { dayListText } from "../lib/dayList";
 import { t, tn, useT, type MessageKey } from "../i18n";
 import styles from "./PLTransactions.module.css";
@@ -42,14 +43,6 @@ const STATUS: Record<PLTransactionRow["status"], { label: MessageKey; tone: Pill
   ach: { label: "plTx.status.ach", tone: "accent" },
   in_commission: { label: "plTx.status.in_commission", tone: "neutral" },
 };
-
-/** A bank row where it is answered: Reconcile, on its day. */
-function reconcileLink(r: PLTransactionRow): string {
-  const day = r.bank_date || r.day || "";
-  return `/bank-transactions?${new URLSearchParams({
-    tab: "reconciled", posted_from: day, posted_to: day, q: r.description,
-  }).toString()}`;
-}
 
 /** The line a daily entry of a kind counts on when nobody moved it
  *  (the server's `entry_categories.movable_kinds`). */
@@ -163,7 +156,7 @@ export function PLTransactions({
             {r.txn_id != null && (
               <span className={styles.sub}>
                 {r.account_label && `${r.account_label} · `}
-                <AppLink to={reconcileLink(r)}>{tr("plTx.inReconcile")}</AppLink>
+                <AppLink to={reconcileRowLink(r.bank_date || r.day, r.description)}>{tr("plTx.inReconcile")}</AppLink>
               </span>
             )}
           </span>

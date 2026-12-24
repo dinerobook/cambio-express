@@ -1,5 +1,5 @@
 """Pydantic schemas for the monthly P&L read-side."""
-from datetime import date
+from datetime import date, datetime
 
 from typing import Literal
 
@@ -152,6 +152,66 @@ class MonthlyRow(BaseModel):
     custom_lines:           list[MonthlyCustomLine] = []
 
 
+class MonthCloseChange(BaseModel):
+    """A line that would read differently if the month were open."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    # A line's field, or ``plc_<id>`` with the category's name.
+    line: str
+    name: str = ""
+    was: float
+    now: float
+
+
+class MonthCloseInfo(BaseModel):
+    """A closed month (Monthly INVARIANTS "Closing a month")."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    closed_at: datetime
+    closed_by: str = ""
+    # False = closed with no tally to go by.
+    tallied: bool
+    changes: list[MonthCloseChange] = []
+
+
+class MonthCloseRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # Close a month that cannot be tallied (no bank feed, no count).
+    without_tally: bool = False
+
+
+class MonthReopenResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reopened: bool
+
+
+class ProfitOwnerShare(BaseModel):
+    """One owner of the store and their share of the profit."""
+
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
+    name: str = Field(max_length=200)
+    percent: float
+
+
+class ProfitOwnersUpdateRequest(BaseModel):
+    """Every owner at once; an empty list takes the split away."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    owners: list[ProfitOwnerShare] = Field(max_length=50)
+
+
+class ProfitOwnersResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    owners: list[ProfitOwnerShare]
+
+
 class MonthlyResponse(BaseModel):
     """Wrapped single-month payload. `report` is None when no
     row exists for the (year, month) — clients distinguish via
@@ -169,6 +229,12 @@ class MonthlyResponse(BaseModel):
     # `bank_matching`, Services/ledger.py): the page shows the tab and
     # each statement line opens its rows.
     transactions_enabled: bool = False
+    # Set while the month is closed: `report` is what it was closed with.
+    close: MonthCloseInfo | None = None
+    # The month is over and may be closed now.
+    can_close: bool = False
+    # Who shares the month's profit; None without `profit_split.read`.
+    owners: list[ProfitOwnerShare] | None = None
 
 
 class MonthlyLeftOut(BaseModel):

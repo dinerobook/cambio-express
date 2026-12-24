@@ -9,7 +9,10 @@ import {
 } from "../api/monthly";
 import { DayLinks } from "../components/DayLinks";
 import { Delta } from "../components/Delta";
+import { ProfitSplit } from "../components/ProfitSplit";
 import { PLTransactions } from "../components/PLTransactions";
+import { ClosedMonthNotice, CloseMonthButton } from "../components/MonthClose";
+import { MonthTally } from "../components/MonthTally";
 import { PossibleDoublesNotice } from "./BankMatching";
 import { StatementTable, type StatementRow } from "../components/StatementTable";
 import { apiErrorMessage } from "../lib/api";
@@ -19,7 +22,7 @@ import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import {
   Alert, AppLink, ButtonLink, Card, DateRangePicker, Disclosure, Empty, EmptyState,
   ErrorState, InfoTip, Loading, PageHeader, KpiCard, KpiGrid, PageShell, PeriodStepper,
-  Pill, Section,
+  Pill, Section, TabsBar, TabsButton,
   type PillTone,
 } from "../components/ui";
 import styles from "./Monthly.module.css";
@@ -128,7 +131,6 @@ export default function Monthly() {
     params.set("year", String(ym.year));
     params.set("month", String(ym.month));
     params.delete("page");
-    params.delete("tab");
     setSP(params, { replace: true });
   }
 
@@ -139,6 +141,10 @@ export default function Monthly() {
   const canOpenLines = Boolean(detail.data?.transactions_enabled)
     && hasPermission("bank_sync", "read");
   const line = canOpenLines && detail.data?.report ? sp.get("line") ?? "" : "";
+  // The month-end tally lists bank rows too: the same two boxes.
+  const canTally = !!year && !!month && hasPermission("bank_sync", "read");
+  const tallying = canTally && !line && sp.get("tab") === "tally";
+  const closed = detail.data?.close ?? null;
   const statementHref = `/monthly?year=${year}&month=${month}`;
   const lineHref = canOpenLines && year && month
     ? (key: string) => `${statementHref}&line=${key}`
@@ -182,7 +188,10 @@ export default function Monthly() {
             <ButtonLink to="/account/categories" tone="secondary" size="sm">
               {t("pl.categoriesButton")}
             </ButtonLink>
-            {year && month && (
+            {year && month && detail.data?.can_close && !closed && (
+              <CloseMonthButton year={year} month={month} label={monthLabel} />
+            )}
+            {year && month && !closed && (
               <ButtonLink
                 to={`/monthly/edit?year=${year}&month=${month}`}
                 tone="primary"
@@ -204,6 +213,26 @@ export default function Monthly() {
       {canOpenLines && year && month && (
         <PossibleDoublesNotice month={`${year}-${String(month).padStart(2, "0")}`} />
       )}
+      {canTally && !line && (
+        <TabsBar>
+          <TabsButton active={!tallying} onClick={() => setSP({ year: yearParam!, month: monthParam! })}>
+            {t("tally.tabStatement")}
+          </TabsButton>
+          <TabsButton
+            active={tallying}
+            onClick={() => setSP({ year: yearParam!, month: monthParam!, tab: "tally" })}
+          >
+            {t("tally.tab")}
+          </TabsButton>
+        </TabsBar>
+      )}
+      {closed && year && month && (
+        <ClosedMonthNotice
+          year={year} month={month} label={monthLabel}
+          close={closed} labels={detail.data?.labels ?? {}}
+        />
+      )}
+      {tallying && <MonthTally year={year!} month={month!} />}
       {detail.isLoading && <Loading />}
       {detail.isError && (
         <ErrorState
@@ -211,7 +240,7 @@ export default function Monthly() {
           onRetry={() => { void detail.refetch(); }}
         />
       )}
-      {detail.data?.report == null && !detail.isLoading && !detail.isError
+      {!tallying && detail.data?.report == null && !detail.isLoading && !detail.isError
         && year && month && (
         <Card>
           <EmptyState
@@ -225,13 +254,21 @@ export default function Monthly() {
           />
         </Card>
       )}
-      {detail.data?.report && !line && (
+      {detail.data?.report && !line && !tallying && (
         <ReportContent
           r={detail.data.report}
           labels={detail.data.labels}
           previous={previous.data?.report ?? null}
           previousLabel={prev ? monthName(prev.month, "short") : ""}
           lineHref={lineHref}
+          closed={closed != null}
+        />
+      )}
+      {detail.data?.report && detail.data.owners && !line && !tallying && (
+        <ProfitSplit
+          key={`${year}-${month}`}
+          owners={detail.data.owners} netProfit={detail.data.report.net_profit}
+          closed={closed != null}
         />
       )}
       {line && detail.data && year && month && (
@@ -298,7 +335,7 @@ function RangeView({
 }
 
 function ReportContent({
-  r, labels, previous, previousLabel, lineHref, readOnly = false,
+  r, labels, previous, previousLabel, lineHref, readOnly = false, closed = false,
 }: {
   r: MonthlyRow;
   /** The store's own name per P&L column, from the server. */
@@ -309,6 +346,8 @@ function ReportContent({
   lineHref?: (key: string) => string;
   /** A date range: nothing here is edited, so no "add under Edit". */
   readOnly?: boolean;
+  /** Its figures are kept, so they are not said to be live. */
+  closed?: boolean;
 }) {
   const margin = r.total_income > 0
     ? Math.round((r.net_profit / r.total_income) * 1000) / 10
@@ -320,15 +359,17 @@ function ReportContent({
 
   return (
     <>
-      <p className={styles.status}>
-        <Pill tone="accent" dot>{t("pl.live")}</Pill>
-        <span>
-          {r.days_entered > 0
-            ? tn("pl.builtFrom", r.days_entered, fmtNumber)
-            : t("pl.noDays")}
-          {!readOnly && !r.saved && r.days_entered > 0 && <InfoTip text={t("pl.addUnderEdit")} />}
-        </span>
-      </p>
+      {!closed && (
+        <p className={styles.status}>
+          <Pill tone="accent" dot>{t("pl.live")}</Pill>
+          <span>
+            {r.days_entered > 0
+              ? tn("pl.builtFrom", r.days_entered, fmtNumber)
+              : t("pl.noDays")}
+            {!readOnly && !r.saved && r.days_entered > 0 && <InfoTip text={t("pl.addUnderEdit")} />}
+          </span>
+        </p>
+      )}
       {(r.uncounted_days ?? []).length > 0 && (
         <div className={styles.uncounted}>
           {tn("pl.uncountedDays", r.uncounted_days.length, fmtNumber)}

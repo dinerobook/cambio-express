@@ -10,11 +10,15 @@
 * ``MonthlyOwnFigure``  — one row per (store, month, line) a person
                           saved a figure of their own for. It counts
                           instead of the automatic one.
+* ``MonthClose``        — one row per (store, month) somebody closed:
+                          the figures the month keeps from then on.
+* ``ProfitOwner``       — one row per owner of a store and the share
+                          of the profit that is theirs.
 """
 from __future__ import annotations
 
 from sqlalchemy import (
-    BigInteger, Column, DateTime, ForeignKey, Integer, String, Text,
+    JSON, BigInteger, Boolean, Column, DateTime, ForeignKey, Integer, String, Text,
     UniqueConstraint,
 )
 
@@ -284,6 +288,51 @@ class MonthlyOwnFigure(Base):
     updated_by   = Column(Integer, ForeignKey("tenancy_user.id"), nullable=True)
 
 
+class MonthClose(Base):
+    """A closed month: its P&L as it stood, kept whatever changes under
+    it later (owner, 2026-12-23). Reopening deletes the row; the audit
+    log keeps who closed and reopened it. ``Services/closing.py`` is the
+    only writer; Monthly INVARIANTS "Closing a month".
+    """
+
+    __tablename__ = "msb_month_close"
+    __table_args__ = (
+        UniqueConstraint("store_id", "year", "month", name="uq_month_close"),
+    )
+    id        = Column(Integer, primary_key=True)
+    store_id  = Column(
+        Integer, ForeignKey("tenancy_store.id"), nullable=False, index=True,
+    )
+    year      = Column(Integer, nullable=False)
+    month     = Column(Integer, nullable=False)
+    # {"lines": {field: cents}, "custom": [{id, slug, name, section,
+    # parent, parent_name, cents}], "owners": [[name, share_bp]]}: every
+    # line with a figure, and the owners' shares that day.
+    figures   = Column(JSON, nullable=False)
+    # It tallied to the cent; False = closed with no tally to go by
+    # (no bank feed).
+    tallied   = Column(Boolean, nullable=False)
+    closed_at = Column(DateTime, nullable=False, default=utc_now)
+    closed_by = Column(Integer, ForeignKey("tenancy_user.id"), nullable=True)
+
+
+class ProfitOwner(Base):
+    """One owner of the store and their share of the profit (owner,
+    2026-12-23: each store sets up its own). A store's shares add up to
+    100%; ``Services/profit_split.py`` saves them together.
+    """
+
+    __tablename__ = "msb_profit_owner"
+    id       = Column(Integer, primary_key=True)
+    store_id = Column(
+        Integer, ForeignKey("tenancy_store.id"), nullable=False, index=True,
+    )
+    name     = Column(String(60), nullable=False)
+    # Hundredths of a percent: 33.33% is 3333, the whole is 10000.
+    share_bp = Column(Integer, nullable=False)
+    position = Column(Integer, nullable=False, default=0)
+
+
 class CategoryTemplate(Base):
     """One starting P&L category for a kind of business, kept by the
     superadmin (System → Starting categories; owner, 2026-12-18). A
@@ -309,6 +358,6 @@ class CategoryTemplate(Base):
 
 
 __all__ = [
-    "CategoryTemplate", "MonthlyFinancial", "MonthlyLineLabel",
-    "MonthlyOwnFigure", "MonthlyPLCategory",
+    "CategoryTemplate", "MonthClose", "MonthlyFinancial", "MonthlyLineLabel",
+    "MonthlyOwnFigure", "MonthlyPLCategory", "ProfitOwner",
 ]
