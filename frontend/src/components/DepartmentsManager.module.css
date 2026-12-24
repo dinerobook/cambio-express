@@ -82,6 +82,13 @@
   }
 }
 
+/* A type that is never taxed says so in place of the tick: a plain
+ * line, with no box beside it to line up with. */
+.neverTaxed {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
 /* The department's yes / no settings, side by side, wrapping. */
 .checkList {
   grid-column: 1 / -1;

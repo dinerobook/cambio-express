@@ -697,7 +697,7 @@ function DepartmentForm({
           </Checkbox>
         </div>
         ) : (
-          <p className={styles.taxCheck}>{t("dept.noTaxForType")}</p>
+          <p className={styles.neverTaxed}>{t("dept.noTaxForType")}</p>
         )}
         {allowTax && taxable ? (
           <Field
@@ -715,7 +715,7 @@ function DepartmentForm({
               }}
             />
           </Field>
-        ) : (
+        ) : allowTax && (
           <span aria-hidden="true" />
         )}
         {allowNegative && (
