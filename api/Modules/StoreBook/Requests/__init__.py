@@ -184,6 +184,8 @@ class StoreBookDayResponse(BaseModel):
     values: dict[str, int]
     counts: dict[str, float]
     originals: dict[str, int]
+    # The boxes a person typed 0 in: shown as 0.00, not as empty.
+    typed_zeros: list[str]
     totals: StoreBookTotals
     notes: str
     is_locked: bool
@@ -209,11 +211,14 @@ class StoreBookUpdateRequest(BaseModel):
     Unknown keys are rejected by the Service rather than dropped
     here, so a typo surfaces as an error instead of a save that
     silently discarded a number.
+
+    ``null`` = the box was left empty: it takes the register's figure
+    when there is one (owner, 2026-12-24). 0 is a number a person typed.
     """
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
-    values: dict[str, Cents] | None = None
-    counts: dict[str, Gallons] | None = None
+    values: dict[str, Cents | None] | None = None
+    counts: dict[str, Gallons | None] | None = None
     notes: str | None = Field(None, max_length=2000)
 
 

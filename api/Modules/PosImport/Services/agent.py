@@ -739,6 +739,33 @@ def book_after_upload(
     redate_one_old_day(db, store_id)
 
 
+def fill_daily_book(
+    db: Session, store_id: int, result: StageResult,
+) -> None:
+    """A day close report arrived: the Daily book's empty boxes of its
+    day take the register's figures, whether or not anybody opens the
+    page (owner, 2026-12-24). The last of the day's reports makes it
+    ready. Caller commits."""
+    from api.Core.Database import lock_store
+    from api.Modules.Audit.Services import record_operator_action
+    from api.Modules.StoreBook.Services.register_day import (
+        filled_words, register_report_days, take_register_days,
+    )
+
+    if result.duplicate or result.file.event_kind != MOVEMENT_KIND:
+        return
+    lock_store(db, store_id)
+    for day in take_register_days(db, store_id, register_report_days(
+        db, store_id, filename=str(result.file.filename),
+    )):
+        record_operator_action(
+            db, store_id=store_id, user_id=None, user_name="Register",
+            user_role="system", target_type="store_daily_entry",
+            target_id=day.isoformat(), action="update",
+            summary=filled_words(day),
+        )
+
+
 def book_late_after_mapping(db: Session, store_id: int) -> None:
     """A register number was put on a department: a booked day with
     files left out because the number was unknown is due again."""
@@ -1271,7 +1298,7 @@ __all__ = [
     "StageResult", "agent_store_block",
     "authenticate_agent", "issue_agent_key", "list_agent_keys",
     "booked_days", "is_booked", "mark_late_day", "newest_business_date",
-    "rebook_after_day_report", "rebook_for_late_completion",
+    "fill_daily_book", "rebook_after_day_report", "rebook_for_late_completion",
     "redate_one_old_day", "revoke_agent_key", "COMBINED_KIND",
     "file_events", "journal_dates", "repeat_names",
     "stage_journal_file", "staged_events_for_day",

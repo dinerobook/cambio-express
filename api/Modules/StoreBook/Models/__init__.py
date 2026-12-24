@@ -324,6 +324,9 @@ class StoreDailyEntry(Base):
     # changed formula, percent or tax rate never moves a locked day.
     # NULL = not (an open day, or one locked before 2026-12-23).
     worked_kept = Column(Boolean, nullable=True)
+    # The boxes a person typed 0 in, comma separated: an empty box takes
+    # the register's figure, a typed 0 stays (owner, 2026-12-24).
+    typed_zeros = Column(Text, nullable=True)
 
     __table_args__ = (
         UniqueConstraint("store_id", "entry_date"),

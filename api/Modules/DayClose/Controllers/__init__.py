@@ -145,6 +145,16 @@ def _department_row(
     )
 
 
+def _fill_waiting_days(
+    db: Session, claims: dict[str, Any], store_id: int,
+) -> None:
+    """A register number has its department now: the Daily book days that
+    waited for it take the register's figures."""
+    from api.Modules.StoreBook.Services.register_day import fill_for_person
+    db.flush()
+    fill_for_person(db, claims, store_id)
+
+
 def _said(db: Session, d: Department) -> dict[str, str]:
     """What the audit log compares: the answers that move money, and the
     name and numbers it goes by."""
@@ -368,6 +378,7 @@ def create_department_route(
             + ")"
         )[:500],
     )
+    _fill_waiting_days(db, claims, sid)
     db.commit()
     return DepartmentResponse(department=row)
 
@@ -419,6 +430,8 @@ def update_department_route(
             for key, value in now.items() if value != was.get(key)
         )])[:500],
     )
+    if body.pos_codes is not None:
+        _fill_waiting_days(db, claims, sid)
     db.commit()
     return DepartmentResponse(department=row)
 
@@ -544,6 +557,7 @@ def import_departments_route(
             f"{result.updated} updated, {result.unchanged} unchanged"
         ),
     )
+    _fill_waiting_days(db, claims, sid)
     db.commit()
     return DepartmentImportResponse(
         created=result.created, updated=result.updated,

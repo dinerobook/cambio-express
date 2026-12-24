@@ -4,9 +4,11 @@ The register closes a business day by writing day reports (PosImport's
 movement tables: TLM tax levels, MCM departments, FGM fuel, MSM
 payment types and payouts). ``register_day`` reads them and says what
 each line of the daily book should hold, or why the day cannot be
-filled yet. It writes nothing. ``pull_register_day`` is the one
-writer, through ``apply_import``, so the register's figure is kept as
-each line's original and a number a person typed is never replaced.
+filled yet. It writes nothing. Two writers, both through
+``apply_import``, so the register's figure is kept as each line's
+original and a number a person typed is never replaced:
+``take_register_days`` as the reports arrive, ``pull_register_day`` when
+a person opens the day.
 
 Opt-in per store (``REGISTER_DAY_FLAG``, off by default): nothing
 changes for a store until it is switched on.
@@ -91,7 +93,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date, datetime
-from typing import Any, Literal
+from typing import Any, Iterable, Literal
 
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -110,15 +112,18 @@ from api.Modules.PosImport.Services.ingest import IMPORT_SOURCE
 from api.Modules.PosImport.Services.movement import MOVEMENT_KIND
 from api.Modules.PosImport.Services.movement_ingest import (
     day_report_rows,
+    is_day_report,
     is_shift_report,
     msm_roles,
 )
 from api.Modules.StoreBook.Models import (
-    FIELD_GROUPS, GALLONS_FIELD, StoreDailyEntry, StoreRegisterBookStart,
+    FIELD_GROUPS, GALLONS_FIELD, StoreDailyEntry, StoreDailyEntryOriginal,
+    StoreRegisterBookStart,
 )
 from api.Modules.StoreBook.Services import (
-    DayLockedError, StoreBookError, apply_import, is_locked,
-    original_gallons, originals_for,
+    DayLockedError, StoreBookError, apply_import, entry_for_reading, get_cents,
+    get_or_create_entry, is_locked, original_gallons, originals_for,
+    typed_zeros,
 )
 from api.Modules.StoreBook.Services.accounts import (
     FUEL_LINE, MERCHANDISE, MERCHANDISE_TYPE, NON_TAXABLE_LINE,
@@ -646,8 +651,9 @@ def is_pending(entry: StoreDailyEntry, figures: RegisterDay) -> bool:
     """True when the register has figures the sheet has not taken:
     a line with no recorded original, one whose original differs (a
     day never pulled, a report the register sent again, a department
-    put on another line), gallons that came later, or a line it filled
-    and no longer does (one the store only switched off keeps them)."""
+    put on another line), gallons that came later, a box left empty, or
+    a line it filled and no longer does (one the store only switched off
+    keeps them)."""
     if not figures.ready:
         return False
     gallons = figures.counts.get(GALLONS_FIELD)
@@ -656,6 +662,12 @@ def is_pending(entry: StoreDailyEntry, figures: RegisterDay) -> bool:
     recorded = originals_for(entry)
     if any(
         recorded.get(line) != cents for line, cents in figures.values.items()
+    ):
+        return True
+    zeros = typed_zeros(entry)
+    if any(
+        cents and line not in zeros and not get_cents(entry, line)
+        for line, cents in figures.values.items()
     ):
         return True
     return any(
@@ -688,11 +700,124 @@ def pull_register_day(db: Session, entry: StoreDailyEntry) -> RegisterDay:
         raise RegisterDayNotReady(
             "The register's day close for this day is not ready to use.",
         )
+    _take(db, entry, figures)
+    return figures
+
+
+def _take(db: Session, entry: StoreDailyEntry, figures: RegisterDay) -> None:
     apply_import(
         db, entry, figures.values, source=IMPORT_SOURCE,
         counts=figures.counts, complete=True, keep=figures.switched_off,
     )
-    return figures
+
+
+# How far back an answer given today (a department number, In or Out, a
+# payment type) fills the days that waited for it. Older ones fill when
+# they are opened.
+TAKE_DAYS = 31
+
+
+def take_register_days(
+    db: Session, store_id: int, days: Iterable[date] | None = None,
+) -> list[date]:
+    """Fill the empty boxes of these days from the register without
+    anybody opening them, so the Dashboard and the Retail P&L never miss
+    a day's sales because one box was typed or the page was not looked
+    at (owner, 2026-12-24). ``days`` None = the newest ``TAKE_DAYS`` the
+    register sent and the sheet never took. A typed number stays, a
+    locked day and one not ready are left alone. Returns the days
+    filled; the caller audits them and commits."""
+    if not register_day_enabled(db, store_id):
+        return []
+    db.flush()                  # the sheet is read afresh below
+    first = register_from_date(db, store_id)
+    wanted = _days_not_taken(db, store_id) if days is None else days
+    taken: list[date] = []
+    for day in sorted(set(wanted)):
+        if first is not None and day < first:
+            continue
+        # Held until the commit: a box being typed right now is saved
+        # before this reads the sheet, or after it wrote.
+        stored = (
+            db.query(StoreDailyEntry)
+            .filter_by(store_id=store_id, entry_date=day)
+            .populate_existing().with_for_update().first()
+        )
+        if stored is not None and is_locked(stored):
+            continue
+        figures = register_day(db, store_id, day)
+        if not figures.ready or not is_pending(
+            stored or entry_for_reading(db, store_id, day), figures,
+        ):
+            continue
+        _take(db, stored or get_or_create_entry(db, store_id, day), figures)
+        taken.append(day)
+    return taken
+
+
+def filled_words(day: date) -> str:
+    """What the audit log says of a day ``take_register_days`` filled."""
+    return (
+        "the register's day close filled the empty boxes of the daily "
+        f"book for {day}"
+    )
+
+
+def fill_for_person(
+    db: Session, claims: dict[str, Any], store_id: int,
+    days: Iterable[date] | None = None,
+) -> None:
+    """``take_register_days`` because of an answer a person gave: the
+    log names them on every day it filled. The caller commits."""
+    from api.Core.Audit import audit_operator
+    for day in take_register_days(db, store_id, days):
+        audit_operator(
+            db, claims, target_type="store_daily_entry", action="update",
+            target_id=day.isoformat(), summary=filled_words(day),
+        )
+
+
+def register_report_days(
+    db: Session, store_id: int, *, filename: str | None = None,
+) -> list[date]:
+    """The books' days the register sent a day close for, newest first:
+    those of one file, or the newest ``TAKE_DAYS``."""
+    if filename is not None:
+        return sorted({
+            day
+            for model in (
+                PosTaxLevelMovement, PosMerchandiseCodeMovement,
+                PosMiscSummaryMovement, PosFuelGradeMovement,
+            )
+            for (day,) in db.query(model.book_date).filter(
+                model.store_id == store_id, model.source_file == filename,
+                is_day_report(model),
+            ).distinct()
+            if day is not None
+        }, reverse=True)
+    model = PosMiscSummaryMovement
+    return [
+        day for (day,) in db.query(model.book_date).filter(
+            model.store_id == store_id, model.book_date.isnot(None),
+            is_day_report(model),
+        ).distinct().order_by(model.book_date.desc()).limit(TAKE_DAYS)
+    ]
+
+
+def _days_not_taken(db: Session, store_id: int) -> list[date]:
+    days = register_report_days(db, store_id)
+    if not days:
+        return []
+    done = {
+        day for (day,) in db.query(StoreDailyEntry.entry_date)
+        .join(StoreDailyEntryOriginal)
+        .filter(
+            StoreDailyEntry.store_id == store_id,
+            StoreDailyEntry.entry_date.in_(days),
+            StoreDailyEntryOriginal.source == IMPORT_SOURCE,
+        ).distinct()
+    }
+    return [d for d in days if d not in done]
 
 
 __all__ = [
@@ -700,7 +825,8 @@ __all__ = [
     "PROBLEM_TAX_SPLIT", "PROBLEM_WAITING", "REGISTER_DAY_FLAG",
     "REGISTER_EXTRAS",
     "RegisterDay", "RegisterDayBeforeStart", "RegisterDayNotReady",
-    "RegisterItem", "TYPE_LINES",
+    "RegisterItem", "TYPE_LINES", "register_report_days",
+    "fill_for_person", "filled_words", "take_register_days",
     "before_register_start", "is_pending", "pull_register_day",
     "record_register_start", "register_day", "register_day_enabled",
     "register_day_open", "register_from_date",

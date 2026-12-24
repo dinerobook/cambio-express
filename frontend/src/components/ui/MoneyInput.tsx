@@ -42,7 +42,7 @@ export function MoneyInput({
   value, onChange, label, hint, error,
   disabled, readOnly, required, prefix = "$", placeholder,
   align = "right", style, fullWidth = false, dense = false,
-  allowNegative = false,
+  allowNegative = false, zeroTyped, onZeroTyped,
   "aria-label": ariaLabel, "aria-describedby": describedBy,
 }: {
   /** Current numeric value.  `0` renders as empty input. */
@@ -78,6 +78,12 @@ export function MoneyInput({
    *  zero (the lottery receipt's adjustments). Off by default: every
    *  other money box keeps refusing a minus. */
   allowNegative?: boolean;
+  /** For a box where empty and 0 are not the same (an empty daily book
+   *  box takes the register's figure): `onZeroTyped` says with every
+   *  change whether a 0 stands in it, and `zeroTyped` shows it as 0.00
+   *  instead of empty. Leave both out and 0 is an empty box. */
+  zeroTyped?: boolean;
+  onZeroTyped?: (typed: boolean) => void;
   "aria-label"?: string;
   /** Id of text outside the box that explains it (the register's
    *  figure under a daily book line). Read out with the box, after
@@ -111,7 +117,9 @@ export function MoneyInput({
   //                        numeric equivalents differ.  That way
   //                        typing "1.0" doesn't get clobbered to
   //                        "1" while you're still mid-edit.
-  const [draft, setDraft] = useState(() => formatDisplay(value));
+  const tellsZero = onZeroTyped != null;
+  const zero = tellsZero && zeroTyped === true && value === 0;
+  const [draft, setDraft] = useState(() => zero ? "0" : formatDisplay(value));
   // Focused: the editable draft. Not focused: the amount as money.
   const [focused, setFocused] = useState(false);
 
@@ -125,9 +133,11 @@ export function MoneyInput({
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- sync the prop-driven `value` into local draft state ONLY when they diverge numerically; the `setDraft(prev => ...)` form means we read the latest draft without listing it as a dep
     setDraft((prev) =>
-      parseDraft(prev) === value ? prev : formatDisplay(value),
+      parseDraft(prev) === value
+        && (!tellsZero || value !== 0 || isTypedZero(prev) === zero)
+        ? prev : zero ? "0" : formatDisplay(value),
     );
-  }, [value]);
+  }, [value, zero, tellsZero]);
 
   const box = (
       <span
@@ -173,7 +183,7 @@ export function MoneyInput({
           /* `autoComplete="off"` so iOS / Android won't suggest a
              contact's amount-shaped field. */
           autoComplete="off"
-          value={focused ? draft : formatMoney(parseDraft(draft))}
+          value={focused ? draft : zero ? "0.00" : formatMoney(parseDraft(draft))}
           aria-label={ariaLabel}
           {...aria}
           placeholder={placeholder ?? (prefix ? "" : "0")}
@@ -183,6 +193,7 @@ export function MoneyInput({
           onChange={(e) => {
             const cleaned = sanitizeDecimal(e.target.value, allowNegative);
             setDraft(cleaned);
+            onZeroTyped?.(isTypedZero(cleaned));
             onChange(parseDraft(cleaned));
           }}
           /* When the field loses focus, re-format the draft to the
@@ -193,7 +204,7 @@ export function MoneyInput({
           onFocus={() => setFocused(true)}
           onBlur={() => {
             setFocused(false);
-            setDraft(formatDisplay(parseDraft(draft)));
+            setDraft(zero ? "0" : formatDisplay(parseDraft(draft)));
           }}
           /* Mouse-wheel on a focused number input scrolls the
              value — that's the worst-feeling part of `type=number`.
@@ -243,6 +254,11 @@ function parseDraft(draft: string): number {
   if (draft === "" || draft === "." || draft === "-" || draft === "-.") return 0;
   const n = Number(draft);
   return Number.isFinite(n) ? n : 0;
+}
+
+/** A 0 a person wrote ("0", "0.00"), not an empty box. */
+function isTypedZero(draft: string): boolean {
+  return /\d/.test(draft) && parseDraft(draft) === 0;
 }
 
 /** Map a numeric value to the string the input should display.

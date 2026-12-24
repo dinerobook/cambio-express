@@ -806,6 +806,16 @@ def _only_ones_money(db: Session, dept: Department, line: str) -> bool:
     ).first() is None
 
 
+def waiting_departments(db: Session, store_id: int) -> set[int]:
+    """The departments nobody has said In, Out or Don't show for. One
+    whose type has no line yet has no row of its own either."""
+    rows = db.query(Department).filter_by(store_id=store_id)
+    return {
+        dept_id for dept_id, (_line, waits)
+        in department_places(db, store_id, rows).items() if waits
+    }
+
+
 def remember_line(db: Session, dept: Department, was: Target) -> None:
     """Write down where ``dept`` was, before its line, its register
     number or where its refunds go changes, or it is deleted: the days
@@ -879,7 +889,7 @@ __all__ = [
     "mcm_reports_net", "target_columns",
     "MERCHANDISE", "MERCHANDISE_TYPE", "NONE", "NON_TAXABLE_LINE",
     "SUBTRACT", "TARGET_LINES", "TAXABLE_LINE", "TYPE_LINES", "Target",
-    "WAITING", "stop_waiting", "wait_for_person",
+    "WAITING", "stop_waiting", "waiting_departments", "wait_for_person",
     "type_places",
     "arrival", "remember_line", "store_targets",
     "default_target", "department_net_cents", "department_places", "overview", "save_changes",

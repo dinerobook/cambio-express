@@ -6484,8 +6484,10 @@ export interface paths {
          * @description Put departments In, Out, on a line or on none (or back where
          *     the register has a place for them), and
          *     say what the register's payment type numbers are. All of it lands
-         *     or none. Days already taken follow the next time they are opened;
-         *     a locked day keeps its figures until it is unlocked.
+         *     or none. The first answer for a department that waited, or for a
+         *     payment number, fills the days that waited for it; any other change
+         *     reaches a day already taken when it is opened. A locked day keeps its
+         *     figures until it is unlocked.
          */
         put: operations["storebook_accounts_update_route_storebook_accounts_put"];
         post?: never;
@@ -20231,6 +20233,8 @@ export interface components {
             /** Store Id */
             store_id: number;
             totals: components["schemas"]["StoreBookTotals"];
+            /** Typed Zeros */
+            typed_zeros: string[];
             /** Updated At */
             updated_at: string | null;
             /** Values */
@@ -20648,17 +20652,20 @@ export interface components {
          *     Unknown keys are rejected by the Service rather than dropped
          *     here, so a typo surfaces as an error instead of a save that
          *     silently discarded a number.
+         *
+         *     ``null`` = the box was left empty: it takes the register's figure
+         *     when there is one (owner, 2026-12-24). 0 is a number a person typed.
          */
         StoreBookUpdateRequest: {
             /** Counts */
             counts?: {
-                [key: string]: number;
+                [key: string]: number | null;
             } | null;
             /** Notes */
             notes?: string | null;
             /** Values */
             values?: {
-                [key: string]: number;
+                [key: string]: number | null;
             } | null;
         };
         /**

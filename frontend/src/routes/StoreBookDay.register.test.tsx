@@ -95,7 +95,7 @@ const FROM_REGISTER = {
 function sheet(over: Record<string, unknown> = {}) {
   return {
     store_id: 1, entry_date: DAY, values: ZERO, counts: { fuel_gallons: 0 },
-    originals: {}, notes: "", layout: LAYOUT, is_locked: false,
+    originals: {}, typed_zeros: [], notes: "", layout: LAYOUT, is_locked: false,
     locked_at: null, updated_at: null,
     totals: { sales_cents: 0, tenders_cents: 0, deposit_cents: 0, over_short_cents: 0 },
     register_day: REGISTER, previous_closing: null,
@@ -417,6 +417,53 @@ describe("Store daily book: the register's figure under a line", () => {
     await waitFor(() =>
       expect(screen.getByLabelText("Lottery sales")).toHaveValue("300.00"));
     expect(screen.queryByRole("button", { name: /^Use/ })).not.toBeInTheDocument();
+  });
+
+  // Owner, 2026-12-24: an empty box takes the register's figure; what a
+  // person typed stays, a 0 too.
+  it("an emptied box asks for the register's figure and shows it", async () => {
+    const typedOver = sheet({
+      values: { ...FROM_REGISTER, lottery_sales: 31_000 }, originals: FROM_REGISTER,
+    });
+    fetchDay.mockResolvedValue(typedOver);
+    updateStoreBookDay.mockResolvedValue(TAKEN);
+    const user = userEvent.setup();
+    renderPage();
+    const box = await screen.findByLabelText("Lottery sales");
+    await user.clear(box);
+    await user.tab();
+    await waitFor(() => expect(updateStoreBookDay).toHaveBeenCalledWith(
+      DAY, { values: { lottery_sales: null } }));
+    await waitFor(() => expect(box).toHaveValue("300.00"));
+  });
+
+  it("a typed 0 is sent as 0, stays 0.00 and can go back with Use", async () => {
+    fetchDay.mockResolvedValue(TAKEN);
+    updateStoreBookDay.mockResolvedValue(sheet({
+      values: { ...FROM_REGISTER, lottery_sales: 0 }, originals: FROM_REGISTER,
+      typed_zeros: ["lottery_sales"],
+    }));
+    const user = userEvent.setup();
+    renderPage();
+    const box = await screen.findByLabelText("Lottery sales");
+    await user.clear(box);
+    await user.type(box, "0");
+    expect(box).toHaveValue("0");
+    await user.tab();
+    await waitFor(() => expect(updateStoreBookDay).toHaveBeenCalledWith(
+      DAY, { values: { lottery_sales: 0 } }));
+    await waitFor(() => expect(box).toHaveValue("0.00"));
+    expect(screen.getByRole("button", { name: "Use: Register $300.00" }))
+      .toBeInTheDocument();
+    // Going through it without typing changes nothing.
+    await user.click(box);
+    await user.tab();
+    expect(updateStoreBookDay).toHaveBeenCalledTimes(1);
+    expect(box).toHaveValue("0.00");
+    // 0.50 begins with a 0.
+    await user.clear(box);
+    await user.type(box, "0.50");
+    expect(box).toHaveValue("0.50");
   });
 
   it("shows $0.00 under a line the register filled with nothing", async () => {

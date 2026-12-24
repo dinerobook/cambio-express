@@ -121,14 +121,30 @@ before changing it; the short version:
 - `register_day()` only reads PosImport's movement tables (the
   business-day reports) and the store's departments. `GET
   /storebook/{day}` reports it as `register_day` and writes nothing.
-- `POST /storebook/{day}/register` is the one writer
-  (`pull_register_day` → `apply_import`). The page calls it when a day
-  opens with `register_day.pending`, and from Refresh. A person asked,
-  so a locked day is refused.
-- **A number a person typed is never replaced**, before or after the
-  register's first figure: `apply_import` fills an empty box, follows
-  a box it filled itself, and otherwise only records the register's
-  figure as the line's original (`retail_store_daily_entry_original`).
+- **An empty box takes the register's figure, a number typed by hand
+  stays, also when it differs** (owner, 2026-12-24: "koi field khali ho
+  toh register ki value lo; hath se jo dali hai toh hath wali hi lena").
+  `apply_import` fills an empty box, follows a box it filled itself, and
+  otherwise only records the register's figure as the line's original
+  (`retail_store_daily_entry_original`).
+  - A box a person empties gets the figure back at once: the page sends
+    `null` for an empty box. A 0 is a typed number: sent as 0, kept in
+    `StoreDailyEntry.typed_zeros` and shown as 0.00. Never treat a
+    stored 0 as empty without asking `typed_zeros`.
+  - **Nobody has to open the day.** `take_register_days` fills it when
+    the last of its day reports arrives (`PosImport` `fill_daily_book`),
+    and when a first answer frees days that waited (a register number put
+    on a department, the first In / Out or ready-made line, a payment
+    number placed; the newest 31 days). Who waited is
+    `waiting_departments` (`department_places`): a department whose type
+    has no line yet has no `waiting` row, so never look for the row. So
+    one typed box never hides a day's sales on the Dashboard or the
+    Retail P&L. Audited: "Register" when a file arrived, the person when
+    their answer did it (`fill_for_person`). A locked day, one before
+    the switch-on date and one not ready are left.
+  - `POST /storebook/{day}/register` (`pull_register_day`) is the same by
+    hand: when a day opens with `register_day.pending`, and from Refresh.
+    A person asked, so a locked day is refused.
 - Each department goes where the chart of accounts says (below):
   the store's own choice, else its TYPE (Setup → Departments).
   Never a department number. Taxable and non taxable come from the

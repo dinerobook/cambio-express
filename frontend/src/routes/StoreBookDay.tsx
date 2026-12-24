@@ -95,13 +95,14 @@ type SentBox = {
   row: string;
   stamp: number | undefined;
   kind: "notes" | "count" | "money";
-  value: string | number;
+  /** null: left empty, so it takes the register's figure. */
+  value: string | number | null;
 };
 
 function bodyOf(boxes: SentBox[]): Parameters<typeof updateStoreBookDay>[1] {
   const of = (kind: SentBox["kind"]) => boxes.filter((b) => b.kind === kind);
   const pairs = (list: SentBox[]) => Object.fromEntries(
-    list.map((b) => [b.key, Number(b.value)]));
+    list.map((b) => [b.key, b.value == null ? null : Number(b.value)]));
   const body: Parameters<typeof updateStoreBookDay>[1] = {};
   for (const b of of("notes")) body.notes = String(b.value);
   if (of("money").length) body.values = pairs(of("money"));
@@ -121,6 +122,8 @@ function isWorked(field: StoreBookField): boolean {
   return field.worked === true;
 }
 
+const NO_ZEROS: ReadonlySet<string> = new Set();
+
 export default function StoreBookDay() {
   const t = useT();
   const [sp, setSP] = useSearchParams();
@@ -139,10 +142,14 @@ export default function StoreBookDay() {
   const [money, setMoney] = useState<Record<string, number>>({});
   const [counts, setCounts] = useState<Record<string, string>>({});
   const [notes, setNotes] = useState("");
+  // Money boxes a person typed 0 in: an empty one takes the register's
+  // figure, a 0 is theirs and stays (owner, 2026-12-24).
+  const [zeros, setZeros] = useState(NO_ZEROS);
   // The same buffer as it is this very moment, for a save.
   const typed = useRef({
     money: {} as Record<string, number>,
     counts: {} as Record<string, string>,
+    zeros: NO_ZEROS,
     notes: "",
   });
   const inTurn = useInTurn();
@@ -188,6 +195,15 @@ export default function StoreBookDay() {
     typed.current.money = { ...typed.current.money, [key]: dollars };
     setMoney(typed.current.money);
   }
+  /** Said with every change of a money box, before its figure. */
+  function typeZero(key: string, isZero: boolean) {
+    if (typed.current.zeros.has(key) === isZero) return;
+    const next = new Set(typed.current.zeros);
+    if (isZero) next.add(key);
+    else next.delete(key);
+    typed.current.zeros = next;
+    setZeros(next);
+  }
   function typeCount(key: string, text: string) {
     touch(key);
     typed.current.counts = { ...typed.current.counts, [key]: text };
@@ -220,12 +236,18 @@ export default function StoreBookDay() {
       money: Object.fromEntries(Object.entries(data.values).map(([k, v]) => [
         k, typing.has(k) ? was.money[k] ?? 0 : centsToDollars(v)])),
       counts: Object.fromEntries(Object.entries(data.counts).map(([k, v]) => [
-        k, typing.has(k) ? was.counts[k] ?? "" : v ? String(v) : ""])),
+        k, typing.has(k) ? was.counts[k] ?? ""
+          : v || data.typed_zeros.includes(k) ? String(v) : ""])),
+      zeros: new Set([
+        ...data.typed_zeros.filter((k) => !typing.has(k)),
+        ...[...was.zeros].filter((k) => typing.has(k)),
+      ]),
       notes: typing.has(NOTES_KEY) ? was.notes : data.notes || "",
     };
      
     setMoney(typed.current.money);
     setCounts(typed.current.counts);
+    setZeros(typed.current.zeros);
     setNotes(typed.current.notes);
     if (fresh) {
       setSavedAt(null);
@@ -297,7 +319,7 @@ export default function StoreBookDay() {
 
   /** The boxes in `keys` as they read now. */
   function boxesNow(keys: string[]): SentBox[] {
-    const { money: m, counts: c, notes: n } = typed.current;
+    const { money: m, counts: c, notes: n, zeros: z } = typed.current;
     const rowOf = new Map<string, string>();
     for (const column of data?.layout ?? []) {
       for (const section of column.sections) {
@@ -310,8 +332,11 @@ export default function StoreBookDay() {
       const box = { key, row: rowOf.get(key) ?? key, stamp: dirty.current.get(key) };
       if (key === NOTES_KEY) return { ...box, kind: "notes", value: n };
       return data && Object.hasOwn(data.counts, key)
-        ? { ...box, kind: "count", value: Number(c[key] ?? 0) || 0 }
-        : { ...box, kind: "money", value: dollarsToCents(m[key] ?? 0) };
+        ? { ...box, kind: "count", value: c[key] ? Number(c[key]) || 0 : null }
+        : {
+          ...box, kind: "money",
+          value: m[key] || z.has(key) ? dollarsToCents(m[key] ?? 0) : null,
+        };
     });
   }
 
@@ -681,6 +706,14 @@ export default function StoreBookDay() {
                               showDeptSums ? deptSplit[f.key] : undefined
                             }
                             onMoney={(v) => typeMoney(f.key, v)}
+                            zeroTyped={zeros.has(f.key)}
+                            // Only where the register has a figure an
+                            // empty box would take.
+                            onZeroTyped={
+                              register?.lines.includes(f.key)
+                                || data.originals[f.key] != null
+                                ? (z) => typeZero(f.key, z) : undefined
+                            }
                             onCompanion={typeCount}
                             onCommit={() => saveRow(f)}
                             onRestore={() => { void onRestore(f.key); }}
@@ -733,7 +766,7 @@ export default function StoreBookDay() {
  *  register's figure when the register reported one. */
 function BookRow({
   field, readOnly, value, gallonsValue, original, fed, expected, previous,
-  onUsePrevious, deptSum, onMoney, onCompanion, onCommit, onRestore, brands,
+  onUsePrevious, deptSum, onMoney, zeroTyped, onZeroTyped, onCompanion, onCommit, onRestore, brands,
 }: {
   field: StoreBookField;
   readOnly: boolean;
@@ -755,6 +788,9 @@ function BookRow({
    *  (Taxable / Non tax), shown while the person asked for it. */
   deptSum?: number;
   onMoney: (v: number) => void;
+  /** A 0 a person typed stands in the box (it is not empty). */
+  zeroTyped: boolean;
+  onZeroTyped?: (typed: boolean) => void;
   onCompanion: (key: string, v: string) => void;
   onCommit: () => void;
   onRestore: () => void;
@@ -817,6 +853,8 @@ function BookRow({
             }
             value={value}
             onChange={onMoney}
+            zeroTyped={zeroTyped}
+            onZeroTyped={onZeroTyped}
             // A refund day's sale, a coupon line: the minus stays.
             allowNegative
             disabled={readOnly}

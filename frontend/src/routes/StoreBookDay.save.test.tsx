@@ -50,7 +50,7 @@ function sheet(values: Record<string, number> = {}, over: Record<string, unknown
   return {
     store_id: 1, entry_date: DAY,
     values: { taxable_sales: 0, lottery_sales: 0, closing_cash: 0, ...values },
-    counts: {}, originals: {}, notes: "", layout: LAYOUT, is_locked: false,
+    counts: {}, originals: {}, typed_zeros: [], notes: "", layout: LAYOUT, is_locked: false,
     locked_at: null, updated_at: null, register_day: null, previous_closing: null,
     totals: { sales_cents: 0, tenders_cents: 0, deposit_cents: 0, over_short_cents: 0 },
     ...over,

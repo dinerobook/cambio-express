@@ -27339,6 +27339,13 @@
           "totals": {
             "$ref": "#/components/schemas/StoreBookTotals"
           },
+          "typed_zeros": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Typed Zeros",
+            "type": "array"
+          },
           "updated_at": {
             "anyOf": [
               {
@@ -27364,6 +27371,7 @@
           "values",
           "counts",
           "originals",
+          "typed_zeros",
           "totals",
           "notes",
           "is_locked",
@@ -28425,15 +28433,22 @@
       },
       "StoreBookUpdateRequest": {
         "additionalProperties": false,
-        "description": "Partial update \u2014 only the fields the operator touched.\n\nUnknown keys are rejected by the Service rather than dropped\nhere, so a typo surfaces as an error instead of a save that\nsilently discarded a number.",
+        "description": "Partial update \u2014 only the fields the operator touched.\n\nUnknown keys are rejected by the Service rather than dropped\nhere, so a typo surfaces as an error instead of a save that\nsilently discarded a number.\n\n``null`` = the box was left empty: it takes the register's figure\nwhen there is one (owner, 2026-12-24). 0 is a number a person typed.",
         "properties": {
           "counts": {
             "anyOf": [
               {
                 "additionalProperties": {
-                  "maximum": 100000000.0,
-                  "minimum": -100000000.0,
-                  "type": "number"
+                  "anyOf": [
+                    {
+                      "maximum": 100000000.0,
+                      "minimum": -100000000.0,
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 },
                 "type": "object"
               },
@@ -28459,9 +28474,16 @@
             "anyOf": [
               {
                 "additionalProperties": {
-                  "maximum": 1000000000000.0,
-                  "minimum": -1000000000000.0,
-                  "type": "integer"
+                  "anyOf": [
+                    {
+                      "maximum": 1000000000000.0,
+                      "minimum": -1000000000000.0,
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 },
                 "type": "object"
               },
@@ -64098,7 +64120,7 @@
         ]
       },
       "put": {
-        "description": "Put departments In, Out, on a line or on none (or back where\nthe register has a place for them), and\nsay what the register's payment type numbers are. All of it lands\nor none. Days already taken follow the next time they are opened;\na locked day keeps its figures until it is unlocked.",
+        "description": "Put departments In, Out, on a line or on none (or back where\nthe register has a place for them), and\nsay what the register's payment type numbers are. All of it lands\nor none. The first answer for a department that waited, or for a\npayment number, fills the days that waited for it; any other change\nreaches a day already taken when it is opened. A locked day keeps its\nfigures until it is unlocked.",
         "operationId": "storebook_accounts_update_route_storebook_accounts_put",
         "parameters": [
           {

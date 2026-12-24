@@ -20,6 +20,10 @@ from api.Modules.StoreBook.Models import (
 )
 
 
+# The money box the gallons sit beside.
+FIELD_OF_GALLONS = next(k for k, c in FIELD_COMPANION.items() if c == GALLONS_FIELD)
+
+
 class StoreBookError(Exception):
     """User-safe failure (locked day, unknown field…)."""
 
@@ -132,6 +136,25 @@ def set_cents(entry: StoreDailyEntry, key: str, cents: int) -> None:
     ))
 
 
+def typed_zeros(entry: StoreDailyEntry) -> set[str]:
+    """The boxes a person typed 0 in: a figure like any other typed one,
+    where an empty box takes the register's."""
+    return {k for k in str(entry.typed_zeros or "").split(",") if k}
+
+
+def _note_zero(entry: StoreDailyEntry, key: str, typed: bool) -> None:
+    keys = typed_zeros(entry)
+    if typed != (key in keys):
+        entry.typed_zeros = ",".join(sorted(keys ^ {key})) or None
+
+
+def _original(entry: StoreDailyEntry, key: str) -> int | None:
+    return next(
+        (int(r.amount_cents or 0) for r in entry.originals if r.field_key == key),
+        None,
+    )
+
+
 def column_totals(
     entry: StoreDailyEntry, worked: dict[str, int] | None = None,
 ) -> dict[str, int]:
@@ -226,6 +249,10 @@ def update_entry(
     Unknown keys are rejected rather than ignored: a typo in a
     field name would otherwise look like a successful save that
     silently dropped the number.
+
+    None is a box left empty: it takes the register's figure when there
+    is one (owner, 2026-12-24: "koi field khali ho toh register ki value
+    lo; hath se jo dali hai toh hath wali hi lena"). 0 is typed: kept.
     """
     _assert_writable(entry)
     money = set(MONEY_FIELDS)
@@ -238,9 +265,14 @@ def update_entry(
                 "That line is worked out by its formula; it cannot be typed.",
             )
         if key in money:
-            setattr(entry, f"{key}_cents", int(raw or 0))
+            _type_money(entry, key, raw)
         elif line_id_of(key) in own:
-            set_cents(entry, key, int(raw or 0))
+            _type_money(entry, key, raw)
+        elif key == GALLONS_FIELD:
+            _note_zero(entry, key, raw is not None and not float(raw))
+            if raw is None and _follows_register(entry, FIELD_OF_GALLONS):
+                raw = original_gallons(entry)
+            entry.fuel_gallons = float(raw or 0)
         elif key in counts:
             # fuel_gallons is volume; the rest are integer counts.
             setattr(
@@ -254,6 +286,21 @@ def update_entry(
     entry.updated_at = utc_now()
     db.flush()
     return entry
+
+
+def _type_money(entry: StoreDailyEntry, key: str, raw: Any) -> None:
+    if raw is None:
+        raw = _original(entry, key)
+        _note_zero(entry, key, False)
+    else:
+        _note_zero(entry, key, not int(raw))
+    set_cents(entry, key, int(raw or 0))
+
+
+def _follows_register(entry: StoreDailyEntry, key: str) -> bool:
+    """The box holds the register's own figure, so the gallons beside it
+    are the register's too."""
+    return get_cents(entry, key) == _original(entry, key)
 
 
 def set_lock(
@@ -329,12 +376,10 @@ def apply_import(
     the register's side by side.
 
     Fields the operator has already overridden keep the operator's
-    value; only the recorded original is refreshed. Deciding to
-    take the register's number back is an explicit act (the refresh
-    control on the field), never something an import does behind
-    them. A number typed BEFORE the register's first figure arrived
-    is the operator's too: the first import fills an empty box and
-    leaves a filled one alone.
+    value; only the recorded original is refreshed. A number typed
+    BEFORE the register's first figure arrived is the operator's too.
+    An empty box always takes the figure, also one emptied earlier; a 0
+    a person typed is a number like any other (``typed_zeros``).
 
     ``counts`` are the count / gallons boxes beside a money box
     (``FIELD_COMPANION``). One is written only together with its
@@ -355,6 +400,7 @@ def apply_import(
     known = set(MONEY_FIELDS)
     own = store_line_ids(db, int(entry.store_id))
     existing = {row.field_key: row for row in entry.originals}
+    zeros = typed_zeros(entry)
     for key, cents in values.items():
         if key not in known and line_id_of(key) not in own:
             raise StoreBookError(f"Unknown field {key!r}.")
@@ -363,7 +409,8 @@ def apply_import(
         # What the box held the last time the register filled it: its
         # recorded original, or empty when it never has.
         baseline = int(prior.amount_cents or 0) if prior is not None else 0
-        operator_edited = get_cents(entry, key) != baseline
+        held_now = get_cents(entry, key)
+        operator_edited = key in zeros or held_now not in (0, baseline)
         if prior is None:
             # Append through the relationship rather than db.add():
             # a bare add leaves `entry.originals` stale in this
@@ -432,9 +479,11 @@ def restore_original(
             "That field has no imported value to restore.",
         )
     set_cents(entry, field_key, int(original.amount_cents or 0))
+    _note_zero(entry, field_key, False)
     gallons = original_gallons(entry)
     if FIELD_COMPANION.get(field_key) == GALLONS_FIELD and gallons is not None:
         setattr(entry, GALLONS_FIELD, gallons)
+        _note_zero(entry, GALLONS_FIELD, False)
     entry.updated_at = utc_now()
     db.flush()
     return entry
@@ -462,7 +511,7 @@ def _import_gallons(
         prior.amount_cents = thousandths
         prior.source = source
         prior.imported_at = utc_now()
-    if fill and held == before:
+    if fill and held in (0, before) and key not in typed_zeros(entry):
         setattr(entry, key, gallons)
 
 
@@ -515,5 +564,5 @@ __all__ = [
     "get_or_create_entry", "is_day_locked", "is_locked", "is_money_key",
     "set_cents", "store_line_ids", "worked_line_ids",
     "month_summary", "original_gallons", "originals_for", "over_short_cents",
-    "restore_original", "set_lock", "update_entry",
+    "restore_original", "set_lock", "typed_zeros", "update_entry",
 ]

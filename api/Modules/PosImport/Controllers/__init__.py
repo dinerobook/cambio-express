@@ -83,6 +83,7 @@ from api.Modules.PosImport.Services import (
     agent_store_block,
     authenticate_agent,
     book_after_upload,
+    fill_daily_book,
     harvest_price_book,
     list_agent_keys,
     revoke_agent_key,
@@ -270,6 +271,8 @@ def agent_upload_route(
         raise HTTPException(status_code=422, detail=str(exc))
     db.commit()
     book_after_upload(db, int(cred.store_id), result)
+    db.commit()
+    fill_daily_book(db, int(cred.store_id), result)
     db.commit()
     return AgentUploadResponse(
         staged=not result.duplicate,

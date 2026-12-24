@@ -509,8 +509,9 @@ shows its figure, "$0.00" when it sent nothing or 0 (then there is no
 "Use": nothing to take back); a line it never fills (Opening balance,
 Closing cash, a line of the store's own with no department on it)
 shows no caption (owner, 2026-12-11). The server names those lines
-(`register_day.lines`). No second column. Empty boxes are filled when the day opens; a number a person
-typed is never replaced, on the page or on the server
+(`register_day.lines`). No second column. An empty box always takes the register's figure, also
+one a person empties; a number a person typed is never replaced, a 0
+too (`MoneyInput` `zeroTyped` / `onZeroTyped` tell a 0 from an empty box)
 (`api/Modules/StoreBook/CLAUDE.md`).
 
 It is one component, `components/RegisterFigure.tsx`: the daily book
