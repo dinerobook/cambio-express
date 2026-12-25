@@ -6,6 +6,7 @@ import pytest
 
 from api.Modules.RetailPL.Models import RetailPLEntry, RetailPLFigure
 from tests._app import db, db_session
+from tests._modules import give_admin_boxes
 from tests.conftest import login_admin, make_employee_client
 from tests.Modules.RetailPL.test_retail_pl import D, RENT, _day, _store, _typed
 
@@ -59,7 +60,10 @@ def test_a_typed_amount_from_adding_to_deleting(client, admin, test_store_id):
         f"{URL}/figures", headers=admin, json={**figure, "key": "nothing"},
     ).status_code == 404
 
-    assert client.delete(f"{URL}/entries/{row['id']}", headers=admin).status_code == 200
+    url = f"{URL}/entries/{row['id']}"
+    assert client.delete(url, headers=admin).status_code == 403
+    give_admin_boxes(test_store_id, "retail_pl.delete")
+    assert client.delete(url, headers=admin).status_code == 200
     assert client.get(f"{URL}/entries?{NOV}", headers=admin).json()["rows"] == []
     assert _audited("retail_pl_entry_save") == 2
     assert _audited("retail_pl_entry_delete") == 1
@@ -125,7 +129,8 @@ def test_dates_are_at_most_a_year(client, admin):
     assert client.get(URL, headers=admin).status_code == 200
 
 
-def test_another_stores_amount_is_not_found(client, admin):
+def test_another_stores_amount_is_not_found(client, admin, test_store_id):
+    give_admin_boxes(test_store_id, "retail_pl.delete")
     with db_session():
         other = _store("pl-other-store")
         entry_id = _typed(other, RENT, 5_000, D).id

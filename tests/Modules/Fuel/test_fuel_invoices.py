@@ -15,6 +15,7 @@ from api.Modules.Fuel.Services.invoices import (
     FuelInvoiceError, create_invoice, update_invoice,
 )
 from tests._app import db, db_session
+from tests._modules import give_admin_boxes
 from tests.conftest import login_admin, make_employee_client
 from tests.Modules.Fuel.test_fuel_book import (
     _fgm, _flag_on, _grades, _h, _line, _stick, _store,
@@ -149,6 +150,10 @@ def test_the_routes(client, test_store_id):
     assert edited.status_code == 200 and edited.json()["invoice"]["gallons"] == 7442
     assert client.post(URL, headers=h, json={**body, "lines": []}).status_code == 422
     assert client.post(URL, headers=h, json={**body, "invoice_date": "2026-13-01"}).status_code == 422
+    # Editing an invoice does not delete one: that box is off until the
+    # platform turns it on for the store.
+    assert client.delete(f"{URL}/{inv['id']}", headers=h).status_code == 403
+    give_admin_boxes(test_store_id, "fuel_invoices.delete")
     assert client.delete(f"{URL}/{inv['id']}", headers=h).status_code == 200
     assert client.delete(f"{URL}/{inv['id']}", headers=h).status_code == 404
     with db_session():

@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import {
-  updateItem, updateVendor, fetchItemsPage, useItems, useVendors,
+  deleteItem, deleteVendor, fetchItemsPage, useItems, useVendors,
   type PriceBookItem, type Vendor,
 } from "../api/catalog";
 import {
@@ -12,7 +12,6 @@ import {
 } from "../api/posimport";
 import { useDepartments } from "../api/dayclose";
 import { apiErrorMessage } from "../lib/api";
-import { useApiErrorToast } from "../lib/useApiErrorToast";
 import { fmtMoney2 } from "../lib/formatters";
 import { csvMoney } from "../lib/csv";
 import { hasPermission } from "../lib/permissions";
@@ -20,7 +19,7 @@ import { useUrlFilterState } from "../lib/useUrlFilterState";
 import { ModisoftImportModal } from "./ModisoftImportModal";
 import { ItemModal, VendorModal } from "../components/PriceBookForms";
 import {
-  Alert, Button, ButtonLink, Card, Checkbox, EmptyState, ErrorState,
+  Alert, Button, ButtonLink, Card, ConfirmDelete, EmptyState, ErrorState,
   DataTable, Field, InfoTip, Input, Loading, Modal, PageHeader, PageShell,
   Pill, RowActions, Section, Select, TabsBar, TabsButton, Table,
   tdStyle, thStyle, useToast, type DataColumn,
@@ -37,6 +36,9 @@ const PLU_PILL = "PLU";
 // The price book as a NAXML file for the register: a download from
 // the API (a full request), never an in-app page.
 const REGISTER_EXPORT_URL = "/api/v2/posimport/naxml/pricebook-export";
+
+// Off for every store until the platform turns it on.
+const DELETE_PERM = "catalog.delete";
 
 // /app/price-book — the item catalog + vendor directory (P2-2).
 // Two tabs on one page: Items (paginated live search over the
@@ -89,7 +91,7 @@ function ItemsTab() {
   // 300ms debounce + 2-char minimum via the shared URL-filter hook
   // (CLAUDE.md "Table search UX") — same wiring as Transfers.
   const filters = useUrlFilterState({
-    q: "", department_id: "", vendor_id: "", inactive: "",
+    q: "", department_id: "", vendor_id: "",
   }, {
     pageSizeKey: "price-book",
     defaultSort: { key: "name", direction: "asc" },
@@ -98,7 +100,6 @@ function ItemsTab() {
     q: filters.params.q,
     departmentId: filters.params.department_id,
     vendorId: filters.params.vendor_id,
-    includeInactive: filters.params.inactive === "1",
     sort: filters.sort?.key,
     dir: filters.sort?.direction,
   };
@@ -106,26 +107,16 @@ function ItemsTab() {
     ...listQuery, page: filters.page, perPage: filters.perPage,
   });
   const departments = useDepartments();
-  // Switched-off vendors too: their items are still here to filter.
-  const vendors = useVendors(true);
+  const vendors = useVendors();
   const qc = useQueryClient();
-  const toastApiError = useApiErrorToast();
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<PriceBookItem | null>(null);
+  const [deleting, setDeleting] = useState<PriceBookItem | null>(null);
   const [seeding, setSeeding] = useState(false);
   const [importing, setImporting] = useState(false);
 
   function refresh() {
     void qc.invalidateQueries({ queryKey: ["catalog"] });
-  }
-
-  async function toggleActive(item: PriceBookItem) {
-    try {
-      await updateItem(item.id, { is_active: !item.is_active });
-      refresh();
-    } catch (err) {
-      toastApiError(err, t("pb.itemFailed"));
-    }
   }
 
   const data = items.data;
@@ -162,29 +153,17 @@ function ItemsTab() {
     { key: "tax", header: t("posTx.colTax"), render: (i) => (i.is_taxable ? t("pb.taxable") : "—"),
       csv: (i) => (i.is_taxable ? t("pb.taxable") : "") },
     {
-      key: "status", header: t("common.status"),
+      key: "actions", header: "", label: "", align: "right",
       render: (i) => (
-        <Pill tone={i.is_active ? "accent" : "neutral"}>
-          {i.is_active ? t("pb.activeCsv") : t("pb.inactiveCsv")}
-        </Pill>
-      ),
-      csv: (i) => (i.is_active ? t("pb.activeCsv") : t("pb.inactiveCsv")),
-    },
-    ...(canManage ? [{
-      key: "actions", header: "", label: "", align: "right" as const,
-      render: (i: PriceBookItem) => (
         <RowActions
           title={i.name}
-          actions={[
-            {
-              label: i.is_active ? t("dept.deactivate") : t("dept.reactivate"),
-              tone: i.is_active ? "warning" : "primary",
-              onClick: () => toggleActive(i),
-            },
-          ]}
+          actions={[{
+            label: t("common.delete"), tone: "danger", perm: DELETE_PERM,
+            onClick: () => setDeleting(i),
+          }]}
         />
       ),
-    }] : []),
+    },
   ];
   return (
     <Section
@@ -253,14 +232,6 @@ function ItemsTab() {
                   ))}
                 </Select>
               </Field>
-              {canManage && (
-                <Checkbox
-                  checked={filters.params.inactive === "1"}
-                  onChange={(on) => filters.setParam("inactive", on ? "1" : "")}
-                >
-                  {t("dept.showInactive")}
-                </Checkbox>
-              )}
             </>
           )}
           columns={columns}
@@ -304,6 +275,16 @@ function ItemsTab() {
         onClose={() => { setAdding(false); setEditing(null); }}
         onDone={() => { setAdding(false); setEditing(null); refresh(); }}
         onOpenExisting={(item) => { setAdding(false); setEditing(item); }}
+      />
+      <ConfirmDelete
+        item={deleting}
+        title={(i) => t("dept.deleteTitle", { name: i.name })}
+        message={() => t("pb.deleteItemBody")}
+        run={(i) => deleteItem(i.id)}
+        done={(i) => t("dept.deleted", { name: i.name })}
+        failed={t("pb.itemDeleteFailed")}
+        onDone={refresh}
+        onClose={() => setDeleting(null)}
       />
       <SeedModal
         open={seeding}
@@ -472,28 +453,18 @@ function SeedPreview({
 function VendorsTab() {
   useT(); // re-render on a language switch
   const canManage = hasPermission("catalog", "update");
-  const [showInactive, setShowInactive] = useState(false);
-  const vendors = useVendors(showInactive);
+  const vendors = useVendors();
   const qc = useQueryClient();
-  const toastApiError = useApiErrorToast();
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<Vendor | null>(null);
+  const [deleting, setDeleting] = useState<Vendor | null>(null);
 
   function refresh() {
     void qc.invalidateQueries({ queryKey: ["catalog"] });
   }
 
-  async function toggleActive(v: Vendor) {
-    try {
-      await updateVendor(v.id, { is_active: !v.is_active });
-      refresh();
-    } catch (err) {
-      toastApiError(err, t("pb.vendorFailed"));
-    }
-  }
-
   // The row opens the vendor's popup (UI-STANDARDS §7 "Opening a
-  // row"); the row menu holds only the other job, Deactivate.
+  // row"); the row menu holds only the other job, Delete.
   const columns: DataColumn<Vendor>[] = [
     { key: "name", header: t("inv.colVendor"), render: (v) => v.name },
     { key: "contact", header: t("pb.colContact"), render: (v) => v.contact_name || "—" },
@@ -506,28 +477,17 @@ function VendorsTab() {
     },
     { key: "items", header: t("pb.tabItems"), align: "right", render: (v) => v.item_count },
     {
-      key: "status", header: t("common.status"),
+      key: "actions", header: "", label: "", align: "right",
       render: (v) => (
-        <Pill tone={v.is_active ? "accent" : "neutral"}>
-          {v.is_active ? t("pb.activeCsv") : t("pb.inactiveCsv")}
-        </Pill>
-      ),
-    },
-    ...(canManage ? [{
-      key: "actions", header: "", label: "", align: "right" as const,
-      render: (v: Vendor) => (
         <RowActions
           title={v.name}
-          actions={[
-            {
-              label: v.is_active ? t("dept.deactivate") : t("dept.reactivate"),
-              tone: v.is_active ? "warning" : "primary",
-              onClick: () => toggleActive(v),
-            },
-          ]}
+          actions={[{
+            label: t("common.delete"), tone: "danger", perm: DELETE_PERM,
+            onClick: () => setDeleting(v),
+          }]}
         />
       ),
-    }] : []),
+    },
   ];
 
   return (
@@ -543,11 +503,6 @@ function VendorsTab() {
     >
       <Card>
         <DataTable
-          toolbar={canManage ? (
-            <Checkbox checked={showInactive} onChange={setShowInactive}>
-              {t("dept.showInactive")}
-            </Checkbox>
-          ) : undefined}
           columns={columns}
           rows={vendors.data?.vendors}
           rowKey={(v) => v.id}
@@ -567,6 +522,16 @@ function VendorsTab() {
         existing={editing}
         onClose={() => { setAdding(false); setEditing(null); }}
         onDone={() => { setAdding(false); setEditing(null); refresh(); }}
+      />
+      <ConfirmDelete
+        item={deleting}
+        title={(v) => t("dept.deleteTitle", { name: v.name })}
+        message={() => t("pb.deleteVendorBody")}
+        run={(v) => deleteVendor(v.id)}
+        done={(v) => t("dept.deleted", { name: v.name })}
+        failed={t("pb.vendorDeleteFailed")}
+        onDone={refresh}
+        onClose={() => setDeleting(null)}
       />
     </Section>
   );

@@ -29,12 +29,13 @@ export const RESOURCE_ACTIONS: Record<string, string[]> = {
   dashboard: ["read"],
   dashboard_overview: ["read"],
   // The Retail Daily book, the price book, Lottery: only the boxes
-  // that do something there (2026-12-24).
+  // that do something there (2026-12-24). Every Retail delete is a box
+  // of its own, off for a store until the platform turns it on (owner,
+  // 2026-12-25; ADMIN_OFF_BY_DEFAULT on the server).
   day_close: ["read", "update"],
-  catalog: ["read", "update"],
-  lottery: ["create", "read", "update"],
-  // Purchase invoices: no delete.
-  purchases: ["create", "read", "update"],
+  catalog: ["read", "update", "delete"],
+  lottery: ["create", "read", "update", "delete"],
+  purchases: ["create", "read", "update", "delete"],
   day_lock: ["update"],
   // "Dismiss bank transactions" (already handled): Admin by default.
   bank_dismiss: ["update"],
@@ -52,8 +53,12 @@ export const RESOURCE_ACTIONS: Record<string, string[]> = {
   // Departments: Add (and import), Edit, Delete (owner, 2026-12-10);
   // the list itself is read with Day close.
   departments: ["create", "update", "delete"],
-  chart_of_accounts: ["update"],
-  fuel_setup: ["update"],
+  chart_of_accounts: ["update", "delete"],
+  fuel_setup: ["update", "delete"],
+  // The two deletes with no area of their own to sit in: a fuel invoice
+  // or a fee, an amount typed on the Retail P&L.
+  fuel_invoices: ["delete"],
+  retail_pl: ["delete"],
   register_connection: ["update"],
   tv_display: ["read", "update"],
   // Store settings → Money services (2026-12-14): View and Edit.

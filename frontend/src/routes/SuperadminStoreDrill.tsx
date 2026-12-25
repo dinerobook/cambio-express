@@ -1154,7 +1154,7 @@ function StoreRolesTab({ storeId, team }: { storeId: number; team: TeamRow[] }) 
 /** The store's Admin role (owner, 2026-12-10: "admin ka bolo ya owner
  *  ka role bolo toh woo super admin edit kar sake"). Its boxes follow
  *  the store's modules; the platform turns any of them on or off for
- *  this store, and Departments Delete starts off everywhere. No store
+ *  this store, and every Retail Delete starts off everywhere. No store
  *  login edits it. */
 function StoreAdminRoleCard({ storeId, onSaved }: {
   storeId: number;

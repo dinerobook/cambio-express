@@ -105,7 +105,7 @@ def test_other_stores_game_and_pack_are_404(client, test_store_id):
     ).status_code == 404
 
     # B sees none of A's data, and A's pack is untouched.
-    assert client.get("/api/v2/lottery/games?include_inactive=1",
+    assert client.get("/api/v2/lottery/games",
                       headers=h_b).json()["games"] == []
     assert client.get("/api/v2/lottery/packs",
                       headers=h_b).json()["packs"] == []
@@ -227,7 +227,6 @@ def test_update_game_changes_every_field(client, test_store_id):
     g = resp.json()["game"]
     assert (g["name"], g["ticket_price"], g["tickets_per_pack"]) == (
         "Renamed", 20.0, 30)
-    assert g["is_active"] is True
 
 
 def test_activate_opening_ticket_at_pack_end_is_409(client, test_store_id):

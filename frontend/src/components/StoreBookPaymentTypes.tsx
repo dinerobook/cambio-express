@@ -13,7 +13,7 @@ import { PAYMENT_PLACES, placeOption } from "../lib/paymentPlaces";
 import { lineNaming } from "../lib/storeBookLines";
 import type { UnsavedGuard } from "../lib/useUnsavedGuard";
 import {
-  Alert, Button, Card, ConfirmDialog, DataTable, EmptyState, FormActions,
+  Alert, Button, Card, ConfirmDelete, DataTable, EmptyState, FormActions,
   Input, Pill, RowActions, Section, Select, useToast, type DataColumn,
 } from "./ui";
 import { useT } from "../i18n";
@@ -115,25 +115,6 @@ export default function StoreBookPaymentTypes({
     }
   }
 
-  async function onDelete() {
-    if (!deleting || busy) return;
-    const code = deleting.code;
-    setBusy(true);
-    setError(null);
-    try {
-      onChange(await deleteStoreBookPaymentType(code));
-      setDraft((prev) => Object.fromEntries(
-        Object.entries(prev).filter(([c]) => c !== code),
-      ));
-      toast({ message: t("pay.deleted", { code }), tone: "success" });
-    } catch (err) {
-      setError(apiErrorMessage(err, t("pay.deleteFailed")));
-    } finally {
-      setDeleting(null);
-      setBusy(false);
-    }
-  }
-
   /** Under the picker: the line an own one is on, or a warning. */
   function note(r: StoreBookPaymentType): string | null {
     const c = current(r);
@@ -206,7 +187,7 @@ export default function StoreBookPaymentTypes({
           title={r.name || r.code}
           actions={[{
             label: t("common.delete"), tone: "danger" as const,
-            perm: "chart_of_accounts.update", disabled: busy,
+            perm: "chart_of_accounts.delete", disabled: busy,
             onClick: () => setDeleting(r),
           }]}
         />
@@ -261,13 +242,19 @@ export default function StoreBookPaymentTypes({
         onAdded={onChange} onClose={() => setAdding(false)}
       />
     )}
-    <ConfirmDialog
-      open={deleting != null}
-      title={t("pay.deleteTitle", { code: deleting?.code ?? "" })}
-      message={t("pay.deleteBody")}
-      confirmLabel={t("common.delete")} confirmTone="danger" busy={busy}
-      onConfirm={() => { void onDelete(); }}
-      onCancel={() => setDeleting(null)}
+    <ConfirmDelete
+      item={deleting}
+      title={(r) => t("pay.deleteTitle", { code: r.code })}
+      message={() => t("pay.deleteBody")}
+      run={async (r) => {
+        onChange(await deleteStoreBookPaymentType(r.code));
+        setDraft((prev) => Object.fromEntries(
+          Object.entries(prev).filter(([c]) => c !== r.code),
+        ));
+      }}
+      done={(r) => t("pay.deleted", { code: r.code })}
+      failed={t("pay.deleteFailed")}
+      onClose={() => setDeleting(null)}
     />
     </>
   );

@@ -8,6 +8,7 @@ import PurchaseInvoices from "./PurchaseInvoices";
 import { ToastProvider } from "../components/ui";
 import { ApiError } from "../lib/api";
 import { setCurrentIdentity } from "../lib/auth";
+import { signInAs } from "../test/renderRoute";
 import { TEST_ADMIN } from "../test/setup";
 import type { InvoiceList, InvoiceRow } from "../api/catalog";
 import { setLanguage } from "../i18n";
@@ -133,21 +134,23 @@ describe("PurchaseInvoices", () => {
     expect(screen.queryByRole("columnheader", { name: "Actions" })).not.toBeInTheDocument();
   });
 
-  it("offers Delete to purchases.update, the right the server asks, not the price book's", () => {
-    // Price book Edit alone (catalog.update) deletes nothing here.
+  it("offers Delete to purchases.delete only, the right the server asks", () => {
+    // Neither the price book's boxes nor Purchases Edit deletes here.
     setCurrentIdentity({
       ...TEST_ADMIN, role: "employee",
-      permissions: ["purchases.read", "catalog.read", "catalog.update"],
+      permissions: ["purchases.read", "purchases.update", "catalog.read", "catalog.update", "catalog.delete"],
     });
     const { unmount } = renderPage();
     expect(screen.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
     unmount();
     setCurrentIdentity({
       ...TEST_ADMIN, role: "employee",
-      permissions: ["purchases.read", "purchases.update"],
+      permissions: ["purchases.read", "purchases.delete"],
     });
     renderPage();
-    expect(within(rowOf("INV-100")).getByRole("button", { name: "Delete" })).toBeInTheDocument();
+    const row = within(rowOf("INV-100"));
+    expect(row.getByRole("button", { name: "Delete" })).toBeInTheDocument();
+    expect(row.queryByRole("button", { name: "Mark paid" })).not.toBeInTheDocument();
   });
 
   it("shows the empty state", () => {
@@ -166,6 +169,7 @@ describe("PurchaseInvoices", () => {
 
   // Deleting drops the invoice and its lines, so it goes through a confirm.
   it("asks for confirmation before deleting an invoice", async () => {
+    signInAs({ also: ["purchases.delete"] });
     renderPage();
     await userEvent.click(within(rowOf("INV-100")).getByRole("button", { name: "Delete" }));
     expect(deleteInvoice).not.toHaveBeenCalled();
@@ -208,6 +212,7 @@ describe("PurchaseInvoices", () => {
   });
 
   it("reads in Spanish", async () => {
+    signInAs({ also: ["purchases.delete"] });
     setLanguage("es");
     renderPage();
     expect(screen.getByRole("heading", { name: /Compras/ })).toBeInTheDocument();
@@ -219,8 +224,8 @@ describe("PurchaseInvoices", () => {
     expect(screen.getByRole("columnheader", { name: /^Vence/ })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: /^Líneas/ })).toBeInTheDocument();
     expect(englishLeftovers(document.body, ["inv."])).toEqual([]);
-    await userEvent.click(within(rowOf("INV-100")).getByRole("button", { name: "Borrar" }));
-    const dialog = await screen.findByRole("dialog", { name: "¿Borrar esta factura?" });
-    expect(dialog).toHaveTextContent("¿Borrar la factura INV-100 y sus líneas?");
+    await userEvent.click(within(rowOf("INV-100")).getByRole("button", { name: "Eliminar" }));
+    const dialog = await screen.findByRole("dialog", { name: "¿Eliminar esta factura?" });
+    expect(dialog).toHaveTextContent("¿Eliminar la factura INV-100 y sus líneas?");
   });
 });

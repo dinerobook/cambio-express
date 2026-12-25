@@ -59,15 +59,29 @@ RESOURCE_MODULE: dict[str, str] = {
     # the Daily book's own lines does not.
     "chart_of_accounts": "module_day_close",
     "fuel_setup": "fuel_book",
+    "fuel_invoices": "fuel_book",
+    # Only the delete of a typed amount: the page itself is the
+    # Monthly P&L's box (``monthly``), which no module closes.
+    "retail_pl": "module_day_close",
     # TV display belongs to no switch here: the add-on a store pays
     # for is ``Store.addons``, which its routes check themselves
     # (``addon_tv_display`` only shows the add-on for sale).
 }
 
 # Boxes a store's Admin does NOT hold until the platform turns them
-# on for that store (owner, 2026-12-10).
+# on for that store: every delete in Retail (owner, 2026-12-10 for
+# departments, 2026-12-25 for the rest). Undoing a fuel payment and
+# clearing a day's lottery receipt are corrections, not deletes: they
+# stay with Edit / Add.
 ADMIN_OFF_BY_DEFAULT: frozenset[tuple[str, str]] = frozenset({
     ("departments", "delete"),
+    ("chart_of_accounts", "delete"),
+    ("fuel_setup", "delete"),
+    ("fuel_invoices", "delete"),
+    ("retail_pl", "delete"),
+    ("catalog", "delete"),
+    ("lottery", "delete"),
+    ("purchases", "delete"),
 })
 
 # Switches that are off until someone turns them on (never fail open):

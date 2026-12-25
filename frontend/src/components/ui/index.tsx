@@ -91,6 +91,7 @@ export { Barcode } from "./Barcode";
 export { AppLink } from "./AppLink";
 export { Button, ButtonLink, type ButtonTone } from "./Button";
 export { Modal, ModalActions, ConfirmDialog } from "./Modal";
+export { ConfirmDelete } from "./ConfirmDelete";
 export {
   IconButton,
   type IconButtonSize,

@@ -201,7 +201,7 @@ Non-negotiables:
   content slides in, flash banners slide down, page navigations fade up.
   Durations ≤200 ms.
   - New dropdown / modal / tab / popover: reuse `Modal` /
-    `ConfirmDialog` (keyframes in `Modal.module.css`), `TabsBar` +
+    `ConfirmDialog` / `ConfirmDelete` (keyframes in `Modal.module.css`), `TabsBar` +
     `TabsLink` / `TabsButton`, `DateInput`'s popover, `RowActions`'
     sheet, `Toast`. `UserMenu.tsx` is the dropdown example.
   - Honor `prefers-reduced-motion: reduce` (the global rule in `ui.css`);

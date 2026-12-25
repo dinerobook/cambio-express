@@ -181,8 +181,19 @@ overlay on an Admin still applies. Tests:
 "admin ka bolo ya owner ka role bolo toh woo super admin edit kar
 sake"). Two exceptions to the rule above, both in `admin_modules`:
 - a box in `ADMIN_OFF_BY_DEFAULT` is off for every store's Admin
-  until the platform turns it on (today Departments Delete: "add aur
-  edit ki permission dengay bs delete ki nahi");
+  until the platform turns it on: **every Retail Delete** (owner,
+  2026-12-10 "add aur edit ki permission dengay bs delete ki nahi",
+  2026-12-25 for all of Retail: "delete ki permission ho but store
+  walay ko nahi deve, uncheck rahe"): `departments`,
+  `chart_of_accounts` (a Daily book line, a payment type),
+  `fuel_setup` (a grade), `fuel_invoices` (a fuel invoice, an own card
+  fee), `purchases` (an invoice), `retail_pl` (a typed amount),
+  `catalog` (an item, a vendor), `lottery` (a game, a pack). A new
+  Retail delete gets its own box here, never Edit. Undoing a fuel
+  payment and the Lottery's "Clear this day" are corrections and stay
+  with Edit. `catalog`, `lottery` and `purchases` had a Delete before
+  2026-12-24 that did nothing: `CLEARED_ACTIONS` (`split_resources.py`)
+  took those old ticks off once;
 - the store page's Roles tab → Admin (`GET` / `PUT
   /superadmin/stores/{id}/admin-role`, `sa_store_permissions`,
   audited `update_store_admin_role`) turns any box of an open area on
@@ -192,7 +203,8 @@ sake"). Two exceptions to the rule above, both in `admin_modules`:
   store login, its Admin included, reads or writes it. Because a role
   grid offers only the Admin's boxes, a box the Admin lacks is a box
   no role at that store can be given. Tests:
-  `tests/Modules/DayClose/test_department_delete.py`.
+  `tests/Modules/DayClose/test_department_delete.py`,
+  `tests/Core/test_retail_delete_box.py`.
 
 **Seed once.** `api.Core.Boot.seed_new_resources` adds a later
 resource's default rows ONCE per database and records it in
@@ -285,8 +297,10 @@ area or on the login's role:
 | Box | Actions | Gates | Came from |
 |---|---|---|---|
 | `departments` | update | add, edit, import departments | Day close Edit |
-| `chart_of_accounts` | update | Chart of accounts page and its lines | Day close Edit |
-| `fuel_setup` | update | fuel grades | Day close Edit |
+| `chart_of_accounts` | update, delete | Chart of accounts page and its lines | Day close Edit |
+| `fuel_setup` | update, delete | fuel grades | Day close Edit |
+| `fuel_invoices` | delete | delete a fuel invoice or an own card fee (adding and changing them is the Daily book's) | Day close Edit (nobody keeps it) |
+| `retail_pl` | delete | delete an amount typed on the Retail P&L (typing it is `monthly.update`) | P&L Edit (nobody keeps it) |
 | `register_connection` | update | connect code, upload keys | Day close Edit |
 | `tv_display` | read, update | the TV display pages | Store settings |
 | `money_services` | read, update | Store settings → Money services (companies and what each handles, transfer countries, federal tax rate, transfer receipt); the store-info PUT asks `money_services.update` when it changes one of those fields | Store settings (View → View, Edit → Edit) |
@@ -296,7 +310,7 @@ area or on the login's role:
 | `support_tickets` | create, read, update | file / follow / reply (create, read), status (update) | everyone; status was role admin |
 | `dashboard` | read | "my day" on the dashboard: today's register, lottery, transfers | every employee (role name) |
 | `dashboard_overview` | read | the store's numbers on the dashboard: the month, bank, batches | role admin |
-| `purchases` | create, read, update | purchase invoices (vendor costs) | Price book Add / Edit (View alone does not carry over: the owner closed vendor costs to cashiers, 2026-12-08) |
+| `purchases` | create, read, update, delete | purchase invoices (vendor costs) | Price book Add / Edit (View alone does not carry over: the owner closed vendor costs to cashiers, 2026-12-08) |
 
 **Access comes from the boxes, never from the role's name** (owner,
 2026-12-08: "jis ki permission duga woo dikhega bhale uska k role ka

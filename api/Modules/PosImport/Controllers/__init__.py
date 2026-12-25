@@ -407,6 +407,7 @@ def item_movement_route(
         c for (c,) in db.query(PriceBookItem.pos_code)
         .filter(
             PriceBookItem.store_id == sid,
+            PriceBookItem.is_active.is_(True),
             PriceBookItem.pos_code.in_([r[0] for r in rows]),
         )
         .all()

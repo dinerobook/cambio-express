@@ -8,6 +8,7 @@ import PriceBook from "./PriceBook";
 import { ToastProvider } from "../components/ui";
 import { ApiError } from "../lib/api";
 import { setCurrentIdentity } from "../lib/auth";
+import { signInAs } from "../test/renderRoute";
 import { TEST_ADMIN } from "../test/setup";
 import { setLanguage } from "../i18n";
 import { englishLeftovers } from "../test/i18n";
@@ -23,16 +24,19 @@ import { englishLeftovers } from "../test/i18n";
 //     catalog (Enter from a scanner never submits), and a code the
 //     store already sells offers to open that item instead.
 
-//   - Saves confirm with a toast; "Show inactive" is a checkbox; the
-//     register export is a kit download link.
-//   - Vendors is a <DataTable>: the row opens the vendor, the row
-//     menu only (de)activates, and its column has no "Actions" header.
+//   - Saves confirm with a toast; the register export is a kit
+//     download link.
+//   - Vendors is a <DataTable>: the row opens the vendor.
+//   - An item or a vendor is deleted, never switched off: Delete needs
+//     catalog.delete, off by default, and asks first.
 
 const useItems = vi.fn();
 const useVendors = vi.fn();
 const createItem = vi.fn();
 const updateItem = vi.fn();
 const updateVendor = vi.fn();
+const deleteItem = vi.fn();
+const deleteVendor = vi.fn();
 const lookupScanCode = vi.fn();
 
 vi.mock("../api/catalog", async (importOriginal) => {
@@ -44,13 +48,15 @@ vi.mock("../api/catalog", async (importOriginal) => {
     createItem: (...a: unknown[]) => createItem(...a),
     updateItem: (...a: unknown[]) => updateItem(...a),
     updateVendor: (...a: unknown[]) => updateVendor(...a),
+    deleteItem: (...a: unknown[]) => deleteItem(...a),
+    deleteVendor: (...a: unknown[]) => deleteVendor(...a),
     lookupScanCode: (...a: unknown[]) => lookupScanCode(...a),
   };
 });
 
 const VENDOR = {
   id: 4, name: "Frito-Lay", contact_name: "Ana", phone: "555-0100",
-  email: "", account_number: "FL-77", notes: "", is_active: true,
+  email: "", account_number: "FL-77", notes: "",
   item_count: 12,
 };
 
@@ -66,7 +72,7 @@ const ITEM = {
   id: 9, pos_code: "012345678905", pos_code_format: "upc",
   name: "Cola 12oz", department_id: null, department_name: "",
   vendor_id: null, vendor_name: "", price: 1.99, cost: 0.85,
-  is_taxable: true, is_active: true, is_ebt: false, item_number: "",
+  is_taxable: true, is_ebt: false, item_number: "",
   size: "12oz", case_size: 24, case_cost: 20.4, case_discount: null,
   source: "manual", product_id: 3,
 };
@@ -122,6 +128,8 @@ describe("PriceBook", () => {
     });
     updateVendor.mockReset();
     updateVendor.mockResolvedValue({ vendor: VENDOR });
+    deleteItem.mockReset().mockResolvedValue({ ok: true });
+    deleteVendor.mockReset().mockResolvedValue({ ok: true });
   });
 
   it("toasts a saved item", async () => {
@@ -132,13 +140,46 @@ describe("PriceBook", () => {
     expect(await screen.findByText("Cola 12oz saved.")).toBeInTheDocument();
   });
 
-  it("shows inactive items with a checkbox, not a toggle button", async () => {
+  it("switches nothing off, and offers no Delete until the box is given", async () => {
+    useVendors.mockReturnValue({
+      data: { vendors: [VENDOR] }, isLoading: false, isError: false, refetch: vi.fn(),
+    });
     renderPage();
-    expect(screen.queryByRole("button", { name: "Show inactive" })).toBeNull();
-    await userEvent.click(screen.getByRole("checkbox", { name: "Show inactive" }));
-    expect(useItems).toHaveBeenLastCalledWith(
-      expect.objectContaining({ includeInactive: true }),
-    );
+    for (const tab of ["Items", "Vendors"]) {
+      await userEvent.click(screen.getByRole("tab", { name: tab }));
+      expect(screen.queryByRole("checkbox", { name: "Show inactive" })).toBeNull();
+      expect(screen.queryByRole("columnheader", { name: "Status" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
+    }
+  });
+
+  it("deletes an item after asking", async () => {
+    signInAs({ also: ["catalog.delete"] });
+    renderPage();
+    const row = within(screen.getByText("Cola 12oz").closest("tr")!);
+    await userEvent.click(row.getByRole("button", { name: "Delete" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Delete Cola 12oz?" }));
+    expect(dialog.getByText(/Past sales and invoices keep their figures/)).toBeInTheDocument();
+    expect(deleteItem).not.toHaveBeenCalled();
+    await userEvent.click(dialog.getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(deleteItem).toHaveBeenCalledWith(ITEM.id));
+    expect(await screen.findByText("Cola 12oz deleted.")).toBeInTheDocument();
+  });
+
+  it("deletes a vendor after asking, and says a refusal in the dialog", async () => {
+    signInAs({ also: ["catalog.delete"] });
+    useVendors.mockReturnValue({
+      data: { vendors: [VENDOR] }, isLoading: false, isError: false, refetch: vi.fn(),
+    });
+    deleteVendor.mockRejectedValueOnce(new Error("boom"));
+    renderPage("/price-book?tab=vendors");
+    await userEvent.click(screen.getByRole("button", { name: "Delete" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Delete Frito-Lay?" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Delete" }));
+    expect(await dialog.findByRole("alert")).toBeInTheDocument();
+    await userEvent.click(dialog.getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(deleteVendor).toHaveBeenLastCalledWith(4);
   });
 
   it("downloads the register export from one kit link", () => {
@@ -149,7 +190,7 @@ describe("PriceBook", () => {
     expect(link.querySelector("button")).toBeNull();
   });
 
-  it("vendors: the row opens the vendor, the menu only deactivates, saves toast", async () => {
+  it("vendors: the row opens the vendor, saves toast", async () => {
     useVendors.mockReturnValue({
       data: { vendors: [VENDOR] }, isLoading: false, isError: false, refetch: vi.fn(),
     });
@@ -159,7 +200,6 @@ describe("PriceBook", () => {
     const row = screen.getByText("Frito-Lay").closest("tr")!;
     expect(within(row).getByText("FL-77")).toBeInTheDocument();
     expect(within(row).queryByRole("button", { name: "Edit" })).toBeNull();
-    expect(within(row).getByRole("button", { name: "Deactivate" })).toBeInTheDocument();
     expect(screen.queryByRole("columnheader", { name: "Actions" })).toBeNull();
 
     await user.click(screen.getByRole("button", { name: "Edit Frito-Lay" }));
@@ -175,14 +215,6 @@ describe("PriceBook", () => {
   it("opens on the vendors when the address says so", () => {
     renderPage("/price-book?tab=vendors");
     expect(screen.getByRole("tab", { name: "Vendors" })).toHaveAttribute("aria-selected", "true");
-  });
-
-  it("vendors: show inactive is a checkbox", async () => {
-    const user = userEvent.setup();
-    renderPage();
-    await user.click(screen.getByRole("tab", { name: "Vendors" }));
-    await user.click(screen.getByRole("checkbox", { name: "Show inactive" }));
-    expect(useVendors).toHaveBeenLastCalledWith(true);
   });
 
   it("has Items and Vendors tabs only: departments live in Setup", () => {
@@ -434,7 +466,6 @@ describe("PriceBook", () => {
     expect(screen.getByRole("heading", { name: /Lista de precios/ })).toBeInTheDocument();
     const row = screen.getByText("Cola 12oz").closest("tr")!;
     expect(row).toHaveTextContent("Gravable");
-    expect(row).toHaveTextContent("Activo");
     expect(row).toHaveTextContent("PLU");
     expect(screen.getByRole("columnheader", { name: /^Código de barras/ })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: /^Artículo/ })).toBeInTheDocument();

@@ -16,6 +16,7 @@ from api.Modules.Fuel.Services.payments import (
 )
 from api.Modules.StoreBook.Services.payment_types import save_payment_types
 from tests._app import db, db_session
+from tests._modules import give_admin_boxes
 from tests.conftest import login_admin, make_employee_client
 from tests.Modules.Fuel.test_fuel_book import _flag_on, _grades, _h, _store
 from tests.Modules.Fuel.test_fuel_invoices import _invoice
@@ -166,6 +167,12 @@ def test_the_routes(client, test_store_id):
     assert (pay["invoice_count"], pay["card_count"], pay["fee_count"]) == (1, 1, 1)
     listed = client.get("/api/v2/fuel/payments", headers=h).json()
     assert listed["total"] == 1
+    # An own fee is deleted with the same box as an invoice; the undo of
+    # a payment stays with Edit.
+    fee_url = f"/api/v2/fuel/payments/fees/{fee_id}"
+    assert client.delete(fee_url, headers=h).status_code == 403
+    give_admin_boxes(test_store_id, "fuel_invoices.delete")
+    assert client.delete(fee_url, headers=h).status_code == 422    # paid
     # A paid invoice cannot be changed or deleted.
     assert client.delete(f"/api/v2/fuel/invoices/{inv_id}", headers=h).status_code == 409
     assert client.post("/api/v2/fuel/payments", headers=h, json={

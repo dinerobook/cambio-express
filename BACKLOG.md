@@ -590,9 +590,9 @@ fixtures of the same shape (`tests/Modules/PosImport/movement_fixtures.py`).
 - [ ] The day's "Registers" section and the dashboard's drawer
       over/short tile were removed (owner, 2026-11-23). Left behind
       on purpose, to remove in their own PR once nothing else needs
-      them: the routes `GET /dayclose/day/{day}`, `POST
-      /dayclose/day/{day}/closes`, `DELETE /dayclose/closes/{id}` (no
-      SPA caller), `cash_counted` on a register close, and
+      them (the routes that typed and deleted a register close went
+      2026-12-25): `GET /dayclose/day/{day}` (only the tests read it),
+      `cash_counted` on a register close, and
       `over_short` / `uncounted_drawers` in the dashboard's day-close
       snapshot. Booking tickets still writes register closes; the
       dashboard sales, department reports and journal export read

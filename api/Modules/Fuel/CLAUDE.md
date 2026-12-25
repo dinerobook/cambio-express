@@ -64,7 +64,7 @@ One row per grade (`retail_fuel_day_line`, only what a person typed):
 "001"), a name, `tank` or `blend`. `retail_fuel_blend_part`: a blend's
 shares of grades with a tank, adding up to 100%. A grade in a blend
 keeps its tank; a grade holding typed figures, sold by the register or
-in a blend is never deleted (409).
+in a blend is never deleted (409); any other needs `fuel_setup.delete`.
 
 ## Invoices (owner, 2026-12-15)
 `retail_fuel_invoice` + `retail_fuel_invoice_line`
@@ -74,8 +74,10 @@ No fee / freight / tax breakdown: the owner types the total ("fees alag
 dikhane ki zarurat q ha? total amount likh den gay"); the invoice total
 is its lines, cost per gallon = amount / gallons (shown under Delivered
 on the day; the Retail P&L's fuel profit and over / short at cost read it).
-Rights: `day_close.read` to list, `day_close.update` to add, change or
-delete (audited). The same number from the same payee is refused (409).
+Rights: `day_close.read` to list, `day_close.update` to add or change,
+`fuel_invoices.delete` to delete an invoice or an own card fee (off
+until the platform turns it on; undoing a payment stays with Edit), all
+audited. The same number from the same payee is refused (409).
 
 ## Payments (owner, 2026-12-15)
 `Services/payments.py`, Fuel → Payments tab. The jobber holds the card

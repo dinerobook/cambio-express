@@ -11,9 +11,9 @@ import { fmtMoney2 } from "../lib/formatters";
 import { hasPermission } from "../lib/permissions";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
 import {
-  Alert, Button, ButtonLink, Card, Checkbox, ConfirmDialog, DataTable, DateInput,
+  Alert, Button, ButtonLink, Card, Checkbox, ConfirmDelete, DataTable, DateInput,
   Field, InfoTip, Input, Modal, ModalActions, PageHeader, PageShell, Pill,
-  RowActions, Select, useToast, type DataColumn,
+  RowActions, Select, type DataColumn,
 } from "../components/ui";
 import styles from "./PurchaseInvoices.module.css";
 import { csvDate, formatDate, todayIso } from "../lib/datetime";
@@ -49,16 +49,14 @@ export default function PurchaseInvoices() {
   const invoices = useInvoices({
     ...listQuery, page: filters.page, perPage: filters.perPage,
   });
-  // Switched-off vendors too: their invoices are still here to filter.
+  // Deleted vendors that still have invoices too, to look them up by.
   const vendors = useVendors(true);
   const qc = useQueryClient();
-  const toast = useToast();
   const toastApiError = useApiErrorToast();
   const navigate = useNavigate();
   // Deleting drops the invoice and its lines, so it goes through a
   // confirm (UI-STANDARDS §2) rather than straight from the row.
   const [pendingRemove, setPendingRemove] = useState<InvoiceRow | null>(null);
-  const [removing, setRemoving] = useState(false);
   // "Mark paid" asks the day and whether the register's cash paid it.
   const [paying, setPaying] = useState<InvoiceRow | null>(null);
 
@@ -75,25 +73,6 @@ export default function PurchaseInvoices() {
       refresh();
     } catch (err) {
       toastApiError(err, t("inv.updateFailed"));
-    }
-  }
-
-  async function remove() {
-    const inv = pendingRemove;
-    if (!inv) return;
-    setRemoving(true);
-    try {
-      await deleteInvoice(inv.id);
-      setPendingRemove(null);
-      refresh();
-      toast({
-        message: t("inv.deleted", { number: inv.invoice_number }),
-        tone: "success",
-      });
-    } catch (err) {
-      toastApiError(err, t("inv.deleteFailed"));
-    } finally {
-      setRemoving(false);
     }
   }
 
@@ -133,29 +112,28 @@ export default function PurchaseInvoices() {
       ),
       csv: (inv) => (inv.status === "paid" ? t("inv.paid") : t("inv.open")),
     },
-    ...(canManage ? [{
-      key: "actions", header: "", label: "", align: "right" as const,
-      render: (inv: InvoiceRow) => (
+    {
+      key: "actions", header: "", label: "", align: "right",
+      render: (inv) => (
         <RowActions
           title={inv.invoice_number}
           actions={[
             {
               label: inv.status === "paid" ? t("inv.reopen") : t("inv.markPaid"),
               tone: "primary",
+              perm: "purchases.update",
               onClick: () => (inv.status === "paid" ? void reopen(inv) : setPaying(inv)),
             },
             {
-              // The server asks the same right (Purchases has no
-              // delete of its own: whoever may change an invoice).
-              label: t("inv.delete"),
+              label: t("common.delete"),
               tone: "danger",
-              perm: "purchases.update",
+              perm: "purchases.delete",
               onClick: () => setPendingRemove(inv),
             },
           ]}
         />
       ),
-    }] : []),
+    },
   ];
   return (
     <PageShell maxWidth="72rem">
@@ -261,15 +239,15 @@ export default function PurchaseInvoices() {
         )}
       </Modal>
 
-      <ConfirmDialog
-        open={pendingRemove != null}
-        title={t("inv.deleteTitle")}
-        message={t("inv.deleteMessage", { number: pendingRemove?.invoice_number ?? "" })}
-        confirmLabel={t("inv.delete")}
-        confirmTone="danger"
-        busy={removing}
-        onConfirm={() => { void remove(); }}
-        onCancel={() => setPendingRemove(null)}
+      <ConfirmDelete
+        item={pendingRemove}
+        title={() => t("inv.deleteTitle")}
+        message={(inv) => t("inv.deleteMessage", { number: inv.invoice_number })}
+        run={(inv) => deleteInvoice(inv.id)}
+        done={(inv) => t("inv.deleted", { number: inv.invoice_number })}
+        failed={t("inv.deleteFailed")}
+        onDone={refresh}
+        onClose={() => setPendingRemove(null)}
       />
     </PageShell>
   );

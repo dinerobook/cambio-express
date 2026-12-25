@@ -12,7 +12,7 @@ import { csvDate, formatDate, isIsoDay, todayIso } from "../lib/datetime";
 import { fmtMoney2, fmtQuantity } from "../lib/formatters";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
 import {
-  Alert, Button, ButtonLink, Card, ConfirmDialog, DataTable, DateInput, EmptyState, ErrorState,
+  Alert, Button, ButtonLink, Card, ConfirmDelete, DataTable, DateInput, EmptyState, ErrorState,
   Field, InfoTip, Input, Modal, ModalActions, MoneyInput, PageHeader, PageShell,
   Pill, RowActions, useToast, type DataColumn,
 } from "../components/ui";
@@ -75,7 +75,7 @@ function columns(
       key: "actions", header: "", align: "right",
       render: (r) => (r.paid ? null : (
         <RowActions actions={[
-          { label: t("common.delete"), onClick: () => onDelete(r), tone: "danger", perm: "day_close.update" },
+          { label: t("common.delete"), onClick: () => onDelete(r), tone: "danger", perm: "fuel_invoices.delete" },
         ]} />
       )),
     },
@@ -85,7 +85,6 @@ function columns(
 export default function FuelInvoices() {
   const t = useT();
   const qc = useQueryClient();
-  const toast = useToast();
   const filters = useUrlFilterState({ q: "" }, { pageSizeKey: "fuel-invoices" });
   const query = { q: filters.params.q, page: filters.page, perPage: filters.perPage };
   const { data, isLoading, isError, error, refetch } = useFuelInvoices(query);
@@ -97,28 +96,12 @@ export default function FuelInvoices() {
   const gradesFailed = grades.isError && !off;
   const [editing, setEditing] = useState<FuelInvoice | "new" | null>(null);
   const [deleting, setDeleting] = useState<FuelInvoice | null>(null);
-  const [busy, setBusy] = useState(false);
 
   function refresh() {
     // The day's Delivered and the Payments tab's unpaid invoices both
     // follow the invoices, and so does the fuel's cost on the P&L.
     void qc.invalidateQueries({ queryKey: ["fuel"] });
     void qc.invalidateQueries({ queryKey: ["retail-pl"] });
-  }
-
-  async function doDelete() {
-    if (!deleting) return;
-    setBusy(true);
-    try {
-      await deleteFuelInvoice(deleting.id);
-      toast({ message: t("fuel.inv.deleted"), tone: "success" });
-      setDeleting(null);
-      refresh();
-    } catch (err) {
-      toast({ message: apiErrorMessage(err, t("fuel.inv.deleteFailed")), tone: "error" });
-    } finally {
-      setBusy(false);
-    }
   }
 
   return (
@@ -203,15 +186,15 @@ export default function FuelInvoices() {
           onSaved={() => { setEditing(null); refresh(); }}
         />
       )}
-      <ConfirmDialog
-        open={deleting != null}
-        title={t("fuel.inv.deleteTitle", { number: deleting?.invoice_no || formatDate(deleting?.invoice_date ?? "") })}
-        message={t("fuel.inv.deleteBody")}
-        confirmLabel={t("common.delete")}
-        confirmTone="danger"
-        busy={busy}
-        onConfirm={() => { void doDelete(); }}
-        onCancel={() => setDeleting(null)}
+      <ConfirmDelete
+        item={deleting}
+        title={(i) => t("fuel.inv.deleteTitle", { number: i.invoice_no || formatDate(i.invoice_date) })}
+        message={() => t("fuel.inv.deleteBody")}
+        run={(i) => deleteFuelInvoice(i.id)}
+        done={() => t("fuel.inv.deleted")}
+        failed={t("fuel.inv.deleteFailed")}
+        onDone={refresh}
+        onClose={() => setDeleting(null)}
       />
     </PageShell>
   );

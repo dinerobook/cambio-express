@@ -28,6 +28,7 @@ const ISSUE_TEXT: Record<string, PluralBase> = {
   bad_number: "pb.importIssue.bad_number",
   negative_number: "pb.importIssue.negative_number",
   numeric_code: "pb.importIssue.numeric_code",
+  deleted_item: "pb.importIssue.deleted_item",
 };
 const DEPARTMENTS_SHOWN = 12;
 

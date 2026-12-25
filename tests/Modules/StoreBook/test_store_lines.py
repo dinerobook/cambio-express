@@ -30,6 +30,7 @@ from api.Modules.StoreBook.Services.register_day import (
     PROBLEM_TAX_SPLIT, pull_register_day, register_day,
 )
 from tests._app import db, db_session
+from tests._modules import give_admin_boxes
 from tests.conftest import login_admin
 from tests.Modules.StoreBook.test_register_day import (
     BUILTIN_EXPECTED, DAY, DAY_ISO, _flag_on, _h, _ready_store,
@@ -435,6 +436,7 @@ URL = "/api/v2/storebook/lines"
 def test_a_store_that_types_by_hand_has_its_own_lines_too(client, test_store_id):
     """No register feed: the lines are what such a store needs most
     (audit, 2026-12-24); the Chart of accounts stays a 404."""
+    give_admin_boxes(test_store_id, "chart_of_accounts.delete")
     h = _h(login_admin(client, test_store_id))
     r = client.post(URL, headers=h, json={"name": "Bank deposit", "column": "tenders"})
     assert r.status_code == 200, r.text
@@ -491,6 +493,9 @@ def test_a_store_adds_hides_renames_and_deletes_lines(client, test_store_id):
     tenders = next(c for c in day["layout"] if c["column"] == "tenders")
     assert "gas_pos_cards" not in [f["key"] for s in tenders["sections"] for f in s["fields"]]
 
+    # Edit alone deletes nothing: that box starts off.
+    assert client.delete(f"{URL}/{key}", headers=h).status_code == 403
+    give_admin_boxes(test_store_id, "chart_of_accounts.delete")
     # In use (1,500 on a day): refused, hidden instead.
     assert client.delete(f"{URL}/{key}", headers=h).status_code == 409
     client.patch(f"/api/v2/storebook/{DAY_ISO}", headers=h, json={"values": {key: 0}})
@@ -532,6 +537,7 @@ def test_a_bad_line_request_is_refused(client, test_store_id, method, path, body
 
 
 def test_an_unknown_line_is_not_found(client, test_store_id):
+    give_admin_boxes(test_store_id, "chart_of_accounts.delete")
     with db_session():
         _flag_on(test_store_id)
     h = _h(login_admin(client, test_store_id))

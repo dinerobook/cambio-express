@@ -18,13 +18,9 @@ Mounts at `/api/v2/dayclose/*`:
   POST   /departments/import/modisoft
                                    create / update the reviewed rows
   GET    /day/{date}               day summary (closes + dept rollup)
-  POST   /day/{date}/closes        upsert one register/shift close
-                                   (replaces on the same register +
-                                   shift key; dept lines replace-all)
-  DELETE /closes/{id}              remove a close (admin)
 
-Writing or deleting a register close needs Daily book Edit; a day locked
-on the store daily book refuses both (409) until it is unlocked.
+Nobody types a register close: booking the register's files makes them
+(``PosImport.Services.ingest``).
 Departments are added (and imported), edited and deleted with the
 Departments Add / Edit / Delete boxes. Every mutation
 records an operator-audit row (invariant #7).
@@ -70,11 +66,6 @@ from api.Modules.DayClose.Requests import (
     DepartmentUpdateRequest,
     DepartmentWriteRequest,
     RegisterCloseRow,
-    RegisterCloseWriteRequest,
-)
-from api.Modules.StoreBook.Services import (
-    DayLockedError,
-    assert_day_writable,
 )
 from api.Modules.DayClose.Services import (
     DayCloseNotFoundError,
@@ -82,11 +73,9 @@ from api.Modules.DayClose.Services import (
     create_department,
     day_summary,
     delete_department,
-    delete_register_close,
     list_departments,
     pos_codes_by_department,
     update_department,
-    upsert_register_close,
 )
 from api.Modules.DayClose.Services.department_types import (
     DepartmentTypeError,
@@ -586,16 +575,6 @@ def _summary_response(
     )
 
 
-def _refuse_locked_day(db: Session, store_id: int, d: date) -> None:
-    """A locked store daily book is view only: a cashier can't add,
-    replace or remove a register close on it until the day is
-    unlocked. Same 409 as the store daily book's own edits."""
-    try:
-        assert_day_writable(db, store_id, d)
-    except DayLockedError as exc:
-        raise HTTPException(status_code=409, detail=str(exc))
-
-
 @router.get("/day/{day}", response_model=DayCloseSummaryResponse)
 def day_summary_route(
     day: str = Path(..., min_length=10, max_length=10),
@@ -605,78 +584,3 @@ def day_summary_route(
     sid = resolve_store_scope(claims)
     require_permission(claims, "day_close", "read")
     return _summary_response(db, sid, parse_iso_day(day, field="day"))
-
-
-@router.post("/day/{day}/closes", response_model=DayCloseSummaryResponse)
-def upsert_close_route(
-    day: str = Path(..., min_length=10, max_length=10),
-    body: RegisterCloseWriteRequest = ...,
-    db: Session = Depends(get_db),
-    claims: dict[str, Any] = Depends(get_principal),
-) -> DayCloseSummaryResponse:
-    sid = resolve_store_scope(claims)
-    require_permission(claims, "day_close", "update")
-    d = parse_iso_day(day, field="day")
-    _refuse_locked_day(db, sid, d)
-    lines = {l.department_id: l.amount for l in body.department_sales}
-    if len(lines) != len(body.department_sales):
-        raise HTTPException(
-            status_code=422,
-            detail="Each department may appear only once.",
-        )
-    try:
-        row = upsert_register_close(
-            db, sid, d,
-            register_label=body.register_label,
-            shift_label=body.shift_label,
-            gross_sales=body.gross_sales,
-            sales_tax=body.sales_tax,
-            cash_total=body.cash_total,
-            card_total=body.card_total,
-            other_total=body.other_total,
-            cash_counted=body.cash_counted,
-            notes=body.notes,
-            department_sales=lines,
-            created_by=int(claims["sub"]),
-        )
-    except DayCloseNotFoundError:
-        raise HTTPException(status_code=404, detail="Department not found")
-    except DayCloseStateError as exc:
-        raise HTTPException(status_code=409, detail=str(exc))
-    audit_operator(
-        db, claims, action="upsert_register_close",
-        target_type="register_close", target_id=str(row.id),
-        summary=f"{d.isoformat()} {row.register_label}"
-                f"{' / ' + row.shift_label if row.shift_label else ''} "
-                f"gross ${row.gross_sales:,.2f}",
-    )
-    db.commit()
-    return _summary_response(db, sid, d)
-
-
-@router.delete("/closes/{close_id}", response_model=DayCloseSummaryResponse)
-def delete_close_route(
-    close_id: int = Path(..., ge=1),
-    db: Session = Depends(get_db),
-    claims: dict[str, Any] = Depends(get_principal),
-) -> DayCloseSummaryResponse:
-    sid = resolve_store_scope(claims)
-    require_permission(claims, "day_close", "update")
-    existing = db.get(RegisterClose, close_id)
-    if existing is not None and existing.store_id == sid:
-        _refuse_locked_day(db, sid, existing.report_date)
-    try:
-        row = delete_register_close(db, sid, close_id)
-    except DayCloseNotFoundError:
-        raise HTTPException(
-            status_code=404, detail="Register close not found",
-        )
-    d = row.report_date
-    audit_operator(
-        db, claims, action="delete_register_close",
-        target_type="register_close", target_id=str(close_id),
-        summary=f"{d.isoformat()} {row.register_label}"
-                f"{' / ' + row.shift_label if row.shift_label else ''}",
-    )
-    db.commit()
-    return _summary_response(db, sid, d)

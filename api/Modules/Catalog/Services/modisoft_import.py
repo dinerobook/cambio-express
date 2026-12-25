@@ -301,7 +301,7 @@ _EXISTING_COLUMNS = (
     PriceBookItem.is_taxable, PriceBookItem.price_cents,
     PriceBookItem.cost_cents, PriceBookItem.case_size,
     PriceBookItem.case_cost_cents, PriceBookItem.case_discount_cents,
-    PriceBookItem.product_id,
+    PriceBookItem.product_id, PriceBookItem.is_active,
 )
 
 
@@ -353,7 +353,8 @@ def run_import(
 
     existing = db.query(*_EXISTING_COLUMNS).filter(
         PriceBookItem.store_id == store_id,
-    ).all()
+    # Two spellings of one barcode: the item in use is the one matched.
+    ).order_by(PriceBookItem.is_active.desc(), PriceBookItem.id).all()
     by_code = {str(e.pos_code): e for e in existing}
     by_gtin: dict[str, Any] = {}
     for e in existing:
@@ -425,6 +426,11 @@ def run_import(
                 claimed.add(int(other.id))
                 report.matched_other_spelling += 1
         if match is not None:
+            if not match.is_active:
+                # A whole file must not bring back what a person took
+                # off by hand; adding it by hand does.
+                report.issue("deleted_item").add(row.line, row.code.raw)
+                continue
             if not update_existing:
                 report.items_skipped += 1
                 continue

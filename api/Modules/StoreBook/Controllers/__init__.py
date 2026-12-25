@@ -491,7 +491,7 @@ def storebook_line_delete_route(
     with money, a register figure or a department on it is refused
     (409): hide it instead."""
     store_id = resolve_store_scope(claims)
-    require_permission(claims, "chart_of_accounts", "update")
+    require_permission(claims, "chart_of_accounts", "delete")
     try:
         name = delete_line(db, store_id, key)
     except LineNotFound as exc:
@@ -582,7 +582,7 @@ def storebook_payment_type_delete_route(
     the register has sent is refused (409)."""
     store_id = resolve_store_scope(claims)
     _require_register_feed(db, store_id)
-    require_permission(claims, "chart_of_accounts", "update")
+    require_permission(claims, "chart_of_accounts", "delete")
     lock_store(db, store_id)
     try:
         changed = delete_payment_type(db, store_id, code)

@@ -15,6 +15,7 @@ import io
 import pytest
 
 from tests._modules import turn_on_retail
+from tests._register_close import book_close
 from tests.conftest import login_admin
 
 
@@ -30,20 +31,6 @@ def _headers(token):
     return {"Authorization": f"Bearer {token}"}
 
 
-def _book_close(client, h, day, **overrides):
-    body = {
-        "register_label": "Register 1",
-        "gross_sales": 1000.0, "sales_tax": 80.0,
-        "cash_total": 400.0, "card_total": 650.0, "other_total": 0.0,
-    }
-    body.update(overrides)
-    resp = client.post(
-        f"/api/v2/dayclose/day/{day}/closes", headers=h, json=body,
-    )
-    assert resp.status_code == 200, resp.text
-    return resp.json()
-
-
 def _rows(text):
     return list(csv.reader(io.StringIO(text)))
 
@@ -54,13 +41,13 @@ def test_journal_csv_balances_with_departments(client, test_store_id):
         "/api/v2/dayclose/departments", headers=h,
         json={"name": "Grocery"},
     ).json()["department"]
-    _book_close(
-        client, h, "2026-08-20",
-        department_sales=[{"department_id": dept["id"], "amount": 700.0}],
+    book_close(
+        test_store_id, "2026-08-20",
+        department_sales={dept["id"]: 700.0},
     )
     # Second day with a tender variance: tenders 1030 vs 1080 due.
-    _book_close(
-        client, h, "2026-08-21",
+    book_close(
+        test_store_id, "2026-08-21",
         register_label="Register 2", card_total=600.0,
     )
 
@@ -109,14 +96,13 @@ def test_a_paid_out_department_is_a_debit_under_its_own_name(
             "/api/v2/dayclose/departments", headers=h, json={"name": name},
         ).json()["department"]["id"]
 
-    _book_close(
-        client, h, "2026-08-20",
+    book_close(
+        test_store_id, "2026-08-20",
         gross_sales=650.0, sales_tax=0.0,
         cash_total=650.0, card_total=0.0, other_total=0.0,
-        department_sales=[
-            {"department_id": dept("Grocery"), "amount": 700.0},
-            {"department_id": dept("Lottery (Cashed)"), "amount": -50.0},
-        ],
+        department_sales={
+            dept("Grocery"): 700.0, dept("Lottery (Cashed)"): -50.0,
+        },
     )
     resp = client.get(
         "/api/v2/reports/journal-entries.csv"

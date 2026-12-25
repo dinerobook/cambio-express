@@ -14,6 +14,7 @@ The invariants under test:
     the shared pagination envelope,
   * cashiers can read but not manage invoices.
 """
+from tests._modules import give_admin_boxes
 from tests.conftest import login_admin, make_employee_client
 
 
@@ -185,6 +186,10 @@ def test_invoice_list_filters_and_delete(client, test_store_id):
     target = body["rows"][0]["id"]
     assert client.delete(
         f"/api/v2/catalog/invoices/{target}", headers=h,
+    ).status_code == 403
+    give_admin_boxes(test_store_id, "purchases.delete")
+    assert client.delete(
+        f"/api/v2/catalog/invoices/{target}", headers=h,
     ).status_code == 200
     assert client.get(
         f"/api/v2/catalog/invoices/{target}", headers=h,
@@ -335,6 +340,7 @@ def test_invoice_other_store_is_404_on_read_update_delete(
     assert client.get(url, headers=h).status_code == 404
     assert client.put(url, headers=h,
                       json={"notes": "x"}).status_code == 404
+    give_admin_boxes(test_store_id, "purchases.delete")
     assert client.delete(url, headers=h).status_code == 404
     with db_session():
         assert db.session.get(PurchaseInvoice, iid) is not None
@@ -498,11 +504,9 @@ def test_employee_cannot_update_or_delete_invoices(client, test_store_id):
 def test_invoice_delete_is_the_purchases_box_not_the_price_book(
     client, test_store_id,
 ):
-    """Delete sits in the Purchases list's row menu beside Mark paid,
-    shown to whoever may change invoices (purchases.update). The route
-    asks the same right: the price book's catalog.update alone no
-    longer deletes a vendor invoice, and purchases.update without it
-    does."""
+    """Delete is a box of its own (owner, 2026-12-25): neither the price
+    book's Edit nor Purchases Edit deletes a vendor invoice, Purchases
+    Delete does."""
     h = _admin(client, test_store_id)
     vendor = _mk_vendor(client, h)
     inv = _mk_invoice(client, h, vendor["id"], "INV-DEL")
@@ -518,12 +522,14 @@ def test_invoice_delete_is_the_purchases_box_not_the_price_book(
     assert pricer.delete(url, headers=_headers(ptok)).status_code == 403
     assert client.get(url, headers=h).status_code == 200
 
-    buyer, btok = make_employee_client(
+    editor, etok = make_employee_client(
         test_store_id, username_suffix="pi_editor",
-        permissions={
-            "catalog": {"read": True, "update": False},
-            "purchases": {"read": True, "update": True},
-        },
+        permissions={"purchases": {"read": True, "update": True}},
+    )
+    assert editor.delete(url, headers=_headers(etok)).status_code == 403
+    buyer, btok = make_employee_client(
+        test_store_id, username_suffix="pi_deleter",
+        permissions={"purchases": {"read": True, "delete": True}},
     )
     assert buyer.delete(url, headers=_headers(btok)).status_code == 200
     assert client.get(url, headers=h).status_code == 404

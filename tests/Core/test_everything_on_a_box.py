@@ -141,7 +141,9 @@ def test_purchase_invoices_are_their_own_box(client, test_store_id):
     from api.Core.Permissions import RBAC_RESOURCE_ACTIONS
     from api.Core.Permissions.admin_modules import RESOURCE_MODULE
     assert "purchases" in RBAC_RESOURCES
-    assert RBAC_RESOURCE_ACTIONS["purchases"] == ["create", "read", "update"]
+    assert RBAC_RESOURCE_ACTIONS["purchases"] == [
+        "create", "read", "update", "delete",
+    ]
     assert RESOURCE_MODULE["purchases"] == "module_price_book"
     assert not any(g.startswith("purchases.") for g in RBAC_DEFAULTS["employee"])
     # Price book View alone no longer opens the invoices.

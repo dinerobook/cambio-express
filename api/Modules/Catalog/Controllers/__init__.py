@@ -2,14 +2,19 @@
 
 Mounts at `/api/v2/catalog/*`:
 
-  GET  /vendors                  list vendors (?include_inactive=1)
-  POST /vendors                  create vendor
-  PUT  /vendors/{id}             update vendor / deactivate
+  GET  /vendors                  list vendors (?with_invoices=1: deleted
+                                 ones that still have invoices too)
+  POST /vendors                  create vendor (a deleted one of that
+                                 name comes back)
+  PUT  /vendors/{id}             update vendor
+  DELETE /vendors/{id}           delete vendor (its invoices stay)
   GET  /items                    paginated + searchable item list
                                  (?q=&department_id=&vendor_id=
-                                  &include_inactive=1&page=&per_page=)
-  POST /items                    create item
-  PUT  /items/{id}               update item / deactivate
+                                  &page=&per_page=)
+  POST /items                    create item (a deleted one of that
+                                 scan code comes back)
+  PUT  /items/{id}               update item
+  DELETE /items/{id}             delete item (past figures stay)
   GET  /products/lookup?code=    what a scanned code is: this store's
                                  item and/or the shared product
                                  (fills the item form). Read-only.
@@ -24,7 +29,9 @@ Mounts at `/api/v2/catalog/*`:
   DELETE /invoices/{id}          delete invoice
 
 Cashiers (employees) hold catalog.read so they can look items up;
-catalog management (create/update) needs admin rights. Every
+catalog management (create/update) needs admin rights, and deleting
+the Delete box, which a store holds only once the platform turns it
+on (``admin_modules.ADMIN_OFF_BY_DEFAULT``). Every
 mutation records an operator-audit row (invariant #7).
 """
 from typing import Any
@@ -83,6 +90,8 @@ from api.Modules.Catalog.Services import (
     create_item,
     create_vendor,
     delete_invoice,
+    delete_item,
+    delete_vendor,
     invoices_query,
     items_query,
     list_vendors,
@@ -114,7 +123,6 @@ def _vendor_row(v: Vendor, item_count: int) -> VendorRow:
         phone=v.phone or "", email=v.email or "",
         account_number=v.account_number or "",
         notes=v.notes or "",
-        is_active=bool(v.is_active),
         item_count=item_count,
     )
 
@@ -132,7 +140,6 @@ def _item_row(i: PriceBookItem) -> ItemRow:
         price=i.price,
         cost=i.cost,
         is_taxable=bool(i.is_taxable),
-        is_active=bool(i.is_active),
         source=i.source or "manual",
         item_number=i.item_number or "",
         size=i.size or "",
@@ -188,7 +195,7 @@ def _import_response(r: ImportReport) -> ModisoftImportResponse:
 
 @router.get("/vendors", response_model=VendorListResponse)
 def list_vendors_route(
-    include_inactive: bool = Query(False),
+    with_invoices: bool = Query(False),
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> VendorListResponse:
@@ -197,9 +204,7 @@ def list_vendors_route(
     return VendorListResponse(
         vendors=[
             _vendor_row(v, count)
-            for v, count in list_vendors(
-                db, sid, include_inactive=include_inactive,
-            )
+            for v, count in list_vendors(db, sid, with_invoices=with_invoices)
         ],
     )
 
@@ -243,7 +248,10 @@ def update_vendor_route(
     from sqlalchemy import func
     item_count = (
         db.query(func.count(PriceBookItem.id))
-          .filter(PriceBookItem.vendor_id == vendor.id)
+          .filter(
+              PriceBookItem.vendor_id == vendor.id,
+              PriceBookItem.is_active.is_(True),
+          )
           .scalar()
     ) or 0
     audit_operator(
@@ -255,6 +263,27 @@ def update_vendor_route(
     return VendorResponse(vendor=_vendor_row(vendor, int(item_count)))
 
 
+@router.delete("/vendors/{vendor_id}", response_model=OkResponse)
+def delete_vendor_route(
+    vendor_id: int = Path(..., ge=1),
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> OkResponse:
+    sid = resolve_store_scope(claims)
+    require_permission(claims, "catalog", "delete")
+    try:
+        vendor = delete_vendor(db, sid, vendor_id)
+    except CatalogNotFoundError:
+        raise HTTPException(status_code=404, detail="Vendor not found")
+    audit_operator(
+        db, claims, action="delete_vendor",
+        target_type="vendor", target_id=str(vendor.id),
+        summary=f"vendor {vendor.name} deleted",
+    )
+    db.commit()
+    return OkResponse(ok=True)
+
+
 # ── Price-book items ───────────────────────────────────────
 
 
@@ -263,7 +292,6 @@ def list_items_route(
     q: str = Query("", max_length=160),
     department_id: int | None = Query(None, ge=1),
     vendor_id: int | None = Query(None, ge=1),
-    include_inactive: bool = Query(False),
     sort: str = Query("", description="name, code, price or cost; empty = name A→Z."),
     dir: str = Query("asc", pattern=SORT_DIR_PATTERN),
     pagination: PaginationParams = Depends(pagination_dep),
@@ -274,7 +302,7 @@ def list_items_route(
     require_permission(claims, "catalog", "read")
     query = items_query(
         db, sid, q=q, department_id=department_id,
-        vendor_id=vendor_id, include_inactive=include_inactive,
+        vendor_id=vendor_id,
         sort=sort, direction=dir,
     )
     payload = paginate(query, pagination, adapter=_item_row)
@@ -331,6 +359,27 @@ def update_item_route(
     )
     db.commit()
     return ItemResponse(item=_item_row(item))
+
+
+@router.delete("/items/{item_id}", response_model=OkResponse)
+def delete_item_route(
+    item_id: int = Path(..., ge=1),
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> OkResponse:
+    sid = resolve_store_scope(claims)
+    require_permission(claims, "catalog", "delete")
+    try:
+        item = delete_item(db, sid, item_id)
+    except CatalogNotFoundError:
+        raise HTTPException(status_code=404, detail="Item not found")
+    audit_operator(
+        db, claims, action="delete_price_book_item",
+        target_type="price_book_item", target_id=str(item.id),
+        summary=f"item {item.pos_code} {item.name} deleted",
+    )
+    db.commit()
+    return OkResponse(ok=True)
 
 
 # ── Universal products + import ────────────────────────────
@@ -577,11 +626,7 @@ def delete_invoice_route(
     claims: dict[str, Any] = Depends(get_principal),
 ) -> dict:
     sid = resolve_store_scope(claims)
-    # Purchases has no delete right of its own: whoever may change an
-    # invoice may delete it, the same box as the list's other row jobs
-    # (it was still the price book's "catalog.update" from before
-    # Purchases was split off, split_resources.py).
-    require_permission(claims, "purchases", "update")
+    require_permission(claims, "purchases", "delete")
     try:
         invoice = delete_invoice(db, sid, invoice_id)
     except CatalogNotFoundError:

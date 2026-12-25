@@ -146,17 +146,22 @@ def harvest_price_book(
             .all()
         )
     }
-    existing_codes = {
-        code for (code,) in
-        db.query(PriceBookItem.pos_code)
+    # code -> still on the price book. One the store deleted is not
+    # offered again: a person adds it by hand to bring it back.
+    known = {
+        str(code): bool(active) for code, active in
+        db.query(PriceBookItem.pos_code, PriceBookItem.is_active)
           .filter_by(store_id=store_id)
           .all()
+    }
+    by_code = {
+        code: h for code, h in by_code.items() if known.get(h.pos_code, True)
     }
     for h in by_code.values():
         mapped = dept_by_code.get(h.merchandise_code)
         if mapped is not None:
             h.department_id, h.department_name = mapped
-        h.already_in_price_book = h.pos_code in existing_codes
+        h.already_in_price_book = h.pos_code in known
 
     return sorted(
         by_code.values(),

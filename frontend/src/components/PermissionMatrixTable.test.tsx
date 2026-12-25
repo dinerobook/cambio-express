@@ -30,7 +30,7 @@ describe("PermissionMatrixTable grouped", () => {
 
     const retail = screen.getByRole("region", { name: "Retail" });
     expect(within(retail).getByText("Lottery")).toBeInTheDocument();
-    expect(within(retail).getByText("1 of 3 on")).toBeInTheDocument();
+    expect(within(retail).getByText("1 of 4 on")).toBeInTheDocument();
 
     const store = screen.getByRole("region", { name: "Store" });
     expect(within(store).getByText("0 of 4 on")).toBeInTheDocument();

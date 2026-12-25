@@ -46,6 +46,12 @@ its own marker:
   could edit departments (the old single box, which also added and
   imported) keeps adding through the new Add box. Delete is given to
   nobody: the owner turns it on store by store.
+
+An area whose Delete box went away and came back (``CLEARED_ACTIONS``)
+loses the old ticks once: the Price book, Lottery and Purchases had
+all four boxes until 2026-12-24, so a grid saved then may still hold a
+Delete that did nothing since. The owner (2026-12-25): the box starts
+unticked for every store.
 """
 from __future__ import annotations
 
@@ -284,6 +290,71 @@ def _run_action_wave(
     return True
 
 
+# (marker, boxes nobody holds from that day until ticked again).
+CLEARED_ACTIONS: tuple[tuple[str, frozenset[tuple[str, str]]], ...] = (
+    ("casbin_cleared:retail_delete", frozenset({
+        ("catalog", "delete"), ("lottery", "delete"),
+        ("purchases", "delete"),
+    })),
+)
+
+
+def without_boxes(
+    rows: list[tuple[str, str]], boxes: frozenset[tuple[str, str]],
+) -> list[tuple[str, str]]:
+    """One subject's rows less ``boxes``. An area left with no row is
+    written off (``__none__``), never left to the layer below."""
+    from api.Core.Permissions import _RESOURCE_NONE
+    kept = [row for row in rows if row not in boxes]
+    left = {resource for resource, _ in kept}
+    for resource in dict.fromkeys(r for r, _ in rows):
+        if resource not in left:
+            kept.append((resource, _RESOURCE_NONE))
+    return kept
+
+
+def _run_clear(
+    session: Session, marker: str, boxes: frozenset[tuple[str, str]],
+    log: logging.Logger | None,
+) -> bool:
+    from casbin_sqlalchemy_adapter import CasbinRule
+
+    from api.Core.Permissions import _replace_subject_rows, reload_policy
+    from api.Modules.Superadmin.Models import get_setting, set_setting
+    from api.Modules.Tenancy.Models import StoreRolePermission
+    if get_setting(session, marker) == "1":
+        return False
+    try:
+        by_subject: dict[tuple[str, str], list[tuple[str, str]]] = defaultdict(list)
+        for rule in session.query(CasbinRule).filter(CasbinRule.ptype == "p"):
+            by_subject[(str(rule.v0), str(rule.v1))].append(
+                (str(rule.v2), str(rule.v3)),
+            )
+        changed = 0
+        for (subject, domain), rows in sorted(by_subject.items()):
+            # The Admin's come from the store's modules, not from rows.
+            if subject == "admin" or not boxes.intersection(rows):
+                continue
+            _replace_subject_rows(
+                domain, {subject: without_boxes(rows, boxes)}, session=session,
+            )
+            changed += 1
+        for resource, action in sorted(boxes):
+            session.query(StoreRolePermission).filter_by(
+                resource=resource, action=action,
+            ).delete(synchronize_session=False)
+        set_setting(session, marker, "1")  # commits it all together
+    except Exception:
+        session.rollback()
+        raise
+    reload_policy()
+    (log or logging.getLogger("dinerobook")).info(
+        "Store permission boxes (%s): old ticks taken off %d permission "
+        "sets", marker, changed,
+    )
+    return True
+
+
 def split_store_boxes(
     session: Session, log: logging.Logger | None = None,
 ) -> bool:
@@ -294,10 +365,12 @@ def split_store_boxes(
         ran = _run_wave(session, marker, splits, log) or ran
     for marker, wave in ACTION_WAVES:
         ran = _run_action_wave(session, marker, wave, log) or ran
+    for marker, boxes in CLEARED_ACTIONS:
+        ran = _run_clear(session, marker, boxes, log) or ran
     return ran
 
 
 __all__ = [
-    "LATER_WAVES", "MARKER", "SPLITS", "split_grants", "split_rows",
-    "split_store_boxes",
+    "CLEARED_ACTIONS", "LATER_WAVES", "MARKER", "SPLITS", "split_grants",
+    "split_rows", "split_store_boxes", "without_boxes",
 ]

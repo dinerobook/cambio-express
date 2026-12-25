@@ -48,3 +48,18 @@ def clear_store_modules(store_id: int, *keys: str) -> None:
         q.delete(synchronize_session=False)
         db.session.commit()
     forget_store_modules(store_id)
+
+
+def give_admin_boxes(store_id: int, *boxes: str) -> None:
+    """Turn boxes that start off (every Retail delete,
+    ``ADMIN_OFF_BY_DEFAULT``) on for the store's Admin, the way the
+    platform does from the store page's Admin role."""
+    from api.Core.Permissions.admin_modules import forget_store_modules
+    from api.Modules.Tenancy.Models import Store
+    with db_session():
+        store = db.session.get(Store, store_id)
+        store.admin_boxes = {
+            **(store.admin_boxes or {}), **{box: True for box in boxes},
+        }
+        db.session.commit()
+    forget_store_modules(store_id)

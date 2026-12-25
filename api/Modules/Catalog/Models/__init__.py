@@ -44,8 +44,7 @@ class Vendor(Base):
     # invoices, needed when calling in orders.
     account_number = Column(String(60), nullable=False, default="")
     notes          = Column(String(500), nullable=False, default="")
-    # Deactivate instead of delete — items + future purchase
-    # invoices keep their FK when a vendor relationship ends.
+    # False = deleted. The row stays: its invoices keep their vendor.
     is_active      = Column(Boolean, default=True, nullable=False)
     created_at     = Column(DateTime, default=utc_now)
     __table_args__ = (UniqueConstraint("store_id", "name"),)
@@ -72,6 +71,8 @@ class PriceBookItem(Base):
     price           = DollarView("price_cents")
     cost            = DollarView("cost_cents")
     is_taxable      = Column(Boolean, default=True, nullable=False)
+    # False = deleted. The row stays: past sales are costed by its code
+    # and invoice lines point at it.
     is_active       = Column(Boolean, default=True, nullable=False)
     # Item-editor parity phase 1 (P2-5). item_number = the vendor's
     # ordering number as printed on invoices; size = pack/size label

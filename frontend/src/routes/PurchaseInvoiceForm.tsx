@@ -347,7 +347,7 @@ function InvoiceForm({
                 >
                   <option value="" disabled>{t("invForm.pickVendor")}</option>
                   {/* The invoice's own vendor, also when it is no
-                      longer in the list (switched off). */}
+                      longer in the list (deleted since). */}
                   {existing != null && !(vendors.data?.vendors ?? []).some(
                     (v) => v.id === existing.vendor_id,
                   ) && (

@@ -34,6 +34,7 @@ from api.Modules.StoreBook.Services.register_day import (
     pull_register_day, register_day, register_lines,
 )
 from tests._app import db, db_session
+from tests._modules import give_admin_boxes
 from tests.conftest import login_admin
 from tests.Modules.StoreBook.test_register_day import (
     DAY, _flag_on, _header, _seed_reports, _setup_departments, _store,
@@ -307,6 +308,8 @@ def test_the_page_adds_and_deletes(client, test_store_id):
     ]}).status_code == 422
 
     url = "/api/v2/storebook/payment-types/55"
+    assert client.delete(url, headers=h).status_code == 403
+    give_admin_boxes(test_store_id, "chart_of_accounts.delete")
     gone = client.delete(url, headers=h)
     assert gone.status_code == 200, gone.text
     assert "55" not in [p["code"] for p in gone.json()["payment_types"]]
@@ -324,6 +327,7 @@ def test_the_page_adds_and_deletes(client, test_store_id):
 
 
 def test_another_store_and_a_person_without_the_box(client, test_store_id):
+    give_admin_boxes(test_store_id, "chart_of_accounts.delete")
     from tests.conftest import make_employee_client
     with db_session():
         _flag_on(test_store_id)

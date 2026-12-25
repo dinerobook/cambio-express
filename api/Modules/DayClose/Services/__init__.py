@@ -588,17 +588,6 @@ def upsert_register_close(
     return row
 
 
-def delete_register_close(
-    db: Session, store_id: int, close_id: int,
-) -> RegisterClose:
-    row = db.get(RegisterClose, close_id)
-    if row is None or row.store_id != store_id:
-        raise DayCloseNotFoundError("Register close not found")
-    db.delete(row)
-    db.flush()
-    return row
-
-
 # ── Day summary ────────────────────────────────────────────
 
 
@@ -680,6 +669,6 @@ def day_summary(db: Session, store_id: int, day: date) -> DayCloseSummary:
 __all__ = [
     "DayCloseError", "DayCloseNotFoundError", "DayCloseStateError",
     "DayCloseSummary", "DepartmentDayTotal", "create_department",
-    "day_summary", "delete_register_close", "list_departments",
+    "day_summary", "list_departments",
     "pos_codes_by_department", "update_department", "upsert_register_close",
 ]

@@ -10,6 +10,7 @@ import { setLanguage } from "../i18n";
 import { ApiError } from "../lib/api";
 import { englishLeftovers } from "../test/i18n";
 import { setCurrentIdentity } from "../lib/auth";
+import { signInAs } from "../test/renderRoute";
 import { TEST_ADMIN } from "../test/setup";
 import { seedTypesQuery } from "../test/departmentTypes";
 
@@ -773,6 +774,7 @@ describe("Chart of accounts: lines and payment types", () => {
   });
 
   it("payment types: deletes only a number the register never sent", async () => {
+    signInAs({ also: ["chart_of_accounts.delete"] });
     fetchAccounts.mockResolvedValue(page({ payment_types: [...PAYMENTS, ADDED] }));
     deleteStoreBookPaymentType.mockResolvedValue(page());
     renderPage("/account/chart-of-accounts?tab=payments");

@@ -34,7 +34,7 @@ const updateInvoice = vi.fn();
 const lookupScanCode = vi.fn();
 const createVendor = vi.fn();
 const createItem = vi.fn();
-let vendorList: { id: number; name: string; is_active: boolean }[] = [];
+let vendorList: { id: number; name: string }[] = [];
 
 vi.mock("../api/catalog", async (importOriginal) => {
   const real = await importOriginal<typeof import("../api/catalog")>();
@@ -73,7 +73,7 @@ const ITEM = {
   id: 9, pos_code: "049000006346", pos_code_format: "upc",
   name: "Coke 20oz", department_id: null, department_name: "",
   vendor_id: 3, vendor_name: "Coca-Cola Bottling", price: 2.29, cost: 1.1,
-  is_taxable: true, is_active: true, is_ebt: false, item_number: "",
+  is_taxable: true, is_ebt: false, item_number: "",
   size: "20oz", case_size: null, case_cost: null, case_discount: null,
   source: "manual", product_id: null,
 };
@@ -129,7 +129,7 @@ describe("PurchaseInvoiceForm", () => {
     lookupScanCode.mockResolvedValue(scan());
     createVendor.mockReset();
     createItem.mockReset();
-    vendorList = [{ id: 3, name: "Coca-Cola Bottling", is_active: true }];
+    vendorList = [{ id: 3, name: "Coca-Cola Bottling" }];
   });
 
   it("saves a line's unit cost, and a blank line total as 'derive it'", async () => {
@@ -326,7 +326,7 @@ describe("PurchaseInvoiceForm", () => {
 
   it("adds a new vendor from the vendor picker and picks it", async () => {
     createVendor.mockImplementation(async (body: { name: string }) => {
-      const vendor = { id: 8, name: body.name, is_active: true };
+      const vendor = { id: 8, name: body.name };
       vendorList = [...vendorList, vendor];
       return { vendor };
     });
@@ -539,7 +539,7 @@ describe("PurchaseInvoiceForm: the scout, 2026-12-23", () => {
   beforeEach(() => {
     lookupScanCode.mockReset().mockResolvedValue(scan());
     updateInvoice.mockReset().mockResolvedValue({ invoice: EXISTING, items_cost_updated: 0 });
-    vendorList = [{ id: 3, name: "Coca-Cola Bottling", is_active: true }];
+    vendorList = [{ id: 3, name: "Coca-Cola Bottling" }];
   });
   const LINKED = {
     id: 1, item_id: 9, item_name: "Coke 20oz", item_pos_code: "049000006346",

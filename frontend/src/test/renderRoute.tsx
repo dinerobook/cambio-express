@@ -38,15 +38,17 @@ export function renderRoute(
 }
 
 /** Sign in as the test admin with some fields changed, or some
- *  rights taken away (`without`). */
+ *  rights taken away (`without`) or added (`also`: a box a store's
+ *  Admin holds only once the platform gives it, like every Delete in
+ *  Retail). */
 export function signInAs(
-  overrides: Partial<IdentityClaims> & { without?: string[] } = {},
+  overrides: Partial<IdentityClaims> & { without?: string[]; also?: string[] } = {},
 ): void {
-  const { without = [], ...rest } = overrides;
+  const { without = [], also = [], ...rest } = overrides;
   setCurrentIdentity({
     ...TEST_ADMIN,
     ...rest,
-    permissions: (rest.permissions ?? TEST_ADMIN.permissions).filter(
+    permissions: [...(rest.permissions ?? TEST_ADMIN.permissions), ...also].filter(
       (p) => !without.includes(p),
     ),
   });

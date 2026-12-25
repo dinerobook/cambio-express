@@ -52,17 +52,15 @@ def test_vendor_crud_roundtrip(client, test_store_id):
 
     resp = client.put(
         f"/api/v2/catalog/vendors/{vendor['id']}", headers=h,
-        json={"phone": "555-0199", "is_active": False},
+        json={"phone": "555-0199"},
     )
     assert resp.status_code == 200
     assert resp.json()["vendor"]["phone"] == "555-0199"
-    # Inactive vendors drop out of the default list.
-    assert client.get(
-        "/api/v2/catalog/vendors", headers=h,
-    ).json()["vendors"] == []
-    assert len(client.get(
-        "/api/v2/catalog/vendors?include_inactive=1", headers=h,
-    ).json()["vendors"]) == 1
+    # Nobody switches a vendor off any more: it is deleted.
+    assert client.put(
+        f"/api/v2/catalog/vendors/{vendor['id']}", headers=h,
+        json={"is_active": False},
+    ).status_code == 422
 
 
 def test_duplicate_vendor_name_conflicts(client, test_store_id):
@@ -107,17 +105,18 @@ def test_item_crud_and_search(client, test_store_id):
     assert body["total"] == 1
     assert body["rows"][0]["pos_code"] == "012345678905"
 
-    # Update price + deactivate; inactive drops from default list.
+    # Update the price; an item is never switched off, only deleted.
     item_id = body["rows"][0]["id"]
     resp = client.put(
         f"/api/v2/catalog/items/{item_id}", headers=h,
-        json={"price": 3.49, "is_active": False},
+        json={"price": 3.49},
     )
     assert resp.status_code == 200
     assert resp.json()["item"]["price"] == 3.49
-    assert client.get(
-        "/api/v2/catalog/items", headers=h,
-    ).json()["total"] == 1  # only the ice bag remains active
+    assert client.put(
+        f"/api/v2/catalog/items/{item_id}", headers=h,
+        json={"is_active": False},
+    ).status_code == 422
 
 
 def test_duplicate_pos_code_conflicts(client, test_store_id):
@@ -357,17 +356,6 @@ def test_item_filters_by_department_and_vendor(client, test_store_id):
         f"/api/v2/catalog/items?vendor_id={vendor['id']}", headers=h,
     ).json()
     assert [r["name"] for r in by_vendor["rows"]] == ["Chips"]
-    # include_inactive surfaces a deactivated item again.
-    item_id = by_vendor["rows"][0]["id"]
-    client.put(f"/api/v2/catalog/items/{item_id}", headers=h,
-               json={"is_active": False})
-    assert client.get(
-        f"/api/v2/catalog/items?vendor_id={vendor['id']}", headers=h,
-    ).json()["total"] == 0
-    assert client.get(
-        f"/api/v2/catalog/items?vendor_id={vendor['id']}"
-        "&include_inactive=1", headers=h,
-    ).json()["total"] == 1
 
 
 def test_item_create_rejects_other_stores_links(client, test_store_id):

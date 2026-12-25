@@ -332,10 +332,7 @@ function ItemForm({
             onChange={(e) => setVendorId(e.target.value)}
           >
             <option value="">{t("pb.noneOption")}</option>
-            {/* The item's own vendor stays pickable once switched off. */}
-            {vendors.filter(
-              (v) => v.is_active || v.id === existing?.vendor_id,
-            ).map((v) => (
+            {vendors.map((v) => (
               <option key={v.id} value={v.id}>{v.name}</option>
             ))}
           </Select>

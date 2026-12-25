@@ -42,11 +42,15 @@ const RESOURCES = [
   "return_checks", "lottery", "day_close", "catalog", "roles",
 ];
 const ACTIONS = ["create", "read", "update", "delete"];
+// A store's Admin holds no Retail delete until the platform gives it
+// (owner, 2026-12-10 and 2026-12-25).
+const OFF = ["lottery.delete", "day_close.delete", "catalog.delete"];
 export const TEST_ADMIN = {
   user_id: 1, username: "admin@test", full_name: "Test Admin",
   role: "admin", store_id: 1,
   permissions: [
-    ...RESOURCES.flatMap((r) => ACTIONS.map((a) => `${r}.${a}`)),
+    ...RESOURCES.flatMap((r) => ACTIONS.map((a) => `${r}.${a}`))
+      .filter((p) => !OFF.includes(p)),
     // "Lock / unlock days" is a single switch (lib/permissions.ts
     // RESOURCE_ACTIONS), so only its one action.
     "day_lock.update",

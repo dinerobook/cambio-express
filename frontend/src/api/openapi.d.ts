@@ -3093,7 +3093,8 @@ export interface paths {
         /** Update Item Route */
         put: operations["update_item_route_catalog_items__item_id__put"];
         post?: never;
-        delete?: never;
+        /** Delete Item Route */
+        delete: operations["delete_item_route_catalog_items__item_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3145,7 +3146,8 @@ export interface paths {
         /** Update Vendor Route */
         put: operations["update_vendor_route_catalog_vendors__vendor_id__put"];
         post?: never;
-        delete?: never;
+        /** Delete Vendor Route */
+        delete: operations["delete_vendor_route_catalog_vendors__vendor_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -4169,23 +4171,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/dayclose/closes/{close_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /** Delete Close Route */
-        delete: operations["delete_close_route_dayclose_closes__close_id__delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/dayclose/day/{day}": {
         parameters: {
             query?: never;
@@ -4197,23 +4182,6 @@ export interface paths {
         get: operations["day_summary_route_dayclose_day__day__get"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/dayclose/day/{day}/closes": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Upsert Close Route */
-        post: operations["upsert_close_route_dayclose_day__day__closes_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4710,7 +4678,8 @@ export interface paths {
         post?: never;
         /**
          * Delete Payment Route
-         * @description Undo a payment: what it settled is open again.
+         * @description Undo a payment: what it settled is open again. A correction,
+         *     not a delete: whoever makes payments may undo one.
          */
         delete: operations["delete_payment_route_fuel_payments__payment_id__delete"];
         options?: never;
@@ -4802,7 +4771,8 @@ export interface paths {
         /** Update Game Route */
         put: operations["update_game_route_lottery_games__game_id__put"];
         post?: never;
-        delete?: never;
+        /** Delete Game Route */
+        delete: operations["delete_game_route_lottery_games__game_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -4837,7 +4807,8 @@ export interface paths {
         /** Update Pack Route */
         put: operations["update_pack_route_lottery_packs__pack_id__put"];
         post?: never;
-        delete?: never;
+        /** Delete Pack Route */
+        delete: operations["delete_pack_route_lottery_packs__pack_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -13194,6 +13165,8 @@ export interface components {
             game_name: string;
             /** Game Number */
             game_number: string;
+            /** Open */
+            open: boolean;
             /** Pack Id */
             pack_id: number;
             /** Pack Number */
@@ -13409,13 +13382,6 @@ export interface components {
             waiting: boolean;
             /** Wrong Way */
             wrong_way: boolean;
-        };
-        /** DepartmentSaleLine */
-        DepartmentSaleLine: {
-            /** Amount */
-            amount: number;
-            /** Department Id */
-            department_id: number;
         };
         /** DepartmentSaleRow */
         DepartmentSaleRow: {
@@ -14556,8 +14522,6 @@ export interface components {
             has_counts: boolean;
             /** Id */
             id: number;
-            /** Is Active */
-            is_active: boolean;
             /** Name */
             name: string;
             /** Ticket Price */
@@ -14567,8 +14531,6 @@ export interface components {
         };
         /** GameUpdateRequest */
         GameUpdateRequest: {
-            /** Is Active */
-            is_active?: boolean | null;
             /** Name */
             name?: string | null;
             /** Ticket Price */
@@ -15192,8 +15154,6 @@ export interface components {
             department_name: string;
             /** Id */
             id: number;
-            /** Is Active */
-            is_active: boolean;
             /** Is Ebt */
             is_ebt: boolean;
             /** Is Taxable */
@@ -15231,8 +15191,6 @@ export interface components {
             cost?: number | null;
             /** Department Id */
             department_id?: number | null;
-            /** Is Active */
-            is_active?: boolean | null;
             /** Is Ebt */
             is_ebt?: boolean | null;
             /** Is Taxable */
@@ -18338,47 +18296,6 @@ export interface components {
             source: string;
             /** Tender Variance */
             tender_variance: number;
-        };
-        /** RegisterCloseWriteRequest */
-        RegisterCloseWriteRequest: {
-            /**
-             * Card Total
-             * @default 0
-             */
-            card_total: number;
-            /** Cash Counted */
-            cash_counted?: number | null;
-            /**
-             * Cash Total
-             * @default 0
-             */
-            cash_total: number;
-            /** Department Sales */
-            department_sales?: components["schemas"]["DepartmentSaleLine"][];
-            /** Gross Sales */
-            gross_sales: number;
-            /**
-             * Notes
-             * @default
-             */
-            notes: string;
-            /**
-             * Other Total
-             * @default 0
-             */
-            other_total: number;
-            /** Register Label */
-            register_label: string;
-            /**
-             * Sales Tax
-             * @default 0
-             */
-            sales_tax: number;
-            /**
-             * Shift Label
-             * @default
-             */
-            shift_label: string;
         };
         /**
          * RejectLinesRequest
@@ -23211,8 +23128,6 @@ export interface components {
             email: string;
             /** Id */
             id: number;
-            /** Is Active */
-            is_active: boolean;
             /** Item Count */
             item_count: number;
             /** Name */
@@ -23230,8 +23145,6 @@ export interface components {
             contact_name?: string | null;
             /** Email */
             email?: string | null;
-            /** Is Active */
-            is_active?: boolean | null;
             /** Name */
             name?: string | null;
             /** Notes */
@@ -28984,7 +28897,6 @@ export interface operations {
                 q?: string;
                 department_id?: number | null;
                 vendor_id?: number | null;
-                include_inactive?: boolean;
                 /** @description name, code, price or cost; empty = name A→Z. */
                 sort?: string;
                 dir?: string;
@@ -29099,6 +29011,41 @@ export interface operations {
             };
         };
     };
+    delete_item_route_catalog_items__item_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                item_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     lookup_product_route_catalog_products_lookup_get: {
         parameters: {
             query: {
@@ -29137,7 +29084,7 @@ export interface operations {
     list_vendors_route_catalog_vendors_get: {
         parameters: {
             query?: {
-                include_inactive?: boolean;
+                with_invoices?: boolean;
             };
             header?: {
                 authorization?: string | null;
@@ -29232,6 +29179,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VendorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_vendor_route_catalog_vendors__vendor_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                vendor_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
                 };
             };
             /** @description Validation Error */
@@ -31449,41 +31431,6 @@ export interface operations {
             };
         };
     };
-    delete_close_route_dayclose_closes__close_id__delete: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                close_id: number;
-            };
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DayCloseSummaryResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     day_summary_route_dayclose_day__day__get: {
         parameters: {
             query?: never;
@@ -31498,45 +31445,6 @@ export interface operations {
             };
         };
         requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DayCloseSummaryResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    upsert_close_route_dayclose_day__day__closes_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                day: string;
-            };
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RegisterCloseWriteRequest"];
-            };
-        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -32853,9 +32761,7 @@ export interface operations {
     };
     list_games_route_lottery_games_get: {
         parameters: {
-            query?: {
-                include_inactive?: boolean;
-            };
+            query?: never;
             header?: {
                 authorization?: string | null;
             };
@@ -32949,6 +32855,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GameResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_game_route_lottery_games__game_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                game_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
                 };
             };
             /** @description Validation Error */
@@ -33060,6 +33001,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PackResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_pack_route_lottery_packs__pack_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                pack_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
                 };
             };
             /** @description Validation Error */
