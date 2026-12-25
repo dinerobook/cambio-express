@@ -144,6 +144,14 @@ export async function saveStoreBookAccounts(changes: {
   });
 }
 
+/** Take a payment type number typed by mistake off the list. */
+export async function deleteStoreBookPaymentType(code: string): Promise<StoreBookAccounts> {
+  return api<StoreBookAccounts>(
+    `/api/v2/storebook/payment-types/${encodeURIComponent(code)}`,
+    { method: "DELETE" },
+  );
+}
+
 // ── The store's own lines ────────────────────────────────────
 // "Add line" and "Edit lines" on the Daily book, for every store with
 // the book. Every call answers with all of them.

@@ -6588,6 +6588,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/storebook/payment-types/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Storebook Payment Type Delete Route
+         * @description Take a payment type number typed by mistake off the list. One
+         *     the register has sent is refused (409).
+         */
+        delete: operations["storebook_payment_type_delete_route_storebook_payment_types__code__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/storebook/{day}": {
         parameters: {
             query?: never;
@@ -20384,7 +20405,8 @@ export interface components {
          * StoreBookPaymentType
          * @description One register payment type number on the Chart of accounts page.
          *     `place` is where it goes (null: not placed, the day lists it and
-         *     the bell asks for it); `last_*` is the latest business day it was on and its amount
+         *     the bell asks for it) and `line` the Daily book line that is (null:
+         *     no line); `last_*` is the latest business day it was on and its amount
          *     that day (null when the store set it but it never came).
          */
         StoreBookPaymentType: {
@@ -20394,16 +20416,26 @@ export interface components {
             last_amount_cents: number | null;
             /** Last Date */
             last_date: string | null;
+            /** Line */
+            line: string | null;
             /** Name */
             name: string;
             /** Place */
-            place: ("cash" | "card" | "pump" | "none" | "ebt" | "loyalty") | null;
+            place: ("cash" | "card" | "pump" | "none" | "ebt" | "loyalty" | "house" | "own") | null;
         };
         /**
          * StoreBookPaymentTypeChange
-         * @description Say what one payment type number is.
+         * @description Say what one payment type number is, or add one the register has
+         *     not sent yet. `own` puts it on a line of its own in Out, called by
+         *     its name (which it then needs), made now when there is none. `add`:
+         *     this is a new one, so a number the store has already is refused.
          */
         StoreBookPaymentTypeChange: {
+            /**
+             * Add
+             * @default false
+             */
+            add: boolean;
             /** Code */
             code: string;
             /**
@@ -20415,7 +20447,7 @@ export interface components {
              * Place
              * @enum {string}
              */
-            place: "cash" | "card" | "pump" | "none" | "ebt" | "loyalty";
+            place: "cash" | "card" | "pump" | "none" | "ebt" | "loyalty" | "house" | "own";
         };
         /**
          * StoreBookPreviousClosing
@@ -36809,6 +36841,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StoreBookMonthResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    storebook_payment_type_delete_route_storebook_payment_types__code__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                code: string;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreBookAccountsResponse"];
                 };
             };
             /** @description Validation Error */

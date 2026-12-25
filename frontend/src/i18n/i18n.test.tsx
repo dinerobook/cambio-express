@@ -41,7 +41,7 @@ const SAME_IN_BOTH: MessageKey[] = [
   // Only placeholders: a name and a number, the same in any language.
   "fuel.pay.cardNamed", "fuel.inv.gradeGallons",
   // A payment program's name.
-  "dept.ebt", "sb.ebt",
+  "dept.ebt", "sb.ebt", "pay.place.ebt",
   "login.copyright",
   // Placeholders and punctuation only.
   "posTx.tender.withBrand",

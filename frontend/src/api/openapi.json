@@ -27742,7 +27742,7 @@
       },
       "StoreBookPaymentType": {
         "additionalProperties": false,
-        "description": "One register payment type number on the Chart of accounts page.\n`place` is where it goes (null: not placed, the day lists it and\nthe bell asks for it); `last_*` is the latest business day it was on and its amount\nthat day (null when the store set it but it never came).",
+        "description": "One register payment type number on the Chart of accounts page.\n`place` is where it goes (null: not placed, the day lists it and\nthe bell asks for it) and `line` the Daily book line that is (null:\nno line); `last_*` is the latest business day it was on and its amount\nthat day (null when the store set it but it never came).",
         "properties": {
           "code": {
             "title": "Code",
@@ -27770,6 +27770,17 @@
             ],
             "title": "Last Date"
           },
+          "line": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -27783,7 +27794,9 @@
                   "pump",
                   "none",
                   "ebt",
-                  "loyalty"
+                  "loyalty",
+                  "house",
+                  "own"
                 ],
                 "type": "string"
               },
@@ -27798,6 +27811,7 @@
           "code",
           "name",
           "place",
+          "line",
           "last_date",
           "last_amount_cents"
         ],
@@ -27806,8 +27820,13 @@
       },
       "StoreBookPaymentTypeChange": {
         "additionalProperties": false,
-        "description": "Say what one payment type number is.",
+        "description": "Say what one payment type number is, or add one the register has\nnot sent yet. `own` puts it on a line of its own in Out, called by\nits name (which it then needs), made now when there is none. `add`:\nthis is a new one, so a number the store has already is refused.",
         "properties": {
+          "add": {
+            "default": false,
+            "title": "Add",
+            "type": "boolean"
+          },
           "code": {
             "pattern": "^[A-Za-z0-9]{1,10}$",
             "title": "Code",
@@ -27826,7 +27845,9 @@
               "pump",
               "none",
               "ebt",
-              "loyalty"
+              "loyalty",
+              "house",
+              "own"
             ],
             "title": "Place",
             "type": "string"
@@ -64513,6 +64534,82 @@
           }
         },
         "summary": "Storebook Month Route",
+        "tags": [
+          "storebook"
+        ]
+      }
+    },
+    "/storebook/payment-types/{code}": {
+      "delete": {
+        "description": "Take a payment type number typed by mistake off the list. One\nthe register has sent is refused (409).",
+        "operationId": "storebook_payment_type_delete_route_storebook_payment_types__code__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "pattern": "^[A-Za-z0-9]{1,10}$",
+              "title": "Code",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreBookAccountsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Storebook Payment Type Delete Route",
         "tags": [
           "storebook"
         ]

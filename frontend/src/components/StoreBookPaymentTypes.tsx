@@ -3,18 +3,21 @@ import {
 } from "react";
 
 import {
-  saveStoreBookAccounts, type StoreBookAccounts, type StoreBookPaymentType,
+  deleteStoreBookPaymentType, saveStoreBookAccounts, type StoreBookAccounts, type StoreBookPaymentType,
   type StoreBookPaymentPlace,
 } from "../api/storebook";
 import { apiErrorMessage } from "../lib/api";
 import { formatDayLabel } from "../lib/datetime";
 import { fmtMoney2 } from "../lib/formatters";
+import { PAYMENT_PLACES, placeOption } from "../lib/paymentPlaces";
+import { lineNaming } from "../lib/storeBookLines";
 import type { UnsavedGuard } from "../lib/useUnsavedGuard";
 import {
-  Alert, Button, Card, DataTable, EmptyState, FormActions, Input, Pill,
-  Section, Select, useToast, type DataColumn,
+  Alert, Button, Card, ConfirmDialog, DataTable, EmptyState, FormActions,
+  Input, Pill, RowActions, Section, Select, useToast, type DataColumn,
 } from "./ui";
-import { useT, type MessageKey } from "../i18n";
+import { useT } from "../i18n";
+import AddPaymentType from "./AddPaymentType";
 import styles from "./StoreBookPaymentTypes.module.css";
 
 // The Chart of accounts page's Payment types tab (owner, 2026-12-14).
@@ -24,27 +27,20 @@ import styles from "./StoreBookPaymentTypes.module.css";
 // setup (Tender maintenance): 3 can be a card in one store and a check
 // in the next. So the store says what each number is. Cards on the
 // daily book adds up the numbers placed as cards; pay at the pump is
-// already in the register's own pay-at-pump total; cash and "not on the
-// sheet" go on no line. A number nobody set is not placed (no
+// already in the register's own pay-at-pump total; cash and "Don't
+// show" go on no line. A number nobody set is not placed (no
 // starting guess, owner 2026-12-15) and the bell asks for it. The
 // rules live on the server (`api/Modules/StoreBook/Services/payment_types.py`).
+//
+// "Add payment type" (owner, 2026-12-24) is for a store the register
+// has sent nothing for yet, or a way of paying it has not used yet: a
+// day close names only the ones used that day. A number typed by
+// mistake can be deleted while the register has not sent it.
 //
 // The draft (what was changed and not saved) and its unsaved guard
 // belong to the page, like the Departments tab's: switching to another
 // tab and back keeps what was typed, and leaving the page from any tab
 // asks first.
-
-const PLACES: { key: StoreBookPaymentPlace; label: MessageKey }[] = [
-  { key: "cash", label: "pay.place.cash" },
-  { key: "card", label: "pay.place.card" },
-  { key: "pump", label: "pay.place.pump" },
-  { key: "none", label: "pay.place.none" },
-  // Lines of their own, switched on by the first number put there
-  // (owner, 2026-12-16): EBT (P9) and the store's own loyalty reward
-  // paid as a tender, e.g. Cartzie (P7).
-  { key: "ebt", label: "pay.place.ebt" },
-  { key: "loyalty", label: "pay.place.loyalty" },
-];
 
 /** One payment type number as the person left it on the tab. */
 export type PaymentTypeDraft = { place: StoreBookPaymentPlace | null; name: string };
@@ -68,6 +64,9 @@ export default function StoreBookPaymentTypes({
   const rows = data.payment_types;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [deleting, setDeleting] = useState<StoreBookPaymentType | null>(null);
+  const lineNames = lineNaming(data);
 
   const saved = (r: StoreBookPaymentType): Draft => ({ place: r.place, name: r.name });
   const current = (r: StoreBookPaymentType): Draft => draft[r.code] ?? saved(r);
@@ -91,6 +90,11 @@ export default function StoreBookPaymentTypes({
       setError(t("pay.needPlace", { code: missing.code }));
       return;
     }
+    const nameless = changed.find((r) => current(r).place === "own" && !current(r).name.trim());
+    if (nameless) {
+      setError(t("pay.needName", { code: nameless.code }));
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -99,6 +103,7 @@ export default function StoreBookPaymentTypes({
           code: r.code,
           place: current(r).place as StoreBookPaymentPlace,
           name: current(r).name.trim(),
+          add: false,
         })),
       });
       onChange(next);
@@ -109,6 +114,35 @@ export default function StoreBookPaymentTypes({
     } finally {
       setBusy(false);
     }
+  }
+
+  async function onDelete() {
+    if (!deleting || busy) return;
+    const code = deleting.code;
+    setBusy(true);
+    setError(null);
+    try {
+      onChange(await deleteStoreBookPaymentType(code));
+      setDraft((prev) => Object.fromEntries(
+        Object.entries(prev).filter(([c]) => c !== code),
+      ));
+      toast({ message: t("pay.deleted", { code }), tone: "success" });
+    } catch (err) {
+      setError(apiErrorMessage(err, t("pay.deleteFailed")));
+    } finally {
+      setDeleting(null);
+      setBusy(false);
+    }
+  }
+
+  /** Under the picker: the line an own one is on, or a warning. */
+  function note(r: StoreBookPaymentType): string | null {
+    const c = current(r);
+    if (c.place === "none") return t("pay.note.none");
+    if (c.place !== "own") return null;
+    return r.place === "own" && r.line
+      ? t("pay.onLine", { name: lineNames.get(r.line) ?? r.name })
+      : t("pay.note.own");
   }
 
   const columns: DataColumn<StoreBookPaymentType>[] = [
@@ -129,9 +163,10 @@ export default function StoreBookPaymentTypes({
       ),
     },
     {
-      key: "place", header: t("pay.col.goesTo"), label: t("pay.col.goesTo"),
+      key: "place", header: t("pay.col.kind"), label: t("pay.col.kind"),
       render: (r) => {
         const place = current(r).place;
+        const under = note(r);
         return (
           <div className={styles.place}>
             <Select
@@ -140,9 +175,12 @@ export default function StoreBookPaymentTypes({
               onChange={(e) => edit(r, { place: e.target.value as StoreBookPaymentPlace })}
             >
               {place == null && <option value="" disabled>{t("pay.place.choose")}</option>}
-              {PLACES.map((p) => <option key={p.key} value={p.key}>{t(p.label)}</option>)}
+              {PAYMENT_PLACES.map((p) => (
+                <option key={p} value={p}>{t(placeOption(p))}</option>
+              ))}
             </Select>
             {place == null && <Pill tone="warning" dot>{t("pay.notPlaced")}</Pill>}
+            {under && <span className={styles.note}>{under}</span>}
           </div>
         );
       },
@@ -161,14 +199,40 @@ export default function StoreBookPaymentTypes({
           )
       ),
     },
+    // Only a number the register never sent can go.
+    ...(rows.some((r) => r.last_date == null) ? [{
+      key: "actions", header: "", label: "", align: "right" as const,
+      render: (r: StoreBookPaymentType) => (r.last_date == null ? (
+        <RowActions
+          title={r.name || r.code}
+          actions={[{
+            label: t("common.delete"), tone: "danger" as const,
+            perm: "chart_of_accounts.update", disabled: busy,
+            onClick: () => setDeleting(r),
+          }]}
+        />
+      ) : null),
+    }] : []),
   ];
 
+  const addButton = (
+    <Button type="button" perm="chart_of_accounts.update" onClick={() => setAdding(true)}>
+      {t("pay.add")}
+    </Button>
+  );
+
   return (
+    <>
     <form onSubmit={onSubmit} className={styles.form}>
-      <Section title={t("coa.tab.payments")} tip={t("pay.intro")}>
+      <Section
+        title={t("coa.tab.payments")} tip={t("pay.intro")}
+        actions={rows.length > 0 ? addButton : undefined}
+      >
         {rows.length === 0 ? (
           <Card>
-            <EmptyState title={t("pay.empty.title")} body={t("pay.empty.body")} />
+            <EmptyState
+              title={t("pay.empty.title")} body={t("pay.empty.body")} cta={addButton}
+            />
           </Card>
         ) : (
           <DataTable
@@ -192,5 +256,20 @@ export default function StoreBookPaymentTypes({
         </FormActions>
       )}
     </form>
+    {adding && (
+      <AddPaymentType
+        taken={rows.map((r) => r.code)}
+        onAdded={onChange} onClose={() => setAdding(false)}
+      />
+    )}
+    <ConfirmDialog
+      open={deleting != null}
+      title={t("pay.deleteTitle", { code: deleting?.code ?? "" })}
+      message={t("pay.deleteBody")}
+      confirmLabel={t("common.delete")} confirmTone="danger" busy={busy}
+      onConfirm={() => { void onDelete(); }}
+      onCancel={() => setDeleting(null)}
+    />
+    </>
   );
 }

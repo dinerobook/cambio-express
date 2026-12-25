@@ -540,7 +540,7 @@ def overview(db: Session, store_id: int) -> dict[str, Any]:
     # Imported here: ``register_day`` reads this module's targets.
     from api.Modules.StoreBook.Services.lines import off_lines
     from api.Modules.StoreBook.Services.payment_types import (
-        EBT, LOYALTY, PLACE_LINES, card_numbers, payment_type_rows,
+        numbers_by_line, payment_type_rows,
     )
     from api.Modules.StoreBook.Services.register_day import (
         REGISTER_EXTRAS, register_day,
@@ -605,7 +605,10 @@ def overview(db: Session, store_id: int) -> dict[str, Any]:
             "values": figures.values,
         }
 
-    card_types = ", ".join(card_numbers(db, store_id))
+    payments = {
+        line: ", ".join(codes)
+        for line, codes in numbers_by_line(db, store_id).items()
+    }
     # What the register's own totals fill, whatever the departments
     # are put on. Read-only on the page.
     fixed: list[dict[str, str]] = []
@@ -616,24 +619,22 @@ def overview(db: Session, store_id: int) -> dict[str, Any]:
         ]
     fixed += [
         {"line": "sales_tax", "source": "tax_collected", "detail": ""},
-        {"line": "cards", "source": "payment_types", "detail": card_types},
+        {"line": "cards", "source": "payment_types",
+         "detail": payments.pop("cards", "")},
         {"line": "gas_pos_cards", "source": "pay_at_pump", "detail": ""},
         {"line": "paid_out_purchases", "source": "payouts", "detail": ""},
     ]
-    # EBT and Loyalty rewards: the numbers placed on them, once any is.
-    for place in (EBT, LOYALTY):
-        numbers = card_numbers(db, store_id, place)
-        if numbers:
-            fixed.append({
-                "line": PLACE_LINES[place], "source": "payment_types",
-                "detail": ", ".join(numbers),
-            })
+    # EBT, House account, a line of its own...: the numbers put there.
+    fixed += [
+        {"line": line, "source": "payment_types", "detail": numbers}
+        for line, numbers in payments.items()
+    ]
     # The register's other day close figures, on the lines switched on.
     off = off_lines(db, store_id)
     fixed = [f for f in fixed if f["line"] not in off]
     fixed += [
         {"line": line, "source": "day_close", "detail": ""}
-        for line in REGISTER_EXTRAS if line not in off
+        for line in REGISTER_EXTRAS if line not in off and line not in payments
     ]
     return {
         "targets": store_targets(db, store_id),

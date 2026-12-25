@@ -29,6 +29,8 @@ export default function StoreBookSetupSteps({
   const missing = canAdd ? numbers.data?.numbers.length ?? null : null;
   const waiting = waitingDepartments(data).length;
   const unplaced = data.payment_types.filter((p) => p.place == null).length;
+  // A new store, before the first day close: none is here yet.
+  const noPayments = data.payment_types.length === 0;
 
   if (canAdd && numbers.isLoading) return null;
 
@@ -57,8 +59,9 @@ export default function StoreBookSetupSteps({
       ),
     },
     {
-      key: "payments", left: unplaced,
-      todo: tn("coa.steps.payments", unplaced, fmtNumber),
+      key: "payments", left: noPayments ? 1 : unplaced,
+      todo: noPayments
+        ? t("coa.steps.paymentsNone") : tn("coa.steps.payments", unplaced, fmtNumber),
       done: t("coa.steps.paymentsDone"),
       action: (
         <Button tone={tone("payments")} onClick={onOpenPayments}>

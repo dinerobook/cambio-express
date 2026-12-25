@@ -378,19 +378,23 @@ class StoreBookLineRow(BaseModel):
     used_by: str | None
 
 
-PaymentPlace = Literal["cash", "card", "pump", "none", "ebt", "loyalty"]
+PaymentPlace = Literal[
+    "cash", "card", "pump", "none", "ebt", "loyalty", "house", "own",
+]
 
 
 class StoreBookPaymentType(BaseModel):
     """One register payment type number on the Chart of accounts page.
     `place` is where it goes (null: not placed, the day lists it and
-    the bell asks for it); `last_*` is the latest business day it was on and its amount
+    the bell asks for it) and `line` the Daily book line that is (null:
+    no line); `last_*` is the latest business day it was on and its amount
     that day (null when the store set it but it never came)."""
     model_config = ConfigDict(extra="forbid")
 
     code: str
     name: str
     place: PaymentPlace | None
+    line: str | None
     last_date: str | None
     last_amount_cents: int | None
 
@@ -429,7 +433,10 @@ class StoreBookAccountChange(BaseModel):
 
 
 class StoreBookPaymentTypeChange(BaseModel):
-    """Say what one payment type number is."""
+    """Say what one payment type number is, or add one the register has
+    not sent yet. `own` puts it on a line of its own in Out, called by
+    its name (which it then needs), made now when there is none. `add`:
+    this is a new one, so a number the store has already is refused."""
     model_config = ConfigDict(extra="forbid")
 
     code: Annotated[
@@ -437,6 +444,7 @@ class StoreBookPaymentTypeChange(BaseModel):
     ]
     place: PaymentPlace
     name: Annotated[str, StringConstraints(strip_whitespace=True, max_length=40)] = ""
+    add: bool = False
 
 
 class StoreBookAccountsUpdateRequest(BaseModel):

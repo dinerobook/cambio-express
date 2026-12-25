@@ -30,8 +30,8 @@ Modisoft; until then Sales and Tenders, and the code keeps the keys
   (`ALWAYS_ON_FIELDS`). The register's other day close figures (pay-ins,
   safe loan, refunds, discounts, store coupons, house account, safe
   drop) start off (`DEFAULT_OFF_FIELDS`), and so do EBT and Loyalty
-  rewards (2026-12-17), switched on by the first payment type number
-  placed there. Refunds, discounts and store
+  rewards (2026-12-17). EBT, Loyalty rewards and House account are
+  switched on by the first payment type number placed there. Refunds, discounts and store
   coupons are already taken off Taxable / Non tax, so they are shown
   and never added into a total (`NOT_IN_TOTAL_FIELDS`, `in_total`
   false). Everything else (lottery, money orders, deposits...) is a
@@ -463,6 +463,39 @@ on and Edit on the daily book). The owner asked for it on 2026-11-28
   register reported (its latest business-day amount) or the store
   set; saving goes through `PUT /storebook/accounts` (`payment_types`),
   audited with the departments.
+- **A store adds a payment type itself** (owner, 2026-12-24: "agar new
+  store hua toh us mein toh dalna pharega"): "Add payment type" on that
+  tab, number, name and "What kind of payment is it?" (owner,
+  2026-12-24: plain kinds, never "Goes to" and the names of lines). A day
+  close names only the ways of paying used that day, so a new store cannot
+  wait for it; Passport prints them all in its Tender Code Report
+  (Reference Manual
+  MDE-5025A, p. 20-46; a tender's fields, p. 14-18 to 14-22). Its other
+  boxes (group, receipt text, NACS code) feed no figure here and are
+  not asked.
+  - Every payment is for a sale that is in In, so one on no line makes
+    the day look short. Two more places say where the rest go: `house`
+    (House account; the register's own `methodOfPaymentTotals /
+    houseAccount` is the same money and is then not read for
+    a close that has the number) and `own`: a
+    line of its own in Out called by its name (`line` on the row: gift
+    card, coupon, delivery app, drive off). `none` says so under it.
+  - Adding is only for a new number (`add` on the change): one a second
+    person has put in meanwhile is refused, never changed.
+  - A number the register never sent touches no day: only the days that
+    have a newly placed number are taken again (`days_with`), and House
+    account keeps the register's own total on every close without a
+    number of its own.
+  - It may not be called like a built-in payment line (House account,
+    EBT, Cards…): the same money would be there twice.
+  - The own line is made by that Save, shared by a second number of the
+    name, "Gift card payments" when In has a "Gift card". It follows the
+    payment type's name while it is only its, cannot be deleted while a
+    number is on it, and goes when the number leaves it empty
+    (`made_for_payment`; a line a person added by hand stays).
+  - `DELETE /storebook/payment-types/{code}` is for a number typed by
+    mistake: one the register has sent is refused (409). Passport itself
+    never deletes a tender.
 - A merchandise department put on any line but Taxable comes out of
   the tax report's TAXED total when its department setup says
   `is_taxable`, else out of the untaxed one (`_out_of_taxed`);

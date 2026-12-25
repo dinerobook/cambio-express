@@ -15,12 +15,19 @@
   width: min(14rem, 100%);
 }
 
-/* The Goes to picker and its note, on one row while there is room. */
+/* The kind of payment picker and its note, on one row while there is room. */
 .place {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
+}
+
+/* On a row of its own under the picker. */
+.note {
+  flex-basis: 100%;
+  color: var(--db-text-muted);
+  font-size: 0.875rem;
 }
 
 .hint {

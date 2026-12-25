@@ -174,6 +174,7 @@ export const COVERED_FILES = [
   "components/StoreBookLines.tsx",
   "components/StoreBookSetupSteps.tsx",
   "components/DepartmentAnswerFields.tsx",
+  "components/AddPaymentType.tsx",
   "components/StoreBookPaymentTypes.tsx",
   "routes/SuperadminStaff.tsx",
   "routes/SuperadminStaffRoles.tsx",
