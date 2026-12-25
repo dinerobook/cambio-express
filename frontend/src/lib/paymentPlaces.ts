@@ -3,7 +3,7 @@ import type { MessageKey } from "../i18n";
 
 // Where the money of one register payment type goes, in the order the
 // Payment types tab and its "Add payment type" popup offer them: what
-// every store has first, "not on the sheet" last. The rules are the
+// every store has first, "Don't show" last. The rules are the
 // server's (`api/Modules/StoreBook/Services/payment_types.py`).
 export const PAYMENT_PLACES: readonly StoreBookPaymentPlace[] = [
   "cash", "card", "pump", "ebt", "house", "loyalty", "own", "none",

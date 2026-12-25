@@ -473,7 +473,7 @@ describe("Chart of accounts", () => {
       .toHaveAttribute("href", "/account/departments");
     // Phone cards only: nobody said where it goes.
     expect(steps.getByText("1 department waits for you: In, Out or don't show.")).toBeInTheDocument();
-    expect(steps.getByText(/^1 way of paying has no place yet/)).toBeInTheDocument();
+    expect(steps.getByText(/^1 way of paying is not set up yet/)).toBeInTheDocument();
     // One bright button: the step to do now.
     expect(steps.getByRole("link", { name: "Set up departments" }).className)
       .toMatch(/primary/);
@@ -680,15 +680,15 @@ describe("Chart of accounts: lines and payment types", () => {
     expect(await screen.findByRole("tab", { name: "Payment types", selected: true })).toBeInTheDocument();
     // A number never placed says so; a placed one does not.
     const three = within(screen.getByText("3").closest("tr") as HTMLElement);
-    expect(three.queryByText("Not placed")).not.toBeInTheDocument();
+    expect(three.queryByText("Not set up")).not.toBeInTheDocument();
     const eight = within(screen.getByText("8").closest("tr") as HTMLElement);
-    expect(eight.getByText("Not placed")).toBeInTheDocument();
+    expect(eight.getByText("Not set up")).toBeInTheDocument();
     expect(eight.getByText("$7.32")).toBeInTheDocument();
     expect(screen.getByLabelText("Name for payment type 4")).toHaveValue("Debit");
 
-    await userEvent.selectOptions(screen.getByLabelText("Where payment type 8 goes"), "card");
+    await userEvent.selectOptions(screen.getByLabelText("Kind of payment for number 8"), "card");
     await userEvent.type(screen.getByLabelText("Name for payment type 8"), "EBT");
-    await userEvent.selectOptions(screen.getByLabelText("Where payment type 3 goes"), "none");
+    await userEvent.selectOptions(screen.getByLabelText("Kind of payment for number 3"), "none");
     expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(saveStoreBookAccounts).toHaveBeenCalledTimes(1));
@@ -703,13 +703,13 @@ describe("Chart of accounts: lines and payment types", () => {
   it("payment types: keeps what was changed across a tab switch", async () => {
     renderPage("/account/chart-of-accounts?tab=payments");
     await userEvent.selectOptions(
-      await screen.findByLabelText("Where payment type 8 goes"), "card",
+      await screen.findByLabelText("Kind of payment for number 8"), "card",
     );
     await userEvent.type(screen.getByLabelText("Name for payment type 8"), "EBT");
     await userEvent.click(screen.getByRole("tab", { name: "Departments" }));
     await screen.findByRole("tab", { name: "Departments", selected: true });
     await userEvent.click(screen.getByRole("tab", { name: "Payment types" }));
-    expect(await screen.findByLabelText("Where payment type 8 goes")).toHaveValue("card");
+    expect(await screen.findByLabelText("Kind of payment for number 8")).toHaveValue("card");
     expect(screen.getByLabelText("Name for payment type 8")).toHaveValue("EBT");
     expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
   });
@@ -718,7 +718,7 @@ describe("Chart of accounts: lines and payment types", () => {
     renderPage("/account/chart-of-accounts?tab=payments");
     await userEvent.type(await screen.findByLabelText("Name for payment type 8"), "EBT");
     await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
-    expect(await screen.findByText("Choose where payment type 8 goes.")).toBeInTheDocument();
+    expect(await screen.findByText("Choose what kind of payment number 8 is.")).toBeInTheDocument();
     expect(saveStoreBookAccounts).not.toHaveBeenCalled();
   });
 
@@ -737,8 +737,8 @@ describe("Chart of accounts: lines and payment types", () => {
     expect(add).toBeDisabled();
     await userEvent.type(popup.getByLabelText(/^Number/), "0 09");
     await userEvent.type(popup.getByLabelText(/^Name/), "Gift card");
-    await userEvent.selectOptions(popup.getByLabelText(/^Goes to/), "own");
-    expect(popup.getByText(/The line gets this name/)).toBeInTheDocument();
+    await userEvent.selectOptions(popup.getByLabelText(/^What kind of payment is it/), "own");
+    expect(popup.getByText(/It gets a line of its own in Out/)).toBeInTheDocument();
 
     // One after another, without closing it.
     await userEvent.click(popup.getByRole("button", { name: "Save and add another" }));
@@ -762,7 +762,7 @@ describe("Chart of accounts: lines and payment types", () => {
     const popup = within(await screen.findByRole("dialog"));
     await userEvent.type(popup.getByLabelText(/^Number/), "9");
     await userEvent.type(popup.getByLabelText(/^Name/), "Coupon");
-    await userEvent.selectOptions(popup.getByLabelText(/^Goes to/), "none");
+    await userEvent.selectOptions(popup.getByLabelText(/^What kind of payment is it/), "none");
     expect(popup.getByText(/will look short/)).toBeInTheDocument();
     await userEvent.click(popup.getByRole("button", { name: "Add payment type" }));
     expect(await popup.findByRole("alert")).toBeInTheDocument();
@@ -786,7 +786,7 @@ describe("Chart of accounts: lines and payment types", () => {
   it("payment types: a line of its own needs a name", async () => {
     renderPage("/account/chart-of-accounts?tab=payments");
     await userEvent.selectOptions(
-      await screen.findByLabelText("Where payment type 8 goes"), "own",
+      await screen.findByLabelText("Kind of payment for number 8"), "own",
     );
     await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
     expect(await screen.findByText(/Give payment type 8 a name/)).toBeInTheDocument();

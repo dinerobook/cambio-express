@@ -13,7 +13,7 @@ import { useT } from "../i18n";
 // "Add payment type" on the Chart of accounts → Payment types (owner,
 // 2026-12-24): a new store has no day close yet, and a close names only
 // the ways of paying used that day. Three questions: the number and the
-// name Passport has for it, and where its money goes. Passport's other
+// name Passport has for it, and what kind of payment it is. Passport's other
 // boxes for a tender (group, receipt text, NACS code…) are the
 // register's own business and no figure here reads them.
 
@@ -92,7 +92,7 @@ export default function AddPaymentType({
           />
         </Field>
         <Field
-          label={t("pay.col.goesTo")} required
+          label={t("pay.add.kind")} required
           hint={place ? t(placeNote(place)) : undefined}
         >
           <Select

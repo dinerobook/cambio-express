@@ -27,8 +27,8 @@ import styles from "./StoreBookPaymentTypes.module.css";
 // setup (Tender maintenance): 3 can be a card in one store and a check
 // in the next. So the store says what each number is. Cards on the
 // daily book adds up the numbers placed as cards; pay at the pump is
-// already in the register's own pay-at-pump total; cash and "not on the
-// sheet" go on no line. A number nobody set is not placed (no
+// already in the register's own pay-at-pump total; cash and "Don't
+// show" go on no line. A number nobody set is not placed (no
 // starting guess, owner 2026-12-15) and the bell asks for it. The
 // rules live on the server (`api/Modules/StoreBook/Services/payment_types.py`).
 //
@@ -163,7 +163,7 @@ export default function StoreBookPaymentTypes({
       ),
     },
     {
-      key: "place", header: t("pay.col.goesTo"), label: t("pay.col.goesTo"),
+      key: "place", header: t("pay.col.kind"), label: t("pay.col.kind"),
       render: (r) => {
         const place = current(r).place;
         const under = note(r);

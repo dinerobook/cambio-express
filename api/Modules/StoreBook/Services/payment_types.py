@@ -244,8 +244,8 @@ def _check_name(code: str, name: str) -> None:
     label = built_in.get(name.lower())
     if label is not None:
         raise StoreBookError(
-            f"The Daily book has a line {label!r} already. Pick it under "
-            f"Goes to, or give payment type {code} another name.",
+            f"The Daily book has a line {label!r} already. Choose that "
+            f"kind of payment, or give payment type {code} another name.",
         )
 
 
@@ -448,7 +448,7 @@ def delete_payment_type(db: Session, store_id: int, code: str) -> list[str]:
     if code in _seen(db, store_id):
         raise StoreBookError(
             f"The register has sent payment type {code}, so it stays in the "
-            "list. Change where it goes instead.",
+            "list. Change its kind instead.",
         )
     name, key = str(row.name or ""), row.line
     db.delete(row)

@@ -15,7 +15,7 @@
   width: min(14rem, 100%);
 }
 
-/* The Goes to picker and its note, on one row while there is room. */
+/* The kind of payment picker and its note, on one row while there is room. */
 .place {
   display: flex;
   flex-wrap: wrap;

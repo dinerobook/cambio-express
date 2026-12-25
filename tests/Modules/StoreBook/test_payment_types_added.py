@@ -395,6 +395,6 @@ def test_a_line_switched_on_again_is_in_the_log():
 def test_an_own_line_is_never_called_like_a_built_in_one(name):
     with db_session():
         sid = _store("pa-builtin-" + name[:3].lower())
-        with pytest.raises(StoreBookError, match="Pick it under Goes to"):
+        with pytest.raises(StoreBookError, match="Choose that kind of payment"):
             _save(sid, ("8", "own", name))
         db.session.rollback()

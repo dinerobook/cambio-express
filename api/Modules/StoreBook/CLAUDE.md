@@ -465,9 +465,11 @@ on and Edit on the daily book). The owner asked for it on 2026-11-28
   audited with the departments.
 - **A store adds a payment type itself** (owner, 2026-12-24: "agar new
   store hua toh us mein toh dalna pharega"): "Add payment type" on that
-  tab, number, name and Goes to. A day close names only the ways of
-  paying used that day, so a new store cannot wait for it; Passport
-  prints them all in its Tender Code Report (Reference Manual
+  tab, number, name and "What kind of payment is it?" (owner,
+  2026-12-24: plain kinds, never "Goes to" and the names of lines). A day
+  close names only the ways of paying used that day, so a new store cannot
+  wait for it; Passport prints them all in its Tender Code Report
+  (Reference Manual
   MDE-5025A, p. 20-46; a tender's fields, p. 14-18 to 14-22). Its other
   boxes (group, receipt text, NACS code) feed no figure here and are
   not asked.
