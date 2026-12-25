@@ -50,7 +50,7 @@ from api.Modules.StoreBook.Models import (
     COLUMN_CATEGORY, DEFAULT_OFF_FIELDS, FIELD_COLUMN, FIELD_GROUPS,
     LINE_SOURCES, NOT_IN_TOTAL_FIELDS, WORKED_SOURCES,
     StoreBookLine, StoreDailyEntry, StoreDailyEntryOriginal,
-    StoreDailyLineValue, line_id_of, line_key,
+    StoreDailyLineValue, StorePaymentType, line_id_of, line_key,
 )
 from api.Modules.StoreBook.Services import StoreBookError, get_cents
 from api.Modules.StoreBook.Services.formulas import (
@@ -205,6 +205,11 @@ def others_on(
     return _placed(db, store_id, line_key(int(line.id)), but=dept)
 
 
+def departments_on(db: Session, store_id: int, line: StoreBookLine) -> bool:
+    """Whether any department (or its discounts, refunds) is on it."""
+    return _placed(db, store_id, line_key(int(line.id)), but=None)
+
+
 def _placed(
     db: Session, store_id: int, key: str, *, but: Department | None,
 ) -> bool:
@@ -238,9 +243,20 @@ def _in_use(
         .filter(
             StoreDailyEntryOriginal.store_id == store_id,
             StoreDailyEntryOriginal.field_key == key,
+            # 0.00 is what the register sent for a line it had nothing for.
+            StoreDailyEntryOriginal.amount_cents != 0,
         ).scalar()
     )
-    return bool(money or figures or _placed(db, store_id, key, but=but))
+    payments = (
+        db.query(func.count(StorePaymentType.id))
+        .filter(
+            StorePaymentType.store_id == store_id,
+            StorePaymentType.line == key,
+        ).scalar()
+    )
+    return bool(
+        money or figures or payments or _placed(db, store_id, key, but=but)
+    )
 
 
 def lines_overview(db: Session, store_id: int) -> list[dict[str, Any]]:
@@ -518,7 +534,7 @@ def _change_account(
             raise StoreBookError(f"Unknown column {column!r}.")
         if _in_use(db, store_id, line):
             raise StoreBookError(
-                f"{line.name!r} holds figures or departments; it stays in "
+                f"{line.name!r} holds figures, departments or payments; it stays in "
                 "its column.",
             )
         if line.type_key and column not in ("sales", "tenders"):
@@ -532,7 +548,7 @@ def _change_account(
         # another total.
         if _in_use(db, store_id, line):
             raise StoreBookError(
-                f"{line.name!r} holds figures or departments; it stays as it "
+                f"{line.name!r} holds figures, departments or payments; it stays as it "
                 "is in the column total.",
             )
         after.in_total = bool(in_total)
@@ -590,6 +606,14 @@ def delete_unused_made_line(
     that. Returns its name, None when it stays."""
     if not line.type_key or line.updated_by is not None:
         return None
+    return delete_if_unused(db, store_id, line)
+
+
+def delete_if_unused(
+    db: Session, store_id: int, line: StoreBookLine,
+) -> str | None:
+    """Delete one of the store's own lines when nothing uses it. Its
+    name, None when it stays."""
     if _users_of_codes(db, store_id).get(str(line.code or "")):
         return None
     if _in_use(db, store_id, line):
@@ -610,13 +634,17 @@ def delete_line(db: Session, store_id: int, key: str) -> str:
         )
     if _in_use(db, store_id, line):
         raise StoreBookError(
-            f"{line.name!r} is in use (money on a day, a register figure or "
-            "a department). Switch it off instead.",
+            f"{line.name!r} is in use (money on a day, a register figure, a "
+            "department or a payment type). Switch it off instead.",
         )
     name = str(line.name or "")
     # Days that only ever held 0.00 on it.
     db.query(StoreDailyLineValue).filter(
         StoreDailyLineValue.line_id == line.id,
+    ).delete(synchronize_session=False)
+    db.query(StoreDailyEntryOriginal).filter(
+        StoreDailyEntryOriginal.store_id == store_id,
+        StoreDailyEntryOriginal.field_key == key,
     ).delete(synchronize_session=False)
     db.delete(line)
     db.flush()
@@ -625,7 +653,7 @@ def delete_line(db: Session, store_id: int, key: str) -> str:
 
 __all__ = [
     "COLUMNS", "HIDDEN_COLUMN", "only_on_it", "others_on", "LineNotFound", "OWN_SECTION_KEY", "add_line", "clean_name", "delete_line",
-    "delete_unused_made_line",
+    "delete_if_unused", "delete_unused_made_line", "departments_on",
     "layout_for", "lines_overview", "off_lines", "own_lines",
     "own_values", "update_line",
 ]

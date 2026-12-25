@@ -623,7 +623,8 @@ fixtures of the same shape (`tests/Modules/PosImport/movement_fixtures.py`).
 - [x] Payment types are the store's (owner, 2026-12-14): the Chart of
       accounts page's Payment types tab says what each register number
       is (cash, card, pump, none); the bell names a number nobody set
-      (`api/Modules/StoreBook/CLAUDE.md`).
+      (`api/Modules/StoreBook/CLAUDE.md`). A store adds one itself, and
+      one may have a line of its own in Out (owner, 2026-12-24).
 - [x] A department's discounts and refunds can go on their own lines
       (#1160, 2026-12-17).
 - [x] Fuel book (owner, 2026-11-28; flag `fuel_book`): `/fuel` with

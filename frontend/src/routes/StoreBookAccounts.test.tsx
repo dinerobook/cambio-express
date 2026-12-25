@@ -25,6 +25,7 @@ import { seedTypesQuery } from "../test/departmentTypes";
 
 const fetchAccounts = vi.fn();
 const saveStoreBookAccounts = vi.fn();
+const deleteStoreBookPaymentType = vi.fn();
 let missingNumbers: unknown[] = [];
 
 vi.mock("../api/dayclose", async (importOriginal) => ({
@@ -43,6 +44,7 @@ vi.mock("../api/storebook", async (importOriginal) => ({
     retry: false,
   }),
   saveStoreBookAccounts: (...a: unknown[]) => saveStoreBookAccounts(...a),
+  deleteStoreBookPaymentType: (...a: unknown[]) => deleteStoreBookPaymentType(...a),
 }));
 
 const LAYOUT = [
@@ -151,6 +153,12 @@ const PAYMENTS = [
   },
 ];
 
+// One the store added itself: the register never sent it.
+const ADDED = {
+  code: "9", name: "Gift card", place: "own", line: "line:9",
+  last_date: null, last_amount_cents: null,
+};
+
 function page(over: Record<string, unknown> = {}) {
   return {
     layout: LAYOUT,
@@ -198,6 +206,7 @@ async function row(name: string) {
 beforeEach(() => {
   fetchAccounts.mockReset().mockResolvedValue(page());
   saveStoreBookAccounts.mockReset();
+  deleteStoreBookPaymentType.mockReset();
   missingNumbers = [];
 });
 afterEach(() => setLanguage("en"));
@@ -684,8 +693,8 @@ describe("Chart of accounts: lines and payment types", () => {
     await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(saveStoreBookAccounts).toHaveBeenCalledTimes(1));
     expect(saveStoreBookAccounts.mock.calls[0][0]).toEqual({ payment_types: [
-      { code: "3", place: "none", name: "" },
-      { code: "8", place: "card", name: "EBT" },
+      { code: "3", place: "none", name: "", add: false },
+      { code: "8", place: "card", name: "EBT", add: false },
     ] });
     expect(await screen.findByText("Payment types saved.")).toBeInTheDocument();
   });
@@ -713,11 +722,82 @@ describe("Chart of accounts: lines and payment types", () => {
     expect(saveStoreBookAccounts).not.toHaveBeenCalled();
   });
 
-  it("payment types: empty until the register sends a day close", async () => {
+  // Owner, 2026-12-24: a new store has no day close yet, and had no way in.
+  it("payment types: a new store adds its own before any day close", async () => {
     fetchAccounts.mockResolvedValue(page({ payment_types: [] }));
+    saveStoreBookAccounts.mockResolvedValue(page({ payment_types: [ADDED] }));
     renderPage("/account/chart-of-accounts?tab=payments");
     expect(await screen.findByText("No payment types yet")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Save changes" })).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Add payment type" }));
+    const popup = within(await screen.findByRole("dialog", { name: "Add payment type" }));
+    expect(popup.getByText(/Tender Code Report/)).toBeInTheDocument();
+    const add = popup.getByRole("button", { name: "Add payment type" });
+    expect(add).toBeDisabled();
+    await userEvent.type(popup.getByLabelText(/^Number/), "0 09");
+    await userEvent.type(popup.getByLabelText(/^Name/), "Gift card");
+    await userEvent.selectOptions(popup.getByLabelText(/^Goes to/), "own");
+    expect(popup.getByText(/The line gets this name/)).toBeInTheDocument();
+
+    // One after another, without closing it.
+    await userEvent.click(popup.getByRole("button", { name: "Save and add another" }));
+    await waitFor(() => expect(saveStoreBookAccounts).toHaveBeenCalledWith({
+      payment_types: [{ code: "9", name: "Gift card", place: "own", add: true }],
+    }));
+    await waitFor(() => expect(popup.getByLabelText(/^Number/)).toHaveValue(""));
+    expect(popup.getByLabelText(/^Number/)).toHaveFocus();
+    // It is in the list now, so its number is refused.
+    await userEvent.type(popup.getByLabelText(/^Number/), "9");
+    expect(popup.getByText(/Number 9 is in the list already/)).toBeInTheDocument();
+    await userEvent.click(popup.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByText("Line: Gift card")).toBeInTheDocument();
+  });
+
+  it("payment types: a refused one keeps what was typed", async () => {
+    saveStoreBookAccounts.mockRejectedValue(new Error("boom"));
+    renderPage("/account/chart-of-accounts?tab=payments");
+    await userEvent.click(await screen.findByRole("button", { name: "Add payment type" }));
+    const popup = within(await screen.findByRole("dialog"));
+    await userEvent.type(popup.getByLabelText(/^Number/), "9");
+    await userEvent.type(popup.getByLabelText(/^Name/), "Coupon");
+    await userEvent.selectOptions(popup.getByLabelText(/^Goes to/), "none");
+    expect(popup.getByText(/will look short/)).toBeInTheDocument();
+    await userEvent.click(popup.getByRole("button", { name: "Add payment type" }));
+    expect(await popup.findByRole("alert")).toBeInTheDocument();
+    expect(popup.getByLabelText(/^Name/)).toHaveValue("Coupon");
+  });
+
+  it("payment types: deletes only a number the register never sent", async () => {
+    fetchAccounts.mockResolvedValue(page({ payment_types: [...PAYMENTS, ADDED] }));
+    deleteStoreBookPaymentType.mockResolvedValue(page());
+    renderPage("/account/chart-of-accounts?tab=payments");
+    const buttons = await screen.findAllByRole("button", { name: "Delete" });
+    expect(buttons).toHaveLength(1);
+    await userEvent.click(buttons[0]);
+    const ask = within(await screen.findByRole("dialog", { name: "Delete payment type 9?" }));
+    await userEvent.click(ask.getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(deleteStoreBookPaymentType).toHaveBeenCalledWith("9"));
+    expect(await screen.findByText("Payment type 9 deleted.")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Name for payment type 9")).not.toBeInTheDocument();
+  });
+
+  it("payment types: a line of its own needs a name", async () => {
+    renderPage("/account/chart-of-accounts?tab=payments");
+    await userEvent.selectOptions(
+      await screen.findByLabelText("Where payment type 8 goes"), "own",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(await screen.findByText(/Give payment type 8 a name/)).toBeInTheDocument();
+    expect(saveStoreBookAccounts).not.toHaveBeenCalled();
+  });
+
+  it("the steps ask a new store how its customers pay", async () => {
+    fetchAccounts.mockResolvedValue(page({ payment_types: [] }));
+    renderPage();
+    expect(await screen.findByText("Say how your customers pay (cash, card, EBT…)."))
+      .toBeInTheDocument();
   });
 
   it("payment types read in Spanish", async () => {

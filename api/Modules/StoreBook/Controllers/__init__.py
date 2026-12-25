@@ -26,7 +26,7 @@ from sqlalchemy.orm import Session
 
 from api.Core.Audit import audit_operator
 from api.Core.Clock import parse_iso_day
-from api.Core.Database import get_db
+from api.Core.Database import get_db, lock_store
 from api.Modules.Auth.Controllers import get_principal
 from api.Modules.Auth.Services.principal import (
     require_permission, resolve_store_scope,
@@ -54,7 +54,10 @@ from api.Modules.StoreBook.Services.accounts import (
 )
 from api.Modules.StoreBook.Services.department_line import place_departments
 from api.Modules.StoreBook.Services.formulas import previous_entry, worked_day
-from api.Modules.StoreBook.Services.payment_types import save_payment_types, saved_places
+from api.Modules.StoreBook.Services.payment_types import (
+    PaymentTypeNotFound, days_with, delete_payment_type, save_payment_types,
+    saved_places,
+)
 from api.Modules.StoreBook.Services.lines import (
     LineNotFound, add_line, delete_line, layout_for, lines_overview,
     own_values, update_line,
@@ -435,13 +438,15 @@ def _fill_days_that_waited(
 ) -> None:
     """The first answer for a department that waited (``waited``: who did
     before this save), or for a payment number, puts its money on the
-    register's days too."""
+    register's days too: for a payment number the days that have it, so
+    one the register never sent touches no day."""
     db.flush()
-    if (
-        waited - waiting_departments(db, store_id)
-        or set(saved_places(db, store_id)) - placed
-    ):
-        fill_for_person(db, claims, store_id, register_report_days(db, store_id))
+    days = register_report_days(db, store_id)
+    if not waited - waiting_departments(db, store_id):
+        has = days_with(db, store_id, set(saved_places(db, store_id)) - placed)
+        days = [d for d in days if d in has]
+    if days:
+        fill_for_person(db, claims, store_id, days)
 
 
 @router.patch("/lines/{key}", response_model=StoreBookLinesResponse)
@@ -531,6 +536,8 @@ def storebook_accounts_update_route(
     store_id = resolve_store_scope(claims)
     _require_register_feed(db, store_id)
     require_permission(claims, "chart_of_accounts", "update")
+    # Two people adding the same number wait for each other.
+    lock_store(db, store_id)
     waited = waiting_departments(db, store_id)
     placed = set(saved_places(db, store_id))
     try:
@@ -559,6 +566,37 @@ def storebook_accounts_update_route(
             )[:500],
         )
         _fill_days_that_waited(db, claims, store_id, waited, placed)
+    db.commit()
+    return _accounts_payload(db, store_id)
+
+
+@router.delete(
+    "/payment-types/{code}", response_model=StoreBookAccountsResponse,
+)
+def storebook_payment_type_delete_route(
+    code: str = Path(..., pattern=r"^[A-Za-z0-9]{1,10}$"),
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> StoreBookAccountsResponse:
+    """Take a payment type number typed by mistake off the list. One
+    the register has sent is refused (409)."""
+    store_id = resolve_store_scope(claims)
+    _require_register_feed(db, store_id)
+    require_permission(claims, "chart_of_accounts", "update")
+    lock_store(db, store_id)
+    try:
+        changed = delete_payment_type(db, store_id, code)
+    except PaymentTypeNotFound as exc:
+        db.rollback()
+        raise HTTPException(status_code=404, detail=str(exc))
+    except StoreBookError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail=str(exc))
+    audit_operator(
+        db, claims, target_type="store_book_account", action="update",
+        target_id=str(store_id),
+        summary=("changed the chart of accounts: " + "; ".join(changed))[:500],
+    )
     db.commit()
     return _accounts_payload(db, store_id)
 

@@ -161,6 +161,7 @@ export const SERVER_MESSAGES: Record<string, MessageKey> = {
   "No header row with Department Name and Depart Type was found. Export the departments from Modisoft and upload that file.": "srv.noDeptHeader",
   "No header row with Scan Code and Item Description was found. Export the price book from Modisoft and upload that file.": "srv.noItemHeader",
   "That bank category was not found.": "srv.bankCategoryGone",
+  "Payment type not found.": "srv.payTypeGone",
 };
 
 /** Sentences with a name, a number or a date in them: `{name}` stands
@@ -170,7 +171,11 @@ export const SERVER_PATTERNS: Record<string, MessageKey> = {
   "A department named '{name}' already exists.": "srv.deptTaken",
   "POS dept no {code} already belongs to '{name}'.": "srv.posTaken",
   "There is already a line named '{name}'.": "srv.lineTaken",
-  "'{name}' is in use (money on a day, a register figure or a department). Switch it off instead.": "srv.lineInUse",
+  "'{name}' is in use (money on a day, a register figure, a department or a payment type). Switch it off instead.": "srv.lineInUse",
+  "Give payment type {code} a name: its line on the Daily book is called that.": "pay.needName",
+  "The register has sent payment type {code}, so it stays in the list. Change where it goes instead.": "srv.payTypeSent",
+  "The Daily book has a line '{name}' already. Pick it under Goes to, or give payment type {code} another name.": "srv.payTypeBuiltIn",
+  "Number {code} is in the list already. Close this and change it there.": "pay.add.taken",
   "A vendor named '{name}' already exists.": "srv.vendorTaken",
   "An item with scan code '{code}' already exists.": "srv.itemTaken",
   "Invoice '{number}' already exists for this vendor.": "srv.invoiceTaken",

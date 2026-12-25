@@ -23,7 +23,7 @@ from datetime import timedelta
 from api.Modules.StoreBook.Models import StorePaymentType
 from api.Modules.StoreBook.Services import StoreBookError
 from api.Modules.StoreBook.Services.payment_types import (
-    LOOK_BACK_DAYS, card_numbers, payment_type_rows, save_payment_types,
+    LOOK_BACK_DAYS, numbers_by_line, payment_type_rows, save_payment_types,
     unplaced_summary,
 )
 from api.Modules.StoreBook.Services.register_day import register_day
@@ -53,7 +53,7 @@ def test_a_number_never_set_goes_on_no_line():
         assert figures.values.get("cards", 0) == 0
         assert sorted(i.code for i in figures.unplaced) == sorted(
             ["1", "3", "4", "8", "202", "203"])
-        assert card_numbers(db.session, sid) == []
+        assert numbers_by_line(db.session, sid) == {}
 
 
 def test_the_stores_choice_moves_numbers_on_and_off_cards():
@@ -74,7 +74,7 @@ def test_the_stores_choice_moves_numbers_on_and_off_cards():
         # 4 + 8; 3 is off the sheet and not listed as not placed.
         assert after.values["cards"] == 25_000 + 500
         assert after.unplaced == []
-        assert card_numbers(db.session, sid) == ["4", "8"]
+        assert numbers_by_line(db.session, sid) == {"cards": ["4", "8"]}
 
 
 def test_every_choice_is_a_row():
@@ -126,7 +126,7 @@ def test_the_page_lists_every_number_with_its_latest_amount():
         rows = {r["code"]: r for r in payment_type_rows(db.session, sid)}
     assert list(rows) == ["1", "3", "4", "8", "77", "202", "203"]
     assert rows["8"] == {
-        "code": "8", "name": "", "place": None,
+        "code": "8", "name": "", "place": None, "line": None,
         "last_date": DAY.isoformat(), "last_amount_cents": 500,
     }
     assert rows["77"]["place"] == "none" and rows["77"]["last_amount_cents"] is None

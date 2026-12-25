@@ -196,6 +196,14 @@ FIELD_COLUMN: dict[str, str] = {
     for field in section["fields"]
 }
 
+# What each built-in line is called.
+LINE_LABELS: dict[str, str] = {
+    str(field["key"]): str(field["label"])
+    for column in FIELD_GROUPS
+    for section in column["sections"]
+    for field in section["fields"]
+}
+
 # ── The chart of accounts (owner's spec, 2026-12-10, phase 3) ──────
 # Every line is an account with a CODE a formula names it by. A
 # built-in line's code is its key in capitals and never changes; a
@@ -437,10 +445,12 @@ class StoreBookAccount(Base):
 # Where one of the register's payment type numbers goes (the store's
 # choice on the Chart of accounts page, ``Services/payment_types.py``):
 # the cash drawer, the Cards line, pay at the pump (already in the
-# register's pay-at-pump total), nowhere, the EBT line (P9) or the
-# Loyalty rewards line (P7, the store's own reward paid as a tender).
+# register's pay-at-pump total), nowhere, the EBT line (P9), the
+# Loyalty rewards line (P7, the store's own reward paid as a tender),
+# the House account line, or a line of its own in Out (a gift card, a
+# coupon, a delivery app, a drive off; owner, 2026-12-24).
 PAYMENT_PLACES: tuple[str, ...] = (
-    "cash", "card", "pump", "none", "ebt", "loyalty",
+    "cash", "card", "pump", "none", "ebt", "loyalty", "house", "own",
 )
 
 
@@ -452,7 +462,8 @@ class StorePaymentType(Base):
     each is (owner, 2026-12-14). No row = not placed: on no
     line, and the bell asks for it (owner, 2026-12-15). ``place`` is one of
     ``PAYMENT_PLACES``; ``name`` is the store's own word for it
-    ("EBT"), optional.
+    ("EBT"), optional. ``line`` is the store's own daily book line
+    (``line:<id>``) of an ``own`` one, else null.
     """
 
     __tablename__ = "retail_store_payment_type"
@@ -462,6 +473,7 @@ class StorePaymentType(Base):
     )
     code       = Column(String(10), nullable=False)
     place      = Column(String(10), nullable=False)
+    line       = Column(String(40), nullable=True)
     name       = Column(String(40), nullable=False, default="", server_default="")
     updated_at = Column(DateTime, default=utc_now, onupdate=utc_now)
     updated_by = Column(Integer, ForeignKey("tenancy_user.id"), nullable=True)
@@ -507,6 +519,12 @@ class StoreBookLine(Base):
     # type_lines``): every department of that type lands on it until
     # the store puts one elsewhere. Null for a line typed by hand.
     type_key    = Column(String(30), nullable=True)
+    # Made by the save of a payment type (``Services.payment_types``):
+    # an empty one goes when the payment type leaves it. False for a
+    # line a person added.
+    made_for_payment = Column(
+        Boolean, nullable=False, default=False, server_default=false(),
+    )
     # The chart of accounts (a store's own line; null on a built-in
     # row): the code a formula names it by (unique in the store), its
     # category, whether it counts in its column's total, and where its
@@ -651,6 +669,7 @@ __all__ = [
     "ACCOUNT_CATEGORIES", "BUILTIN_CATEGORY", "BUILTIN_CODES",
     "COLUMN_CATEGORY", "LINE_SOURCES", "WORKED_SOURCES",
     "ALWAYS_ON_FIELDS", "COUNT_FIELDS", "DEFAULT_OFF_FIELDS", "FIELD_COLUMN",
+    "LINE_LABELS",
     "DepartmentPastLine",
     "FIELD_COMPANION", "FIELD_GROUPS", "GALLONS_FIELD", "NOT_IN_TOTAL_FIELDS",
     "RETIRED_COUNT_FIELDS", "RETIRED_FIELDS",

@@ -117,7 +117,7 @@ from api.Modules.PosImport.Services.movement_ingest import (
     msm_roles,
 )
 from api.Modules.StoreBook.Models import (
-    FIELD_GROUPS, GALLONS_FIELD, StoreDailyEntry, StoreDailyEntryOriginal,
+    GALLONS_FIELD, LINE_LABELS, StoreDailyEntry, StoreDailyEntryOriginal,
     StoreRegisterBookStart,
 )
 from api.Modules.StoreBook.Services import (
@@ -133,7 +133,7 @@ from api.Modules.StoreBook.Services.accounts import (
 )
 from api.Modules.StoreBook.Services.lines import off_lines
 from api.Modules.StoreBook.Services.payment_types import (
-    PLACE_LINES, place_of, placed_lines, saved_places,
+    line_of, place_of, placed_lines, saved_places,
 )
 
 REGISTER_DAY_FLAG = "register_day_book"
@@ -157,12 +157,6 @@ REGISTER_EXTRAS: dict[str, tuple[str, str, str | None]] = {
     "discounts": ("statistics", "discounts", None),
     "store_coupons": ("discount", "storeCoupons", None),
     "house_account": ("methodOfPaymentTotals", "houseAccount", None),
-}
-
-
-LINE_LABELS = {
-    f["key"]: f["label"] for column in FIELD_GROUPS
-    for section in column["sections"] for f in section["fields"]
 }
 
 
@@ -554,11 +548,21 @@ def register_day(db: Session, store_id: int, day: date) -> RegisterDay:
     payouts = 0
     outside: int | None = None
     payments: dict[str, int] = {}
+    places = saved_places(db, store_id)
+    by_number = placed_lines(places)
     extras = {line: 0 for line in REGISTER_EXTRAS if line not in off}
     for report in _by_report(msm):
         payouts += _payouts_cents(report)
+        # A house account number and the register's own house account
+        # total are the same money: a close that has the number counts
+        # it alone; one without it still has the total.
+        paid = {
+            line_of(code, places)
+            for code, cents in _payment_types(report).items() if cents
+        }
         for line in extras:
-            extras[line] += _extra_cents(report, REGISTER_EXTRAS[line])
+            if line not in paid:
+                extras[line] += _extra_cents(report, REGISTER_EXTRAS[line])
         report_outside = _outside_cents(report)
         if report_outside is not None:
             outside = (outside or 0) + report_outside
@@ -567,13 +571,13 @@ def register_day(db: Session, store_id: int, day: date) -> RegisterDay:
     # Added to the line, never put over it: a department may have
     # been put on one of these lines too.
     values["paid_out_purchases"] = values.get("paid_out_purchases", 0) - payouts
-    places = saved_places(db, store_id)
-    # Cards, EBT, Loyalty rewards: the numbers placed on each. Cards is
-    # always the register's; the other two once a number is on them.
-    for line in placed_lines(places):
+    # Cards, EBT, House account, a line of its own...: the numbers
+    # placed on each. Cards is always the register's; the others once a
+    # number is on them.
+    for line in by_number:
         values[line] = values.get(line, 0)
     for code, cents in payments.items():
-        line = PLACE_LINES.get(place_of(code, places) or "")
+        line = line_of(code, places)
         if line is not None:
             values[line] = values.get(line, 0) + cents
     if outside is not None:
@@ -592,7 +596,7 @@ def register_day(db: Session, store_id: int, day: date) -> RegisterDay:
     out.switched_off = {k: v for k, v in values.items() if k in off}
     out.unplaced += [
         RegisterItem(
-            kind="line", code=line, name=str(LINE_LABELS[line]),
+            kind="line", code=line, name=LINE_LABELS[line],
             amount_cents=cents,
         )
         for line, cents in out.switched_off.items() if cents
