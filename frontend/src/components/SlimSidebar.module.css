@@ -95,7 +95,7 @@
   gap: 0.3rem;
   /* Thin side padding: the label gets the rail's full width, so
      "Dashboard" fits on one line instead of breaking "Dashboar / d". */
-  padding: 0.55rem 0.1rem;
+  padding: 0.55rem 0;
   border-radius: 0.55rem;
   cursor: pointer;
   /* Direct-link groups (Dashboard, Reports) render as <a>; keep

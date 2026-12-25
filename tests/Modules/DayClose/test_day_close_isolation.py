@@ -10,6 +10,7 @@ Complements `test_day_close.py` (math + happy paths). Pins:
 """
 import pytest
 
+from api.Modules.DayClose.Models import Department
 from tests._app import db, db_session
 from tests.conftest import login_admin, make_employee_client
 
@@ -85,7 +86,7 @@ def test_other_stores_department_and_close_are_404(client, test_store_id):
             {"department_id": dept["id"], "amount": 10.0}]),
     ).status_code == 404
 
-    assert client.get("/api/v2/dayclose/departments?include_inactive=1",
+    assert client.get("/api/v2/dayclose/departments",
                       headers=h_b).json()["departments"] == []
     b_day = client.get("/api/v2/dayclose/day/2026-08-20",
                        headers=h_b).json()
@@ -210,8 +211,8 @@ def test_deleted_department_hidden_unless_requested(
                          headers=h).status_code == 200
     assert client.get("/api/v2/dayclose/departments",
                       headers=h).json()["departments"] == []
-    assert len(client.get("/api/v2/dayclose/departments?include_inactive=1",
-                          headers=h).json()["departments"]) == 1
+    with db_session():
+        assert db.session.get(Department, d["id"]) is not None
 
 
 # ── audit trail ─────────────────────────────────────────────

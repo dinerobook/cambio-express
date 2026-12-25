@@ -443,7 +443,7 @@ def _dollars_or_none(cents: Any) -> float | None:
 
 def department_names(db: Session, store_id: int) -> dict[str, str]:
     """Register department number → the store's department name, for
-    every number mapped on the import page."""
+    every number a department holds."""
     return {
         str(m.merchandise_code): str(m.department.name or "")
         for m in (

@@ -7,7 +7,6 @@ import type { components } from "./openapi";
 // Typed straight off the FastAPI OpenAPI spec (CLAUDE.md standard).
 export type Department = components["schemas"]["DepartmentRow"];
 
-export type DepartmentType = Department["department_type"];
 // The server fills every field but the name with its default, so a
 // caller may send only what it sets (the generated type marks
 // defaulted fields as present).
@@ -55,12 +54,11 @@ export function useDepartmentSuggestion(name: string) {
   });
 }
 
-export function useDepartments(includeInactive = false) {
-  const qs = includeInactive ? "?include_inactive=1" : "";
+export function useDepartments() {
   return useQuery<DepartmentListResponse>({
-    queryKey: ["dayclose", "departments", includeInactive],
+    queryKey: ["dayclose", "departments", "list"],
     queryFn: () =>
-      api<DepartmentListResponse>(`/api/v2/dayclose/departments${qs}`),
+      api<DepartmentListResponse>("/api/v2/dayclose/departments"),
   });
 }
 

@@ -88,7 +88,7 @@ def store_grades(db: Session, store_id: int) -> list[FuelGrade]:
     return list(
         db.query(FuelGrade)
         .filter(FuelGrade.store_id == store_id)
-        .order_by(FuelGrade.sort_order, FuelGrade.code, FuelGrade.id)
+        .order_by(FuelGrade.code, FuelGrade.id)
         .all()
     )
 
@@ -174,7 +174,6 @@ def grade_row(
         "code": grade.code,
         "name": grade.name,
         "kind": grade.kind,
-        "sort_order": int(grade.sort_order or 0),
         "blend": [
             {
                 "source_grade_id": int(p.source_grade_id),
@@ -230,11 +229,9 @@ def add_grade(
     if kind not in GRADE_KINDS:
         raise FuelError("A grade is a tank or a blend.")
     _assert_free(db, store_id, name=name, code=code)
-    # Listed by the register's grade number (Regular 001, Plus 002,
-    # Super 003) until somebody orders them otherwise.
     grade = FuelGrade(
         store_id=store_id, code=code, name=name, kind=kind,
-        sort_order=0, updated_by=user_id,
+        updated_by=user_id,
     )
     db.add(grade)
     db.flush()
@@ -281,7 +278,6 @@ def _set_blend(
 def update_grade(
     db: Session, store_id: int, grade_id: int, *,
     name: str | None = None, code: str | None = None, kind: str | None = None,
-    sort_order: int | None = None,
     blend: list[tuple[int, float]] | None = None, user_id: int | None,
 ) -> str:
     """Change a grade. Returns what changed, for the audit log."""
@@ -326,11 +322,10 @@ def update_grade(
     if blend is not None:
         if grade.kind != BLEND and blend:
             raise FuelError("Only a blend is mixed from other grades.")
-        _set_blend(db, store_id, grade, blend)
-        changed.append(f"set the mix of {grade.name}")
-    if sort_order is not None and sort_order != grade.sort_order:
-        grade.sort_order = sort_order
-        changed.append(f"moved {grade.name}")
+        before = {(p.source_grade_id, float(p.percent)) for p in grade.blend_parts}
+        if {(s, round(float(p), 2)) for s, p in blend} != before:
+            _set_blend(db, store_id, grade, blend)
+            changed.append(f"set the mix of {grade.name}")
     if changed:
         grade.updated_by = user_id
     db.flush()
@@ -414,6 +409,9 @@ class LineFigures:
     # A stick was read and nobody knows what was sold on this day since
     # the stick before it: no over / short.
     sold_missing: date | None = None
+    # A stick was read and a grade sold since the one before it has no
+    # tank to come out of (``sale_on_no_tank``): no over / short.
+    sold_no_tank: str | None = None
     # The day the same delivery seems to count again (typed on one day,
     # its invoice dated another).
     delivery_again: date | None = None
@@ -470,6 +468,36 @@ def first_day_without_sales(
         line = typed.get(d, {}).get(int(grade.id))
         if line is None or line.gallons_sold is None:
             return d
+    return None
+
+
+def sale_on_no_tank(
+    grades: Iterable[FuelGrade], after: date, day: date,
+    register: dict[date, dict[str, tuple[float, int]]],
+    typed: dict[date, dict[int, FuelDayLine]],
+) -> str | None:
+    """The first grade sold after ``after``, up to ``day``, whose
+    gallons nobody can say which tank they left: a grade number not set
+    up, or a blend with no mix. Every tank's over / short would call
+    them a loss, so there is none until the grade is set up (past days
+    then come right by themselves)."""
+    grades = list(grades)
+    known = {g.code for g in grades}
+    unmixed = [g for g in grades if g.kind == BLEND and not g.blend_parts]
+    for d in _days(after + timedelta(days=1), day):
+        sold = register.get(d, {})
+        for code in sorted(sold):
+            if code not in known and sold[code][0] > 0:
+                return code
+        for g in unmixed:
+            line = typed.get(d, {}).get(int(g.id))
+            gallons = (
+                line.gallons_sold
+                if line is not None and line.gallons_sold is not None
+                else sold.get(g.code, (0.0, 0))[0]
+            )
+            if gallons > 0:
+                return str(g.name)
     return None
 
 
@@ -580,7 +608,7 @@ def fuel_day(db: Session, store_id: int, day: date) -> DayFigures:
             else (reg[1] if reg else 0)
         )
         if grade.kind == TANK:
-            _tank_figures(fig, grade, day, start, typed, sold, blend_out,
+            _tank_figures(fig, grade, grades, day, typed, sold, blend_out,
                           delivered, register)
             fig.delivery_again = _delivery_again(grade, day, typed, invoiced)
         lines.append(fig)
@@ -605,7 +633,7 @@ def fuel_day(db: Session, store_id: int, day: date) -> DayFigures:
 
 
 def _tank_figures(
-    fig: LineFigures, grade: FuelGrade, day: date, start: date,
+    fig: LineFigures, grade: FuelGrade, grades: list[FuelGrade], day: date,
     typed: dict[date, dict[int, FuelDayLine]],
     sold: Any, blend_out: Any, delivered: Any, register: dict[date, Any],
 ) -> None:
@@ -640,7 +668,13 @@ def _tank_figures(
             fig.sold_missing = first_day_without_sales(
                 grade, last, day, register, typed,
             )
-        if fig.closing_gallons is not None and fig.sold_missing is None:
+            fig.sold_no_tank = sale_on_no_tank(
+                grades, last, day, register, typed,
+            )
+        if (
+            fig.closing_gallons is not None
+            and fig.sold_missing is None and fig.sold_no_tank is None
+        ):
             fig.over_short_gallons = round(
                 fig.closing_gallons - fig.books_gallons, 3,
             )
@@ -710,5 +744,5 @@ __all__ = [
     "DayFigures", "LineFigures", "add_grade", "delete_grade",
     "first_day_without_sales", "fuel_day",
     "fuel_enabled", "grade_row", "grades_overview", "register_codes",
-    "register_sales", "save_day", "store_grades", "update_grade",
+    "register_sales", "sale_on_no_tank", "save_day", "store_grades", "update_grade",
 ]

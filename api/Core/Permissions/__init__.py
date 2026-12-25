@@ -120,6 +120,15 @@ RBAC_RESOURCE_ACTIONS: dict[str, list[str]] = {
     # The store's numbers on the dashboard: the month, bank, batches.
     # The store Admin's alone before it was a box.
     "dashboard_overview": ["read"],
+    # The Retail Daily book (and Transactions): see it, change it. A
+    # day is a day: nothing to add or delete (2026-12-24).
+    "day_close": ["read", "update"],
+    # The price book: Edit adds, changes and switches off an item or a
+    # vendor; nothing is deleted.
+    "catalog": ["read", "update"],
+    # Lottery: Add is the day's counts and receipt, Edit is games and
+    # packs. Nothing is deleted.
+    "lottery": ["create", "read", "update"],
     # Purchase invoices: list and open (read), add, change. No delete.
     "purchases": ["create", "read", "update"],
     # Money services settings: see them (read), change them (update).
@@ -151,8 +160,7 @@ RBAC_DEFAULTS: dict[str, list[str]] = {
         "return_checks.read",
         # Cashiers enter the lottery day-close counts.
         "lottery.create", "lottery.read",
-        # Cashiers submit their own register/shift close.
-        "day_close.create", "day_close.read",
+        "day_close.read",
         # Cashiers look items up in the price book; managing the
         # catalog (items + vendors) stays admin-side.
         "catalog.read",

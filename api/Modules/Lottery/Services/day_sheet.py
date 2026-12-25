@@ -33,8 +33,8 @@ short. A pure read except ``save_sheet``, ``clear_sheet`` and
 ``keep_setup``.
 
 **Nothing to compare, no over / short** (2026-12-23). A day the register
-sent no department report for, or a store with no lottery department
-set up, has no register figure: the receipt alone is no short. A row is
+sent no department report for, or a type the store has no department
+of, has no register figure: the receipt alone is no short. A row is
 then compared only with a register figure typed by hand.
 
 **A past day keeps its departments.** The numbers that were lottery when
@@ -243,25 +243,31 @@ def _sheet(
     out.register = register
     v = out.values
 
-    def add(key: str, paid: int, own: int | None, sign: int) -> None:
-        reg, typed = own, False
+    def own(kind: str) -> int | None:
+        """0 only for a type that has a department and sold nothing: one
+        with no department at all leaves nothing to compare with."""
+        return register[kind] if register and kind in has else None
+
+    def add(key: str, paid: int, rang: int | None, sign: int) -> None:
+        reg, typed = rang, False
         if key == "settlements" and out.settlements_register_cents is not None:
             reg, typed = out.settlements_register_cents, True
         out.rows.append(SheetRow(
             key=key, receipt_cents=paid, register_cents=reg,
             over_short_cents=None if reg is None else sign * (reg - paid),
-            typed=typed, own_cents=own,
+            typed=typed, own_cents=rang,
         ))
 
     for receipt, kind in SALES_IN:
-        add(receipt, v[receipt], register[kind] if register else None, 1)
+        add(receipt, v[receipt], own(kind), 1)
     if all(kind in has for _r, kind in PAYOUTS):
         for receipt, kind in PAYOUTS:
-            add(receipt, v[receipt], register[kind] if register else None, -1)
+            add(receipt, v[receipt], own(kind), -1)
     else:
+        paid_out = [c for c in (own(k) for _r, k in PAYOUTS) if c is not None]
         add(
             "payouts", sum(v[r] for r, _k in PAYOUTS),
-            sum(register[k] for _r, k in PAYOUTS) if register else None, -1,
+            sum(paid_out) if paid_out else None, -1,
         )
     out.balance_cents = (
         v["online_sales"] - v["net_cashes"] - v["inst_cashes"]

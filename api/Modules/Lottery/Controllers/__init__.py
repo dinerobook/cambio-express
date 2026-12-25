@@ -14,6 +14,7 @@ Mounts at `/api/v2/lottery/*`:
   POST /packs/{id}/activate      received → active (bin + opening #)
   POST /packs/{id}/settle        active → settled
   POST /packs/{id}/return        received|active → returned
+  POST /packs/{id}/reopen        undo either (a wrong press)
   GET  /day/{date}               day-close summary (sold + value
                                  per pack; flags uncounted packs)
   POST /day/{date}/counts        upsert one pack's day-close count
@@ -72,6 +73,7 @@ from api.Modules.Lottery.Services import (
     previous_reference,
     receive_pack,
     record_day_count,
+    reopen_pack,
     return_pack,
     settle_pack,
     update_game,
@@ -347,6 +349,17 @@ def return_pack_route(
         action="return_lottery_pack",
         returned_on=parse_iso_day(body.on, field="on"),
         next_ticket=body.next_ticket, created_by=int(claims["sub"]),
+    )
+
+
+@router.post("/packs/{pack_id}/reopen", response_model=PackResponse)
+def reopen_pack_route(
+    pack_id: int = Path(..., ge=1),
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> PackResponse:
+    return _pack_transition(
+        db, claims, pack_id, fn=reopen_pack, action="reopen_lottery_pack",
     )
 
 

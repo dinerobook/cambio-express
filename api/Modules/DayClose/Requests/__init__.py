@@ -24,7 +24,6 @@ TypeGroupKey = Annotated[
     str, StringConstraints(strip_whitespace=True, pattern=r"^[a-z0-9_]{1,20}$"),
 ]
 # Which Daily book column a store's line for the type sits in.
-BookSide = Literal["in", "out"]
 
 # A name of spaces is no name.
 DepartmentName = Annotated[
@@ -35,34 +34,22 @@ DepartmentName = Annotated[
 class DepartmentTypeRow(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    id: int
     key: str
     name: str
     group_key: TypeGroupKey
     revenue_mode: RevenueMode
     commission_rate: float | None
     allow_tax: bool
-    allow_negative_sales: bool
-    book_side: BookSide
-    # Where the Daily book puts the type's sales: null = the store's own
-    # line for the type, "merchandise" = the tax report's Taxable / Non
-    # tax, else a built-in line's key ("fuel_amount").
-    book_line: str | None
-    # Whether a department of the type may keep a commission.
-    takes_commission: bool
-    sort_order: int
 
 
 class DepartmentTypeGroupRow(BaseModel):
-    """The heading a kind of type sits under in a type picker."""
+    """A department type as a person picks it."""
     model_config = ConfigDict(extra="forbid")
 
-    id: int
     key: str
     name: str
     # What belongs under it, in a few words ("" = none).
     example: str
-    sort_order: int
 
 
 class DepartmentTypeListResponse(BaseModel):
@@ -132,7 +119,7 @@ class DepartmentUpdateRequest(_DepartmentExtras):
     pos_codes:  list[PosCode] | None = Field(None, max_length=20)
     # The first day a new commission counts; None = today. The days
     # before keep the one they had.
-    commission_since: date | None = None
+    commission_since: date | None = Field(None, ge=date(2000, 1, 1))
 
     @model_validator(mode="after")
     def _since_has_a_percent(self) -> "DepartmentUpdateRequest":
@@ -146,7 +133,6 @@ class DepartmentRow(BaseModel):
 
     id: int
     name: str
-    is_active: bool
     # The type a person picks ("" when it is gone), and the rule row
     # behind it.
     type_group: str
@@ -191,12 +177,14 @@ class DepartmentListResponse(BaseModel):
 class DepartmentSuggestionResponse(BaseModel):
     """What a department's name says. `type_group` is null when it could
     be more than one type and a person has to say; `commission_rate` is
-    what its box starts with (1 for a fee)."""
+    what its box starts with (1 for a fee). `sure` is false when the name
+    is taken for goods only because nothing in it says otherwise."""
     model_config = ConfigDict(extra="forbid")
 
     type_group: TypeGroupKey | None
     is_negative_sales: bool
     commission_rate: float | None
+    sure: bool
 
 
 class MissingDepartmentNumber(BaseModel):
@@ -259,7 +247,6 @@ class DepartmentImportCheckRow(BaseModel):
     nacs_code: str | None
     items: int | None
     status: Literal["new", "update", "same", "skip"]
-    existing_id: int | None
     existing_name: str
     existing_type_group: str | None
     changes: list[Literal["name", "type", "tax", "age", "nacs", "pos"]]
@@ -282,7 +269,6 @@ class DepartmentImportCheckResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     rows: list[DepartmentImportCheckRow]
-    columns_used: list[str]
     columns_ignored: list[str]
     issues: list[DepartmentImportIssue]
 

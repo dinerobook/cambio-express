@@ -12,7 +12,7 @@ import type { components } from "./openapi";
 
 type Schemas = components["schemas"];
 
-// One shape per role; `role` narrows the union. Module blocks are
+// One shape per view; `view` narrows the union. Module blocks are
 // null when the module is off or nothing is recorded yet.
 export type AdminDashboardKpis = Schemas["AdminDashboardKpis"];
 export type CompanyStat = Schemas["CompanyStat"];
@@ -20,7 +20,6 @@ export type DashboardTransferRow = Schemas["DashboardTransferRow"];
 export type DashboardBatchRow = Schemas["DashboardBatchRow"];
 export type DashboardBankAccount = Schemas["DashboardBankAccount"];
 export type DashboardPLMonth = Schemas["DashboardPLMonth"];
-export type DayCloseSnapshot = Schemas["DayCloseSnapshot"];
 export type LotterySnapshot = Schemas["LotterySnapshot"];
 export type HourlyBlock = Schemas["HourlyBlock"];
 export type SalesBlock = Schemas["SalesBlock"];
@@ -51,6 +50,8 @@ export function useDashboardSummary() {
   return useQuery<DashboardSummary>({
     enabled,
     queryKey: ["dashboard", "summary"],
+    // Every page's save moves a figure here: read it fresh each visit.
+    staleTime: 0,
     queryFn: async () =>
       api<DashboardSummary>("/api/v2/dashboard/summary"),
   });

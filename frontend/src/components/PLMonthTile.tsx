@@ -45,7 +45,7 @@ export function PLMonthTile({ pl }: { pl: DashboardPLMonth }) {
                 </span>
               </span>
             )}
-            {!empty && (
+            {pl.days_entered > 0 && (
               <span>{tn("dash.plTile.days", pl.days_entered, fmtNumber)}</span>
             )}
             <span className={styles.links}>

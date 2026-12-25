@@ -10,7 +10,7 @@ import { setLanguage } from "../i18n";
 import { englishLeftovers } from "../test/i18n";
 import { tipText } from "../test/tips";
 
-// Account → Departments: the department setup on its own page, titled
+// Setup → Departments: the department setup on its own page, titled
 // like its sidebar link, with the trail from the sidebar. The table
 // and form are DepartmentsManager's (tested there).
 
@@ -21,7 +21,7 @@ vi.mock("../api/dayclose", async (importOriginal) => ({
     data: {
       departments: [{
         id: 1, name: "BEER",
-        is_active: true, type_group: "merchandise", waiting: false,
+        type_group: "merchandise", waiting: false,
         department_type: "merchandise", is_taxable: true,
         min_age: 21, nacs_code: "481", pos_codes: ["4"],
         answered: true, needs: null, wrong_way: false, commission_rate: null,

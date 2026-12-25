@@ -29,7 +29,7 @@ describe("PeriodRollup", () => {
       expect(screen.getByRole("columnheader", { name: h }))
         .toBeInTheDocument();
     }
-    for (const w of ["Last 24 hrs", "7 days", "15 days", "30 days"]) {
+    for (const w of ["Today", "7 days", "15 days", "30 days"]) {
       expect(screen.getByText(w)).toBeInTheDocument();
     }
   });

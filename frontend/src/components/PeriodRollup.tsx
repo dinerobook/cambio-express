@@ -83,7 +83,7 @@ export function PeriodRollup({
             {WINDOWS.map((w) => (
               <tr key={w.key}>
                 <td style={tdStyle}>
-                  {w.days === 0 ? t("dash.last24h") : t("dash.nDays", { n: w.days })}
+                  {w.days === 0 ? t("register.today") : t("dash.nDays", { n: w.days })}
                 </td>
                 {columns.map((c) => (
                   <td

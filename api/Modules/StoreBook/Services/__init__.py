@@ -253,10 +253,14 @@ def update_entry(
     None is a box left empty: it takes the register's figure when there
     is one (owner, 2026-12-24: "koi field khali ho toh register ki value
     lo; hath se jo dali hai toh hath wali hi lena"). 0 is typed: kept.
+    On a day the register takes no part in (the feed is off, or the day
+    is before it was switched on) its old figure is not shown, so an
+    empty box is empty.
     """
+    from api.Modules.StoreBook.Services.register_day import register_day_open
     _assert_writable(entry)
+    fed = register_day_open(db, int(entry.store_id), entry.entry_date)
     money = set(MONEY_FIELDS)
-    counts = set(COUNT_FIELDS)
     own = store_line_ids(db, int(entry.store_id))
     worked = worked_line_ids(db, int(entry.store_id))
     for key, raw in values.items():
@@ -264,21 +268,13 @@ def update_entry(
             raise StoreBookError(
                 "That line is worked out by its formula; it cannot be typed.",
             )
-        if key in money:
-            _type_money(entry, key, raw)
-        elif line_id_of(key) in own:
-            _type_money(entry, key, raw)
+        if key in money or line_id_of(key) in own:
+            _type_money(entry, key, raw, fed)
         elif key == GALLONS_FIELD:
             _note_zero(entry, key, raw is not None and not float(raw))
-            if raw is None and _follows_register(entry, FIELD_OF_GALLONS):
+            if raw is None and fed and _follows_register(entry, FIELD_OF_GALLONS):
                 raw = original_gallons(entry)
             entry.fuel_gallons = float(raw or 0)
-        elif key in counts:
-            # fuel_gallons is volume; the rest are integer counts.
-            setattr(
-                entry, key,
-                float(raw or 0) if key.endswith("gallons") else int(raw or 0),
-            )
         elif key == "notes":
             entry.notes = str(raw or "")[:2000]
         else:
@@ -288,9 +284,9 @@ def update_entry(
     return entry
 
 
-def _type_money(entry: StoreDailyEntry, key: str, raw: Any) -> None:
+def _type_money(entry: StoreDailyEntry, key: str, raw: Any, fed: bool) -> None:
     if raw is None:
-        raw = _original(entry, key)
+        raw = _original(entry, key) if fed else 0
         _note_zero(entry, key, False)
     else:
         _note_zero(entry, key, not int(raw))
@@ -339,9 +335,8 @@ def _keep_worked(db: Session, entry: StoreDailyEntry) -> None:
 
 
 def originals_for(entry: StoreDailyEntry) -> dict[str, int]:
-    """``{field_key: cents}`` of what the POS reported, for the
-    "Orig. Val" caption under each imported field. Money only: the
-    gallons are ``original_gallons``."""
+    """``{field_key: cents}`` of what the POS reported, shown
+    under each box it fills. Money only: the gallons are ``original_gallons``."""
     return {
         row.field_key: int(row.amount_cents or 0)
         for row in entry.originals if row.field_key != GALLONS_FIELD
@@ -367,13 +362,8 @@ def apply_import(
     """Write POS-derived values onto the sheet, recording each as
     the field's original.
 
-    **A locked day still accepts imports.** The lock protects the
-    operator's numbers from being edited, not the store's record
-    from receiving what the register actually did — silently
-    dropping a day's POS data because someone locked the sheet
-    early would lose money data with no trace. The import lands,
-    the original is recorded, and the operator sees their value and
-    the register's side by side.
+    Never called for a locked day: its callers (``register_day``)
+    leave one alone until it is unlocked.
 
     Fields the operator has already overridden keep the operator's
     value; only the recorded original is refreshed. A number typed
@@ -414,8 +404,8 @@ def apply_import(
         if prior is None:
             # Append through the relationship rather than db.add():
             # a bare add leaves `entry.originals` stale in this
-            # session, so the very next read of the "Orig. Val"
-            # captions would come back empty.
+            # session, so the very next read of the register
+            # figures would come back empty.
             entry.originals.append(StoreDailyEntryOriginal(
                 store_id=entry.store_id,
                 field_key=key, amount_cents=cents, source=source,
@@ -545,9 +535,6 @@ def month_summary(
         out.append({
             "entry_date": entry.entry_date.isoformat(),
             "sales_cents": sales.get(entry.entry_date, 0),
-            "in_cents": totals["sales"],
-            "tenders_cents": totals["tenders"],
-            "deposit_cents": totals["deposit"],
             "over_short_cents": totals["tenders"] - totals["sales"],
             "is_locked": entry.locked_at is not None,
         })

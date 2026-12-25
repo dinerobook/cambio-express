@@ -85,8 +85,6 @@ _MODISOFT_GROUP = {
 # Groups whose one type needs no confirming.
 _EXACT_GROUPS = ("merchandise", "fuel", "misc")
 
-ISSUE_CODES = ("no_name", "bad_number", "bad_pos", "bad_nacs")
-
 # Min Age cells that mean "no age limit" (Modisoft writes "No Restriction").
 _NO_AGE_LIMIT = frozenset({"norestriction", "none", "no", "na", "noage"})
 
@@ -162,7 +160,6 @@ class PlannedRow:
     type_group: str
     type_sure: bool
     status: str                # new / update / same / skip
-    existing_id: int | None = None
     existing_name: str = ""
     existing_type_group: str | None = None
     changes: list[str] = field(default_factory=list)
@@ -177,7 +174,6 @@ class PlannedRow:
 @dataclass
 class CheckReport:
     rows: list[PlannedRow] = field(default_factory=list)
-    columns_used: list[str] = field(default_factory=list)
     columns_ignored: list[str] = field(default_factory=list)
     issues: dict[str, Issue] = field(default_factory=dict)
 
@@ -277,9 +273,6 @@ def read_file(data: bytes) -> tuple[list[FileRow], CheckReport]:
                 }
                 if "name" in found and ("type" in found or "pos" in found):
                     columns = found
-                    report.columns_used = [
-                        c.text.strip() for c in cells if _header_key(c.text) in HEADERS
-                    ]
                     report.columns_ignored = [
                         c.text.strip() for c in cells
                         if c.text.strip() and _header_key(c.text) not in HEADERS
@@ -442,7 +435,6 @@ def check_file(db: Session, store_id: int, data: bytes) -> CheckReport:
             continue
         if target is None:
             continue
-        planned.existing_id = target.id
         planned.existing_name = target.name or ""
         kept = store.group_of.get(str(target.department_type))
         planned.existing_type_group = kept

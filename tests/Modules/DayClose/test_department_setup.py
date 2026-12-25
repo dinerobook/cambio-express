@@ -1,4 +1,4 @@
-"""Department setup fields (Account → Departments).
+"""Department setup fields (Setup → Departments).
 
 The owner sets up departments the way Modisoft does: the register's
 department number, the kind of sales (type), taxable, minimum buyer age

@@ -133,7 +133,7 @@ export default function FuelGrades() {
           onRowClick={canEdit ? (g) => setEditing(g) : undefined}
           rowLabel={(g) => t("common.openNamed", { name: g.name })}
           emptyTitle={t("fuel.grades.none")}
-          emptyBody={t("fuel.grades.noneBody")}
+          emptyBody={canEdit ? t("fuel.grades.noneBody") : undefined}
         />
       </Card>
 

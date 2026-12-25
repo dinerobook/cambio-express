@@ -296,8 +296,8 @@ on and Edit on the daily book). The owner asked for it on 2026-11-28
      in Sales or Tenders, made by that Save. One it is on alone, or one
      of that name there, is used ("Scratch 5" is not Scratch's); a change
      of mind moves its empty line across (`_side_line`). "Don't show" is `none`; the route still takes a line's key;
-  2. Chart of accounts → Lines → Add ready-made lines (below);
-  3. Chart of accounts → Lines → Add line.
+  2. Daily book → a day → Add line, under In or Out: a name of its own;
+  3. the same popup's ready-made names (below).
   A department with no line stays off the sheet; the day and the
   page's steps say so. One line per type
   per store (`type_key`), in Sales or Tenders by the type's `book_side`;
@@ -478,11 +478,9 @@ each store changes or adds the rest itself.
 - The superadmin edits ONE list: System → Starting lines
   (`frontend/src/routes/SuperadminStarterLines.tsx`, staff area
   `sa_starter_lines`, audited). Levels: `basic`, `more`, `advanced`.
-- A store ticks what it needs (`StarterLinesModal`, nothing ticked
-  beforehand); `take` skips a line it has by name or by type. What it
-  took is its own line. **Changing the list changes no store.**
-- A line for a department type sits on the side the type says and
-  becomes that type's line; a type with a built-in place is refused.
+- A store meets them in the Daily book's Add line popup
+  (`StoreBookLines.tsx`): a press on one fills in its name. What it
+  saves is its own line. **Changing the list changes no store.**
 
 ## Opening balance and yesterday's closing cash
 The day answers `previous_closing` (`formulas.previous_entry`: the
@@ -492,12 +490,15 @@ by itself**, because both figures are what a person counted.
 
 ## The store's own lines
 `Services/lines.py`, tables `retail_store_book_line` and
-`retail_store_daily_line_value`, the Lines tab of the Chart of
-accounts page (same switch). The owner (2026-11-28): every store has
+`retail_store_daily_line_value`, "Add line" and "Edit lines" under In
+and Out on the Daily book's day (`StoreBookLines.tsx`; there was a Lines
+tab on the Chart of accounts until 2026-12-24). With a register or
+without one, for whoever has `chart_of_accounts.update`. The owner (2026-11-28): every store has
 its own daily book fields; two of their stores show different sets.
 
 - **A store adds a line**: name (unique among its own, at most 40) and
-  column (Sales, Tenders, Deposit & balance). Its key is `line:<id>`;
+  column: the card it was added under, In (Sales) or Out (Tenders).
+  Its key is `line:<id>`;
   it sits at the end of its column in the section `store_lines`
   ("Your lines"; the day page shows no such heading: they read on from
   the lines above, owner 2026-12-24). Its Sales and Tenders lines are chart of accounts
@@ -521,8 +522,11 @@ its own daily book fields; two of their stores show different sets.
 
 ## Every line is an account; formulas
 `Services/formulas.py`, migration `a3d8f1c6e9b2` (phase 3 of the
-owner's retail engine, 2026-12-10). The Lines tab's one form
-(`frontend/src/components/StoreBookLineForm.tsx`) adds and edits.
+owner's retail engine, 2026-12-10). **No page makes a code, a formula, a
+carried line or a hidden one any more** (the Lines tab's long form went
+on 2026-12-24; "Add line" makes plain typed lines). The engine stays:
+lines made before keep working, and phase 4 builds on it. The routes
+still take these fields.
 
 - **A code** names each line in a formula: a built-in line's key in
   capitals (`BUILTIN_CODES`, fixed), a store's own line its own

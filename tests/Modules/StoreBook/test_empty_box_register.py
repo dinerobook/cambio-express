@@ -16,8 +16,10 @@ from api.Modules.StoreBook.Services import (
     find_entry, get_cents, get_or_create_entry, set_lock, typed_zeros,
     update_entry,
 )
+from api.Modules.Billing.Models import StoreFeatureOverride
 from api.Modules.StoreBook.Services.register_day import (
-    is_pending, pull_register_day, register_day, take_register_days,
+    REGISTER_DAY_FLAG, is_pending, pull_register_day, register_day,
+    take_register_days,
 )
 from tests._app import db, db_session
 from tests.conftest import login_admin
@@ -263,29 +265,20 @@ def test_the_first_in_fills_the_days_already_taken_a_later_change_waits(
 
 
 @pytest.mark.parametrize("made_days_ago", [0, 2, 40])
-@pytest.mark.parametrize("how", ["in", "ready-made"])
 def test_a_new_lottery_department_fills_its_past_days_with_their_commission(
-    client, test_store_id, made_days_ago, how,
+    client, test_store_id, made_days_ago,
 ):
-    """Made on Departments, then In (or the ready-made line) on the
-    Chart of accounts: the days the register sent before get the sale on
+    """Made on Departments, then In on the Chart of accounts: the days the register sent before get the sale on
     the Daily book and the percent on the Retail P&L."""
     from api.Modules.DayClose.Models import Department
     from api.Modules.RetailPL.Services import retail_pl
-    from api.Modules.StoreBook.Models import StarterLine, StoreBookLine
+    from api.Modules.StoreBook.Models import StoreBookLine
     sid = test_store_id
     with db_session():
         _flag_on(sid)
         _setup_departments(sid, skip=("3",))
         day = store_local_today(db.session, sid) - timedelta(days=3)
         _seed_reports(sid, day=day)
-        ready = StarterLine(
-            name="Lottery tickets", type_key="lottery_sell", column="sales",
-            category="liability", level="basic", note="", position=0,
-        )
-        db.session.add(ready)
-        db.session.commit()
-        ready_id = ready.id
     tok = login_admin(client, sid)
     r = client.post("/api/v2/dayclose/departments", headers=_h(tok), json={
         "name": "Lottery Sales", "type_group": "lottery",
@@ -299,14 +292,10 @@ def test_a_new_lottery_department_fills_its_past_days_with_their_commission(
         # The number was the last thing the day waited for.
         assert find_entry(db.session, sid, day).cards_cents == 55_000
         db.session.commit()
-    if how == "in":
-        r = client.put("/api/v2/storebook/accounts", headers=_h(tok), json={
-            "departments": [{"department_id": dept_id, "line": "in", "effect": 1}],
-            "payment_types": [],
-        })
-    else:
-        r = client.post("/api/v2/storebook/starter-lines", headers=_h(tok),
-                        json={"ids": [ready_id]})
+    r = client.put("/api/v2/storebook/accounts", headers=_h(tok), json={
+        "departments": [{"department_id": dept_id, "line": "in", "effect": 1}],
+        "payment_types": [],
+    })
     assert r.status_code == 200, r.text
     with db_session():
         line = db.session.query(StoreBookLine).filter_by(
@@ -349,3 +338,25 @@ def test_one_typed_box_hides_no_sales_on_the_dashboard_and_the_pl(
     assert lines["taxable_sales"] == 50_000
     assert lines["non_taxable_sales"] == 4_000
     assert sales >= 50_000 + 4_000 + 60_000
+
+
+@pytest.mark.parametrize("why", ["feed off", "before the start"])
+def test_a_day_the_register_takes_no_part_in_can_be_emptied(sid, why):
+    """The register's old figure is not shown there, so it must not come
+    back into the box (2026-12-24)."""
+    with db_session():
+        entry = _pulled(sid)
+        assert entry.fuel_gallons > 0
+        if why == "feed off":
+            db.session.query(StoreFeatureOverride).filter_by(
+                store_id=sid, flag_key=REGISTER_DAY_FLAG,
+            ).delete()
+            db.session.commit()
+        else:
+            db.session.query(StoreRegisterBookStart).filter_by(store_id=sid).delete()
+            db.session.add(StoreRegisterBookStart(
+                store_id=sid, from_date=DAY + timedelta(days=1),
+            ))
+            db.session.commit()
+        update_entry(db.session, entry, {"cards": None, "fuel_gallons": None})
+        assert (entry.cards_cents, entry.fuel_gallons) == (0, 0)

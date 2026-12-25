@@ -8,8 +8,8 @@ import {
   type FuelGrade,
 } from "../api/fuel";
 import {
-  Alert, Button, ButtonLink, Card, ConfirmDialog, EmptyState, ErrorState, Field, Input, Loading,
-  PageShell, PeriodStepper, Pill, Textarea, useToast,
+  Alert, Button, ButtonLink, Card, ConfirmDialog, EmptyState, ErrorState, Field, InfoTip, Input,
+  Loading, PageShell, PeriodStepper, Pill, Textarea, useToast,
 } from "../components/ui";
 import { DayStepLabel, DayToolbar } from "../components/DayBookChrome";
 import { FuelTabs } from "../components/FuelTabs";
@@ -89,8 +89,6 @@ export default function FuelDay() {
   const [boxes, setBoxes] = useState<Buffer>({});
   const [notes, setNotes] = useState("");
   const [serverError, setServerError] = useState<string | null>(null);
-  // What the last save of it refused: a grade's row, or the notes.
-  // Shown until that very part is saved, whatever else saves meanwhile.
   // The day on screen: a save can end after the person moved on.
   const shown = useRef(day);
   // Counts the days opened: back on the same day is another visit, and
@@ -99,6 +97,8 @@ export default function FuelDay() {
   useEffect(() => { shown.current = day; visit.current += 1; }, [day]);
   // Boxes going back to the register's figure whose save has not landed.
   const taking = useRef(new Set<string>());
+  // What the last save of it refused: a grade's row, or the notes.
+  // Shown until that very part is saved, whatever else saves meanwhile.
   const [failed, setFailed] = useState<ReadonlySet<number | typeof NOTES_KEY>>(new Set());
   const [savedAt, setSavedAt] = useState<Date | null>(null);
   // Boxes typed in and not saved yet (`grade:field`), each with how
@@ -583,6 +583,11 @@ function OverShort({ line, large }: { line: FuelDayLine; large: number }) {
             {t("fuel.soldMissing", { date: formatDate(line.sold_missing_day) })}
           </span>
         )}
+        {!line.sold_missing_day && line.sold_no_tank && (
+          <span className={`${styles.caption} ${styles.warn}`}>
+            {t("fuel.soldNoTank", { grade: line.sold_no_tank })}
+          </span>
+        )}
       </>
     );
   }
@@ -593,8 +598,9 @@ function OverShort({ line, large }: { line: FuelDayLine; large: number }) {
         {sign}{fmtQuantity(value)}
       </span>
       {line.large_over_short && (
-        <span title={t("fuel.checkStickTip", { gallons: fmtQuantity(large) })}>
+        <span className={styles.stick}>
           <Pill tone="warning" dot>{t("fuel.checkStick")}</Pill>
+          <InfoTip text={t("fuel.checkStickTip", { gallons: fmtQuantity(large) })} />
         </span>
       )}
     </>

@@ -85,17 +85,23 @@ describe("PurchaseInvoices", () => {
     renderPage();
     const open = rowOf("INV-100");
     expect(open).toHaveTextContent("$1,234.50");
-    expect(within(open).getByText("open")).toBeInTheDocument();
-    expect(within(rowOf("INV-200")).getByText("paid Oct 5, 2026")).toBeInTheDocument();
+    expect(within(open).getByText("Open")).toBeInTheDocument();
+    expect(within(rowOf("INV-200")).getByText("Paid Oct 5, 2026")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "+ Add invoice" })).toBeInTheDocument();
   });
 
-  it("marks an open invoice paid with today's date", async () => {
+  it("asks the day and whether the register paid it, then marks it paid", async () => {
     renderPage();
     await userEvent.click(within(rowOf("INV-100")).getByRole("button", { name: "Mark paid" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(updateInvoice).not.toHaveBeenCalled();
+    await userEvent.click(within(dialog).getByRole("checkbox"));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Mark paid" }));
     await waitFor(() => expect(updateInvoice).toHaveBeenCalledWith(1, {
       status: "paid", paid_on: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+      paid_from_register: true,
     }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
   it("reopens a paid invoice", async () => {
@@ -104,11 +110,13 @@ describe("PurchaseInvoices", () => {
     await waitFor(() => expect(updateInvoice).toHaveBeenCalledWith(2, { status: "open" }));
   });
 
-  it("toasts a refused status change", async () => {
+  it("keeps the popup open and says why a payment was refused", async () => {
     updateInvoice.mockRejectedValue(new ApiError(409, "Invoice is locked.", null));
     renderPage();
     await userEvent.click(within(rowOf("INV-100")).getByRole("button", { name: "Mark paid" }));
-    expect(await screen.findByText("Invoice is locked.")).toBeInTheDocument();
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Mark paid" }));
+    expect(await within(dialog).findByText("Invoice is locked.")).toBeInTheDocument();
   });
 
   it("opens the edit form from Edit", async () => {
@@ -202,9 +210,9 @@ describe("PurchaseInvoices", () => {
   it("reads in Spanish", async () => {
     setLanguage("es");
     renderPage();
-    expect(screen.getByRole("heading", { name: /Facturas de compra/ })).toBeInTheDocument();
-    expect(rowOf("INV-100")).toHaveTextContent("abierta");
-    expect(rowOf("INV-200")).toHaveTextContent(/pagada/);
+    expect(screen.getByRole("heading", { name: /Compras/ })).toBeInTheDocument();
+    expect(rowOf("INV-100")).toHaveTextContent("Abierta");
+    expect(rowOf("INV-200")).toHaveTextContent(/Pagada/);
     expect(screen.getByRole("columnheader", { name: /^# de factura/ })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: /^Proveedor/ })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: /^Fecha/ })).toBeInTheDocument();

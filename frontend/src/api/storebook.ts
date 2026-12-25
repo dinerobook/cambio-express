@@ -12,11 +12,8 @@ import { en } from "../i18n/en";
 export type StoreBookDay = components["schemas"]["StoreBookDayResponse"];
 export type StoreBookMonth =
   components["schemas"]["StoreBookMonthResponse"];
-export type StoreBookMonthRow =
-  components["schemas"]["StoreBookMonthRow"];
 export type StoreBookField = components["schemas"]["StoreBookFieldSpec"];
-export type StoreBookTotals = components["schemas"]["StoreBookTotals"];
-export type StoreBookUpdateBody =
+type StoreBookUpdateBody =
   components["schemas"]["StoreBookUpdateRequest"];
 export type StoreBookRegisterDay =
   components["schemas"]["StoreBookRegisterDay"];
@@ -31,8 +28,6 @@ export type StoreBookCardBrandList =
 export type StoreBookCardBrand =
   components["schemas"]["StoreBookCardBrand"];
 
-/** One day's sheet. The layout ships with it, so the page never
- *  holds its own copy of the field list. */
 /** The day sheet's layout comes from the server in English. A
  *  column (`sb.col.<column>`), section or field (`sb.<key>`) we ship
  *  words for shows in the reader's language; one the server added or
@@ -150,74 +145,50 @@ export async function saveStoreBookAccounts(changes: {
 }
 
 // ── The store's own lines ────────────────────────────────────
-// A store adds lines to its daily book, hides the ones it does not
-// use, renames or deletes its own. Every call answers with the whole
-// chart of accounts, so the page shows one consistent picture.
+// "Add line" and "Edit lines" on the Daily book, for every store with
+// the book. Every call answers with all of them.
 
-export type StoreBookLineRow = components["schemas"]["StoreBookLineRow"];
-export type StoreBookLineColumn = StoreBookLineRow["column"];
-export type StoreBookLineCategory = StoreBookLineRow["category"];
-export type StoreBookLineSource = StoreBookLineRow["source"];
+export type StoreBookLines = components["schemas"]["StoreBookLinesResponse"];
+export type StoreBookSheetLine = components["schemas"]["StoreBookSheetLine"];
+export type StoreBookLineColumn = StoreBookSheetLine["column"];
+export type StoreBookLineCategory = StoreBookSheetLine["category"];
 export type StoreBookLineCreate =
   components["schemas"]["StoreBookLineCreateRequest"];
 export type StoreBookLineUpdate =
   components["schemas"]["StoreBookLineUpdateRequest"];
-
-/** Add a line of the store's own: a name and a column, and its
- *  account (code, category, in the total, where its figure comes
- *  from). A formula that does not work out is a 422 saying why. */
-export async function addStoreBookLine(
-  line: StoreBookLineCreate,
-): Promise<StoreBookAccounts> {
-  return api<StoreBookAccounts>("/api/v2/storebook/lines", {
-    method: "POST", json: line,
-  });
-}
-
-/** Change the store's own line, or hide / show any line. */
-export async function updateStoreBookLine(
-  key: string, change: StoreBookLineUpdate,
-): Promise<StoreBookAccounts> {
-  return api<StoreBookAccounts>(
-    `/api/v2/storebook/lines/${encodeURIComponent(key)}`,
-    { method: "PATCH", json: change },
-  );
-}
-
-/** Delete one of the store's own lines that nothing uses yet. */
-export async function deleteStoreBookLine(
-  key: string,
-): Promise<StoreBookAccounts> {
-  return api<StoreBookAccounts>(
-    `/api/v2/storebook/lines/${encodeURIComponent(key)}`,
-    { method: "DELETE" },
-  );
-}
-
-// ── Ready-made lines (owner, 2026-12-22) ─────────────────────
-// The superadmin's list (System → Starting lines), basic to advanced;
-// a store ticks what it needs and gets it as lines of its own.
-
+// The superadmin's ready-made lines (System → Starting lines), basic
+// to advanced: "Add line" offers the ones the store does not have.
 export type StarterLineRow = components["schemas"]["StarterLineRow"];
 export type StarterLevel = StarterLineRow["level"];
-export type StoreBookStarterLines =
-  components["schemas"]["StoreBookStarterLinesResponse"];
 
-const STARTER_LINES_URL = "/api/v2/storebook/starter-lines";
+const LINES_URL = "/api/v2/storebook/lines";
 
-export function useStarterLines() {
+export function useStoreBookLines() {
   const identity = getCurrentIdentity();
-  return useQuery<StoreBookStarterLines>({
-    // Under "accounts", so a line added or deleted by hand is seen.
-    queryKey: ["storebook", "accounts", identity?.store_id, "starter-lines"],
-    queryFn: () => api<StoreBookStarterLines>(STARTER_LINES_URL),
+  return useQuery<StoreBookLines>({
+    queryKey: ["storebook", "lines", identity?.store_id],
+    queryFn: () => api<StoreBookLines>(LINES_URL),
     staleTime: 0,
   });
 }
 
-/** Give the store the ticked lines; one it has already is left alone. */
-export async function takeStarterLines(ids: number[]): Promise<StoreBookAccounts> {
-  return api<StoreBookAccounts>(STARTER_LINES_URL, {
-    method: "POST", json: { ids },
-  });
+/** Add a line of the store's own. */
+export async function addStoreBookLine(line: StoreBookLineCreate): Promise<StoreBookLines> {
+  return api<StoreBookLines>(LINES_URL, { method: "POST", json: line });
+}
+
+/** Rename the store's own line, or switch any line on or off. */
+export async function updateStoreBookLine(
+  key: string, change: StoreBookLineUpdate,
+): Promise<StoreBookLines> {
+  return api<StoreBookLines>(
+    `${LINES_URL}/${encodeURIComponent(key)}`, { method: "PATCH", json: change },
+  );
+}
+
+/** Delete one of the store's own lines that nothing uses yet. */
+export async function deleteStoreBookLine(key: string): Promise<StoreBookLines> {
+  return api<StoreBookLines>(
+    `${LINES_URL}/${encodeURIComponent(key)}`, { method: "DELETE" },
+  );
 }

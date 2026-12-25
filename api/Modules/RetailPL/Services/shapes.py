@@ -110,6 +110,9 @@ class Checks:
     # Days nobody knows the gallons sold of, between two sticks: that
     # tank's over / short is not counted.
     fuel_sold_missing: list[DayAmount] = field(default_factory=list)
+    # Grades sold with no tank to come out of: not set up, or a blend
+    # with no mix. No tank has an over / short while they are.
+    fuel_not_set_up: list[str] = field(default_factory=list)
     # Lines counted as sales that hold money the store only passes on
     # (lottery, money orders).
     pass_through_in_sales: list[NamedLine] = field(default_factory=list)

@@ -1026,7 +1026,7 @@ def test_rebook_is_refused_when_the_day_holds_upload_only_tickets():
             created_by=None,
         )
         result = _stage(sid, "PJR-comp.xml", _cross_day_completion())
-        assert result.rebook_day == DAY
+        assert result.rebook_days == [DAY]
         assert rebook_for_late_completion(db.session, sid, DAY) is None
         db.session.commit()
         assert _close(sid, DAY).gross_sales_cents == 4200 + 299

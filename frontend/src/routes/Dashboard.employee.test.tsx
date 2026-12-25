@@ -35,9 +35,9 @@ const row = (over: Partial<EmployeeTodayRow>): EmployeeTodayRow => ({
 
 function summary(over: Partial<EmployeeDashboard> = {}): EmployeeDashboard {
   return {
-    view: "day", role: "employee", today: "2026-10-13",
+    view: "day", today: "2026-10-13",
     modules: ["module_money_services"],
-    day_close: null, lottery: null, register: null,
+    store_sales: null, lottery: null, register: null,
     today_transfers: [
       row({ id: 1, sender_name: "Cash Sender" }),
       row({ id: 2, sender_name: "Card Sender", send_amount: 40, fee: 2,

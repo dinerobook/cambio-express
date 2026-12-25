@@ -366,7 +366,8 @@ def test_dashboard_hides_numbers_for_restricted_user(
             "/api/v2/dashboard/summary", headers=_headers(token),
         ).get_json()
         assert summary["view"] == "day"
-        assert summary["day_close"] is None
+        assert summary["store_sales"] is None
+        assert summary["register"] is None
         assert summary["lottery"] is None
         assert summary["today_transfers"] == []
         assert summary["totals"]["count"] == 0
@@ -401,13 +402,15 @@ def test_dashboard_hides_numbers_for_restricted_admin(
         assert summary["view"] == "overview"
         assert summary["sales"] is None
         assert summary["purchases"] is None
-        assert summary["day_close"] is None
+        assert summary["top_departments"] is None
+        assert summary["register"] is None
+        assert summary["recent_receipts"] == []
         assert summary["lottery"] is None
         assert summary["recent_transfers"] == []
         assert summary["company_stats"] == []
         assert summary["stripe_accounts"] == []
         assert summary["kpis"]["total_transfers"] == 0
-        assert summary["kpis"]["net_income_month"] is None
+        assert summary["pl_month"] is None
         # time_clock.read is granted → the roster block survives.
         assert isinstance(summary["clocked_in"], list)
     finally:

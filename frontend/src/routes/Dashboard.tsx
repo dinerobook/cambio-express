@@ -53,6 +53,7 @@ import TransferKindPill from "../components/TransferKindPill";
 import { apiErrorMessage } from "../lib/api";
 import { getCurrentIdentity } from "../lib/auth";
 import { homePathFor } from "../lib/access";
+import { hasPermission } from "../lib/permissions";
 import {
   addDaysIso, formatDateTime, formatShortDate, formatTime, getOpenStatus,
   hourSlotLabels, monthName, weekdayNameLong,
@@ -229,7 +230,7 @@ function AdminPanel({ d }: { d: AdminDashboard }) {
             tone={d.purchases.open_count > 0 ? "warning" : "positive"}
           />
         )}
-        <KpiCard
+        {hasPermission("time_clock", "read") && <KpiCard
           label={t("dash.clockedInNow")}
           value={fmtNumber(d.clocked_in.length)}
           sub={
@@ -240,25 +241,13 @@ function AdminPanel({ d }: { d: AdminDashboard }) {
             </AppLink>
           }
           tone={d.clocked_in.length > 0 ? "positive" : "neutral"}
-        />
-        <KpiCard
+        />}
+        {d.stripe_accounts.length > 0 && <KpiCard
           label={t("dash.bankAccounts")}
-          value={
-            d.stripe_accounts.length > 0
-              ? `Stripe · ${fmtNumber(d.stripe_accounts.length)}`
-              : t("dash.notConnected")
-          }
-          sub={
-            d.stripe_accounts.length > 0 ? (
-              oldestBalance ? t("dash.balanceAsOf", { time: formatDateTime(oldestBalance) }) : "—"
-            ) : (
-              <AppLink to="/bank" className="ds-link" style={{ color: tokens.accent }}>
-                {t("dash.connectStripe")}
-              </AppLink>
-            )
-          }
-          tone={d.stripe_accounts.length > 0 ? "positive" : "neutral"}
-        />
+          value={t("dash.nConnected", { n: fmtNumber(d.stripe_accounts.length) })}
+          sub={oldestBalance ? t("dash.balanceAsOf", { time: formatDateTime(oldestBalance) }) : "—"}
+          tone="positive"
+        />}
       </KpiGrid>
 
       {d.sales && hasTrend && (
@@ -380,8 +369,8 @@ function AdminPanel({ d }: { d: AdminDashboard }) {
 
       <RecentReceipts receipts={d.recent_receipts} />
 
-      {d.day_close && d.day_close.top_departments.length > 0 && (
-        <Section title={t("dash.departmentSales", { date: formatShortDate(d.day_close.date) })}>
+      {d.top_departments && (
+        <Section title={t("dash.departmentSales", { date: formatShortDate(d.top_departments.date) })}>
           <div
             style={{
               display: "grid",
@@ -389,7 +378,7 @@ function AdminPanel({ d }: { d: AdminDashboard }) {
               gap: space.lg,
             }}
           >
-            {d.day_close.top_departments.map((dept) => (
+            {d.top_departments.rows.map((dept) => (
               <Card key={dept.name}>
                 <div style={{ fontWeight: 600, marginBottom: space.sm }}>
                   {dept.name}
@@ -600,7 +589,7 @@ function AdminPanel({ d }: { d: AdminDashboard }) {
           </Card>
           )}
 
-          <Card>
+          {hasPermission("bank_sync", "read") && <Card>
             <Section
               title={t("dash.bankAccounts")}
               actions={<ButtonLink to="/bank" tone="secondary" size="sm">{t("common.viewAll")}</ButtonLink>}
@@ -644,7 +633,7 @@ function AdminPanel({ d }: { d: AdminDashboard }) {
                 </div>
               )}
             </Section>
-          </Card>
+          </Card>}
         </div>
       </div>
     </>
@@ -666,10 +655,10 @@ function EmployeePanel({ d }: { d: EmployeeDashboard }) {
             sub={formatShortDate(d.today)}
           />
         )}
-        {d.day_close && (
+        {d.store_sales && (
           <KpiCard
-            label={t("dash.storeSalesOn", { date: formatShortDate(d.day_close.date) })}
-            value={fmtMoney2(d.day_close.gross_sales)}
+            label={t("dash.storeSalesOn", { date: formatShortDate(d.store_sales.date) })}
+            value={fmtMoney2(d.store_sales.amount)}
             sub={
               <AppLink to="/store-book" className="ds-link" style={{ color: tokens.accent }}>
                 {t("dash.openDailyBook")}

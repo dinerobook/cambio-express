@@ -28,16 +28,13 @@ is already ``out``, else a second line for the type's payouts
 """
 from __future__ import annotations
 
-from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from api.Modules.DayClose.Models import DepartmentType
 from api.Modules.StoreBook.Models import (
     COLUMN_CATEGORY, StoreBookLine, line_key,
 )
-from api.Modules.StoreBook.Services import StoreBookError
 
-_NAME_MAX = 40
 # ``StoreBookLine.type_key`` of the payout line of a type whose own line
 # is in Sales: where its negative departments land.
 PAYOUT_SUFFIX = ":out"
@@ -81,22 +78,6 @@ def type_line_targets(db: Session, store_id: int) -> dict[str, tuple[str, int]]:
         kind: (line_key(int(line.id)), -1 if line.column == "tenders" else 1)
         for kind, line in type_lines(db, store_id).items()
     }
-
-
-def _free_name(db: Session, store_id: int, name: str) -> str:
-    taken = {
-        str(n).lower() for (n,) in db.query(StoreBookLine.name).filter(
-            StoreBookLine.store_id == store_id,
-            StoreBookLine.builtin_key.is_(None),
-        ) if n
-    }
-    candidate = name[:_NAME_MAX]
-    n = 2
-    while candidate.lower() in taken:
-        suffix = f" {n}"
-        candidate = name[: _NAME_MAX - len(suffix)] + suffix
-        n += 1
-    return candidate
 
 
 # A type line's category, by what the type earns.
@@ -160,75 +141,7 @@ def store_codes(db: Session, store_id: int) -> set[str]:
     }
 
 
-def ensure_type_line(
-    db: Session, store_id: int, type_key: str | None, *,
-    negative: bool = False, name: str | None = None,
-    user_id: int | None = None,
-) -> StoreBookLine | None:
-    """The store's line for a department of ``type_key`` (its payout
-    line when ``negative``), made now when it has none. Called only
-    because a person asked for the line, with the ``name`` they gave it; the type's name when left out. None for a
-    type with a built-in place (merchandise, fuel) or one that does not
-    exist. A line of the store's own that carries the line's name, made
-    for no type, is linked instead of a second one. The caller commits."""
-    kind = str(type_key or "")
-    if not kind:
-        return None
-    dtype = db.query(DepartmentType).filter_by(key=kind).first()
-    if dtype is None or dtype.book_line:
-        # Unknown, or its sales have a place of their own on the sheet.
-        return None
-    side = "out" if dtype.book_side == "out" else "in"
-    key = line_type_key(kind, negative=negative, side=side)
-    existing = type_lines(db, store_id).get(key)
-    if existing is not None:
-        return existing
-    payout = key != kind
-    column = "tenders" if side == "out" or payout else "sales"
-    given = " ".join(str(name or "").split())
-    name = given or str(dtype.name or kind) + (" payout" if payout else "")
-    if len(name) > _NAME_MAX:
-        raise StoreBookError(
-            f"A line's name is at most {_NAME_MAX} characters.",
-        )
-    same_name = db.query(StoreBookLine).filter(
-        StoreBookLine.store_id == store_id,
-        StoreBookLine.builtin_key.is_(None),
-        func.lower(StoreBookLine.name) == name.lower(),
-    ).first()
-    # Linked only when it can take the departments: typed (not worked
-    # out from others) and on the side the money goes.
-    if (
-        same_name is not None and same_name.type_key is None
-        and same_name.source == "entry" and same_name.column == column
-    ):
-        same_name.type_key = key
-        fit_category(db, same_name, dtype)
-        db.flush()
-        return same_name
-    if same_name is not None and given:
-        raise StoreBookError(f"There is already a line named {same_name.name!r}.")
-    last = (
-        db.query(func.max(StoreBookLine.sort_order))
-        .filter(StoreBookLine.store_id == store_id).scalar()
-    )
-    from api.Modules.StoreBook.Services.formulas import free_code
-    free = _free_name(db, store_id, name)
-    line = StoreBookLine(
-        store_id=store_id, name=free,
-        column=column,
-        type_key=key, sort_order=int(last or 0) + 1, updated_by=user_id,
-        # Its account: a code from its name, a category from what the
-        # type earns (a store may change both on the Lines tab).
-        code=free_code(store_codes(db, store_id), free),
-        category=TYPE_CATEGORY.get(str(dtype.revenue_mode or ""), "revenue"),
-    )
-    db.add(line)
-    db.flush()
-    return line
-
-
 __all__ = [
-    "PAYOUT_SUFFIX", "TYPE_CATEGORY", "fit_category", "line_category", "type_categories", "store_codes", "ensure_type_line", "line_type_key",
+    "PAYOUT_SUFFIX", "TYPE_CATEGORY", "fit_category", "line_category", "type_categories", "store_codes", "line_type_key",
     "payout_key", "split_type_key", "type_line_targets", "type_lines",
 ]

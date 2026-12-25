@@ -156,10 +156,10 @@ def test_the_superadmin_store_page_gets_only_the_admins_boxes(
     r = client.post(url, headers=_h(sa), json={
         "name": "SA lotto",
         "matrix": {"transfers": {"read": True},
-                   "lottery": {"read": True, "delete": True}},
+                   "lottery": {"read": True, "update": True}},
     })
     assert r.status_code == 403, r.text
-    assert "lottery.delete" in r.get_json()["detail"]
+    assert "lottery.update" in r.get_json()["detail"]
     with db_session():
         assert db.session.query(StoreRole).filter_by(
             name="SA lotto",

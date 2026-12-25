@@ -4,7 +4,7 @@ from datetime import date, timedelta
 import pytest
 
 from api.Modules.Fuel.Services import (
-    FuelGradeInUse, add_grade, delete_grade, fuel_day, save_day,
+    FuelGradeInUse, add_grade, delete_grade, fuel_day, save_day, update_grade,
 )
 from api.Modules.Fuel.Services.invoices import FuelInvoiceError
 from api.Modules.Fuel.Services.payments import (
@@ -241,3 +241,54 @@ def test_a_line_changes_only_the_numbers_sent_with_it(client, on):
     assert line["sold_missing_day"] is None
     line = save(delivered_gallons=None)
     assert (line["delivered_gallons"], line["closing_gallons"]) == (None, 8000)
+
+
+# ── A grade with no tank to come out of (2026-12-24) ─────────
+
+
+@pytest.mark.parametrize("missing", ["mix", "grade"])
+def test_a_sale_that_leaves_no_tank_is_no_loss(missing):
+    """Plus sold 200 gallons. Its mix not set, or 002 not set up, read
+    as Regular −132 and Super −68 with every stick exactly right."""
+    with db_session():
+        sid = _pl_store(f"fa-notank-{missing}", "fuel_book")
+        reg, plus, sup = _grades(sid)
+        parts = [(reg, 66), (sup, 34)]
+        for grade in (reg, sup):
+            _invoice(sid, grade, gallons=5000, cents=1_000_000, day=D - ONE)
+            _stick(sid, D - ONE, grade, 5000)
+        _day(sid, D, fuel_amount=170_000)
+        _fgm(sid, D, {"001": [(300, 100_000)], "002": [(200, 70_000)]})
+        _stick(sid, D, reg, 5000 - 300 - 132)
+        _stick(sid, D, sup, 5000 - 68)
+        if missing == "mix":
+            update_grade(db.session, sid, plus, blend=[], user_id=None)
+        else:
+            update_grade(db.session, sid, plus, code="009", user_id=None)
+        db.session.commit()
+        name = "Plus" if missing == "mix" else "002"
+        for grade in (reg, sup):
+            line = _line(fuel_day(db.session, sid, D), grade)
+            assert (line.over_short_gallons, line.sold_no_tank) == (None, name)
+            assert not line.large_over_short
+        pl = _pl(sid)
+        assert pl.fuel.over_short_cents == 0
+        assert pl.checks.fuel_not_set_up == [name]
+        # Set up: the day comes right by itself.
+        update_grade(db.session, sid, plus, code="002", blend=parts, user_id=None)
+        db.session.commit()
+        for grade in (reg, sup):
+            line = _line(fuel_day(db.session, sid, D), grade)
+            assert (line.over_short_gallons, line.sold_no_tank) == (0, None)
+        assert _pl(sid).checks.fuel_not_set_up == []
+
+
+def test_the_same_mix_sent_again_is_no_change():
+    with db_session():
+        sid = _store("fa-samemix")
+        reg, plus, sup = _grades(sid)
+        said = update_grade(
+            db.session, sid, plus, name="Plus 89", blend=[(sup, 34), (reg, 66)],
+            user_id=None,
+        )
+        assert said == "renamed Plus to Plus 89"

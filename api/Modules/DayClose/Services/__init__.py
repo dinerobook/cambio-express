@@ -51,13 +51,12 @@ class DayCloseStateError(DayCloseError):
 # deleted too.
 
 
-def list_departments(
-    db: Session, store_id: int, include_inactive: bool = False,
-) -> list[Department]:
-    q = db.query(Department).filter_by(store_id=store_id)
-    if not include_inactive:
-        q = q.filter(Department.is_active == True)  # noqa: E712
-    return q.order_by(Department.name).all()
+def list_departments(db: Session, store_id: int) -> list[Department]:
+    return (
+        db.query(Department).filter_by(store_id=store_id)
+        .filter(Department.is_active == True)  # noqa: E712
+        .order_by(Department.name).all()
+    )
 
 
 def _department_named(

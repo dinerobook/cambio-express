@@ -26,9 +26,7 @@ from api.Modules.DayClose.Services.department_guess import (
     guess_kind, says_negative, says_what_is_kept,
 )
 from api.Modules.DayClose.Services.modisoft_departments import apply_rows
-from api.Modules.StoreBook.Services.accounts import (
-    NONE, department_places, stop_waiting,
-)
+from api.Modules.StoreBook.Services.accounts import NONE, department_places
 from api.Modules.StoreBook.Services.formulas import _commissions
 from tests._app import db, db_session
 from tests._place_department import place_department
@@ -146,19 +144,6 @@ def test_a_percent_alone_leaves_it_waiting():
             )
             db.session.commit()
             assert _place(dept) == (NONE, True), rate
-
-
-def test_a_ready_made_line_leaves_what_goes_the_other_way_waiting():
-    with db_session():
-        sid = _store("sc-ready")
-        supplies = _dept(sid, "Donations", "misc")
-        coupon = _dept(sid, "Store coupon", "misc", is_negative_sales=True)
-        from api.Modules.StoreBook.Services.type_lines import ensure_type_line
-        ensure_type_line(db.session, sid, "misc")
-        stop_waiting(db.session, sid, "misc")
-        db.session.commit()
-        assert _place(supplies)[0].startswith("line:")
-        assert _place(coupon) == (NONE, True)
 
 
 # ── Names ──────────────────────────────────────────────────

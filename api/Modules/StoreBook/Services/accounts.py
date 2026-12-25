@@ -339,44 +339,6 @@ def _follow_type(db: Session, row: StoreBookAccount) -> None:
     db.flush()
 
 
-def stop_waiting(db: Session, store_id: int, department_type: str) -> None:
-    """A person took the ready-made line of a type: its departments
-    that were waiting go on it. Not one whose money goes the other way
-    (a coupon under Misc): that one still waits for its Out."""
-    out = _side(db, department_type) == "out"
-    ids = [
-        int(i) for (i, negative) in db.query(
-            Department.id, Department.is_negative_sales,
-        ).filter_by(store_id=store_id, department_type=department_type)
-        if out or not negative
-    ]
-    rows = {
-        int(r.department_id): r for r in db.query(StoreBookAccount).filter(
-            StoreBookAccount.store_id == store_id,
-            StoreBookAccount.department_id.in_(ids),
-        )
-    }
-    for dept_id in ids:
-        row = rows.get(dept_id)
-        if row is not None and row.line not in (WAITING, FOLLOW_TYPE):
-            continue
-        dept = db.get(Department, dept_id)
-        if dept is not None and dept.is_active:
-            remember_line(db, dept, Target(NONE))
-        if row is not None and row.line == WAITING:
-            _follow_type(db, row)
-    # The ones left out were on no line; they do not go on this one.
-    into = type_line_targets(db, store_id).get(department_type)
-    for dept in db.query(Department).filter(
-        Department.store_id == store_id, Department.is_active.is_(True),
-        Department.department_type == department_type,
-        Department.id.notin_(ids),
-    ).all():
-        now = targets_for(db, store_id, [dept])[int(dept.id)]
-        if into is not None and now.line == into[0]:
-            wait_for_person(db, dept)
-
-
 def _stored_apart(
     row: StoreBookAccount, targets: frozenset[str],
 ) -> tuple[str | None, str | None]:
@@ -618,10 +580,7 @@ def overview(db: Session, store_id: int) -> dict[str, Any]:
             "effect": target.effect,
             "default_line": default.line,
             "default_effect": default.effect,
-            # "No line" a person chose is an answer, not the default.
-            "is_default": target == default and (
-                target.line != NONE or int(d.id) not in chose_none
-            ),
+            # "No line" a person chose is an answer: it does not wait.
             "waiting": target.line == NONE and int(d.id) not in chose_none,
             "discount_line": target.discount_line,
             "refund_line": target.refund_line,
@@ -644,7 +603,6 @@ def overview(db: Session, store_id: int) -> dict[str, Any]:
             "ready": figures.ready,
             "problem": figures.problem,
             "values": figures.values,
-            "counts": figures.counts,
         }
 
     card_types = ", ".join(card_numbers(db, store_id))
@@ -674,8 +632,8 @@ def overview(db: Session, store_id: int) -> dict[str, Any]:
     off = off_lines(db, store_id)
     fixed = [f for f in fixed if f["line"] not in off]
     fixed += [
-        {"line": line, "source": "day_close", "detail": f"{code[0]} / {code[1]}"}
-        for line, code in REGISTER_EXTRAS.items() if line not in off
+        {"line": line, "source": "day_close", "detail": ""}
+        for line in REGISTER_EXTRAS if line not in off
     ]
     return {
         "targets": store_targets(db, store_id),
@@ -909,7 +867,7 @@ __all__ = [
     "mcm_reports_net", "target_columns",
     "MERCHANDISE", "MERCHANDISE_TYPE", "NONE", "NON_TAXABLE_LINE",
     "SUBTRACT", "TARGET_LINES", "TAXABLE_LINE", "TYPE_LINES", "Target",
-    "WAITING", "stop_waiting", "waiting_departments", "wait_for_person",
+    "WAITING", "waiting_departments", "wait_for_person",
     "type_places",
     "arrival", "remember_line", "store_targets",
     "default_target", "department_net_cents", "department_places", "overview", "save_changes",

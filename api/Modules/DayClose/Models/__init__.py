@@ -77,7 +77,6 @@ DEFAULT_DEPARTMENT_TYPES: tuple[tuple[str, str, str, str, bool, bool, bool, bool
     # its receiver. Without it such a payout would lower the store's sales.
     ("money_paid_out", "Money paid out for others", "services", "pass_through", False, False, True, False, 160),
 )
-DEPARTMENT_TYPES: tuple[str, ...] = tuple(row[0] for row in DEFAULT_DEPARTMENT_TYPES)
 # The type a service gets when the store keeps only a percent of it and
 # its name says no other: the whole sale goes on the Daily book, only
 # the commission is income.
@@ -128,7 +127,7 @@ class DepartmentTypeGroup(Base):
     id          = Column(Integer, primary_key=True)
     key         = Column(String(20), nullable=False, unique=True)
     name        = Column(String(60), nullable=False)
-    # What belongs under it, in a few words, shown on its button.
+    # What belongs under it, in a few words, shown under the select box.
     example     = Column(String(120), nullable=False, default="", server_default="")
     sort_order  = Column(Integer, nullable=False, default=0, server_default="0")
     created_at  = Column(DateTime, default=utc_now)
@@ -185,7 +184,7 @@ class Department(Base):
     id         = Column(Integer, primary_key=True)
     store_id   = Column(Integer, ForeignKey("tenancy_store.id"), nullable=False, index=True)
     name       = Column(String(80), nullable=False)
-    # Setup fields (Account → Departments). The register's department
+    # Setup fields (Setup → Departments). The register's department
     # number is NOT a column here: it lives in retail_pos_merchandise_map
     # (one row per number), the table the register import already reads,
     # so there is one place that says which number is which department.

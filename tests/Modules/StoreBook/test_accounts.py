@@ -125,11 +125,10 @@ def test_a_store_that_changes_nothing_keeps_its_figures():
         assert db.session.query(StoreBookAccount).count() == 0
         assert register_day(db.session, sid, DAY).values == expected(sid)
         page = overview(db.session, sid)
-        assert all(d["is_default"] for d in page["departments"])
+        assert all(d["line"] == d["default_line"] for d in page["departments"])
         assert page["last_close"] == {
             "date": DAY_ISO, "ready": True, "problem": "",
             "values": expected(sid),
-            "counts": {"fuel_gallons": 200.0},
         }
 
 
@@ -266,8 +265,8 @@ def test_dont_show_never_takes_store_goods_out_of_taxable():
         }
         for d in goods:
             row = rows[int(d.id)]
-            assert (row["line"], row["is_default"], row["waiting"]) == (
-                MERCHANDISE, True, False,
+            assert (row["line"], row["waiting"]) == (
+                MERCHANDISE, False,
             )
 
 
@@ -517,7 +516,6 @@ def test_the_page_lists_every_department_with_its_line(client, test_store_id):
     assert paid_out["pos_codes"] == ["6"]
     assert paid_out["department_type"] == "lottery_cash"
     assert (paid_out["line"], paid_out["effect"]) == (cashed, -1)
-    assert paid_out["is_default"] is True
     assert paid_out["last_amount_cents"] == -12_000
     assert by_name["Taxable Items"]["line"] == "merchandise"
     # Set up, sold nothing on the latest close.
@@ -556,7 +554,6 @@ def test_saving_puts_departments_on_other_lines(client, test_store_id):
     body = r.json()
     by_name = {d["name"]: d for d in body["departments"]}
     assert by_name["Lotto Paid In"]["line"] == lottery_line
-    assert by_name["Lotto Paid In"]["is_default"] is False
     assert by_name["Lotto Paid In"]["default_line"] == lotto_line
     assert by_name["Money Order Fee"]["line"] == "none"
     assert body["last_close"]["values"][lottery_line] == 38_000
@@ -576,7 +573,7 @@ def test_saving_puts_departments_on_other_lines(client, test_store_id):
     ]})
     assert r.status_code == 200
     back = {d["name"]: d for d in r.json()["departments"]}["Lotto Paid In"]
-    assert (back["line"], back["is_default"]) == (lotto_line, True)
+    assert back["line"] == lotto_line
 
 
 def test_a_save_that_changes_nothing_writes_no_audit_row(client, test_store_id):
@@ -681,7 +678,8 @@ def test_one_stores_choices_do_not_reach_another():
         assert register_day(db.session, a, DAY).values[_line(a, "lottery_sell")] == 38_000
         assert register_day(db.session, b, DAY).values == expected(b)
         assert all(
-            d["is_default"] for d in overview(db.session, b)["departments"]
+            d["line"] == d["default_line"]
+            for d in overview(db.session, b)["departments"]
         )
         # The map that names departments is per store too.
         assert db.session.query(PosMerchandiseMap).filter_by(store_id=b).count() == 12

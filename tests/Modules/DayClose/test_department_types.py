@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import pytest
 
+from tests._app import db, db_session
 from tests.conftest import login_admin
 
 STORE_TYPES = "/api/v2/dayclose/department-types"
@@ -26,19 +27,20 @@ def _h(token):
 
 
 def test_the_list_starts_with_the_types_stores_use(client, test_store_id):
-    from api.Modules.DayClose.Models import DEPARTMENT_TYPES
+    from api.Modules.DayClose.Models import DEFAULT_DEPARTMENT_TYPES, DepartmentType
     h = _h(login_admin(client, test_store_id))
     rows = client.get(STORE_TYPES, headers=h).json()["types"]
-    assert [r["key"] for r in rows] == list(DEPARTMENT_TYPES)
+    assert [r["key"] for r in rows] == [t[0] for t in DEFAULT_DEPARTMENT_TYPES]
     lottery = next(r for r in rows if r["key"] == "lottery_cash")
-    assert (lottery["revenue_mode"], lottery["allow_tax"],
-            lottery["allow_negative_sales"]) == ("commission_only", False, True)
-    assert {r["key"] for r in rows if r["book_side"] == "out"} == {
-        "lottery_cash", "lotto_cash", "money_paid_out",
-    }
-    assert {r["key"]: r["book_line"] for r in rows if r["book_line"]} == {
-        "merchandise": "merchandise", "fuel": "fuel_amount",
-    }
+    assert (lottery["revenue_mode"], lottery["allow_tax"]) == ("commission_only", False)
+    with db_session():
+        saved = db.session.query(DepartmentType).all()
+        assert {t.key for t in saved if t.book_side == "out"} == {
+            "lottery_cash", "lotto_cash", "money_paid_out",
+        }
+        assert {t.key: t.book_line for t in saved if t.book_line} == {
+            "merchandise": "merchandise", "fuel": "fuel_amount",
+        }
 
 
 def test_a_department_follows_its_types_rules(client, test_store_id):

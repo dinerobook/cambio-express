@@ -190,7 +190,6 @@ class StoreBookDayResponse(BaseModel):
     notes: str
     is_locked: bool
     locked_at: str | None
-    updated_at: str | None
     # The layout, served with the data so the page can't hold a
     # stale copy of the field list.
     layout: list[StoreBookColumnSpec]
@@ -240,11 +239,8 @@ class StoreBookMonthRow(BaseModel):
 
     entry_date: str
     # What was sold (the lines the Retail P&L counts as sales); the
-    # whole In column, opening cash and tax with it, is `in_cents`.
+    # whole In column has opening cash and tax in it too.
     sales_cents: int
-    in_cents: int
-    tenders_cents: int
-    deposit_cents: int
     over_short_cents: int
     is_locked: bool
     # The Lottery day sheet's over / short for the day, which the page
@@ -297,7 +293,6 @@ class StoreBookAccountDepartment(BaseModel):
     effect: Literal[1, -1]
     default_line: str
     default_effect: Literal[1, -1]
-    is_default: bool
     # On no line because nobody has said In, Out or "Don't show" yet.
     waiting: bool
     discount_line: str | None
@@ -330,7 +325,6 @@ class StoreBookAccountLastClose(BaseModel):
     ready: bool
     problem: str
     values: dict[str, int]
-    counts: dict[str, float]
 
 
 LineColumn = Literal["sales", "tenders", "deposit", "hidden"]
@@ -406,7 +400,7 @@ class StoreBookAccountsResponse(BaseModel):
 
     # The sheet's layout with every line, hidden ones too, for names.
     layout: list[StoreBookColumnSpec]
-    # Every line of the sheet, for the Lines tab.
+    # Every line of the sheet (which are off, and their column).
     lines: list[StoreBookLineRow]
     # The lines a department may be put on.
     targets: list[str]
@@ -520,24 +514,31 @@ class StarterLineRow(BaseModel):
     name: str
     column: LineColumn
     category: AccountCategory
-    # The department type whose sales land on it; null = typed by hand.
-    type_key: str | None
+    # A register sells this in a department of its own: offered only to
+    # a store that types its day by hand.
+    from_register: bool
     note: str
-
-
-class StarterLineType(BaseModel):
-    """A department type a line can be for."""
-    model_config = ConfigDict(extra="forbid")
-
-    key: str
-    name: str
 
 
 class StarterLineListResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     rows: list[StarterLineRow]
-    types: list[StarterLineType]
+
+
+class StoreBookSheetLine(StoreBookLineRow):
+    """A line with what the register puts on it: the departments
+    (their discounts and refunds too) and its own totals."""
+    departments: list[str]
+    register_fills: bool
+
+
+class StoreBookLinesResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    lines: list[StoreBookSheetLine]
+    # The superadmin's ready-made lines this store does not have.
+    ready: list[StarterLineRow]
 
 
 class StarterLineResponse(BaseModel):
@@ -547,39 +548,19 @@ class StarterLineResponse(BaseModel):
 
 
 class StarterLineWriteRequest(BaseModel):
-    """A category left out is the type's, or the column's; a line for a
-    department type sits on the side the type says."""
+    """A category left out is the column's."""
     model_config = ConfigDict(extra="forbid")
 
     level: StarterLevel
     name: LineName
-    column: LineColumn = "sales"
+    column: Literal["sales", "tenders"] = "sales"
     category: AccountCategory | None = None
-    type_key: str | None = Field(None, max_length=30)
     note: str = Field("", max_length=160)
-
-
-class StoreBookStarterLine(StarterLineRow):
-    # The store has a line of this name, or its type's line.
-    have: bool
-
-
-class StoreBookStarterLinesResponse(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    rows: list[StoreBookStarterLine]
-
-
-class StoreBookStarterTakeRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    ids: list[int] = Field(..., min_length=1, max_length=200)
 
 
 __all__ = [
     "StarterLineListResponse", "StarterLineResponse", "StarterLineRow",
-    "StarterLineWriteRequest", "StoreBookStarterLine",
-    "StoreBookStarterLinesResponse", "StoreBookStarterTakeRequest",
+    "StarterLineWriteRequest", "StoreBookLinesResponse", "StoreBookSheetLine",
     "StoreBookLineCreateRequest", "StoreBookLineRow",
     "StoreBookLineUpdateRequest",
     "StoreBookAccountChange", "StoreBookAccountDepartment",

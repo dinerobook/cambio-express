@@ -36,15 +36,15 @@ vi.mock("../api/fuel", async (importOriginal) => ({
 const DAY = "2026-11-25";
 
 const GRADES = [
-  { id: 1, code: "001", name: "Regular", kind: "tank", sort_order: 1, blend: [], in_use: true },
+  { id: 1, code: "001", name: "Regular", kind: "tank", blend: [], in_use: true },
   {
-    id: 2, code: "002", name: "Plus", kind: "blend", sort_order: 2, in_use: true,
+    id: 2, code: "002", name: "Plus", kind: "blend", in_use: true,
     blend: [
       { source_grade_id: 1, source_name: "Regular", percent: 66 },
       { source_grade_id: 3, source_name: "Super", percent: 34 },
     ],
   },
-  { id: 3, code: "003", name: "Super", kind: "tank", sort_order: 3, blend: [], in_use: true },
+  { id: 3, code: "003", name: "Super", kind: "tank", blend: [], in_use: true },
 ];
 
 function line(over: Record<string, unknown>) {
@@ -56,7 +56,7 @@ function line(over: Record<string, unknown>) {
     blend_out_gallons: 0, opening_inches: null, opening_gallons: null,
     opening_from: null, opening_estimated: false, books_gallons: null,
     closing_inches: null, closing_gallons: null, over_short_gallons: null,
-    large_over_short: false, sold_missing_day: null, delivery_again_day: null,
+    large_over_short: false, sold_missing_day: null, sold_no_tank: null, delivery_again_day: null,
     ...over,
   };
 }

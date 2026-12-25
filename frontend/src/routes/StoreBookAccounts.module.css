@@ -35,7 +35,7 @@
 }
 
 .controls .search {
-  flex: 1 1 12rem;
+  flex: 1 1 14rem;
   min-width: 0;
   max-width: 24rem;
 }
@@ -117,34 +117,6 @@
 
 .tags:not(:empty) {
   margin-top: 0.25rem;
-}
-
-.reset {
-  appearance: none;
-  border: 0;
-  background: none;
-  padding: 0.2rem 0.35rem;
-  border-radius: var(--db-radius-sm);
-  font: inherit;
-  font-size: 0.875rem;
-  color: var(--db-accent);
-  cursor: pointer;
-  text-decoration: underline;
-  text-underline-offset: 0.15em;
-}
-
-.reset:hover:not(:disabled) {
-  background: var(--db-fill-subtle);
-}
-
-.reset:focus-visible {
-  outline: 2px solid var(--db-accent);
-  outline-offset: 2px;
-}
-
-.reset:disabled {
-  opacity: 0.5;
-  cursor: default;
 }
 
 .goesTo {
@@ -242,15 +214,6 @@
 
 .fixedRow > .num {
   grid-area: amount;
-}
-
-/* Fingers: the small Reset grows to a finger-sized target (the
-   plus / minus control does the same in the kit). */
-@media (pointer: coarse) {
-  .reset {
-    min-height: 2.75rem;
-    padding-inline: 0.6rem;
-  }
 }
 
 /* ── Tablet ────────────────────────────────────────────────── */

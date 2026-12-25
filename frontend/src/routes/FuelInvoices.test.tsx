@@ -14,9 +14,9 @@ import { englishLeftovers } from "../test/i18n";
 
 const GRADES = {
   grades: [
-    { id: 1, code: "001", name: "Regular", kind: "tank", sort_order: 1, blend: [], in_use: true },
-    { id: 2, code: "002", name: "Plus", kind: "blend", sort_order: 2, in_use: false, blend: [] },
-    { id: 3, code: "003", name: "Super", kind: "tank", sort_order: 3, blend: [], in_use: true },
+    { id: 1, code: "001", name: "Regular", kind: "tank", blend: [], in_use: true },
+    { id: 2, code: "002", name: "Plus", kind: "blend", in_use: false, blend: [] },
+    { id: 3, code: "003", name: "Super", kind: "tank", blend: [], in_use: true },
   ],
   register_codes: [],
 };

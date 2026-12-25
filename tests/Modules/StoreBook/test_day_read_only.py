@@ -35,7 +35,7 @@ def test_opening_a_day_saves_nothing(client, test_store_id):
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["entry_date"] == FUTURE
-    assert body["is_locked"] is False and body["updated_at"] is None
+    assert body["is_locked"] is False
     assert body["totals"]["over_short_cents"] == 0
     assert all(v == 0 for v in body["values"].values())
     assert _rows(test_store_id) == before

@@ -10,8 +10,7 @@ What is pinned:
 * the Admin role takes only boxes of areas the store's modules open,
   and no store login changes it;
 * deleting a department takes it out of every list and frees its
-  register numbers, its Daily book line, its sub-departments and its
-  items, while the days it sold on keep their numbers;
+  register numbers, its Daily book line and its items, while the days it sold on keep their numbers;
 * adding a department with a deleted one's name brings that one back;
 * a department is never switched off any more (``is_active`` is
   refused);

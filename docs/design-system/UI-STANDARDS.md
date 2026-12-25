@@ -570,8 +570,7 @@ on both sides (BankSync `INVARIANTS.md` → "Matching"):
   outside the fold. Internal codes (`LOTTERY_SALES`) never show in a
   list, only in the form that edits them. No text on these pages is
   under 0.85rem.
-- **Ready-made rows a store picks from** (Chart of accounts → Lines,
-  Setup → Categories): the superadmin's list, a popup of kit
+- **Ready-made rows a store picks from** (Setup → Categories): the superadmin's list, a popup of kit
   `<Checkbox>` rows with one plain sentence each, nothing ticked
   beforehand, one it has already ticked and disabled ("Already
   added"), and the button says how many it adds.
@@ -929,10 +928,9 @@ needed if the kit had been checked first.
     `<ConfirmDialog>`. Every list of records is a `<DataTable>`, short ones
     too (fuel grades, bank rules with their up / down order, rule
     templates, roles, staff and staff roles moved off hand-made card
-    lists on 2026-12-03; the Chart of accounts' Lines tab on 2026-12-17),
+    lists on 2026-12-03),
     so every row opens the same way. A list where only some records
-    have a popup (the Daily book's lines: only the store's own open
-    their form) passes `rowOpens`; the other rows are plain, never a
+    have a popup passes `rowOpens`; the other rows are plain, never a
     row that looks clickable and does nothing. A Delete that a record
     cannot have (a line something uses) is not just left out: the
     page's intro says why, once, never the same note on every row.
@@ -1283,7 +1281,7 @@ This is enforced by the kit, not by per-page checks:
   | **People** | Employees, Roles & access, Time clock, Payroll, Schedule, Punch credentials | — |
   | **Money** | Bank accounts, Reconcile, Bank rules | Billing |
   | **Reports** | in MSB and Retail (the accountant's own menu: Monthly P&L, Data export) | — |
-  | **Setup** | Store settings (General, Money services, Billing, Referrals), Departments, Chart of accounts, TV display | — |
+  | **Setup** | Store settings (General, Money services, Billing, Referrals), Departments, Categories, Chart of accounts, TV display | — |
   | **Account** / **System** | Account: Notifications, My activity, Devices | System: Team (tabs Team, Team roles), Tickets, Audit log, Announcements, Maintenance, Devices |
 
   There is no owner column: no owner role, no Owner overview (owner,
@@ -1356,8 +1354,9 @@ This is enforced by the kit, not by per-page checks:
   (money services: MSB daily book, transfers, customers, returned
   checks, the check cashing link, MSB reports, check cashing report;
   ACH batches are a tab of Money → Reconcile, on this menu only for
-  someone without the bank) and **Retail** (convenience store / gas station: store daily
-  book, transactions, lottery, price book, purchases, store reports).
+  someone without the bank) and **Retail** (convenience store / gas station: daily
+  book, fuel, transactions, lottery, price book, purchases, Retail P&L,
+  store reports).
   Each business carries its own report center; the **Reports** group
   is the accountant's menu (Monthly P&L, Data export). A group shows
   only what the store's module switches turn on, so a pure
@@ -1716,15 +1715,15 @@ report center, every report page and the Intermex report import;
 signup, the payment-received page, billing and subscription with its
 cancel popup, support tickets and their conversation, and the TV
 display console and country editor; the store daily book (month
-calendar and day sheet, with the register closes and their popup),
+calendar and day sheet),
 register transactions, one ticket, and item movement. The day sheet's
 layout comes from the server in English: a column, section or field
 we ship words for (`sb.col.<column>`, `sb.<key>`) shows through
 `storeBookLabel()` (`api/storebook.ts`), and one the server adds or
 renames shows as sent. A ticket kind shows through `ticketKindLabel()`
 (`api/posimport.ts`); one it does not know shows as sent. The rest of
-the back office too: purchase invoices and their form, register
-import, the price book (items, vendors, departments and their popups)
+the back office too: purchase invoices and their form, the
+price book (items, vendors and their popups), departments
 and lottery (day close, packs, games). The first platform pages: permissions, platform
 reports, the platform audit log, discounts, maintenance, rule
 templates, controls, the email log, setup progress, health, stores and

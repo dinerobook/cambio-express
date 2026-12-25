@@ -141,7 +141,6 @@ def fuel_grade_update_route(
         changed = update_grade(
             db, store_id, grade_id,
             name=body.name, code=body.code, kind=body.kind,
-            sort_order=body.sort_order,
             blend=(
                 None if body.blend is None
                 else [(p.source_grade_id, p.percent) for p in body.blend]
@@ -212,6 +211,7 @@ def _day_payload(db: Session, figures: DayFigures) -> FuelDayResponse:
                 closing_gallons=f.closing_gallons,
                 over_short_gallons=f.over_short_gallons,
                 large_over_short=f.large_over_short,
+                sold_no_tank=f.sold_no_tank,
                 sold_missing_day=(
                     f.sold_missing.isoformat() if f.sold_missing else None
                 ),
@@ -443,7 +443,7 @@ def _open_answer(db: Session, store_id: int) -> FuelOpenResponse:
         cards=[
             FuelCardRow(day=r.day.isoformat(), code=r.code, name=r.name,
                         gross_cents=r.gross_cents, fee_cents=r.fee_cents,
-                        net_cents=r.net_cents)
+                        net_cents=r.net_cents, fee_locked=r.fee_locked)
             for r in o.cards
         ],
         fees=[

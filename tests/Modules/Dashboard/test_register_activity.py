@@ -83,11 +83,14 @@ def test_counts_receipts_voids_and_refunds(client, test_store_id):
              voided=True)
         _txn(test_store_id, source_file="C.xml", no="3", cents=-500,
              kind="refund")
+        _txn(test_store_id, source_file="D.xml", no="4", cents=900,
+             kind="void", voided=True)
         db.session.commit()
 
     reg = _summary(client, test_store_id)["register"]
     assert reg is not None
     assert reg["date"] == DAY.isoformat()
+    # The whole void is not a receipt; a sale with one item voided is.
     assert reg["receipts"] == 3
     assert reg["voided_tickets"] == 1
     assert reg["refunds"] == 1
@@ -252,19 +255,28 @@ def test_register_opens_and_financial_events_are_not_receipts(
     assert reg["total_rung"] == pytest.approx(3.00)
 
 
-def test_voided_tickets_tile_still_sees_every_kind(client, test_store_id):
-    """The void tile is the trouble signal: a void with a cancelled
-    line stays on it although it left the receipts."""
+def test_voided_tickets_tile_counts_what_its_link_opens(client, test_store_id):
+    """The void tile is the trouble signal: a void stays on it although
+    it left the receipts, and "Review them" lists the same tickets."""
     _set_type(test_store_id)
     with db_session():
+        _txn(test_store_id, source_file="C.xml", no="3", cents=500, voided=True)
         _txn(test_store_id, source_file="A.xml", no="1", cents=300)
         _txn(test_store_id, source_file="B.xml", no="2", cents=1200,
              kind="void", voided=True)
         db.session.commit()
 
     reg = _summary(client, test_store_id)["register"]
-    assert reg["receipts"] == 1
+    assert reg["receipts"] == 2
+    # The one void; the sale with an item voided on it is another tab.
     assert reg["voided_tickets"] == 1
+    page = client.get(
+        "/api/v2/posimport/transactions"
+        f"?start={DAY.isoformat()}&end={DAY.isoformat()}&kind=void",
+        headers=_headers(login_admin(client, test_store_id)),
+    )
+    assert page.status_code == 200, page.text
+    assert page.json()["total"] == reg["voided_tickets"]
 
 
 def test_cashier_dashboard_leaves_the_void_out(client, test_store_id):
@@ -299,5 +311,25 @@ def test_recent_receipts_send_register_times_as_utc(client, test_store_id):
         db.session.commit()
 
     receipts = _summary(client, test_store_id)["recent_receipts"]
-    assert receipts[0]["receipt_at"] == "2025-12-08T19:31:38"
     assert receipts[0]["ended_at"] == "2025-12-08T19:31:38"
+
+
+def test_recent_receipts_are_tickets_with_the_cashiers_name(client, test_store_id):
+    """No register open and no prepay deposit beside the completion that
+    replaced it; a voided ticket stays."""
+    from api.Modules.PosImport.Models import PosCashier
+    _set_type(test_store_id)
+    with db_session():
+        db.session.add(PosCashier(store_id=test_store_id, cashier_id="3", name="Rosa"))
+        _txn(test_store_id, source_file="A.xml", no="1", cents=300)
+        _txn(test_store_id, source_file="B.xml", no="2", cents=0, kind="other")
+        _txn(test_store_id, source_file="C.xml", no="3", cents=0, kind="financial")
+        _txn(test_store_id, source_file="D.xml", no="4", cents=4000, superseded=True)
+        _txn(test_store_id, source_file="E.xml", no="5", cents=3559)
+        _txn(test_store_id, source_file="F.xml", no="6", cents=900, kind="void")
+        db.session.commit()
+    receipts = _summary(client, test_store_id)["recent_receipts"]
+    assert [(r["transaction_no"], r["kind"]) for r in receipts] == [
+        ("6", "void"), ("5", "sale"), ("1", "sale"),
+    ]
+    assert {r["cashier_name"] for r in receipts} == {"Rosa"}

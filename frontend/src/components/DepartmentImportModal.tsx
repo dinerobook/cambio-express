@@ -19,7 +19,7 @@ import {
 import styles from "./DepartmentImportModal.module.css";
 import { t, tn, useT, type MessageKey, type PluralBase } from "../i18n";
 
-// Account → Departments → "Import from Modisoft" (owner, 2026-11-19).
+// Setup → Departments → "Import from Modisoft" (owner, 2026-11-19).
 // The person picks Modisoft's departments export; the server CHECKS it
 // (nothing written) and plans each row: its type comes from its name
 // and Modisoft's type. A row the two disagree on is marked, and the

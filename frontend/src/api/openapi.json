@@ -1580,16 +1580,6 @@
             "title": "Company Stats",
             "type": "array"
           },
-          "day_close": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/DayCloseSnapshot"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "kpis": {
             "$ref": "#/components/schemas/AdminDashboardKpis"
           },
@@ -1661,11 +1651,6 @@
               }
             ]
           },
-          "role": {
-            "const": "admin",
-            "title": "Role",
-            "type": "string"
-          },
           "sales": {
             "anyOf": [
               {
@@ -1687,6 +1672,16 @@
             "title": "Today",
             "type": "string"
           },
+          "top_departments": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TopDepartments"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "transfers_rollup": {
             "anyOf": [
               {
@@ -1705,10 +1700,9 @@
         },
         "required": [
           "view",
-          "role",
           "today",
           "modules",
-          "day_close",
+          "top_departments",
           "lottery",
           "sales",
           "purchases",
@@ -1729,17 +1723,6 @@
       "AdminDashboardKpis": {
         "additionalProperties": false,
         "properties": {
-          "net_income_month": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Net Income Month"
-          },
           "pending_ach": {
             "title": "Pending Ach",
             "type": "integer"
@@ -1761,8 +1744,7 @@
           "total_transfers",
           "today_transfers",
           "pending_ach",
-          "today_report_entered",
-          "net_income_month"
+          "today_report_entered"
         ],
         "title": "AdminDashboardKpis",
         "type": "object"
@@ -9592,60 +9574,6 @@
         "title": "DashboardTransferRow",
         "type": "object"
       },
-      "DayCloseSnapshot": {
-        "additionalProperties": false,
-        "properties": {
-          "closes": {
-            "title": "Closes",
-            "type": "integer"
-          },
-          "date": {
-            "title": "Date",
-            "type": "string"
-          },
-          "gross_sales": {
-            "title": "Gross Sales",
-            "type": "number"
-          },
-          "over_short": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Over Short"
-          },
-          "sales_tax": {
-            "title": "Sales Tax",
-            "type": "number"
-          },
-          "top_departments": {
-            "items": {
-              "$ref": "#/components/schemas/TopDepartment"
-            },
-            "title": "Top Departments",
-            "type": "array"
-          },
-          "uncounted_drawers": {
-            "title": "Uncounted Drawers",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "date",
-          "gross_sales",
-          "sales_tax",
-          "over_short",
-          "uncounted_drawers",
-          "closes",
-          "top_departments"
-        ],
-        "title": "DayCloseSnapshot",
-        "type": "object"
-      },
       "DayCloseSummaryResponse": {
         "additionalProperties": false,
         "properties": {
@@ -9815,6 +9743,25 @@
         "title": "DayCountWriteRequest",
         "type": "object"
       },
+      "DaySales": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "number"
+          },
+          "date": {
+            "title": "Date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "date",
+          "amount"
+        ],
+        "title": "DaySales",
+        "type": "object"
+      },
       "DaySummaryResponse": {
         "additionalProperties": false,
         "properties": {
@@ -9878,13 +9825,6 @@
             "title": "Columns Ignored",
             "type": "array"
           },
-          "columns_used": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Columns Used",
-            "type": "array"
-          },
           "issues": {
             "items": {
               "$ref": "#/components/schemas/DepartmentImportIssue"
@@ -9902,7 +9842,6 @@
         },
         "required": [
           "rows",
-          "columns_used",
           "columns_ignored",
           "issues"
         ],
@@ -9927,17 +9866,6 @@
             },
             "title": "Changes",
             "type": "array"
-          },
-          "existing_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Existing Id"
           },
           "existing_name": {
             "title": "Existing Name",
@@ -10099,7 +10027,6 @@
           "nacs_code",
           "items",
           "status",
-          "existing_id",
           "existing_name",
           "existing_type_group",
           "changes",
@@ -10353,10 +10280,6 @@
             "title": "Id",
             "type": "integer"
           },
-          "is_active": {
-            "title": "Is Active",
-            "type": "boolean"
-          },
           "is_coupon_key": {
             "title": "Is Coupon Key",
             "type": "boolean"
@@ -10453,7 +10376,6 @@
         "required": [
           "id",
           "name",
-          "is_active",
           "type_group",
           "department_type",
           "is_taxable",
@@ -10524,7 +10446,7 @@
       },
       "DepartmentSuggestionResponse": {
         "additionalProperties": false,
-        "description": "What a department's name says. `type_group` is null when it could\nbe more than one type and a person has to say; `commission_rate` is\nwhat its box starts with (1 for a fee).",
+        "description": "What a department's name says. `type_group` is null when it could\nbe more than one type and a person has to say; `commission_rate` is\nwhat its box starts with (1 for a fee). `sure` is false when the name\nis taken for goods only because nothing in it says otherwise.",
         "properties": {
           "commission_rate": {
             "anyOf": [
@@ -10539,6 +10461,10 @@
           },
           "is_negative_sales": {
             "title": "Is Negative Sales",
+            "type": "boolean"
+          },
+          "sure": {
+            "title": "Sure",
             "type": "boolean"
           },
           "type_group": {
@@ -10557,7 +10483,8 @@
         "required": [
           "type_group",
           "is_negative_sales",
-          "commission_rate"
+          "commission_rate",
+          "sure"
         ],
         "title": "DepartmentSuggestionResponse",
         "type": "object"
@@ -10588,15 +10515,11 @@
       },
       "DepartmentTypeGroupRow": {
         "additionalProperties": false,
-        "description": "The heading a kind of type sits under in a type picker.",
+        "description": "A department type as a person picks it.",
         "properties": {
           "example": {
             "title": "Example",
             "type": "string"
-          },
-          "id": {
-            "title": "Id",
-            "type": "integer"
           },
           "key": {
             "title": "Key",
@@ -10605,18 +10528,12 @@
           "name": {
             "title": "Name",
             "type": "string"
-          },
-          "sort_order": {
-            "title": "Sort Order",
-            "type": "integer"
           }
         },
         "required": [
-          "id",
           "key",
           "name",
-          "example",
-          "sort_order"
+          "example"
         ],
         "title": "DepartmentTypeGroupRow",
         "type": "object"
@@ -10649,32 +10566,9 @@
       "DepartmentTypeRow": {
         "additionalProperties": false,
         "properties": {
-          "allow_negative_sales": {
-            "title": "Allow Negative Sales",
-            "type": "boolean"
-          },
           "allow_tax": {
             "title": "Allow Tax",
             "type": "boolean"
-          },
-          "book_line": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Book Line"
-          },
-          "book_side": {
-            "enum": [
-              "in",
-              "out"
-            ],
-            "title": "Book Side",
-            "type": "string"
           },
           "commission_rate": {
             "anyOf": [
@@ -10691,10 +10585,6 @@
             "pattern": "^[a-z0-9_]{1,20}$",
             "title": "Group Key",
             "type": "string"
-          },
-          "id": {
-            "title": "Id",
-            "type": "integer"
           },
           "key": {
             "title": "Key",
@@ -10713,29 +10603,15 @@
             ],
             "title": "Revenue Mode",
             "type": "string"
-          },
-          "sort_order": {
-            "title": "Sort Order",
-            "type": "integer"
-          },
-          "takes_commission": {
-            "title": "Takes Commission",
-            "type": "boolean"
           }
         },
         "required": [
-          "id",
           "key",
           "name",
           "group_key",
           "revenue_mode",
           "commission_rate",
-          "allow_tax",
-          "allow_negative_sales",
-          "book_side",
-          "book_line",
-          "takes_commission",
-          "sort_order"
+          "allow_tax"
         ],
         "title": "DepartmentTypeRow",
         "type": "object"
@@ -11953,16 +11829,6 @@
       "EmployeeDashboard": {
         "additionalProperties": false,
         "properties": {
-          "day_close": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/DayCloseSnapshot"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "lottery": {
             "anyOf": [
               {
@@ -11990,10 +11856,15 @@
               }
             ]
           },
-          "role": {
-            "const": "employee",
-            "title": "Role",
-            "type": "string"
+          "store_sales": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DaySales"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "today": {
             "title": "Today",
@@ -12017,10 +11888,9 @@
         },
         "required": [
           "view",
-          "role",
           "today",
           "modules",
-          "day_close",
+          "store_sales",
           "lottery",
           "register",
           "today_transfers",
@@ -12806,10 +12676,6 @@
           "name": {
             "title": "Name",
             "type": "string"
-          },
-          "sort_order": {
-            "title": "Sort Order",
-            "type": "integer"
           }
         },
         "required": [
@@ -12817,7 +12683,6 @@
           "code",
           "name",
           "kind",
-          "sort_order",
           "blend",
           "in_use"
         ],
@@ -12871,6 +12736,10 @@
             "title": "Fee Cents",
             "type": "integer"
           },
+          "fee_locked": {
+            "title": "Fee Locked",
+            "type": "boolean"
+          },
           "gross_cents": {
             "title": "Gross Cents",
             "type": "integer"
@@ -12890,7 +12759,8 @@
           "name",
           "gross_cents",
           "fee_cents",
-          "net_cents"
+          "net_cents",
+          "fee_locked"
         ],
         "title": "FuelCardRow",
         "type": "object"
@@ -13098,6 +12968,17 @@
               }
             ],
             "title": "Sold Missing Day"
+          },
+          "sold_no_tank": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sold No Tank"
           }
         },
         "required": [
@@ -13122,6 +13003,7 @@
           "over_short_gallons",
           "large_over_short",
           "sold_missing_day",
+          "sold_no_tank",
           "delivery_again_day"
         ],
         "title": "FuelDayLineRow",
@@ -13434,19 +13316,6 @@
               }
             ],
             "title": "Name"
-          },
-          "sort_order": {
-            "anyOf": [
-              {
-                "maximum": 1000.0,
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Sort Order"
           }
         },
         "title": "FuelGradeUpdateRequest",
@@ -16956,10 +16825,6 @@
       "LotterySnapshot": {
         "additionalProperties": false,
         "properties": {
-          "active_packs": {
-            "title": "Active Packs",
-            "type": "integer"
-          },
           "date": {
             "title": "Date",
             "type": "string"
@@ -16981,8 +16846,7 @@
           "date",
           "tickets_sold",
           "value",
-          "uncounted_active_packs",
-          "active_packs"
+          "uncounted_active_packs"
         ],
         "title": "LotterySnapshot",
         "type": "object"
@@ -22507,6 +22371,10 @@
             "title": "Cashier Id",
             "type": "string"
           },
+          "cashier_name": {
+            "title": "Cashier Name",
+            "type": "string"
+          },
           "ended_at": {
             "anyOf": [
               {
@@ -22526,16 +22394,9 @@
             "title": "Id",
             "type": "integer"
           },
-          "receipt_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Receipt At"
+          "kind": {
+            "title": "Kind",
+            "type": "string"
           },
           "register_id": {
             "title": "Register Id",
@@ -22555,7 +22416,8 @@
           "transaction_no",
           "register_id",
           "cashier_id",
-          "receipt_at",
+          "cashier_name",
+          "kind",
           "ended_at",
           "business_date",
           "total",
@@ -23448,6 +23310,13 @@
             "title": "Fuel Days Differ",
             "type": "array"
           },
+          "fuel_not_set_up": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Fuel Not Set Up",
+            "type": "array"
+          },
           "fuel_sold_missing": {
             "items": {
               "$ref": "#/components/schemas/RetailPLDayAmount"
@@ -23481,6 +23350,7 @@
           "fuel_below_empty",
           "fuel_big_sticks",
           "fuel_sold_missing",
+          "fuel_not_set_up",
           "pass_through_in_sales",
           "no_goods_cost",
           "bank_on_monthly",
@@ -26513,18 +26383,10 @@
             },
             "title": "Rows",
             "type": "array"
-          },
-          "types": {
-            "items": {
-              "$ref": "#/components/schemas/StarterLineType"
-            },
-            "title": "Types",
-            "type": "array"
           }
         },
         "required": [
-          "rows",
-          "types"
+          "rows"
         ],
         "title": "StarterLineListResponse",
         "type": "object"
@@ -26568,6 +26430,10 @@
             "title": "Column",
             "type": "string"
           },
+          "from_register": {
+            "title": "From Register",
+            "type": "boolean"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -26588,17 +26454,6 @@
           "note": {
             "title": "Note",
             "type": "string"
-          },
-          "type_key": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Type Key"
           }
         },
         "required": [
@@ -26607,35 +26462,15 @@
           "name",
           "column",
           "category",
-          "type_key",
+          "from_register",
           "note"
         ],
         "title": "StarterLineRow",
         "type": "object"
       },
-      "StarterLineType": {
-        "additionalProperties": false,
-        "description": "A department type a line can be for.",
-        "properties": {
-          "key": {
-            "title": "Key",
-            "type": "string"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          }
-        },
-        "required": [
-          "key",
-          "name"
-        ],
-        "title": "StarterLineType",
-        "type": "object"
-      },
       "StarterLineWriteRequest": {
         "additionalProperties": false,
-        "description": "A category left out is the type's, or the column's; a line for a\ndepartment type sits on the side the type says.",
+        "description": "A category left out is the column's.",
         "properties": {
           "category": {
             "anyOf": [
@@ -26661,9 +26496,7 @@
             "default": "sales",
             "enum": [
               "sales",
-              "tenders",
-              "deposit",
-              "hidden"
+              "tenders"
             ],
             "title": "Column",
             "type": "string"
@@ -26688,18 +26521,6 @@
             "maxLength": 160,
             "title": "Note",
             "type": "string"
-          },
-          "type_key": {
-            "anyOf": [
-              {
-                "maxLength": 30,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Type Key"
           }
         },
         "required": [
@@ -26872,10 +26693,6 @@
             "title": "Is Active",
             "type": "boolean"
           },
-          "is_default": {
-            "title": "Is Default",
-            "type": "boolean"
-          },
           "last_amount_cents": {
             "anyOf": [
               {
@@ -26950,7 +26767,6 @@
           "effect",
           "default_line",
           "default_effect",
-          "is_default",
           "waiting",
           "discount_line",
           "refund_line",
@@ -26999,13 +26815,6 @@
         "additionalProperties": false,
         "description": "What the latest day close puts on the sheet with the saved\nchoices. `values` is empty while `ready` is false.",
         "properties": {
-          "counts": {
-            "additionalProperties": {
-              "type": "number"
-            },
-            "title": "Counts",
-            "type": "object"
-          },
           "date": {
             "title": "Date",
             "type": "string"
@@ -27030,8 +26839,7 @@
           "date",
           "ready",
           "problem",
-          "values",
-          "counts"
+          "values"
         ],
         "title": "StoreBookAccountLastClose",
         "type": "object"
@@ -27346,17 +27154,6 @@
             "title": "Typed Zeros",
             "type": "array"
           },
-          "updated_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Updated At"
-          },
           "values": {
             "additionalProperties": {
               "type": "integer"
@@ -27376,7 +27173,6 @@
           "notes",
           "is_locked",
           "locked_at",
-          "updated_at",
           "layout",
           "register_day",
           "lottery_over_short_cents",
@@ -27814,6 +27610,31 @@
         "title": "StoreBookLineUpdateRequest",
         "type": "object"
       },
+      "StoreBookLinesResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/StoreBookSheetLine"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "ready": {
+            "items": {
+              "$ref": "#/components/schemas/StarterLineRow"
+            },
+            "title": "Ready",
+            "type": "array"
+          }
+        },
+        "required": [
+          "lines",
+          "ready"
+        ],
+        "title": "StoreBookLinesResponse",
+        "type": "object"
+      },
       "StoreBookLockRequest": {
         "additionalProperties": false,
         "properties": {
@@ -27882,17 +27703,9 @@
       "StoreBookMonthRow": {
         "additionalProperties": false,
         "properties": {
-          "deposit_cents": {
-            "title": "Deposit Cents",
-            "type": "integer"
-          },
           "entry_date": {
             "title": "Entry Date",
             "type": "string"
-          },
-          "in_cents": {
-            "title": "In Cents",
-            "type": "integer"
           },
           "is_locked": {
             "title": "Is Locked",
@@ -27916,18 +27729,11 @@
           "sales_cents": {
             "title": "Sales Cents",
             "type": "integer"
-          },
-          "tenders_cents": {
-            "title": "Tenders Cents",
-            "type": "integer"
           }
         },
         "required": [
           "entry_date",
           "sales_cents",
-          "in_cents",
-          "tenders_cents",
-          "deposit_cents",
           "over_short_cents",
           "is_locked"
         ],
@@ -28284,9 +28090,25 @@
         "title": "StoreBookSectionSpec",
         "type": "object"
       },
-      "StoreBookStarterLine": {
+      "StoreBookSheetLine": {
         "additionalProperties": false,
+        "description": "A line with what the register puts on it: the departments\n(their discounts and refunds too) and its own totals.",
         "properties": {
+          "always_on": {
+            "title": "Always On",
+            "type": "boolean"
+          },
+          "carry_from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Carry From"
+          },
           "category": {
             "enum": [
               "revenue",
@@ -28300,6 +28122,10 @@
             "title": "Category",
             "type": "string"
           },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
           "column": {
             "enum": [
               "sales",
@@ -28310,29 +28136,63 @@
             "title": "Column",
             "type": "string"
           },
-          "have": {
-            "title": "Have",
+          "custom": {
+            "title": "Custom",
             "type": "boolean"
           },
-          "id": {
-            "title": "Id",
-            "type": "integer"
+          "departments": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Departments",
+            "type": "array"
           },
-          "level": {
-            "enum": [
-              "basic",
-              "more",
-              "advanced"
+          "formula": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
             ],
-            "title": "Level",
+            "title": "Formula"
+          },
+          "hidden": {
+            "title": "Hidden",
+            "type": "boolean"
+          },
+          "in_total": {
+            "title": "In Total",
+            "type": "boolean"
+          },
+          "in_use": {
+            "title": "In Use",
+            "type": "boolean"
+          },
+          "key": {
+            "title": "Key",
             "type": "string"
           },
           "name": {
             "title": "Name",
             "type": "string"
           },
-          "note": {
-            "title": "Note",
+          "register_fills": {
+            "title": "Register Fills",
+            "type": "boolean"
+          },
+          "section": {
+            "title": "Section",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "entry",
+              "formula",
+              "carry"
+            ],
+            "title": "Source",
             "type": "string"
           },
           "type_key": {
@@ -28345,55 +28205,45 @@
               }
             ],
             "title": "Type Key"
+          },
+          "type_payout": {
+            "title": "Type Payout",
+            "type": "boolean"
+          },
+          "used_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Used By"
           }
         },
         "required": [
-          "id",
-          "level",
+          "key",
           "name",
+          "section",
           "column",
-          "category",
+          "custom",
+          "hidden",
+          "in_use",
+          "always_on",
+          "in_total",
           "type_key",
-          "note",
-          "have"
+          "type_payout",
+          "code",
+          "category",
+          "source",
+          "formula",
+          "carry_from",
+          "used_by",
+          "departments",
+          "register_fills"
         ],
-        "title": "StoreBookStarterLine",
-        "type": "object"
-      },
-      "StoreBookStarterLinesResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "rows": {
-            "items": {
-              "$ref": "#/components/schemas/StoreBookStarterLine"
-            },
-            "title": "Rows",
-            "type": "array"
-          }
-        },
-        "required": [
-          "rows"
-        ],
-        "title": "StoreBookStarterLinesResponse",
-        "type": "object"
-      },
-      "StoreBookStarterTakeRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "ids": {
-            "items": {
-              "type": "integer"
-            },
-            "maxItems": 200,
-            "minItems": 1,
-            "title": "Ids",
-            "type": "array"
-          }
-        },
-        "required": [
-          "ids"
-        ],
-        "title": "StoreBookStarterTakeRequest",
+        "title": "StoreBookSheetLine",
         "type": "object"
       },
       "StoreBookTotals": {
@@ -33207,6 +33057,28 @@
           "amount"
         ],
         "title": "TopDepartment",
+        "type": "object"
+      },
+      "TopDepartments": {
+        "additionalProperties": false,
+        "properties": {
+          "date": {
+            "title": "Date",
+            "type": "string"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/TopDepartment"
+            },
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "date",
+          "rows"
+        ],
+        "title": "TopDepartments",
         "type": "object"
       },
       "TopRecipientsResponse": {
@@ -52278,16 +52150,6 @@
         "operationId": "list_departments_route_dayclose_departments_get",
         "parameters": [
           {
-            "in": "query",
-            "name": "include_inactive",
-            "required": false,
-            "schema": {
-              "default": false,
-              "title": "Include Inactive",
-              "type": "boolean"
-            }
-          },
-          {
             "in": "header",
             "name": "authorization",
             "required": false,
@@ -55583,6 +55445,81 @@
           }
         },
         "summary": "Activate Pack Route",
+        "tags": [
+          "lottery"
+        ]
+      }
+    },
+    "/lottery/packs/{pack_id}/reopen": {
+      "post": {
+        "operationId": "reopen_pack_route_lottery_packs__pack_id__reopen_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pack_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Pack Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reopen Pack Route",
         "tags": [
           "lottery"
         ]
@@ -64190,6 +64127,70 @@
       }
     },
     "/storebook/lines": {
+      "get": {
+        "description": "The Daily book's \"Add line\" and \"Edit lines\". For every store\nwith the Daily book, with a register or without one.",
+        "operationId": "storebook_lines_route_storebook_lines_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreBookLinesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Storebook Lines Route",
+        "tags": [
+          "storebook"
+        ]
+      },
       "post": {
         "description": "Add a line of the store's own to a column of its daily book.",
         "operationId": "storebook_line_add_route_storebook_lines_post",
@@ -64242,7 +64243,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/StoreBookAccountsResponse"
+                  "$ref": "#/components/schemas/StoreBookLinesResponse"
                 }
               }
             },
@@ -64320,7 +64321,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/StoreBookAccountsResponse"
+                  "$ref": "#/components/schemas/StoreBookLinesResponse"
                 }
               }
             },
@@ -64406,7 +64407,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/StoreBookAccountsResponse"
+                  "$ref": "#/components/schemas/StoreBookLinesResponse"
                 }
               }
             },
@@ -64512,146 +64513,6 @@
           }
         },
         "summary": "Storebook Month Route",
-        "tags": [
-          "storebook"
-        ]
-      }
-    },
-    "/storebook/starter-lines": {
-      "get": {
-        "description": "The superadmin's ready-made lines, and which the store has.",
-        "operationId": "storebook_starter_lines_route_storebook_starter_lines_get",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StoreBookStarterLinesResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Storebook Starter Lines Route",
-        "tags": [
-          "storebook"
-        ]
-      },
-      "post": {
-        "description": "Add the ticked ready-made lines to the store's Daily book. One\nit already has is left as it is.",
-        "operationId": "storebook_starter_take_route_storebook_starter_lines_post",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/StoreBookStarterTakeRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StoreBookAccountsResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Storebook Starter Take Route",
         "tags": [
           "storebook"
         ]

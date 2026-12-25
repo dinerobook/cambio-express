@@ -34,7 +34,7 @@ const updateInvoice = vi.fn();
 const lookupScanCode = vi.fn();
 const createVendor = vi.fn();
 const createItem = vi.fn();
-let vendorList: { id: number; name: string }[] = [];
+let vendorList: { id: number; name: string; is_active: boolean }[] = [];
 
 vi.mock("../api/catalog", async (importOriginal) => {
   const real = await importOriginal<typeof import("../api/catalog")>();
@@ -129,7 +129,7 @@ describe("PurchaseInvoiceForm", () => {
     lookupScanCode.mockResolvedValue(scan());
     createVendor.mockReset();
     createItem.mockReset();
-    vendorList = [{ id: 3, name: "Coca-Cola Bottling" }];
+    vendorList = [{ id: 3, name: "Coca-Cola Bottling", is_active: true }];
   });
 
   it("saves a line's unit cost, and a blank line total as 'derive it'", async () => {
@@ -326,7 +326,7 @@ describe("PurchaseInvoiceForm", () => {
 
   it("adds a new vendor from the vendor picker and picks it", async () => {
     createVendor.mockImplementation(async (body: { name: string }) => {
-      const vendor = { id: 8, name: body.name };
+      const vendor = { id: 8, name: body.name, is_active: true };
       vendorList = [...vendorList, vendor];
       return { vendor };
     });
@@ -539,7 +539,7 @@ describe("PurchaseInvoiceForm: the scout, 2026-12-23", () => {
   beforeEach(() => {
     lookupScanCode.mockReset().mockResolvedValue(scan());
     updateInvoice.mockReset().mockResolvedValue({ invoice: EXISTING, items_cost_updated: 0 });
-    vendorList = [{ id: 3, name: "Coca-Cola Bottling" }];
+    vendorList = [{ id: 3, name: "Coca-Cola Bottling", is_active: true }];
   });
   const LINKED = {
     id: 1, item_id: 9, item_name: "Coke 20oz", item_pos_code: "049000006346",

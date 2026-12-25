@@ -39,7 +39,7 @@ const LOCKED = { data: sheet(true), isLoading: false, isError: false, refetch: v
 
 const EDITOR = {
   ...TEST_ADMIN, role: "employee",
-  permissions: ["day_close.read", "day_close.create", "day_close.update"],
+  permissions: ["day_close.read", "day_close.update"],
 };
 
 function LocationProbe() {

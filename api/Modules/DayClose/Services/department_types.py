@@ -8,7 +8,7 @@ rules: a key (what a department stores), how its sales count as revenue,
 the commission a new department starts with, and
 
 - ``allow_tax`` false: a department of the type is never taxable;
-- ``allow_negative_sales`` false: "Is negative sales" stays off;
+- ``allow_negative_sales`` false: "Negative department" stays off;
 - ``book_side``: whether a store's Daily book line for the type sits in
   Sales (``in``) or Tenders (``out``);
 - ``book_line``: the built-in place it shows on, if it has one.

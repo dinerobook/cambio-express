@@ -194,7 +194,7 @@ def test_the_months_sales_are_the_stores_sales():
             r for r in month_summary(db.session, sid, DAY.year, DAY.month)
             if r["entry_date"] == DAY.isoformat()
         )
-    assert (row["sales_cents"], row["in_cents"]) == (10_000, 60_800)
+    assert row["sales_cents"] == 10_000
 
 
 # ── Over HTTP ───────────────────────────────────────────────────

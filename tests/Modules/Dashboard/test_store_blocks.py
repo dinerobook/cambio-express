@@ -190,3 +190,18 @@ def test_a_day_on_the_book_and_on_a_register_close_counts_once(
     assert sales["today"] == 980.0
     assert sales["yesterday"] == 700.0
     assert sales["d7"] == 1680.0
+
+
+def test_my_day_and_the_overview_show_the_same_sales(client, test_store_id):
+    """"My day" read the register's closes only: a corrected or a
+    hand-typed day was another figure, or no tile."""
+    from tests.conftest import make_employee_client
+    _set_type(test_store_id, "cstore")
+    today = store_today()
+    _seed_register_close(test_store_id, today, 900_00)
+    _seed_book_day(test_store_id, today, taxable_sales=1_000_00)
+    _emp, token = make_employee_client(test_store_id)
+    mine = _summary(client, token)
+    assert mine["view"] == "day"
+    assert mine["store_sales"] == {"date": today.isoformat(), "amount": 1000.0}
+    assert _summary(client, login_admin(client, test_store_id))["sales"]["today"] == 1000.0

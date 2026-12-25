@@ -28,7 +28,7 @@ from api.Modules.StoreBook.Services.accounts import (
     NONE, department_places, targets_for,
 )
 from tests._place_department import place_department
-from api.Modules.StoreBook.Services.type_lines import ensure_type_line
+from tests._type_line import ensure_type_line
 from tests._app import db, db_session
 from tests.Modules.RetailPL.test_commission_estimate import _sell
 from tests.Modules.RetailPL.test_retail_pl import _amounts, _pl, _store

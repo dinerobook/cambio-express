@@ -85,12 +85,12 @@ function listOf(rows: unknown[]) {
   };
 }
 
-function renderPage() {
+function renderPage(at = "/price-book") {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
       <ToastProvider>
-        <MemoryRouter>
+        <MemoryRouter initialEntries={[at]}>
           <PriceBook />
         </MemoryRouter>
       </ToastProvider>
@@ -172,6 +172,11 @@ describe("PriceBook", () => {
     expect(await screen.findByText("Vendor Frito-Lay saved.")).toBeInTheDocument();
   });
 
+  it("opens on the vendors when the address says so", () => {
+    renderPage("/price-book?tab=vendors");
+    expect(screen.getByRole("tab", { name: "Vendors" })).toHaveAttribute("aria-selected", "true");
+  });
+
   it("vendors: show inactive is a checkbox", async () => {
     const user = userEvent.setup();
     renderPage();
@@ -180,9 +185,9 @@ describe("PriceBook", () => {
     expect(useVendors).toHaveBeenLastCalledWith(true);
   });
 
-  it("has Items and Vendors tabs only: departments live in Account", () => {
+  it("has Items and Vendors tabs only: departments live in Setup", () => {
     // Owner, 2026-11-19: departments are set up in one place,
-    // Account → Departments; the Price book only picks one per item.
+    // Setup → Departments; the Price book only picks one per item.
     renderPage();
     const tabs = screen.getAllByRole("tab").map((tab) => tab.textContent);
     expect(tabs).toEqual(["Items", "Vendors"]);
@@ -429,7 +434,7 @@ describe("PriceBook", () => {
     expect(screen.getByRole("heading", { name: /Lista de precios/ })).toBeInTheDocument();
     const row = screen.getByText("Cola 12oz").closest("tr")!;
     expect(row).toHaveTextContent("Gravable");
-    expect(row).toHaveTextContent("activo");
+    expect(row).toHaveTextContent("Activo");
     expect(row).toHaveTextContent("PLU");
     expect(screen.getByRole("columnheader", { name: /^Código de barras/ })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: /^Artículo/ })).toBeInTheDocument();

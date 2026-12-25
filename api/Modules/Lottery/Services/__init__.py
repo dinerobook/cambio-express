@@ -279,7 +279,7 @@ def settle_pack(
         raise LotteryStateError(
             f"Only an active pack can be settled (this one is {pack.status}).",
         )
-    _refuse_out_of_order(db, pack, settled_on, "settled", "settle it")
+    _refuse_out_of_order(db, pack, settled_on)
     tickets_per_pack = int(pack.game.tickets_per_pack or 0)
     counted = (
         db.query(LotteryDayCount)
@@ -298,14 +298,14 @@ def settle_pack(
 
 
 def _refuse_out_of_order(
-    db: Session, pack: LotteryPack, day: date, done: str, do_it: str,
+    db: Session, pack: LotteryPack, day: date,
 ) -> None:
     """A pack ends its life on or after the day it went on sale and its
     last count."""
     if pack.activated_on is not None and day < pack.activated_on:
         raise LotteryStateError(
             f"This pack went on sale on {pack.activated_on.isoformat()} "
-            f"— it can't be {done} on {day.isoformat()}.",
+            "— pick that day or a later one.",
         )
     later = (
         db.query(LotteryDayCount)
@@ -319,7 +319,7 @@ def _refuse_out_of_order(
     if later is not None:
         raise LotteryStateError(
             f"This pack was counted on {later.report_date.isoformat()} "
-            f"— {do_it} on that day or later.",
+            "— pick that day or a later one.",
         )
 
 
@@ -337,7 +337,7 @@ def return_pack(
             f"A {pack.status} pack cannot be returned to the state.",
         )
     if pack.status == "active":
-        _refuse_out_of_order(db, pack, returned_on, "returned", "return it")
+        _refuse_out_of_order(db, pack, returned_on)
         if next_ticket is not None:
             record_day_count(
                 db, store_id, pack_id=pack_id, day=returned_on,
@@ -352,6 +352,26 @@ def return_pack(
             )
     pack.status = "returned"
     pack.settled_on = returned_on
+    db.flush()
+    return pack
+
+
+def reopen_pack(db: Session, store_id: int, pack_id: int) -> LotteryPack:
+    """settled | returned → back to what it was: on sale, or received
+    when it never went on sale (a wrong press, 2026-12-24). The count
+    settling booked for that day (every ticket sold) comes off with it;
+    a count of fewer tickets was typed by a person and stays."""
+    pack = _load_pack(db, store_id, pack_id)
+    if pack.status not in ("settled", "returned"):
+        raise LotteryStateError("This pack is not closed.")
+    tickets_per_pack = int(pack.game.tickets_per_pack or 0)
+    if pack.status == "settled" and tickets_per_pack:
+        db.query(LotteryDayCount).filter_by(
+            store_id=store_id, pack_id=pack.id,
+            report_date=pack.settled_on, closing_ticket=tickets_per_pack,
+        ).delete()
+    pack.status = "active" if pack.activated_on is not None else "received"
+    pack.settled_on = None
     db.flush()
     return pack
 
@@ -404,8 +424,8 @@ def record_day_count(
         # count dated earlier would sell tickets from a pack that
         # was still in the safe.
         raise LotteryStateError(
-            f"This pack was activated on {pack.activated_on.isoformat()} "
-            f"— it can't be counted on {day.isoformat()}.",
+            f"This pack went on sale on {pack.activated_on.isoformat()} "
+            "— pick that day or a later one.",
         )
     if closing_ticket < 0:
         raise LotteryStateError("Ticket count cannot be negative.")
@@ -452,6 +472,14 @@ def record_day_count(
         row.created_by = created_by
     db.flush()
     return row
+
+
+def _bin_order(pack: LotteryPack) -> tuple[int, int, str, int]:
+    """Bin 2 before bin 10, then the bins with letters, as they stand
+    on the counter."""
+    text = str(pack.bin_number or "").strip()
+    number = int(text) if text.isdecimal() else 0
+    return (0 if text.isdecimal() else 1, number, text, int(pack.id))
 
 
 @dataclass
@@ -503,7 +531,7 @@ def day_summary(db: Session, store_id: int, day: date) -> DaySummary:
     total_sold = 0
     total_value = 0
     uncounted = 0
-    for pack in sorted(packs, key=lambda p: (p.bin_number or "", p.id)):
+    for pack in sorted(packs, key=_bin_order):
         count = counts.get(pack.id)
         if count is None:
             uncounted += 1

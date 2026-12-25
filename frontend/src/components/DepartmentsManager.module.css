@@ -1,5 +1,4 @@
-/* Department setup (Account → Departments, also Price book →
-   Departments) — the few treatments the kit primitives don't cover. */
+/* Department setup (Setup → Departments) — the few treatments the kit primitives don't cover. */
 
 .actions {
   display: flex;

@@ -57,3 +57,14 @@
   display: block;
   margin-top: 0.75rem;
 }
+
+/* A card row whose day was paid before: the note under its name. */
+.cardCell {
+  display: flex;
+  flex-direction: column;
+}
+
+.sub {
+  font-size: 0.8125rem;
+  color: var(--db-text-muted);
+}

@@ -7,7 +7,7 @@ import {
 } from "../api/lottery";
 import { apiErrorMessage } from "../lib/api";
 import { canDo } from "../lib/access";
-import { formatDate, todayIso } from "../lib/datetime";
+import { formatDate, isIsoDay, todayIso } from "../lib/datetime";
 import { fmtMoney2 } from "../lib/formatters";
 import { useUnsavedGuard } from "../lib/useUnsavedGuard";
 import {
@@ -86,6 +86,17 @@ export default function LotteryDaySheet() {
   const dirty = draft != null && saved != null && !same(draft, saved);
   const guard = useUnsavedGuard(dirty && !busy);
 
+  function pickDay(next: string) {
+    // A date box emptied on the way to another day: keep this one.
+    if (!isIsoDay(next)) return;
+    // Another day would drop what is typed for this one.
+    guard.confirmLeave(() => {
+      setEdits({});
+      setError(null);
+      setDay(next);
+    });
+  }
+
   function kept(next: LotterySheet) {
     qc.setQueryData(["lottery", "sheet", day], next);
     setEdits({});
@@ -152,13 +163,14 @@ export default function LotteryDaySheet() {
       title={t("lot.tabSheet")}
       tip={t("lot.sheet.intro")}
       actions={
-        <DateInput
-          aria-label={t("lot.sheet.date")}
-          value={day}
-          // Save or discard first: another day would drop what is typed.
-          disabled={dirty || busy}
-          onChange={(e) => { setEdits({}); setError(null); setDay(e.target.value); }}
-        />
+        <div className={styles.dayBox}>
+          <DateInput
+            aria-label={t("lot.sheet.date")}
+            value={day}
+            disabled={busy}
+            onChange={(e) => pickDay(e.target.value)}
+          />
+        </div>
       }
     >
       {query.isLoading && <Loading />}

@@ -175,7 +175,7 @@ def test_staging_reports_the_late_day():
                 content=_sale(business_date=day).encode("ISO-8859-1"),
             )
 
-        assert stage("S-1.xml", D1).late_day is None   # not booked yet
+        assert stage("S-1.xml", D1).late_days == []   # not booked yet
         stage("S-2.xml", D2)
         d1 = date.fromisoformat(D1)
         commit_business_day(
@@ -183,8 +183,8 @@ def test_staging_reports_the_late_day():
             events=staged_events_for_day(db.session, sid, d1),
             created_by=None,
         )
-        assert stage("S-3.xml", D1).late_day == d1
-        assert stage("S-4.xml", D2).late_day is None    # the open day
+        assert stage("S-3.xml", D1).late_days == [d1]
+        assert stage("S-4.xml", D2).late_days == []    # the open day
         db.session.rollback()
 
 

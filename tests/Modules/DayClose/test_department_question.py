@@ -93,6 +93,18 @@ def test_the_form_starts_with_what_the_name_says(client, test_store_id):
     }
 
 
+def test_a_name_taken_for_goods_only_by_default_is_not_sure(client, test_store_id):
+    """"Winners" says nothing of itself, so the form keeps the saved
+    type instead of calling it goods."""
+    h = _h(login_admin(client, test_store_id))
+
+    def sure(name):
+        return client.get(f"{URL}/suggest", headers=h, query_string={"name": name}).json()["sure"]
+
+    assert sure("Lottery Sales") is True and sure("Money Order Fee") is True
+    assert sure("WINNERS") is False and sure("WU") is False
+
+
 @pytest.mark.parametrize("group, name, negative, kept, kind", [
     ("merchandise", "Beer", False, None, "merchandise"),
     ("merchandise", "Beer return", True, None, "merchandise"),

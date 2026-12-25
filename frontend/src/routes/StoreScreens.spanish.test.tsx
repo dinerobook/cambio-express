@@ -123,17 +123,14 @@ vi.mock("../api/returnChecks", async (importOriginal) => {
 });
 
 const ADMIN_DASH = {
-  view: "overview", role: "admin", today: "2026-11-05", modules: ["module_money_services"],
+  view: "overview", today: "2026-11-05", modules: ["module_money_services"],
   sales: {
     today: 500, yesterday: 400, month_to_date: 2000, d7: 1, d15: 2, d30: 3,
     trend: [], hourly: null,
   },
   purchases: { today: 1, d7: 2, d15: 3, d30: 4, open_count: 2, open_total: 80 },
-  day_close: {
-    date: "2026-11-04", closes: 2, gross_sales: 900, over_short: -3, sales_tax: 5,
-    uncounted_drawers: 1, top_departments: [{ name: "Bebidas", amount: 300 }],
-  },
-  lottery: { date: "2026-11-04", active_packs: 4, tickets_sold: 12, uncounted_active_packs: 0, value: 60 },
+  top_departments: { date: "2026-11-04", rows: [{ name: "Bebidas", amount: 300 }] },
+  lottery: { date: "2026-11-04", tickets_sold: 12, uncounted_active_packs: 0, value: 60 },
   clocked_in: [{ name: "Rosa", clock_in_at: "2026-11-05T14:00:00" }],
   stripe_accounts: [],
   pl_month: {
@@ -141,7 +138,7 @@ const ADMIN_DASH = {
     net_profit: 1200, days_entered: 5, to_reconcile: 3,
   },
   kpis: {
-    net_income_month: 1200, pending_ach: 1, today_report_entered: false,
+    pending_ach: 1, today_report_entered: false,
     today_transfers: 2, total_transfers: 40,
   },
   company_stats: [{ company: "Intermex", count: 3, total: 600, fees: 15 }],
@@ -151,8 +148,8 @@ const ADMIN_DASH = {
   }],
   recent_batches: [{ id: 4, ach_date: "2026-11-03", company: "Maxi", ach_amount: 500, variance: 0, status: "Cleared" }],
   recent_receipts: [{
-    id: 3, transaction_no: "T-3", cashier_id: "C1", register_id: "R1",
-    total: 12.5, has_voided_line: true, receipt_at: null, business_date: "2026-11-05",
+    id: 3, transaction_no: "T-3", cashier_id: "C1", cashier_name: "Rosa", kind: "sale", register_id: "R1",
+    total: 12.5, has_voided_line: true, ended_at: null, business_date: "2026-11-05",
   }],
   register: {
     date: "2026-11-05", is_today: true, receipts: 30, total_rung: 800,
@@ -162,8 +159,8 @@ const ADMIN_DASH = {
 } as unknown as AdminDashboard;
 
 const EMPLOYEE_DASH = {
-  view: "day", role: "employee", today: "2026-11-05", modules: ["module_money_services"],
-  day_close: null, lottery: null, register: null,
+  view: "day", today: "2026-11-05", modules: ["module_money_services"],
+  store_sales: null, lottery: null, register: null,
   today_transfers: [{
     id: 1, created_at: null, sender_name: "Ana", company: "Intermex",
     service_type: "Money Transfer", payment_method: "cash", send_amount: 100,

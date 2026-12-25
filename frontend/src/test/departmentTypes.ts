@@ -6,37 +6,31 @@ import type {
   DepartmentSuggestion, DepartmentTypeGroup, DepartmentTypeInfo,
 } from "../api/dayclose";
 
-type Seed = [string, string, DepartmentTypeInfo["group_key"], DepartmentTypeInfo["revenue_mode"], boolean, boolean];
+type Seed = [string, string, DepartmentTypeInfo["group_key"], DepartmentTypeInfo["revenue_mode"], boolean];
 
 const SEED: Seed[] = [
-  ["merchandise", "Merchandise", "merchandise", "full_sale", true, true],
-  ["fuel", "Fuel", "fuel", "full_sale", true, true],
-  ["lottery_sell", "Lottery Sales", "lottery", "commission_only", false, false],
-  ["lottery_cash", "Lottery Paid Out", "lottery", "commission_only", false, true],
-  ["lotto_sell", "Lotto Sales", "lottery", "commission_only", false, false],
-  ["lotto_cash", "Lotto Paid Out", "lottery", "commission_only", false, true],
-  ["money_order", "Money order", "services", "pass_through", false, false],
-  ["money_order_fee", "Money order fee", "services", "full_sale", false, false],
-  ["money_transfer", "Money transfer", "services", "pass_through", false, false],
-  ["money_transfer_fee", "Money transfer fee", "services", "full_sale", false, false],
-  ["check_cash_fee", "Check cashing fee", "services", "full_sale", false, false],
-  ["service", "Other service", "services", "full_sale", true, false],
-  ["misc", "Misc", "misc", "full_sale", true, true],
-  ["other_money", "Bills and other money", "services", "pass_through", false, false],
-  ["commission_sale", "Commission sales", "services", "commission_only", true, false],
-  ["money_paid_out", "Money paid out for others", "services", "pass_through", false, true],
+  ["merchandise", "Merchandise", "merchandise", "full_sale", true],
+  ["fuel", "Fuel", "fuel", "full_sale", true],
+  ["lottery_sell", "Lottery Sales", "lottery", "commission_only", false],
+  ["lottery_cash", "Lottery Paid Out", "lottery", "commission_only", false],
+  ["lotto_sell", "Lotto Sales", "lottery", "commission_only", false],
+  ["lotto_cash", "Lotto Paid Out", "lottery", "commission_only", false],
+  ["money_order", "Money order", "services", "pass_through", false],
+  ["money_order_fee", "Money order fee", "services", "full_sale", false],
+  ["money_transfer", "Money transfer", "services", "pass_through", false],
+  ["money_transfer_fee", "Money transfer fee", "services", "full_sale", false],
+  ["check_cash_fee", "Check cashing fee", "services", "full_sale", false],
+  ["service", "Other service", "services", "full_sale", true],
+  ["misc", "Misc", "misc", "full_sale", true],
+  ["other_money", "Bills and other money", "services", "pass_through", false],
+  ["commission_sale", "Commission sales", "services", "commission_only", true],
+  ["money_paid_out", "Money paid out for others", "services", "pass_through", false],
 ];
 
-const isOut = (key: string) => ["lottery_cash", "lotto_cash", "money_paid_out"].includes(key);
-
 export const SEED_TYPES: DepartmentTypeInfo[] = SEED.map(
-  ([key, name, group_key, revenue_mode, allow_tax, neg], i) => ({
-    id: i + 1, key, name, group_key, revenue_mode,
+  ([key, name, group_key, revenue_mode, allow_tax]) => ({
+    key, name, group_key, revenue_mode, allow_tax,
     commission_rate: key === "lottery_sell" || key === "lotto_sell" ? 0.05 : null,
-    takes_commission: revenue_mode !== "full_sale" && !isOut(key),
-    allow_tax, allow_negative_sales: neg, sort_order: (i + 1) * 10,
-    book_side: isOut(key) ? "out" : "in",
-    book_line: key === "merchandise" ? "merchandise" : key === "fuel" ? "fuel_amount" : null,
   }),
 );
 
@@ -47,9 +41,7 @@ export const SEED_GROUPS: DepartmentTypeGroup[] = ([
   ["services", "Service", "Money orders, money transfers, check cashing and their fees"],
   ["fuel", "Fuel", "Gas and diesel"],
   ["misc", "Misc (Other Income)", "Coupons, bottle deposits, store supplies, donations"],
-] as const).map(([key, name, example], i) => ({
-  id: i + 1, key, name, example, sort_order: (i + 1) * 10,
-}));
+] as const).map(([key, name, example]) => ({ key, name, example }));
 
 /** What `/departments/suggest` answers, for the few names tests use
  *  (the server's own rules: department_guess.py). */
@@ -57,8 +49,8 @@ export function seedSuggestion(name: string): DepartmentSuggestion {
   const n = name.toLowerCase();
   const said = (
     type_group: string | null, commission_rate: number | null = null,
-    is_negative_sales = false,
-  ) => ({ type_group, commission_rate, is_negative_sales });
+    is_negative_sales = false, sure = true,
+  ) => ({ type_group, commission_rate, is_negative_sales, sure });
   if (/lott/.test(n)) {
     return /paid out|cashed/.test(n) ? said("lottery", null, true) : said("lottery", 0.05);
   }
@@ -67,7 +59,7 @@ export function seedSuggestion(name: string): DepartmentSuggestion {
       : said("services", null, /check cash/.test(n));
   }
   if (/coupon/.test(n)) return said("misc", null, true);
-  return said(/phone/.test(n) ? null : "merchandise");
+  return said(/phone/.test(n) ? null : "merchandise", null, false, false);
 }
 
 /** `useDepartmentSuggestion()` in a test: answered at once. */

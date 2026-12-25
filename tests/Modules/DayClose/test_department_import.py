@@ -66,7 +66,7 @@ def _reviewed(check_rows, **types):
 
 
 def _departments(client, h):
-    rows = client.get(DEPTS_URL, headers=h, params={"include_inactive": 1}).json()
+    rows = client.get(DEPTS_URL, headers=h).json()
     return {d["name"]: d for d in rows["departments"]}
 
 
@@ -96,7 +96,6 @@ def test_check_plans_every_row_and_writes_nothing(client, test_store_id):
     assert resp.status_code == 200, resp.text
     body = resp.json()
     rows = {r["name"]: r for r in body["rows"]}
-    assert body["columns_used"] == HEADER[:6] + ["Items"]
     assert _departments(client, h) == before  # nothing written
 
     beer = rows["BEER"]

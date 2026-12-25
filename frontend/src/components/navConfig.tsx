@@ -161,7 +161,7 @@ export const NAV: NavGroup[] = [
         roles: STORE_LOGIN_ROLES,
         flag: "module_day_close",
         icon: iconRegister(),
-        desc: "Sales, tenders, deposits, and the day's over/short.",
+        desc: "Money in, money out, and the day's over/short.",
       },
       {
         // Gallons by grade: sold (the register), delivered and the

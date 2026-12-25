@@ -114,7 +114,7 @@ export function Modal({
                 card.focus();
               } else {
                 const button = card?.querySelector<HTMLElement>(
-                  `.${styles.body} button:not(:disabled), .${styles.actions} button:not(:disabled)`,
+                  `.${styles.body} button:not(:disabled), .${styles.body} [role=switch]:not(:disabled), .${styles.actions} button:not(:disabled)`,
                 );
                 if (button) {
                   e.preventDefault();

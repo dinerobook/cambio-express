@@ -81,6 +81,12 @@ def add_fuel(
                 out.checks.fuel_sold_missing.append(DayAmount(
                     day=stick.sold_missing, name=stick.name,
                 ))
+        elif stick.sold_no_tank is not None:
+            if (
+                month_of(stick.day) not in by_bills
+                and stick.sold_no_tank not in out.checks.fuel_not_set_up
+            ):
+                out.checks.fuel_not_set_up.append(stick.sold_no_tank)
         elif not stick.real:
             out.checks.fuel_big_sticks.append(DayAmount(
                 day=stick.day, name=stick.name, gallons=stick.gallons,

@@ -113,6 +113,11 @@ export async function returnLotteryPack(
   });
 }
 
+/** Undo a settle or a return pressed by mistake. */
+export async function reopenLotteryPack(id: number): Promise<PackResponse> {
+  return api<PackResponse>(`/api/v2/lottery/packs/${id}/reopen`, { method: "POST" });
+}
+
 export async function recordLotteryCount(
   day: string, body: { pack_id: number; closing_ticket: number },
 ): Promise<LotteryDaySummary> {

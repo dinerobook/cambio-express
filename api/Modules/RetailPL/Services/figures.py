@@ -304,7 +304,9 @@ def set_figure(
     there = (
         auto.fuel if key == FUEL_COST else _find(auto, key)
     ) is not None
-    if not there:
+    # An estimate already changed stays on the page after the money it was
+    # worked out from is gone, so it can still be changed.
+    if not there and not (row is not None and key in ESTIMATES):
         raise LookupError("That line is not on this month's statement.")
     if row is None:
         row = one_row(db, RetailPLFigure, dict(

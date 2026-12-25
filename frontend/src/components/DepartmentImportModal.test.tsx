@@ -11,7 +11,7 @@ import { TEST_ADMIN } from "../test/setup";
 import { setLanguage } from "../i18n";
 import { englishLeftovers } from "../test/i18n";
 
-// Account → Departments → Import from Modisoft. Pinned: nothing is
+// Setup → Departments → Import from Modisoft. Pinned: nothing is
 // sent until Import; a row whose name leaves a doubt is marked; every
 // row has one of the five types, and the person's pick is what gets
 // imported; a row Modisoft does not use starts
@@ -32,14 +32,13 @@ const ROW = {
   type_group: "merchandise", type_sure: true,
   is_taxable: true as boolean | null, tax_rate: 0.0825 as number | null,
   min_age: 0 as number | null, nacs_code: "400" as string | null, items: 10,
-  status: "new", existing_id: null as number | null, existing_name: "",
+  status: "new", existing_name: "",
   existing_type_group: null as string | null, changes: [] as string[],
   problem: null as string | null, problem_name: "", unused: false, include: true,
   is_negative_sales: false,
 };
 
 const CHECK = {
-  columns_used: ["POS Dept", "Department Name"],
   columns_ignored: [],
   issues: [{ code: "bad_number", count: 1, lines: [9] }],
   rows: [
@@ -66,7 +65,7 @@ const CHECK = {
     },
     {
       ...ROW, line: 11, name: "WINE", pos_code: "5", status: "update",
-      existing_id: 3, existing_name: "Wine & Beer", existing_type_group: "merchandise",
+      existing_name: "Wine & Beer", existing_type_group: "merchandise",
       changes: ["name", "tax"],
     },
   ],

@@ -4860,6 +4860,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/lottery/packs/{pack_id}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reopen Pack Route */
+        post: operations["reopen_pack_route_lottery_packs__pack_id__reopen_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/lottery/packs/{pack_id}/return": {
         parameters: {
             query?: never;
@@ -6504,7 +6521,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Storebook Lines Route
+         * @description The Daily book's "Add line" and "Edit lines". For every store
+         *     with the Daily book, with a register or without one.
+         */
+        get: operations["storebook_lines_route_storebook_lines_get"];
         put?: never;
         /**
          * Storebook Line Add Route
@@ -6560,31 +6582,6 @@ export interface paths {
         get: operations["storebook_month_route_storebook_month_get"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/storebook/starter-lines": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Storebook Starter Lines Route
-         * @description The superadmin's ready-made lines, and which the store has.
-         */
-        get: operations["storebook_starter_lines_route_storebook_starter_lines_get"];
-        put?: never;
-        /**
-         * Storebook Starter Take Route
-         * @description Add the ticked ready-made lines to the store's Daily book. One
-         *     it already has is left as it is.
-         */
-        post: operations["storebook_starter_take_route_storebook_starter_lines_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -9351,7 +9348,6 @@ export interface components {
             clocked_in: components["schemas"]["ClockedInRow"][];
             /** Company Stats */
             company_stats: components["schemas"]["CompanyStat"][];
-            day_close: components["schemas"]["DayCloseSnapshot"] | null;
             kpis: components["schemas"]["AdminDashboardKpis"];
             lottery: components["schemas"]["LotterySnapshot"] | null;
             /** Modules */
@@ -9365,16 +9361,12 @@ export interface components {
             /** Recent Transfers */
             recent_transfers: components["schemas"]["DashboardTransferRow"][];
             register: components["schemas"]["RegisterActivityBlock"] | null;
-            /**
-             * Role
-             * @constant
-             */
-            role: "admin";
             sales: components["schemas"]["SalesBlock"] | null;
             /** Stripe Accounts */
             stripe_accounts: components["schemas"]["DashboardBankAccount"][];
             /** Today */
             today: string;
+            top_departments: components["schemas"]["TopDepartments"] | null;
             transfers_rollup: components["schemas"]["TransfersRollup"] | null;
             /**
              * @description discriminator enum property added by openapi-typescript
@@ -9384,8 +9376,6 @@ export interface components {
         };
         /** AdminDashboardKpis */
         AdminDashboardKpis: {
-            /** Net Income Month */
-            net_income_month: number | null;
             /** Pending Ach */
             pending_ach: number;
             /** Today Report Entered */
@@ -13146,23 +13136,6 @@ export interface components {
             /** Status */
             status: string | null;
         };
-        /** DayCloseSnapshot */
-        DayCloseSnapshot: {
-            /** Closes */
-            closes: number;
-            /** Date */
-            date: string;
-            /** Gross Sales */
-            gross_sales: number;
-            /** Over Short */
-            over_short: number | null;
-            /** Sales Tax */
-            sales_tax: number;
-            /** Top Departments */
-            top_departments: components["schemas"]["TopDepartment"][];
-            /** Uncounted Drawers */
-            uncounted_drawers: number;
-        };
         /** DayCloseSummaryResponse */
         DayCloseSummaryResponse: {
             /** Card Total */
@@ -13220,6 +13193,13 @@ export interface components {
             /** Pack Id */
             pack_id: number;
         };
+        /** DaySales */
+        DaySales: {
+            /** Amount */
+            amount: number;
+            /** Date */
+            date: string;
+        };
         /** DaySummaryResponse */
         DaySummaryResponse: {
             /** Date */
@@ -13242,8 +13222,6 @@ export interface components {
         DepartmentImportCheckResponse: {
             /** Columns Ignored */
             columns_ignored: string[];
-            /** Columns Used */
-            columns_used: string[];
             /** Issues */
             issues: components["schemas"]["DepartmentImportIssue"][];
             /** Rows */
@@ -13256,8 +13234,6 @@ export interface components {
         DepartmentImportCheckRow: {
             /** Changes */
             changes: ("name" | "type" | "tax" | "age" | "nacs" | "pos")[];
-            /** Existing Id */
-            existing_id: number | null;
             /** Existing Name */
             existing_name: string;
             /** Existing Type Group */
@@ -13380,8 +13356,6 @@ export interface components {
             department_type: string;
             /** Id */
             id: number;
-            /** Is Active */
-            is_active: boolean;
             /** Is Coupon Key */
             is_coupon_key: boolean;
             /** Is Department Key */
@@ -13435,13 +13409,16 @@ export interface components {
          * DepartmentSuggestionResponse
          * @description What a department's name says. `type_group` is null when it could
          *     be more than one type and a person has to say; `commission_rate` is
-         *     what its box starts with (1 for a fee).
+         *     what its box starts with (1 for a fee). `sure` is false when the name
+         *     is taken for goods only because nothing in it says otherwise.
          */
         DepartmentSuggestionResponse: {
             /** Commission Rate */
             commission_rate: number | null;
             /** Is Negative Sales */
             is_negative_sales: boolean;
+            /** Sure */
+            sure: boolean;
             /** Type Group */
             type_group: string | null;
         };
@@ -13456,19 +13433,15 @@ export interface components {
         };
         /**
          * DepartmentTypeGroupRow
-         * @description The heading a kind of type sits under in a type picker.
+         * @description A department type as a person picks it.
          */
         DepartmentTypeGroupRow: {
             /** Example */
             example: string;
-            /** Id */
-            id: number;
             /** Key */
             key: string;
             /** Name */
             name: string;
-            /** Sort Order */
-            sort_order: number;
         };
         /** DepartmentTypeListResponse */
         DepartmentTypeListResponse: {
@@ -13479,23 +13452,12 @@ export interface components {
         };
         /** DepartmentTypeRow */
         DepartmentTypeRow: {
-            /** Allow Negative Sales */
-            allow_negative_sales: boolean;
             /** Allow Tax */
             allow_tax: boolean;
-            /** Book Line */
-            book_line: string | null;
-            /**
-             * Book Side
-             * @enum {string}
-             */
-            book_side: "in" | "out";
             /** Commission Rate */
             commission_rate: number | null;
             /** Group Key */
             group_key: string;
-            /** Id */
-            id: number;
             /** Key */
             key: string;
             /** Name */
@@ -13505,10 +13467,6 @@ export interface components {
              * @enum {string}
              */
             revenue_mode: "full_sale" | "commission_only" | "pass_through" | "offset_expense";
-            /** Sort Order */
-            sort_order: number;
-            /** Takes Commission */
-            takes_commission: boolean;
         };
         /** DepartmentUpdateRequest */
         DepartmentUpdateRequest: {
@@ -13875,16 +13833,11 @@ export interface components {
         };
         /** EmployeeDashboard */
         EmployeeDashboard: {
-            day_close: components["schemas"]["DayCloseSnapshot"] | null;
             lottery: components["schemas"]["LotterySnapshot"] | null;
             /** Modules */
             modules: string[];
             register: components["schemas"]["RegisterActivityBlock"] | null;
-            /**
-             * Role
-             * @constant
-             */
-            role: "employee";
+            store_sales: components["schemas"]["DaySales"] | null;
             /** Today */
             today: string;
             /** Today Transfers */
@@ -14158,8 +14111,6 @@ export interface components {
             kind: "tank" | "blend";
             /** Name */
             name: string;
-            /** Sort Order */
-            sort_order: number;
         };
         /**
          * FuelCardFeeRequest
@@ -14185,6 +14136,8 @@ export interface components {
             day: string;
             /** Fee Cents */
             fee_cents: number;
+            /** Fee Locked */
+            fee_locked: boolean;
             /** Gross Cents */
             gross_cents: number;
             /** Name */
@@ -14243,6 +14196,8 @@ export interface components {
             sold_gallons: number;
             /** Sold Missing Day */
             sold_missing_day: string | null;
+            /** Sold No Tank */
+            sold_no_tank: string | null;
         };
         /**
          * FuelDayLineWrite
@@ -14322,8 +14277,6 @@ export interface components {
             kind?: ("tank" | "blend") | null;
             /** Name */
             name?: string | null;
-            /** Sort Order */
-            sort_order?: number | null;
         };
         /** FuelGradesResponse */
         FuelGradesResponse: {
@@ -15631,8 +15584,6 @@ export interface components {
         };
         /** LotterySnapshot */
         LotterySnapshot: {
-            /** Active Packs */
-            active_packs: number;
             /** Date */
             date: string;
             /** Tickets Sold */
@@ -18089,14 +18040,16 @@ export interface components {
             business_date: string;
             /** Cashier Id */
             cashier_id: string;
+            /** Cashier Name */
+            cashier_name: string;
             /** Ended At */
             ended_at: string | null;
             /** Has Voided Line */
             has_voided_line: boolean;
             /** Id */
             id: number;
-            /** Receipt At */
-            receipt_at: string | null;
+            /** Kind */
+            kind: string;
             /** Register Id */
             register_id: string;
             /** Total */
@@ -18517,6 +18470,8 @@ export interface components {
             fuel_big_sticks: components["schemas"]["RetailPLDayAmount"][];
             /** Fuel Days Differ */
             fuel_days_differ: components["schemas"]["RetailPLDayAmount"][];
+            /** Fuel Not Set Up */
+            fuel_not_set_up: string[];
             /** Fuel Sold Missing */
             fuel_sold_missing: components["schemas"]["RetailPLDayAmount"][];
             /** No Goods Cost */
@@ -19905,8 +19860,6 @@ export interface components {
         StarterLineListResponse: {
             /** Rows */
             rows: components["schemas"]["StarterLineRow"][];
-            /** Types */
-            types: components["schemas"]["StarterLineType"][];
         };
         /** StarterLineResponse */
         StarterLineResponse: {
@@ -19924,6 +19877,8 @@ export interface components {
              * @enum {string}
              */
             column: "sales" | "tenders" | "deposit" | "hidden";
+            /** From Register */
+            from_register: boolean;
             /** Id */
             id: number;
             /**
@@ -19935,23 +19890,10 @@ export interface components {
             name: string;
             /** Note */
             note: string;
-            /** Type Key */
-            type_key: string | null;
-        };
-        /**
-         * StarterLineType
-         * @description A department type a line can be for.
-         */
-        StarterLineType: {
-            /** Key */
-            key: string;
-            /** Name */
-            name: string;
         };
         /**
          * StarterLineWriteRequest
-         * @description A category left out is the type's, or the column's; a line for a
-         *     department type sits on the side the type says.
+         * @description A category left out is the column's.
          */
         StarterLineWriteRequest: {
             /** Category */
@@ -19961,7 +19903,7 @@ export interface components {
              * @default sales
              * @enum {string}
              */
-            column: "sales" | "tenders" | "deposit" | "hidden";
+            column: "sales" | "tenders";
             /**
              * Level
              * @enum {string}
@@ -19974,8 +19916,6 @@ export interface components {
              * @default
              */
             note: string;
-            /** Type Key */
-            type_key?: string | null;
         };
         /**
          * StarterType
@@ -20063,8 +20003,6 @@ export interface components {
             effect: 1 | -1;
             /** Is Active */
             is_active: boolean;
-            /** Is Default */
-            is_default: boolean;
             /** Last Amount Cents */
             last_amount_cents: number | null;
             /** Last Discount Cents */
@@ -20105,10 +20043,6 @@ export interface components {
          *     choices. `values` is empty while `ready` is false.
          */
         StoreBookAccountLastClose: {
-            /** Counts */
-            counts: {
-                [key: string]: number;
-            };
             /** Date */
             date: string;
             /** Problem */
@@ -20235,8 +20169,6 @@ export interface components {
             totals: components["schemas"]["StoreBookTotals"];
             /** Typed Zeros */
             typed_zeros: string[];
-            /** Updated At */
-            updated_at: string | null;
             /** Values */
             values: {
                 [key: string]: number;
@@ -20402,6 +20334,13 @@ export interface components {
             /** Source */
             source?: ("entry" | "formula" | "carry") | null;
         };
+        /** StoreBookLinesResponse */
+        StoreBookLinesResponse: {
+            /** Lines */
+            lines: components["schemas"]["StoreBookSheetLine"][];
+            /** Ready */
+            ready: components["schemas"]["StarterLineRow"][];
+        };
         /** StoreBookLockRequest */
         StoreBookLockRequest: {
             /** Locked */
@@ -20430,12 +20369,8 @@ export interface components {
         };
         /** StoreBookMonthRow */
         StoreBookMonthRow: {
-            /** Deposit Cents */
-            deposit_cents: number;
             /** Entry Date */
             entry_date: string;
-            /** In Cents */
-            in_cents: number;
             /** Is Locked */
             is_locked: boolean;
             /** Lottery Over Short Cents */
@@ -20444,8 +20379,6 @@ export interface components {
             over_short_cents: number;
             /** Sales Cents */
             sales_cents: number;
-            /** Tenders Cents */
-            tenders_cents: number;
         };
         /**
          * StoreBookPaymentType
@@ -20590,43 +20523,59 @@ export interface components {
             /** Label */
             label: string;
         };
-        /** StoreBookStarterLine */
-        StoreBookStarterLine: {
+        /**
+         * StoreBookSheetLine
+         * @description A line with what the register puts on it: the departments
+         *     (their discounts and refunds too) and its own totals.
+         */
+        StoreBookSheetLine: {
+            /** Always On */
+            always_on: boolean;
+            /** Carry From */
+            carry_from: string | null;
             /**
              * Category
              * @enum {string}
              */
             category: "revenue" | "liability" | "asset" | "expense" | "cogs" | "tender" | "equity";
+            /** Code */
+            code: string;
             /**
              * Column
              * @enum {string}
              */
             column: "sales" | "tenders" | "deposit" | "hidden";
-            /** Have */
-            have: boolean;
-            /** Id */
-            id: number;
-            /**
-             * Level
-             * @enum {string}
-             */
-            level: "basic" | "more" | "advanced";
+            /** Custom */
+            custom: boolean;
+            /** Departments */
+            departments: string[];
+            /** Formula */
+            formula: string | null;
+            /** Hidden */
+            hidden: boolean;
+            /** In Total */
+            in_total: boolean;
+            /** In Use */
+            in_use: boolean;
+            /** Key */
+            key: string;
             /** Name */
             name: string;
-            /** Note */
-            note: string;
+            /** Register Fills */
+            register_fills: boolean;
+            /** Section */
+            section: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "entry" | "formula" | "carry";
             /** Type Key */
             type_key: string | null;
-        };
-        /** StoreBookStarterLinesResponse */
-        StoreBookStarterLinesResponse: {
-            /** Rows */
-            rows: components["schemas"]["StoreBookStarterLine"][];
-        };
-        /** StoreBookStarterTakeRequest */
-        StoreBookStarterTakeRequest: {
-            /** Ids */
-            ids: number[];
+            /** Type Payout */
+            type_payout: boolean;
+            /** Used By */
+            used_by: string | null;
         };
         /**
          * StoreBookTotals
@@ -22672,6 +22621,13 @@ export interface components {
             amount: number;
             /** Name */
             name: string;
+        };
+        /** TopDepartments */
+        TopDepartments: {
+            /** Date */
+            date: string;
+            /** Rows */
+            rows: components["schemas"]["TopDepartment"][];
         };
         /** TopRecipientsResponse */
         TopRecipientsResponse: {
@@ -31604,9 +31560,7 @@ export interface operations {
     };
     list_departments_route_dayclose_departments_get: {
         parameters: {
-            query?: {
-                include_inactive?: boolean;
-            };
+            query?: never;
             header?: {
                 authorization?: string | null;
             };
@@ -33104,6 +33058,41 @@ export interface operations {
                 "application/json": components["schemas"]["PackActivateRequest"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reopen_pack_route_lottery_packs__pack_id__reopen_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                pack_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {
@@ -36653,6 +36642,39 @@ export interface operations {
             };
         };
     };
+    storebook_lines_route_storebook_lines_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreBookLinesResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     storebook_line_add_route_storebook_lines_post: {
         parameters: {
             query?: never;
@@ -36676,7 +36698,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["StoreBookAccountsResponse"];
+                    "application/json": components["schemas"]["StoreBookLinesResponse"];
                 };
             };
             /** @description Validation Error */
@@ -36711,7 +36733,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["StoreBookAccountsResponse"];
+                    "application/json": components["schemas"]["StoreBookLinesResponse"];
                 };
             };
             /** @description Validation Error */
@@ -36750,7 +36772,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["StoreBookAccountsResponse"];
+                    "application/json": components["schemas"]["StoreBookLinesResponse"];
                 };
             };
             /** @description Validation Error */
@@ -36787,76 +36809,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StoreBookMonthResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    storebook_starter_lines_route_storebook_starter_lines_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StoreBookStarterLinesResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    storebook_starter_take_route_storebook_starter_lines_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["StoreBookStarterTakeRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StoreBookAccountsResponse"];
                 };
             };
             /** @description Validation Error */

@@ -14,6 +14,7 @@ The invariants under test:
     (409) until it is unlocked,
   * module flag bundles: day_close ON for cstore, OFF for msb_hybrid.
 """
+from api.Modules.DayClose.Models import Department
 from tests._app import db, db_session
 from tests.conftest import login_admin, make_employee_client
 
@@ -74,9 +75,9 @@ def test_department_crud_roundtrip(client, test_store_id):
     assert client.get(
         "/api/v2/dayclose/departments", headers=h,
     ).json()["departments"] == []
-    assert len(client.get(
-        "/api/v2/dayclose/departments?include_inactive=1", headers=h,
-    ).json()["departments"]) == 1
+    with db_session():
+        assert db.session.query(Department).filter_by(
+            store_id=test_store_id).count() == 1
 
 
 def test_duplicate_department_name_conflicts(client, test_store_id):
@@ -332,12 +333,11 @@ def test_locked_day_refuses_deleting_a_close(client, test_store_id):
     assert client.delete(url, headers=h).json()["closes"] == []
 
 
-def test_employee_close_on_a_locked_day_is_refused(client, test_store_id):
+def test_a_close_on_a_locked_day_is_refused(client, test_store_id):
     h = _admin(client, test_store_id)
     _set_lock(client, h, "2026-08-24", True)
-    _emp_client, emp_jwt = make_employee_client(test_store_id)
     resp = client.post(
-        "/api/v2/dayclose/day/2026-08-24/closes", headers=_headers(emp_jwt),
+        "/api/v2/dayclose/day/2026-08-24/closes", headers=h,
         json=_close_payload(register_label="Register 9"),
     )
     assert resp.status_code == 409
@@ -346,17 +346,17 @@ def test_employee_close_on_a_locked_day_is_refused(client, test_store_id):
 # ── Permissions ────────────────────────────────────────────
 
 
-def test_employee_can_close_but_not_manage(client, test_store_id):
+def test_an_employee_reads_and_changes_nothing(client, test_store_id):
     admin_h = _admin(client, test_store_id)
     _mk_department(client, admin_h, "Grocery")
 
     emp_client, emp_jwt = make_employee_client(test_store_id)
     emp_h = _headers(emp_jwt)
-    # Submitting a close: allowed (day_close.create).
-    resp = client.post(
-        "/api/v2/dayclose/day/2026-08-20/closes", headers=emp_h,
-        json=_close_payload(register_label="Register 9"),
-    )
+    # Writing a close needs Daily book Edit, like deleting one.
+    body = _close_payload(register_label="Register 9")
+    url = "/api/v2/dayclose/day/2026-08-20/closes"
+    assert client.post(url, headers=emp_h, json=body).status_code == 403
+    resp = client.post(url, headers=admin_h, json=body)
     assert resp.status_code == 200, resp.text
     close_id = resp.json()["closes"][0]["id"]
     # Department catalog + deletion: denied (day_close.update).

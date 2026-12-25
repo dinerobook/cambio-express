@@ -32,10 +32,8 @@ from api.Modules.StoreBook.Services.accounts import (
 )
 from tests._place_department import place_department
 from api.Modules.StoreBook.Services.lines import add_line, lines_overview
-from api.Modules.StoreBook.Services.type_lines import (
-    ensure_type_line,
-)
 from tests._app import db, db_session
+from tests._type_line import ensure_type_line
 from tests.conftest import login_admin
 from tests.Modules.StoreBook.test_register_day import _flag_on, _store
 
@@ -167,20 +165,6 @@ def test_corrected_to_goods_or_gas_it_shows_by_itself():
             assert department_places(db.session, sid, [dept])[int(dept.id)] == (line, False)
 
 
-def test_the_ready_made_line_takes_no_department_that_pays_out():
-    from api.Modules.StoreBook.Services.accounts import stop_waiting
-    with db_session():
-        sid = _store("tl-coupon")
-        coupon = _dept(sid, "Coupons", "misc", is_negative_sales=True)
-        donation = _dept(sid, "Donations", "misc")
-        line = ensure_type_line(db.session, sid, "misc")
-        stop_waiting(db.session, sid, "misc")
-        assert _target(sid, donation) == Target(line_key(line.id), ADD)
-        assert department_places(db.session, sid, [coupon]) == {
-            int(coupon.id): (NONE, True),
-        }
-
-
 def test_goods_may_have_a_line_of_their_own():
     with db_session():
         sid = _store("tl-merch")
@@ -194,7 +178,6 @@ def test_goods_may_have_a_line_of_their_own():
 
 
 def test_a_new_department_waits_beside_a_type_that_has_a_line():
-    from api.Modules.StoreBook.Services.accounts import stop_waiting
     with db_session():
         sid = _store("tl-wait")
         old = _dept(sid, "Scratch PO", "lottery_cash")
@@ -205,12 +188,6 @@ def test_a_new_department_waits_beside_a_type_that_has_a_line():
         moved = _dept(sid, "Bills", "other_money")
         update_department(db.session, sid, int(moved.id), department_type="lottery_cash")
         assert _target(sid, moved) == Target(NONE)
-        # A person takes the ready-made line: its departments go on it.
-        stop_waiting(db.session, sid, "lottery_cash")
-        db.session.expire_all()
-        assert _target(sid, new) == _target(sid, moved) == Target(
-            line_key(line.id), SUBTRACT,
-        )
 
 
 def test_picking_an_out_line_subtracts_an_in_line_adds_and_none_is_none():

@@ -20,8 +20,8 @@ const INVOICE = {
 const OPEN = {
   invoices: [INVOICE],
   cards: [
-    { day: "2026-11-11", code: "3", name: "Credit", gross_cents: 48_699, fee_cents: 0, net_cents: 48_699 },
-    { day: "2026-11-11", code: "202", name: "Out side credit", gross_cents: 97_223, fee_cents: 0, net_cents: 97_223 },
+    { day: "2026-11-11", code: "3", name: "Credit", gross_cents: 48_699, fee_cents: 0, net_cents: 48_699, fee_locked: false },
+    { day: "2026-11-11", code: "202", name: "Out side credit", gross_cents: 97_223, fee_cents: 0, net_cents: 97_223, fee_locked: false },
   ],
   fees: [{ id: 4, day: "2026-12-09", fee_cents: 3_200, note: "Monthly fee" }],
   invoices_cents: 2_120_970, cards_cents: 145_922, fees_cents: 3_200,
@@ -52,6 +52,15 @@ describe("Fuel payments", () => {
     expect(screen.getByText("Credit (3)")).toBeInTheDocument();
     expect(screen.getByText("Out side credit (202)")).toBeInTheDocument();
     expect(screen.getByText("Monthly fee")).toBeInTheDocument();
+  });
+
+  it("says what a payment settled, without the kinds it did not hold", async () => {
+    mockFetch(routes({ "GET /api/v2/fuel/payments": { body: { ...PAYMENTS, total: 1, rows: [{
+      id: 1, pay_date: "2026-11-12", payee: "", ref_no: "", bank: "", amount_cents: 100,
+      invoice_count: 1, card_count: 1, fee_count: 0,
+    }] } } }));
+    renderRoute(<FuelPayments />, { path: "/fuel/payments" });
+    expect(await screen.findByText("1 invoice, 1 card amount")).toBeInTheDocument();
   });
 
   it("records a payment of what was ticked, and the amount follows the ticks", async () => {
@@ -101,6 +110,18 @@ describe("Fuel payments", () => {
     expect(callsTo(calls, "POST /api/v2/fuel/payments")[0].body).toMatchObject({
       cards: [{ day: "2026-11-11", code: "3" }, { day: "2026-11-11", code: "202" }],
     });
+  });
+
+  it("calls a card by its name, and says why a paid day's rest has no fee", async () => {
+    mockFetch(routes({ "GET /api/v2/fuel/payments/open": { body: { ...OPEN, cards: [
+      { ...OPEN.cards[0], fee_locked: true }, OPEN.cards[1],
+    ] } } }));
+    renderRoute(<FuelPayments />, { path: "/fuel/payments" });
+    expect(await screen.findByText("Came after it was paid")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /^Set the fee for .*Credit \(3\)/ }));
+    const dialog = within(await screen.findByRole("dialog", { name: /Credit \(3\)/ }));
+    expect(dialog.getByText(/already paid/)).toBeInTheDocument();
+    expect(dialog.queryByRole("textbox")).toBeNull();
   });
 
   it("asks before deleting a fee of its own", async () => {

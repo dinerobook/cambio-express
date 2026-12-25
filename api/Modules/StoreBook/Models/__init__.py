@@ -173,15 +173,14 @@ def _money_field_keys() -> list[str]:
 
 
 def _count_field_keys() -> list[str]:
-    """The plain-integer companions (counts, gallons) — NOT money,
-    so they never take part in the cents math."""
+    """The boxes beside a money box that hold gallons — NOT money, so
+    they never take part in the cents math."""
     keys: list[str] = []
     for column in FIELD_GROUPS:
         for section in column["sections"]:
             for field in section["fields"]:
-                for extra in ("count_field", "gallons_field"):
-                    if field.get(extra):
-                        keys.append(field[extra])
+                if field.get("gallons_field"):
+                    keys.append(field["gallons_field"])
     return keys
 
 
@@ -246,16 +245,15 @@ LINE_SOURCES: tuple[str, ...] = ("entry", "formula", "carry")
 WORKED_SOURCES: frozenset[str] = frozenset({"formula", "carry"})
 
 
-# The count / gallons box that sits beside a money box, by money key.
-# A register import that fills the money fills its companion too.
-# The fuel line's volume box.
+# The gallons box that sits beside a money box, by money key. A
+# register import that fills the money fills its companion too.
 GALLONS_FIELD = "fuel_gallons"
 FIELD_COMPANION: dict[str, str] = {
-    field["key"]: field.get("count_field") or field["gallons_field"]
+    field["key"]: field["gallons_field"]
     for column in FIELD_GROUPS
     for section in column["sections"]
     for field in section["fields"]
-    if field.get("count_field") or field.get("gallons_field")
+    if field.get("gallons_field")
 }
 
 
@@ -314,9 +312,8 @@ class StoreDailyEntry(Base):
     notes      = Column(Text, nullable=False, default="")
     updated_at = Column(DateTime, default=utc_now)
     # Lock, mirroring the MSB daily book: a locked day rejects
-    # operator writes until an admin unlocks it. POS imports are
-    # deliberately NOT blocked by the lock — see the Services
-    # module for why.
+    # operator writes, and the register leaves it alone, until an admin
+    # unlocks it.
     locked_at  = Column(DateTime, nullable=True)
     locked_by  = Column(Integer, ForeignKey("tenancy_user.id"), nullable=True)
     # The figures of the worked-out lines (formulas, carried figures)
@@ -354,9 +351,8 @@ class StoreDailyEntryOriginal(Base):
     """What the POS reported for one field, before any operator
     edit.
 
-    The page shows this under the input as "Orig. Val", green when
-    the operator's value still matches and red when they overrode
-    it. Keeping it separate from the entry row means correcting a
+    The page shows this under the input, red when the box holds
+    another figure. Keeping it separate from the entry row means correcting a
     figure never destroys what the register actually said, and a
     re-import can restore it — the auditable version of "trust the
     ledger, not the stored value".
@@ -531,10 +527,9 @@ class StoreBookLine(Base):
 
 class StarterLine(Base):
     """One ready-made Daily book line, kept by the superadmin for every
-    store (System → Starting lines; owner, 2026-12-22). A store ticks
-    the ones it needs on Chart of accounts → Lines and gets them as its
-    own ``StoreBookLine`` rows, once: changing this list changes no
-    store (``Services.starter_lines``)."""
+    store (System → Starting lines; owner, 2026-12-22). A store
+    picks one in the Daily book's Add line and gets it as its own
+    ``StoreBookLine`` row, once: changing this list changes no store (``Services.starter_lines``)."""
 
     __tablename__ = "retail_starter_line"
     id         = Column(Integer, primary_key=True)

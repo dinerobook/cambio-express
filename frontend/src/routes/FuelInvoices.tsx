@@ -8,7 +8,7 @@ import {
 import { ApiError, apiErrorMessage } from "../lib/api";
 import { canDo } from "../lib/access";
 import { csvMoney } from "../lib/csv";
-import { csvDate, formatDate, todayIso } from "../lib/datetime";
+import { csvDate, formatDate, isIsoDay, todayIso } from "../lib/datetime";
 import { fmtMoney2, fmtQuantity } from "../lib/formatters";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
 import {
@@ -262,6 +262,7 @@ function InvoiceModal({ row, tanks, readOnly, onClose, onSaved }: {
       setError(t("fuel.inv.needLine"));
       return;
     }
+    if (!isIsoDay(date)) { setError(t("fuel.pickDate")); return; }
     setBusy(true);
     setError(null);
     try {

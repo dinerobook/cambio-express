@@ -51,7 +51,7 @@ const PL: RetailPLData = {
   ],
   checks: {
     register_days_not_in_book: ["2026-11-29"], days_not_closed: [],
-    fuel_days_differ: [], fuel_below_empty: [], fuel_big_sticks: [], fuel_sold_missing: [],
+    fuel_days_differ: [], fuel_below_empty: [], fuel_big_sticks: [], fuel_sold_missing: [], fuel_not_set_up: [],
     pass_through_in_sales: [], no_goods_cost: false, bank_on_monthly: false,
     bank_rows_without_category: 0,
   },

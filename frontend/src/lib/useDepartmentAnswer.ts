@@ -51,16 +51,20 @@ export function useDepartmentAnswer({ name, existing }: {
 
   // ── The type ── Settled already: its own answer, whatever its name
   // reads like now. New, or its name left a doubt: what the name says.
+  // A name that says nothing of itself (KEY COPY, WINNERS) is no reason
+  // to start from another type than the saved one.
   const saved = existing?.type_group ?? "";
-  const settledSaved = saved !== "" && existing?.needs !== "kind";
+  const settledSaved = saved !== "" && (
+    existing?.needs !== "kind" || (said?.type_group != null && !said.sure));
   const group = picked ?? (settledSaved ? saved : said?.type_group ?? "");
   const asSaved = existing != null && group === saved && saved !== "";
   const byName = group !== "" && said?.type_group === group;
 
-  // ── A negative department ──
+  // ── A negative department ── A saved tick stays with its type; where
+  // the type is still asked, a name that says money out sets it too.
+  const saysOut = byName && said.is_negative_sales;
   const negative = negativePicked ?? (
-    asSaved && settledSaved ? existing.is_negative_sales
-      : byName && said.is_negative_sales);
+    asSaved ? existing.is_negative_sales || (!settledSaved && saysOut) : saysOut);
 
   // ── The commission ── On what is sold for others. Nothing is kept of
   // money paid out.
@@ -106,11 +110,12 @@ export function useDepartmentAnswer({ name, existing }: {
     retry() { void kinds.refetch(); },
     /** The type and the tick are as they were saved. */
     asSaved: asSaved && negative === existing.is_negative_sales,
-    /** The name said it, nobody picked: worth a word over the cards. */
+    /** The name said it, nobody picked: worth a word under the box. */
     guessed: picked == null && group !== "" && !settledSaved,
     unclear: picked == null && group === "" && typed !== "" && looked && list != null,
     /** The name says another type than the one chosen. */
     looksLike: looked && group !== "" && said?.type_group && said.type_group !== group
+      && (said.sure || existing == null)
       ? said.type_group : null,
     /** The name reads like money paid out, and the tick is off. */
     looksNegative: looked && byName && said.is_negative_sales && !negative,

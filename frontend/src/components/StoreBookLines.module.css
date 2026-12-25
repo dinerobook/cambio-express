@@ -1,0 +1,87 @@
+/* "Add line" and "Edit lines" on the Daily book. Tokens only. */
+
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0.7rem 0;
+  border-top: 1px solid var(--db-border-subtle);
+}
+
+/* ── Ready-made names ──────────────────────────────────────── */
+
+.ready {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.readyTitle {
+  margin: 0;
+  color: var(--db-text-muted);
+}
+
+.level {
+  margin: 0 0 0.35rem;
+  font-size: 0.875rem;
+  color: var(--db-text-muted);
+}
+
+.names {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+/* ── The list ──────────────────────────────────────────────── */
+
+.intro {
+  margin: 0;
+  color: var(--db-text-muted);
+}
+
+.section {
+  margin-top: 1rem;
+}
+
+.sectionTitle {
+  margin: 0 0 0.2rem;
+  font-family: var(--db-font-display);
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--db-text-muted);
+}
+
+.lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.line {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 3rem;
+  padding: 0.4rem 0;
+  border-top: 1px solid var(--db-border-subtle);
+}
+
+.lineText {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.name {
+  font-weight: 600;
+  color: var(--db-text);
+}
+
+.note {
+  font-size: 0.875rem;
+  color: var(--db-text-muted);
+}

@@ -1,4 +1,4 @@
-// A department's type, as the person sees it (Account → Departments,
+// A department's type, as the person sees it (Setup → Departments,
 // the Modisoft department import, the chart of accounts). The owner,
 // 2026-12-23: a person picks one of FIVE, Merchandise, Lottery,
 // Service, Fuel, Misc (Other Income). They are the
@@ -77,10 +77,8 @@ export function groupOfType(
   return row ? groupNameOf(row.group_key, list?.groups) : "";
 }
 
-// The starting rule rows, in English and Spanish while the superadmin
-// keeps the name they started with. A type the
-// superadmin made or renamed shows its own name, untranslated, like
-// every name a person typed.
+// The rule rows in English and Spanish. A row this list does not know
+// shows the name the server sent.
 const SEED: Record<string, { name: string; label: MessageKey }> = {
   merchandise: { name: "Merchandise", label: "dept.type.merchandise" },
   fuel: { name: "Fuel", label: "dept.type.fuel" },

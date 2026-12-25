@@ -32,16 +32,16 @@ vi.mock("../api/fuel", async (importOriginal) => ({
   deleteFuelGrade: (...a: unknown[]) => deleteFuelGrade(...a),
 }));
 
-const REGULAR = { id: 1, code: "001", name: "Regular", kind: "tank", sort_order: 1, blend: [], in_use: true };
-const SUPER = { id: 3, code: "003", name: "Super", kind: "tank", sort_order: 3, blend: [], in_use: true };
+const REGULAR = { id: 1, code: "001", name: "Regular", kind: "tank", blend: [], in_use: true };
+const SUPER = { id: 3, code: "003", name: "Super", kind: "tank", blend: [], in_use: true };
 const PLUS = {
-  id: 2, code: "002", name: "Plus", kind: "blend", sort_order: 2, in_use: false,
+  id: 2, code: "002", name: "Plus", kind: "blend", in_use: false,
   blend: [
     { source_grade_id: 1, source_name: "Regular", percent: 66 },
     { source_grade_id: 3, source_name: "Super", percent: 34 },
   ],
 };
-const DIESEL = { id: 4, code: "004", name: "Diesel", kind: "tank", sort_order: 4, blend: [], in_use: false };
+const DIESEL = { id: 4, code: "004", name: "Diesel", kind: "tank", blend: [], in_use: false };
 
 function grades(over: Record<string, unknown> = {}) {
   return {

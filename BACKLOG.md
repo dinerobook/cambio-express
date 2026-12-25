@@ -586,7 +586,7 @@ fixtures of the same shape (`tests/Modules/PosImport/movement_fixtures.py`).
       transfers with their fees, check fees, cards, pay-at-pump cards
       and payouts. Opt-in per store (`register_day_book`), shown under
       each line as the register's figure, never over a typed number
-      (`api/Modules/StoreBook/CLAUDE.md`). Nothing reaches a P&L line.
+      (`api/Modules/StoreBook/CLAUDE.md`). The Retail P&L reads the book.
 - [ ] The day's "Registers" section and the dashboard's drawer
       over/short tile were removed (owner, 2026-11-23). Left behind
       on purpose, to remove in their own PR once nothing else needs
@@ -597,9 +597,14 @@ fixtures of the same shape (`tests/Modules/PosImport/movement_fixtures.py`).
       snapshot. Booking tickets still writes register closes; the
       dashboard sales, department reports and journal export read
       them.
+- [ ] Server parts no screen reads, left in the 2026-12-24 Retail
+      audit because tests or the upload path lean on them: the fuel
+      grades, refunds and opening cash on the PJR day aggregate,
+      `parse_pjr`, and the transactions list's `register_id` /
+      `changed_since` filters.
 - [x] Chart of accounts (owner, 2026-11-28): a store says which
       daily book line each register department goes to, added or
-      subtracted (`/store-book/accounts`, same flag). The default is
+      subtracted (`/account/chart-of-accounts`, same flag). The default is
       the department's type, so nothing moves until a store changes
       it (`api/Modules/StoreBook/CLAUDE.md`).
 - [x] A store's own daily book lines (owner, 2026-11-28): add a line

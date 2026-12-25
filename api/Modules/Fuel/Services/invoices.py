@@ -8,8 +8,8 @@ typed is what the line costs, and the invoice's total is its lines.
 An invoice's gallons are the Fuel book's Delivered for its date and
 grade (``deliveries``), unless a person typed another number on the
 day (a typed number is kept, as everywhere in the books). Cost per
-gallon (``amount / net gallons``) is kept for the fuel profit and the
-over / short at cost (Retail P&L, later).
+gallon (``amount / net gallons``) is what the Retail P&L's fuel profit
+and its over / short at cost read (``Services/cost.py``).
 """
 from __future__ import annotations
 
@@ -68,15 +68,10 @@ def cost_per_gallon_cents(amount_cents: int, gallons: float) -> int | None:
 
 def list_invoices(
     db: Session, store_id: int, *, q: str = "",
-    start: date | None = None, end: date | None = None,
 ) -> Any:
     """The store's invoices, newest first, as a query for the list's
     paging. ``q`` matches the payee, invoice or bill-of-lading number."""
     query = db.query(FuelInvoice).filter(FuelInvoice.store_id == store_id)
-    if start is not None:
-        query = query.filter(FuelInvoice.invoice_date >= start)
-    if end is not None:
-        query = query.filter(FuelInvoice.invoice_date <= end)
     text = q.strip().lower()
     if text:
         like = f"%{text}%"
@@ -175,7 +170,7 @@ def _not_paid(db: Session, inv: FuelInvoice) -> None:
         FuelPaymentItem.invoice_id == inv.id,
     ).first() is not None:
         raise FuelInvoiceError(
-            "That invoice is already paid; delete its payment first.",
+            "That invoice is already paid. Undo its payment on the Payments tab first.",
         )
 
 

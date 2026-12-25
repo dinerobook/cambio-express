@@ -1,9 +1,9 @@
-"""Answer of ``GET /dashboard/summary`` — one shape per role.
+"""Answer of ``GET /dashboard/summary`` — one shape per view.
 
 The route returns the dict its builders make, unchanged; this model
 documents it (``response_model=None, responses={200: {"model": …}}``)
 and the test suite's response contract proves it on every test
-answer. ``role`` tells the three apart.
+answer. ``view`` tells the two apart.
 """
 from typing import Annotated, Literal
 
@@ -22,14 +22,14 @@ class TopDepartment(_Strict):
     amount: float
 
 
-class DayCloseSnapshot(_Strict):
+class TopDepartments(_Strict):
     date: str
-    gross_sales: float
-    sales_tax: float
-    over_short: float | None
-    uncounted_drawers: int
-    closes: int
-    top_departments: list[TopDepartment]
+    rows: list[TopDepartment]
+
+
+class DaySales(_Strict):
+    date: str
+    amount: float
 
 
 class LotterySnapshot(_Strict):
@@ -37,7 +37,6 @@ class LotterySnapshot(_Strict):
     tickets_sold: int
     value: float
     uncounted_active_packs: int
-    active_packs: int
 
 
 class RegisterActivityBlock(_Strict):
@@ -107,7 +106,8 @@ class ReceiptRow(_Strict):
     transaction_no: str
     register_id: str
     cashier_id: str
-    receipt_at: str | None
+    cashier_name: str
+    kind: str
     ended_at: str | None
     business_date: str
     total: float
@@ -122,7 +122,6 @@ class AdminDashboardKpis(_Strict):
     today_transfers: int
     pending_ach: int
     today_report_entered: bool
-    net_income_month: float | None
 
 
 class DashboardPLMonth(_Strict):
@@ -179,11 +178,9 @@ class DashboardBankAccount(_Strict):
 class AdminDashboard(_Strict):
     # The store's numbers (``dashboard_overview.read``).
     view: Literal["overview"]
-    # Read by the SPA before ``view``; one release, then dropped.
-    role: Literal["admin"]
     today: str
     modules: list[str]
-    day_close: DayCloseSnapshot | None
+    top_departments: TopDepartments | None
     lottery: LotterySnapshot | None
     sales: SalesBlock | None
     purchases: PurchasesBlock | None
@@ -229,11 +226,9 @@ class EmployeeTotals(_Strict):
 class EmployeeDashboard(_Strict):
     # "My day" (``dashboard.read``).
     view: Literal["day"]
-    # Read by the SPA before ``view``; one release, then dropped.
-    role: Literal["employee"]
     today: str
     modules: list[str]
-    day_close: DayCloseSnapshot | None
+    store_sales: DaySales | None
     lottery: LotterySnapshot | None
     # ``register`` is a BaseModel method name, so the field takes it
     # as an alias.

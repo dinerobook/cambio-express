@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 
 import {
   pullStoreBookRegister, restoreStoreBookField, setStoreBookLock,
-  updateStoreBookDay, useStoreBookDay, storeBookLabel,
+  updateStoreBookDay, updateStoreBookLine, useStoreBookDay, storeBookLabel,
   type StoreBookCardBrandList, type StoreBookCardBrand,
   type StoreBookDay as StoreBookSheet, type StoreBookField,
   type StoreBookRegisterDay, type StoreBookRegisterItem,
@@ -32,14 +32,16 @@ import {
 import styles from "./StoreBookDay.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { RegisterFigure } from "../components/RegisterFigure";
+import StoreBookLines from "../components/StoreBookLines";
 import { tn, useT } from "../i18n";
 import { navWord } from "../i18n/navWords";
 
 // /app/store-book/day?date=YYYY-MM-DD — one store day.
 //
-// Three columns that balance: Sales, Tenders, Deposit & balance.
-// over/short is tenders − sales and it is the point of the page,
-// so it recomputes as you type rather than on save.
+// Two columns that balance: In and Out. over/short is Out − In and it
+// is the point of the page, so it recomputes as you type rather than
+// on save. Each card ends with "Add line" and "Edit lines"
+// (components/StoreBookLines.tsx).
 //
 // The frame is the one the MSB daily book uses (DayBookChrome): a
 // sticky toolbar with the day stepper dead centre and over/short +
@@ -474,6 +476,22 @@ export default function StoreBookDay() {
     }
   }
 
+  /** The register's money for a line the store had switched off: on
+   *  again, and taken by this day. */
+  async function onSwitchOn(item: StoreBookRegisterItem) {
+    setPulling(true);
+    try {
+      const lines = await updateStoreBookLine(item.code, { hidden: false });
+      qc.setQueriesData({ queryKey: ["storebook", "lines"] }, lines);
+      await pullRegister(false);
+      void qc.invalidateQueries({ queryKey: ["storebook"] });
+    } catch (err) {
+      toastApiError(err, t("sbLines.saveFailed"));
+    } finally {
+      setPulling(false);
+    }
+  }
+
   async function onToggleLock() {
     setBusy(true);
     try {
@@ -631,6 +649,7 @@ export default function StoreBookDay() {
               busy={pulling}
               pullFailed={pullFailed}
               onRefresh={() => { void onRefreshRegister(); }}
+              onSwitchOn={(item) => { void onSwitchOn(item); }}
             />
           )}
 
@@ -732,6 +751,9 @@ export default function StoreBookDay() {
                   })}
                   {column.column === "tenders" && chevronCents !== 0 && (
                     <ChevronRewardsRow cents={chevronCents} />
+                  )}
+                  {!locked && (column.column === "sales" || column.column === "tenders") && (
+                    <StoreBookLines side={column.column} />
                   )}
                 </Card>
               </div>
@@ -1006,7 +1028,7 @@ function ChevronRewardsRow({ cents }: { cents: number }) {
  *  covers, how many lines a person changed, and anything it reported
  *  that the sheet could not place. */
 function RegisterStrip({
-  register, changed, locked, canEdit, busy, pullFailed, onRefresh,
+  register, changed, locked, canEdit, busy, pullFailed, onRefresh, onSwitchOn,
 }: {
   register: StoreBookRegisterDay;
   changed: number;
@@ -1016,6 +1038,7 @@ function RegisterStrip({
   /** The page's own pull as the day opened failed. */
   pullFailed: boolean;
   onRefresh: () => void;
+  onSwitchOn: (item: StoreBookRegisterItem) => void;
 }) {
   const t = useT();
 
@@ -1128,8 +1151,18 @@ function RegisterStrip({
           <ItemList items={register.unplaced} name={itemName} />
           {/* A department is put on a line on the Chart of accounts'
               Departments tab, a payment type number on its Payment
-              types tab: each link opens the tab that places it. */}
-          {register.unplaced.some((item) => item.kind !== "payment_type") && (
+              types tab: each link opens the tab that places it. A
+              switched-off line is switched on right here. */}
+          {canDo("chart_of_accounts.update") && !locked && register.unplaced
+            .filter((item) => item.kind === "line").map((item) => (
+              <Button
+                key={item.code} tone="secondary" size="sm"
+                onClick={() => onSwitchOn(item)}
+              >
+                {t("sbDay.reg.switchOn", { name: storeBookLabel(item.code, item.name) })}
+              </Button>
+            ))}
+          {register.unplaced.some((item) => item.kind === "department") && (
             <ButtonLink to="/account/chart-of-accounts" tone="secondary" size="sm">
               {navWord("Chart of accounts")}
             </ButtonLink>

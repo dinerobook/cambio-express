@@ -1,7 +1,7 @@
 import { TabsBar, TabsLink } from "./ui";
 import { useT } from "../i18n";
 
-/** The fuel book's pages: the day, its invoices, and its grades. */
+/** The fuel book's pages: the day, invoices, payments, grades. */
 export function FuelTabs() {
   const t = useT();
   return (

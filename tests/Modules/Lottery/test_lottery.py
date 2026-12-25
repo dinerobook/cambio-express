@@ -136,6 +136,56 @@ def test_status_filter_and_duplicate_pack(client, test_store_id):
     assert len(active) == 1
 
 
+def test_a_pack_closed_by_mistake_goes_back(client, test_store_id):
+    """Settling an uncounted pack books every ticket left as sold; the
+    undo takes that count off again. A person's own count stays."""
+    h = _admin(client, test_store_id)
+    game = _mk_game(client, h, price=20.0, per_pack=100)
+    pack = _mk_active_pack(client, h, game["id"], day="2026-08-01")
+    url = f"/api/v2/lottery/packs/{pack['id']}"
+    count = "/api/v2/lottery/day/2026-08-02/counts"
+    client.post(count, headers=h, json={"pack_id": pack["id"], "closing_ticket": 10})
+
+    def total(day):
+        return client.get(f"/api/v2/lottery/day/{day}", headers=h).json()["total_value"]
+
+    assert client.post(f"{url}/reopen", headers=h).status_code == 409  # still on sale
+    client.post(f"{url}/settle", headers=h, json={"on": "2026-08-03"})
+    assert total("2026-08-03") == 1_800.0
+    back = client.post(f"{url}/reopen", headers=h)
+    assert back.status_code == 200, back.text
+    assert back.json()["pack"]["status"] == "active"
+    assert back.json()["pack"]["settled_on"] is None
+    assert total("2026-08-03") == 0 and total("2026-08-02") == 200.0
+
+    client.post(f"{url}/return", headers=h, json={"on": "2026-08-03", "next_ticket": 30})
+    assert client.post(f"{url}/reopen", headers=h).json()["pack"]["status"] == "active"
+    assert total("2026-08-03") == 400.0   # a person's own count stays
+
+
+def test_a_received_pack_returned_by_mistake_is_received_again(client, test_store_id):
+    h = _admin(client, test_store_id)
+    game = _mk_game(client, h)
+    pack = client.post("/api/v2/lottery/packs", headers=h, json={
+        "game_id": game["id"], "pack_number": "0007", "received_on": "2026-08-01",
+    }).json()["pack"]
+    url = f"/api/v2/lottery/packs/{pack['id']}"
+    client.post(f"{url}/return", headers=h, json={"on": "2026-08-02"})
+    assert client.post(f"{url}/reopen", headers=h).json()["pack"]["status"] == "received"
+
+
+def test_bins_are_listed_like_the_counter(client, test_store_id):
+    h = _admin(client, test_store_id)
+    game = _mk_game(client, h)
+    for number, where in (("a", "10"), ("b", "2"), ("c", "B1"), ("d", "1")):
+        client.post("/api/v2/lottery/packs", headers=h, json={
+            "game_id": game["id"], "pack_number": number, "received_on": "2026-08-01",
+            "activate": {"activated_on": "2026-08-01", "opening_ticket": 0, "bin_number": where},
+        })
+    rows = client.get("/api/v2/lottery/day/2026-08-02", headers=h).json()["rows"]
+    assert [x["bin_number"] for x in rows] == ["1", "2", "10", "B1"]
+
+
 # ── Day counts ─────────────────────────────────────────────
 
 
@@ -289,7 +339,7 @@ def test_count_before_activation_is_refused(client, test_store_id):
         json={"pack_id": pack["id"], "closing_ticket": 20},
     )
     assert resp.status_code == 409
-    assert "activated on 2026-08-10" in resp.json()["detail"]
+    assert "went on sale on 2026-08-10" in resp.json()["detail"]
     summary = client.get("/api/v2/lottery/day/2026-08-05",
                          headers=h).json()
     assert summary["total_value"] == 0

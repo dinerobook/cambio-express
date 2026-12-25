@@ -52,6 +52,9 @@ class CardRow:
     name: str
     gross_cents: int
     fee_cents: int
+    # The day was paid already and this is what changed since: its fee
+    # went with that payment and cannot be set here.
+    fee_locked: bool = False
 
     @property
     def net_cents(self) -> int:
@@ -204,6 +207,7 @@ def open_items(db: Session, store_id: int) -> OpenItems:
             cards.append(CardRow(
                 day=row.day, code=row.code, name=row.name,
                 gross_cents=row.net_cents - settled, fee_cents=0,
+                fee_locked=True,
             ))
     codes = _jobber_codes(db, store_id)
     lone = {
@@ -221,7 +225,7 @@ def open_items(db: Session, store_id: int) -> OpenItems:
             # Paid, and the register's figure is gone: give it back.
             cards.append(CardRow(
                 day=day, code=code, name=codes[code],
-                gross_cents=-settled, fee_cents=0,
+                gross_cents=-settled, fee_cents=0, fee_locked=True,
             ))
     for (day, code), fee_cents in lone.items():
         # A fee whose card money is gone (the payment type was moved, a
@@ -249,7 +253,7 @@ def set_card_fee(
     if fee_cents < 0:
         raise FuelPaymentError("A fee cannot be below zero.")
     if (day, code) in _settled(db, store_id)[1]:
-        raise FuelPaymentError("That card row is already paid; delete its payment first.")
+        raise FuelPaymentError("That card row is already paid. Undo its payment first.")
     row = db.query(FuelCardFee).filter_by(store_id=store_id, day=day, code=code).first()
     if fee_cents == 0 and row is not None:
         # Taking a fee off is always possible, its card money there or not.
@@ -296,7 +300,7 @@ def delete_own_fee(db: Session, store_id: int, fee_id: int) -> None:
     if fee is None or int(fee.store_id) != store_id or fee.code is not None:
         raise FuelPaymentNotFound("That fee was not found.")
     if fee_id in _settled(db, store_id)[2]:
-        raise FuelPaymentError("That fee is already paid; delete its payment first.")
+        raise FuelPaymentError("That fee is already paid. Undo its payment first.")
     db.delete(fee)
     db.flush()
 

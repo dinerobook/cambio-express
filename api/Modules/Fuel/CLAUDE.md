@@ -73,7 +73,7 @@ BOL numbers, and per TANK grade the net gallons and the line's amount.
 No fee / freight / tax breakdown: the owner types the total ("fees alag
 dikhane ki zarurat q ha? total amount likh den gay"); the invoice total
 is its lines, cost per gallon = amount / gallons (shown under Delivered
-on the day, kept for fuel profit and over / short at cost later).
+on the day; the Retail P&L's fuel profit and over / short at cost read it).
 Rights: `day_close.read` to list, `day_close.update` to add, change or
 delete (audited). The same number from the same payee is refused (409).
 

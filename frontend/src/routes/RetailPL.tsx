@@ -534,6 +534,12 @@ function GoodToKnow({ pl, canEdit }: { pl: RetailPLData; canEdit: boolean }) {
       grade: d.name, day: formatDate(d.day),
     }));
   }
+  say("notSetUp", c.fuel_not_set_up.length > 0, () => (
+    <>
+      {t("rpl.know.fuelNotSetUp", { grades: c.fuel_not_set_up.join(", ") })}{" "}
+      <AppLink to="/fuel/grades" fallback="text">{t("fuel.unsetLink")}</AppLink>
+    </>
+  ));
   say("pass", c.pass_through_in_sales.length > 0, () => (
     <>
       {t("rpl.know.passThrough", {

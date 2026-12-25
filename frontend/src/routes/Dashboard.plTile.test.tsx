@@ -38,13 +38,13 @@ const PL: DashboardPLMonth = {
 
 function admin(pl: DashboardPLMonth | null): AdminDashboard {
   return {
-    view: "overview", role: "admin", today: "2026-11-26", modules: [],
-    day_close: null, lottery: null, sales: null, purchases: null,
+    view: "overview", today: "2026-11-26", modules: [],
+    top_departments: null, lottery: null, sales: null, purchases: null,
     clocked_in: [], register: null, recent_receipts: [],
     transfers_rollup: null, pl_month: pl,
     kpis: {
       total_transfers: 0, today_transfers: 0, pending_ach: 0,
-      today_report_entered: false, net_income_month: pl?.net_profit ?? null,
+      today_report_entered: false,
     },
     company_stats: [], recent_transfers: [], recent_batches: [],
     stripe_accounts: [],

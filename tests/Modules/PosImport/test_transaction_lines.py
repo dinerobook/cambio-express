@@ -159,8 +159,11 @@ def test_voided_view_lists_cancelled_lines_at_their_price(client, test_store_id,
     body = _get(client, _admin(client, test_store_id), show="voided").json()
     assert [r["description"] for r in body["rows"]] == ["VOIDED CHIPS"]
     row = body["rows"][0]
-    assert (row["status"], row["amount"], row["unit_price"]) == ("cancel", 0.0, 1.99)
+    assert (row["status"], row["amount"], row["unit_price"]) == ("cancel", 1.99, 1.99)
     assert row["cost"] is None
+    # Passport writes 0 as a voided item's amount: the total is what it
+    # rang at.
+    assert body["total_amount"] == pytest.approx(1.99)
 
 
 def test_cost_and_margin_come_from_the_price_book(client, test_store_id, day):

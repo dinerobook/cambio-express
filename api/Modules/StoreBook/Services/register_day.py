@@ -127,7 +127,7 @@ from api.Modules.StoreBook.Services import (
 )
 from api.Modules.StoreBook.Services.accounts import (
     FUEL_LINE, MERCHANDISE, MERCHANDISE_TYPE, NON_TAXABLE_LINE,
-    NONE, TAXABLE_LINE, TYPE_LINES, Target, apart_effect,
+    NONE, TAXABLE_LINE, Target, apart_effect,
     department_amounts, mcm_reports_net, splits_by_tax_report,
     target_columns, targets_for, totalizer_sales_cents, type_places,
 )
@@ -825,7 +825,7 @@ __all__ = [
     "PROBLEM_TAX_SPLIT", "PROBLEM_WAITING", "REGISTER_DAY_FLAG",
     "REGISTER_EXTRAS",
     "RegisterDay", "RegisterDayBeforeStart", "RegisterDayNotReady",
-    "RegisterItem", "TYPE_LINES", "register_report_days",
+    "RegisterItem", "register_report_days",
     "fill_for_person", "filled_words", "take_register_days",
     "before_register_start", "is_pending", "pull_register_day",
     "record_register_start", "register_day", "register_day_enabled",

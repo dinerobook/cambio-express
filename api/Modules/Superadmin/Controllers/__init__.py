@@ -26,7 +26,7 @@ from api.Modules.Monthly.Requests.transactions import (
 )
 from api.Modules.StoreBook.Requests import (
     StarterLineListResponse, StarterLineResponse, StarterLineRow,
-    StarterLineType, StarterLineWriteRequest,
+    StarterLineWriteRequest,
 )
 from api.Core.Address import (
     AddressError, address_of, address_row, clean_address,
@@ -2497,8 +2497,8 @@ def superadmin_delete_category_template_route(
 # ── Starting lines (owner, 2026-12-22) ───────────────────────────
 #
 # The ready-made Daily book lines, basic to advanced, one list for
-# every retail store; a store ticks what it needs on Chart of accounts
-# → Lines. Changing the list changes no store.
+# every retail store, offered by "Add line" on its Daily book. Changing
+# the list changes no store.
 
 
 def _starter_or_404(db: Session, line_id: int) -> Any:
@@ -2510,7 +2510,7 @@ def _starter_or_404(db: Session, line_id: int) -> Any:
 
 
 def _starter_row(row: Any) -> StarterLineRow:
-    from api.Modules.StoreBook.Controllers import starter_fields
+    from api.Modules.StoreBook.Services.starter_lines import starter_fields
     return StarterLineRow(**starter_fields(row))
 
 
@@ -2520,17 +2520,9 @@ def superadmin_starter_lines_route(
     claims: dict[str, Any] = Depends(get_principal),
 ) -> StarterLineListResponse:
     """Every ready-made line, basic first."""
-    from api.Modules.DayClose.Services.department_types import list_types
     from api.Modules.StoreBook.Services.starter_lines import list_starters
     _gate(db, claims, "sa_starter_lines", "read")
-    return StarterLineListResponse(
-        rows=[_starter_row(r) for r in list_starters(db)],
-        types=[
-            StarterLineType(key=str(t.key), name=str(t.name or ""))
-            # One with a built-in place (goods, gas) needs no line.
-            for t in list_types(db) if not t.book_line
-        ],
-    )
+    return StarterLineListResponse(rows=[_starter_row(r) for r in list_starters(db)])
 
 
 @router.post(

@@ -2,7 +2,7 @@
 
 Mounts at `/api/v2/dayclose/*`:
 
-  GET    /departments              list departments (?include_inactive=1)
+  GET    /departments              list departments
   GET    /departments/missing      register numbers no department holds
   GET    /departments/suggest      what a department's name says it is
   POST   /departments              create department
@@ -23,11 +23,10 @@ Mounts at `/api/v2/dayclose/*`:
                                    shift key; dept lines replace-all)
   DELETE /closes/{id}              remove a close (admin)
 
-Cashiers (employees) hold day_close.create/read so they can submit
-their own shift close; a day locked on the store daily book refuses
-both writes (409) until it is unlocked. Departments are added (and
-imported), edited and deleted with the Departments Add / Edit / Delete
-boxes; deleting a register close needs Day close Edit. Every mutation
+Writing or deleting a register close needs Daily book Edit; a day locked
+on the store daily book refuses both (409) until it is unlocked.
+Departments are added (and imported), edited and deleted with the
+Departments Add / Edit / Delete boxes. Every mutation
 records an operator-audit row (invariant #7).
 """
 from datetime import date
@@ -93,7 +92,6 @@ from api.Modules.DayClose.Services.department_types import (
     DepartmentTypeError,
     list_groups,
     list_types,
-    takes_commission,
     type_by_key,
 )
 from api.Modules.DayClose.Services.commission_dates import commission_periods
@@ -121,7 +119,6 @@ def _department_row(
     )
     return DepartmentRow(
         id=d.id, name=d.name or "",
-        is_active=bool(d.is_active),
         type_group=str(typ.group_key) if typ is not None else "",
         department_type=d.department_type or "merchandise",
         is_taxable=bool(d.is_taxable),
@@ -186,15 +183,10 @@ def _extras(body: Any) -> dict[str, Any]:
 
 def type_row(t: Any) -> DepartmentTypeRow:
     return DepartmentTypeRow(
-        id=int(t.id), key=str(t.key), name=str(t.name or ""),
+        key=str(t.key), name=str(t.name or ""),
         group_key=t.group_key, revenue_mode=t.revenue_mode,
         commission_rate=float(t.commission_rate) if t.commission_rate else None,
         allow_tax=bool(t.allow_tax),
-        allow_negative_sales=bool(t.allow_negative_sales),
-        book_side="out" if t.book_side == "out" else "in",
-        book_line=str(t.book_line) if t.book_line else None,
-        takes_commission=takes_commission(t),
-        sort_order=int(t.sort_order or 0),
     )
 
 
@@ -202,9 +194,8 @@ def group_rows(db: Session) -> list[DepartmentTypeGroupRow]:
     """The five types a person picks from, in order."""
     return [
         DepartmentTypeGroupRow(
-            id=int(g.id), key=str(g.key), name=str(g.name or ""),
+            key=str(g.key), name=str(g.name or ""),
             example=str(g.example or ""),
-            sort_order=int(g.sort_order or 0),
         )
         for g in list_groups(db)
     ]
@@ -284,14 +275,13 @@ def list_department_types_route(
 
 @router.get("/departments", response_model=DepartmentListResponse)
 def list_departments_route(
-    include_inactive: bool = Query(False),
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> DepartmentListResponse:
     sid = resolve_store_scope(claims)
     require_permission(claims, "day_close", "read")
     return DepartmentListResponse(departments=_department_rows(
-        db, sid, list_departments(db, sid, include_inactive=include_inactive),
+        db, sid, list_departments(db, sid),
         may_place=has_permission(claims, "chart_of_accounts", "update"),
     ))
 
@@ -310,7 +300,7 @@ def suggest_department_route(
     said = suggest(name, list_types(db))
     return DepartmentSuggestionResponse(
         type_group=said.type_group, is_negative_sales=said.negative,
-        commission_rate=said.commission_rate,
+        commission_rate=said.commission_rate, sure=said.sure,
     )
 
 
@@ -472,7 +462,7 @@ def _check_row(p: PlannedRow) -> DepartmentImportCheckRow:
         is_taxable=r.is_taxable, tax_rate=r.tax_rate, min_age=r.min_age,
         nacs_code=r.nacs_code, items=r.items,
         status=p.status,
-        existing_id=p.existing_id, existing_name=p.existing_name,
+        existing_name=p.existing_name,
         existing_type_group=p.existing_type_group,
         changes=p.changes,
         problem=p.problem,
@@ -505,7 +495,6 @@ def check_department_import_route(
         db.rollback()
     return DepartmentImportCheckResponse(
         rows=[_check_row(p) for p in report.rows],
-        columns_used=report.columns_used,
         columns_ignored=report.columns_ignored,
         issues=[
             DepartmentImportIssue(
@@ -600,8 +589,7 @@ def _summary_response(
 def _refuse_locked_day(db: Session, store_id: int, d: date) -> None:
     """A locked store daily book is view only: a cashier can't add,
     replace or remove a register close on it until the day is
-    unlocked. Same 409 as the store daily book's own edits. (POS
-    imports still land on a locked day — StoreBook ``apply_import``.)"""
+    unlocked. Same 409 as the store daily book's own edits."""
     try:
         assert_day_writable(db, store_id, d)
     except DayLockedError as exc:
@@ -627,7 +615,7 @@ def upsert_close_route(
     claims: dict[str, Any] = Depends(get_principal),
 ) -> DayCloseSummaryResponse:
     sid = resolve_store_scope(claims)
-    require_permission(claims, "day_close", "create")
+    require_permission(claims, "day_close", "update")
     d = parse_iso_day(day, field="day")
     _refuse_locked_day(db, sid, d)
     lines = {l.department_id: l.amount for l in body.department_sales}

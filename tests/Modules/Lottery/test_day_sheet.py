@@ -215,7 +215,8 @@ def test_a_deleted_department_leaves_past_days():
         assert lottery_over_short(db.session, sid, DAY) == 200
         set_lock(db.session, entry, locked=False, user_id=None)
         db.session.commit()
-        assert lottery_over_short(db.session, sid, DAY) == 200 - 8_000
+        # Nothing left to hold the online sales against.
+        assert lottery_over_short(db.session, sid, DAY) == 300
 
 
 def test_a_locked_day_refuses_the_receipt(client, test_store_id):
@@ -291,3 +292,19 @@ def test_saving_nothing_starts_no_receipt():
         ) == []
         db.session.commit()
         assert db.session.query(LotteryDaySheet).filter_by(store_id=sid).count() == 0
+
+
+def test_a_type_with_no_department_has_nothing_to_compare():
+    """Scratch-off typed under another type: its $300.00 settlements
+    read as $300.00 short (2026-12-24)."""
+    with db_session():
+        sid = _ready("ls-one-type", skip=("3", "37", "6"))
+        save_sheet(db.session, sid, DAY, RECEIPT, user_id=None)
+        db.session.commit()
+        sheet = day_sheet(db.session, sid, DAY)
+    rows = {r.key: (r.own_cents, r.over_short_cents) for r in sheet.rows}
+    assert rows == {
+        "online_sales": (8_000, -100), "settlements": (None, None),
+        "payouts": (None, None),
+    }
+    assert sheet.over_short_cents == -100

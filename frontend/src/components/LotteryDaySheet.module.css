@@ -43,3 +43,9 @@
   grid-column: 1 / -1;
   justify-self: end;
 }
+
+/* The day's date beside the heading: a date's width, not the page's. */
+.dayBox {
+  flex: 0 1 12rem;
+  min-width: 0;
+}

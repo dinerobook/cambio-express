@@ -27,7 +27,6 @@ import {
 } from "../components/ui";
 import { PageCrumbs } from "../components/PageCrumbs";
 import StoreBookSetupSteps from "../components/StoreBookSetupSteps";
-import StoreBookLinesSetup from "../components/StoreBookLinesSetup";
 import StoreBookPaymentTypes, {
   type PaymentTypeDrafts,
 } from "../components/StoreBookPaymentTypes";
@@ -35,7 +34,7 @@ import { useT, type MessageKey } from "../i18n";
 import { navWord } from "../i18n/navWords";
 import styles from "./StoreBookAccounts.module.css";
 
-// /app/store-book/accounts — the chart of accounts.
+// /app/account/chart-of-accounts — the chart of accounts.
 //
 // Where each register department shows on the Daily book: In, Out or
 // not at all. In adds and Out subtracts by itself. One rule, shown
@@ -57,11 +56,10 @@ import styles from "./StoreBookAccounts.module.css";
 // sales"; owner 2026-12-16): its sales line then holds the net sale
 // less what was taken apart, so its lines still add up to the net.
 //
-// Three tabs (`?tab=lines` / `?tab=payments` deep-link the others):
-// Departments (where each one goes), Lines (the store's own lines: add,
-// hide, rename, delete — components/StoreBookLinesSetup.tsx) and
-// Payment types (what each register payment number is —
-// components/StoreBookPaymentTypes.tsx).
+// Two tabs (`?tab=payments` deep-links the second): Departments (where
+// each one goes) and Payment types (what each register payment number
+// is — components/StoreBookPaymentTypes.tsx). The Daily book's own
+// lines are changed on the Daily book (components/StoreBookLines.tsx).
 
 type Choice = {
   line: string;
@@ -69,10 +67,8 @@ type Choice = {
   // Where its discounts / refunds go; null = left in its sales.
   discount: string | null;
   refund: string | null;
-  /** Back to what its type says, "No line" of its own included. */
-  reset?: true;
 };
-type Show = "all" | "waiting" | "changed" | "none";
+type Show = "all" | "waiting" | "none";
 
 const FIXED_SOURCE: Record<string, MessageKey> = {
   tax_report_taxed: "coa.fixed.tax_report_taxed",
@@ -101,7 +97,7 @@ function signedMoney(cents: number): string {
   return (cents > 0 ? "+" : "") + fmtMoney2(cents / 100);
 }
 
-type Tab = "departments" | "lines" | "payments";
+type Tab = "departments" | "payments";
 
 export default function StoreBookAccounts() {
   const t = useT();
@@ -118,8 +114,7 @@ export default function StoreBookAccounts() {
   const [show, setShow] = useState<Show>("all");
   const missingNumbers = useMissingDepartmentNumbers(canDo("departments.create"));
   const [params, setParams] = useSearchParams();
-  const asked = params.get("tab");
-  const tab: Tab = asked === "lines" || asked === "payments" ? asked : "departments";
+  const tab: Tab = params.get("tab") === "payments" ? "payments" : "departments";
   function openTab(next: Tab) {
     setParams((prev) => {
       const out = new URLSearchParams(prev);
@@ -143,21 +138,11 @@ export default function StoreBookAccounts() {
   });
   const choiceOf = (d: StoreBookAccountDepartment): Choice =>
     draft[d.department_id] ?? saved(d);
-  const defaultOf = (d: StoreBookAccountDepartment): Choice => ({
-    line: d.default_line, effect: d.default_effect,
-    discount: null, refund: null, reset: true,
-  });
   const isSaved = (d: StoreBookAccountDepartment) => {
     const choice = choiceOf(d);
     // "Don't show" is an answer, though it is on no line already.
     if (d.waiting) return draft[d.department_id] == null;
-    return sameChoice(choice, saved(d)) && (!choice.reset || d.is_default);
-  };
-  const followsType = (d: StoreBookAccountDepartment) => {
-    if (d.waiting) return true;
-    const choice = choiceOf(d);
-    return sameChoice(choice, defaultOf(d))
-      && (choice.line !== NONE || Boolean(choice.reset) || d.is_default);
+    return sameChoice(choice, saved(d));
   };
 
   const pending = departments.filter((d) => !isSaved(d));
@@ -200,7 +185,7 @@ export default function StoreBookAccounts() {
           const choice = choiceOf(d);
           return {
             department_id: d.department_id,
-            line: choice.reset ? null : choice.line,
+            line: choice.line,
             effect: isLine(choice.line) ? choice.effect : 1,
             discount_line: choice.discount, refund_line: choice.refund,
           };
@@ -261,9 +246,7 @@ export default function StoreBookAccounts() {
     ...departments.filter((d) => waiting.has(d)),
     ...departments.filter((d) => !waiting.has(d)),
   ].filter((d) => {
-    // A row must not leave the moment it is answered: by what is saved,
-    // or still being changed.
-    if (show === "changed" && followsType(d) && isSaved(d)) return false;
+    // A row must not leave the moment it is answered: by what is saved.
     if (show === "waiting" && !waiting.has(d)) return false;
     if (show === "none" && (isLine(d.line) || d.waiting)) return false;
     if (!needle) return true;
@@ -273,9 +256,6 @@ export default function StoreBookAccounts() {
     );
   });
   const waitingCount = waiting.size;
-  const changedCount = departments.filter(
-    (d) => !followsType(d),
-  ).length;
   const lastClose = data.last_close;
   const problem = lastClose && !lastClose.ready
     ? PROBLEM[lastClose.problem] : undefined;
@@ -292,9 +272,6 @@ export default function StoreBookAccounts() {
         <TabsButton active={tab === "departments"} onClick={() => openTab("departments")}>
           {t("coa.tab.departments")}
         </TabsButton>
-        <TabsButton active={tab === "lines"} onClick={() => openTab("lines")}>
-          {t("coa.tab.lines")}
-        </TabsButton>
         <TabsButton active={tab === "payments"} onClick={() => openTab("payments")}>
           {t("coa.tab.payments")}
         </TabsButton>
@@ -304,10 +281,6 @@ export default function StoreBookAccounts() {
         <StoreBookPaymentTypes
           data={data} onChange={replaceData}
           draft={payDraft} setDraft={setPayDraft} guard={payGuard}
-        />
-      ) : tab === "lines" ? (
-        <StoreBookLinesSetup
-          data={data} names={lineNames} onChange={replaceData}
         />
       ) : (
       <>
@@ -356,9 +329,6 @@ export default function StoreBookAccounts() {
                 <option value="waiting">
                   {t("coa.show.waiting", { count: fmtNumber(waitingCount) })}
                 </option>
-                <option value="changed">
-                  {t("coa.show.changed", { count: fmtNumber(changedCount) })}
-                </option>
                 <option value="none">{t("coa.show.none")}</option>
               </Select>
             </div>
@@ -384,7 +354,6 @@ export default function StoreBookAccounts() {
                       department={d}
                       choice={choiceOf(d)}
                       isSaved={isSaved(d)}
-                      isDefault={followsType(d)}
                       groups={groups}
                       lineNames={lineNames}
                       disabled={busy}
@@ -392,7 +361,6 @@ export default function StoreBookAccounts() {
                       side={(line) => sideOf(data, line)}
                       saved={saved(d)}
                       onChoose={(next) => choose(d, next)}
-                      onReset={() => choose(d, defaultOf(d))}
                     />
                   ))}
                 </ul>
@@ -448,13 +416,12 @@ export default function StoreBookAccounts() {
 }
 
 function DepartmentRow({
-  department: d, choice, isSaved, isDefault, groups, lineNames, disabled,
-  usual, side, saved, onChoose, onReset,
+  department: d, choice, isSaved, groups, lineNames, disabled,
+  usual, side, saved, onChoose,
 }: {
   department: StoreBookAccountDepartment;
   choice: Choice;
   isSaved: boolean;
-  isDefault: boolean;
   groups: LineGroup[];
   lineNames: Map<string, string>;
   disabled: boolean;
@@ -465,22 +432,29 @@ function DepartmentRow({
   /** What is stored now. */
   saved: Choice;
   onChoose: (next: Choice) => void;
-  onReset: () => void;
 }) {
   const t = useT();
   const onLine = isLine(choice.line);
   const sold = d.last_amount_cents;
-  const typeText = groupOfType(d.department_type, useDepartmentTypes().data);
+  const types = useDepartmentTypes().data;
+  const typeText = groupOfType(d.department_type, types);
   const ownSide = choice.line === IN || choice.line === OUT;
   // The line its money is on, by name: the choice itself says only
   // In or Out. A new one gets the department's name.
   const line = groups.flatMap((g) => g.lines).find((l) => l.key === choice.line);
   const lineName = !onLine ? null : ownSide ? d.name
-    : line?.hidden ? t("coa.lines.hiddenOption", { name: line.label })
+    : line?.hidden ? t("coa.lineOff", { name: line.label })
       : line?.label ?? choice.line;
 
+  // Lottery or money order money left on Taxable / Non tax counts as
+  // sales: it reads as not answered, so In gives it a line of its own.
+  const mode = types?.types.find((x) => x.key === d.department_type)?.revenue_mode;
+  const passesOn = mode === "commission_only" || mode === "pass_through";
+  const sideNow = (at: string) =>
+    (passesOn && (at === "taxable_sales" || at === "non_taxable_sales") ? "" : side(at));
+
   function pick(next: string) {
-    if (!d.waiting && next === side(saved.line)) {
+    if (!d.waiting && next === sideNow(saved.line)) {
       onChoose(saved);      // back where it is
     } else if (next === NONE) {
       // Goods stay counted in Taxable / Non tax.
@@ -495,13 +469,13 @@ function DepartmentRow({
       const builtIn = !d.default_line.startsWith("line:")
         && side(d.default_line) === next;
       onChoose({
-        ...choice, reset: undefined,
+        ...choice,
         line: builtIn ? d.default_line : next,
         effect: builtIn ? d.default_effect : usual(next),
       });
     }
   }
-  const picked = d.waiting && isSaved ? "" : side(choice.line);
+  const picked = d.waiting && isSaved ? "" : sideNow(choice.line);
   const options = [
     { value: IN, label: t("coa.way.in") },
     { value: OUT, label: t("coa.way.out") },
@@ -539,16 +513,6 @@ function DepartmentRow({
             <Pill tone={isSaved ? "warning" : "accent"}>
               {t(isSaved ? "coa.waiting" : "coa.answered")}
             </Pill>
-          )}
-          {!isDefault && !d.waiting && <Pill tone="info">{t("coa.changed")}</Pill>}
-          {!isDefault && (
-            <button
-              type="button" className={styles.reset} disabled={disabled}
-              aria-label={t("coa.resetOf", { name: d.name })}
-              onClick={onReset}
-            >
-              {t("coa.reset")}
-            </button>
           )}
         </span>
       </div>
@@ -606,7 +570,7 @@ function DepartmentRow({
                 value={choice.discount}
                 cents={d.last_discount_cents}
                 groups={groups} lineNames={lineNames} disabled={disabled}
-                onChange={(discount) => onChoose({ ...choice, reset: undefined, discount })}
+                onChange={(discount) => onChoose({ ...choice, discount })}
               />
               <ApartSelect
                 label={t("coa.apart.refunds")}
@@ -614,7 +578,7 @@ function DepartmentRow({
                 value={choice.refund}
                 cents={d.last_refund_cents}
                 groups={groups} lineNames={lineNames} disabled={disabled}
-                onChange={(refund) => onChoose({ ...choice, reset: undefined, refund })}
+                onChange={(refund) => onChoose({ ...choice, refund })}
               />
             </div>
           </Disclosure>
@@ -659,7 +623,7 @@ function ApartSelect({
               .map((line) => (
                 <option key={line.key} value={line.key}>
                   {line.hidden
-                    ? t("coa.lines.hiddenOption", { name: line.label })
+                    ? t("coa.lineOff", { name: line.label })
                     : line.label}
                 </option>
               ))}

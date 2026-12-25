@@ -27,6 +27,7 @@ const fetchDay = vi.fn();
 const pullStoreBookRegister = vi.fn();
 const updateStoreBookDay = vi.fn();
 const restoreStoreBookField = vi.fn();
+const updateStoreBookLine = vi.fn();
 
 // The real hook's cache key, fed by `fetchDay`, so what the page
 // stores after a save / pull / restore is what it then renders.
@@ -39,6 +40,7 @@ vi.mock("../api/storebook", async (importOriginal) => ({
   pullStoreBookRegister: (...a: unknown[]) => pullStoreBookRegister(...a),
   updateStoreBookDay: (...a: unknown[]) => updateStoreBookDay(...a),
   restoreStoreBookField: (...a: unknown[]) => restoreStoreBookField(...a),
+  updateStoreBookLine: (...a: unknown[]) => updateStoreBookLine(...a),
 }));
 
 
@@ -130,6 +132,35 @@ beforeEach(() => {
   pullStoreBookRegister.mockReset();
   updateStoreBookDay.mockReset();
   restoreStoreBookField.mockReset();
+  updateStoreBookLine.mockReset();
+});
+
+describe("Store daily book: a line that is off", () => {
+  const OFF = sheet({ register_day: { ...REGISTER, unplaced: [
+    { kind: "line", code: "cards", name: "Cards", amount_cents: 55_000 },
+  ] } });
+
+  it("is switched on where its money is named, and the day takes it", async () => {
+    fetchDay.mockResolvedValue(OFF);
+    updateStoreBookLine.mockResolvedValue({ lines: [], ready: [] });
+    pullStoreBookRegister.mockResolvedValue(TAKEN);
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "Switch on Cards" }));
+    await waitFor(() => expect(pullStoreBookRegister).toHaveBeenCalledWith(DAY));
+    expect(updateStoreBookLine).toHaveBeenCalledWith("cards", { hidden: false });
+    // Nothing on the Chart of accounts could have done it.
+    expect(screen.queryByRole("link", { name: "Chart of accounts" })).toBeNull();
+  });
+
+  it("is only named to a person who may not change lines", async () => {
+    setCurrentIdentity(VIEWER as never);
+    fetchDay.mockResolvedValue(OFF);
+    renderPage();
+    expect(await screen.findByText("Cards (switched off)")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Switch on Cards" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Add line" })).toBeNull();
+    setCurrentIdentity(TEST_ADMIN as never);
+  });
 });
 
 describe("Store daily book: opening balance", () => {

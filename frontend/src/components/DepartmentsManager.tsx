@@ -33,7 +33,7 @@ import { useDepartmentAnswer } from "../lib/useDepartmentAnswer";
 import { useDepartmentTax } from "../lib/useDepartmentTax";
 import { t, tn, useT } from "../i18n";
 
-// The store's department setup (Account → Departments, the one place
+// The store's department setup (Setup → Departments, the one place
 // departments are set up; owner, 2026-11-19). The form has the fields
 // of Gilbarco's Department Maintenance and no other (owner,
 // 2026-12-23), so a person copies one screen to the other, plus the
@@ -181,7 +181,11 @@ export default function DepartmentsManager() {
           )}
           {d.commission_rate != null && (
             <span className={styles.sub}>
-              {t("dept.commission.kept", { rate: ratePercentText(d.commission_rate) })}
+              {d.commission_since
+                ? t("dept.commission.keptSince", {
+                    rate: ratePercentText(d.commission_rate), day: formatDate(d.commission_since),
+                  })
+                : t("dept.commission.kept", { rate: ratePercentText(d.commission_rate) })}
             </span>
           )}
         </span>
@@ -478,11 +482,21 @@ function DepartmentForm({
   const [nacs, setNacs] = useState(existing?.nacs_code ?? NACS_START);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [nameError, setNameError] = useState<string | null>(null);
   const [posError, setPosError] = useState<string | null>(null);
   const [nacsError, setNacsError] = useState<string | null>(null);
 
   const ageChoices = minAge && !AGE_CHOICES.includes(minAge)
     ? [...AGE_CHOICES, minAge] : AGE_CHOICES;
+
+  function checkName(text: string): string | null {
+    const typed = text.trim().toLowerCase();
+    if (typed === "") return t("dept.nameNeeded");
+    const taken = departments.find(
+      (d) => d.id !== existing?.id && d.name.toLowerCase() === typed,
+    );
+    return taken ? t("deptImport.problem.name_taken", { name: taken.name }) : null;
+  }
 
   function checkPos(text: string): string | null {
     const codes = parsePosCodes(text);
@@ -500,13 +514,15 @@ function DepartmentForm({
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = e.currentTarget;
+    const nameErr = checkName(name);
     const pErr = checkPos(posText);
     const nErr = NACS_CODE.test(nacs.trim()) ? null : t("dept.nacsInvalid");
+    setNameError(nameErr);
     setPosError(pErr);
     setNacsError(nErr);
     const taxed = tax.check();
     const said = answer.check();
-    if (pErr || nErr || taxed == null || said == null) {
+    if (nameErr || pErr || nErr || taxed == null || said == null) {
       showFirstError(form);
       return;
     }
@@ -562,10 +578,10 @@ function DepartmentForm({
       )}
       <div className={styles.formGrid}>
         <div className={styles.full}>
-          <Field label={t("common.name")}>
+          <Field label={t("common.name")} error={nameError} required>
             <Input
-              type="text" value={name} required maxLength={80} autoFocus
-              onChange={(e) => setName(e.target.value)}
+              type="text" value={name} maxLength={80} autoFocus
+              onChange={(e) => { setName(e.target.value); setNameError(null); }}
             />
           </Field>
         </div>
@@ -647,7 +663,7 @@ function DepartmentForm({
         <Button tone="secondary" type="button" onClick={onClose}>
           {t("common.cancel")}
         </Button>
-        <Button type="submit" busy={busy} disabled={busy || !name.trim() || !answer.settled}>
+        <Button type="submit" busy={busy} disabled={busy || !answer.settled}>
           {existing ? t("common.saveChanges") : t("dept.addButton")}
         </Button>
       </ModalActions>

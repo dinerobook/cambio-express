@@ -214,14 +214,6 @@ class StageResult:
     # The business days of the file's counted events.
     days: list[date] = field(default_factory=list)
 
-    @property
-    def rebook_day(self) -> date | None:
-        return self.rebook_days[0] if self.rebook_days else None
-
-    @property
-    def late_day(self) -> date | None:
-        return self.late_days[0] if self.late_days else None
-
 
 def is_booked(db: Session, store_id: int, day: date) -> bool:
     """True when Passport business day ``day`` has been booked from

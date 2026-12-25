@@ -55,7 +55,9 @@ RESOURCE_MODULE: dict[str, str] = {
     # Retail setup.
     "departments": "module_day_close",
     "register_connection": "module_day_close",
-    "chart_of_accounts": "register_day_book",
+    # The page itself needs the register feed too; adding and switching
+    # the Daily book's own lines does not.
+    "chart_of_accounts": "module_day_close",
     "fuel_setup": "fuel_book",
     # TV display belongs to no switch here: the add-on a store pays
     # for is ``Store.addons``, which its routes check themselves

@@ -25,7 +25,7 @@ from api.Modules.StoreBook.Services import (
     update_entry,
 )
 from api.Modules.StoreBook.Services.type_lines import (
-    ensure_type_line, type_line_targets,
+    type_line_targets,
 )
 from api.Modules.StoreBook.Services.register_day import (
     PROBLEM_DEPARTMENTS, PROBLEM_SHIFTS, PROBLEM_TAX_SPLIT, PROBLEM_WAITING,
@@ -33,6 +33,7 @@ from api.Modules.StoreBook.Services.register_day import (
     pull_register_day, register_day, register_day_enabled, register_lines,
 )
 from tests._app import db, db_session
+from tests._type_line import ensure_type_line
 from tests.conftest import login_admin
 
 DAY = date(2026, 9, 14)

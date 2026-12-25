@@ -41,14 +41,14 @@ from __future__ import annotations
 import copy
 from typing import Any
 
-from sqlalchemy import func, or_
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from api.Modules.DayClose.Models import Department
 from api.Modules.StoreBook.Models import (
     ACCOUNT_CATEGORIES, ALWAYS_ON_FIELDS, BUILTIN_CATEGORY, BUILTIN_CODES,
     COLUMN_CATEGORY, DEFAULT_OFF_FIELDS, FIELD_COLUMN, FIELD_GROUPS,
-    LINE_SOURCES, NOT_IN_TOTAL_FIELDS, WORKED_SOURCES, StoreBookAccount,
+    LINE_SOURCES, NOT_IN_TOTAL_FIELDS, WORKED_SOURCES,
     StoreBookLine, StoreDailyEntry, StoreDailyEntryOriginal,
     StoreDailyLineValue, line_id_of, line_key,
 )
@@ -611,7 +611,7 @@ def delete_line(db: Session, store_id: int, key: str) -> str:
     if _in_use(db, store_id, line):
         raise StoreBookError(
             f"{line.name!r} is in use (money on a day, a register figure or "
-            "a department). Hide it instead.",
+            "a department). Switch it off instead.",
         )
     name = str(line.name or "")
     # Days that only ever held 0.00 on it.

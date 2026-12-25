@@ -80,13 +80,6 @@ REQUIRED: tuple[tuple[str, str], ...] = (
     ("price", "Unit Retail"),
 )
 
-# Issue codes the report (and the page) knows.
-ISSUE_CODES = (
-    "invalid_code", "duplicate_code", "no_name", "bad_number",
-    "negative_number", "numeric_code",
-)
-
-
 class ImportFileError(ValueError):
     """The file cannot be imported at all (shown to the user)."""
 
@@ -103,7 +96,6 @@ def _clean(text: str) -> str:
 class ParsedRow:
     line: int
     code: ScanCode
-    numeric_code: bool
     name: str
     has_name: bool
     item_number: str | None
@@ -291,7 +283,7 @@ def _parse_row(
         net = max(case_cost - (discount or 0), 0)
         cost = int((Decimal(net) / case_size).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
     return ParsedRow(
-        line=line, code=code, numeric_code=raw.numeric,
+        line=line, code=code,
         name=name, has_name=has_name, item_number=item_number,
         department=department,
         taxable=_taxable(cell("tax_rate"), report, line, shown),
@@ -477,6 +469,6 @@ def run_import(
 
 
 __all__ = [
-    "ISSUE_CODES", "ImportFileError", "ImportReport", "Issue", "MAX_ROWS",
+    "ImportFileError", "ImportReport", "Issue", "MAX_ROWS",
     "ParsedRow", "SOURCE", "read_rows", "run_import",
 ]

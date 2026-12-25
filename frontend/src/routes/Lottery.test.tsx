@@ -29,6 +29,7 @@ const recordLotteryCount = vi.fn();
 const createLotteryGame = vi.fn();
 const settleLotteryPack = vi.fn();
 const returnLotteryPack = vi.fn();
+const reopenLotteryPack = vi.fn();
 const updateLotteryGame = vi.fn();
 const updateLotteryPack = vi.fn();
 const receiveLotteryPack = vi.fn();
@@ -65,6 +66,7 @@ vi.mock("../api/lottery", async (importOriginal) => {
     createLotteryGame: (...a: unknown[]) => createLotteryGame(...a),
     settleLotteryPack: (...a: unknown[]) => settleLotteryPack(...a),
     returnLotteryPack: (...a: unknown[]) => returnLotteryPack(...a),
+    reopenLotteryPack: (...a: unknown[]) => reopenLotteryPack(...a),
     updateLotteryGame: (...a: unknown[]) => updateLotteryGame(...a),
     updateLotteryPack: (...a: unknown[]) => updateLotteryPack(...a),
     receiveLotteryPack: (...a: unknown[]) => receiveLotteryPack(...a),
@@ -99,6 +101,7 @@ beforeEach(() => {
   useLotteryPacks.mockReset().mockReturnValue(ok({ packs: [] }));
   for (const fn of [
     recordLotteryCount, createLotteryGame, settleLotteryPack, returnLotteryPack,
+    reopenLotteryPack,
     updateLotteryGame, updateLotteryPack, receiveLotteryPack, activateLotteryPack,
   ]) fn.mockReset().mockResolvedValue({});
   // One object per day, like the query cache: a new one per render
@@ -348,17 +351,30 @@ describe("Lottery packs — list, row and receive", () => {
     renderPage();
     await openTab("Packs");
     const row = screen.getByText("0012345").closest("tr")!;
-    await userEvent.click(within(row).getByRole("button", { name: "Activate" }));
+    await userEvent.click(within(row).getByRole("button", { name: "Put on sale" }));
     const dialog = await screen.findByRole("dialog");
     await userEvent.type(within(dialog).getByLabelText("Display bin"), "5");
     fireEvent.change(within(dialog).getByLabelText("On sale from"), {
       target: { value: "2026-10-03" },
     });
-    await userEvent.click(within(dialog).getByRole("button", { name: "Activate" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Put on sale" }));
     await waitFor(() => expect(activateLotteryPack).toHaveBeenCalledWith(9, {
       activated_on: "2026-10-03", opening_ticket: 0, bin_number: "5",
     }));
     expect(await screen.findByText("Pack 0012345 is on sale.")).toBeInTheDocument();
+  });
+
+  it("puts a pack settled by mistake back", async () => {
+    useLotteryPacks.mockReturnValue(ok({ packs: [{ ...PACK, status: "settled" }] }));
+    renderPage();
+    await openTab("Packs");
+    const row = screen.getByText("0012345").closest("tr")!;
+    await userEvent.click(within(row).getByRole("button", { name: "Undo" }));
+    const dialog = await screen.findByRole("dialog", { name: "Put pack 0012345 back?" });
+    expect(within(dialog).queryByLabelText("Settled on")).toBeNull();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(reopenLotteryPack).toHaveBeenCalledWith(9));
+    expect(await screen.findByText("Pack 0012345 is back.")).toBeInTheDocument();
   });
 
   it("with no games, Receive offers Add game instead of an empty list", async () => {
@@ -506,7 +522,7 @@ describe("Lottery games — rows, edits and lottery.update", () => {
     expect(englishLeftovers(document.body, ["lot."])).toEqual([]);
 
     await openTab("Paquetes");
-    expect(screen.getByText("0012345").closest("tr")).toHaveTextContent("activo");
+    expect(screen.getByText("0012345").closest("tr")).toHaveTextContent("a la venta");
     // A status the SPA does not list shows as sent.
     expect(screen.getByText("0077").closest("tr")).toHaveTextContent("lost");
     await userEvent.click(within(screen.getByText("0012345").closest("tr")!).getByRole("button", { name: "Liquidar" }));

@@ -130,6 +130,13 @@ def guess_kind(name: str) -> str | None:
     return "merchandise"
 
 
+def names_itself(name: str) -> bool:
+    """Whether the name itself says what the department is. False when
+    it is called goods only because nothing in it said otherwise (KEY
+    COPY, WINNERS): no reason to doubt what a person or a file said."""
+    return guess_kind(name) not in (None, "merchandise")
+
+
 def says_negative(name: str) -> bool:
     """Whether the register sends this one as a minus: money handed to
     the customer (prizes, a check cashed, a coupon, a bottle returned)."""
@@ -226,6 +233,8 @@ class Suggestion:
     negative: bool = False
     # What the store keeps, a fraction. None = nothing to start with.
     commission_rate: float | None = None
+    # The name says it itself (``names_itself``).
+    sure: bool = False
 
 
 def suggest(name: str, types: Iterable[Any]) -> Suggestion:
@@ -237,10 +246,11 @@ def suggest(name: str, types: Iterable[Any]) -> Suggestion:
     return Suggestion(
         str(typ.group_key), says_negative(name),
         1.0 if kind in _FEES else float(typ.commission_rate or 0) or None,
+        names_itself(name),
     )
 
 
 __all__ = [
-    "Suggestion", "guess_kind", "kind_for", "says_negative",
+    "Suggestion", "guess_kind", "kind_for", "names_itself", "says_negative",
     "says_what_is_kept", "suggest",
 ]
