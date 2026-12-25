@@ -8,6 +8,8 @@ import Lottery from "./Lottery";
 import { ToastProvider } from "../components/ui";
 import { ApiError } from "../lib/api";
 import { setCurrentIdentity } from "../lib/auth";
+import { signInAs } from "../test/renderRoute";
+import { clickRowAction, rowActionNames } from "../test/rowActions";
 import { TEST_ADMIN } from "../test/setup";
 import { setLanguage } from "../i18n";
 import { englishLeftovers } from "../test/i18n";
@@ -22,7 +24,9 @@ import { englishLeftovers } from "../test/i18n";
 //     row opens the pack (bin / opening ticket until it is counted);
 //     Receive can put the pack on sale and keep going.
 //   - Games: the row opens the game; price and pack size lock once
-//     counted; Deactivate asks first.
+//     counted.
+//   - Delete (a pack, a game) needs lottery.delete, off by default, asks
+//     first, and shows the server's reason in its dialog.
 //   - Without the right the controls are not shown.
 
 const recordLotteryCount = vi.fn();
@@ -31,6 +35,8 @@ const settleLotteryPack = vi.fn();
 const returnLotteryPack = vi.fn();
 const reopenLotteryPack = vi.fn();
 const updateLotteryGame = vi.fn();
+const deleteLotteryGame = vi.fn();
+const deleteLotteryPack = vi.fn();
 const updateLotteryPack = vi.fn();
 const receiveLotteryPack = vi.fn();
 const activateLotteryPack = vi.fn();
@@ -48,12 +54,12 @@ const daySummary = {
     {
       pack_id: 5, bin_number: "3", game_number: "2417", game_name: "Lucky 7s",
       pack_number: "0012345", ticket_price: 5, previous_reference: 10,
-      closing_ticket: 22, counted: true, sold: 12, value: 60,
+      closing_ticket: 22, counted: true, sold: 12, value: 60, open: true,
     },
     {
       pack_id: 6, bin_number: "4", game_number: "2500", game_name: "Cash Blast",
       pack_number: "0099999", ticket_price: 2, previous_reference: 0,
-      closing_ticket: null, counted: false, sold: 0, value: 0,
+      closing_ticket: null, counted: false, sold: 0, value: 0, open: true,
     },
   ],
 };
@@ -68,11 +74,13 @@ vi.mock("../api/lottery", async (importOriginal) => {
     returnLotteryPack: (...a: unknown[]) => returnLotteryPack(...a),
     reopenLotteryPack: (...a: unknown[]) => reopenLotteryPack(...a),
     updateLotteryGame: (...a: unknown[]) => updateLotteryGame(...a),
+    deleteLotteryGame: (...a: unknown[]) => deleteLotteryGame(...a),
+    deleteLotteryPack: (...a: unknown[]) => deleteLotteryPack(...a),
     updateLotteryPack: (...a: unknown[]) => updateLotteryPack(...a),
     receiveLotteryPack: (...a: unknown[]) => receiveLotteryPack(...a),
     activateLotteryPack: (...a: unknown[]) => activateLotteryPack(...a),
     useLotteryDay: (day: string) => useLotteryDay(day),
-    useLotteryGames: (inactive?: boolean) => useLotteryGames(inactive),
+    useLotteryGames: () => useLotteryGames(),
     useLotteryPacks: (status?: string) => useLotteryPacks(status),
     useLotterySheet: (day: string) => useLotterySheet(day),
   };
@@ -87,7 +95,7 @@ const DAY_CACHE = new Map<string, unknown>();
 
 const GAME = {
   id: 1, game_number: "2417", name: "Lucky 7s", ticket_price: 5,
-  tickets_per_pack: 100, is_active: true, has_counts: false,
+  tickets_per_pack: 100, has_counts: false,
 };
 
 beforeEach(() => {
@@ -101,7 +109,7 @@ beforeEach(() => {
   useLotteryPacks.mockReset().mockReturnValue(ok({ packs: [] }));
   for (const fn of [
     recordLotteryCount, createLotteryGame, settleLotteryPack, returnLotteryPack,
-    reopenLotteryPack,
+    reopenLotteryPack, deleteLotteryGame, deleteLotteryPack,
     updateLotteryGame, updateLotteryPack, receiveLotteryPack, activateLotteryPack,
   ]) fn.mockReset().mockResolvedValue({});
   // One object per day, like the query cache: a new one per render
@@ -446,11 +454,17 @@ describe("Lottery games — rows, edits and lottery.update", () => {
     useLotteryGames.mockReturnValue(ok({ games: [GAME] }));
   });
 
-  it("shows Add game and Deactivate to someone with lottery.update", async () => {
+  it("shows Add game but no Delete until the platform gives that box", async () => {
+    useLotteryPacks.mockReturnValue(ok({ packs: [PACK] }));
     renderPage();
     await openTab("Games");
     expect(screen.getByRole("button", { name: "+ Add game" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Deactivate" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
+    // Nothing is switched off any more: a game is deleted.
+    expect(screen.queryByRole("checkbox", { name: "Show inactive" })).toBeNull();
+    expect(screen.queryByRole("columnheader", { name: "Status" })).toBeNull();
+    await openTab("Packs");
+    expect(rowActionNames(screen.getByText("0012345").closest("tr")!)).not.toContain("Delete");
   });
 
   it("hides them from someone who can only view lottery", async () => {
@@ -461,16 +475,8 @@ describe("Lottery games — rows, edits and lottery.update", () => {
     renderPage();
     await openTab("Games");
     expect(screen.queryByRole("button", { name: "+ Add game" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Deactivate" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Open Game #2417" })).not.toBeInTheDocument();
-  });
-
-  it("shows inactive games through a checkbox", async () => {
-    renderPage();
-    await openTab("Games");
-    expect(useLotteryGames).toHaveBeenLastCalledWith(false);
-    await userEvent.click(screen.getByRole("checkbox", { name: "Show inactive" }));
-    expect(useLotteryGames).toHaveBeenLastCalledWith(true);
   });
 
   it("opens the game from its row and fixes its price while uncounted", async () => {
@@ -500,15 +506,42 @@ describe("Lottery games — rows, edits and lottery.update", () => {
     await waitFor(() => expect(updateLotteryGame).toHaveBeenCalledWith(1, { name: "Lucky 7s" }));
   });
 
-  it("asks before deactivating a game", async () => {
+  it("asks before deleting a game, and says why one is refused", async () => {
+    signInAs({ also: ["lottery.delete"] });
+    const why = "2 packs of this game are still in the store. Settle, return or delete them on the Packs tab first.";
+    deleteLotteryGame.mockRejectedValueOnce(new ApiError(409, why, { detail: why }));
     renderPage();
     await openTab("Games");
-    await userEvent.click(screen.getByRole("button", { name: "Deactivate" }));
-    const dialog = await screen.findByRole("dialog", { name: "Deactivate game #2417?" });
-    expect(updateLotteryGame).not.toHaveBeenCalled();
-    await userEvent.click(within(dialog).getByRole("button", { name: "Deactivate" }));
-    await waitFor(() => expect(updateLotteryGame).toHaveBeenCalledWith(1, { is_active: false }));
-    expect(await screen.findByText("Game #2417 deactivated.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Delete" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Delete game #2417?" }));
+    expect(deleteLotteryGame).not.toHaveBeenCalled();
+    await userEvent.click(dialog.getByRole("button", { name: "Delete" }));
+    expect(await dialog.findByRole("alert")).toHaveTextContent(why);
+    await userEvent.click(dialog.getByRole("button", { name: "Delete" }));
+    expect(await screen.findByText("Game #2417 deleted.")).toBeInTheDocument();
+    expect(deleteLotteryGame).toHaveBeenLastCalledWith(1);
+  });
+
+  it("deletes a pack after asking, warning about one on sale", async () => {
+    signInAs({ also: ["lottery.delete"] });
+    useLotteryPacks.mockReturnValue(ok({ packs: [PACK] }));
+    renderPage();
+    await openTab("Packs");
+    await clickRowAction(screen.getByText("0012345").closest("tr")!, "Delete");
+    const dialog = within(await screen.findByRole("dialog", { name: "Delete pack 0012345?" }));
+    expect(dialog.getByText(/This pack is on sale/)).toBeInTheDocument();
+    await userEvent.click(dialog.getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(deleteLotteryPack).toHaveBeenCalledWith(PACK.id));
+    expect(await screen.findByText("Pack 0012345 deleted.")).toBeInTheDocument();
+  });
+
+  it("a day's pack that left takes no new count", () => {
+    useLotteryDay.mockReturnValue(ok({
+      ...daySummary, rows: [{ ...daySummary.rows[0], open: false }, daySummary.rows[1]],
+    }));
+    renderPage();
+    expect(screen.getByLabelText("Closing count for pack 0012345")).toBeDisabled();
+    expect(screen.getByLabelText("Closing count for pack 0099999")).toBeEnabled();
   });
 
   it("reads in Spanish on every tab", async () => {

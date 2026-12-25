@@ -33,6 +33,7 @@ type Side = "sales" | "tenders";
 
 const NAME_MAX = 40;
 const PERM = "chart_of_accounts.update";
+const DELETE_PERM = "chart_of_accounts.delete";
 
 // Counting the safe with the drawer already holds this money.
 const LINE_HINT: Record<string, MessageKey> = {
@@ -336,6 +337,7 @@ function LineList({
                       // can only be switched off.
                       ...(line.in_use || line.used_by != null ? [] : [{
                         label: t("common.delete"), tone: "danger" as const,
+                        perm: DELETE_PERM,
                         onClick: () => setAsking({ what: "delete", line }),
                       }]),
                     ]}

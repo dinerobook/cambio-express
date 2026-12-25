@@ -9,6 +9,7 @@ import { setLanguage } from "../i18n";
 import { setCurrentIdentity } from "../lib/auth";
 import { callsTo, mockFetch } from "../test/fetchMock";
 import { englishLeftovers } from "../test/i18n";
+import { signInAs } from "../test/renderRoute";
 import { TEST_ADMIN } from "../test/setup";
 
 // "Add line" and "Edit lines" at the foot of the Daily book's In and
@@ -161,6 +162,7 @@ describe("Edit lines", () => {
   });
 
   it("renames the store's own line and deletes only an unused one", async () => {
+    signInAs({ also: ["chart_of_accounts.delete"] });
     const calls = open("tenders");
     const dialog = await press("Edit lines");
     // Two of its own are unused; Lotto PO holds departments.

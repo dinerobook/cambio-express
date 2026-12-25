@@ -2,7 +2,8 @@ import { useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
 import {
-  PACK_STATUS_TONES, activateLotteryPack, createLotteryGame, receiveLotteryPack,
+  PACK_STATUS_TONES, activateLotteryPack, createLotteryGame,
+  deleteLotteryGame, deleteLotteryPack, receiveLotteryPack,
   recordLotteryCount, reopenLotteryPack, returnLotteryPack, settleLotteryPack,
   updateLotteryGame, updateLotteryPack, useLotteryDay, useLotteryGames, useLotteryPacks,
   type LotteryDayRow, type LotteryGame, type LotteryPack,
@@ -12,7 +13,7 @@ import { canDo } from "../lib/access";
 import { activeUnsavedMessage, useUnsavedGuard } from "../lib/useUnsavedGuard";
 import { fmtMoney2 } from "../lib/formatters";
 import {
-  Alert, Button, Card, Checkbox, ConfirmDialog, DataTable, DateInput, EmptyState,
+  Alert, Button, Card, Checkbox, ConfirmDelete, ConfirmDialog, DataTable, DateInput, EmptyState,
   ErrorState, Field, FormActions, InfoTip, Input, KpiCard, KpiGrid, Loading, Modal,
   ModalActions, MoneyInput, PageHeader, PageShell, Pill, RowActions, Section, Select,
   TabsBar, TabsButton, Table, tdStyle, thStyle, useToast, type DataColumn,
@@ -23,6 +24,9 @@ import LotteryDaySheet from "../components/LotteryDaySheet";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { t, useT, type MessageKey } from "../i18n";
 import { navWord } from "../i18n/navWords";
+
+// Off for every store until the platform turns it on.
+const DELETE_PERM = "lottery.delete";
 
 const COUNT_COLUMNS: MessageKey[] = [
   "lot.colBin", "lot.colGame", "lot.colPack", "lot.colPrice", "lot.colPrevious",
@@ -242,7 +246,7 @@ function DayCloseTab() {
                     key={`${data.date}:${r.pack_id}`}
                     row={r}
                     value={drafts[r.pack_id] ?? (r.closing_ticket != null ? String(r.closing_ticket) : "")}
-                    disabled={!canCount || busy}
+                    disabled={!canCount || busy || !r.open}
                     onChange={(v) => {
                       setFailures([]);
                       setDrafts((cur) => ({ ...cur, [r.pack_id]: v }));
@@ -341,6 +345,7 @@ function PacksTab() {
   const [addingGame, setAddingGame] = useState(false);
   const [activating, setActivating] = useState<LotteryPack | null>(null);
   const [editing, setEditing] = useState<LotteryPack | null>(null);
+  const [deleting, setDeleting] = useState<LotteryPack | null>(null);
   // Settle and Return to state end a pack's life on the books, so
   // both ask first, with the day it happened. The failure shows
   // inside the dialog.
@@ -430,6 +435,12 @@ function PacksTab() {
               hidden: OPEN_PACK.includes(p.status),
               onClick: () => ask("reopen", p),
             },
+            {
+              label: t("common.delete"),
+              perm: DELETE_PERM,
+              tone: "danger",
+              onClick: () => setDeleting(p),
+            },
           ]}
         />
       ),
@@ -509,6 +520,17 @@ function PacksTab() {
           onDone={() => { setEditing(null); refresh(); }}
         />
       )}
+      <ConfirmDelete
+        item={deleting}
+        title={(p) => t("lot.deletePackTitle", { pack: p.pack_number })}
+        message={(p) => (p.status === "active"
+          ? t("lot.deletePackOnSale") : t("lot.deletePackBody"))}
+        run={(p) => deleteLotteryPack(p.id)}
+        done={(p) => t("lot.packDeleted", { pack: p.pack_number })}
+        failed={t("lot.packDeleteFailed")}
+        onDone={refresh}
+        onClose={() => setDeleting(null)}
+      />
       <ConfirmDialog
         open={pending != null}
         title={t(PACK_END[pendingKind].title, { pack: pending?.pack.pack_number ?? "" })}
@@ -854,41 +876,15 @@ function EditPackModal({
 
 function GamesTab() {
   useT(); // re-render on a language switch
-  const [showInactive, setShowInactive] = useState(false);
-  const games = useLotteryGames(showInactive);
+  const games = useLotteryGames();
   const qc = useQueryClient();
-  const toast = useToast();
   const canUpdate = canDo("lottery.update");
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<LotteryGame | null>(null);
-  const [deactivating, setDeactivating] = useState<LotteryGame | null>(null);
-  const [toggleBusy, setToggleBusy] = useState(false);
-  const [toggleErr, setToggleErr] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<LotteryGame | null>(null);
 
   function refresh() {
     void qc.invalidateQueries({ queryKey: ["lottery"] });
-  }
-
-  async function setActive(g: LotteryGame, active: boolean) {
-    setToggleBusy(true);
-    setToggleErr(null);
-    try {
-      await updateLotteryGame(g.id, { is_active: active });
-      toast({
-        message: active
-          ? t("lot.gameReactivated", { number: g.game_number })
-          : t("lot.gameDeactivated", { number: g.game_number }),
-        tone: "success",
-      });
-      setDeactivating(null);
-      refresh();
-    } catch (err) {
-      const msg = apiErrorMessage(err, t("lot.gameFailed"));
-      if (active) toast({ message: msg, tone: "error" });
-      else setToggleErr(msg);
-    } finally {
-      setToggleBusy(false);
-    }
   }
 
   const columns: DataColumn<LotteryGame>[] = [
@@ -897,26 +893,13 @@ function GamesTab() {
     { key: "price", header: t("lot.colTicketPrice"), align: "right", render: (g) => fmtMoney2(g.ticket_price) },
     { key: "perPack", header: t("lot.colPerPack"), align: "right", render: (g) => g.tickets_per_pack },
     {
-      key: "status", header: t("common.status"),
-      render: (g) => (
-        <Pill tone={g.is_active ? "accent" : "neutral"}>
-          {g.is_active ? t("pb.activeCsv") : t("pb.inactiveCsv")}
-        </Pill>
-      ),
-    },
-    {
       key: "actions", header: "", label: "", align: "right",
       render: (g) => (
         <RowActions
           title={t("lot.gameTitle", { number: g.game_number })}
           actions={[{
-            label: g.is_active ? t("dept.deactivate") : t("dept.reactivate"),
-            perm: "lottery.update",
-            tone: g.is_active ? "warning" : "primary",
-            onClick: () => {
-              if (g.is_active) { setToggleErr(null); setDeactivating(g); }
-              else void setActive(g, true);
-            },
+            label: t("common.delete"), tone: "danger", perm: DELETE_PERM,
+            onClick: () => setDeleting(g),
           }]}
         />
       ),
@@ -946,11 +929,6 @@ function GamesTab() {
           errorMessage={t("lot.gamesFailed")}
           emptyTitle={t("lot.noGames")}
           emptyBody={t("lot.noGamesBody")}
-          toolbar={
-            <Checkbox checked={showInactive} onChange={setShowInactive}>
-              {t("dept.showInactive")}
-            </Checkbox>
-          }
         />
       </Card>
       {adding && (
@@ -967,16 +945,15 @@ function GamesTab() {
           onDone={() => { setEditing(null); refresh(); }}
         />
       )}
-      <ConfirmDialog
-        open={deactivating != null}
-        title={t("lot.deactivateTitle", { number: deactivating?.game_number ?? "" })}
-        message={t("lot.deactivateMessage")}
-        confirmLabel={t("dept.deactivate")}
-        confirmTone="danger"
-        busy={toggleBusy}
-        error={toggleErr}
-        onConfirm={() => { if (deactivating) void setActive(deactivating, false); }}
-        onCancel={() => setDeactivating(null)}
+      <ConfirmDelete
+        item={deleting}
+        title={(g) => t("lot.deleteGameTitle", { number: g.game_number })}
+        message={() => t("lot.deleteGameBody")}
+        run={(g) => deleteLotteryGame(g.id)}
+        done={(g) => t("lot.gameDeleted", { number: g.game_number })}
+        failed={t("lot.gameDeleteFailed")}
+        onDone={refresh}
+        onClose={() => setDeleting(null)}
       />
     </Section>
   );

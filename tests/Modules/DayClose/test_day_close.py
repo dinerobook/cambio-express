@@ -2,20 +2,20 @@
 
 The invariants under test:
   * department names unique per store (case-insensitive),
-  * POST /day/{date}/closes upserts on the (register, shift) key —
-    corrections replace, department lines replace-all,
+  * a close is one per (register, shift): the register's files replace
+    it, department lines replace-all,
   * over_short = cash_counted − cash_total, None until counted,
   * tender_variance = (cash + card + other) − (gross + tax),
   * day summary aggregates across closes + rolls up departments,
   * uncounted_drawers flags closes with no drawer count,
-  * cashiers (employees) can submit closes but not manage the
-    department catalog or delete closes,
-  * a day locked on the store daily book refuses every close write
-    (409) until it is unlocked,
+  * nobody types or deletes a close by hand,
   * module flag bundles: day_close ON for cstore, OFF for msb_hybrid.
 """
+import pytest
+
 from api.Modules.DayClose.Models import Department
 from tests._app import db, db_session
+from tests._register_close import book_close, day_closes
 from tests.conftest import login_admin, make_employee_client
 
 
@@ -31,19 +31,6 @@ def _mk_department(client, h, name="Grocery"):
     resp = client.post("/api/v2/dayclose/departments", headers=h, json={"name": name})
     assert resp.status_code == 201, resp.text
     return resp.json()["department"]
-
-
-def _close_payload(**overrides):
-    body = {
-        "register_label": "Register 1",
-        "gross_sales": 1000.0,
-        "sales_tax": 80.0,
-        "cash_total": 400.0,
-        "card_total": 650.0,
-        "other_total": 30.0,
-    }
-    body.update(overrides)
-    return body
 
 
 # ── Departments ────────────────────────────────────────────
@@ -95,277 +82,129 @@ def test_duplicate_department_name_conflicts(client, test_store_id):
 def test_close_math_and_day_rollup(client, test_store_id):
     """Two registers: gross/tax/tenders aggregate; department sales
     roll up across closes; over_short and tender_variance compute
-    from the entered figures."""
+    from the figures."""
     h = _admin(client, test_store_id)
     groc = _mk_department(client, h, "Grocery")
     beer = _mk_department(client, h, "Beer")
-
-    day = client.post(
-        "/api/v2/dayclose/day/2026-08-20/closes", headers=h,
-        json=_close_payload(
-            register_label="Register 1",
-            cash_counted=395.0,   # $5 short vs cash_total 400
-            department_sales=[
-                {"department_id": groc["id"], "amount": 700.0},
-                {"department_id": beer["id"], "amount": 300.0},
-            ],
-        ),
-    ).json()
-    assert day["gross_sales"] == 1000.0
-    assert day["closes"][0]["over_short"] == -5.0
+    day = "2026-08-20"
+    book_close(
+        test_store_id, day, other_total=30.0,
+        cash_counted=395.0,   # $5 short vs cash_total 400
+        department_sales={groc["id"]: 700.0, beer["id"]: 300.0},
+    )
+    got = day_closes(client, h, day)
+    assert got["gross_sales"] == 1000.0
+    assert got["closes"][0]["over_short"] == -5.0
     # (400 + 650 + 30) − (1000 + 80) = 0
-    assert day["closes"][0]["tender_variance"] == 0.0
-    assert day["uncounted_drawers"] == 0
+    assert got["closes"][0]["tender_variance"] == 0.0
+    assert got["uncounted_drawers"] == 0
 
-    day = client.post(
-        "/api/v2/dayclose/day/2026-08-20/closes", headers=h,
-        json=_close_payload(
-            register_label="Register 2",
-            gross_sales=500.0, sales_tax=40.0,
-            cash_total=240.0, card_total=310.0, other_total=0.0,
-            department_sales=[
-                {"department_id": beer["id"], "amount": 500.0},
-            ],
-        ),
-    ).json()
-    assert day["gross_sales"] == 1500.0
-    assert day["sales_tax"] == 120.0
-    assert day["cash_total"] == 640.0
+    book_close(
+        test_store_id, day, register_label="Register 2",
+        gross_sales=500.0, sales_tax=40.0,
+        cash_total=240.0, card_total=310.0,
+        department_sales={beer["id"]: 500.0},
+    )
+    got = day_closes(client, h, day)
+    assert got["gross_sales"] == 1500.0
+    assert got["sales_tax"] == 120.0
+    assert got["cash_total"] == 640.0
     # Register 2's drawer not counted → flagged; day over_short only
     # sums the counted drawers.
-    assert day["uncounted_drawers"] == 1
-    assert day["over_short"] == -5.0
+    assert got["uncounted_drawers"] == 1
+    assert got["over_short"] == -5.0
     # (240 + 310 + 0) − (500 + 40) = +10 on register 2.
-    assert day["tender_variance"] == 10.0
-    # Department rollup: Grocery 700, Beer 300 + 500.
-    totals = {
-        t["department_name"]: t["amount"]
-        for t in day["department_totals"]
-    }
-    assert totals == {"Grocery": 700.0, "Beer": 800.0}
+    assert got["tender_variance"] == 10.0
+    assert _totals(got) == {"Grocery": 700.0, "Beer": 800.0}
 
 
-def test_upsert_replaces_same_register_shift(client, test_store_id):
+def _totals(day):
+    return {t["department_name"]: t["amount"] for t in day["department_totals"]}
+
+
+def test_a_close_replaces_the_same_register_and_shift(client, test_store_id):
     h = _admin(client, test_store_id)
     groc = _mk_department(client, h, "Grocery")
     beer = _mk_department(client, h, "Beer")
-
-    client.post(
-        "/api/v2/dayclose/day/2026-08-20/closes", headers=h,
-        json=_close_payload(department_sales=[
-            {"department_id": groc["id"], "amount": 1000.0},
-        ]),
-    )
-    # Re-key the same register + (blank) shift → replaces, and the
+    day = "2026-08-20"
+    book_close(test_store_id, day, department_sales={groc["id"]: 1000.0})
+    # The same register + (blank) shift again → replaces, and the
     # department lines replace-all (Grocery line disappears).
-    day = client.post(
-        "/api/v2/dayclose/day/2026-08-20/closes", headers=h,
-        json=_close_payload(
-            gross_sales=900.0,
-            department_sales=[
-                {"department_id": beer["id"], "amount": 900.0},
-            ],
-        ),
-    ).json()
-    assert len(day["closes"]) == 1
-    assert day["gross_sales"] == 900.0
-    assert [t["department_name"] for t in day["department_totals"]] == ["Beer"]
+    book_close(test_store_id, day, gross_sales=900.0,
+               department_sales={beer["id"]: 900.0})
+    got = day_closes(client, h, day)
+    assert len(got["closes"]) == 1
+    assert got["gross_sales"] == 900.0
+    assert _totals(got) == {"Beer": 900.0}
 
     # A different shift label on the same register is a NEW close.
-    day = client.post(
-        "/api/v2/dayclose/day/2026-08-20/closes", headers=h,
-        json=_close_payload(shift_label="Evening", gross_sales=100.0),
-    ).json()
-    assert len(day["closes"]) == 2
+    book_close(test_store_id, day, shift_label="Evening", gross_sales=100.0)
+    assert len(day_closes(client, h, day)["closes"]) == 2
 
-    # Regression: re-submitting with the SAME department must not
-    # trip the (close, department) unique constraint — old lines
-    # delete before replacements insert.
-    day = client.post(
-        "/api/v2/dayclose/day/2026-08-20/closes", headers=h,
-        json=_close_payload(
-            gross_sales=950.0,
-            department_sales=[
-                {"department_id": beer["id"], "amount": 950.0},
-            ],
-        ),
-    ).json()
-    assert day["gross_sales"] == 950.0 + 100.0
-    totals = {
-        t["department_name"]: t["amount"]
-        for t in day["department_totals"]
-    }
-    assert totals == {"Beer": 950.0}
+    # Regression: the SAME department again must not trip the (close,
+    # department) unique constraint — old lines delete before
+    # replacements insert.
+    book_close(test_store_id, day, gross_sales=950.0,
+               department_sales={beer["id"]: 950.0})
+    got = day_closes(client, h, day)
+    assert got["gross_sales"] == 950.0 + 100.0
+    assert _totals(got) == {"Beer": 950.0}
 
 
-def test_close_validation_guards(client, test_store_id):
-    h = _admin(client, test_store_id)
-    # Unknown department → 404.
-    resp = client.post(
-        "/api/v2/dayclose/day/2026-08-20/closes", headers=h,
-        json=_close_payload(department_sales=[
-            {"department_id": 99999, "amount": 10.0},
-        ]),
+def test_a_close_needs_the_stores_department_and_a_register(
+    client, test_store_id,
+):
+    from api.Modules.DayClose.Services import (
+        DayCloseNotFoundError, DayCloseStateError,
     )
-    assert resp.status_code == 404
-    # Duplicate department lines → 422.
-    dept = _mk_department(client, h, "Deli")
-    resp = client.post(
-        "/api/v2/dayclose/day/2026-08-20/closes", headers=h,
-        json=_close_payload(department_sales=[
-            {"department_id": dept["id"], "amount": 10.0},
-            {"department_id": dept["id"], "amount": 20.0},
-        ]),
-    )
-    assert resp.status_code == 422
+    with pytest.raises(DayCloseNotFoundError):
+        book_close(test_store_id, "2026-08-20", department_sales={99999: 10.0})
+    with pytest.raises(DayCloseStateError):
+        book_close(test_store_id, "2026-08-20", register_label="   ")
 
 
 def test_a_department_line_may_be_below_zero(client, test_store_id):
     """A paid-out department (lottery cashed) is a minus line on a
-    register's close. The register import writes such lines, and the
-    close form sends every line back when the drawer is counted, so
-    this route takes them and the day's rollup nets them."""
+    register's close; the day's rollup nets it."""
     h = _admin(client, test_store_id)
     groc = _mk_department(client, h, "Grocery")
     paid = _mk_department(client, h, "Lottery (Cashed)")
-    body = _close_payload(
-        gross_sales=650.0, sales_tax=0.0,
-        cash_total=650.0, card_total=0.0, other_total=0.0,
-        department_sales=[
-            {"department_id": groc["id"], "amount": 700.0},
-            {"department_id": paid["id"], "amount": -50.0},
-        ],
+    book_close(
+        test_store_id, "2026-08-20", gross_sales=650.0, sales_tax=0.0,
+        cash_total=650.0, card_total=0.0,
+        department_sales={groc["id"]: 700.0, paid["id"]: -50.0},
     )
-    resp = client.post(
-        "/api/v2/dayclose/day/2026-08-20/closes", headers=h, json=body,
-    )
-    assert resp.status_code == 200, resp.text
-    day = resp.json()
-    assert day["closes"][0]["department_sales"] == [
+    got = day_closes(client, h, "2026-08-20")
+    assert got["closes"][0]["department_sales"] == [
         {"department_id": groc["id"], "department_name": "Grocery",
          "amount": 700.0},
         {"department_id": paid["id"], "department_name": "Lottery (Cashed)",
          "amount": -50.0},
     ]
-    assert {
-        t["department_name"]: t["amount"] for t in day["department_totals"]
-    } == {"Grocery": 700.0, "Lottery (Cashed)": -50.0}
-
-    # Saving it again with the drawer counted keeps the minus line.
-    resp = client.post(
-        "/api/v2/dayclose/day/2026-08-20/closes", headers=h,
-        json={**body, "cash_counted": 650.0},
-    )
-    assert resp.status_code == 200, resp.text
-    assert resp.json()["department_totals"] == day["department_totals"]
-
-    # Still a number: not-a-number is refused like on every money field.
-    resp = client.post(
-        "/api/v2/dayclose/day/2026-08-20/closes",
-        headers={**h, "Content-Type": "application/json"},
-        content=(
-            '{"register_label": "Register 1", "gross_sales": 1.0, '
-            '"department_sales": [{"department_id": %d, "amount": NaN}]}'
-            % paid["id"]
-        ),
-    )
-    assert resp.status_code == 422
+    assert _totals(got) == {"Grocery": 700.0, "Lottery (Cashed)": -50.0}
 
 
-def test_delete_close(client, test_store_id):
+def test_nobody_types_or_deletes_a_register_close(client, test_store_id):
+    """Those routes went 2026-12-25: the register's files make a close,
+    and a delete with no Delete box must not come back."""
     h = _admin(client, test_store_id)
-    day = client.post(
-        "/api/v2/dayclose/day/2026-08-21/closes", headers=h,
-        json=_close_payload(),
-    ).json()
-    close_id = day["closes"][0]["id"]
-    day = client.delete(
-        f"/api/v2/dayclose/closes/{close_id}", headers=h,
-    ).json()
-    assert day["closes"] == []
-    assert client.delete(
-        f"/api/v2/dayclose/closes/{close_id}", headers=h,
-    ).status_code == 404
-
-
-# ── Locked store daily book ────────────────────────────────
-
-
-def _set_lock(client, h, day, locked):
-    resp = client.post(
-        f"/api/v2/storebook/{day}/lock", headers=h, json={"locked": locked},
-    )
-    assert resp.status_code == 200, resp.text
-
-
-def test_locked_day_refuses_new_and_replaced_closes(client, test_store_id):
-    """A locked store daily book is view only: no register close can be
-    added or corrected until the day is unlocked."""
-    h = _admin(client, test_store_id)
-    url = "/api/v2/dayclose/day/2026-08-22/closes"
-    assert client.post(url, headers=h, json=_close_payload()).status_code == 200
-    _set_lock(client, h, "2026-08-22", True)
-    for body in (
-        _close_payload(register_label="Register 2"),     # new
-        _close_payload(gross_sales=5.0),                  # replace
-    ):
-        resp = client.post(url, headers=h, json=body)
-        assert resp.status_code == 409, body
-        assert "locked" in resp.json()["detail"]
-    day = client.get("/api/v2/dayclose/day/2026-08-22", headers=h).json()
-    assert [c["gross_sales"] for c in day["closes"]] == [1000.0]
-    _set_lock(client, h, "2026-08-22", False)
-    assert client.post(
-        url, headers=h, json=_close_payload(register_label="Register 2"),
-    ).status_code == 200
-
-
-def test_locked_day_refuses_deleting_a_close(client, test_store_id):
-    h = _admin(client, test_store_id)
-    close_id = client.post(
-        "/api/v2/dayclose/day/2026-08-23/closes", headers=h,
-        json=_close_payload(),
-    ).json()["closes"][0]["id"]
-    _set_lock(client, h, "2026-08-23", True)
-    url = f"/api/v2/dayclose/closes/{close_id}"
-    assert client.delete(url, headers=h).status_code == 409
-    _set_lock(client, h, "2026-08-23", False)
-    assert client.delete(url, headers=h).json()["closes"] == []
-
-
-def test_a_close_on_a_locked_day_is_refused(client, test_store_id):
-    h = _admin(client, test_store_id)
-    _set_lock(client, h, "2026-08-24", True)
-    resp = client.post(
-        "/api/v2/dayclose/day/2026-08-24/closes", headers=h,
-        json=_close_payload(register_label="Register 9"),
-    )
-    assert resp.status_code == 409
+    book_close(test_store_id, "2026-08-20")
+    close_id = day_closes(client, h, "2026-08-20")["closes"][0]["id"]
+    assert client.post("/api/v2/dayclose/day/2026-08-20/closes", headers=h,
+                       json={}).status_code in (404, 405)
+    assert client.delete(f"/api/v2/dayclose/closes/{close_id}",
+                         headers=h).status_code in (404, 405)
+    assert len(day_closes(client, h, "2026-08-20")["closes"]) == 1
 
 
 # ── Permissions ────────────────────────────────────────────
 
 
-def test_an_employee_reads_and_changes_nothing(client, test_store_id):
-    admin_h = _admin(client, test_store_id)
-    _mk_department(client, admin_h, "Grocery")
-
+def test_an_employee_cannot_add_a_department(client, test_store_id):
     emp_client, emp_jwt = make_employee_client(test_store_id)
-    emp_h = _headers(emp_jwt)
-    # Writing a close needs Daily book Edit, like deleting one.
-    body = _close_payload(register_label="Register 9")
-    url = "/api/v2/dayclose/day/2026-08-20/closes"
-    assert client.post(url, headers=emp_h, json=body).status_code == 403
-    resp = client.post(url, headers=admin_h, json=body)
-    assert resp.status_code == 200, resp.text
-    close_id = resp.json()["closes"][0]["id"]
-    # Department catalog + deletion: denied (day_close.update).
     assert client.post(
-        "/api/v2/dayclose/departments", headers=emp_h,
+        "/api/v2/dayclose/departments", headers=_headers(emp_jwt),
         json={"name": "Nope"},
-    ).status_code == 403
-    assert client.delete(
-        f"/api/v2/dayclose/closes/{close_id}", headers=emp_h,
     ).status_code == 403
 
 

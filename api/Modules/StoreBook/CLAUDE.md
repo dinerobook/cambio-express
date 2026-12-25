@@ -76,8 +76,8 @@ since nobody can count a drawer any more.
   file comes from DineroBook Manager and a day books itself; a late
   file re-books its day (`PosImport/Services/agent.py`). The store
   computer is connected on Account → Devices.
-- `GET /dayclose/day/{day}`, `POST /dayclose/day/{day}/closes` and
-  `DELETE /dayclose/closes/{id}` have no SPA caller now (`BACKLOG.md`).
+- Nobody types or deletes a register close: those two routes went
+  2026-12-25. `GET /dayclose/day/{day}` has no SPA caller (`BACKLOG.md`).
 
 ## The register's day close on the sheet
 `api/Modules/StoreBook/Services/register_day.py`. Opt-in per store:
@@ -500,7 +500,7 @@ on and Edit on the daily book). The owner asked for it on 2026-11-28
     payment type's name while it is only its, cannot be deleted while a
     number is on it, and goes when the number leaves it empty
     (`made_for_payment`; a line a person added by hand stays).
-  - `DELETE /storebook/payment-types/{code}` is for a number typed by
+  - `DELETE /storebook/payment-types/{code}` (the same Delete box) is for a number typed by
     mistake: one the register has sent is refused (409). Passport itself
     never deletes a tender.
 - A merchandise department put on any line but Taxable comes out of
@@ -533,7 +533,9 @@ by itself**, because both figures are what a person counted.
 `retail_store_daily_line_value`, "Add line" and "Edit lines" under In
 and Out on the Daily book's day (`StoreBookLines.tsx`; there was a Lines
 tab on the Chart of accounts until 2026-12-24). With a register or
-without one, for whoever has `chart_of_accounts.update`. The owner (2026-11-28): every store has
+without one, for whoever has `chart_of_accounts.update`; deleting one
+asks `chart_of_accounts.delete`, off for every store until the platform
+turns it on (Auth INVARIANTS). The owner (2026-11-28): every store has
 its own daily book fields; two of their stores show different sets.
 
 - **A store adds a line**: name (unique among its own, at most 40) and

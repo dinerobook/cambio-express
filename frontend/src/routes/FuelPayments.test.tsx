@@ -125,6 +125,7 @@ describe("Fuel payments", () => {
   });
 
   it("asks before deleting a fee of its own", async () => {
+    signInAs({ also: ["fuel_invoices.delete"] });
     const calls = mockFetch(routes({ "DELETE /api/v2/fuel/payments/fees/4": { body: OPEN } }));
     renderRoute(<FuelPayments />, { path: "/fuel/payments" });
     const row = within((await screen.findByText("Monthly fee")).closest("tr") as HTMLElement);

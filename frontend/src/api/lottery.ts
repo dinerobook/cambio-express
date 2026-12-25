@@ -23,11 +23,10 @@ type GameResponse = components["schemas"]["GameResponse"];
 type PackListResponse = components["schemas"]["PackListResponse"];
 type PackResponse = components["schemas"]["PackResponse"];
 
-export function useLotteryGames(includeInactive = false) {
-  const qs = includeInactive ? "?include_inactive=1" : "";
+export function useLotteryGames() {
   return useQuery<GameListResponse>({
-    queryKey: ["lottery", "games", includeInactive],
-    queryFn: () => api<GameListResponse>(`/api/v2/lottery/games${qs}`),
+    queryKey: ["lottery", "games"],
+    queryFn: () => api<GameListResponse>("/api/v2/lottery/games"),
   });
 }
 
@@ -60,12 +59,16 @@ export async function updateLotteryGame(
   id: number,
   body: {
     name?: string; ticket_price?: number; tickets_per_pack?: number;
-    is_active?: boolean;
   },
 ): Promise<GameResponse> {
   return api<GameResponse>(`/api/v2/lottery/games/${id}`, {
     method: "PUT", json: body,
   });
+}
+
+/** Off the list; refused while a pack of it is still in the store. */
+export async function deleteLotteryGame(id: number): Promise<{ ok: boolean }> {
+  return api<{ ok: boolean }>(`/api/v2/lottery/games/${id}`, { method: "DELETE" });
 }
 
 /** Receive a pack; with `activate` it goes on sale in the same save. */
@@ -116,6 +119,11 @@ export async function returnLotteryPack(
 /** Undo a settle or a return pressed by mistake. */
 export async function reopenLotteryPack(id: number): Promise<PackResponse> {
   return api<PackResponse>(`/api/v2/lottery/packs/${id}/reopen`, { method: "POST" });
+}
+
+/** Off the list; the days it was counted on keep their figures. */
+export async function deleteLotteryPack(id: number): Promise<{ ok: boolean }> {
+  return api<{ ok: boolean }>(`/api/v2/lottery/packs/${id}`, { method: "DELETE" });
 }
 
 export async function recordLotteryCount(

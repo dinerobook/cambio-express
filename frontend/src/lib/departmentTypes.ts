@@ -5,8 +5,8 @@
 // groups of `/dayclose/department-types` (one list for every retail
 // store); the rows inside a group are the rules behind it (a money
 // order is owed, its fee is income), which the server works out from
-// the name, the "Negative department" tick and the commission. A rule
-// row's own name shows only on the ready-made lines.
+// the name, the "Negative department" tick and the commission; their
+// own names are never shown.
 import type { DepartmentTypeGroup, DepartmentTypeInfo } from "../api/dayclose";
 import { t, type MessageKey } from "../i18n";
 
@@ -75,35 +75,6 @@ export function groupOfType(
 ): string {
   const row = list?.types.find((x) => x.key === type);
   return row ? groupNameOf(row.group_key, list?.groups) : "";
-}
-
-// The rule rows in English and Spanish. A row this list does not know
-// shows the name the server sent.
-const SEED: Record<string, { name: string; label: MessageKey }> = {
-  merchandise: { name: "Merchandise", label: "dept.type.merchandise" },
-  fuel: { name: "Fuel", label: "dept.type.fuel" },
-  lottery_sell: { name: "Lottery Sales", label: "dept.type.lottery_sell" },
-  lottery_cash: { name: "Lottery Paid Out", label: "dept.type.lottery_cash" },
-  lotto_sell: { name: "Lotto Sales", label: "dept.type.lotto_sell" },
-  lotto_cash: { name: "Lotto Paid Out", label: "dept.type.lotto_cash" },
-  money_order: { name: "Money order", label: "dept.type.money_order" },
-  money_order_fee: { name: "Money order fee", label: "dept.type.money_order_fee" },
-  money_transfer: { name: "Money transfer", label: "dept.type.money_transfer" },
-  money_transfer_fee: { name: "Money transfer fee", label: "dept.type.money_transfer_fee" },
-  check_cash_fee: { name: "Check cashing fee", label: "dept.type.check_cash_fee" },
-  service: { name: "Other service", label: "dept.type.service" },
-  misc: { name: "Misc", label: "dept.type.misc" },
-  other_money: { name: "Bills and other money", label: "dept.type.other_money" },
-  commission_sale: { name: "Commission sales", label: "dept.type.commission_sale" },
-  money_paid_out: { name: "Money paid out for others", label: "dept.type.money_paid_out" },
-};
-
-/** A rule row's name in the person's language. Call during render. */
-export function typeName(key: string, types?: Pick<DepartmentTypeInfo, "key" | "name">[]): string {
-  const row = types?.find((x) => x.key === key);
-  const seed = SEED[key];
-  if (seed && (!row || row.name === seed.name)) return t(seed.label);
-  return row?.name ?? key;
 }
 
 /** A stored rate (a fraction, 0.0825) as the percent a person types

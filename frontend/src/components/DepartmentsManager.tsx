@@ -13,11 +13,10 @@ import { ApiError, apiErrorMessage } from "../lib/api";
 import { canDo } from "../lib/access";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import { formatDate } from "../lib/datetime";
-import { useApiErrorToast } from "../lib/useApiErrorToast";
 import {
-  Alert, Button, ButtonLink, Checkbox, ConfirmDialog, DataTable, EmptyState,
+  Alert, Button, ButtonLink, Checkbox, ConfirmDelete, DataTable, EmptyState,
   ErrorState, Field, InfoTip, Input, Loading, Modal, ModalActions, Pill, RowActions,
-  Section, SectionTitle, Select, useToast,
+  Section, SectionTitle, Select,
   type DataColumn,
 } from "./ui";
 import styles from "./DepartmentsManager.module.css";
@@ -79,8 +78,6 @@ export default function DepartmentsManager() {
   const departments = useDepartments();
   const groups = useDepartmentTypes().data?.groups;
   const qc = useQueryClient();
-  const toast = useToast();
-  const toastApiError = useApiErrorToast();
   const [adding, setAdding] = useState(false);
   // "Set up" on a number the register sold under: the form opens with
   // the number and the register's own name for it.
@@ -88,7 +85,6 @@ export default function DepartmentsManager() {
   const [editing, setEditing] = useState<Department | null>(null);
   const [importing, setImporting] = useState(false);
   const [deleting, setDeleting] = useState<Department | null>(null);
-  const [deleteBusy, setDeleteBusy] = useState(false);
   const [query, setQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState("");
   const [sort, setSort] = useState<{ key: SortKey; direction: "asc" | "desc" }>(
@@ -136,21 +132,6 @@ export default function DepartmentsManager() {
     void qc.invalidateQueries({ queryKey: ["dayclose"] });
     void qc.invalidateQueries({ queryKey: ["storebook"] });
     void qc.invalidateQueries({ queryKey: BELL_QUERY_KEY });
-  }
-
-  async function onDelete() {
-    if (deleting == null) return;
-    setDeleteBusy(true);
-    try {
-      await deleteDepartment(deleting.id);
-      toast({ message: t("dept.deleted", { name: deleting.name }), tone: "success" });
-      setDeleting(null);
-      refresh();
-    } catch (err) {
-      toastApiError(err, t("dept.deleteFailed"));
-    } finally {
-      setDeleteBusy(false);
-    }
   }
 
   const columns: DataColumn<Department>[] = [
@@ -363,15 +344,15 @@ export default function DepartmentsManager() {
         onClose={() => setImporting(false)}
         onDone={() => { setImporting(false); refresh(); }}
       />
-      <ConfirmDialog
-        open={deleting != null}
-        title={t("dept.deleteTitle", { name: deleting?.name ?? "" })}
-        message={t("dept.deleteBody")}
-        confirmLabel={t("common.delete")}
-        confirmTone="danger"
-        busy={deleteBusy}
-        onConfirm={() => { void onDelete(); }}
-        onCancel={() => setDeleting(null)}
+      <ConfirmDelete
+        item={deleting}
+        title={(d) => t("dept.deleteTitle", { name: d.name })}
+        message={() => t("dept.deleteBody")}
+        run={(d) => deleteDepartment(d.id)}
+        done={(d) => t("dept.deleted", { name: d.name })}
+        failed={t("dept.deleteFailed")}
+        onDone={refresh}
+        onClose={() => setDeleting(null)}
       />
     </Section>
   );

@@ -21,7 +21,7 @@ the kit first, then use it — never hand-roll one in a route.
 | A **page of preferences** (several on/off settings, e.g. Account → Notifications) | one card of switch rows: each row a bordered box with a title, ONE short line and its `<Switch>`es on the right (labelled, e.g. "Email" / "Push"; under the text on a phone), grouped under small headings ("Your account", "Your store"). A setting that cannot reach this person is left out, not shown disabled with a note (owner, 2026-12-09, after the PaceUI study) | a checkbox matrix with column headers; status pills repeating what the switches show; a reference table that repeats the switches |
 | Boolean **attribute of a record in a form** (`taxable`, `is_ebt`, `reconciled`, `is_active` on an edit form, "update costs") | `<Checkbox>` | Yes/No `<Select>`; radio pairs |
 | Boolean **selection** ("include this row", store pickers, matrix cells) | `<Checkbox>` (with `aria-label` when the row provides the visible label) | raw `<input type="checkbox">` |
-| Boolean toggled **from a table row** | `<RowActions>` item ("Deactivate"/"Reactivate", "Disable"/"Enable") | a Switch inside a table cell |
+| Boolean toggled **from a table row** | `<RowActions>` item ("Disable"/"Enable") | a Switch inside a table cell |
 | Enum (3+ meaningful values) | `<Select>` | radios for >2 options unless all options must be visible at once |
 | Two-to-four **modes that change what's below** (not a boolean) | radio group or `<TabsButton>` segmented control | — |
 | One of two-to-four **values of a field** that is not a boolean, where seeing every option is the point ("In" / "Out" / "Don't show" for a department that waits on the Chart of accounts) | `<SegmentedControl>` (real buttons with `aria-pressed`, a named group) | a two-option `<Select>`; a page's own button pair |
@@ -126,7 +126,7 @@ draws the rest, the same on every screen:
 | Data loading | list/table routes: `<TableStates>` (skeleton→error→empty); a whole page waiting for its data: `<PageSkeleton header={false} />` under its own title (a grey outline of figure cards and a table); a page's code loading: the shell's `<PageSkeleton />` (App.tsx, the sidebar and top bar stay); a small wait inside a card: `<Loading />`. Never bare "Loading…" text, never an info Alert, never a lone spinner for a whole page (owner, 2026-12-09, after the PaceUI study) |
 | Zero rows (whole region: table, tab pane, page section) | `<EmptyState title body>` — never an ad-hoc muted `<p>` |
 | Zero rows (small in-card sub-list) or permission/scope gate | `<Empty>` |
-| Destructive action | `<ConfirmDialog>` — never `window.confirm` / `alert()`. The title asks the question ("Delete this rule?", "Disconnect this bank?"), the confirm button repeats the verb ("Delete", "Disconnect"), and a destructive verb (Delete, Remove, Disconnect, Revoke, Deactivate, Unlink, Unpair) gets `confirmTone="danger"` (red) |
+| Destructive action | `<ConfirmDialog>` (deleting a record of a list: `<ConfirmDelete>`, below) — never `window.confirm` / `alert()`. The title asks the question ("Delete this rule?", "Disconnect this bank?"), the confirm button repeats the verb ("Delete", "Disconnect"), and a destructive verb (Delete, Remove, Disconnect, Revoke, Deactivate, Unlink, Unpair) gets `confirmTone="danger"` (red) |
 | Buttons at the bottom of a popup | `<Modal actions={…}>`, or `<ModalActions>` as the last child when the body is a `<form>` (the submit button must sit inside it). Cancel first, the primary action last, right-aligned, wrapping on a phone. The row stays pinned to the bottom of a long popup while the fields scroll behind it. Never a page-local `.modalActions` class or an inline flex row |
 | Leaving a popup | every `<Modal>` has the ✕ in its top-right corner ("Close window", disabled while `disabled`), besides Escape and the backdrop. It is last in the DOM, so the first field still takes focus on open. Never a second hand-made ✕ |
 | A popup's size | the card never grows past the window: its max height is the whole card (`box-sizing: border-box`; before 2026-11-19 a long popup was ~3rem taller than the screen and lost its title and Save off the edges). Widths: `sm` / `md` / `lg` for confirms, short forms, long forms; `xl` for a wide grid of inputs (the daily book's Services table). Nothing inside a popup scrolls sideways except a table in its own wrapper |
@@ -785,6 +785,7 @@ Known shared components, and what they own:
 | `RowActions` | inline row buttons (it handles the mobile sheet). One or two actions show inline; three or more keep the first non-destructive one as a button and put the rest behind "⋯" (`ROW_ACTIONS_OVERFLOW_AT`), destructive ones last in red under a line (owner, 2026-12-09: four buttons on every row read as noise). Tests reach any of them with `clickRowAction` (`src/test/rowActions.ts`) |
 | `TabsBar` / `TabsLink` / `TabsButton` | a hand-built tab strip |
 | `ConfirmDialog` | `window.confirm` |
+| `ConfirmDelete` | a page's own "Delete this …?" dialog, its busy flag, toast and error. `item` is the row waiting for a yes; a refusal ("2 packs are still in the store") shows inside the dialog, where the person is looking (owner's rule, one Delete everywhere, 2026-12-25) |
 | `ModalActions` | a `.modalActions` CSS class or an inline right-aligned button row inside a popup |
 | `PageCrumbs` (`components/PageCrumbs.tsx`) | a hand-typed `<Breadcrumbs crumbs={[…]}>` trail |
 | `fmtCount` (`lib/formatters`) | `` `${n.toLocaleString()} ${n === 1 ? "x" : "xs"}` `` |
@@ -921,11 +922,11 @@ needed if the kit had been checked first.
     menu for the same thing (the one exception: Departments shows a
     **Change** button too, asked for by the owner, 2026-12-23, so a
     first-time user sees a finished answer is not final). `<RowActions>` holds only the OTHER jobs
-    on that row (Deactivate, Manage access, Enable / Disable, Delete),
+    on that row (Manage access, Enable / Disable, Delete),
     and its column header is blank, never "Actions". Add sits in the
     page header as one primary button and opens the popup or page;
-    Delete is always a `RowActions` item with `tone: "danger"` and a
-    `<ConfirmDialog>`. Every list of records is a `<DataTable>`, short ones
+    Delete is always a `RowActions` item with `tone: "danger"`, its
+    Delete box as `perm` and a `<ConfirmDelete>`. Every list of records is a `<DataTable>`, short ones
     too (fuel grades, bank rules with their up / down order, rule
     templates, roles, staff and staff roles moved off hand-made card
     lists on 2026-12-03),
@@ -1203,8 +1204,14 @@ This is enforced by the kit, not by per-page checks:
   `lib/access.ts` row), never the area it used to ride on and never
   `identity.role` (Auth INVARIANTS "Every store capability is its
   own box").
-- **Departments: Add, Edit, Delete; never Active / Inactive**
-  (owner, 2026-12-10). The Departments page shows Add (and Import)
+- **Every Retail list: Add, Edit, Delete; never Active / Inactive**
+  (owner, 2026-12-25; Departments since 2026-12-10). Delete has a box
+  of its own that starts unticked for every store, its Admin included;
+  the platform turns it on from the store page's Admin role. No Status
+  column, no "Show inactive": a deleted item, vendor, game or pack
+  leaves every list and picker, the days and invoices it was on keep
+  their numbers, and adding the same code, name or number brings it
+  back. The Departments page shows Add (and Import)
   for `departments.create`, a row's Change for `departments.update`
   and Delete (asked first, `confirmTone="danger"`) for
   `departments.delete`. A store's Admin holds Delete only once the

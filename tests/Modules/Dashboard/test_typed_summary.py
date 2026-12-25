@@ -13,6 +13,7 @@ from pydantic import TypeAdapter
 
 from api.Modules.Dashboard.Requests import DashboardSummaryResponse
 from tests._app import db, db_session
+from tests._register_close import book_close
 from tests._response_contract import shape_errors
 from tests.conftest import login_admin, seed_transfer
 
@@ -57,16 +58,8 @@ def test_admin_summary_with_a_day_close_by_department(client, test_store_id):
     # A paid-out department is a minus line: it sold nothing.
     paid = client.post("/api/v2/dayclose/departments", headers=h,
                        json={"name": "Lottery (Cashed)"}).json()["department"]
-    resp = client.post("/api/v2/dayclose/day/2026-08-20/closes", headers=h, json={
-        "register_label": "Register 1", "gross_sales": 1000.0,
-        "sales_tax": 80.0, "cash_total": 400.0, "card_total": 600.0,
-        "other_total": 0.0,
-        "department_sales": [
-            {"department_id": dept["id"], "amount": 1050.0},
-            {"department_id": paid["id"], "amount": -50.0},
-        ],
-    })
-    assert resp.status_code == 200, resp.text
+    book_close(test_store_id, "2026-08-20", card_total=600.0,
+               department_sales={dept["id"]: 1050.0, paid["id"]: -50.0})
     data = client.get("/api/v2/dashboard/summary", headers=h).json()
     assert data["top_departments"] == {
         "date": "2026-08-20", "rows": [{"name": "Grocery", "amount": 1050.0}],

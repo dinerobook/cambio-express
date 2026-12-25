@@ -17,10 +17,12 @@ type VendorListResponse = components["schemas"]["VendorListResponse"];
 type VendorResponse = components["schemas"]["VendorResponse"];
 type ItemResponse = components["schemas"]["ItemResponse"];
 
-export function useVendors(includeInactive = false) {
-  const qs = includeInactive ? "?include_inactive=1" : "";
+/** The store's vendors. `withInvoices`: a deleted one that still has
+ *  invoices too, to look those up by. */
+export function useVendors(withInvoices = false) {
+  const qs = withInvoices ? "?with_invoices=1" : "";
   return useQuery<VendorListResponse>({
-    queryKey: ["catalog", "vendors", includeInactive],
+    queryKey: ["catalog", "vendors", withInvoices],
     queryFn: () =>
       api<VendorListResponse>(`/api/v2/catalog/vendors${qs}`),
   });
@@ -31,7 +33,6 @@ export interface ItemListQuery {
   page: number;
   departmentId: string;
   vendorId: string;
-  includeInactive: boolean;
   sort?: string;
   dir?: string;
   perPage?: number;
@@ -47,7 +48,6 @@ export function fetchItemsPage(params: ItemListQuery): Promise<ItemList> {
   if (params.q) qs.set("q", params.q);
   if (params.departmentId) qs.set("department_id", params.departmentId);
   if (params.vendorId) qs.set("vendor_id", params.vendorId);
-  if (params.includeInactive) qs.set("include_inactive", "1");
   return api<ItemList>(`/api/v2/catalog/items?${qs}`);
 }
 
@@ -73,6 +73,14 @@ export async function updateVendor(
   });
 }
 
+/** Off the list for good; its invoices keep its name, its items stay
+ *  with no vendor. */
+export async function deleteVendor(id: number): Promise<{ ok: boolean }> {
+  return api<{ ok: boolean }>(`/api/v2/catalog/vendors/${id}`, {
+    method: "DELETE",
+  });
+}
+
 export async function createItem(body: ItemWrite): Promise<ItemResponse> {
   return api<ItemResponse>("/api/v2/catalog/items", {
     method: "POST", json: body,
@@ -84,6 +92,13 @@ export async function updateItem(
 ): Promise<ItemResponse> {
   return api<ItemResponse>(`/api/v2/catalog/items/${id}`, {
     method: "PUT", json: body,
+  });
+}
+
+/** Off the price book; past sales and invoices keep their figures. */
+export async function deleteItem(id: number): Promise<{ ok: boolean }> {
+  return api<{ ok: boolean }>(`/api/v2/catalog/items/${id}`, {
+    method: "DELETE",
   });
 }
 

@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from sqlalchemy import func
+from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import Query, Session
 
 from api.Core.Money import to_cents
@@ -34,51 +34,80 @@ class CatalogConflictError(Exception):
     """Duplicate vendor name / item scan code within the store."""
 
 
+# An item or a vendor is deleted, never switched off (owner,
+# 2026-12-25). ``is_active`` False means deleted: the row stays, so past
+# invoices and the cost of past sales keep it, and it is on no list and
+# in no picker. Adding the same scan code / name brings that row back.
+
+
 # ── Vendors ────────────────────────────────────────────────
 
 
 def list_vendors(
-    db: Session, store_id: int, *, include_inactive: bool = False,
+    db: Session, store_id: int, *, with_invoices: bool = False,
 ) -> list[tuple[Vendor, int]]:
-    """Vendors with their linked-item counts, name order."""
+    """Vendors with their linked-item counts, name order.
+    ``with_invoices``: deleted ones the store still has an invoice of
+    too, so those invoices can be looked up by vendor."""
     q = (
         db.query(Vendor, func.count(PriceBookItem.id))
-          .outerjoin(PriceBookItem, PriceBookItem.vendor_id == Vendor.id)
+          .outerjoin(PriceBookItem, and_(
+              PriceBookItem.vendor_id == Vendor.id,
+              PriceBookItem.is_active.is_(True),
+          ))
           .filter(Vendor.store_id == store_id)
     )
-    if not include_inactive:
+    if with_invoices:
+        q = q.filter(or_(
+            Vendor.is_active.is_(True),
+            Vendor.id.in_(
+                db.query(PurchaseInvoice.vendor_id)
+                  .filter(PurchaseInvoice.store_id == store_id)
+            ),
+        ))
+    else:
         q = q.filter(Vendor.is_active.is_(True))
     return q.group_by(Vendor.id).order_by(Vendor.name).all()
 
 
-def _vendor_name_taken(
-    db: Session, store_id: int, name: str, *, exclude_id: int | None = None,
-) -> bool:
-    q = db.query(Vendor.id).filter(
-        Vendor.store_id == store_id,
-        func.lower(Vendor.name) == name.lower(),
+def _vendor_named(db: Session, store_id: int, name: str) -> Vendor | None:
+    return (
+        db.query(Vendor)
+          .filter(
+              Vendor.store_id == store_id,
+              func.lower(Vendor.name) == name.lower(),
+          )
+          # Two spellings of one name: the one in use answers.
+          .order_by(Vendor.is_active.desc(), Vendor.id)
+          .first()
     )
-    if exclude_id is not None:
-        q = q.filter(Vendor.id != exclude_id)
-    return q.first() is not None
+
+
+def _live_vendor(db: Session, store_id: int, vendor_id: int) -> Vendor:
+    vendor = (
+        db.query(Vendor)
+          .filter_by(id=vendor_id, store_id=store_id, is_active=True)
+          .first()
+    )
+    if vendor is None:
+        raise CatalogNotFoundError("Vendor not found.")
+    return vendor
 
 
 def create_vendor(db: Session, store_id: int, fields: dict[str, Any]) -> Vendor:
     name = str(fields["name"]).strip()
     if not name:
         raise CatalogConflictError("Vendor name is required.")
-    if _vendor_name_taken(db, store_id, name):
+    vendor = _vendor_named(db, store_id, name)
+    if vendor is not None and vendor.is_active:
         raise CatalogConflictError(f'A vendor named "{name}" already exists.')
-    vendor = Vendor(
-        store_id=store_id,
-        name=name,
-        contact_name=str(fields.get("contact_name") or "").strip(),
-        phone=str(fields.get("phone") or "").strip(),
-        email=str(fields.get("email") or "").strip(),
-        account_number=str(fields.get("account_number") or "").strip(),
-        notes=str(fields.get("notes") or "").strip(),
-    )
-    db.add(vendor)
+    if vendor is None:
+        vendor = Vendor(store_id=store_id)
+        db.add(vendor)
+    vendor.name = name
+    for field in ("contact_name", "phone", "email", "account_number", "notes"):
+        setattr(vendor, field, str(fields.get(field) or "").strip())
+    vendor.is_active = True
     db.flush()
     return vendor
 
@@ -86,27 +115,34 @@ def create_vendor(db: Session, store_id: int, fields: dict[str, Any]) -> Vendor:
 def update_vendor(
     db: Session, store_id: int, vendor_id: int, changes: dict[str, Any],
 ) -> Vendor:
-    vendor = (
-        db.query(Vendor)
-          .filter_by(id=vendor_id, store_id=store_id)
-          .first()
-    )
-    if vendor is None:
-        raise CatalogNotFoundError("Vendor not found.")
+    vendor = _live_vendor(db, store_id, vendor_id)
     if "name" in changes and changes["name"] is not None:
         name = str(changes["name"]).strip()
         if not name:
             raise CatalogConflictError("Vendor name is required.")
-        if _vendor_name_taken(db, store_id, name, exclude_id=vendor.id):
+        same = _vendor_named(db, store_id, name)
+        if same is not None and same.id != vendor.id:
             raise CatalogConflictError(
-                f'A vendor named "{name}" already exists.'
+                f'A vendor named "{name}" already exists.' if same.is_active
+                else f'A deleted vendor is named "{name}". Add it again '
+                     "to bring it back."
             )
         vendor.name = name
     for field in ("contact_name", "phone", "email", "account_number", "notes"):
         if field in changes and changes[field] is not None:
             setattr(vendor, field, str(changes[field]).strip())
-    if changes.get("is_active") is not None:
-        vendor.is_active = bool(changes["is_active"])
+    db.flush()
+    return vendor
+
+
+def delete_vendor(db: Session, store_id: int, vendor_id: int) -> Vendor:
+    """Take a vendor off the list. Its invoices stay under its name;
+    its items stay, with no vendor."""
+    vendor = _live_vendor(db, store_id, vendor_id)
+    db.query(PriceBookItem).filter_by(
+        store_id=store_id, vendor_id=vendor.id,
+    ).update({PriceBookItem.vendor_id: None}, synchronize_session=False)
+    vendor.is_active = False
     db.flush()
     return vendor
 
@@ -130,7 +166,6 @@ def items_query(
     q: str = "",
     department_id: int | None = None,
     vendor_id: int | None = None,
-    include_inactive: bool = False,
     sort: str = "",
     direction: str = "asc",
 ) -> Query:
@@ -139,7 +174,10 @@ def items_query(
     ways an operator actually looks an item up."""
     query = (
         db.query(PriceBookItem)
-          .filter(PriceBookItem.store_id == store_id)
+          .filter(
+              PriceBookItem.store_id == store_id,
+              PriceBookItem.is_active.is_(True),
+          )
     )
     needle = q.strip()
     if needle:
@@ -151,8 +189,6 @@ def items_query(
         query = query.filter(PriceBookItem.department_id == department_id)
     if vendor_id is not None:
         query = query.filter(PriceBookItem.vendor_id == vendor_id)
-    if not include_inactive:
-        query = query.filter(PriceBookItem.is_active.is_(True))
     return order_by_slug(
         query, ITEM_SORT_COLUMNS, sort, direction,
         default=(PriceBookItem.name, PriceBookItem.id),
@@ -160,16 +196,25 @@ def items_query(
     )
 
 
-def _pos_code_taken(
-    db: Session, store_id: int, pos_code: str, *,
-    exclude_id: int | None = None,
-) -> bool:
-    q = db.query(PriceBookItem.id).filter_by(
-        store_id=store_id, pos_code=pos_code,
+def _item_with_code(
+    db: Session, store_id: int, pos_code: str,
+) -> PriceBookItem | None:
+    return (
+        db.query(PriceBookItem)
+          .filter_by(store_id=store_id, pos_code=pos_code)
+          .first()
     )
-    if exclude_id is not None:
-        q = q.filter(PriceBookItem.id != exclude_id)
-    return q.first() is not None
+
+
+def _live_item(db: Session, store_id: int, item_id: int) -> PriceBookItem:
+    item = (
+        db.query(PriceBookItem)
+          .filter_by(id=item_id, store_id=store_id, is_active=True)
+          .first()
+    )
+    if item is None:
+        raise CatalogNotFoundError("Item not found.")
+    return item
 
 
 def _resolve_department(
@@ -192,14 +237,7 @@ def _resolve_vendor(
 ) -> int | None:
     if vendor_id is None:
         return None
-    vendor = (
-        db.query(Vendor)
-          .filter_by(id=vendor_id, store_id=store_id)
-          .first()
-    )
-    if vendor is None:
-        raise CatalogNotFoundError("Vendor not found.")
-    return vendor.id
+    return int(_live_vendor(db, store_id, vendor_id).id)
 
 
 def create_item(
@@ -212,13 +250,12 @@ def create_item(
     pos_code = str(fields["pos_code"]).strip()
     if not pos_code:
         raise CatalogConflictError("Scan code is required.")
-    if _pos_code_taken(db, store_id, pos_code):
+    item = _item_with_code(db, store_id, pos_code)
+    if item is not None and item.is_active:
         raise CatalogConflictError(
             f'An item with scan code "{pos_code}" already exists.'
         )
-    item = PriceBookItem(
-        store_id=store_id,
-        pos_code=pos_code,
+    values: dict[str, Any] = dict(
         pos_code_format=str(fields.get("pos_code_format") or "upc"),
         name=str(fields["name"]).strip(),
         department_id=_resolve_department(
@@ -244,9 +281,15 @@ def create_item(
             if fields.get("case_discount") is not None else None
         ),
         is_ebt=bool(fields.get("is_ebt", False)),
+        is_active=True,
     )
+    if item is None:
+        item = PriceBookItem(store_id=store_id, pos_code=pos_code)
+        db.add(item)
+    # A deleted item of this code comes back with what was typed now.
+    for column, value in values.items():
+        setattr(item, column, value)
     link_item(db, item, source=source, named=share_name)
-    db.add(item)
     db.flush()
     return item
 
@@ -254,13 +297,7 @@ def create_item(
 def update_item(
     db: Session, store_id: int, item_id: int, changes: dict[str, Any],
 ) -> PriceBookItem:
-    item = (
-        db.query(PriceBookItem)
-          .filter_by(id=item_id, store_id=store_id)
-          .first()
-    )
-    if item is None:
-        raise CatalogNotFoundError("Item not found.")
+    item = _live_item(db, store_id, item_id)
     # "Item 0123" is the stand-in for an item that came without a name.
     code_was = str(item.pos_code or "")
     named = not re.fullmatch(r"Item \d+", str(item.name or ""))
@@ -268,9 +305,13 @@ def update_item(
         pos_code = str(changes["pos_code"]).strip()
         if not pos_code:
             raise CatalogConflictError("Scan code is required.")
-        if _pos_code_taken(db, store_id, pos_code, exclude_id=item.id):
+        same = _item_with_code(db, store_id, pos_code)
+        if same is not None and same.id != item.id:
             raise CatalogConflictError(
                 f'An item with scan code "{pos_code}" already exists.'
+                if same.is_active
+                else f'A deleted item has the scan code "{pos_code}". Add '
+                     "it again to bring it back."
             )
         item.pos_code = pos_code
     if changes.get("pos_code_format") is not None:
@@ -298,8 +339,6 @@ def update_item(
         item.cost_cents = to_cents(changes["cost"])
     if changes.get("is_taxable") is not None:
         item.is_taxable = bool(changes["is_taxable"])
-    if changes.get("is_active") is not None:
-        item.is_active = bool(changes["is_active"])
     if changes.get("item_number") is not None:
         item.item_number = str(changes["item_number"]).strip()
     if changes.get("size") is not None:
@@ -326,6 +365,15 @@ def update_item(
         link_item(
             db, item, source="manual", named=renamed or (recoded and named),
         )
+    db.flush()
+    return item
+
+
+def delete_item(db: Session, store_id: int, item_id: int) -> PriceBookItem:
+    """Take an item off the price book. Past sales keep its cost and
+    past invoices its name."""
+    item = _live_item(db, store_id, item_id)
+    item.is_active = False
     db.flush()
     return item
 
@@ -516,10 +564,14 @@ def update_invoice(
     # its number used to slip past and 500 on the constraint.
     vendor_id = int(invoice.vendor_id)
     number = str(invoice.invoice_number)
-    if changes.get("vendor_id") is not None:
-        vendor_id = _resolve_vendor(
+    if (
+        changes.get("vendor_id") is not None
+        # Its own vendor stays its vendor, deleted since or not.
+        and int(changes["vendor_id"]) != vendor_id
+    ):
+        vendor_id = int(_live_vendor(
             db, store_id, int(changes["vendor_id"]),
-        )
+        ).id)
     if changes.get("invoice_number") is not None:
         number = str(changes["invoice_number"]).strip()
         if not number:
@@ -594,6 +646,8 @@ __all__ = [
     "create_item",
     "create_vendor",
     "delete_invoice",
+    "delete_item",
+    "delete_vendor",
     "invoices_query",
     "items_query",
     "list_vendors",

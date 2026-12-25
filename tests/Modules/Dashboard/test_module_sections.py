@@ -12,6 +12,7 @@ The invariants under test:
   * employee summaries carry the same module sections.
 """
 from tests._app import db, db_session
+from tests._register_close import book_close
 from tests.conftest import login_admin, make_employee_client
 
 
@@ -79,19 +80,13 @@ def test_top_departments_are_the_ones_that_sold_most(client, test_store_id):
         "Auto": 1.0, "Bags": 2.0, "Candy": 3.0, "Dairy": 4.0, "Eggs": 5.0,
         "Tobacco": 5000.0, "Wine": 900.0, "Paid out": -50.0,
     }
-    resp = client.post(
-        "/api/v2/dayclose/day/2026-08-20/closes", headers=h,
-        json={
-            "register_label": "Register 1",
-            "gross_sales": 5865.0, "sales_tax": 0.0,
-            "cash_total": 5865.0, "card_total": 0.0, "other_total": 0.0,
-            "department_sales": [
-                {"department_id": _department(client, h, name), "amount": amount}
-                for name, amount in sold.items()
-            ],
+    book_close(
+        test_store_id, "2026-08-20", gross_sales=5865.0, sales_tax=0.0,
+        cash_total=5865.0, card_total=0.0,
+        department_sales={
+            _department(client, h, name): amount for name, amount in sold.items()
         },
     )
-    assert resp.status_code == 200, resp.text
     top = client.get("/api/v2/dashboard/summary", headers=h).json()["top_departments"]
     assert top["date"] == "2026-08-20"
     assert [r["name"] for r in top["rows"]] == [

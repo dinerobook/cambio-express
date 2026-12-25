@@ -2,10 +2,12 @@
 
 Mounts at `/api/v2/lottery/*`:
 
-  GET  /games                    list games (?include_inactive=1)
-  POST /games                    create game
-  PUT  /games/{id}               update game / deactivate (price and
-                                 pack size only until a pack is counted)
+  GET  /games                    list games
+  POST /games                    create game (a deleted one of that
+                                 number comes back)
+  PUT  /games/{id}               update game (price and pack size only
+                                 until a pack is counted)
+  DELETE /games/{id}             delete game (no pack still in the store)
   GET  /packs                    list packs (?status=, one or a comma
                                  list: received,active)
   POST /packs                    receive a pack (optionally put it on
@@ -15,6 +17,7 @@ Mounts at `/api/v2/lottery/*`:
   POST /packs/{id}/settle        active → settled
   POST /packs/{id}/return        received|active → returned
   POST /packs/{id}/reopen        undo either (a wrong press)
+  DELETE /packs/{id}             delete pack (its counted days stay)
   GET  /day/{date}               day-close summary (sold + value
                                  per pack; flags uncounted packs)
   POST /day/{date}/counts        upsert one pack's day-close count
@@ -24,7 +27,9 @@ Mounts at `/api/v2/lottery/*`:
   DELETE /sheet/{date}           take it off again (wrong day)
 
 Cashiers (employees) hold lottery.create/read so they can enter
-day-close counts; game/pack lifecycle needs admin update rights.
+day-close counts; game/pack lifecycle needs admin update rights;
+deleting a game or a pack needs the Delete box, which a store holds
+only once the platform turns it on.
 Every mutation records an operator-audit row (invariant #7).
 """
 from datetime import date
@@ -37,6 +42,7 @@ from api.Core.Audit import audit_operator
 from api.Core.Clock import parse_iso_day
 from api.Core.Database import get_db
 from api.Core.Money import to_dollars
+from api.Core.Responses import OkResponse
 from api.Modules.Auth.Controllers import get_principal
 from api.Modules.Auth.Services.principal import (
     require_permission,
@@ -68,6 +74,8 @@ from api.Modules.Lottery.Services import (
     counted_pack_ids,
     create_game,
     day_summary,
+    delete_game,
+    delete_pack,
     list_games,
     list_packs,
     previous_reference,
@@ -93,7 +101,6 @@ def _game_row(g, counted: set[int]) -> GameRow:
         id=g.id, game_number=g.game_number or "", name=g.name or "",
         ticket_price=g.ticket_price,
         tickets_per_pack=int(g.tickets_per_pack or 0),
-        is_active=bool(g.is_active),
         has_counts=g.id in counted,
     )
 
@@ -121,7 +128,6 @@ def _pack_row(p: LotteryPack, counted: set[int]) -> PackRow:
 
 @router.get("/games", response_model=GameListResponse)
 def list_games_route(
-    include_inactive: bool = Query(False),
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> GameListResponse:
@@ -129,9 +135,7 @@ def list_games_route(
     require_permission(claims, "lottery", "read")
     counted = counted_game_ids(db, sid)
     return GameListResponse(
-        games=[_game_row(g, counted) for g in list_games(
-            db, sid, include_inactive=include_inactive,
-        )],
+        games=[_game_row(g, counted) for g in list_games(db, sid)],
     )
 
 
@@ -158,7 +162,7 @@ def create_game_route(
                 f"${game.ticket_price:,.2f} x{game.tickets_per_pack}",
     )
     db.commit()
-    return GameResponse(game=_game_row(game, set()))
+    return GameResponse(game=_game_row(game, counted_game_ids(db, sid)))
 
 
 @router.put("/games/{game_id}", response_model=GameResponse)
@@ -176,7 +180,6 @@ def update_game_route(
             name=body.name.strip() if body.name is not None else None,
             ticket_price=body.ticket_price,
             tickets_per_pack=body.tickets_per_pack,
-            is_active=body.is_active,
         )
     except LotteryNotFoundError:
         raise HTTPException(status_code=404, detail="Game not found")
@@ -186,11 +189,33 @@ def update_game_route(
         db, claims, action="update_lottery_game",
         target_type="lottery_game", target_id=str(game.id),
         summary=f"game #{game.game_number} {game.name} "
-                f"${game.ticket_price:,.2f} x{game.tickets_per_pack}"
-                + ("" if game.is_active else " (inactive)"),
+                f"${game.ticket_price:,.2f} x{game.tickets_per_pack}",
     )
     db.commit()
     return GameResponse(game=_game_row(game, counted_game_ids(db, sid)))
+
+
+@router.delete("/games/{game_id}", response_model=OkResponse)
+def delete_game_route(
+    game_id: int = Path(..., ge=1),
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> OkResponse:
+    sid = resolve_store_scope(claims)
+    require_permission(claims, "lottery", "delete")
+    try:
+        game = delete_game(db, sid, game_id)
+    except LotteryNotFoundError:
+        raise HTTPException(status_code=404, detail="Game not found")
+    except LotteryStateError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    audit_operator(
+        db, claims, action="delete_lottery_game",
+        target_type="lottery_game", target_id=str(game_id),
+        summary=f"game #{game.game_number} {game.name} deleted",
+    )
+    db.commit()
+    return OkResponse(ok=True)
 
 
 # ── Packs ──────────────────────────────────────────────────
@@ -235,11 +260,13 @@ def receive_pack_route(
         )
         # "Put on sale now": one save, so a refused activation leaves
         # no half-done pack behind.
-        if body.activate is not None and activated_on is not None:
+        # (One that came back from deleted is on sale already.)
+        if activated_on is not None and pack.status == "received":
             if activated_on < received_on:
                 raise LotteryStateError(
                     "A pack can't go on sale before the day it was received.",
                 )
+            assert body.activate is not None
             activate_pack(
                 db, sid, pack.id, activated_on=activated_on,
                 opening_ticket=body.activate.opening_ticket,
@@ -265,7 +292,7 @@ def receive_pack_route(
                     f"opening={pack.opening_ticket}",
         )
     db.commit()
-    return PackResponse(pack=_pack_row(pack, set()))
+    return PackResponse(pack=_pack_row(pack, counted_pack_ids(db, sid)))
 
 
 def _pack_transition(
@@ -363,6 +390,32 @@ def reopen_pack_route(
     )
 
 
+@router.delete("/packs/{pack_id}", response_model=OkResponse)
+def delete_pack_route(
+    pack_id: int = Path(..., ge=1),
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> OkResponse:
+    sid = resolve_store_scope(claims)
+    require_permission(claims, "lottery", "delete")
+    pack = db.get(LotteryPack, pack_id)
+    name = (
+        f"pack {pack.pack_number} game #{pack.game.game_number}"
+        if pack is not None else ""
+    )
+    try:
+        delete_pack(db, sid, pack_id)
+    except LotteryNotFoundError:
+        raise HTTPException(status_code=404, detail="Pack not found")
+    audit_operator(
+        db, claims, action="delete_lottery_pack",
+        target_type="lottery_pack", target_id=str(pack_id),
+        summary=f"{name} deleted",
+    )
+    db.commit()
+    return OkResponse(ok=True)
+
+
 # ── Day close ──────────────────────────────────────────────
 
 
@@ -380,6 +433,7 @@ def _summary_response(
             game_name=r.pack.game.name or "",
             ticket_price=r.pack.game.ticket_price,
             counted=r.counted,
+            open=r.pack.status == "active",
             closing_ticket=r.closing_ticket,
             previous_reference=previous_reference(db, r.pack, day),
             sold=r.sold,

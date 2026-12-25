@@ -164,7 +164,7 @@ def fuel_grade_delete_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> FuelGradesResponse:
-    store_id = _store(db, claims, "update", "fuel_setup")
+    store_id = _store(db, claims, "delete", "fuel_setup")
     try:
         name = delete_grade(db, store_id, grade_id)
     except FuelError as exc:
@@ -415,7 +415,7 @@ def delete_invoice_route(
     from api.Modules.Fuel.Services.invoices import (
         FuelInvoiceError, FuelInvoiceNotFound, delete_invoice,
     )
-    store_id = _store(db, claims, "update")
+    store_id = _store(db, claims, "delete", "fuel_invoices")
     try:
         label = delete_invoice(db, store_id, invoice_id)
     except FuelInvoiceNotFound as exc:
@@ -539,7 +539,7 @@ def delete_own_fee_route(
     from api.Modules.Fuel.Services.payments import (
         FuelPaymentError, FuelPaymentNotFound, delete_own_fee,
     )
-    store_id = _store(db, claims, "update")
+    store_id = _store(db, claims, "delete", "fuel_invoices")
     try:
         delete_own_fee(db, store_id, fee_id)
     except (FuelPaymentError, FuelPaymentNotFound) as exc:
@@ -598,7 +598,8 @@ def delete_payment_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> OkResponse:
-    """Undo a payment: what it settled is open again."""
+    """Undo a payment: what it settled is open again. A correction,
+    not a delete: whoever makes payments may undo one."""
     from api.Modules.Fuel.Services.payments import FuelPaymentNotFound, delete_payment
     store_id = _store(db, claims, "update")
     try:

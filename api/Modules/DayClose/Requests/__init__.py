@@ -308,34 +308,6 @@ class DepartmentImportResponse(BaseModel):
     unchanged: int
 
 
-class DepartmentSaleLine(BaseModel):
-    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
-
-    department_id: int = Field(..., ge=1)
-    # May be below zero: a paid-out department (lottery cashed) is a
-    # minus line on a register's close. The register import writes
-    # such lines, and saving that close again by hand (to count its
-    # drawer) sends them back, so this route must take them.
-    amount:        float
-
-
-class RegisterCloseWriteRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
-
-    register_label: str = Field(..., min_length=1, max_length=40)
-    shift_label:    str = Field("", max_length=40)
-    gross_sales:    float = Field(..., ge=0)
-    sales_tax:      float = Field(0, ge=0)
-    cash_total:     float = Field(0, ge=0)
-    card_total:     float = Field(0, ge=0)
-    other_total:    float = Field(0, ge=0)
-    cash_counted:   float | None = Field(None, ge=0)
-    notes:          str = Field("", max_length=500)
-    department_sales: list[DepartmentSaleLine] = Field(
-        default_factory=list, max_length=200,
-    )
-
-
 class DepartmentSaleRow(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

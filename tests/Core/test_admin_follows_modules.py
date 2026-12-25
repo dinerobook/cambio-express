@@ -47,6 +47,14 @@ def _all(store_id, resource):
     return all(_admin_can(store_id, resource, a) for a in actions_for(resource))
 
 
+def _all_but_delete(store_id, resource):
+    """Every Retail Delete starts off (``ADMIN_OFF_BY_DEFAULT``)."""
+    return all(
+        _admin_can(store_id, resource, a) is (a != "delete")
+        for a in actions_for(resource)
+    )
+
+
 def _ensure_flag(key):
     """The flag registry row the override route needs."""
     from api.Modules.Billing.Models import FeatureFlag
@@ -72,8 +80,10 @@ def test_cstore_admin_has_retail_and_not_msb():
     sid = _store("follow-cstore", "cstore")
     for resource in ("transfers", "customers", "batches", "daily_book"):
         assert not _admin_can(sid, resource), resource
-    for resource in ("day_close", "lottery", "catalog", "return_checks"):
+    for resource in ("day_close", "return_checks"):
         assert _all(sid, resource), resource
+    for resource in ("lottery", "catalog", "purchases"):
+        assert _all_but_delete(sid, resource), resource
 
 
 def test_areas_of_no_module_are_always_the_admins(test_store_id):
@@ -91,7 +101,7 @@ def test_a_module_switch_changes_the_admin_at_once(client, test_store_id):
 
     r = client.put(url, headers=_h(sa), json={"enabled": True})
     assert r.status_code == 200, r.text
-    assert _all(test_store_id, "lottery")
+    assert _all_but_delete(test_store_id, "lottery")
     admin = login_admin(client, test_store_id)
     assert client.get("/api/v2/lottery/games",
                       headers=_h(admin)).status_code == 200

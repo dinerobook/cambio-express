@@ -129,7 +129,8 @@ def link_item(
 class ScanLookup:
     code: ScanCode
     # This store's own item for the code (same spelling, or another
-    # spelling of the same GTIN). None when the store does not sell it.
+    # spelling of the same GTIN). None when the store does not sell it,
+    # or deleted it.
     item: PriceBookItem | None
     # The shared product, when the code is a GTIN someone has named.
     product: Product | None
@@ -146,13 +147,15 @@ def lookup_scan_code(db: Session, store_id: int, raw: str) -> ScanLookup:
     if code.kind != "invalid":
         item = (
             db.query(PriceBookItem)
-              .filter_by(store_id=store_id, pos_code=code.raw)
+              .filter_by(store_id=store_id, pos_code=code.raw, is_active=True)
               .first()
         )
     if item is None and product is not None:
         item = (
             db.query(PriceBookItem)
-              .filter_by(store_id=store_id, product_id=product.id)
+              .filter_by(
+                  store_id=store_id, product_id=product.id, is_active=True,
+              )
               .order_by(PriceBookItem.id)
               .first()
         )

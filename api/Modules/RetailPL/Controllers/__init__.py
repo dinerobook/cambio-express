@@ -262,7 +262,7 @@ def delete_entry_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> OkResponse:
-    require_permission(claims, "monthly", "update")
+    require_permission(claims, "retail_pl", "delete")
     store_id = resolve_store_scope(claims)
     try:
         row = delete_entry(db, store_id, entry_id)

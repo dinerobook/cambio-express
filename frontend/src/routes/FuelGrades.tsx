@@ -6,7 +6,7 @@ import {
   type FuelGrade, type FuelGradeKind, type FuelGrades as FuelGradesData,
 } from "../api/fuel";
 import {
-  Alert, Button, Card, ConfirmDialog, DataTable, EmptyState, ErrorState, Field,
+  Alert, Button, Card, ConfirmDelete, DataTable, EmptyState, ErrorState, Field,
   InfoTip, Input, Loading, Modal, ModalActions, PageHeader, PageShell, Pill,
   RowActions, SegmentedControl, useToast, type DataColumn,
 } from "../components/ui";
@@ -38,8 +38,6 @@ export default function FuelGrades() {
   const [editing, setEditing] = useState<FuelGrade | null>(null);
   const [adding, setAdding] = useState(false);
   const [deleting, setDeleting] = useState<FuelGrade | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   function replace(next: FuelGradesData) {
     qc.setQueryData(["fuel", "grades", getCurrentIdentity()?.store_id], next);
@@ -92,21 +90,6 @@ export default function FuelGrades() {
     );
   }
 
-  async function onDelete() {
-    if (!deleting) return;
-    setBusy(true);
-    setDeleteError(null);
-    try {
-      replace(await deleteFuelGrade(deleting.id));
-      toast({ message: t("fuel.grades.deleted", { name: deleting.name }), tone: "success" });
-      setDeleting(null);
-    } catch (err) {
-      setDeleteError(apiErrorMessage(err, t("fuel.grades.deleteFailed")));
-    } finally {
-      setBusy(false);
-    }
-  }
-
   return (
     <PageShell>
       {head}
@@ -126,7 +109,7 @@ export default function FuelGrades() {
 
       <Card>
         <DataTable
-          columns={gradeColumns(canEdit, (g) => { setDeleteError(null); setDeleting(g); })}
+          columns={gradeColumns(setDeleting)}
           rows={data.grades}
           rowKey={(g) => g.id}
           // The row opens the grade (UI-STANDARDS §7 "Opening a row").
@@ -150,16 +133,14 @@ export default function FuelGrades() {
         />
       )}
 
-      <ConfirmDialog
-        open={deleting != null}
-        title={t("fuel.grades.deleteTitle")}
-        message={t("fuel.grades.deleteMessage", { name: deleting?.name ?? "" })}
-        confirmLabel={t("fuel.grades.delete")}
-        confirmTone="danger"
-        busy={busy}
-        error={deleteError}
-        onConfirm={() => { void onDelete(); }}
-        onCancel={() => setDeleting(null)}
+      <ConfirmDelete
+        item={deleting}
+        title={() => t("fuel.grades.deleteTitle")}
+        message={(g) => t("fuel.grades.deleteMessage", { name: g.name })}
+        run={async (g) => { replace(await deleteFuelGrade(g.id)); }}
+        done={(g) => t("fuel.grades.deleted", { name: g.name })}
+        failed={t("fuel.grades.deleteFailed")}
+        onClose={() => setDeleting(null)}
       />
     </PageShell>
   );
@@ -167,7 +148,7 @@ export default function FuelGrades() {
 
 
 function gradeColumns(
-  canEdit: boolean, onDelete: (g: FuelGrade) => void,
+  onDelete: (g: FuelGrade) => void,
 ): DataColumn<FuelGrade>[] {
   const t = translate;
   return [
@@ -198,17 +179,17 @@ function gradeColumns(
     },
     {
       key: "actions", header: "", label: "", align: "right",
-      render: (g) => (canEdit && !g.in_use ? (
+      render: (g) => (g.in_use ? null : (
         <RowActions
           title={g.name}
           actions={[{
-            label: t("fuel.grades.delete"),
-            perm: "fuel_setup.update",
+            label: t("common.delete"),
+            perm: "fuel_setup.delete",
             tone: "danger",
             onClick: () => onDelete(g),
           }]}
         />
-      ) : null),
+      )),
     },
   ];
 }

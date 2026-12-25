@@ -7,7 +7,8 @@
 > `frontend/src/api/retailPl.ts`.
 
 Retail → Retail P&L (`/retail-pl`, module `module_day_close`, rights
-`monthly.read` / `monthly.update`). Phase 5 of the owner's retail
+`monthly.read` / `monthly.update`; `retail_pl.delete`, off until the
+platform turns it on, to delete a typed amount). Phase 5 of the owner's retail
 engine (2026-12-22). Every total is worked out on each read
 (`Services/__init__.py`); nothing but a person's own words is stored.
 

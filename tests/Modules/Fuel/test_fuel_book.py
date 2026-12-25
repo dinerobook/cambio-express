@@ -17,6 +17,7 @@ from api.Modules.Fuel.Services import (
 )
 from api.Modules.PosImport.Models import PosFuelGradeMovement
 from tests._app import db, db_session
+from tests._modules import give_admin_boxes
 from tests.conftest import login_admin
 
 D25 = date(2026, 11, 25)
@@ -469,6 +470,7 @@ def test_a_blend_is_added_with_its_mix_in_one_step(client, test_store_id):
 
 
 def test_a_grade_of_another_store_is_not_found(client, test_store_id):
+    give_admin_boxes(test_store_id, "fuel_setup.delete")
     _flag_on(test_store_id)
     with db_session():
         other = _store("fuel-other")
@@ -509,8 +511,10 @@ def test_a_grade_in_use_is_refused_with_a_conflict(client, test_store_id):
     client.patch(DAY_URL, headers=_h(tok), json={
         "lines": [{"grade_id": gid, "closing_gallons": 100}],
     })
-    r = client.delete(f"/api/v2/fuel/grades/{gid}", headers=_h(tok))
-    assert r.status_code == 409
+    url = f"/api/v2/fuel/grades/{gid}"
+    assert client.delete(url, headers=_h(tok)).status_code == 403
+    give_admin_boxes(test_store_id, "fuel_setup.delete")
+    assert client.delete(url, headers=_h(tok)).status_code == 409
     assert client.post("/api/v2/fuel/grades", headers=_h(tok), json={
         "code": "001", "name": "Other",
     }).status_code == 422

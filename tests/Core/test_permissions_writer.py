@@ -131,6 +131,7 @@ def test_boot_seeds_a_new_resource_once(restore_global):
             "register_connection", "tv_display", "roles", "payroll",
             "billing", "support_tickets", "dashboard", "dashboard_overview", "purchases",
             "money_services", "month_close", "profit_split",
+            "fuel_invoices", "retail_pl",
         ]
     m = get_global_matrix()["matrix"]["employee"]
     m["lottery"] = {a: False for a in ("create", "read", "update", "delete")}

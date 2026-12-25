@@ -542,7 +542,7 @@ type StoreRoleMatrix = StoreRole["matrix"];
 // ── The store's Admin role (owner, 2026-12-10) ─────────────────
 // "admin ka bolo ya owner ka role bolo toh woo super admin edit kar
 // sake": the boxes the store's Admin holds, of the areas its modules
-// open. Departments Delete is off for every store until turned on.
+// open. Every Retail Delete is off for every store until turned on.
 
 export type StoreAdminRole = Schemas["SuperadminStoreAdminRoleResponse"];
 

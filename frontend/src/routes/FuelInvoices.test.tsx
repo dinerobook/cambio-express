@@ -81,12 +81,21 @@ describe("Fuel invoices", () => {
   });
 
   it("deletes after asking", async () => {
+    signInAs({ also: ["fuel_invoices.delete"] });
     const calls = mockFetch(routes());
     renderRoute(<FuelInvoices />, { path: "/fuel/invoices" });
     const row = within((await screen.findByText("IN-958583")).closest("tr") as HTMLElement);
     await userEvent.click(row.getByRole("button", { name: "Delete" }));
     await userEvent.click(await screen.findByRole("button", { name: "Delete" }));
     await waitFor(() => expect(callsTo(calls, "DELETE /api/v2/fuel/invoices/7")).toHaveLength(1));
+  });
+
+  it("offers no Delete until the platform gives that box", async () => {
+    mockFetch(routes());
+    renderRoute(<FuelInvoices />, { path: "/fuel/invoices" });
+    await screen.findByText("IN-958583");
+    expect(screen.getByRole("button", { name: "Add invoice" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
   });
 
   it("offers no add, edit or delete without day_close.update", async () => {

@@ -21,7 +21,7 @@ import {
 import { canAccess, canDo } from "../lib/access";
 import { fmtMoney2, fmtNumber, fmtQuantity } from "../lib/formatters";
 import {
-  Alert, AppLink, Button, Card, ConfirmDialog, DateRangePicker, Disclosure,
+  Alert, AppLink, Button, Card, ConfirmDelete, DateRangePicker, Disclosure,
   Empty, ErrorState, KpiCard, KpiGrid, PageHeader, PageShell, PageSkeleton,
   PeriodStepper, RowActions, Section, Table, tdStyle, tdStyleRight, thStyle, thStyleRight,
   useToast,
@@ -97,7 +97,6 @@ export default function RetailPL() {
     try {
       await work();
       toast({ message: done, tone: "success" });
-      setDeleting(null);
       await refresh();
     } catch (err) {
       toast({ message: apiErrorMessage(err, failed), tone: "error" });
@@ -215,24 +214,17 @@ export default function RetailPL() {
           onSaved={() => { setChanging(null); void refresh(); }}
         />
       )}
-      <ConfirmDialog
-        open={deleting != null}
-        title={t("rpl.entry.deleteTitle", {
-          name: deleting ? entryKindName(deleting.slug, deleting.name) : "",
-          amount: cents(deleting?.amount_cents ?? 0),
+      <ConfirmDelete
+        item={deleting}
+        title={(e) => t("rpl.entry.deleteTitle", {
+          name: entryKindName(e.slug, e.name), amount: cents(e.amount_cents),
         })}
-        message={t("rpl.entry.deleteBody")}
-        confirmLabel={t("common.delete")}
-        confirmTone="danger"
-        busy={busy}
-        onConfirm={() => {
-          if (!deleting) return;
-          void run(
-            () => deleteRetailPLEntry(deleting.id),
-            t("rpl.entry.deleted"), t("rpl.entry.deleteFailed"),
-          );
-        }}
-        onCancel={() => setDeleting(null)}
+        message={() => t("rpl.entry.deleteBody")}
+        run={(e) => deleteRetailPLEntry(e.id)}
+        done={() => t("rpl.entry.deleted")}
+        failed={t("rpl.entry.deleteFailed")}
+        onDone={() => { void refresh(); }}
+        onClose={() => setDeleting(null)}
       />
     </PageShell>
   );
@@ -616,12 +608,17 @@ function NotCounted({ rows, busy, onCount }: {
   );
 }
 
+// Deleting a typed amount is its own box, off for a store until the
+// platform turns it on.
+const DELETE_PERM = "retail_pl.delete";
+
 function Typed({ rows, canEdit, onEdit, onDelete }: {
   rows: RetailPLEntry[];
   canEdit: boolean;
   onEdit: (row: RetailPLEntry) => void;
   onDelete: (row: RetailPLEntry) => void;
 }) {
+  const hasActions = canEdit || canDo(DELETE_PERM);
   return (
     <Section title={t("rpl.typedByHand")}>
       <Card>
@@ -635,7 +632,7 @@ function Typed({ rows, canEdit, onEdit, onDelete }: {
                 <th style={thStyle}>{t("rpl.hand.colFor")}</th>
                 <th style={thStyle}>{t("rpl.hand.colNote")}</th>
                 <th style={thStyleRight}>{t("rpl.entry.amount")}</th>
-                {canEdit && <th style={thStyleRight} aria-label={t("common.actions")} />}
+                {hasActions && <th style={thStyleRight} aria-label={t("common.actions")} />}
               </tr>
             </thead>
             <tbody>
@@ -645,13 +642,16 @@ function Typed({ rows, canEdit, onEdit, onDelete }: {
                   <td style={tdStyle}>{entryKindName(row.slug, row.name)}</td>
                   <td style={tdStyle}>{row.note}</td>
                   <td style={tdStyleRight} className="ds-mono">{cents(row.amount_cents)}</td>
-                  {canEdit && (
+                  {hasActions && (
                     <td style={tdStyleRight}>
                       <RowActions actions={[
-                        { label: t("common.edit"), onClick: () => onEdit(row) },
+                        {
+                          label: t("common.edit"), onClick: () => onEdit(row),
+                          perm: "monthly.update",
+                        },
                         {
                           label: t("common.delete"), onClick: () => onDelete(row),
-                          tone: "danger",
+                          tone: "danger", perm: DELETE_PERM,
                         },
                       ]} />
                     </td>

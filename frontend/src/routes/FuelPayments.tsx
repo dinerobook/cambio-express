@@ -13,7 +13,7 @@ import { formatDate, isIsoDay, todayIso } from "../lib/datetime";
 import { fmtMoney2, fmtNumber, fmtQuantity } from "../lib/formatters";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
 import {
-  Alert, Button, ButtonLink, Card, Checkbox, ConfirmDialog, DataTable, DateInput, EmptyState, Field,
+  Alert, Button, ButtonLink, Card, Checkbox, ConfirmDelete, ConfirmDialog, DataTable, DateInput, EmptyState, Field,
   InfoTip, Input, KpiCard, KpiGrid, Modal, ModalActions, MoneyInput,
   PageHeader, PageShell, RowActions, Section, useToast, type DataColumn,
 } from "../components/ui";
@@ -66,21 +66,6 @@ export default function FuelPayments() {
     void qc.invalidateQueries({ queryKey: ["retail-pl"] });
   }
 
-  async function removeFee() {
-    if (!removingFee) return;
-    setBusy(true);
-    try {
-      await deleteFuelFee(removingFee.id);
-      setRemovingFee(null);
-      refreshOpen();
-      toast({ message: t("fuel.pay.feeDeleted"), tone: "success" });
-    } catch (err) {
-      toast({ message: apiErrorMessage(err, t("fuel.pay.saveFailed")), tone: "error" });
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function undo() {
     if (!undoing) return;
     setBusy(true);
@@ -124,7 +109,7 @@ export default function FuelPayments() {
       key: "actions", header: "", align: "right",
       render: (r) => (
         <RowActions actions={[
-          { label: t("common.delete"), onClick: () => setRemovingFee(r), tone: "danger", perm: "day_close.update" },
+          { label: t("common.delete"), onClick: () => setRemovingFee(r), tone: "danger", perm: "fuel_invoices.delete" },
         ]} />
       ),
     },
@@ -290,15 +275,15 @@ export default function FuelPayments() {
           }}
         />
       )}
-      <ConfirmDialog
-        open={removingFee != null}
-        title={t("fuel.pay.feeDeleteTitle", { amount: removingFee ? money(removingFee.fee_cents) : "" })}
-        message={t("fuel.pay.feeDeleteBody")}
-        confirmLabel={t("common.delete")}
-        confirmTone="danger"
-        busy={busy}
-        onConfirm={() => { void removeFee(); }}
-        onCancel={() => setRemovingFee(null)}
+      <ConfirmDelete
+        item={removingFee}
+        title={(f) => t("fuel.pay.feeDeleteTitle", { amount: money(f.fee_cents) })}
+        message={() => t("fuel.pay.feeDeleteBody")}
+        run={(f) => deleteFuelFee(f.id)}
+        done={() => t("fuel.pay.feeDeleted")}
+        failed={t("fuel.pay.saveFailed")}
+        onDone={refreshOpen}
+        onClose={() => setRemovingFee(null)}
       />
       <ConfirmDialog
         open={undoing != null}

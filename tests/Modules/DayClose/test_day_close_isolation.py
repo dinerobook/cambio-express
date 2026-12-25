@@ -11,7 +11,9 @@ Complements `test_day_close.py` (math + happy paths). Pins:
 import pytest
 
 from api.Modules.DayClose.Models import Department
+from api.Modules.DayClose.Services import DayCloseNotFoundError
 from tests._app import db, db_session
+from tests._register_close import book_close
 from tests.conftest import login_admin, make_employee_client
 
 
@@ -42,14 +44,6 @@ def _dept(client, h, name):
     return resp.json()["department"]
 
 
-def _body(**kw):
-    body = {"register_label": "Register 1", "gross_sales": 100.0,
-            "sales_tax": 8.0, "cash_total": 50.0, "card_total": 58.0,
-            "other_total": 0.0}
-    body.update(kw)
-    return body
-
-
 def _audit_actions(store_id):
     from api.Modules.Audit.Models import OperatorAuditLog
     with db_session():
@@ -64,27 +58,17 @@ def _audit_actions(store_id):
 def test_other_stores_department_and_close_are_404(client, test_store_id):
     h_a = _h(login_admin(client, test_store_id))
     dept = _dept(client, h_a, "Grocery")
-    day = client.post(
-        "/api/v2/dayclose/day/2026-08-20/closes", headers=h_a,
-        json=_body(department_sales=[
-            {"department_id": dept["id"], "amount": 60.0}]),
-    ).json()
-    close_id = day["closes"][0]["id"]
-    _, h_b = _second_store_admin(client)
+    book_close(test_store_id, "2026-08-20", gross_sales=100.0,
+               department_sales={dept["id"]: 60.0})
+    sid_b, h_b = _second_store_admin(client)
 
     assert client.put(
         f"/api/v2/dayclose/departments/{dept['id']}", headers=h_b,
         json={"name": "Hijack"},
     ).status_code == 404
-    assert client.delete(
-        f"/api/v2/dayclose/closes/{close_id}", headers=h_b,
-    ).status_code == 404
     # B cannot book sales against A's department.
-    assert client.post(
-        "/api/v2/dayclose/day/2026-08-20/closes", headers=h_b,
-        json=_body(department_sales=[
-            {"department_id": dept["id"], "amount": 10.0}]),
-    ).status_code == 404
+    with pytest.raises(DayCloseNotFoundError):
+        book_close(sid_b, "2026-08-20", department_sales={dept["id"]: 10.0})
 
     assert client.get("/api/v2/dayclose/departments",
                       headers=h_b).json()["departments"] == []
@@ -111,28 +95,16 @@ def test_same_department_name_allowed_in_different_stores(
 def test_requests_without_token_are_401(client):
     assert client.get("/api/v2/dayclose/departments").status_code == 401
     assert client.get("/api/v2/dayclose/day/2026-08-20").status_code == 401
-    assert client.delete("/api/v2/dayclose/closes/1").status_code == 401
 
 
-def test_employee_cannot_delete_close_or_rename_department(
-    client, test_store_id,
-):
+def test_employee_cannot_rename_a_department(client, test_store_id):
     h_a = _h(login_admin(client, test_store_id))
     dept = _dept(client, h_a, "Deli")
-    day = client.post("/api/v2/dayclose/day/2026-08-20/closes",
-                      headers=h_a, json=_body()).json()
     _, emp_jwt = make_employee_client(test_store_id)
-    h_e = _h(emp_jwt)
-    assert client.delete(
-        f"/api/v2/dayclose/closes/{day['closes'][0]['id']}", headers=h_e,
-    ).status_code == 403
     assert client.put(
-        f"/api/v2/dayclose/departments/{dept['id']}", headers=h_e,
+        f"/api/v2/dayclose/departments/{dept['id']}", headers=_h(emp_jwt),
         json={"name": "x"},
     ).status_code == 403
-    # Nothing was removed or renamed.
-    assert len(client.get("/api/v2/dayclose/day/2026-08-20",
-                          headers=h_a).json()["closes"]) == 1
 
 
 # ── validation ──────────────────────────────────────────────
@@ -144,37 +116,6 @@ def test_bad_day_is_422(client, test_store_id, day):
     h = _h(login_admin(client, test_store_id))
     assert client.get(f"/api/v2/dayclose/day/{day}",
                       headers=h).status_code == 422
-    assert client.post(f"/api/v2/dayclose/day/{day}/closes", headers=h,
-                       json=_body()).status_code == 422
-
-
-@pytest.mark.parametrize("override", [
-    {"register_label": ""},
-    {"gross_sales": -1},
-    {"cash_total": -0.01},
-    {"cash_counted": -5},
-    {"notes": "x" * 501},
-    {"department_sales": [{"department_id": 0, "amount": 1}]},
-    # A department line below zero is NOT here any more: a paid-out
-    # department is a minus line (test_day_close.py,
-    # test_a_department_line_may_be_below_zero).
-])
-def test_close_body_validation_is_422(client, test_store_id, override):
-    h = _h(login_admin(client, test_store_id))
-    resp = client.post("/api/v2/dayclose/day/2026-08-20/closes",
-                       headers=h, json=_body(**override))
-    assert resp.status_code == 422
-
-
-def test_blank_register_label_is_409(client, test_store_id):
-    # Passes the schema (min_length counts whitespace) but the
-    # service refuses a label that is empty after stripping.
-    h = _h(login_admin(client, test_store_id))
-    resp = client.post("/api/v2/dayclose/day/2026-08-20/closes",
-                       headers=h, json=_body(register_label="   "))
-    assert resp.status_code == 409
-    assert client.get("/api/v2/dayclose/day/2026-08-20",
-                      headers=h).json()["closes"] == []
 
 
 def test_department_validation_and_rename_conflict(client, test_store_id):
@@ -223,13 +164,8 @@ def test_every_mutation_is_audited(client, test_store_id):
     d = _dept(client, h, "Audited")
     client.put(f"/api/v2/dayclose/departments/{d['id']}", headers=h,
                json={"is_ebt": True})
-    day = client.post("/api/v2/dayclose/day/2026-08-20/closes",
-                      headers=h, json=_body()).json()
-    client.delete(f"/api/v2/dayclose/closes/{day['closes'][0]['id']}",
-                  headers=h)
     assert _audit_actions(test_store_id) == [
         "create_department", "update_department",
-        "upsert_register_close", "delete_register_close",
     ]
 
 
@@ -239,9 +175,4 @@ def test_rejected_mutations_write_no_audit_row(client, test_store_id):
     before = _audit_actions(test_store_id)
     assert client.post("/api/v2/dayclose/departments", headers=h,
                        json={"name": "once"}).status_code == 409
-    assert client.post("/api/v2/dayclose/day/2026-08-20/closes",
-                       headers=h, json=_body(register_label=" ")
-                       ).status_code == 409
-    assert client.delete("/api/v2/dayclose/closes/999999",
-                         headers=h).status_code == 404
     assert _audit_actions(test_store_id) == before

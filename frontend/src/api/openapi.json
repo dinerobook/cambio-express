@@ -9681,6 +9681,10 @@
             "title": "Game Number",
             "type": "string"
           },
+          "open": {
+            "title": "Open",
+            "type": "boolean"
+          },
           "pack_id": {
             "title": "Pack Id",
             "type": "integer"
@@ -9714,6 +9718,7 @@
           "game_name",
           "ticket_price",
           "counted",
+          "open",
           "closing_ticket",
           "previous_reference",
           "sold",
@@ -10398,26 +10403,6 @@
           "wrong_way"
         ],
         "title": "DepartmentRow",
-        "type": "object"
-      },
-      "DepartmentSaleLine": {
-        "additionalProperties": false,
-        "properties": {
-          "amount": {
-            "title": "Amount",
-            "type": "number"
-          },
-          "department_id": {
-            "minimum": 1.0,
-            "title": "Department Id",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "department_id",
-          "amount"
-        ],
-        "title": "DepartmentSaleLine",
         "type": "object"
       },
       "DepartmentSaleRow": {
@@ -13958,10 +13943,6 @@
             "title": "Id",
             "type": "integer"
           },
-          "is_active": {
-            "title": "Is Active",
-            "type": "boolean"
-          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -13981,7 +13962,6 @@
           "name",
           "ticket_price",
           "tickets_per_pack",
-          "is_active",
           "has_counts"
         ],
         "title": "GameRow",
@@ -13990,17 +13970,6 @@
       "GameUpdateRequest": {
         "additionalProperties": false,
         "properties": {
-          "is_active": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Is Active"
-          },
           "name": {
             "anyOf": [
               {
@@ -15707,10 +15676,6 @@
             "title": "Id",
             "type": "integer"
           },
-          "is_active": {
-            "title": "Is Active",
-            "type": "boolean"
-          },
           "is_ebt": {
             "title": "Is Ebt",
             "type": "boolean"
@@ -15786,7 +15751,6 @@
           "price",
           "cost",
           "is_taxable",
-          "is_active",
           "source",
           "item_number",
           "size",
@@ -15865,17 +15829,6 @@
               }
             ],
             "title": "Department Id"
-          },
-          "is_active": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Is Active"
           },
           "is_ebt": {
             "anyOf": [
@@ -22977,84 +22930,6 @@
           "department_sales"
         ],
         "title": "RegisterCloseRow",
-        "type": "object"
-      },
-      "RegisterCloseWriteRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "card_total": {
-            "default": 0,
-            "minimum": 0.0,
-            "title": "Card Total",
-            "type": "number"
-          },
-          "cash_counted": {
-            "anyOf": [
-              {
-                "minimum": 0.0,
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cash Counted"
-          },
-          "cash_total": {
-            "default": 0,
-            "minimum": 0.0,
-            "title": "Cash Total",
-            "type": "number"
-          },
-          "department_sales": {
-            "items": {
-              "$ref": "#/components/schemas/DepartmentSaleLine"
-            },
-            "maxItems": 200,
-            "title": "Department Sales",
-            "type": "array"
-          },
-          "gross_sales": {
-            "minimum": 0.0,
-            "title": "Gross Sales",
-            "type": "number"
-          },
-          "notes": {
-            "default": "",
-            "maxLength": 500,
-            "title": "Notes",
-            "type": "string"
-          },
-          "other_total": {
-            "default": 0,
-            "minimum": 0.0,
-            "title": "Other Total",
-            "type": "number"
-          },
-          "register_label": {
-            "maxLength": 40,
-            "minLength": 1,
-            "title": "Register Label",
-            "type": "string"
-          },
-          "sales_tax": {
-            "default": 0,
-            "minimum": 0.0,
-            "title": "Sales Tax",
-            "type": "number"
-          },
-          "shift_label": {
-            "default": "",
-            "maxLength": 40,
-            "title": "Shift Label",
-            "type": "string"
-          }
-        },
-        "required": [
-          "register_label",
-          "gross_sales"
-        ],
-        "title": "RegisterCloseWriteRequest",
         "type": "object"
       },
       "RejectLinesRequest": {
@@ -34117,10 +33992,6 @@
             "title": "Id",
             "type": "integer"
           },
-          "is_active": {
-            "title": "Is Active",
-            "type": "boolean"
-          },
           "item_count": {
             "title": "Item Count",
             "type": "integer"
@@ -34146,7 +34017,6 @@
           "email",
           "account_number",
           "notes",
-          "is_active",
           "item_count"
         ],
         "title": "VendorRow",
@@ -34190,17 +34060,6 @@
               }
             ],
             "title": "Email"
-          },
-          "is_active": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Is Active"
           },
           "name": {
             "anyOf": [
@@ -46178,16 +46037,6 @@
             }
           },
           {
-            "in": "query",
-            "name": "include_inactive",
-            "required": false,
-            "schema": {
-              "default": false,
-              "title": "Include Inactive",
-              "type": "boolean"
-            }
-          },
-          {
             "description": "name, code, price or cost; empty = name A\u2192Z.",
             "in": "query",
             "name": "sort",
@@ -46372,6 +46221,79 @@
       }
     },
     "/catalog/items/{item_id}": {
+      "delete": {
+        "operationId": "delete_item_route_catalog_items__item_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Item Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Item Route",
+        "tags": [
+          "catalog"
+        ]
+      },
       "put": {
         "operationId": "update_item_route_catalog_items__item_id__put",
         "parameters": [
@@ -46538,11 +46460,11 @@
         "parameters": [
           {
             "in": "query",
-            "name": "include_inactive",
+            "name": "with_invoices",
             "required": false,
             "schema": {
               "default": false,
-              "title": "Include Inactive",
+              "title": "With Invoices",
               "type": "boolean"
             }
           },
@@ -46681,6 +46603,79 @@
       }
     },
     "/catalog/vendors/{vendor_id}": {
+      "delete": {
+        "operationId": "delete_vendor_route_catalog_vendors__vendor_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vendor_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Vendor Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Vendor Route",
+        "tags": [
+          "catalog"
+        ]
+      },
       "put": {
         "operationId": "update_vendor_route_catalog_vendors__vendor_id__put",
         "parameters": [
@@ -51862,81 +51857,6 @@
         ]
       }
     },
-    "/dayclose/closes/{close_id}": {
-      "delete": {
-        "operationId": "delete_close_route_dayclose_closes__close_id__delete",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "close_id",
-            "required": true,
-            "schema": {
-              "minimum": 1,
-              "title": "Close Id",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DayCloseSummaryResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Delete Close Route",
-        "tags": [
-          "dayclose"
-        ]
-      }
-    },
     "/dayclose/day/{day}": {
       "get": {
         "operationId": "day_summary_route_dayclose_day__day__get",
@@ -52008,92 +51928,6 @@
           }
         },
         "summary": "Day Summary Route",
-        "tags": [
-          "dayclose"
-        ]
-      }
-    },
-    "/dayclose/day/{day}/closes": {
-      "post": {
-        "operationId": "upsert_close_route_dayclose_day__day__closes_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "day",
-            "required": true,
-            "schema": {
-              "maxLength": 10,
-              "minLength": 10,
-              "title": "Day",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RegisterCloseWriteRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DayCloseSummaryResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Upsert Close Route",
         "tags": [
           "dayclose"
         ]
@@ -54654,7 +54488,7 @@
     },
     "/fuel/payments/{payment_id}": {
       "delete": {
-        "description": "Undo a payment: what it settled is open again.",
+        "description": "Undo a payment: what it settled is open again. A correction,\nnot a delete: whoever makes payments may undo one.",
         "operationId": "delete_payment_route_fuel_payments__payment_id__delete",
         "parameters": [
           {
@@ -54917,16 +54751,6 @@
         "operationId": "list_games_route_lottery_games_get",
         "parameters": [
           {
-            "in": "query",
-            "name": "include_inactive",
-            "required": false,
-            "schema": {
-              "default": false,
-              "title": "Include Inactive",
-              "type": "boolean"
-            }
-          },
-          {
             "in": "header",
             "name": "authorization",
             "required": false,
@@ -55061,6 +54885,79 @@
       }
     },
     "/lottery/games/{game_id}": {
+      "delete": {
+        "operationId": "delete_game_route_lottery_games__game_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "game_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Game Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Game Route",
+        "tags": [
+          "lottery"
+        ]
+      },
       "put": {
         "operationId": "update_game_route_lottery_games__game_id__put",
         "parameters": [
@@ -55301,6 +55198,79 @@
       }
     },
     "/lottery/packs/{pack_id}": {
+      "delete": {
+        "operationId": "delete_pack_route_lottery_packs__pack_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pack_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Pack Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Pack Route",
+        "tags": [
+          "lottery"
+        ]
+      },
       "put": {
         "operationId": "update_pack_route_lottery_packs__pack_id__put",
         "parameters": [

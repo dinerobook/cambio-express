@@ -15,6 +15,7 @@ import pytest
 
 from api.Modules.StoreBook.Models import StarterLine, StoreBookLine
 from tests._app import db, db_session
+from tests._modules import give_admin_boxes
 from tests.conftest import login_admin, login_superadmin
 from tests.Modules.Staff.test_staff import _login, _role, _staff
 from tests.Modules.StoreBook.test_register_day import _flag_on, _h
@@ -53,6 +54,7 @@ def listed(client, sa):
 
 @pytest.fixture
 def admin(client, test_store_id):
+    give_admin_boxes(test_store_id, "chart_of_accounts.delete")
     return _h(login_admin(client, test_store_id))
 
 

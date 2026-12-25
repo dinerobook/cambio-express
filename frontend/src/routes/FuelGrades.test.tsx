@@ -85,6 +85,7 @@ afterEach(() => setLanguage("en"));
 
 describe("FuelGrades", () => {
   it("lists each grade with its register number, tank or blend, and a blend's mix", async () => {
+    signInAs({ also: ["fuel_setup.delete"] });
     renderPage();
     const plus = await item("Plus");
     expect(plus.getByText("Register grade 002")).toBeInTheDocument();
@@ -201,6 +202,7 @@ describe("FuelGrades", () => {
   });
 
   it("deletes a grade that holds nothing, after asking", async () => {
+    signInAs({ also: ["fuel_setup.delete"] });
     deleteFuelGrade.mockResolvedValue(grades({ grades: [REGULAR, PLUS, SUPER] }));
     renderPage();
     await userEvent.click((await item("Diesel")).getByRole("button", { name: "Delete" }));

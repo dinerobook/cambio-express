@@ -21,7 +21,6 @@ class GameUpdateRequest(BaseModel):
     name:             str | None = Field(None, min_length=1, max_length=120)
     ticket_price:     float | None = Field(None, gt=0, le=10000)
     tickets_per_pack: int | None = Field(None, ge=1, le=10000)
-    is_active:        bool | None = None
 
 
 class GameRow(BaseModel):
@@ -32,7 +31,6 @@ class GameRow(BaseModel):
     name: str
     ticket_price: float
     tickets_per_pack: int
-    is_active: bool
     # A pack of the game has a day-close count: price and pack size
     # are fixed from then on (past days are valued with them).
     has_counts: bool
@@ -143,6 +141,9 @@ class DayCountRow(BaseModel):
     game_name: str
     ticket_price: float
     counted: bool
+    # Still on sale. A closed or deleted pack keeps the days it sold on,
+    # and takes no new count.
+    open: bool
     closing_ticket: int | None
     previous_reference: int
     sold: int

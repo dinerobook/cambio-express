@@ -29,6 +29,7 @@ from api.Modules.Lottery.Models import (
     LotteryDayCount,
     LotteryGame,
     LotteryPack,
+    PACK_DELETED,
     PACK_STATUSES,
 )
 
@@ -48,33 +49,50 @@ class LotteryStateError(LotteryError):
 # ── Games ──────────────────────────────────────────────────
 
 
-def list_games(
-    db: Session, store_id: int, include_inactive: bool = False,
-) -> list[LotteryGame]:
-    q = db.query(LotteryGame).filter_by(store_id=store_id)
-    if not include_inactive:
-        q = q.filter(LotteryGame.is_active == True)  # noqa: E712
-    return q.order_by(LotteryGame.game_number).all()
+def list_games(db: Session, store_id: int) -> list[LotteryGame]:
+    return (
+        db.query(LotteryGame)
+        .filter_by(store_id=store_id, is_active=True)
+        .order_by(LotteryGame.game_number)
+        .all()
+    )
+
+
+def _load_game(db: Session, store_id: int, game_id: int) -> LotteryGame:
+    game = db.get(LotteryGame, game_id)
+    if game is None or game.store_id != store_id or not game.is_active:
+        raise LotteryNotFoundError("Game not found")
+    return game
 
 
 def create_game(
     db: Session, store_id: int, *, game_number: str, name: str,
     ticket_price: float, tickets_per_pack: int,
 ) -> LotteryGame:
-    dup = (
+    """Add a game. A deleted one of that number comes back, with what
+    was typed now; its price and pack size only when they are the ones
+    its counted days were valued with."""
+    game = (
         db.query(LotteryGame)
         .filter_by(store_id=store_id, game_number=game_number)
         .first()
     )
-    if dup is not None:
+    if game is None:
+        game = LotteryGame(
+            store_id=store_id, game_number=game_number, name=name,
+            ticket_price=ticket_price, tickets_per_pack=tickets_per_pack,
+        )
+        db.add(game)
+    elif game.is_active:
         raise LotteryStateError(
             f"Game #{game_number} already exists for this store.",
         )
-    game = LotteryGame(
-        store_id=store_id, game_number=game_number, name=name,
-        ticket_price=ticket_price, tickets_per_pack=tickets_per_pack,
-    )
-    db.add(game)
+    else:
+        _refuse_new_figures(db, game, ticket_price, tickets_per_pack)
+        game.name = name
+        game.ticket_price = ticket_price
+        game.tickets_per_pack = tickets_per_pack
+        game.is_active = True
     db.flush()
     return game
 
@@ -100,18 +118,14 @@ def counted_pack_ids(db: Session, store_id: int) -> set[int]:
     }
 
 
-def update_game(
-    db: Session, store_id: int, game_id: int, *, name: str | None = None,
-    ticket_price: float | None = None, tickets_per_pack: int | None = None,
-    is_active: bool | None = None,
-) -> LotteryGame:
-    """Rename, re-price or (de)activate a game. A mistyped price or pack
-    size can be fixed only until a pack of the game is counted: every
-    counted day is valued at the game's price, so a later change would
-    quietly re-value days already closed."""
-    game = db.get(LotteryGame, game_id)
-    if game is None or game.store_id != store_id:
-        raise LotteryNotFoundError("Game not found")
+def _refuse_new_figures(
+    db: Session, game: LotteryGame,
+    ticket_price: float | None, tickets_per_pack: int | None,
+) -> bool:
+    """A mistyped price or pack size can be fixed only until a pack of
+    the game is counted: every counted day is valued at the game's
+    price, so a later change would quietly re-value days already
+    closed. Returns whether the pack size changes."""
     price_changes = (
         ticket_price is not None
         and round(ticket_price * 100) != int(game.ticket_price_cents or 0)
@@ -124,12 +138,26 @@ def update_game(
     # price in is the fix, not a change.
     if price_changes and not int(game.ticket_price_cents or 0):
         price_changes = False
-    if (price_changes or size_changes) and game.id in counted_game_ids(db, store_id):
+    if (price_changes or size_changes) and game.id in counted_game_ids(
+        db, int(game.store_id),
+    ):
         raise LotteryStateError(
             "This game's packs already have day-close counts, so its ticket "
             "price and tickets per pack can't change: the days already "
             "counted would change too.",
         )
+    return size_changes
+
+
+def update_game(
+    db: Session, store_id: int, game_id: int, *, name: str | None = None,
+    ticket_price: float | None = None, tickets_per_pack: int | None = None,
+) -> LotteryGame:
+    """Rename or re-price a game (``_refuse_new_figures``)."""
+    game = _load_game(db, store_id, game_id)
+    size_changes = _refuse_new_figures(
+        db, game, ticket_price, tickets_per_pack,
+    )
     if size_changes and tickets_per_pack is not None:
         highest = max(
             (int(p.opening_ticket or 0) for p in game.packs
@@ -147,8 +175,22 @@ def update_game(
         game.ticket_price = ticket_price
     if tickets_per_pack is not None:
         game.tickets_per_pack = tickets_per_pack
-    if is_active is not None:
-        game.is_active = bool(is_active)
+    db.flush()
+    return game
+
+
+def delete_game(db: Session, store_id: int, game_id: int) -> LotteryGame:
+    """Take a game off the list. Its packs still in the store come
+    first: a pack on sale has tickets to count."""
+    game = _load_game(db, store_id, game_id)
+    held = sum(1 for p in game.packs if p.status in ("received", "active"))
+    if held:
+        raise LotteryStateError(
+            f"{held} pack{'s' if held > 1 else ''} of this game "
+            f"{'are' if held > 1 else 'is'} still in the store. Settle, "
+            "return or delete them on the Packs tab first.",
+        )
+    game.is_active = False
     db.flush()
     return game
 
@@ -164,6 +206,8 @@ def list_packs(
         status = [status]
     if status:
         q = q.filter(LotteryPack.status.in_(status))
+    else:
+        q = q.filter(LotteryPack.status != PACK_DELETED)
     return q.order_by(LotteryPack.status, LotteryPack.created_at).all()
 
 
@@ -171,14 +215,24 @@ def receive_pack(
     db: Session, store_id: int, *, game_id: int, pack_number: str,
     received_on: date, created_by: int | None,
 ) -> LotteryPack:
-    game = db.get(LotteryGame, game_id)
-    if game is None or game.store_id != store_id:
-        raise LotteryNotFoundError("Game not found")
+    game = _load_game(db, store_id, game_id)
     dup = (
         db.query(LotteryPack)
         .filter_by(store_id=store_id, game_id=game_id, pack_number=pack_number)
         .first()
     )
+    if dup is not None and dup.status == PACK_DELETED:
+        # Counted, then deleted: the same pack is back in the store, its
+        # days as they were.
+        if dup.settled_on is not None:
+            raise LotteryStateError(
+                f"Pack {pack_number} of game #{game.game_number} was closed "
+                f"on {dup.settled_on.isoformat()} and deleted. Its number "
+                "can't be used again.",
+            )
+        dup.status = "active"
+        db.flush()
+        return dup
     if dup is not None:
         raise LotteryStateError(
             f"Pack {pack_number} of game #{game.game_number} is already logged.",
@@ -194,7 +248,10 @@ def receive_pack(
 
 def _load_pack(db: Session, store_id: int, pack_id: int) -> LotteryPack:
     pack = db.get(LotteryPack, pack_id)
-    if pack is None or pack.store_id != store_id:
+    if (
+        pack is None or pack.store_id != store_id
+        or pack.status == PACK_DELETED
+    ):
         raise LotteryNotFoundError("Pack not found")
     return pack
 
@@ -372,6 +429,18 @@ def reopen_pack(db: Session, store_id: int, pack_id: int) -> LotteryPack:
         ).delete()
     pack.status = "active" if pack.activated_on is not None else "received"
     pack.settled_on = None
+    db.flush()
+    return pack
+
+
+def delete_pack(db: Session, store_id: int, pack_id: int) -> LotteryPack:
+    """Take a pack off the list. One nobody counted (a wrong number) is
+    removed; one that was counted keeps its days."""
+    pack = _load_pack(db, store_id, pack_id)
+    if pack.counts:
+        pack.status = PACK_DELETED
+    else:
+        db.delete(pack)
     db.flush()
     return pack
 
@@ -560,7 +629,8 @@ def day_summary(db: Session, store_id: int, day: date) -> DaySummary:
 __all__ = [
     "DaySummary", "LotteryError", "LotteryNotFoundError",
     "LotteryStateError", "PackDaySummary", "PACK_STATUSES",
-    "activate_pack", "create_game", "day_summary", "list_games",
+    "activate_pack", "create_game", "day_summary", "delete_game",
+    "delete_pack", "list_games",
     "counted_game_ids", "counted_pack_ids", "list_packs",
     "previous_reference", "receive_pack", "record_day_count",
     "return_pack", "settle_pack", "update_game", "update_pack",

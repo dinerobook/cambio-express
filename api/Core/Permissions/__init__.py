@@ -64,6 +64,11 @@ RBAC_RESOURCES = [
     # Purchase invoices (vendor costs) were behind the price book's
     # box, so every cashier who looks items up could reach them.
     "purchases",
+    # Two Retail deletes with no area of their own to sit in (owner,
+    # 2026-12-25): a fuel invoice or a fee of its own rides on the
+    # Daily book's boxes, a typed Retail P&L amount on the Monthly
+    # P&L's, which the MSB stores use too.
+    "fuel_invoices", "retail_pl",
     # Store settings -> Money services (the company roster, what each
     # company handles, transfer tax and receipt). It rode on Store
     # settings, so whoever may edit the store's name could change the
@@ -99,10 +104,20 @@ RBAC_RESOURCE_ACTIONS: dict[str, list[str]] = {
     # Admin until the platform turns it on (owner, 2026-12-10,
     # ``admin_modules.ADMIN_OFF_BY_DEFAULT``).
     "departments": ["create", "update", "delete"],
-    # The department -> daily book line page (Retail, opt-in).
-    "chart_of_accounts": ["update"],
+    # Every Retail delete is a box of its own, off for a store's Admin
+    # too until the platform turns it on (owner, 2026-12-25: "delete ki
+    # permission ho but store walay ko nahi deve"); the list is
+    # ``admin_modules.ADMIN_OFF_BY_DEFAULT``.
+    # The department -> daily book line page. Delete: a Daily book line
+    # of the store's own, a payment type number.
+    "chart_of_accounts": ["update", "delete"],
     # Fuel grades (the daily fuel entry stays with Day close).
-    "fuel_setup": ["update"],
+    "fuel_setup": ["update", "delete"],
+    # Delete a fuel invoice or a fee of its own (adding and changing
+    # them is Day close work).
+    "fuel_invoices": ["delete"],
+    # Delete an amount typed on the Retail P&L (the rest is ``monthly``).
+    "retail_pl": ["delete"],
     # Connect a register PC: connect code and upload keys.
     "register_connection": ["update"],
     "tv_display": ["read", "update"],
@@ -123,14 +138,14 @@ RBAC_RESOURCE_ACTIONS: dict[str, list[str]] = {
     # The Retail Daily book (and Transactions): see it, change it. A
     # day is a day: nothing to add or delete (2026-12-24).
     "day_close": ["read", "update"],
-    # The price book: Edit adds, changes and switches off an item or a
-    # vendor; nothing is deleted.
-    "catalog": ["read", "update"],
+    # The price book: Edit adds and changes an item or a vendor, Delete
+    # takes one off the list.
+    "catalog": ["read", "update", "delete"],
     # Lottery: Add is the day's counts and receipt, Edit is games and
-    # packs. Nothing is deleted.
-    "lottery": ["create", "read", "update"],
-    # Purchase invoices: list and open (read), add, change. No delete.
-    "purchases": ["create", "read", "update"],
+    # packs, Delete takes one of those off the list.
+    "lottery": ["create", "read", "update", "delete"],
+    # Purchase invoices: list and open (read), add, change, delete.
+    "purchases": ["create", "read", "update", "delete"],
     # Money services settings: see them (read), change them (update).
     "money_services": ["read", "update"],
     # Close / reopen a month: one switch, Admin by default.

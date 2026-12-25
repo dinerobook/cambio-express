@@ -43,6 +43,10 @@ from api.Core.Clock import utc_now
 # Pack lifecycle. Not a DB enum so a future state ("stolen",
 # "damaged") lands without a migration.
 PACK_STATUSES = ("received", "active", "settled", "returned")
+# Taken off the list by a person (owner, 2026-12-25). Only a pack that
+# was counted keeps its row, for the days it sold on; one nobody
+# counted is removed. Never a status a caller may ask for.
+PACK_DELETED = "deleted"
 
 
 class LotteryGame(Base):
@@ -56,8 +60,8 @@ class LotteryGame(Base):
     ticket_price_cents = Column(BigInteger, nullable=False, default=0)
     ticket_price       = DollarView("ticket_price_cents")
     tickets_per_pack   = Column(Integer, nullable=False, default=0)
-    # Deactivate instead of delete when the state retires a game —
-    # historical packs/counts keep their FK.
+    # False = deleted. The row stays: past days are valued with its
+    # price, through its packs.
     is_active          = Column(Boolean, default=True, nullable=False)
     created_at         = Column(DateTime, default=utc_now)
     __table_args__ = (UniqueConstraint("store_id", "game_number"),)
@@ -158,6 +162,6 @@ class LotteryDaySheet(Base):
 
 
 __all__ = [
-    "PACK_STATUSES", "LotteryDayCount", "LotteryDaySheet", "LotteryGame",
+    "PACK_DELETED", "PACK_STATUSES", "LotteryDayCount", "LotteryDaySheet", "LotteryGame",
     "LotteryPack",
 ]

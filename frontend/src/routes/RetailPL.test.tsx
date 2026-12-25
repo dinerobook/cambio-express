@@ -231,6 +231,7 @@ describe("Retail P&L", () => {
   });
 
   it("deletes a typed amount after asking", async () => {
+    signInAs({ also: ["retail_pl.delete"] });
     const calls = mockFetch(routes());
     show();
     const row = within((await screen.findByText("check 101")).closest("tr") as HTMLElement);

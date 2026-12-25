@@ -50,6 +50,9 @@ export const RESOURCE_LABELS: Record<string, MessageKey> = {
   departments: "perm.resDepartments",
   chart_of_accounts: "perm.resChartOfAccounts",
   fuel_setup: "perm.resFuelSetup",
+  // One switch each: only the delete (owner, 2026-12-25).
+  fuel_invoices: "perm.resFuelInvoices",
+  retail_pl: "perm.resRetailPl",
   register_connection: "perm.resRegisterConnection",
   tv_display: "perm.resTvDisplay",
   // Store settings → Money services: companies, transfer tax, receipt.

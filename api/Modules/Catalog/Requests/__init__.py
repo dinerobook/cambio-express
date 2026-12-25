@@ -42,7 +42,6 @@ class VendorUpdateRequest(BaseModel):
     email:          str | None = Field(None, max_length=200)
     account_number: str | None = Field(None, max_length=60)
     notes:          str | None = Field(None, max_length=500)
-    is_active:      bool | None = None
 
 
 class VendorRow(BaseModel):
@@ -55,7 +54,6 @@ class VendorRow(BaseModel):
     email: str
     account_number: str
     notes: str
-    is_active: bool
     item_count: int
 
 
@@ -110,7 +108,6 @@ class ItemUpdateRequest(BaseModel):
     price:           float | None = Field(None, ge=0, le=MAX_MONEY)
     cost:            float | None = Field(None, ge=0, le=MAX_MONEY)
     is_taxable:      bool | None = None
-    is_active:       bool | None = None
     item_number:     str | None = Field(None, max_length=40)
     size:            str | None = Field(None, max_length=40)
     # 0 clears case_size / case_cost (None = leave unchanged),
@@ -135,7 +132,6 @@ class ItemRow(BaseModel):
     price: float
     cost: float
     is_taxable: bool
-    is_active: bool
     source: str
     item_number: str
     size: str

@@ -60,17 +60,15 @@ def test_game_crud_roundtrip(client, test_store_id):
 
     resp = client.put(
         f"/api/v2/lottery/games/{game['id']}", headers=h,
-        json={"ticket_price": 10.0, "is_active": False},
+        json={"ticket_price": 10.0},
     )
     assert resp.status_code == 200
     assert resp.json()["game"]["ticket_price"] == 10.0
-    # Inactive games drop out of the default list.
-    assert client.get(
-        "/api/v2/lottery/games", headers=h,
-    ).json()["games"] == []
-    assert len(client.get(
-        "/api/v2/lottery/games?include_inactive=1", headers=h,
-    ).json()["games"]) == 1
+    # Nobody switches a game off any more: it is deleted.
+    assert client.put(
+        f"/api/v2/lottery/games/{game['id']}", headers=h,
+        json={"is_active": False},
+    ).status_code == 422
 
 
 def test_duplicate_game_number_conflicts(client, test_store_id):
