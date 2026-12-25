@@ -444,8 +444,8 @@ class StoreBookAccount(Base):
 
 # Where one of the register's payment type numbers goes (the store's
 # choice on the Chart of accounts page, ``Services/payment_types.py``):
-# the cash drawer, the Cards line, pay at the pump (already in the
-# register's pay-at-pump total), nowhere, the EBT line (P9), the
+# the cash drawer, the Cards line, the Gas POS cards line (paid at the
+# pump; owner, 2026-12-25), nowhere, the EBT line (P9), the
 # Loyalty rewards line (P7, the store's own reward paid as a tender),
 # the House account line, or a line of its own in Out (a gift card, a
 # coupon, a delivery app, a drive off; owner, 2026-12-24).

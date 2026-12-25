@@ -528,10 +528,11 @@ def test_the_page_lists_every_department_with_its_line(client, test_store_id):
         ("non_taxable_sales", "tax_report_untaxed"),
         ("sales_tax", "tax_collected"),
         ("cards", "payment_types"),
-        ("gas_pos_cards", "pay_at_pump"),
+        ("gas_pos_cards", "payment_types"),
         ("paid_out_purchases", "payouts"),
     }
-    assert next(f for f in body["fixed"] if f["line"] == "cards")["detail"] == "3, 4"
+    detail = {f["line"]: f["detail"] for f in body["fixed"]}
+    assert (detail["cards"], detail["gas_pos_cards"]) == ("3, 4", "202, 203")
     # No Deposit & balance line of the store's own: no third column.
     assert [c["column"] for c in body["layout"]] == ["sales", "tenders"]
 

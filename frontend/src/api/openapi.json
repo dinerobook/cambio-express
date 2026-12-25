@@ -26779,7 +26779,7 @@
       },
       "StoreBookAccountFixed": {
         "additionalProperties": false,
-        "description": "A line the register's own totals fill, whatever the\ndepartments are put on. `source` says which total; `detail` holds\nthe payment type numbers for `payment_types`.",
+        "description": "A line the register's own totals fill, whatever the\ndepartments are put on. `source` says which total; `detail` holds\nthe payment type numbers for `payment_types` (empty: none is put\nthere yet).",
         "properties": {
           "detail": {
             "title": "Detail",
@@ -26795,7 +26795,6 @@
               "tax_report_untaxed",
               "tax_collected",
               "payment_types",
-              "pay_at_pump",
               "payouts",
               "day_close"
             ],

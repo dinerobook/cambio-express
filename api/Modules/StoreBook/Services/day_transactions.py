@@ -49,8 +49,8 @@ from api.Modules.StoreBook.Services.accounts import totalizer_sales_cents
 LOYALTY_DISCOUNT = "loyaltyDiscount"
 
 # The Daily book line a card tender's money is on: pay at the pump
-# (``outsideCredit``, ``outsideDebit``, ``outsideMobile*``) is in the
-# register's pay-at-pump total, every other card in Cards.
+# (``outsideCredit``, ``outsideDebit``, ``outsideMobile*``) in Gas POS
+# cards, every other card in Cards.
 CARDS_LINE = "cards"
 PUMP_CARDS_LINE = "gas_pos_cards"
 DEBIT_TENDERS = frozenset({"debitCards", "outsideDebit", "outsideMobileDebit"})

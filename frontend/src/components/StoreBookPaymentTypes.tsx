@@ -26,9 +26,8 @@ import styles from "./StoreBookPaymentTypes.module.css";
 // (`sales / MOP / <n>`), and the number is each store's own Passport
 // setup (Tender maintenance): 3 can be a card in one store and a check
 // in the next. So the store says what each number is. Cards on the
-// daily book adds up the numbers placed as cards; pay at the pump is
-// already in the register's own pay-at-pump total; cash and "Don't
-// show" go on no line. A number nobody set is not placed (no
+// daily book adds up the numbers placed as cards, Gas POS cards the
+// ones paid at the pump; cash and "Don't show" go on no line. A number nobody set is not placed (no
 // starting guess, owner 2026-12-15) and the bell asks for it. The
 // rules live on the server (`api/Modules/StoreBook/Services/payment_types.py`).
 //

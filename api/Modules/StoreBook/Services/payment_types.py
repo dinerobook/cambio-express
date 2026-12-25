@@ -12,18 +12,16 @@ A store says what each number is, on the Chart of accounts page:
 * ``cash``: the drawer; on no line (Closing cash is what a person
   counted);
 * ``card``: inside cards, added to the Cards line;
-* ``pump``: pay at the pump, already inside the register's pay-at-pump
-  total (``outsideFuelSales``), so on no line of its own;
+* ``pump``: cards paid at the pump, added to the Gas POS cards line
+  (owner, 2026-12-25: "number se hi pharo"; until then the register's
+  ``outsideFuelSales`` total filled it, which is fuel only);
 * ``none``: the store has seen it and leaves it off the sheet;
 * ``ebt``: EBT / food stamps, its own line in Out (owner, 2026-12-16,
   P9: "haan EBT ki alag line hogi");
 * ``loyalty``: the store's own loyalty reward paid as a tender
   (Cartzie's ``loyaltyOffer``, P7): the store funds it, so it goes on
   its own Out line, Loyalty rewards, or the day looks short by it;
-* ``house``: a house / local account, the House account line. The
-  register also sends one total for it (``methodOfPaymentTotals /
-  houseAccount``): the same money, so with a number placed here that
-  total is not read (``register_day``);
+* ``house``: a house / local account, the House account line;
 * ``own``: a line of its own in Out, called what the payment type is
   called (owner, 2026-12-24): a gift card, a coupon, a delivery app, a
   drive off. Every one of them paid for a sale that is in In, so on no
@@ -66,8 +64,8 @@ from api.Modules.StoreBook.Services import StoreBookError
 CASH, CARD, PUMP, NONE, EBT, LOYALTY, HOUSE, OWN = PAYMENT_PLACES
 # The Daily book line each line-bound place adds its numbers to.
 PLACE_LINES: dict[str, str] = {
-    CARD: "cards", EBT: "ebt", LOYALTY: "loyalty_rewards",
-    HOUSE: "house_account",
+    CARD: "cards", PUMP: "gas_pos_cards", EBT: "ebt",
+    LOYALTY: "loyalty_rewards", HOUSE: "house_account",
 }
 NAME_MAX = 40
 # How far back a number the register used still counts for the bell
@@ -185,10 +183,13 @@ def numbers_by_line(db: Session, store_id: int) -> dict[str, list[str]]:
 
 
 def placed_lines(saved: dict[str, StorePaymentType]) -> set[str]:
-    """The lines at least one number is placed on; Cards is always
-    one, a register line for every store."""
+    """The lines at least one number is placed on; Cards and Gas POS
+    cards always are, register lines for every store."""
     placed = (line_of(code, saved) for code in saved)
-    return {PLACE_LINES[CARD], *(line for line in placed if line)}
+    return {
+        PLACE_LINES[CARD], PLACE_LINES[PUMP],
+        *(line for line in placed if line),
+    }
 
 
 def unplaced_summary(
@@ -235,11 +236,10 @@ def _named_after(line: StoreBookLine, name: str) -> bool:
 
 def _check_name(code: str, name: str) -> None:
     """A line of its own called like one the page has a place for would
-    put the same money on the sheet twice (House account and the
-    register's own total)."""
+    be two lines of one name on the sheet."""
     built_in = {
         LINE_LABELS[line].lower(): LINE_LABELS[line]
-        for line in (*PLACE_LINES.values(), "gas_pos_cards")
+        for line in PLACE_LINES.values()
     }
     label = built_in.get(name.lower())
     if label is not None:
@@ -424,8 +424,8 @@ def save_payment_types(
         gone = _drop_empty_line(db, store_id, key, name)
         if gone:
             changed.append(gone)
-    # A line that starts off (EBT, Loyalty rewards, House account) is
-    # switched on by the first number put on it: the register never
+    # A line that is off (EBT, Loyalty rewards and House account start
+    # so) is switched on by a number put on it: the register never
     # fills a line that is off, so its money would otherwise go on no
     # line.
     if switched_on:

@@ -172,6 +172,7 @@ function page(over: Record<string, unknown> = {}) {
     fixed: [
       { line: "sales_tax", source: "tax_collected", detail: "" },
       { line: "cards", source: "payment_types", detail: "3, 4" },
+      { line: "gas_pos_cards", source: "payment_types", detail: "" },
     ],
     last_close: {
       date: "2026-09-14", ready: true, problem: "",
@@ -435,6 +436,8 @@ describe("Chart of accounts", () => {
     expect(fixed.getByText("$550.00")).toBeInTheDocument();
     expect(fixed.getByText("Tax the register collected")).toBeInTheDocument();
     expect(fixed.getByText("$41.00")).toBeInTheDocument();
+    // No number is marked "Paid at the pump": it says so.
+    expect(fixed.getByText("No payment type set up for it yet")).toBeInTheDocument();
   });
 
   it("says when the latest close cannot be worked out with these choices", async () => {

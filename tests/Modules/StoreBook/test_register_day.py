@@ -213,7 +213,8 @@ def _seed_reports(store_id, *, families=("TLM", "MCM", "MSM", "FGM"), **kw):
             ("payouts", "vendorPay", "3", -12_000),
             ("payouts", "vendorPay", "3", -8_000),
             ("totalizer", "sales", "sales", 205_400),
-            ("totalizer", "sales", "outsideFuelSales", 54_000),
+            # Never read: Gas POS cards is the pump payment numbers.
+            ("totalizer", "sales", "outsideFuelSales", 53_000),
             # The register repeats some totalizer rows.
             ("totalizer", "sales", "mdseOnly", 145_400),
             ("totalizer", "sales", "mdseOnly", 145_400),

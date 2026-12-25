@@ -75,7 +75,6 @@ const FIXED_SOURCE: Record<string, MessageKey> = {
   tax_report_untaxed: "coa.fixed.tax_report_untaxed",
   tax_collected: "coa.fixed.tax_collected",
   payment_types: "coa.fixed.payment_types",
-  pay_at_pump: "coa.fixed.pay_at_pump",
   payouts: "coa.fixed.payouts",
   day_close: "coa.fixed.day_close",
 };
@@ -397,7 +396,9 @@ export default function StoreBookAccounts() {
                       {lineNames.get(f.line) ?? f.line}
                     </span>
                     <span className={styles.fixedSource}>
-                      {t(FIXED_SOURCE[f.source], { numbers: f.detail })}
+                      {f.source === "payment_types" && !f.detail
+                        ? t("coa.fixed.payment_types_none")
+                        : t(FIXED_SOURCE[f.source], { numbers: f.detail })}
                     </span>
                     <span className={`${styles.num} ${styles.right}`}>
                       {cents == null ? "—" : fmtMoney2(cents / 100)}

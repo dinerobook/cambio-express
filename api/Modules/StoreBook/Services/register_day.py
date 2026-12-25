@@ -61,18 +61,25 @@ The rules, checked to the cent on three real days (5-7 Dec 2025):
   could be lottery, fuel or merchandise, so the day stays unfilled
   until it is (``problem="departments"``).
 * **MSM**: take ``payouts/total`` (the subtotal), never subtotal plus
-  parts. Pay-at-pump sales are the named ``outsideFuelSales`` total.
-  The file gives payment types as numbers with no names, and the
-  numbers are each store's own Passport setup: the store says what
+  parts. The file gives payment types as numbers with no names, and
+  the numbers are each store's own Passport setup: the store says what
   each is (``payment_types``, the Chart of accounts page). A card
-  number is added to Cards; cash, pay at the pump (already inside the
-  outside total) and "none" go on no line. A number the store never
-  set is reported in ``unplaced`` and put on no line (no starting
-  guess, owner 2026-12-15; the bell asks for it).
+  number is added to Cards, one paid at the pump to Gas POS cards;
+  cash and "none" go on no line. A number the store never set is
+  reported in ``unplaced`` and put on no line (no starting guess,
+  owner 2026-12-15; the bell asks for it).
+* **Payment lines are filled from the payment numbers and nothing
+  else** (owner, 2026-12-25: "number se hi pharo"), as other back
+  offices do. The register's own ``outsideFuelSales`` total is not
+  read: it is fuel only, so a car wash paid at the pump left the day
+  short by it, and a pump number put on Cards was counted twice. Its
+  ``methodOfPaymentTotals / houseAccount`` rows are not read either:
+  the same money again. All the numbers together are the sales plus the
+  tax (three real days, to the cent).
 * The register's expected cash is NOT written to Closing cash: that
   box is what a person counted.
 * **The other day close figures** (``REGISTER_EXTRAS``: pay-ins, safe
-  loan, safe drop, refunds, discounts, store coupons, house account)
+  loan, safe drop, refunds, discounts, store coupons)
   fill their line only while the store has it switched on, as a plus
   figure whatever sign the register gives it. Refunds, discounts and
   coupons are already taken off Taxable / Non tax, so their lines are
@@ -80,9 +87,9 @@ The rules, checked to the cent on three real days (5-7 Dec 2025):
   discounts had a figure on the three days checked.
 * **A line the store switched off** (``lines.off_lines``) is never
   filled.
-* **EBT and Loyalty rewards** (owner, 2026-12-16, P9 / P7) take the
-  numbers the store placed there, like Cards; each is a register line
-  only once a number is placed on it.
+* **EBT, Loyalty rewards and House account** (owner, 2026-12-16, P9 /
+  P7) take the numbers the store placed there, like Cards; each is a
+  register line only once a number is placed on it.
 * **Days before the switch** (owner, 2026-12-16, P16 part 2): a day
   before the store day the flag was first switched on
   (``StoreRegisterBookStart``) is treated as a store without the feed:
@@ -156,7 +163,6 @@ REGISTER_EXTRAS: dict[str, tuple[str, str, str | None]] = {
     "refunds": ("refunds", "total", None),
     "discounts": ("statistics", "discounts", None),
     "store_coupons": ("discount", "storeCoupons", None),
-    "house_account": ("methodOfPaymentTotals", "houseAccount", None),
 }
 
 
@@ -306,18 +312,6 @@ def _payouts_cents(report: list[Any]) -> int:
     )
 
 
-def _outside_cents(report: list[Any]) -> int | None:
-    """Pay-at-pump sales, None when the report has no such total. The
-    register repeats some totalizer rows, so the first one is read."""
-    for r in report:
-        if (
-            r.summary_code == "totalizer" and r.summary_sub_code == "sales"
-            and r.summary_sub_code_modifier == "outsideFuelSales"
-        ):
-            return int(r.summary_amount_cents or 0)
-    return None
-
-
 def _extra_cents(report: list[Any], code: tuple[str, str, str | None]) -> int:
     """One ``REGISTER_EXTRAS`` figure of a report, as a plus amount.
     The register repeats some rows, so the first one is read."""
@@ -349,7 +343,7 @@ def register_lines(db: Session, store_id: int) -> list[str]:
     departments = _departments_by_number(db, store_id)
     targets = list(targets_for(db, store_id, departments.values()).values())
     lines = {
-        "sales_tax", "gas_pos_cards", "paid_out_purchases",
+        "sales_tax", "paid_out_purchases",
         *REGISTER_EXTRAS, *placed_lines(saved_places(db, store_id)),
     }
     if splits_by_tax_report(targets):
@@ -546,42 +540,28 @@ def register_day(db: Session, store_id: int, day: date) -> RegisterDay:
 
     # ── Payouts and payment types (MSM) ─────────────────────
     payouts = 0
-    outside: int | None = None
     payments: dict[str, int] = {}
     places = saved_places(db, store_id)
     by_number = placed_lines(places)
     extras = {line: 0 for line in REGISTER_EXTRAS if line not in off}
     for report in _by_report(msm):
         payouts += _payouts_cents(report)
-        # A house account number and the register's own house account
-        # total are the same money: a close that has the number counts
-        # it alone; one without it still has the total.
-        paid = {
-            line_of(code, places)
-            for code, cents in _payment_types(report).items() if cents
-        }
         for line in extras:
-            if line not in paid:
-                extras[line] += _extra_cents(report, REGISTER_EXTRAS[line])
-        report_outside = _outside_cents(report)
-        if report_outside is not None:
-            outside = (outside or 0) + report_outside
+            extras[line] += _extra_cents(report, REGISTER_EXTRAS[line])
         for code, cents in _payment_types(report).items():
             payments[code] = payments.get(code, 0) + cents
     # Added to the line, never put over it: a department may have
     # been put on one of these lines too.
     values["paid_out_purchases"] = values.get("paid_out_purchases", 0) - payouts
-    # Cards, EBT, House account, a line of its own...: the numbers
-    # placed on each. Cards is always the register's; the others once a
-    # number is on them.
+    # Cards, Gas POS cards, EBT, a line of its own...: the numbers
+    # placed on each. The two card lines are always the register's; the
+    # others once a number is on them.
     for line in by_number:
         values[line] = values.get(line, 0)
     for code, cents in payments.items():
         line = line_of(code, places)
         if line is not None:
             values[line] = values.get(line, 0) + cents
-    if outside is not None:
-        values["gas_pos_cards"] = values.get("gas_pos_cards", 0) + outside
     for code in sorted(payments, key=lambda c: (len(c), c)):
         cents = payments[code]
         if cents and place_of(code, places) is None:
