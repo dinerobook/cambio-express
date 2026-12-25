@@ -48,6 +48,7 @@ from api.Modules.Catalog.Services.products import (
 )
 from api.Core.Xlsx import Cell, XlsxError, iter_first_sheet
 from api.Modules.DayClose.Models import Department
+from api.Modules.DayClose.Services import create_department
 
 SOURCE = "modisoft"
 MAX_ROWS = 60_000
@@ -79,13 +80,6 @@ REQUIRED: tuple[tuple[str, str], ...] = (
     ("price", "Unit Retail"),
 )
 
-# Issue codes the report (and the page) knows.
-ISSUE_CODES = (
-    "invalid_code", "duplicate_code", "no_name", "bad_number",
-    "negative_number", "numeric_code",
-)
-
-
 class ImportFileError(ValueError):
     """The file cannot be imported at all (shown to the user)."""
 
@@ -102,7 +96,6 @@ def _clean(text: str) -> str:
 class ParsedRow:
     line: int
     code: ScanCode
-    numeric_code: bool
     name: str
     has_name: bool
     item_number: str | None
@@ -290,7 +283,7 @@ def _parse_row(
         net = max(case_cost - (discount or 0), 0)
         cost = int((Decimal(net) / case_size).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
     return ParsedRow(
-        line=line, code=code, numeric_code=raw.numeric,
+        line=line, code=code,
         name=name, has_name=has_name, item_number=item_number,
         department=department,
         taxable=_taxable(cell("tax_rate"), report, line, shown),
@@ -368,11 +361,15 @@ def run_import(
         if g and g not in by_gtin:
             by_gtin[g] = e
 
-    # Departments, by name ignoring case (inactive ones count too).
+    # Departments, by name ignoring case. One the store deleted is not
+    # there for it: the file brings it back, as adding it by hand does.
     departments = {
         str(name).lower(): int(did)
         for did, name in db.query(Department.id, Department.name)
-                           .filter(Department.store_id == store_id).all()
+                           .filter(
+                               Department.store_id == store_id,
+                               Department.is_active.is_(True),
+                           ).all()
     }
     wanted_departments: dict[str, str] = {}
     for row in unique:
@@ -392,10 +389,7 @@ def run_import(
     product_ids = {g: int(p.id) for g, p in known.items()}
     if apply:
         for key, name in wanted_departments.items():
-            dept = Department(store_id=store_id, name=name)
-            db.add(dept)
-            db.flush()
-            departments[key] = int(dept.id)
+            departments[key] = int(create_department(db, store_id, name=name).id)
         products, report.products_new = ensure_products(db, seeds, source=SOURCE)
         product_ids = {g: int(p.id) for g, p in products.items()}
     else:
@@ -475,6 +469,6 @@ def run_import(
 
 
 __all__ = [
-    "ISSUE_CODES", "ImportFileError", "ImportReport", "Issue", "MAX_ROWS",
+    "ImportFileError", "ImportReport", "Issue", "MAX_ROWS",
     "ParsedRow", "SOURCE", "read_rows", "run_import",
 ]

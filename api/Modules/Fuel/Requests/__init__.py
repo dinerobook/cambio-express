@@ -21,7 +21,6 @@ class FuelBookGrade(BaseModel):
     code: str
     name: str
     kind: GradeKind
-    sort_order: int
     blend: list[FuelBlendPartRow]
     # Holds figures or is in a blend: it cannot be deleted.
     in_use: bool
@@ -65,7 +64,6 @@ class FuelGradeUpdateRequest(BaseModel):
     name: str | None = Field(None, min_length=1, max_length=40)
     code: str | None = Field(None, min_length=1, max_length=10)
     kind: GradeKind | None = None
-    sort_order: int | None = Field(None, ge=0, le=1000)
     blend: list[FuelBlendPartWrite] | None = Field(None, max_length=4)
 
 
@@ -98,6 +96,14 @@ class FuelDayLineRow(BaseModel):
     closing_gallons: float | None
     over_short_gallons: float | None
     large_over_short: bool
+    # A day since the last stick with no gallons sold known: there is no
+    # over / short until somebody types them (0 = the store was shut).
+    sold_missing_day: str | None
+    # A grade sold since the last stick that is not set up, or a blend
+    # with no mix (its name or number): no over / short until it is.
+    sold_no_tank: str | None
+    # The same delivery seems to be counted on this other day too.
+    delivery_again_day: str | None
 
 
 class FuelUnsetGrade(BaseModel):
@@ -130,7 +136,8 @@ class FuelDayResponse(BaseModel):
 
 
 class FuelDayLineWrite(BaseModel):
-    """A grade's five typed numbers; null clears one."""
+    """A grade's typed numbers: null clears one, one left out stays as
+    it is."""
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
     grade_id: int
@@ -236,6 +243,8 @@ class FuelCardRow(BaseModel):
     gross_cents: int
     fee_cents: int
     net_cents: int
+    # What changed after the day was paid: its fee cannot be set.
+    fee_locked: bool
 
 
 class FuelOwnFeeRow(BaseModel):
@@ -297,6 +306,9 @@ class FuelPaymentWriteRequest(BaseModel):
     invoice_ids: list[int] = Field(default_factory=list, max_length=1000)
     cards: list[FuelPaymentCardRef] = Field(default_factory=list, max_length=5000)
     fee_ids: list[int] = Field(default_factory=list, max_length=1000)
+    # The amount the person saw: refused (409) when the items no longer
+    # come to it.
+    amount_cents: int | None = None
 
 
 class FuelPaymentRow(BaseModel):

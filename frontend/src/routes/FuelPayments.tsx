@@ -9,8 +9,8 @@ import {
 import type { FuelInvoice } from "../api/fuel";
 import { ApiError, apiErrorMessage } from "../lib/api";
 import { canDo } from "../lib/access";
-import { formatDate, todayIso } from "../lib/datetime";
-import { fmtMoney2, fmtQuantity } from "../lib/formatters";
+import { formatDate, isIsoDay, todayIso } from "../lib/datetime";
+import { fmtMoney2, fmtNumber, fmtQuantity } from "../lib/formatters";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
 import {
   Alert, Button, ButtonLink, Card, Checkbox, ConfirmDialog, DataTable, DateInput, EmptyState, Field,
@@ -20,7 +20,7 @@ import {
 import { FuelTabs } from "../components/FuelTabs";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { navWord } from "../i18n/navWords";
-import { useT } from "../i18n";
+import { t, tn, useT } from "../i18n";
 import styles from "./FuelPayments.module.css";
 
 // The fuel book's Payments tab (owner, 2026-12-15): what the store owes
@@ -32,6 +32,17 @@ import styles from "./FuelPayments.module.css";
 
 const money = (cents: number) => fmtMoney2(cents / 100);
 const cardKey = (r: FuelCardRow) => `${r.day}:${r.code}`;
+/** A card row by the name the store gave its payment number. */
+const cardLabel = (r: FuelCardRow) => (r.name
+  ? t("fuel.pay.cardNamed", { name: r.name, code: r.code })
+  : t("fuel.pay.number", { code: r.code }));
+
+/** What a payment settled: only the kinds it holds. */
+const settledWords = (p: FuelPayment) => [
+  p.invoice_count > 0 && tn("fuel.pay.invoiceCount", p.invoice_count, fmtNumber),
+  p.card_count > 0 && tn("fuel.pay.cardCount", p.card_count, fmtNumber),
+  p.fee_count > 0 && tn("fuel.pay.feeCount", p.fee_count, fmtNumber),
+].filter(Boolean).join(", ") || "—";
 
 export default function FuelPayments() {
   const t = useT();
@@ -51,6 +62,8 @@ export default function FuelPayments() {
   // A change answers with the open items; the page reads them again.
   function refreshOpen() {
     void qc.invalidateQueries({ queryKey: ["fuel", "payments"] });
+    // Card fees are an expense on the Retail P&L.
+    void qc.invalidateQueries({ queryKey: ["retail-pl"] });
   }
 
   async function removeFee() {
@@ -93,7 +106,12 @@ export default function FuelPayments() {
   ];
   const cardCols: DataColumn<FuelCardRow>[] = [
     { key: "day", header: t("fuel.pay.day"), render: (r) => <span className="ds-mono">{formatDate(r.day)}</span> },
-    { key: "card", header: t("fuel.pay.card"), render: (r) => r.name ? t("fuel.pay.cardNamed", { name: r.name, code: r.code }) : t("fuel.pay.number", { code: r.code }) },
+    { key: "card", header: t("fuel.pay.card"), render: (r) => (
+      <span className={styles.cardCell}>
+        <span>{cardLabel(r)}</span>
+        {r.fee_locked && <span className={styles.sub}>{t("fuel.pay.addedLater")}</span>}
+      </span>
+    ) },
     { key: "gross", header: t("fuel.pay.gross"), align: "right", render: (r) => <span className="ds-mono">{money(r.gross_cents)}</span> },
     { key: "fee", header: t("fuel.pay.fee"), align: "right", render: (r) => <span className="ds-mono">{money(r.fee_cents)}</span> },
     { key: "net", header: t("fuel.pay.net"), align: "right", render: (r) => <span className="ds-mono">{money(r.net_cents)}</span> },
@@ -118,7 +136,7 @@ export default function FuelPayments() {
     { key: "bank", header: t("fuel.pay.bank"), render: (r) => r.bank || "—" },
     {
       key: "settled", header: t("fuel.pay.settled"),
-      render: (r) => t("fuel.pay.settledCounts", { invoices: r.invoice_count, cards: r.card_count, fees: r.fee_count }),
+      render: settledWords,
     },
     { key: "amount", header: t("fuel.pay.amount"), align: "right", render: (r) => <span className="ds-mono">{money(r.amount_cents)}</span> },
     {
@@ -183,7 +201,7 @@ export default function FuelPayments() {
             columns={cardCols} rows={data?.cards} rowKey={cardKey}
             // The row opens its fee (UI-STANDARDS §7 "Opening a row").
             onRowClick={canEdit ? (r) => setFeeFor(r) : undefined}
-            rowLabel={(r) => t("fuel.pay.setFeeFor", { day: formatDate(r.day), code: r.code })}
+            rowLabel={(r) => t("fuel.pay.setFeeFor", { day: formatDate(r.day), card: cardLabel(r) })}
             isLoading={open.isLoading} isError={open.isError} error={open.error}
             onRetry={() => { void open.refetch(); }}
             emptyTitle={t("fuel.pay.noCards")}
@@ -238,6 +256,7 @@ export default function FuelPayments() {
       {paying && data && (
         <PayModal
           open={data}
+          onStale={refreshOpen}
           onClose={() => setPaying(false)}
           onSaved={() => {
             setPaying(false);
@@ -247,8 +266,9 @@ export default function FuelPayments() {
       )}
       {feeFor && (
         <FeeModal
-          title={t("fuel.pay.feeTitle", { day: formatDate(feeFor.day), code: feeFor.code })}
+          title={t("fuel.pay.feeTitle", { day: formatDate(feeFor.day), card: cardLabel(feeFor) })}
           initial={feeFor.fee_cents / 100}
+          locked={feeFor.fee_locked}
           onClose={() => setFeeFor(null)}
           onSave={async (cents) => {
             await setFuelCardFee({ day: feeFor.day, code: feeFor.code, fee_cents: cents });
@@ -294,10 +314,12 @@ export default function FuelPayments() {
   );
 }
 
-function FeeModal({ title, initial, withDay = false, onClose, onSave }: {
+function FeeModal({ title, initial, withDay = false, locked = false, onClose, onSave }: {
   title: string;
   initial: number;
   withDay?: boolean;
+  /** Its fee went with a payment already made: say so, ask nothing. */
+  locked?: boolean;
   onClose: () => void;
   onSave: (cents: number, day?: string, note?: string) => Promise<void>;
 }) {
@@ -311,6 +333,8 @@ function FeeModal({ title, initial, withDay = false, onClose, onSave }: {
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
+    if (withDay && !(amount > 0)) { setError(t("fuel.server.feeAmount")); return; }
+    if (withDay && !isIsoDay(day)) { setError(t("fuel.pickDate")); return; }
     setBusy(true);
     setError(null);
     try {
@@ -323,8 +347,21 @@ function FeeModal({ title, initial, withDay = false, onClose, onSave }: {
     }
   }
 
+  if (locked) {
+    return (
+      <Modal open onClose={onClose} title={title}>
+        <div className={styles.form}>
+          <Alert tone="info">{t("fuel.pay.feeLocked")}</Alert>
+          <ModalActions>
+            <Button onClick={onClose}>{t("common.close")}</Button>
+          </ModalActions>
+        </div>
+      </Modal>
+    );
+  }
+
   return (
-    <Modal open onClose={onClose} title={title}>
+    <Modal open onClose={onClose} title={title} disabled={busy}>
       <form onSubmit={onSubmit} className={styles.form} noValidate>
         {error && <Alert tone="error">{error}</Alert>}
         {withDay && (
@@ -347,8 +384,10 @@ function FeeModal({ title, initial, withDay = false, onClose, onSave }: {
   );
 }
 
-function PayModal({ open, onClose, onSaved }: {
+function PayModal({ open, onStale, onClose, onSaved }: {
   open: FuelOpen;
+  /** What is open changed while this was up: read it again. */
+  onStale: () => void;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -387,22 +426,27 @@ function PayModal({ open, onClose, onSaved }: {
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    if (invoices.size + cards.size + fees.size === 0) {
+    const ticked = {
+      invoice_ids: open.invoices.filter((i) => invoices.has(i.id)).map((i) => i.id),
+      cards: open.cards.filter((c) => cards.has(cardKey(c))).map((c) => ({ day: c.day, code: c.code })),
+      fee_ids: open.fees.filter((f) => fees.has(f.id)).map((f) => f.id),
+    };
+    if (ticked.invoice_ids.length + ticked.cards.length + ticked.fee_ids.length === 0) {
       setError(t("fuel.pay.tickSomething"));
       return;
     }
+    if (!isIsoDay(date)) { setError(t("fuel.pickDate")); return; }
     setBusy(true);
     setError(null);
     try {
       await createFuelPayment({
         pay_date: date, payee: payee.trim(), ref_no: ref.trim(), bank: bank.trim(),
-        invoice_ids: [...invoices],
-        cards: open.cards.filter((c) => cards.has(cardKey(c))).map((c) => ({ day: c.day, code: c.code })),
-        fee_ids: [...fees],
+        ...ticked, amount_cents: amount,
       });
       toast({ message: t("fuel.pay.saved"), tone: "success" });
       onSaved();
     } catch (err) {
+      onStale();
       setError(apiErrorMessage(err, t("fuel.pay.saveFailed")));
     } finally {
       setBusy(false);
@@ -410,7 +454,7 @@ function PayModal({ open, onClose, onSaved }: {
   }
 
   return (
-    <Modal open onClose={onClose} title={t("fuel.pay.record")} size="lg">
+    <Modal open onClose={onClose} title={t("fuel.pay.record")} size="lg" disabled={busy}>
       <form onSubmit={onSubmit} className={styles.form} noValidate>
         {error && <Alert tone="error">{error}</Alert>}
         <div className={styles.head}>
@@ -450,7 +494,7 @@ function PayModal({ open, onClose, onSaved }: {
             <Checkbox key={cardKey(c)} checked={cards.has(cardKey(c))} disabled={busy}
               onChange={() => toggle(cards, cardKey(c), setCards)}>
               {t("fuel.pay.pickCard", {
-                date: formatDate(c.day), card: c.name || c.code, amount: money(c.net_cents),
+                date: formatDate(c.day), card: cardLabel(c), amount: money(c.net_cents),
               })}
             </Checkbox>
           ))}

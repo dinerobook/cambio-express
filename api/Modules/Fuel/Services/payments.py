@@ -24,6 +24,7 @@ from typing import Any
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from api.Core.Database import lock_store
 from api.Modules.Fuel.Models import (
     FuelCardFee, FuelInvoice, FuelPayment, FuelPaymentItem,
 )
@@ -34,6 +35,10 @@ TEXT_MAX = {"payee": 80, "ref_no": 40, "bank": 80}
 
 class FuelPaymentError(ValueError):
     """A payment or fee the book cannot take."""
+
+
+class FuelPaymentChanged(FuelPaymentError):
+    """What was ticked is not the amount the person saw (409)."""
 
 
 class FuelPaymentNotFound(LookupError):
@@ -47,6 +52,9 @@ class CardRow:
     name: str
     gross_cents: int
     fee_cents: int
+    # The day was paid already and this is what changed since: its fee
+    # went with that payment and cannot be set here.
+    fee_locked: bool = False
 
     @property
     def net_cents(self) -> int:
@@ -199,14 +207,33 @@ def open_items(db: Session, store_id: int) -> OpenItems:
             cards.append(CardRow(
                 day=row.day, code=row.code, name=row.name,
                 gross_cents=row.net_cents - settled, fee_cents=0,
+                fee_locked=True,
             ))
     codes = _jobber_codes(db, store_id)
+    lone = {
+        (f.day, str(f.code)): int(f.fee_cents)
+        for f in db.query(FuelCardFee).filter(
+            FuelCardFee.store_id == store_id, FuelCardFee.code.isnot(None),
+            FuelCardFee.fee_cents != 0,
+        )
+        if (f.day, str(f.code)) not in rows
+    }
     for (day, code), settled in paid_cards.items():
+        if lone.get((day, code)) == -settled:
+            continue     # a fee paid with no card money left beside it
         if (day, code) not in rows and settled != 0 and code in codes:
             # Paid, and the register's figure is gone: give it back.
             cards.append(CardRow(
                 day=day, code=code, name=codes[code],
-                gross_cents=-settled, fee_cents=0,
+                gross_cents=-settled, fee_cents=0, fee_locked=True,
+            ))
+    for (day, code), fee_cents in lone.items():
+        # A fee whose card money is gone (the payment type was moved, a
+        # corrected close): it still counts, so it is here to take off.
+        if (day, code) not in paid_cards:
+            cards.append(CardRow(
+                day=day, code=code, name=codes.get(code, ""),
+                gross_cents=0, fee_cents=fee_cents,
             ))
     cards.sort(key=lambda r: (
         -r.day.toordinal(), (0, int(r.code), r.code) if r.code.isdigit() else (1, 0, r.code),
@@ -221,13 +248,20 @@ def set_card_fee(
 ) -> None:
     """The fee on one day's card row; 0 removes it. A settled row's fee
     cannot change."""
+    lock_store(db, store_id)
     code = str(code or "").strip()
-    if code not in _jobber_codes(db, store_id):
-        raise FuelPaymentError("That payment number is not card money the jobber holds.")
     if fee_cents < 0:
         raise FuelPaymentError("A fee cannot be below zero.")
     if (day, code) in _settled(db, store_id)[1]:
-        raise FuelPaymentError("That card row is already paid; delete its payment first.")
+        raise FuelPaymentError("That card row is already paid. Undo its payment first.")
+    row = db.query(FuelCardFee).filter_by(store_id=store_id, day=day, code=code).first()
+    if fee_cents == 0 and row is not None:
+        # Taking a fee off is always possible, its card money there or not.
+        db.delete(row)
+        db.flush()
+        return
+    if code not in _jobber_codes(db, store_id):
+        raise FuelPaymentError("That payment number is not card money the jobber holds.")
     row_ = next(
         (r for r in card_rows(db, store_id) if r.day == day and r.code == code),
         None,
@@ -236,11 +270,9 @@ def set_card_fee(
         raise FuelPaymentError("There is no card money on that day for that payment number.")
     if fee_cents > row_.gross_cents:
         raise FuelPaymentError("A fee cannot be more than the card money it comes off.")
-    row = db.query(FuelCardFee).filter_by(store_id=store_id, day=day, code=code).first()
     if fee_cents == 0:
-        if row is not None:
-            db.delete(row)
-    elif row is None:
+        return
+    if row is None:
         db.add(FuelCardFee(store_id=store_id, day=day, code=code,
                            fee_cents=fee_cents, updated_by=user_id))
     else:
@@ -262,11 +294,13 @@ def add_own_fee(
 
 
 def delete_own_fee(db: Session, store_id: int, fee_id: int) -> None:
+    # One being paid at this moment is not deleted under its payment.
+    lock_store(db, store_id)
     fee = db.get(FuelCardFee, fee_id)
     if fee is None or int(fee.store_id) != store_id or fee.code is not None:
         raise FuelPaymentNotFound("That fee was not found.")
     if fee_id in _settled(db, store_id)[2]:
-        raise FuelPaymentError("That fee is already paid; delete its payment first.")
+        raise FuelPaymentError("That fee is already paid. Undo its payment first.")
     db.delete(fee)
     db.flush()
 
@@ -276,7 +310,9 @@ def create_payment(
 ) -> FuelPayment:
     """Settle the open items named in ``body`` (``invoice_ids``,
     ``cards`` [{day, code}], ``fee_ids``); refused whole when one is not
-    open."""
+    open, or when they no longer come to ``amount_cents``, the amount
+    the person saw."""
+    lock_store(db, store_id)
     open_ = open_items(db, store_id)
     invoices = {int(i.id): i for i in open_.invoices}
     cards = {(r.day, r.code): r for r in open_.cards}
@@ -319,6 +355,12 @@ def create_payment(
         picked += 1
     if picked == 0:
         raise FuelPaymentError("Tick at least one invoice, card row or fee.")
+    seen = body.get("amount_cents")
+    if seen is not None and int(seen) != total:
+        raise FuelPaymentChanged(
+            "What this payment settles has changed since you opened it. "
+            "Look at the new amount, then save again.",
+        )
     payment.amount_cents = total
     db.add(payment)
     db.flush()
@@ -342,7 +384,7 @@ def list_payments(db: Session, store_id: int) -> Any:
 
 
 __all__ = [
-    "CardRow", "FuelPaymentError", "FuelPaymentNotFound", "OpenItems", "OwnFee",
+    "CardRow", "FuelPaymentChanged", "FuelPaymentError", "FuelPaymentNotFound", "OpenItems", "OwnFee",
     "add_own_fee", "card_rows", "create_payment", "delete_own_fee",
     "delete_payment", "list_payments", "open_items", "own_fees",
     "paid_invoice_ids", "set_card_fee",

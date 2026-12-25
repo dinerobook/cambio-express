@@ -21,13 +21,13 @@ const impersonating = {
 const broken = {
   id: 7, filename: "PJR3402603031228513195298.xml", kind: "unknown",
   event_kind: "", business_date: null, received_at: "2026-03-03T18:28:51",
-  imported: false, reason: "Not well-formed XML.",
+  partly: false, imported: false, reason: "Not well-formed XML.",
   repeat: "", repeat_of_id: null, repeat_of_file: "",
 };
 const sale = {
   id: 8, filename: "PJR3402603031230003195302.xml", kind: "journal",
   event_kind: "sale", business_date: "2026-03-02",
-  received_at: "2026-03-03T18:30:00", imported: true, reason: "",
+  received_at: "2026-03-03T18:30:00", partly: false, imported: true, reason: "",
   repeat: "", repeat_of_id: null, repeat_of_file: "",
 };
 

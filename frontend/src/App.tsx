@@ -124,7 +124,6 @@ const SuperadminMaintenance = lazy(() => import("./routes/SuperadminMaintenance"
 const SuperadminCategoryTemplates = lazy(() => import("./routes/SuperadminCategoryTemplates"));
 const SuperadminStarterLines = lazy(() => import("./routes/SuperadminStarterLines"));
 const SuperadminBanks = lazy(() => import("./routes/SuperadminBanks"));
-const SuperadminDepartmentTypes = lazy(() => import("./routes/SuperadminDepartmentTypes"));
 const SuperadminStoreDrill = lazy(() => import("./routes/SuperadminStoreDrill"));
 const SuperadminStaff = lazy(() => import("./routes/SuperadminStaff"));
 const SuperadminStaffRoles = lazy(() => import("./routes/SuperadminStaffRoles"));
@@ -342,7 +341,6 @@ export default function App() {
           <Route path="superadmin/dashboard"     element={<Gate><SuperadminDashboard /></Gate>} />
           <Route path="superadmin/billing"       element={<Gate><SuperadminBilling /></Gate>} />
           <Route path="superadmin/maintenance"   element={<Gate><SuperadminMaintenance /></Gate>} />
-          <Route path="superadmin/department-types" element={<Gate><SuperadminDepartmentTypes /></Gate>} />
           <Route path="superadmin/category-templates" element={<Gate><SuperadminCategoryTemplates /></Gate>} />
           <Route path="superadmin/starter-lines" element={<Gate><SuperadminStarterLines /></Gate>} />
           <Route path="superadmin/banks" element={<Gate><SuperadminBanks /></Gate>} />

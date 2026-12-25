@@ -11,15 +11,18 @@ import { fmtMoney2 } from "../lib/formatters";
 import { hasPermission } from "../lib/permissions";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
 import {
-  ButtonLink, Card, ConfirmDialog, DataTable, Field,
-  InfoTip, Input, PageHeader, PageShell, Pill,
-  RowActions, Section, Select, useToast, type DataColumn,
+  Alert, Button, ButtonLink, Card, Checkbox, ConfirmDialog, DataTable, DateInput,
+  Field, InfoTip, Input, Modal, ModalActions, PageHeader, PageShell, Pill,
+  RowActions, Select, useToast, type DataColumn,
 } from "../components/ui";
 import styles from "./PurchaseInvoices.module.css";
 import { csvDate, formatDate, todayIso } from "../lib/datetime";
 import { csvMoney } from "../lib/csv";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { useT } from "../i18n";
+import { navWord } from "../i18n/navWords";
+import { apiErrorMessage } from "../lib/api";
+import { useSessionStatus } from "../api/account";
 
 // /app/purchase-invoices — vendor invoice log (P3-2). Key each
 // paper invoice, optionally line-by-line with price-book links so
@@ -46,7 +49,8 @@ export default function PurchaseInvoices() {
   const invoices = useInvoices({
     ...listQuery, page: filters.page, perPage: filters.perPage,
   });
-  const vendors = useVendors();
+  // Switched-off vendors too: their invoices are still here to filter.
+  const vendors = useVendors(true);
   const qc = useQueryClient();
   const toast = useToast();
   const toastApiError = useApiErrorToast();
@@ -55,19 +59,19 @@ export default function PurchaseInvoices() {
   // confirm (UI-STANDARDS §2) rather than straight from the row.
   const [pendingRemove, setPendingRemove] = useState<InvoiceRow | null>(null);
   const [removing, setRemoving] = useState(false);
+  // "Mark paid" asks the day and whether the register's cash paid it.
+  const [paying, setPaying] = useState<InvoiceRow | null>(null);
 
   function refresh() {
     void qc.invalidateQueries({ queryKey: ["catalog", "invoices"] });
+    void qc.invalidateQueries({ queryKey: ["catalog", "invoice"] });
+    // The Retail P&L counts the store's purchase invoices.
+    void qc.invalidateQueries({ queryKey: ["retail-pl"] });
   }
 
-  async function togglePaid(inv: InvoiceRow) {
+  async function reopen(inv: InvoiceRow) {
     try {
-      await updateInvoice(
-        inv.id,
-        inv.status === "paid"
-          ? { status: "open" }
-          : { status: "paid", paid_on: todayIso() },
-      );
+      await updateInvoice(inv.id, { status: "open" });
       refresh();
     } catch (err) {
       toastApiError(err, t("inv.updateFailed"));
@@ -138,7 +142,7 @@ export default function PurchaseInvoices() {
             {
               label: inv.status === "paid" ? t("inv.reopen") : t("inv.markPaid"),
               tone: "primary",
-              onClick: () => togglePaid(inv),
+              onClick: () => (inv.status === "paid" ? void reopen(inv) : setPaying(inv)),
             },
             {
               // The server asks the same right (Purchases has no
@@ -159,20 +163,19 @@ export default function PurchaseInvoices() {
       <PageHeader
         title={
           <>
-            {t("inv.title")}
+            {navWord("Purchases")}
             <InfoTip text={t("inv.tip")} />
           </>
         }
         actions={
           canAdd ? (
-            <ButtonLink to="/purchase-invoices/new" size="sm">
+            <ButtonLink to="/purchase-invoices/new" tone="primary" size="sm">
               {t("inv.add")}
             </ButtonLink>
           ) : undefined
         }
       />
-      <Section title={t("inv.invoices")}>
-        <Card>
+      <Card>
           <DataTable
             toolbar={(
               <>
@@ -224,7 +227,7 @@ export default function PurchaseInvoices() {
                 : t("inv.none")
             }
             emptyBody={
-              canManage
+              canAdd
                 ? t("inv.emptyManage")
                 : t("inv.emptyView")
             }
@@ -242,8 +245,21 @@ export default function PurchaseInvoices() {
               ],
             }}
           />
-        </Card>
-      </Section>
+      </Card>
+
+      <Modal
+        open={paying != null}
+        title={t("inv.payTitle", { number: paying?.invoice_number ?? "" })}
+        onClose={() => setPaying(null)}
+      >
+        {paying && (
+          <MarkPaidForm
+            invoice={paying}
+            onClose={() => setPaying(null)}
+            onDone={() => { setPaying(null); refresh(); }}
+          />
+        )}
+      </Modal>
 
       <ConfirmDialog
         open={pendingRemove != null}
@@ -256,5 +272,58 @@ export default function PurchaseInvoices() {
         onCancel={() => setPendingRemove(null)}
       />
     </PageShell>
+  );
+}
+
+/** The day it was paid, and whether the register's cash paid it: that
+ *  money is on the Daily book's Purchases already, so the Retail P&L
+ *  must count it once (the same question as on the invoice's form). */
+function MarkPaidForm({ invoice, onClose, onDone }: {
+  invoice: InvoiceRow;
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const t = useT();
+  const features = useSessionStatus().data?.features;
+  const dailyBook = features === undefined || features.includes("module_day_close");
+  const [paidOn, setPaidOn] = useState(todayIso());
+  const [fromRegister, setFromRegister] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function save() {
+    setBusy(true);
+    setError(null);
+    try {
+      await updateInvoice(invoice.id, {
+        status: "paid", paid_on: paidOn, paid_from_register: fromRegister,
+      });
+      onDone();
+    } catch (err) {
+      setError(apiErrorMessage(err, t("inv.updateFailed")));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className={styles.payForm} onSubmit={(e) => { e.preventDefault(); void save(); }}>
+      <p className={styles.payAmount}>
+        {invoice.vendor_name} · <span className={styles.mono}>{fmtMoney2(invoice.total)}</span>
+      </p>
+      <Field label={t("invForm.paidOn")}>
+        <DateInput value={paidOn} required onChange={(e) => setPaidOn(e.target.value)} />
+      </Field>
+      {dailyBook && (
+        <Checkbox checked={fromRegister} onChange={setFromRegister}>
+          {t("invForm.fromRegister")}
+          <InfoTip text={t("invForm.fromRegisterTip")} />
+        </Checkbox>
+      )}
+      {error && <Alert tone="error">{error}</Alert>}
+      <ModalActions>
+        <Button tone="secondary" type="button" onClick={onClose}>{t("common.cancel")}</Button>
+        <Button type="submit" busy={busy} disabled={busy || !paidOn}>{t("inv.markPaid")}</Button>
+      </ModalActions>
+    </form>
   );
 }

@@ -36,6 +36,8 @@ const TENDER_LABELS: Record<string, MessageKey> = {
   outsideCredit: "posTx.tender.outsideCredit",
   outsideDebit: "posTx.tender.outsideDebit",
   outsideMobileCredit: "posTx.tender.outsideMobileCredit",
+  outsideMobileDebit: "posTx.tender.outsideMobileDebit",
+  houseCharges: "posTx.tender.houseCharges",
   loyaltyOffer: "posTx.tender.loyaltyOffer",
   check: "posTx.tender.check",
 };

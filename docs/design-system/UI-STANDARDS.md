@@ -24,7 +24,7 @@ the kit first, then use it — never hand-roll one in a route.
 | Boolean toggled **from a table row** | `<RowActions>` item ("Deactivate"/"Reactivate", "Disable"/"Enable") | a Switch inside a table cell |
 | Enum (3+ meaningful values) | `<Select>` | radios for >2 options unless all options must be visible at once |
 | Two-to-four **modes that change what's below** (not a boolean) | radio group or `<TabsButton>` segmented control | — |
-| One of two-to-four **values of a field** that is not a boolean, where seeing every option is the point ("Add" / "Subtract" on the Chart of accounts) | `<SegmentedControl>` (real buttons with `aria-pressed`, a named group) | a two-option `<Select>`; a page's own button pair |
+| One of two-to-four **values of a field** that is not a boolean, where seeing every option is the point ("In" / "Out" / "Don't show" for a department that waits on the Chart of accounts) | `<SegmentedControl>` (real buttons with `aria-pressed`, a named group) | a two-option `<Select>`; a page's own button pair |
 | Free text | `<Field>` + `<Input>` / `<Textarea>` | raw inputs |
 | Money | `<MoneyInput>` — reads as money ("1,250.50") when not being typed in, the plain number while typing (owner, 2026-12-17) | raw number inputs |
 | Date | `<DateInput>` | raw `type="date"` |
@@ -218,13 +218,14 @@ and its invite sent (`store_employee_id`), and the person sets their
 own password from the email. The same invite is on the person's page,
 Sign-in tab, while they have no sign-in. No store form types a
 password for someone else: `/admin/users/new` opens Add employee. A
-login's access (`LoginAccessForm`) holds only what is the login's own:
+login's access (`LoginAccessFields`) holds only what is the login's own:
 the role picker, custom access and the active switch, with the sign-in
 shown (owner, 2026-12-09: the two pages showed the same fields). It is
-a popup that opens the moment the person's "Login & access" tab does,
-with Unlink login beside the sign-in (owner, 2026-12-10: "direct popup
-show hona", never a second click to a page); `/admin/users/:uid/edit`
-shows the same form on a page for an old bookmark. The record's name, email, phone and
+right on the card of the person's "Login & access" tab, with Unlink
+login beside the sign-in and the page's one Save (owner, 2026-12-23:
+no popup and no button that opens one; what a tab holds is on the
+tab); `/admin/users/:uid/edit` shows the same boxes on a page for an
+old bookmark. The record's name, email, phone and
 address are the login's too (the server keeps both rows in step,
 `api/Modules/Admin/Services/employees.py`), and the person's Profile
 card carries the login's new password (blank keeps it).
@@ -508,8 +509,9 @@ shows its figure, "$0.00" when it sent nothing or 0 (then there is no
 "Use": nothing to take back); a line it never fills (Opening balance,
 Closing cash, a line of the store's own with no department on it)
 shows no caption (owner, 2026-12-11). The server names those lines
-(`register_day.lines`). No second column. Empty boxes are filled when the day opens; a number a person
-typed is never replaced, on the page or on the server
+(`register_day.lines`). No second column. An empty box always takes the register's figure, also
+one a person empties; a number a person typed is never replaced, a 0
+too (`MoneyInput` `zeroTyped` / `onZeroTyped` tell a 0 from an empty box)
 (`api/Modules/StoreBook/CLAUDE.md`).
 
 It is one component, `components/RegisterFigure.tsx`: the daily book
@@ -568,8 +570,7 @@ on both sides (BankSync `INVARIANTS.md` → "Matching"):
   outside the fold. Internal codes (`LOTTERY_SALES`) never show in a
   list, only in the form that edits them. No text on these pages is
   under 0.85rem.
-- **Ready-made rows a store picks from** (Chart of accounts → Lines,
-  Setup → Categories): the superadmin's list, a popup of kit
+- **Ready-made rows a store picks from** (Setup → Categories): the superadmin's list, a popup of kit
   `<Checkbox>` rows with one plain sentence each, nothing ticked
   beforehand, one it has already ticked and disabled ("Already
   added"), and the button says how many it adds.
@@ -760,7 +761,7 @@ Known shared components, and what they own:
 
 | Use this | Instead of |
 |---|---|
-| `MonthCalendar` + `MonthCalendarLegend` | a month grid, cell states, money/variance containment; a day's separate check mark (`check`: ✓ / ✗ + a word, both figures on hover and read out, never mixed into the over / short pill — the Daily book's "transactions match the register's sales", owner 2026-12-16; `note`: words in the pill's place while there is no figure yet, "Not counted", never a made-up red minus) |
+| `MonthCalendar` + `MonthCalendarLegend` | a month grid, cell states, money/variance containment; a day's separate check mark (`check`: ✓ / ✗ + a word, both figures on hover and read out, never mixed into the over / short pill — the Daily book's "transactions match the register's sales", owner 2026-12-16; `note`: words in the pill's place while there is no figure yet, "Not counted", never a made-up red minus; `showZero`: an even day shows a green $0.00 — the Retail Daily book gives every day with a sheet its over / short, owner 2026-12-24) |
 | `PeriodStepper` (+ `shiftMonth` / `addDaysIso` / `mondayOfIso` / `monthRangeIso` / `formatWeekRange` in `lib/datetime`) | a ← / label / → day, week or month bar, its "Previous month" labels, "Today" button, ← / → key handling, or your own month/week arithmetic |
 | `useStoreSelection` | a hand-rolled "Select all / N of M selected" store picker |
 | `ReportCenterPage` (`components/ReportCenter.tsx`) | a reports landing page with its own list fetch, scope message and load-error card — Reports is one page |
@@ -917,7 +918,9 @@ needed if the kit had been checked first.
     when the row is clicked (`onRowClick`, `rowLabel` "Open {name}"):
     a store, an employee, a returned check, a batch, an invoice. Never
     also a "View" / "Edit" link column or an "Edit" item in the row's
-    menu for the same thing. `<RowActions>` holds only the OTHER jobs
+    menu for the same thing (the one exception: Departments shows a
+    **Change** button too, asked for by the owner, 2026-12-23, so a
+    first-time user sees a finished answer is not final). `<RowActions>` holds only the OTHER jobs
     on that row (Deactivate, Manage access, Enable / Disable, Delete),
     and its column header is blank, never "Actions". Add sits in the
     page header as one primary button and opens the popup or page;
@@ -925,10 +928,9 @@ needed if the kit had been checked first.
     `<ConfirmDialog>`. Every list of records is a `<DataTable>`, short ones
     too (fuel grades, bank rules with their up / down order, rule
     templates, roles, staff and staff roles moved off hand-made card
-    lists on 2026-12-03; the Chart of accounts' Lines tab on 2026-12-17),
+    lists on 2026-12-03),
     so every row opens the same way. A list where only some records
-    have a popup (the Daily book's lines: only the store's own open
-    their form) passes `rowOpens`; the other rows are plain, never a
+    have a popup passes `rowOpens`; the other rows are plain, never a
     row that looks clickable and does nothing. A Delete that a record
     cannot have (a line something uses) is not just left out: the
     page's intro says why, once, never the same note on every row.
@@ -1019,8 +1021,8 @@ needed if the kit had been checked first.
     **Import**. The server reads an .xlsx through `api/Core/Xlsx.py`
     and finds columns by name, never by position, so a store's
     re-ordered export still works; a re-import never doubles a row.
-    A value that needs a person's decision (a Modisoft Lottery or
-    Services department's exact type, owner 2026-11-19) is marked in
+    A value that needs a person's decision (a department whose name
+    does not say what it is) is marked in
     the check's review table and decided there, before anything is
     saved — never stored as a guess to fix afterwards. Examples:
     `routes/ModisoftImportModal.tsx`,
@@ -1203,7 +1205,7 @@ This is enforced by the kit, not by per-page checks:
   own box").
 - **Departments: Add, Edit, Delete; never Active / Inactive**
   (owner, 2026-12-10). The Departments page shows Add (and Import)
-  for `departments.create`, a row's Edit for `departments.update`
+  for `departments.create`, a row's Change for `departments.update`
   and Delete (asked first, `confirmTone="danger"`) for
   `departments.delete`. A store's Admin holds Delete only once the
   platform turns it on from the store page's Admin role. A deleted
@@ -1214,23 +1216,37 @@ This is enforced by the kit, not by per-page checks:
   the register, not set up": number, the register's name, what it sold
   on its latest day) with **Set up**, which opens Add with the number
   and that name filled in; the store only picks the type.
-- **Department types are the superadmin's one list** (owner,
-  2026-12-10, retail only). System → Department types
-  (`SuperadminDepartmentTypes`, `sa_department_types`) holds every
-  type with its group, how its sales count, its commission and four
-  rules; every store's type picker is that list
-  (`DepartmentTypeOptions`, `useDepartmentTypes`). A department's form
-  follows its type: no Taxable box where the type is never taxed, the
-  Negative sales box only where it allows them, the margin only where
-  it has one, Track inventory starting from the type. A starting
-  type's name shows in the person's language (`typeName`); a type the
-  superadmin made or renamed shows the name typed. The groups the
-  types sit under are the superadmin's list too (owner, 2026-12-14):
-  "Add group" on the same page, and each group's heading carries
-  Rename, Move up / Move down and Delete (only a group no type sits
-  in). A group's key never changes, so a rename moves no type; every
-  picker orders its groups the superadmin's way (`groupedTypes`) and
-  names a starting group in the person's language (`groupName`).
+- **A department is one of five types** (owner, 2026-12-23, retail
+  only): Merchandise, Lottery, Service, Fuel, Misc (Other Income), in one
+  "Department type" select box, never a wall of cards
+  (`DepartmentAnswerFields`, `useDepartmentAnswer`); a line under it
+  says what the picked type holds.
+  Each opens only its own box: Taxable / Non taxable for Merchandise,
+  "Your commission (%)" for Lottery and Service, none for the other
+  two. The name picks the type and the percent beforehand; a pick that
+  does not look like the name says "This name looks like ..." with a
+  button that takes it, and never refuses the save. A changed percent
+  asks "Starts on". Under it sits every field of the register's own
+  department screen ("Same as on your register"), visible, and **no
+  field that screen does not have** (owner, 2026-12-23: "sirf gilbarco
+  wali field rakho"), but one he asked for: Taxable opens **"Sales tax
+  (%)"**, which may stay empty. "Negative department" is there for every
+  type. The type sits beside POS dept no, on one row.
+- **A form of more than a few boxes gets room** (owner, 2026-12-23:
+  "spacing itni out ha"): `ds-form--roomy` on the `ds-form` (larger
+  labels and boxes, one gap between rows, a hint nearer its own box than
+  the next label), short boxes two to a row, never one stretched over
+  the whole popup. Look at it on a desktop and at 375px before it ships.
+- **In or Out belongs to the Chart of accounts, never to the
+  department's form.** A department nobody has placed is first in that
+  list as "Waiting for you", with In, Out and Don't show side by side
+  (`SegmentedControl`). A placed one has the same three in a `Select`
+  and nothing else (owner, 2026-12-24); the line it is on is named under
+  its figure, never offered as a list.
+  The Departments page shows the place and one banner with a link.
+- **The five department types are fixed** (owner, 2026-12-23): no page
+  adds, renames or deletes them, and the accounting rules behind them
+  never show. A name shows in the person's language (`groupName`).
   There is no ready-made list of departments to pick from (owner,
   2026-12-16): an empty list offers "+ Add department" and "Import
   from Modisoft", the same two buttons as the page header.
@@ -1265,7 +1281,7 @@ This is enforced by the kit, not by per-page checks:
   | **People** | Employees, Roles & access, Time clock, Payroll, Schedule, Punch credentials | — |
   | **Money** | Bank accounts, Reconcile, Bank rules | Billing |
   | **Reports** | in MSB and Retail (the accountant's own menu: Monthly P&L, Data export) | — |
-  | **Setup** | Store settings (General, Money services, Billing, Referrals), Departments, Chart of accounts, TV display | — |
+  | **Setup** | Store settings (General, Money services, Billing, Referrals), Departments, Categories, Chart of accounts, TV display | — |
   | **Account** / **System** | Account: Notifications, My activity, Devices | System: Team (tabs Team, Team roles), Tickets, Audit log, Announcements, Maintenance, Devices |
 
   There is no owner column: no owner role, no Owner overview (owner,
@@ -1338,8 +1354,9 @@ This is enforced by the kit, not by per-page checks:
   (money services: MSB daily book, transfers, customers, returned
   checks, the check cashing link, MSB reports, check cashing report;
   ACH batches are a tab of Money → Reconcile, on this menu only for
-  someone without the bank) and **Retail** (convenience store / gas station: store daily
-  book, transactions, lottery, price book, purchases, store reports).
+  someone without the bank) and **Retail** (convenience store / gas station: daily
+  book, fuel, transactions, lottery, price book, purchases, Retail P&L,
+  store reports).
   Each business carries its own report center; the **Reports** group
   is the accountant's menu (Monthly P&L, Data export). A group shows
   only what the store's module switches turn on, so a pure
@@ -1698,15 +1715,15 @@ report center, every report page and the Intermex report import;
 signup, the payment-received page, billing and subscription with its
 cancel popup, support tickets and their conversation, and the TV
 display console and country editor; the store daily book (month
-calendar and day sheet, with the register closes and their popup),
+calendar and day sheet),
 register transactions, one ticket, and item movement. The day sheet's
 layout comes from the server in English: a column, section or field
 we ship words for (`sb.col.<column>`, `sb.<key>`) shows through
 `storeBookLabel()` (`api/storebook.ts`), and one the server adds or
 renames shows as sent. A ticket kind shows through `ticketKindLabel()`
 (`api/posimport.ts`); one it does not know shows as sent. The rest of
-the back office too: purchase invoices and their form, register
-import, the price book (items, vendors, departments and their popups)
+the back office too: purchase invoices and their form, the
+price book (items, vendors and their popups), departments
 and lottery (day close, packs, games). The first platform pages: permissions, platform
 reports, the platform audit log, discounts, maintenance, rule
 templates, controls, the email log, setup progress, health, stores and

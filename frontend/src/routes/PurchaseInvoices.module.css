@@ -62,3 +62,15 @@
   font-size: 0.8rem;
   font-weight: 600;
 }
+
+/* The "Mark paid" popup. */
+.payForm {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.payAmount {
+  margin: 0;
+  color: var(--db-text-muted);
+}

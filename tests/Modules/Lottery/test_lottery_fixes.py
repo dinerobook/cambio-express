@@ -258,3 +258,44 @@ def test_packs_filter_by_several_statuses(client, test_store_id):
     assert len(client.get("/api/v2/lottery/packs", headers=h).json()["packs"]) == 3
     assert client.get("/api/v2/lottery/packs?status=active,lost",
                       headers=h).status_code == 422
+
+
+def test_returning_a_pack_on_sale_books_its_last_tickets(client, test_store_id):
+    """The tickets sold since the last count were lost with the pack."""
+    h = _h(client, test_store_id)
+    pack = _active_pack(client, h, _game(client, h)["id"], day="2026-08-01")["id"]
+    _count(client, h, pack, "2026-08-02", 10)
+    url = f"/api/v2/lottery/packs/{pack}/return"
+    assert client.post(url, headers=h, json={"on": "2026-08-03"}).status_code == 409
+    for early in ("2026-07-31", "2026-08-01"):
+        assert client.post(
+            url, headers=h, json={"on": early, "next_ticket": 12},
+        ).status_code == 409
+    ok = client.post(url, headers=h, json={"on": "2026-08-03", "next_ticket": 14})
+    assert ok.status_code == 200 and ok.json()["pack"]["status"] == "returned"
+    day = client.get("/api/v2/lottery/day/2026-08-03", headers=h).json()
+    assert [r["closing_ticket"] for r in day["rows"]] == [14]
+    # One never put on sale has nothing to count.
+    other = client.post("/api/v2/lottery/packs", headers=h, json={
+        "game_id": _game(client, h, number="99")["id"], "pack_number": "7", "received_on": "2026-08-02",
+    }).json()["pack"]["id"]
+    assert client.post(
+        f"/api/v2/lottery/packs/{other}/return", headers=h, json={"on": "2026-08-03"},
+    ).status_code == 200
+
+
+def test_a_game_without_a_price_can_get_one(client, test_store_id):
+    from api.Modules.Lottery.Models import LotteryGame
+    from tests._app import db, db_session
+    h = _h(client, test_store_id)
+    assert client.post("/api/v2/lottery/games", headers=h, json={
+        "game_number": "1", "name": "Free", "ticket_price": 0, "tickets_per_pack": 10,
+    }).status_code == 422
+    game = _game(client, h)["id"]
+    _count(client, h, _active_pack(client, h, game)["id"], "2026-08-02", 3)
+    with db_session():
+        db.session.get(LotteryGame, game).ticket_price_cents = 0
+        db.session.commit()
+    url = f"/api/v2/lottery/games/{game}"
+    assert client.put(url, headers=h, json={"ticket_price": 2}).status_code == 200
+    assert client.put(url, headers=h, json={"ticket_price": 3}).status_code == 409

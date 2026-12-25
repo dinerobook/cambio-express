@@ -325,6 +325,9 @@ class PjrEvent:
     # attributes and text, whitespace aside): two files holding the
     # same transaction with the same content share it (P11).
     content_hash: str = ""
+    # 1-based place in its file, unreadable events counted too, so an
+    # event keeps its name when a later parser reads its neighbours.
+    file_seq: int = 1
 
     @property
     def event_time(self) -> datetime | None:
@@ -343,8 +346,13 @@ class PjrEvent:
     @property
     def counts_toward_sales(self) -> bool:
         """True for the events every money total sums: sales and
-        refunds, minus deposits a prepay completion superseded."""
-        return self.kind in SALES_KINDS and not self.superseded
+        refunds, minus deposits a prepay completion superseded and
+        tickets rung while the register was in training mode (no
+        money moved; Passport's own totals leave them out)."""
+        return (
+            self.kind in SALES_KINDS
+            and not self.superseded and not self.training_mode
+        )
 
     @property
     def identity_key(self) -> str:
@@ -663,11 +671,17 @@ def parse_pjr(data: bytes | str) -> PjrEvent:
     return parse_pjr_events(data)[0]
 
 
-def parse_pjr_events(data: bytes | str) -> list[PjrEvent]:
+def parse_pjr_events(
+    data: bytes | str, unread: list[str] | None = None,
+) -> list[PjrEvent]:
     """Every event of a POSJournal file, in the order the file holds
     them. A PJR*.xml file holds one; Passport's "Combine PJR" option
     writes many into one CPJR*.xml file, and each is its own
-    transaction. Name them with ``name_events``."""
+    transaction. Name them with ``name_events``.
+
+    One bad event never loses the others of a combined file: it is left
+    out and its reason added to ``unread``. A file with no readable
+    event at all raises."""
     if isinstance(data, str):
         data = data.encode("ISO-8859-1", errors="replace")
     try:
@@ -684,7 +698,21 @@ def parse_pjr_events(data: bytes | str) -> list[PjrEvent]:
         raise PosJournalParseError(
             "POSJournal contains no recognized event.",
         )
-    return [_parse_event(el, _EVENT_KINDS[el.tag]) for el in found]
+    events: list[PjrEvent] = []
+    bad: list[str] = []
+    for seq, el in enumerate(found, 1):
+        try:
+            event = _parse_event(el, _EVENT_KINDS[el.tag])
+        except PosJournalParseError as exc:
+            bad.append(str(exc))
+            continue
+        event.file_seq = seq
+        events.append(event)
+    if not events:
+        raise PosJournalParseError(bad[0])
+    if unread is not None:
+        unread.extend(bad)
+    return events
 
 
 def event_source_name(filename: str, seq: int) -> str:
@@ -706,8 +734,8 @@ def file_of_source(source_file: str) -> str:
 def name_events(events: list[PjrEvent], filename: str) -> list[PjrEvent]:
     """Give every event of one file its ``source_file``; returns
     ``events``."""
-    for seq, event in enumerate(events, 1):
-        event.source_file = event_source_name(filename, seq)
+    for event in events:
+        event.source_file = event_source_name(filename, event.file_seq)
     return events
 
 

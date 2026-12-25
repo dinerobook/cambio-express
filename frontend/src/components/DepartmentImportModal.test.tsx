@@ -11,10 +11,10 @@ import { TEST_ADMIN } from "../test/setup";
 import { setLanguage } from "../i18n";
 import { englishLeftovers } from "../test/i18n";
 
-// Account → Departments → Import from Modisoft. Pinned: nothing is
-// sent until Import; a Lottery / Services row is marked for its type
-// to be checked and offers only its own group's types; the person's
-// pick is what gets imported; a row Modisoft does not use starts
+// Setup → Departments → Import from Modisoft. Pinned: nothing is
+// sent until Import; a row whose name leaves a doubt is marked; every
+// row has one of the five types, and the person's pick is what gets
+// imported; a row Modisoft does not use starts
 // unticked and a refused row cannot be ticked; Spanish.
 
 const checkModisoftDepartments = vi.fn();
@@ -29,16 +29,16 @@ vi.mock("../api/dayclose", async (importOriginal) => ({
 
 const ROW = {
   pos_code: null as string | null, modisoft_type: "Merchandise",
-  type_group: "merchandise", department_type: "merchandise", type_sure: true,
+  type_group: "merchandise", type_sure: true,
   is_taxable: true as boolean | null, tax_rate: 0.0825 as number | null,
   min_age: 0 as number | null, nacs_code: "400" as string | null, items: 10,
-  status: "new", existing_id: null as number | null, existing_name: "",
-  existing_type: null as string | null, changes: [] as string[],
+  status: "new", existing_name: "",
+  existing_type_group: null as string | null, changes: [] as string[],
   problem: null as string | null, problem_name: "", unused: false, include: true,
+  is_negative_sales: false,
 };
 
 const CHECK = {
-  columns_used: ["POS Dept", "Department Name"],
   columns_ignored: [],
   issues: [{ code: "bad_number", count: 1, lines: [9] }],
   rows: [
@@ -46,13 +46,13 @@ const CHECK = {
     {
       ...ROW, line: 7, name: "LOTTO PAID OUT", pos_code: "16",
       modisoft_type: "Lottery", type_group: "lottery",
-      department_type: "lotto_cash", type_sure: false,
+      type_sure: false, is_negative_sales: true,
       is_taxable: false, tax_rate: null,
     },
     {
       ...ROW, line: 8, name: "DEBIT FEES", pos_code: "44",
       modisoft_type: "Services", type_group: "services",
-      department_type: "service", type_sure: false,
+      type_sure: false,
       is_taxable: false, tax_rate: null,
     },
     {
@@ -65,7 +65,7 @@ const CHECK = {
     },
     {
       ...ROW, line: 11, name: "WINE", pos_code: "5", status: "update",
-      existing_id: 3, existing_name: "Wine & Beer", existing_type: "merchandise",
+      existing_name: "Wine & Beer", existing_type_group: "merchandise",
       changes: ["name", "tax"],
     },
   ],
@@ -108,20 +108,24 @@ describe("<DepartmentImportModal>", () => {
     expect(importDepartments).not.toHaveBeenCalled();
 
     expect(screen.getByText(/Check the type of each marked department/)).toBeInTheDocument();
-    expect(screen.getAllByText("Check this type")).toHaveLength(2);
+    expect(screen.getAllByText("Check this")).toHaveLength(2);
     expect(screen.getByText(/1 department has no register number/)).toBeInTheDocument();
     expect(screen.getByText(/1 tax rate or age could not be read/)).toBeInTheDocument();
 
     const lotto = within(rowOf("LOTTO PAID OUT")).getByRole("combobox", {
-      name: "Type for LOTTO PAID OUT",
+      name: "LOTTO PAID OUT: type",
     });
-    expect(lotto).toHaveDisplayValue("Lotto paid out");
+    expect(lotto).toHaveDisplayValue("Lottery");
     expect(within(lotto).getAllByRole("option").map((o) => o.textContent)).toEqual([
-      "Lottery sales", "Lottery paid out", "Lotto sales", "Lotto paid out",
+      "Merchandise", "Lottery", "Service", "Fuel", "Misc (Other Income)",
     ]);
-    // A Merchandise row can still be moved to any type.
-    const beer = within(rowOf("BEER")).getByRole("combobox");
-    expect(within(beer).getAllByRole("option")).toHaveLength(13);
+
+    expect(within(rowOf("LOTTO PAID OUT")).getByRole("checkbox", {
+      name: "Negative department",
+    })).toBeChecked();
+    expect(within(rowOf("BEER")).queryByRole("checkbox", {
+      name: "Negative department",
+    })).toBeNull();
 
     const chips = rowOf("CHIPS");
     expect(within(chips).getByText("POS no 29 belongs to Candy.")).toBeInTheDocument();
@@ -136,24 +140,43 @@ describe("<DepartmentImportModal>", () => {
     await chooseFile();
     await screen.findByText("6 departments in the file.");
     await userEvent.selectOptions(
-      within(rowOf("DEBIT FEES")).getByRole("combobox"), "check_cash_fee",
+      within(rowOf("DEBIT FEES")).getByRole("combobox"), "misc",
     );
     await userEvent.click(within(rowOf("BEVERAGES")).getByRole("checkbox"));
     await userEvent.click(screen.getByRole("button", { name: "Import 5 departments" }));
 
     await waitFor(() => expect(importDepartments).toHaveBeenCalledTimes(1));
-    const sent = importDepartments.mock.calls[0][0] as { name: string; department_type: string }[];
+    const sent = importDepartments.mock.calls[0][0] as { name: string; type_group: string }[];
     expect(sent.map((r) => r.name)).toEqual([
       "BEER", "LOTTO PAID OUT", "DEBIT FEES", "BEVERAGES", "WINE",
     ]);
     expect(sent[0]).toEqual({
-      name: "BEER", pos_code: "4", department_type: "merchandise",
+      name: "BEER", pos_code: "4", type_group: "merchandise",
       is_taxable: true, tax_rate: 0.0825, min_age: 21, nacs_code: "481",
+      answered: true, is_negative_sales: false,
     });
-    expect(sent[2].department_type).toBe("check_cash_fee");
-    expect(sent[1].department_type).toBe("lotto_cash");
+    // A person said what this one is; it stops asking.
+    expect(sent[2]).toMatchObject({
+      answered: true, type_group: "misc", is_negative_sales: false,
+    });
+    expect(sent[1]).toMatchObject({ type_group: "lottery", is_negative_sales: true });
     expect(await screen.findByText("Departments imported: 3 new, 1 updated.")).toBeInTheDocument();
     expect(onDone).toHaveBeenCalled();
+  });
+
+  it("takes a right guess as the person's answer with one press", async () => {
+    renderModal();
+    await chooseFile();
+    await screen.findByText("6 departments in the file.");
+    await userEvent.click(screen.getByRole("button", {
+      name: "LOTTO PAID OUT: the answer shown is right",
+    }));
+    expect(screen.getAllByText("Check this")).toHaveLength(1);
+    await userEvent.click(screen.getByRole("button", { name: "Import 4 departments" }));
+    await waitFor(() => expect(importDepartments).toHaveBeenCalledTimes(1));
+    const sent = importDepartments.mock.calls[0][0] as { answered: boolean }[];
+    // DEBIT FEES was not looked at: it goes on asking.
+    expect(sent.map((r) => r.answered)).toEqual([true, true, false, true]);
   });
 
   it("can show only the rows whose type needs a check", async () => {
@@ -186,9 +209,9 @@ describe("<DepartmentImportModal>", () => {
     renderModal();
     await chooseFile("Archivo de departamentos de Modisoft");
     await screen.findByText("6 departamentos en el archivo.");
-    expect(screen.getAllByText("Revise este tipo")).toHaveLength(2);
+    expect(screen.getAllByText("Revise esto")).toHaveLength(2);
     expect(within(rowOf("LOTTO PAID OUT")).getByRole("combobox")).toHaveDisplayValue(
-      "Premios de lotto pagados",
+      "Lotería",
     );
     // Modisoft's own type names and the file's name are data, shown as
     // the file has them.
@@ -197,5 +220,26 @@ describe("<DepartmentImportModal>", () => {
       englishLeftovers(document.body, ["deptImport.", "dept."]).filter((w) => !data.has(w)),
     ).toEqual([]);
     setLanguage("en");
+  });
+
+  it("shows every row again once the last marked one was looked at", async () => {
+    renderModal();
+    await chooseFile();
+    await userEvent.click(await screen.findByRole("checkbox", { name: /Show only/ }));
+    expect(screen.queryByText("BEER")).toBeNull();
+    for (const button of screen.getAllByRole("button", { name: /is right/ })) {
+      await userEvent.click(button);
+    }
+    expect(screen.getByText("BEER")).toBeInTheDocument();
+  });
+
+  it("shows a tax only on goods, the ones it is saved on", async () => {
+    renderModal();
+    await chooseFile();
+    await screen.findByText("BEER");
+    expect(rowOf("BEER")).toHaveTextContent("8.25%");
+    await userEvent.selectOptions(
+      within(rowOf("BEER")).getByRole("combobox", { name: "BEER: type" }), "Service");
+    expect(rowOf("BEER")).not.toHaveTextContent("8.25%");
   });
 });

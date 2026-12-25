@@ -6,11 +6,11 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-LineSource = Literal["book", "invoices", "bank", "typed", "lottery", "fuel"]
+LineSource = Literal["book", "invoices", "bank", "typed", "lottery", "fuel", "estimate"]
 LeftOutReason = Literal[
     "derived", "commission", "subtotal", "carried", "fuel_invoices",
     "lottery_sheet", "lottery_line", "typed", "choice", "paid_from_register",
-    "changed",
+    "changed", "real_commission",
 ]
 EntrySection = Literal["cost", "fuel", "income", "expense"]
 
@@ -87,6 +87,8 @@ class RetailPLChecks(_Shape):
     fuel_days_differ: list[RetailPLDayAmount]
     fuel_below_empty: list[str]
     fuel_big_sticks: list[RetailPLDayAmount]
+    fuel_sold_missing: list[RetailPLDayAmount]
+    fuel_not_set_up: list[str]
     pass_through_in_sales: list[RetailPLNamedLine]
     no_goods_cost: bool
     bank_on_monthly: bool

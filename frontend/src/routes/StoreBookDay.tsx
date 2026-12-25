@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 
 import {
   pullStoreBookRegister, restoreStoreBookField, setStoreBookLock,
-  updateStoreBookDay, useStoreBookDay, storeBookLabel,
+  updateStoreBookDay, updateStoreBookLine, useStoreBookDay, storeBookLabel,
   type StoreBookCardBrandList, type StoreBookCardBrand,
   type StoreBookDay as StoreBookSheet, type StoreBookField,
   type StoreBookRegisterDay, type StoreBookRegisterItem,
@@ -20,7 +20,11 @@ import {
   type ColumnTone,
 } from "../components/DayBookChrome";
 import { canDo } from "../lib/access";
+import { ApiError, apiErrorMessage } from "../lib/api";
 import { useApiErrorToast } from "../lib/useApiErrorToast";
+import { useInTurn } from "../lib/useInTurn";
+import { OWN_SECTION } from "../lib/storeBookLines";
+import { useUnsavedGuard } from "../lib/useUnsavedGuard";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import {
   addDaysIso, formatDateTime, formatDayLabel, formatTime, todayIso,
@@ -28,14 +32,16 @@ import {
 import styles from "./StoreBookDay.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { RegisterFigure } from "../components/RegisterFigure";
+import StoreBookLines from "../components/StoreBookLines";
 import { tn, useT } from "../i18n";
 import { navWord } from "../i18n/navWords";
 
 // /app/store-book/day?date=YYYY-MM-DD — one store day.
 //
-// Three columns that balance: Sales, Tenders, Deposit & balance.
-// over/short is tenders − sales and it is the point of the page,
-// so it recomputes as you type rather than on save.
+// Two columns that balance: In and Out. over/short is Out − In and it
+// is the point of the page, so it recomputes as you type rather than
+// on save. Each card ends with "Add line" and "Edit lines"
+// (components/StoreBookLines.tsx).
 //
 // The frame is the one the MSB daily book uses (DayBookChrome): a
 // sticky toolbar with the day stepper dead centre and over/short +
@@ -75,17 +81,52 @@ const COLUMN_TONE: Record<string, ColumnTone> = {
 };
 
 const NOTES_KEY = "notes";
+const NOTES_MAX = 2000;
 // The counted cash line; the day page shows what it needs to balance.
 const CLOSING_CASH = "closing_cash";
 const OPENING_BALANCE = "opening_balance";
 // The group holding Taxable and Non tax, where the department sums
 // button sits.
 const SALES_SECTION = "sales";
+const PAID_OUT_SECTION = "paid_out";
+
+/** A box as it was when its save was asked for: that figure goes, also
+ *  on a second try, and a later one waits for its own save. */
+type SentBox = {
+  key: string;
+  /** Saved together with the boxes of the same row (fuel's gallons
+   *  beside its money). */
+  row: string;
+  stamp: number | undefined;
+  kind: "notes" | "count" | "money";
+  /** null: left empty, so it takes the register's figure. */
+  value: string | number | null;
+};
+
+function bodyOf(boxes: SentBox[]): Parameters<typeof updateStoreBookDay>[1] {
+  const of = (kind: SentBox["kind"]) => boxes.filter((b) => b.kind === kind);
+  const pairs = (list: SentBox[]) => Object.fromEntries(
+    list.map((b) => [b.key, b.value == null ? null : Number(b.value)]));
+  const body: Parameters<typeof updateStoreBookDay>[1] = {};
+  for (const b of of("notes")) body.notes = String(b.value);
+  if (of("money").length) body.values = pairs(of("money"));
+  if (of("count").length) body.counts = pairs(of("count"));
+  return body;
+}
+
+/** The server said no to the figure itself: sent again it is refused
+ *  again. Signed out or too many tries is not that. */
+function isRefusal(err: unknown): boolean {
+  return err instanceof ApiError && err.status >= 400 && err.status < 500
+    && ![401, 408, 429].includes(err.status);
+}
 
 /** Worked out from other lines on the server: shown, never typed. */
 function isWorked(field: StoreBookField): boolean {
   return field.worked === true;
 }
+
+const NO_ZEROS: ReadonlySet<string> = new Set();
 
 export default function StoreBookDay() {
   const t = useT();
@@ -105,6 +146,17 @@ export default function StoreBookDay() {
   const [money, setMoney] = useState<Record<string, number>>({});
   const [counts, setCounts] = useState<Record<string, string>>({});
   const [notes, setNotes] = useState("");
+  // Money boxes a person typed 0 in: an empty one takes the register's
+  // figure, a 0 is theirs and stays (owner, 2026-12-24).
+  const [zeros, setZeros] = useState(NO_ZEROS);
+  // The same buffer as it is this very moment, for a save.
+  const typed = useRef({
+    money: {} as Record<string, number>,
+    counts: {} as Record<string, string>,
+    zeros: NO_ZEROS,
+    notes: "",
+  });
+  const inTurn = useInTurn();
   const [busy, setBusy] = useState(false);
   const [pulling, setPulling] = useState(false);
   // The page's own pull of the register's numbers failed: said in the
@@ -124,14 +176,51 @@ export default function StoreBookDay() {
   // box, the register's numbers, a restore) fills every box EXCEPT
   // these, so it never wipes what is being typed.
   const dirty = useRef(new Map<string, number>());
-  // Boxes whose save failed and that are still unsaved: sent again
-  // with the next save, whichever box that is for.
+  // Boxes whose save never reached the server and that are still
+  // unsaved: sent again with the next save, whichever box that is for.
   const failed = useRef(new Set<string>());
+  // Boxes the server said no to: sent again only with their own row,
+  // so one bad figure never keeps the others from saving.
+  const refused = useRef(new Set<string>());
   const hydratedFor = useRef<string | null>(null);
+  // The day on screen: a save can end after the person moved on, and
+  // the boxes are then the other day's.
+  const shown = useRef(day);
+  // Counts the days opened: back on the same day is another visit, and
+  // a save still waiting from the one before is not this one's.
+  const visit = useRef(0);
+  useEffect(() => { shown.current = day; visit.current += 1; }, [day]);
 
   function touch(key: string) {
     dirty.current.set(key, (dirty.current.get(key) ?? 0) + 1);
   }
+  function typeMoney(key: string, dollars: number) {
+    touch(key);
+    typed.current.money = { ...typed.current.money, [key]: dollars };
+    setMoney(typed.current.money);
+  }
+  /** Said with every change of a money box, before its figure. */
+  function typeZero(key: string, isZero: boolean) {
+    if (typed.current.zeros.has(key) === isZero) return;
+    const next = new Set(typed.current.zeros);
+    if (isZero) next.add(key);
+    else next.delete(key);
+    typed.current.zeros = next;
+    setZeros(next);
+  }
+  function typeCount(key: string, text: string) {
+    touch(key);
+    typed.current.counts = { ...typed.current.counts, [key]: text };
+    setCounts(typed.current.counts);
+  }
+  function typeNotes(text: string) {
+    touch(NOTES_KEY);
+    typed.current.notes = text;
+    setNotes(text);
+  }
+  /** Boxes the server does not have although a save was tried. */
+  const unsaved = () => [...failed.current, ...refused.current].filter(
+    (k) => dirty.current.has(k));
 
   useEffect(() => {
     if (!data) return;
@@ -141,25 +230,29 @@ export default function StoreBookDay() {
       hydratedFor.current = sheet;
       dirty.current.clear();
       failed.current.clear();
+      refused.current.clear();
     }
     const typing = dirty.current;
     // Hydrate the edit buffer from the fetched day, keeping the boxes
     // being typed in.
-    setMoney((prev) => {
-      const next: Record<string, number> = {};
-      for (const [k, v] of Object.entries(data.values)) {
-        next[k] = typing.has(k) ? prev[k] ?? 0 : centsToDollars(v);
-      }
-      return next;
-    });
-    setCounts((prev) => {
-      const next: Record<string, string> = {};
-      for (const [k, v] of Object.entries(data.counts)) {
-        next[k] = typing.has(k) ? prev[k] ?? "" : v ? String(v) : "";
-      }
-      return next;
-    });
-    if (!typing.has(NOTES_KEY)) setNotes(data.notes || "");
+    const was = typed.current;
+    typed.current = {
+      money: Object.fromEntries(Object.entries(data.values).map(([k, v]) => [
+        k, typing.has(k) ? was.money[k] ?? 0 : centsToDollars(v)])),
+      counts: Object.fromEntries(Object.entries(data.counts).map(([k, v]) => [
+        k, typing.has(k) ? was.counts[k] ?? ""
+          : v || data.typed_zeros.includes(k) ? String(v) : ""])),
+      zeros: new Set([
+        ...data.typed_zeros.filter((k) => !typing.has(k)),
+        ...[...was.zeros].filter((k) => typing.has(k)),
+      ]),
+      notes: typing.has(NOTES_KEY) ? was.notes : data.notes || "",
+    };
+     
+    setMoney(typed.current.money);
+    setCounts(typed.current.counts);
+    setZeros(typed.current.zeros);
+    setNotes(typed.current.notes);
     if (fresh) {
       setSavedAt(null);
       setSaveFailed(false);
@@ -184,9 +277,11 @@ export default function StoreBookDay() {
     }
     const overShort = columns.tenders - columns.sales;
     // The cash that would make the day balance: what a person counted,
-    // less the over / short. Never written into the box: Closing cash
-    // is what was counted (owner, 2026-12-15).
-    const expectedClosing = dollarsToCents(money[CLOSING_CASH] ?? 0) - overShort;
+    // less the over / short on screen, the lottery's with it. Never
+    // written into the box: Closing cash is what was counted (owner,
+    // 2026-12-15).
+    const expectedClosing = dollarsToCents(money[CLOSING_CASH] ?? 0)
+      - overShort - (data?.lottery_over_short_cents ?? 0);
     return { columns, overShort, expectedClosing };
   }, [data, money]);
 
@@ -195,9 +290,11 @@ export default function StoreBookDay() {
   const readOnly = locked || !canEdit;
   const register = data?.register_day ?? null;
   // A day the register sent but could not fill (a department not set
-  // up) has no figures to show: "Register $0.00" would be untrue.
+  // up), or whose numbers are not on the sheet yet, has no figures to
+  // show: "Register $0.00" would be untrue.
   const registerLines = useMemo(
-    () => new Set(register && !register.problem ? register.lines : []),
+    () => new Set(
+      register && !register.problem && !register.pending ? register.lines : []),
     [register],
   );
   const deptSplit: Record<string, number> = register?.department_split ?? {};
@@ -216,62 +313,116 @@ export default function StoreBookDay() {
       ["storebook", "day", next.store_id, next.entry_date], next,
     );
     void qc.invalidateQueries({ queryKey: ["storebook", "month"] });
+    void qc.invalidateQueries({ queryKey: ["retail-pl"] });
+    // The day after shows this one's closing cash.
+    void qc.invalidateQueries({
+      queryKey: ["storebook", "day"],
+      predicate: (q) => q.queryKey[3] !== next.entry_date,
+    });
   }
 
-  /** What the boxes in `keys` hold now, as the PATCH body. */
-  function bodyFor(
-    keys: string[], over: Record<string, number> = {},
-  ): Parameters<typeof updateStoreBookDay>[1] {
-    const body: Parameters<typeof updateStoreBookDay>[1] = {};
-    const values: Record<string, number> = {};
-    const c: Record<string, number> = {};
-    for (const k of keys) {
-      if (k === NOTES_KEY) body.notes = notes;
-      else if (data && Object.hasOwn(data.counts, k)) c[k] = Number(counts[k] ?? 0) || 0;
-      else values[k] = dollarsToCents(over[k] ?? money[k] ?? 0);
+  /** The boxes in `keys` as they read now. */
+  function boxesNow(keys: string[]): SentBox[] {
+    const { money: m, counts: c, notes: n, zeros: z } = typed.current;
+    const rowOf = new Map<string, string>();
+    for (const column of data?.layout ?? []) {
+      for (const section of column.sections) {
+        for (const f of section.fields) {
+          if (f.gallons_field) rowOf.set(f.gallons_field, f.key);
+        }
+      }
     }
-    if (Object.keys(values).length) body.values = values;
-    if (Object.keys(c).length) body.counts = c;
-    return body;
+    return keys.map((key) => {
+      const box = { key, row: rowOf.get(key) ?? key, stamp: dirty.current.get(key) };
+      if (key === NOTES_KEY) return { ...box, kind: "notes", value: n };
+      return data && Object.hasOwn(data.counts, key)
+        ? { ...box, kind: "count", value: c[key] ? Number(c[key]) || 0 : null }
+        : {
+          ...box, kind: "money",
+          value: m[key] || z.has(key) ? dollarsToCents(m[key] ?? 0) : null,
+        };
+    });
   }
 
   /** Save the boxes in `keys` if any of them was typed in, with every
-   *  box whose earlier save failed and is still unsaved. `over`: a
-   *  figure put in a box just now, which `money` does not hold yet. */
-  async function save(keys: string[], over: Record<string, number> = {}) {
-    if (readOnly) return;
-    if (!keys.some((k) => dirty.current.has(k))) return;
-    const all = [...new Set([
+   *  box whose earlier save failed and is still unsaved. True when
+   *  nothing of it is left unsaved. */
+  async function save(keys: string[]): Promise<boolean> {
+    if (readOnly) return true;
+    if (!keys.some((k) => dirty.current.has(k))) return true;
+    const boxes = boxesNow([...new Set([
       ...keys,
       ...[...failed.current].filter((k) => dirty.current.has(k)),
-    ])];
-    const sent = all.map((k) => [k, dirty.current.get(k)] as const);
+    ])]);
+    const asked = visit.current;
+    return inTurn(() => send(boxes, asked));
+  }
+
+  async function send(boxes: SentBox[], asked: number): Promise<boolean> {
+    // The save before this one took them along: nothing left to send.
+    if (visit.current === asked && !boxes.some((b) => dirty.current.has(b.key))) return true;
     try {
-      const next = await updateStoreBookDay(day, bodyFor(all, over));
+      const next = await updateStoreBookDay(day, bodyOf(boxes));
+      if (shown.current !== day) {
+        store(next);
+        return true;
+      }
       // Typed in again while the save was on its way: still unsaved.
-      for (const [k, stamp] of sent) {
-        failed.current.delete(k);
-        if (dirty.current.get(k) === stamp) dirty.current.delete(k);
+      for (const { key, stamp } of boxes) {
+        failed.current.delete(key);
+        refused.current.delete(key);
+        if (dirty.current.get(key) === stamp) dirty.current.delete(key);
       }
       store(next);
-      setSaveFailed(false);
-      setSavedAt(new Date());
+      // "Saved" only once nothing waits any more.
+      const waiting = unsaved().length > 0;
+      setSaveFailed(waiting);
+      setSavedAt(waiting ? null : new Date());
+      return true;
     } catch (err) {
-      for (const k of all) failed.current.add(k);
+      const said = isRefusal(err);
+      const lockedMeanwhile = err instanceof ApiError && err.status === 409;
+      // One bad figure among them: each row goes on its own, so it
+      // holds back no other.
+      const rows = [...new Set(boxes.map((b) => b.row))];
+      if (said && !lockedMeanwhile && rows.length > 1) {
+        let done = true;
+        for (const row of rows) {
+          done = await send(boxes.filter((b) => b.row === row), asked) && done;
+        }
+        return done;
+      }
+      if (shown.current !== day) {
+        // Another day is on the page: say which one was not saved.
+        toast({
+          message: t("fuel.dayNotSaved", {
+            day: formatDayLabel(day), reason: apiErrorMessage(err, t("sbDay.saveFailed")),
+          }),
+          tone: "error",
+        });
+        return false;
+      }
+      for (const { key } of boxes) {
+        failed.current.delete(key);
+        refused.current.delete(key);
+        // Somebody locked the day: it shows what it was locked with.
+        if (lockedMeanwhile) dirty.current.delete(key);
+        else (said ? refused : failed).current.add(key);
+      }
+      if (lockedMeanwhile) void refetch();
       // Never "Saved" over a number the server does not have.
       setSavedAt(null);
-      setSaveFailed(true);
+      setSaveFailed(unsaved().length > 0);
       toastApiError(err, t("sbDay.saveFailed"));
+      return false;
     }
   }
 
   /** Opening balance = the closing cash counted on the sheet before,
    *  when the person says so: never filled by itself. */
   function takePreviousClosing(cents: number) {
-    const dollars = centsToDollars(cents);
-    touch(OPENING_BALANCE);
-    setMoney((m) => ({ ...m, [OPENING_BALANCE]: dollars }));
-    void save([OPENING_BALANCE], { [OPENING_BALANCE]: dollars });
+    typeMoney(OPENING_BALANCE, centsToDollars(cents));
+    void save([OPENING_BALANCE]);
   }
 
   function saveRow(f: StoreBookField) {
@@ -283,15 +434,16 @@ export default function StoreBookDay() {
   async function pullRegister(quiet: boolean) {
     setPulling(true);
     try {
-      store(await pullStoreBookRegister(day));
-      setPullFailed(false);
+      store(await inTurn(() => pullStoreBookRegister(day)));
+      if (shown.current === day) setPullFailed(false);
       if (!quiet) toast({ message: t("sbDay.reg.taken"), tone: "success" });
     } catch (err) {
       // The page's own try says so in the strip, with no toast: a
       // person who never pressed anything still learns the numbers
       // are not there, and that Refresh tries again.
-      if (quiet) setPullFailed(true);
-      else toastApiError(err, t("sbDay.reg.failed"));
+      if (quiet) {
+        if (shown.current === day) setPullFailed(true);
+      } else toastApiError(err, t("sbDay.reg.failed"));
     } finally {
       setPulling(false);
     }
@@ -324,11 +476,32 @@ export default function StoreBookDay() {
     }
   }
 
+  /** The register's money for a line the store had switched off: on
+   *  again, and taken by this day. */
+  async function onSwitchOn(item: StoreBookRegisterItem) {
+    setPulling(true);
+    try {
+      const lines = await updateStoreBookLine(item.code, { hidden: false });
+      qc.setQueriesData({ queryKey: ["storebook", "lines"] }, lines);
+      await pullRegister(false);
+      void qc.invalidateQueries({ queryKey: ["storebook"] });
+    } catch (err) {
+      toastApiError(err, t("sbLines.saveFailed"));
+    } finally {
+      setPulling(false);
+    }
+  }
+
   async function onToggleLock() {
     setBusy(true);
     try {
-      const next = await setStoreBookLock(day, !locked);
+      // A lock closes the day as it is on the server: what is typed
+      // goes first, and a day that cannot save it is not locked.
+      if (!locked && !await save([...dirty.current.keys()])) return;
+      const next = await inTurn(() => setStoreBookLock(day, !locked));
       store(next);
+      // The Lottery day sheet is view only on a locked day too.
+      void qc.invalidateQueries({ queryKey: ["lottery", "sheet"] });
       toast({
         message: next.is_locked ? t("sbDay.locked") : t("sbDay.unlocked"),
         tone: "success",
@@ -343,11 +516,18 @@ export default function StoreBookDay() {
 
   async function onRestore(fieldKey: string) {
     setBusy(true);
-    // The register's number is what the box should now show, whatever
-    // was typed in it.
-    dirty.current.delete(fieldKey);
+    const stamp = dirty.current.get(fieldKey);
     try {
-      store(await restoreStoreBookField(day, fieldKey));
+      const next = await inTurn(() => restoreStoreBookField(day, fieldKey));
+      // The register's number is what the box should now show, whatever
+      // was typed in it before.
+      if (shown.current === day && dirty.current.get(fieldKey) === stamp) {
+        dirty.current.delete(fieldKey);
+        failed.current.delete(fieldKey);
+        refused.current.delete(fieldKey);
+        setSaveFailed(unsaved().length > 0);
+      }
+      store(next);
       toast({ message: t("sbDay.restored"), tone: "success" });
     } catch (err) {
       toastApiError(err, t("sbDay.restoreFailed"));
@@ -356,10 +536,21 @@ export default function StoreBookDay() {
     }
   }
 
-  function goToDay(next: string) {
-    const params = new URLSearchParams(sp);
-    params.set("date", next);
-    setSP(params, { replace: true });
+  // Figures the server does not have are lost with the page: asked
+  // first, whichever way the person leaves.
+  const guard = useUnsavedGuard(saveFailed);
+  async function goToDay(next: string) {
+    const go = () => {
+      for (const k of unsaved()) dirty.current.delete(k);
+      setSaveFailed(false);
+      const params = new URLSearchParams(sp);
+      params.set("date", next);
+      setSP(params, { replace: true });
+    };
+    // One more try before asking.
+    const waiting = unsaved();
+    if (waiting.length === 0 || await save(waiting)) go();
+    else guard.confirmLeave(go);
   }
 
   // Lines where the register's figure and the box disagree.
@@ -385,10 +576,9 @@ export default function StoreBookDay() {
                 : t("sbDay.overShortTipLottery", { amount: fmtMoney2(lotteryOverShort / 100) })}
               value={(totals.overShort + (lotteryOverShort ?? 0)) / 100}
               negative={totals.overShort + (lotteryOverShort ?? 0) < 0}
-              // Before the cash is counted the day always looks short:
-              // not a loss, so no red until Closing cash is typed. A
-              // lock is not a count: a store may lock and never count.
-              pending={totals.overShort !== 0 && !money[CLOSING_CASH]
+              // The figure and its colour are the calendar's, whatever is
+              // still missing (owner, 2026-12-24); the note says why.
+              note={totals.overShort !== 0 && !money[CLOSING_CASH]
                 ? t("sbDay.overShortPending") : undefined}
             />
             {locked ? (
@@ -421,8 +611,8 @@ export default function StoreBookDay() {
           unit="day"
           variant="chevrons"
           arrowKeys
-          onPrev={() => goToDay(addDaysIso(day, -1))}
-          onNext={() => goToDay(addDaysIso(day, 1))}
+          onPrev={() => { void goToDay(addDaysIso(day, -1)); }}
+          onNext={() => { void goToDay(addDaysIso(day, 1)); }}
           // Back to the month of the day on screen, not today's.
           onCalendar={() => navigate(
             `/store-book?year=${Number(day.slice(0, 4))}&month=${Number(day.slice(5, 7))}`,
@@ -459,6 +649,7 @@ export default function StoreBookDay() {
               busy={pulling}
               pullFailed={pullFailed}
               onRefresh={() => { void onRefreshRegister(); }}
+              onSwitchOn={(item) => { void onSwitchOn(item); }}
             />
           )}
 
@@ -474,24 +665,30 @@ export default function StoreBookDay() {
                 />
                 {/* One card per column: a ledger, not a wall of boxes.
                     A group's heading is left out when it would only
-                    repeat the name of its one line. */}
+                    repeat the name of its one line, and the store's
+                    own lines have none: they read on from the lines
+                    above them (owner, 2026-12-24). */}
                 <Card className={styles.sheet} padding="0.2rem 0.9rem">
-                  {column.sections.map((section) => {
+                  {column.sections.map((section, i) => {
                     const title = storeBookLabel(section.key, section.label);
-                    const only = section.fields.length === 1
-                      ? section.fields[0] : null;
-                    const repeats = only != null
-                      && storeBookLabel(only.key, only.label) === title;
+                    const own = section.key === OWN_SECTION;
+                    const bare = own || headingRepeats(section);
+                    const above = column.sections[i - 1];
+                    // No rule between the two, unless the lines above
+                    // stand under a heading that is not theirs too.
+                    const readsOn = own && above != null
+                      && (headingRepeats(above) || above.key === PAID_OUT_SECTION);
                     const titleId = `${groupIdBase}-${section.key}`;
                     return (
                       <div
-                        key={section.key} className={styles.group}
+                        key={section.key}
+                        className={`${styles.group}${readsOn ? ` ${styles.readsOn}` : ""}`}
                         // A group of one line that carries the same
                         // name needs no second announcement.
-                        role={repeats ? undefined : "group"}
-                        aria-labelledby={repeats ? undefined : titleId}
+                        role={bare ? undefined : "group"}
+                        aria-labelledby={bare ? undefined : titleId}
                       >
-                        {!repeats && (
+                        {!bare && (
                           <div className={styles.groupHead}>
                             <div id={titleId} className={styles.groupTitle}>
                               {title}
@@ -534,14 +731,16 @@ export default function StoreBookDay() {
                             deptSum={
                               showDeptSums ? deptSplit[f.key] : undefined
                             }
-                            onMoney={(v) => {
-                              touch(f.key);
-                              setMoney((m) => ({ ...m, [f.key]: v }));
-                            }}
-                            onCompanion={(key, v) => {
-                              touch(key);
-                              setCounts((c) => ({ ...c, [key]: v }));
-                            }}
+                            onMoney={(v) => typeMoney(f.key, v)}
+                            zeroTyped={zeros.has(f.key)}
+                            // Only where the register has a figure an
+                            // empty box would take.
+                            onZeroTyped={
+                              register?.lines.includes(f.key)
+                                || data.originals[f.key] != null
+                                ? (z) => typeZero(f.key, z) : undefined
+                            }
+                            onCompanion={typeCount}
                             onCommit={() => saveRow(f)}
                             onRestore={() => { void onRestore(f.key); }}
                             brands={brandsByLine[f.key]}
@@ -553,6 +752,9 @@ export default function StoreBookDay() {
                   {column.column === "tenders" && chevronCents !== 0 && (
                     <ChevronRewardsRow cents={chevronCents} />
                   )}
+                  {!locked && (column.column === "sales" || column.column === "tenders") && (
+                    <StoreBookLines side={column.column} />
+                  )}
                 </Card>
               </div>
             ))}
@@ -562,12 +764,10 @@ export default function StoreBookDay() {
             <Field label={t("sbDay.notes")}>
               <Textarea
                 rows={3}
+                maxLength={NOTES_MAX}
                 value={notes}
                 disabled={readOnly}
-                onChange={(e) => {
-                  touch(NOTES_KEY);
-                  setNotes(e.target.value);
-                }}
+                onChange={(e) => typeNotes(e.target.value)}
                 onBlur={() => { void save([NOTES_KEY]); }}
               />
             </Field>
@@ -584,8 +784,17 @@ export default function StoreBookDay() {
         onConfirm={() => { void onToggleLock(); }}
         onCancel={() => setConfirmLock(false)}
       />
+      <ConfirmDialog {...guard.dialogProps} />
     </PageShell>
   );
+}
+
+
+/** A group of one line whose name is the group's name. */
+function headingRepeats(section: StoreBookSheet["layout"][number]["sections"][number]) {
+  const only = section.fields.length === 1 ? section.fields[0] : null;
+  return only != null
+    && storeBookLabel(only.key, only.label) === storeBookLabel(section.key, section.label);
 }
 
 
@@ -594,7 +803,7 @@ export default function StoreBookDay() {
  *  register's figure when the register reported one. */
 function BookRow({
   field, readOnly, value, gallonsValue, original, fed, expected, previous,
-  onUsePrevious, deptSum, onMoney, onCompanion, onCommit, onRestore, brands,
+  onUsePrevious, deptSum, onMoney, zeroTyped, onZeroTyped, onCompanion, onCommit, onRestore, brands,
 }: {
   field: StoreBookField;
   readOnly: boolean;
@@ -616,6 +825,9 @@ function BookRow({
    *  (Taxable / Non tax), shown while the person asked for it. */
   deptSum?: number;
   onMoney: (v: number) => void;
+  /** A 0 a person typed stands in the box (it is not empty). */
+  zeroTyped: boolean;
+  onZeroTyped?: (typed: boolean) => void;
   onCompanion: (key: string, v: string) => void;
   onCommit: () => void;
   onRestore: () => void;
@@ -678,6 +890,10 @@ function BookRow({
             }
             value={value}
             onChange={onMoney}
+            zeroTyped={zeroTyped}
+            onZeroTyped={onZeroTyped}
+            // A refund day's sale, a coupon line: the minus stays.
+            allowNegative
             disabled={readOnly}
             fullWidth
             dense
@@ -812,7 +1028,7 @@ function ChevronRewardsRow({ cents }: { cents: number }) {
  *  covers, how many lines a person changed, and anything it reported
  *  that the sheet could not place. */
 function RegisterStrip({
-  register, changed, locked, canEdit, busy, pullFailed, onRefresh,
+  register, changed, locked, canEdit, busy, pullFailed, onRefresh, onSwitchOn,
 }: {
   register: StoreBookRegisterDay;
   changed: number;
@@ -822,6 +1038,7 @@ function RegisterStrip({
   /** The page's own pull as the day opened failed. */
   pullFailed: boolean;
   onRefresh: () => void;
+  onSwitchOn: (item: StoreBookRegisterItem) => void;
 }) {
   const t = useT();
 
@@ -853,7 +1070,9 @@ function RegisterStrip({
   const itemName = (i: StoreBookRegisterItem) => (
     i.kind === "payment_type"
       ? t("sbDay.reg.paymentType", { code: i.code })
-      : [i.code, i.name].filter(Boolean).join(" · ")
+      : i.kind === "line"
+        ? t("sbDay.reg.lineOff", { name: storeBookLabel(i.code, i.name) })
+        : [i.code, i.name].filter(Boolean).join(" · ")
   );
 
   return (
@@ -932,7 +1151,17 @@ function RegisterStrip({
           <ItemList items={register.unplaced} name={itemName} />
           {/* A department is put on a line on the Chart of accounts'
               Departments tab, a payment type number on its Payment
-              types tab: each link opens the tab that places it. */}
+              types tab: each link opens the tab that places it. A
+              switched-off line is switched on right here. */}
+          {canDo("chart_of_accounts.update") && !locked && register.unplaced
+            .filter((item) => item.kind === "line").map((item) => (
+              <Button
+                key={item.code} tone="secondary" size="sm"
+                onClick={() => onSwitchOn(item)}
+              >
+                {t("sbDay.reg.switchOn", { name: storeBookLabel(item.code, item.name) })}
+              </Button>
+            ))}
           {register.unplaced.some((item) => item.kind === "department") && (
             <ButtonLink to="/account/chart-of-accounts" tone="secondary" size="sm">
               {navWord("Chart of accounts")}

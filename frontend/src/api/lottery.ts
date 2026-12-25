@@ -103,12 +103,19 @@ export async function settleLotteryPack(
   });
 }
 
+/** `nextTicket`: the next number to sell, for a pack that was on sale;
+ *  the tickets sold since its last count are booked with it. */
 export async function returnLotteryPack(
-  id: number, on: string,
+  id: number, on: string, nextTicket?: number | null,
 ): Promise<PackResponse> {
   return api<PackResponse>(`/api/v2/lottery/packs/${id}/return`, {
-    method: "POST", json: { on },
+    method: "POST", json: { on, next_ticket: nextTicket ?? null },
   });
+}
+
+/** Undo a settle or a return pressed by mistake. */
+export async function reopenLotteryPack(id: number): Promise<PackResponse> {
+  return api<PackResponse>(`/api/v2/lottery/packs/${id}/reopen`, { method: "POST" });
 }
 
 export async function recordLotteryCount(
@@ -138,4 +145,9 @@ export async function saveLotterySheet(
   return api<LotterySheet>(`/api/v2/lottery/sheet/${day}`, {
     method: "PUT", json: body,
   });
+}
+
+/** Take a day's receipt off again (typed on the wrong day). */
+export async function clearLotterySheet(day: string): Promise<LotterySheet> {
+  return api<LotterySheet>(`/api/v2/lottery/sheet/${day}`, { method: "DELETE" });
 }

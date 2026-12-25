@@ -3,8 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api, apiErrorMessage } from "../lib/api";
 import { canDo } from "../lib/access";
-import { typeName } from "../lib/departmentTypes";
-import { LINE_COLUMNS, STARTER_LEVELS } from "../lib/storeBookLines";
+import { STARTER_LEVELS } from "../lib/storeBookLines";
 import type { StarterLevel, StarterLineRow, StoreBookLineColumn } from "../api/storebook";
 import type { components } from "../api/openapi";
 import {
@@ -19,12 +18,11 @@ import { t, useT } from "../i18n";
 // /superadmin/starter-lines — the ready-made Daily book lines (owner,
 // 2026-12-22: the superadmin prepares the Retail setup, basic to
 // advanced; each store takes what it needs and changes or adds the
-// rest itself). A store ticks them on Chart of accounts → Lines;
+// rest itself). "Add line" on a store's Daily book offers them;
 // changing the list changes no store
 // (api/Modules/StoreBook/Services/starter_lines.py).
 
 type List = components["schemas"]["StarterLineListResponse"];
-type TypeList = components["schemas"]["DepartmentTypeListResponse"];
 
 const URL = "/api/v2/superadmin/starter-lines";
 const KEY = ["superadmin", "starter-lines"] as const;
@@ -41,13 +39,6 @@ export default function SuperadminStarterLines() {
     queryFn: () => api<List>(URL),
     enabled: canDo(`${PERM}.read`),
   });
-  // Only for a type's name and the form's choices; someone without the
-  // Department types box still sees and edits the list.
-  const types = useQuery<TypeList>({
-    queryKey: ["superadmin", "department-types"],
-    queryFn: () => api<TypeList>("/api/v2/superadmin/department-types"),
-    enabled: canDo("sa_department_types.read"),
-  }).data?.types;
   const [editing, setEditing] = useState<StarterLineRow | "new" | null>(null);
   const [deleting, setDeleting] = useState<StarterLineRow | null>(null);
   const [busy, setBusy] = useState(false);
@@ -68,28 +59,27 @@ export default function SuperadminStarterLines() {
     }
   }
 
-  const columnName = (key: string) => {
-    const c = LINE_COLUMNS.find((x) => x.key === key);
-    return c ? t(c.label) : key;
-  };
   const columns: DataColumn<StarterLineRow>[] = [
     {
-      key: "name", header: t("coa.lines.name"), label: t("coa.lines.name"),
+      key: "name", header: t("sbLines.name"), label: t("sbLines.name"),
       render: (r) => r.name,
     },
     {
-      key: "column", header: t("coa.lines.column"), label: t("coa.lines.column"),
-      render: (r) => columnName(r.column),
-    },
-    {
-      key: "type", header: t("starterLine.type"), label: t("starterLine.type"),
-      render: (r) => (r.type_key
-        ? typeName(r.type_key, types)
-        : <span className="ds-muted">{t("starterLine.typeNone")}</span>),
+      key: "column", header: t("starterLine.column"), label: t("starterLine.column"),
+      render: (r) => t(`sb.col.${r.column}`),
     },
     {
       key: "note", header: t("starterLine.note"), label: t("starterLine.note"),
-      render: (r) => r.note,
+      render: (r) => (
+        <>
+          {r.note}
+          {/* Lottery, money orders: with a register the department's own
+              In or Out makes the line, so it is not offered there. */}
+          {r.from_register && (
+            <div className="ds-muted">{t("starterLine.byHand")}</div>
+          )}
+        </>
+      ),
     },
     {
       key: "actions", header: "", label: "", align: "right",
@@ -139,7 +129,6 @@ export default function SuperadminStarterLines() {
       {editing && (
         <StarterForm
           row={editing === "new" ? null : editing}
-          types={types}
           onClose={() => setEditing(null)}
           onSaved={(name) => {
             setEditing(null);
@@ -162,43 +151,34 @@ export default function SuperadminStarterLines() {
   );
 }
 
-/** Add or change one ready-made line, in a popup. A line for a
- *  department type sits on the side that type says, so its column is
- *  not asked. */
+/** Add or change one ready-made line, in a popup. */
 function StarterForm({
-  row, types, onClose, onSaved,
+  row, onClose, onSaved,
 }: {
   row: StarterLineRow | null;
-  types: TypeList["types"] | undefined;
   onClose: () => void;
   onSaved: (name: string) => void;
 }) {
   const [name, setName] = useState(row?.name ?? "");
   const [level, setLevel] = useState<StarterLevel>(row?.level ?? "basic");
   const [column, setColumn] = useState<StoreBookLineColumn>(row?.column ?? "sales");
-  const [type, setType] = useState(row?.type_key ?? "");
   const [note, setNote] = useState(row?.note ?? "");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-
-  // A type with a built-in place (merchandise, fuel) needs no line.
-  const choices = (types ?? []).filter((x) => !x.book_line);
-  const known = !type || choices.some((x) => x.key === type);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     if (busy || !name.trim()) return;
     setBusy(true);
     setErr(null);
-    // Its kind of money follows the column or the type unless both
-    // stayed as they were.
-    const same = row != null && row.column === column && (row.type_key ?? "") === type;
+    // Its kind of money follows the column unless that stayed.
+    const same = row != null && row.column === column;
     try {
       const res = await api<{ row: StarterLineRow }>(row ? `${URL}/${row.id}` : URL, {
         method: row ? "PUT" : "POST",
         json: {
           level, name: name.trim(), column, note: note.trim(),
-          type_key: type || null, category: same ? row.category : null,
+          category: same ? row.category : null,
         },
       });
       onSaved(res.row.name);
@@ -216,7 +196,7 @@ function StarterForm({
     >
       <form onSubmit={onSubmit} className="ds-form">
         {err && <Alert tone="error">{err}</Alert>}
-        <Field label={t("coa.lines.name")} required>
+        <Field label={t("sbLines.name")} required>
           <Input
             value={name} maxLength={NAME_MAX} autoFocus required
             onChange={(e) => setName(e.target.value)}
@@ -229,27 +209,15 @@ function StarterForm({
             ))}
           </Select>
         </Field>
-        <Field label={t("starterLine.type")} tip={t("starterLine.typeHint")}>
-          <Select value={type} onChange={(e) => setType(e.target.value)}>
-            <option value="">{t("starterLine.typeNone")}</option>
-            {!known && <option value={type}>{typeName(type, types)}</option>}
-            {choices.map((x) => (
-              <option key={x.key} value={x.key}>{typeName(x.key, types)}</option>
-            ))}
+        <Field label={t("starterLine.column")}>
+          <Select
+            value={column}
+            onChange={(e) => setColumn(e.target.value as StoreBookLineColumn)}
+          >
+            <option value="sales">{t("sb.col.sales")}</option>
+            <option value="tenders">{t("sb.col.tenders")}</option>
           </Select>
         </Field>
-        {!type && (
-          <Field label={t("coa.lines.column")}>
-            <Select
-              value={column}
-              onChange={(e) => setColumn(e.target.value as StoreBookLineColumn)}
-            >
-              {LINE_COLUMNS.map((c) => (
-                <option key={c.key} value={c.key}>{t(c.label)}</option>
-              ))}
-            </Select>
-          </Field>
-        )}
         <Field label={t("starterLine.note")} hint={t("starterLine.noteHint")}>
           <Input
             value={note} maxLength={NOTE_MAX}

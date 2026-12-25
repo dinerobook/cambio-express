@@ -52,7 +52,7 @@ describe("StoreBookMonth", () => {
         total_sales_cents: 1234567, total_fuel_gallons: 4321, total_fuel_cents: 987650,
         rows: [{
           entry_date: "2026-12-03", sales_cents: 196300, over_short_cents: -2463,
-          is_locked: true, cash_counted: true, deposit_cents: 0, tenders_cents: 0,
+          is_locked: true,
         }],
         sales_checks: [
           { entry_date: "2026-12-03", transactions_cents: 1_699_000, register_cents: 1_700_000 },
@@ -68,6 +68,12 @@ describe("StoreBookMonth", () => {
     renderPage();
     await userEvent.selectOptions(screen.getByLabelText("Year"), "2025");
     expect(screen.getByTestId("loc")).toHaveTextContent("year=2025&month=12");
+  });
+
+  it("opens this month for an address with no month in it", () => {
+    renderPage("/store-book?month=2026-12");
+    expect(screen.getByLabelText("Month")).toBeInTheDocument();
+    expect(screen.queryByText(/broke on this page/)).not.toBeInTheDocument();
   });
 
   it("shows the month's totals in dollars", () => {
@@ -108,12 +114,6 @@ describe("StoreBookMonth", () => {
 
   // The day page adds the Lottery day sheet's over / short to its own;
   // the calendar's pill says the same (2026-12-17).
-  it("shows no over / short on a day whose cash nobody counted", () => {
-    state.data!.rows[0].cash_counted = false;
-    renderPage();
-    expect(screen.queryByText("−$24.63")).not.toBeInTheDocument();
-  });
-
   it("adds the lottery over / short to the day's pill", () => {
     state = {
       ...state,
@@ -125,6 +125,22 @@ describe("StoreBookMonth", () => {
     renderPage();
     expect(screen.getByText("−$22.63")).toBeInTheDocument();
     expect(screen.queryByText("−$24.63")).not.toBeInTheDocument();
+  });
+
+  // Owner, 2026-12-24: every day with a sheet shows it, green or red.
+  it("shows over, even and short in every day with a sheet", () => {
+    const day = state.data!.rows[0];
+    state.data!.rows = [
+      day,
+      { ...day, entry_date: "2026-12-05", over_short_cents: 0 },
+      { ...day, entry_date: "2026-12-06", over_short_cents: 500 },
+    ];
+    renderPage();
+    expect(screen.getByText("−$24.63").className).toMatch(/pillShort/);
+    expect(screen.getByText("$0.00").className).toMatch(/pillOver/);
+    expect(screen.getByText("+$5.00").className).toMatch(/pillOver/);
+    expect(screen.getByRole("link", { name: /2026-12-03\. Over\/short for the day: -\$24\.63\./ }))
+      .toBeInTheDocument();
   });
 
   it("keeps the gallons' thousandths", () => {

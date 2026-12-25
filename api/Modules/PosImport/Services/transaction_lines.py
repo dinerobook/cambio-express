@@ -91,6 +91,17 @@ def _department_key() -> Any:
     )
 
 
+def _voided_amount() -> Any:
+    """What a voided item rang at: its regular price × quantity."""
+    return case(
+        (PosTransactionLine.amount_cents != 0, PosTransactionLine.amount_cents),
+        else_=func.round(
+            PosTransactionLine.regular_price_cents
+            * func.coalesce(PosTransactionLine.quantity, 1.0),
+        ),
+    )
+
+
 SORTS: dict[str, Any] = {
     "time": _event_time(),
     "description": func.lower(PosTransactionLine.description),
@@ -157,6 +168,12 @@ def list_transaction_lines(
     known_cost = and_(cost.isnot(None), cost > 0)
     qty_signed = _signed(PosTransactionLine.quantity)
     line_cost = case((known_cost, cost * qty_signed), else_=0)
+    # Passport writes a voided item's amount as 0, so its view adds what
+    # it rang at before the void.
+    amount: Any = (
+        _voided_amount() if show == SHOW_VOIDED
+        else PosTransactionLine.amount_cents
+    )
     # Units and gallons apart: adding fuel's gallons to items' units
     # would make a number that means nothing.
     fuel = PosTransactionLine.is_fuel.is_(True)
@@ -166,7 +183,7 @@ def list_transaction_lines(
         func.coalesce(func.sum(case(
             (fuel, _signed(PosTransactionLine.gallons)), else_=0.0,
         )), 0.0),
-        func.coalesce(func.sum(PosTransactionLine.amount_cents), 0),
+        func.coalesce(func.sum(amount), 0),
         func.coalesce(func.sum(line_cost), 0),
         func.coalesce(func.sum(case(
             (known_cost, PosTransactionLine.amount_cents), else_=0,
@@ -176,7 +193,7 @@ def list_transaction_lines(
     total = int(total or 0)
 
     ordered = order_by_slug(
-        query, SORTS, sort, direction,
+        query, {**SORTS, "amount": amount}, sort, direction,
         default=(
             PosTransactionLine.reporting_date.desc(), _event_time().desc(),
             PosTransactionLine.id.desc(),
@@ -244,6 +261,8 @@ def _row(
     divisor = abs(qty) if qty else 1.0
     # A cancelled line carries no amount: it rang at its regular price.
     unit = regular if cancelled else abs(amount) / divisor
+    if cancelled and not amount:
+        amount = round(regular * qty)
     cost_cents = int(unit_cost or 0)
     # A return's cost is minus too: the item is back on the shelf, so
     # its margin reads like a sale's (sold $5 at cost $3 → 40%).

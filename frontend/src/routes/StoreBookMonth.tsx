@@ -25,13 +25,20 @@ import styles from "./StoreBookMonth.module.css";
 //
 // A day's over / short is the one its day page shows: the sheet's own
 // plus the Lottery day sheet's (`lottery_over_short_cents`, owner 8j).
+// Every day with a sheet shows it, green when over or even, red when
+// short, whatever is still missing on the day (owner, 2026-12-24).
 
 export default function StoreBookMonth() {
   const t = useT();
   const [sp, setSP] = useSearchParams();
   const now = storeNow();
-  const year = Number(sp.get("year") ?? now.getFullYear());
-  const month = Number(sp.get("month") ?? now.getMonth() + 1);
+  // A month nobody can show ("2026-12", 13) opens this one.
+  const askedYear = Number(sp.get("year"));
+  const askedMonth = Number(sp.get("month"));
+  const year = askedYear >= 2000 && askedYear < 2100
+    ? Math.trunc(askedYear) : now.getFullYear();
+  const month = Number.isInteger(askedMonth) && askedMonth >= 1 && askedMonth <= 12
+    ? askedMonth : now.getMonth() + 1;
 
   const { data, isLoading, isError, refetch } =
     useStoreBookMonth(year, month);
@@ -54,6 +61,11 @@ export default function StoreBookMonth() {
   const checks = new Map(
     (data?.sales_checks ?? []).map((c) => [c.entry_date, c]),
   );
+
+  /** Dollars. */
+  function overShortFor(row: { over_short_cents: number; lottery_over_short_cents?: number | null }) {
+    return (row.over_short_cents + (row.lottery_over_short_cents ?? 0)) / 100;
+  }
 
   function checkFor(iso: string) {
     const c = checks.get(iso);
@@ -144,10 +156,14 @@ export default function StoreBookMonth() {
             hrefFor={(iso) => `/store-book/day?date=${iso}`}
             ariaLabelFor={(iso) => {
               // The link's name replaces its content for a screen
-              // reader, so the day's mark is said in it too.
-              const open = t("sbMonth.openDay", { date: iso });
+              // reader, so the day's figures are said in it too.
+              const row = byDate.get(iso);
               const check = checkFor(iso);
-              return check ? `${open}. ${check.word}: ${check.detail}` : open;
+              return [
+                t("sbMonth.openDay", { date: iso }),
+                row && `${t("sbMonth.overShortTitle")}: ${fmtMoney2(overShortFor(row))}`,
+                check && `${check.word}: ${check.detail}`,
+              ].filter(Boolean).join(". ");
             }}
             dayFor={(iso) => {
               const row = byDate.get(iso);
@@ -157,12 +173,8 @@ export default function StoreBookMonth() {
                 hasData: true,
                 locked: row.is_locked,
                 primary: fmtMoney2(row.sales_cents / 100),
-                // No closing cash typed: the day only looks short, and a
-                // store that never counts its cash is not told it lost.
-                variance: row.cash_counted
-                  ? (row.over_short_cents
-                    + (row.lottery_over_short_cents ?? 0)) / 100
-                  : undefined,
+                variance: overShortFor(row),
+                showZero: true,
                 varianceTitle: t("sbMonth.overShortTitle"),
                 check,
               };

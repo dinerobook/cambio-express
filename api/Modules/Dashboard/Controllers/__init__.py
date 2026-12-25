@@ -33,46 +33,85 @@ from typing import Any
 router = APIRouter()
 
 
-def _day_close_snapshot(
+def _sales_by_day(
+    db: Session, store_id: int, first: date, today: date,
+) -> dict[date, int]:
+    """Day → its sales in cents: the Daily book's, the same figure the
+    Retail P&L counts, so a store that types its book by hand sees its
+    sales too; a day with none on the book takes its register closes'.
+    Never both. The overview and "my day" both read this one."""
+    from sqlalchemy import func
+
+    from api.Modules.DayClose.Models import RegisterClose
+    from api.Modules.RetailPL.Services.day_sales import book_sales_by_day
+
+    closes = (
+        db.query(
+            RegisterClose.report_date,
+            func.coalesce(func.sum(RegisterClose.gross_sales_cents), 0),
+        )
+        .filter(
+            RegisterClose.store_id == store_id,
+            RegisterClose.report_date >= first,
+            RegisterClose.report_date <= today,
+        )
+        .group_by(RegisterClose.report_date)
+        .all()
+    )
+    return {
+        **{day: int(cents or 0) for day, cents in closes},
+        **book_sales_by_day(db, store_id, first, today),
+    }
+
+
+def _latest_day_sales(
     db: Session, store_id: int, today: date,
 ) -> dict[str, Any] | None:
-    """Latest day-close rollup for the module section. Prefers
-    today; falls back to the most recent booked business day so
-    the card shows real numbers first thing in the morning."""
+    """"My day"'s store sales: today's, else the last day that has any
+    (30 days back), so the tile shows a real number first thing in the
+    morning."""
+    from datetime import timedelta
+
+    by_day = _sales_by_day(db, store_id, today - timedelta(days=29), today)
+    if not by_day:
+        return None
+    day = max(by_day)
+    return {"date": day.isoformat(), "amount": by_day[day] / 100.0}
+
+
+def _top_departments(
+    db: Session, store_id: int, today: date,
+) -> dict[str, Any] | None:
+    """The five departments that sold most on the last booked day."""
     from api.Modules.DayClose.Models import RegisterClose
     from api.Modules.DayClose.Services import day_summary
 
-    target = today
-    if not (
-        db.query(RegisterClose.id)
-        .filter_by(store_id=store_id, report_date=today).first()
-    ):
-        latest = (
-            db.query(RegisterClose.report_date)
-            .filter_by(store_id=store_id)
-            .order_by(RegisterClose.report_date.desc())
-            .first()
+    latest = (
+        db.query(RegisterClose.report_date)
+        .filter(
+            RegisterClose.store_id == store_id,
+            RegisterClose.report_date <= today,
         )
-        if latest is None:
-            return None
-        target = latest[0]
-    summary = day_summary(db, store_id, target)
-    return {
-        "date": target.isoformat(),
-        "gross_sales": summary.gross_sales_cents / 100.0,
-        "sales_tax": summary.sales_tax_cents / 100.0,
-        "over_short": (
-            None if summary.over_short_cents is None
-            else summary.over_short_cents / 100.0
+        .order_by(RegisterClose.report_date.desc())
+        .first()
+    )
+    if latest is None:
+        return None
+    # Payouts (a minus department) sold nothing.
+    sold = sorted(
+        (
+            t for t in day_summary(db, store_id, latest[0]).department_totals
+            if t.amount_cents > 0
         ),
-        "uncounted_drawers": summary.uncounted_drawers,
-        "closes": len(summary.closes),
-        "top_departments": [
-            {
-                "name": t.department.name or "",
-                "amount": t.amount_cents / 100.0,
-            }
-            for t in summary.department_totals[:5]
+        key=lambda t: (-t.amount_cents, t.department.name or ""),
+    )[:5]
+    if not sold:
+        return None
+    return {
+        "date": latest[0].isoformat(),
+        "rows": [
+            {"name": t.department.name or "", "amount": t.amount_cents / 100.0}
+            for t in sold
         ],
     }
 
@@ -101,7 +140,8 @@ def _register_activity(
     a ticket nobody paid for, and Passport writes most of a void's
     lines as normal, so filtering on line status alone lets it in;
     register opens and financial events are not receipts. The
-    voided-tickets tile still looks at every ticket.
+    voided-tickets tile counts what Transactions' "Voided tickets" tab
+    lists, where it links.
     """
     from sqlalchemy import func
 
@@ -136,7 +176,11 @@ def _register_activity(
     )
     counted = base.filter(counts_toward_sales())
     receipts = counted.count()
-    voided = base.filter(PosTransaction.has_voided_line.is_(True)).count()
+    voided = db.query(PosTransaction).filter(
+        PosTransaction.store_id == store_id,
+        PosTransaction.reporting_date == target,
+        PosTransaction.kind == "void",
+    ).count()
     refunds = counted.filter(PosTransaction.kind == "refund").count()
     rung_cents = (
         counted.with_entities(
@@ -178,18 +222,28 @@ def _register_activity(
 def _recent_receipts(
     db: Session, store_id: int, limit: int = 6,
 ) -> list[dict[str, Any]]:
-    """The last few tickets, for the receipts panel. Newest first."""
-    from sqlalchemy import func
+    """The last few tickets, for the receipts panel. Newest first.
+    Tickets only: no register open or till event, and no prepay deposit
+    beside the completion that replaced it. A voided ticket stays, with
+    its pill."""
+    from sqlalchemy import and_, func, or_
 
     from api.Modules.PosImport.Models import PosTransaction
     from api.Modules.PosImport.Services.transactions import (
-        register_stamp, store_timezone,
+        cashier_names, counts_toward_sales, register_stamp, store_timezone,
     )
 
     tz = store_timezone(db, store_id)
+    names = cashier_names(db, store_id)
     rows = (
         db.query(PosTransaction)
-        .filter(PosTransaction.store_id == store_id)
+        .filter(
+            PosTransaction.store_id == store_id,
+            or_(counts_toward_sales(), and_(
+                PosTransaction.kind == "void",
+                PosTransaction.training_mode.is_(False),
+            )),
+        )
         .order_by(
             PosTransaction.reporting_date.desc(),
             func.coalesce(
@@ -206,11 +260,12 @@ def _recent_receipts(
             "transaction_no": t.transaction_no or "",
             "register_id": t.register_id or "",
             "cashier_id": t.cashier_id or "",
-            "receipt_at": register_stamp(t.receipt_at, tz),
+            "cashier_name": names.get(t.cashier_id or "", ""),
+            "kind": t.kind or "",
             # What the panel shows: the event's own end time, else its
             # start (the Transactions page's rule).
             "ended_at": register_stamp(t.ended_at or t.started_at, tz),
-            "business_date": t.business_date.isoformat(),
+            "business_date": (t.reporting_date or t.business_date).isoformat(),
             "total": int(t.grand_total_cents or 0) / 100.0,
             "has_voided_line": bool(t.has_voided_line),
         }
@@ -252,59 +307,32 @@ def _lottery_snapshot(
         "tickets_sold": summary.total_sold,
         "value": summary.total_value_cents / 100.0,
         "uncounted_active_packs": summary.uncounted_active_packs,
-        "active_packs": active_packs,
     }
 
 
 def _sales_block(
     db: Session, store_id: int, today: date,
 ) -> dict[str, Any]:
-    """Store-sales rollup from day-close register totals (D-1,
-    generic store dashboard). All sums in dollars. ``trend`` is
-    the last 14 calendar days, zero-filled, oldest first — feeds
-    the daily-sales line chart."""
+    """Store-sales rollup (D-1, generic store dashboard), in dollars,
+    over ``_sales_by_day``. ``trend`` is the last 14 calendar days,
+    zero-filled, oldest first — feeds the daily-sales line chart."""
     from datetime import timedelta
-
-    from sqlalchemy import func
-
-    from api.Modules.DayClose.Models import RegisterClose
-
-    def _sum_between(start: date, end: date) -> float:
-        cents = (
-            db.query(func.coalesce(
-                func.sum(RegisterClose.gross_sales_cents), 0,
-            ))
-            .filter(
-                RegisterClose.store_id == store_id,
-                RegisterClose.report_date >= start,
-                RegisterClose.report_date <= end,
-            )
-            .scalar()
-        )
-        return float(cents or 0) / 100.0
 
     month_start = date(today.year, today.month, 1)
     trend_start = today - timedelta(days=13)
-    rows = (
-        db.query(
-            RegisterClose.report_date,
-            func.coalesce(func.sum(RegisterClose.gross_sales_cents), 0),
-        )
-        .filter(
-            RegisterClose.store_id == store_id,
-            RegisterClose.report_date >= trend_start,
-            RegisterClose.report_date <= today,
-        )
-        .group_by(RegisterClose.report_date)
-        .all()
-    )
-    by_day = {r[0]: float(r[1] or 0) / 100.0 for r in rows}
+    first = min(month_start, today - timedelta(days=29))
+    by_day = _sales_by_day(db, store_id, first, today)
+
+    def _sum_between(start: date, end: date) -> float:
+        return sum(
+            cents for day, cents in by_day.items() if start <= day <= end
+        ) / 100.0
+
     trend = [
         {
-            "date": (trend_start + timedelta(days=i)).isoformat(),
-            "amount": by_day.get(trend_start + timedelta(days=i), 0.0),
+            "date": day.isoformat(), "amount": by_day.get(day, 0) / 100.0,
         }
-        for i in range(14)
+        for day in (trend_start + timedelta(days=i) for i in range(14))
     ]
     return {
         "today": _sum_between(today, today),
@@ -500,9 +528,16 @@ def _clocked_in_block(db: Session, store_id: int) -> list[dict[str, Any]]:
     ]
 
 
+def _retail_only(modules: list[str]) -> bool:
+    return (
+        "module_day_close" in modules
+        and "module_money_services" not in modules
+    )
+
+
 def _pl_month_block(
     db: Session, store: Any, store_id: int, claims: dict[str, Any],
-    today: date, summary: Any,
+    today: date, summary: Any, modules: list[str],
 ) -> dict[str, Any] | None:
     """The dashboard's Monthly P&L tile: this month's live income,
     expenses and net (``summarize_monthly``, so it matches /monthly
@@ -514,7 +549,12 @@ def _pl_month_block(
     (``monthly.read``); anyone else gets nothing, so the figures
     never leave the server for them. ``to_reconcile`` is None unless the
     person can tag bank rows and the store has bank sync on (the
-    bell's bank item asks the same two things)."""
+    bell's bank item asks the same two things).
+
+    A store with no money services has its profit on the Retail P&L (the
+    Monthly one knows neither its fuel nor its lottery commission), so
+    its tile is that statement: ``retail`` True, ``total_income`` its
+    gross profit."""
     from api.Modules.Auth.Services.principal import has_permission
     from api.Modules.Billing.Services.feature_flags import (
         store_feature_enabled,
@@ -529,9 +569,28 @@ def _pl_month_block(
         and store_feature_enabled(db, store, "bank_sync")
         else None
     )
+    if _retail_only(modules):
+        from calendar import monthrange
+
+        from api.Modules.RetailPL.Services import retail_pl
+        pl = retail_pl(
+            db, store_id, date(today.year, today.month, 1),
+            date(today.year, today.month, monthrange(today.year, today.month)[1]),
+        )
+        return {
+            "year": today.year,
+            "month": today.month,
+            "retail": True,
+            "total_income": pl.gross_profit_cents / 100.0,
+            "total_expenses": pl.expenses_cents / 100.0,
+            "net_profit": pl.net_profit_cents / 100.0,
+            "days_entered": pl.days_in_book,
+            "to_reconcile": to_reconcile,
+        }
     return {
         "year": today.year,
         "month": today.month,
+        "retail": False,
         "total_income": summary.total_income if summary else 0.0,
         "total_expenses": summary.total_expenses if summary else 0.0,
         "net_profit": summary.net_profit if summary else 0.0,
@@ -622,8 +681,8 @@ def _admin_summary(
                 "fees": fees,
             })
 
-    day_close = (
-        _day_close_snapshot(db, store_id, today)
+    top_departments = (
+        _top_departments(db, store_id, today)
         if "module_day_close" in modules and _can("day_close")
         else None
     )
@@ -676,14 +735,15 @@ def _admin_summary(
         if _can("daily_book") else None
     )
     # The store's Monthly P&L net (live bank feed included), so the
-    # KPI matches /monthly rather than the legacy model property.
+    # KPI matches /monthly rather than the legacy model property. A
+    # retail-only store's tile is its Retail P&L (``_pl_month_block``).
     from api.Modules.Monthly.Services import summarize_monthly
     month_summary = (
         summarize_monthly(db, store_id, today.year, today.month)
-        if _can("monthly") else None
+        if _can("monthly") and not _retail_only(modules) else None
     )
     pl_month = _pl_month_block(
-        db, store, store_id, claims, today, month_summary,
+        db, store, store_id, claims, today, month_summary, modules,
     )
     stripe_accounts = (
         db.query(StripeBankAccount)
@@ -695,7 +755,7 @@ def _admin_summary(
     return {
         "today": today.isoformat(),
         "modules": modules,
-        "day_close": day_close,
+        "top_departments": top_departments,
         "lottery": lottery,
         "sales": sales,
         "purchases": purchases,
@@ -709,9 +769,6 @@ def _admin_summary(
             "today_transfers": today_transfers,
             "pending_ach": pending_ach,
             "today_report_entered": today_report is not None,
-            "net_income_month": (
-                month_summary.net_profit if month_summary else None
-            ),
         },
         "company_stats": company_stats,
         "recent_transfers": [
@@ -776,8 +833,8 @@ def _employee_summary(
     return {
         "today": today.isoformat(),
         "modules": modules,
-        "day_close": (
-            _day_close_snapshot(db, store_id, today)
+        "store_sales": (
+            _latest_day_sales(db, store_id, today)
             if "module_day_close" in modules and _can("day_close")
             else None
         ),
@@ -850,15 +907,11 @@ def dashboard_summary(
     if has_permission(claims, "dashboard_overview", "read"):
         return {
             "view": "overview",
-            # The SPA before this release read ``role``; kept one
-            # release so an open tab keeps working, then dropped.
-            "role": "admin",
             **_admin_summary(db, int(store_id), claims),
         }
     if has_permission(claims, "dashboard", "read"):
         return {
             "view": "day",
-            "role": "employee",
             **_employee_summary(db, int(store_id), claims),
         }
     raise HTTPException(

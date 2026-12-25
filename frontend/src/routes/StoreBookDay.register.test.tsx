@@ -27,6 +27,7 @@ const fetchDay = vi.fn();
 const pullStoreBookRegister = vi.fn();
 const updateStoreBookDay = vi.fn();
 const restoreStoreBookField = vi.fn();
+const updateStoreBookLine = vi.fn();
 
 // The real hook's cache key, fed by `fetchDay`, so what the page
 // stores after a save / pull / restore is what it then renders.
@@ -39,6 +40,7 @@ vi.mock("../api/storebook", async (importOriginal) => ({
   pullStoreBookRegister: (...a: unknown[]) => pullStoreBookRegister(...a),
   updateStoreBookDay: (...a: unknown[]) => updateStoreBookDay(...a),
   restoreStoreBookField: (...a: unknown[]) => restoreStoreBookField(...a),
+  updateStoreBookLine: (...a: unknown[]) => updateStoreBookLine(...a),
 }));
 
 
@@ -95,7 +97,7 @@ const FROM_REGISTER = {
 function sheet(over: Record<string, unknown> = {}) {
   return {
     store_id: 1, entry_date: DAY, values: ZERO, counts: { fuel_gallons: 0 },
-    originals: {}, notes: "", layout: LAYOUT, is_locked: false,
+    originals: {}, typed_zeros: [], notes: "", layout: LAYOUT, is_locked: false,
     locked_at: null, updated_at: null,
     totals: { sales_cents: 0, tenders_cents: 0, deposit_cents: 0, over_short_cents: 0 },
     register_day: REGISTER, previous_closing: null,
@@ -130,6 +132,35 @@ beforeEach(() => {
   pullStoreBookRegister.mockReset();
   updateStoreBookDay.mockReset();
   restoreStoreBookField.mockReset();
+  updateStoreBookLine.mockReset();
+});
+
+describe("Store daily book: a line that is off", () => {
+  const OFF = sheet({ register_day: { ...REGISTER, unplaced: [
+    { kind: "line", code: "cards", name: "Cards", amount_cents: 55_000 },
+  ] } });
+
+  it("is switched on where its money is named, and the day takes it", async () => {
+    fetchDay.mockResolvedValue(OFF);
+    updateStoreBookLine.mockResolvedValue({ lines: [], ready: [] });
+    pullStoreBookRegister.mockResolvedValue(TAKEN);
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "Switch on Cards" }));
+    await waitFor(() => expect(pullStoreBookRegister).toHaveBeenCalledWith(DAY));
+    expect(updateStoreBookLine).toHaveBeenCalledWith("cards", { hidden: false });
+    // Nothing on the Chart of accounts could have done it.
+    expect(screen.queryByRole("link", { name: "Chart of accounts" })).toBeNull();
+  });
+
+  it("is only named to a person who may not change lines", async () => {
+    setCurrentIdentity(VIEWER as never);
+    fetchDay.mockResolvedValue(OFF);
+    renderPage();
+    expect(await screen.findByText("Cards (switched off)")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Switch on Cards" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Add line" })).toBeNull();
+    setCurrentIdentity(TEST_ADMIN as never);
+  });
 });
 
 describe("Store daily book: opening balance", () => {
@@ -293,11 +324,14 @@ describe("Store daily book: taking the register's day close", () => {
     expect(pullStoreBookRegister).not.toHaveBeenCalled();
   });
 
-  it("shows no shortage in red until the closing cash is typed", async () => {
+  it("shows a shortage in red and says the closing cash is missing", async () => {
     const note = "Closing cash not typed yet";
     fetchDay.mockResolvedValue(TAKEN);
     const { unmount } = renderPage();
-    expect(await screen.findByText(note)).toBeInTheDocument();
+    const said = await screen.findByText(note);
+    // The same colour as the calendar's (owner, 2026-12-24).
+    expect(within(said.parentElement!).getByText(/^-\$/))
+      .toHaveStyle({ color: "var(--db-negative)" });
     unmount();
     const layout = LAYOUT.map((c) => (c.column !== "tenders" ? c : {
       ...c, sections: [...c.sections, { key: "cash", label: "Cash", fields: [
@@ -318,8 +352,7 @@ describe("Store daily book: taking the register's day close", () => {
     expect(within(wrong.parentElement!).getByRole("img")).toBeInTheDocument();
     expect(screen.queryByText(note)).not.toBeInTheDocument();
     typed.unmount();
-    // A lock is not a count: a store may lock its days and never count
-    // the cash (owner, 2026-12-22), and that is not a loss.
+    // A lock is not a count: the note stays.
     fetchDay.mockResolvedValue({ ...TAKEN, is_locked: true });
     renderPage();
     expect(await screen.findByText(note)).toBeInTheDocument();
@@ -417,6 +450,53 @@ describe("Store daily book: the register's figure under a line", () => {
     await waitFor(() =>
       expect(screen.getByLabelText("Lottery sales")).toHaveValue("300.00"));
     expect(screen.queryByRole("button", { name: /^Use/ })).not.toBeInTheDocument();
+  });
+
+  // Owner, 2026-12-24: an empty box takes the register's figure; what a
+  // person typed stays, a 0 too.
+  it("an emptied box asks for the register's figure and shows it", async () => {
+    const typedOver = sheet({
+      values: { ...FROM_REGISTER, lottery_sales: 31_000 }, originals: FROM_REGISTER,
+    });
+    fetchDay.mockResolvedValue(typedOver);
+    updateStoreBookDay.mockResolvedValue(TAKEN);
+    const user = userEvent.setup();
+    renderPage();
+    const box = await screen.findByLabelText("Lottery sales");
+    await user.clear(box);
+    await user.tab();
+    await waitFor(() => expect(updateStoreBookDay).toHaveBeenCalledWith(
+      DAY, { values: { lottery_sales: null } }));
+    await waitFor(() => expect(box).toHaveValue("300.00"));
+  });
+
+  it("a typed 0 is sent as 0, stays 0.00 and can go back with Use", async () => {
+    fetchDay.mockResolvedValue(TAKEN);
+    updateStoreBookDay.mockResolvedValue(sheet({
+      values: { ...FROM_REGISTER, lottery_sales: 0 }, originals: FROM_REGISTER,
+      typed_zeros: ["lottery_sales"],
+    }));
+    const user = userEvent.setup();
+    renderPage();
+    const box = await screen.findByLabelText("Lottery sales");
+    await user.clear(box);
+    await user.type(box, "0");
+    expect(box).toHaveValue("0");
+    await user.tab();
+    await waitFor(() => expect(updateStoreBookDay).toHaveBeenCalledWith(
+      DAY, { values: { lottery_sales: 0 } }));
+    await waitFor(() => expect(box).toHaveValue("0.00"));
+    expect(screen.getByRole("button", { name: "Use: Register $300.00" }))
+      .toBeInTheDocument();
+    // Going through it without typing changes nothing.
+    await user.click(box);
+    await user.tab();
+    expect(updateStoreBookDay).toHaveBeenCalledTimes(1);
+    expect(box).toHaveValue("0.00");
+    // 0.50 begins with a 0.
+    await user.clear(box);
+    await user.type(box, "0.50");
+    expect(box).toHaveValue("0.50");
   });
 
   it("shows $0.00 under a line the register filled with nothing", async () => {
@@ -653,10 +733,10 @@ describe("Store daily book: what the register could not place", () => {
 });
 
 // A line the store added itself (Chart of accounts → Lines) comes in
-// the layout under "Your lines", named as the store named it, and
+// the layout as its own section, named as the store named it, and
 // saves under its key like any other box.
 describe("Store daily book: the store's own lines", () => {
-  it("shows the store's own line under Your lines and saves it by its key", async () => {
+  it("shows the store's own line with no heading of its own and saves it by its key", async () => {
     const withOwn = (values: Record<string, number>) => sheet({
       layout: [
         LAYOUT[0],
@@ -678,12 +758,28 @@ describe("Store daily book: the store's own lines", () => {
     updateStoreBookDay.mockResolvedValue(withOwn({ "line:8": 4_000 }));
     const user = userEvent.setup();
     renderPage();
-    expect(await screen.findByRole("group", { name: "Your lines" })).toBeInTheDocument();
-    const ebt = screen.getByLabelText("EBT");
+    const ebt = await screen.findByLabelText("EBT");
+    expect(screen.queryByText("Your lines")).not.toBeInTheDocument();
     await user.type(ebt, "40");
     await user.tab();
     await waitFor(() => expect(updateStoreBookDay).toHaveBeenCalledTimes(1));
     expect(updateStoreBookDay).toHaveBeenCalledWith(DAY, { values: { "line:8": 4_000 } });
+  });
+});
+
+describe("Store daily book: the fuel line", () => {
+  it("is one row named Fuel sales, with no heading over it", async () => {
+    fetchDay.mockResolvedValue(sheet({
+      layout: [{ column: "sales", label: "In", sections: [
+        { key: "fuel_sales", label: "Fuel sales", fields: [
+          { key: "fuel_amount", label: "Fuel sales", gallons_field: "fuel_gallons" },
+        ] },
+      ] }],
+    }));
+    renderPage();
+    expect(await screen.findByLabelText("Fuel sales")).toBeInTheDocument();
+    expect(screen.getAllByText("Fuel sales")).toHaveLength(1);
+    expect(screen.queryByText("Amount")).not.toBeInTheDocument();
   });
 });
 

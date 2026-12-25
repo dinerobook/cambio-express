@@ -53,10 +53,10 @@ def test_admin_summary_with_a_day_close_by_department(client, test_store_id):
         db.session.commit()
     h = {"Authorization": f"Bearer {login_admin(client, test_store_id)}"}
     dept = client.post("/api/v2/dayclose/departments", headers=h,
-                       json={"name": "Grocery", "sort_order": 0}).json()["department"]
-    # A paid-out department is a minus line; the card shows it as it is.
+                       json={"name": "Grocery"}).json()["department"]
+    # A paid-out department is a minus line: it sold nothing.
     paid = client.post("/api/v2/dayclose/departments", headers=h,
-                       json={"name": "Lottery (Cashed)", "sort_order": 1}).json()["department"]
+                       json={"name": "Lottery (Cashed)"}).json()["department"]
     resp = client.post("/api/v2/dayclose/day/2026-08-20/closes", headers=h, json={
         "register_label": "Register 1", "gross_sales": 1000.0,
         "sales_tax": 80.0, "cash_total": 400.0, "card_total": 600.0,
@@ -68,10 +68,9 @@ def test_admin_summary_with_a_day_close_by_department(client, test_store_id):
     })
     assert resp.status_code == 200, resp.text
     data = client.get("/api/v2/dashboard/summary", headers=h).json()
-    assert data["day_close"]["top_departments"] == [
-        {"name": "Grocery", "amount": 1050.0},
-        {"name": "Lottery (Cashed)", "amount": -50.0},
-    ]
+    assert data["top_departments"] == {
+        "date": "2026-08-20", "rows": [{"name": "Grocery", "amount": 1050.0}],
+    }
 
 
 def test_employee_summary_rows_match_the_documented_shape(
@@ -86,7 +85,7 @@ def test_employee_summary_rows_match_the_documented_shape(
     seed_transfer(test_store_id, test_admin_id, send_date=local_today(None))
     claims = {"role": "admin", "store_id": test_store_id, "sub": str(test_admin_id)}
     with db_session():
-        body = {"view": "day", "role": "employee",
+        body = {"view": "day",
                 **_employee_summary(db.session, test_store_id, claims)}
     assert len(body["today_transfers"]) == 1
     import json

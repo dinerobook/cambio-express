@@ -8,9 +8,8 @@ import { tNodes, useT } from "../i18n";
 import styles from "./AdminUserForm.module.css";
 
 // /app/admin/users/:uid/edit — a login's role and active on a page of
-// its own, for an old bookmark. The employee page opens the same
-// LoginAccessForm in a popup from its Login & access tab (owner,
-// 2026-12-10). Nobody makes a login here (owner, 2026-12-09:
+// its own, for an old bookmark. The employee page has the same boxes on
+// its Login & access tab (owner, 2026-12-23). Nobody makes a login here (owner, 2026-12-09:
 // invitation only): a person is added on Employees, with "Can sign
 // in" sending the invite.
 

@@ -4,6 +4,8 @@ import { PageHeader, PageShell } from "../components/ui";
 import { NavTileGrid } from "../components/NavTileGrid";
 import { filterNavForRole, sectionSlug } from "../components/navConfig";
 import { useSessionStatus } from "../api/account";
+import { useT } from "../i18n";
+import { navDesc, navWord } from "../i18n/navWords";
 import { getCurrentIdentity } from "../lib/auth";
 
 // Polished "pick where to go" landing for a nav section.  Renders
@@ -33,6 +35,7 @@ const RENAMED_SECTIONS: Record<string, string> = {
 };
 
 export default function SectionHub() {
+  const t = useT();
   const { key = "" } = useParams<{ key: string }>();
   const identity = getCurrentIdentity();
   const role = identity?.role ?? "";
@@ -59,12 +62,13 @@ export default function SectionHub() {
   return (
     <PageShell maxWidth="72rem">
       <PageHeader
-        title={group.title}
-        subtitle="Choose where to go in this section."
+        title={navWord(group.title)}
+        subtitle={t("hub.pick")}
       />
       <NavTileGrid
         tiles={group.items.map((item) => ({
-          to: item.to, icon: item.icon, label: item.label, desc: item.desc,
+          to: item.to, icon: item.icon, label: navWord(item.label),
+          desc: item.desc && navDesc(item.desc),
         }))}
       />
     </PageShell>

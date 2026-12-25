@@ -3,7 +3,7 @@ import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 
 import { setLanguage } from "./index";
-import { NAV_WORDS_ES, navWord } from "./navWords";
+import { NAV_DESCS_ES, NAV_WORDS_ES, navWord } from "./navWords";
 import { CHECK_NAV, NAV, SUPPORT_LINK } from "../components/navConfig";
 import { SlimSidebar } from "../components/SlimSidebar";
 
@@ -29,6 +29,12 @@ describe("sidebar words", () => {
   it("has no Spanish left over for a label NAV no longer has", () => {
     const live = new Set(navWords());
     expect(Object.keys(NAV_WORDS_ES).filter((w) => !live.has(w))).toEqual([]);
+  });
+
+  it("has Spanish for every page's description, and none left over", () => {
+    const live = [...new Set(NAV.flatMap((g) => g.items).flatMap((i) => (i.desc ? [i.desc] : [])))];
+    expect(live.filter((d) => !NAV_DESCS_ES[d])).toEqual([]);
+    expect(Object.keys(NAV_DESCS_ES).filter((d) => !live.includes(d))).toEqual([]);
   });
 
   it("leaves English untouched", () => {

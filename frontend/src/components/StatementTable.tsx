@@ -36,10 +36,11 @@ export function StatementTable({ rows, empty, total, totalLabel }: {
   if (rows.length === 0) return <Empty>{empty}</Empty>;
   const actions = rows.some((row) => row.action != null);
   const sources = rows.some((row) => row.source != null);
-  // Three or four columns do not fit a phone: there each line stacks,
-  // its pill under its name.
-  const stack = (cell: string) => (actions || sources ? cell : "");
-  return (
+  // Three or four columns do not fit a narrow place: there each line
+  // stacks, its pill under its name.
+  const stacks = actions || sources;
+  const stack = (cell: string) => (stacks ? cell : "");
+  const table = (
     <Table>
       <thead className={stack(styles.stackHead)}>
         <tr>
@@ -84,4 +85,6 @@ export function StatementTable({ rows, empty, total, totalLabel }: {
       </tfoot>
     </Table>
   );
+  if (!stacks) return table;
+  return <div className={actions ? styles.fit : styles.fitPhone}>{table}</div>;
 }

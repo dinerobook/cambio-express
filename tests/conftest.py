@@ -372,6 +372,9 @@ def clean_db():
     # 200. Clear cookies between tests so the unauthenticated state
     # is the default.
     _starlette_client.cookies.clear()
+    # What this process noted of a store id is of the last test's store.
+    from api.Modules.PosImport.Services import agent as _agent
+    _agent._REFUSED.clear()
     with db_session():
         # Drop the thread-local scoped session before drop_all so
         # the schema reset doesn't fight a connection still bound

@@ -2,55 +2,74 @@
 // them (`/dayclose/department-types`), for tests that mock the day close
 // API. Same rows as `DEFAULT_DEPARTMENT_TYPES` in
 // api/Modules/DayClose/Models.
-import type { DepartmentTypeGroup, DepartmentTypeInfo } from "../api/dayclose";
+import type {
+  DepartmentSuggestion, DepartmentTypeGroup, DepartmentTypeInfo,
+} from "../api/dayclose";
 
-type Seed = [string, string, DepartmentTypeInfo["group_key"], DepartmentTypeInfo["revenue_mode"], boolean, boolean, boolean, boolean];
+type Seed = [string, string, DepartmentTypeInfo["group_key"], DepartmentTypeInfo["revenue_mode"], boolean];
 
 const SEED: Seed[] = [
-  ["merchandise", "Merchandise", "merchandise", "full_sale", true, true, false, true],
-  ["fuel", "Fuel", "fuel", "full_sale", true, true, false, false],
-  ["lottery_sell", "Lottery sales", "lottery", "commission_only", false, false, false, false],
-  ["lottery_cash", "Lottery cashed", "lottery", "commission_only", false, false, true, false],
-  ["lotto_sell", "Lotto sales", "lottery", "commission_only", false, false, false, false],
-  ["lotto_cash", "Lotto cashed", "lottery", "commission_only", false, false, true, false],
-  ["money_order", "Money order", "services", "pass_through", false, false, false, false],
-  ["money_order_fee", "Money order fee", "services", "full_sale", false, false, false, false],
-  ["money_transfer", "Money transfer", "services", "pass_through", false, false, false, false],
-  ["money_transfer_fee", "Money transfer fee", "services", "full_sale", false, false, false, false],
-  ["check_cash_fee", "Check cashing fee", "services", "full_sale", false, false, false, false],
-  ["service", "Other service", "services", "full_sale", true, false, false, false],
-  ["misc", "Misc", "misc", "full_sale", true, false, true, false],
+  ["merchandise", "Merchandise", "merchandise", "full_sale", true],
+  ["fuel", "Fuel", "fuel", "full_sale", true],
+  ["lottery_sell", "Lottery Sales", "lottery", "commission_only", false],
+  ["lottery_cash", "Lottery Paid Out", "lottery", "commission_only", false],
+  ["lotto_sell", "Lotto Sales", "lottery", "commission_only", false],
+  ["lotto_cash", "Lotto Paid Out", "lottery", "commission_only", false],
+  ["money_order", "Money order", "services", "pass_through", false],
+  ["money_order_fee", "Money order fee", "services", "full_sale", false],
+  ["money_transfer", "Money transfer", "services", "pass_through", false],
+  ["money_transfer_fee", "Money transfer fee", "services", "full_sale", false],
+  ["check_cash_fee", "Check cashing fee", "services", "full_sale", false],
+  ["service", "Other service", "services", "full_sale", true],
+  ["misc", "Misc", "misc", "full_sale", true],
+  ["other_money", "Bills and other money", "services", "pass_through", false],
+  ["commission_sale", "Commission sales", "services", "commission_only", true],
+  ["money_paid_out", "Money paid out for others", "services", "pass_through", false],
 ];
 
 export const SEED_TYPES: DepartmentTypeInfo[] = SEED.map(
-  ([key, name, group_key, revenue_mode, allow_tax, inv, neg, margin], i) => ({
-    id: i + 1, key, name, group_key, revenue_mode, commission_rate: null,
-    allow_tax, default_track_inventory: inv, allow_negative_sales: neg,
-    enable_margin: margin, sort_order: (i + 1) * 10, department_count: 0,
-    active_department_count: 0,
-    book_side: key === "lottery_cash" || key === "lotto_cash" ? "out" : "in",
-    book_line: key === "merchandise" ? "merchandise" : key === "fuel" ? "fuel_amount" : null,
+  ([key, name, group_key, revenue_mode, allow_tax]) => ({
+    key, name, group_key, revenue_mode, allow_tax,
+    commission_rate: key === "lottery_sell" || key === "lotto_sell" ? 0.05 : null,
   }),
 );
 
-// What a type's Daily book line may be (`book_lines()`).
-export const SEED_BOOK_LINES: string[] = [
-  "merchandise", "taxable_sales", "non_taxable_sales", "sales_tax",
-  "fuel_amount", "pay_ins", "safe_loan", "cards", "gas_pos_cards",
-  "house_account", "paid_out_purchases", "safe_drop",
-];
+// The five types (`DEFAULT_TYPE_GROUPS`).
+export const SEED_GROUPS: DepartmentTypeGroup[] = ([
+  ["merchandise", "Merchandise", "Beer, cigarettes, snacks, car wash"],
+  ["lottery", "Lottery", "Scratch-offs and Lotto, sold or paid out"],
+  ["services", "Service", "Money orders, money transfers, check cashing and their fees"],
+  ["fuel", "Fuel", "Gas and diesel"],
+  ["misc", "Misc (Other Income)", "Coupons, bottle deposits, store supplies, donations"],
+] as const).map(([key, name, example]) => ({ key, name, example }));
 
-// The five starting groups (`DEFAULT_TYPE_GROUPS`).
-export const SEED_GROUPS: DepartmentTypeGroup[] = (
-  [["merchandise", "Merchandise"], ["fuel", "Fuel"], ["lottery", "Lottery"],
-    ["services", "Services"], ["misc", "Misc"]] as const
-).map(([key, name], i) => ({
-  id: i + 1, key, name, sort_order: (i + 1) * 10,
-  type_count: SEED_TYPES.filter((x) => x.group_key === key).length,
-}));
+/** What `/departments/suggest` answers, for the few names tests use
+ *  (the server's own rules: department_guess.py). */
+export function seedSuggestion(name: string): DepartmentSuggestion {
+  const n = name.toLowerCase();
+  const said = (
+    type_group: string | null, commission_rate: number | null = null,
+    is_negative_sales = false, sure = true,
+  ) => ({ type_group, commission_rate, is_negative_sales, sure });
+  if (/lott/.test(n)) {
+    return /paid out|cashed/.test(n) ? said("lottery", null, true) : said("lottery", 0.05);
+  }
+  if (/money order|check cash/.test(n)) {
+    return /fee/.test(n) ? said("services", 1)
+      : said("services", null, /check cash/.test(n));
+  }
+  if (/coupon/.test(n)) return said("misc", null, true);
+  return said(/phone/.test(n) ? null : "merchandise", null, false, false);
+}
+
+/** `useDepartmentSuggestion()` in a test: answered at once. */
+export const seedSuggestionQuery = (name: string) => ({
+  data: name ? seedSuggestion(name) : undefined,
+  isFetching: false, isPlaceholderData: false,
+});
 
 /** What `useDepartmentTypes()` answers in a test. */
 export const seedTypesQuery = () => ({
-  data: { types: SEED_TYPES, groups: SEED_GROUPS, book_lines: SEED_BOOK_LINES },
+  data: { types: SEED_TYPES, groups: SEED_GROUPS },
   isLoading: false, isError: false,
 });

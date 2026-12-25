@@ -27,6 +27,7 @@ from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from api.Modules.RetailPL.Models import RetailPLBankLine, RetailPLEntry
+from api.Modules.RetailPL.Services.commission import is_lottery_commission
 from api.Modules.RetailPL.Services.shapes import LeftOut, Line, RetailPL
 
 # The page's own three kinds, beside the store's P&L categories.
@@ -97,11 +98,15 @@ def categories(db: Session, store_id: int) -> dict[str, Category]:
 
 
 def meaning(cat: Category | None, slug: str) -> str:
-    """``fuel`` or ``lottery`` for a category of that name, else the
-    slug itself. A sub-category reads "Fuel › Fuel purchases"."""
+    """``fuel`` or ``lottery`` for a category of that name ("Lotto
+    commission", "Comisión de lotería"), else the slug itself. A
+    sub-category reads "Fuel › Fuel purchases"."""
     if cat is None:
         return slug
-    return MEANS.get(cat.name.split("›")[-1].strip().casefold(), slug)
+    kind = MEANS.get(cat.name.split("›")[-1].strip().casefold())
+    if kind is None and cat.income and is_lottery_commission(cat.name):
+        return LOTTERY
+    return kind or slug
 
 
 def _bank_rows(db: Session, store_id: int) -> Any:
@@ -366,6 +371,17 @@ def held_elsewhere(
         fuel_invoice_months(db, store_id),
         lottery_sheet_months(db, store_id), line_months,
     )
+
+
+def paid_months(money: Money, held: Held, kind: str) -> set[Month]:
+    """The months money of ``kind`` came in, typed or on the bank: a
+    small bank charge alone is not a commission."""
+    sums: dict[Month, int] = defaultdict(int)
+    for days in (money.typed, {} if kind in money.off else money.bank):
+        for day, cents in days.get(kind, {}).items():
+            if held.reason(kind, day) is None:
+                sums[month_of(day)] += cents
+    return {month for month, cents in sums.items() if cents > 0}
 
 
 # ── Onto the statement ─────────────────────────────────────────

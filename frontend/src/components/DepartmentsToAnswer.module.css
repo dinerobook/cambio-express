@@ -1,0 +1,58 @@
+/* "22 are done. 3 need you.": the one question at a time. */
+
+.card {
+  display: grid;
+  gap: 1rem;
+  margin-bottom: 1rem;
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--db-warning);
+  border-radius: var(--db-radius-card);
+  background: var(--db-surface);
+}
+
+.head {
+  margin: 0;
+  color: var(--db-text-muted);
+  font-size: 1.05rem;
+}
+
+.head strong {
+  color: var(--db-text);
+}
+
+.ask {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.name {
+  margin: 0;
+  font-family: var(--db-font-display);
+  font-size: 1.35rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.name:focus {
+  outline: none;
+}
+
+.number {
+  margin-left: 0.6rem;
+  color: var(--db-text-muted);
+  font-family: var(--db-font-mono);
+  font-size: 0.95rem;
+  font-weight: 400;
+}
+
+.why {
+  margin: 0.25rem 0 0;
+  color: var(--db-text-muted);
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}

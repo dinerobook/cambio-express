@@ -32,7 +32,8 @@ from api.Core.Clock import utc_now
 # and Closing cash (owner, 2026-12-10: "bs wahi rehne do jo built in
 # gilbarco se ati ha"). Everything else a store needs (lottery, money
 # orders, deposits...) is a line of its own that a person makes: by
-# hand, from a department's form (``Services.department_line``), or
+# hand, with In or Out on the Chart of accounts
+# (``Services.department_line``), or
 # from the superadmin's ready-made list (``Services.starter_lines``).
 #
 # Per field:
@@ -59,7 +60,7 @@ FIELD_GROUPS: list[dict] = [
                 {"key": "sales_tax", "label": "Sales tax"},
             ]},
             {"key": "fuel_sales", "label": "Fuel sales", "fields": [
-                {"key": "fuel_amount", "label": "Amount",
+                {"key": "fuel_amount", "label": "Fuel sales",
                  "gallons_field": "fuel_gallons"},
             ]},
             {"key": "cash_in", "label": "Cash in", "fields": [
@@ -172,15 +173,14 @@ def _money_field_keys() -> list[str]:
 
 
 def _count_field_keys() -> list[str]:
-    """The plain-integer companions (counts, gallons) — NOT money,
-    so they never take part in the cents math."""
+    """The boxes beside a money box that hold gallons — NOT money, so
+    they never take part in the cents math."""
     keys: list[str] = []
     for column in FIELD_GROUPS:
         for section in column["sections"]:
             for field in section["fields"]:
-                for extra in ("count_field", "gallons_field"):
-                    if field.get(extra):
-                        keys.append(field[extra])
+                if field.get("gallons_field"):
+                    keys.append(field["gallons_field"])
     return keys
 
 
@@ -245,14 +245,15 @@ LINE_SOURCES: tuple[str, ...] = ("entry", "formula", "carry")
 WORKED_SOURCES: frozenset[str] = frozenset({"formula", "carry"})
 
 
-# The count / gallons box that sits beside a money box, by money key.
-# A register import that fills the money fills its companion too.
+# The gallons box that sits beside a money box, by money key. A
+# register import that fills the money fills its companion too.
+GALLONS_FIELD = "fuel_gallons"
 FIELD_COMPANION: dict[str, str] = {
-    field["key"]: field.get("count_field") or field["gallons_field"]
+    field["key"]: field["gallons_field"]
     for column in FIELD_GROUPS
     for section in column["sections"]
     for field in section["fields"]
-    if field.get("count_field") or field.get("gallons_field")
+    if field.get("gallons_field")
 }
 
 
@@ -311,11 +312,18 @@ class StoreDailyEntry(Base):
     notes      = Column(Text, nullable=False, default="")
     updated_at = Column(DateTime, default=utc_now)
     # Lock, mirroring the MSB daily book: a locked day rejects
-    # operator writes until an admin unlocks it. POS imports are
-    # deliberately NOT blocked by the lock — see the Services
-    # module for why.
+    # operator writes, and the register leaves it alone, until an admin
+    # unlocks it.
     locked_at  = Column(DateTime, nullable=True)
     locked_by  = Column(Integer, ForeignKey("tenancy_user.id"), nullable=True)
+    # The figures of the worked-out lines (formulas, carried figures)
+    # were written down in ``line_values`` when the day was locked: a
+    # changed formula, percent or tax rate never moves a locked day.
+    # NULL = not (an open day, or one locked before 2026-12-23).
+    worked_kept = Column(Boolean, nullable=True)
+    # The boxes a person typed 0 in, comma separated: an empty box takes
+    # the register's figure, a typed 0 stays (owner, 2026-12-24).
+    typed_zeros = Column(Text, nullable=True)
 
     __table_args__ = (
         UniqueConstraint("store_id", "entry_date"),
@@ -343,9 +351,8 @@ class StoreDailyEntryOriginal(Base):
     """What the POS reported for one field, before any operator
     edit.
 
-    The page shows this under the input as "Orig. Val", green when
-    the operator's value still matches and red when they overrode
-    it. Keeping it separate from the entry row means correcting a
+    The page shows this under the input, red when the box holds
+    another figure. Keeping it separate from the entry row means correcting a
     figure never destroys what the register actually said, and a
     re-import can restore it — the auditable version of "trust the
     ledger, not the stored value".
@@ -386,10 +393,11 @@ class StoreBookAccount(Base):
     what a store changed and a store that never opened the page gets
     exactly the figures it got before the page existed.
 
-    ``line`` is a daily book money line, or one of two words:
+    ``line`` is a daily book money line, or one of three words:
     ``merchandise`` (its sales stay in the register's tax report
-    split, Taxable / Non tax) and ``none`` (on no line; the day page
-    lists it). ``effect`` is +1 to add the department's sales to the
+    split, Taxable / Non tax), ``none`` (on no line; the day page
+    lists it) and ``waiting`` (on no line until a person says In, Out
+    or neither). ``effect`` is +1 to add the department's sales to the
     line and -1 to subtract them: a paid-out department arrives as a
     minus amount, and subtracting it leaves the positive figure a
     paid-out line holds.
@@ -479,6 +487,8 @@ class StoreBookLine(Base):
 
     A hidden line still counts, and a day that holds money on it still
     shows it: hiding is about an empty box, never about hiding money.
+    A hidden worked-out line holds no money of its own: it stops
+    counting on every open day, and a locked day keeps it.
     """
 
     __tablename__ = "retail_store_book_line"
@@ -517,10 +527,9 @@ class StoreBookLine(Base):
 
 class StarterLine(Base):
     """One ready-made Daily book line, kept by the superadmin for every
-    store (System → Starting lines; owner, 2026-12-22). A store ticks
-    the ones it needs on Chart of accounts → Lines and gets them as its
-    own ``StoreBookLine`` rows, once: changing this list changes no
-    store (``Services.starter_lines``)."""
+    store (System → Starting lines; owner, 2026-12-22). A store
+    picks one in the Daily book's Add line and gets it as its own
+    ``StoreBookLine`` row, once: changing this list changes no store (``Services.starter_lines``)."""
 
     __tablename__ = "retail_starter_line"
     id         = Column(Integer, primary_key=True)
@@ -564,6 +573,38 @@ class StoreDailyLineValue(Base):
 
     entry = relationship("StoreDailyEntry", back_populates="line_values")
     line = relationship("StoreBookLine")
+
+
+class DepartmentPastLine(Base):
+    """Where a department was, ``since`` (None: always) to ``until``,
+    both included: written when it moves to another Daily book line,
+    changes its register number or is deleted; ``none`` for the time it
+    was on no line. Those days keep the
+    commission their line held of it (RetailPL ``commission``); nothing
+    else reads it."""
+
+    __tablename__ = "retail_department_past_line"
+    id              = Column(Integer, primary_key=True)
+    store_id        = Column(
+        Integer, ForeignKey("tenancy_store.id"), nullable=False, index=True,
+    )
+    department_id   = Column(Integer, nullable=False)
+    name            = Column(String(120), nullable=False, default="")
+    line            = Column(String(40), nullable=False)
+    since           = Column(Date, nullable=True)
+    until           = Column(Date, nullable=False)
+    # Its register numbers then, comma separated.
+    pos_codes       = Column(Text, nullable=False, default="")
+    department_type = Column(String(30), nullable=False)
+    commission_rate = Column(Float, nullable=True)
+    # Whether it paid money out then; None = written down before this
+    # was kept.
+    is_negative_sales = Column(Boolean, nullable=True)
+    effect          = Column(Integer, nullable=False, default=1)
+    # The lines its discounts and refunds went to, when apart.
+    discount_line   = Column(String(40), nullable=True)
+    refund_line     = Column(String(40), nullable=True)
+    created_at      = Column(DateTime, default=utc_now)
 
 
 class StoreRegisterBookStart(Base):
@@ -610,7 +651,8 @@ __all__ = [
     "ACCOUNT_CATEGORIES", "BUILTIN_CATEGORY", "BUILTIN_CODES",
     "COLUMN_CATEGORY", "LINE_SOURCES", "WORKED_SOURCES",
     "ALWAYS_ON_FIELDS", "COUNT_FIELDS", "DEFAULT_OFF_FIELDS", "FIELD_COLUMN",
-    "FIELD_COMPANION", "FIELD_GROUPS", "NOT_IN_TOTAL_FIELDS",
+    "DepartmentPastLine",
+    "FIELD_COMPANION", "FIELD_GROUPS", "GALLONS_FIELD", "NOT_IN_TOTAL_FIELDS",
     "RETIRED_COUNT_FIELDS", "RETIRED_FIELDS",
     "LINE_KEY_PREFIX", "MONEY_FIELDS", "PAYMENT_PLACES", "StarterLine", "StoreBookAccount",
     "StoreBookLine", "StorePaymentType", "StoreRegisterBookStart",

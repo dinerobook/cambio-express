@@ -6,6 +6,7 @@ import {
   Alert, AppLink, ButtonLink, Card, CopyButton, ErrorState, KpiCard, KpiGrid,
   Loading, PageHeader, PageShell, Pill, Section, tokens,
 } from "../components/ui";
+import { DevImportPill } from "../components/DevImportPill";
 import { DevRepeatPill } from "../components/DevRepeatPill";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { homePathFor } from "../lib/access";
@@ -100,8 +101,10 @@ export default function DeveloperFile() {
       {file.imported ? (
         <Alert tone="info">{t("dev.importedNote")}</Alert>
       ) : (
-        <Alert tone="error">
-          <strong>{t("dev.reasonTitle")}</strong>
+        <Alert tone={file.partly ? "warning" : "error"}>
+          <strong>
+            {file.partly ? t("dev.partlyTitle") : t("dev.reasonTitle")}
+          </strong>
           <span className={styles.reason}>{file.reason}</span>
         </Alert>
       )}
@@ -121,9 +124,7 @@ export default function DeveloperFile() {
           label={t("dev.colStatus")}
           value={(
             <span className={styles.pills}>
-              {file.imported
-                ? <Pill tone="success">{t("dev.imported")}</Pill>
-                : <Pill tone="negative">{t("dev.notImported")}</Pill>}
+              <DevImportPill row={file} />
               <DevRepeatPill row={file} />
             </span>
           )}

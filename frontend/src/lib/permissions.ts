@@ -28,6 +28,11 @@ export const RESOURCE_ACTIONS: Record<string, string[]> = {
   // numbers, each one View box.
   dashboard: ["read"],
   dashboard_overview: ["read"],
+  // The Retail Daily book, the price book, Lottery: only the boxes
+  // that do something there (2026-12-24).
+  day_close: ["read", "update"],
+  catalog: ["read", "update"],
+  lottery: ["create", "read", "update"],
   // Purchase invoices: no delete.
   purchases: ["create", "read", "update"],
   day_lock: ["update"],

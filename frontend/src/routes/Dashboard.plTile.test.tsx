@@ -32,19 +32,19 @@ vi.mock("../api/account", async (importOriginal) => {
 });
 
 const PL: DashboardPLMonth = {
-  year: 2026, month: 11, total_income: 14341.75, total_expenses: 4996.68,
+  year: 2026, month: 11, retail: false, total_income: 14341.75, total_expenses: 4996.68,
   net_profit: 9345.07, days_entered: 26, to_reconcile: 5,
 };
 
 function admin(pl: DashboardPLMonth | null): AdminDashboard {
   return {
-    view: "overview", role: "admin", today: "2026-11-26", modules: [],
-    day_close: null, lottery: null, sales: null, purchases: null,
+    view: "overview", today: "2026-11-26", modules: [],
+    top_departments: null, lottery: null, sales: null, purchases: null,
     clocked_in: [], register: null, recent_receipts: [],
     transfers_rollup: null, pl_month: pl,
     kpis: {
       total_transfers: 0, today_transfers: 0, pending_ach: 0,
-      today_report_entered: false, net_income_month: pl?.net_profit ?? null,
+      today_report_entered: false,
     },
     company_stats: [], recent_transfers: [], recent_batches: [],
     stripe_accounts: [],
@@ -109,6 +109,16 @@ describe("Dashboard — Monthly P&L tile", () => {
       .toHaveAttribute("href", "/monthly");
     // First tile of the KPI row.
     expect(tile.parentElement?.firstElementChild).toBe(tile);
+  });
+
+  it("shows a store with no money services its Retail P&L", () => {
+    useDashboardSummary.mockReturnValue(ok(admin({ ...PL, retail: true })));
+    renderPage();
+    const tile = screen.getByTestId("pl-month-tile");
+    expect(within(tile).getByText("Retail P&L · November 2026")).toBeInTheDocument();
+    expect(within(tile).getByText(/Gross profit/)).toBeInTheDocument();
+    expect(within(tile).getByRole("link", { name: "Open P&L →" }))
+      .toHaveAttribute("href", "/retail-pl");
   });
 
   it("links the bank rows still to reconcile", () => {

@@ -8,14 +8,6 @@
   gap: 0.75rem;
 }
 
-/* Save/Cancel and the linked-login button pair. Wraps so two
-   buttons never overflow a narrow phone. */
-.actionRow {
-  display: flex;
-  gap: 0.6rem;
-  flex-wrap: wrap;
-}
-
 /* Select + Link button on one line; the select takes the slack. */
 .linkRow {
   display: flex;

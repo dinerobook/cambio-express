@@ -36,8 +36,8 @@ from api.Modules.StoreBook.Services.lines import add_line, delete_line
 from api.Modules.StoreBook.Services.register_day import (
     register_day, register_lines,
 )
-from api.Modules.StoreBook.Services.type_lines import ensure_type_line
 from tests._app import db, db_session
+from tests._type_line import ensure_type_line
 from tests.conftest import login_admin
 from tests.Modules.StoreBook.test_register_day import _flag_on, _h, _store
 
@@ -408,7 +408,7 @@ def test_the_page_shows_and_saves_the_two_lines(client, test_store_id):
     body = r.json()
     grocery = {d["name"]: d for d in body["departments"]}["Grocery"]
     assert (grocery["discount_line"], grocery["refund_line"]) == (discounts, refunds)
-    assert grocery["line"] == "merchandise" and grocery["is_default"] is False
+    assert grocery["line"] == "merchandise"
     values = body["last_close"]["values"]
     assert values[discounts] == -5_000
     assert values[refunds] == 2_000

@@ -4229,8 +4229,8 @@ export interface paths {
         };
         /**
          * List Department Types Route
-         * @description The superadmin's type list with its rules, for the department
-         *     form and picker (owner, 2026-12-10).
+         * @description The types and the rules behind them, for the department form and
+         *     picker: one list for every store.
          */
         get: operations["list_department_types_route_dayclose_department_types_get"];
         put?: never;
@@ -4319,6 +4319,26 @@ export interface paths {
          *     bell: Add on departments.
          */
         get: operations["missing_department_numbers_route_dayclose_departments_missing_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/dayclose/departments/suggest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Suggest Department Route
+         * @description What a department called this is (null = a person has to say).
+         */
+        get: operations["suggest_department_route_dayclose_departments_suggest_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4840,6 +4860,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/lottery/packs/{pack_id}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reopen Pack Route */
+        post: operations["reopen_pack_route_lottery_packs__pack_id__reopen_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/lottery/packs/{pack_id}/return": {
         parameters: {
             query?: never;
@@ -4894,7 +4931,11 @@ export interface paths {
          */
         put: operations["save_lottery_sheet_route_lottery_sheet__day__put"];
         post?: never;
-        delete?: never;
+        /**
+         * Clear Lottery Sheet Route
+         * @description Take a day's receipt off again, for one typed on the wrong day.
+         */
+        delete: operations["clear_lottery_sheet_route_lottery_sheet__day__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -5467,8 +5508,10 @@ export interface paths {
          * @description Site-agent push: one journal file per call, authenticated by
          *     the per-store agent key (opaque 401 on any failure — no
          *     enumeration hints). Idempotent per filename so retries are
-         *     free. Commits its own transaction: staging isn't an operator
-         *     mutation, so there's no audit row to co-commit.
+         *     free. Commits its own transactions: the file first, so it is kept
+         *     whatever happens next, then what it makes due
+         *     (``book_after_upload``). Staging isn't an operator mutation, so
+         *     there's no audit row to co-commit.
          *
          *     The key carries no JWT, so the store's gates are asked here
          *     (``agent_store_block``): a disabled store is 403, a frozen or
@@ -5584,8 +5627,9 @@ export interface paths {
         };
         /**
          * Pricebook Preview Route
-         * @description Distinct sellable items harvested from the store's staged
-         *     journal files — what a seed run would create. Writes the price
+         * @description Distinct sellable items the store's register sold (its booked
+         *     days, and the newest week still waiting to be booked): what a seed
+         *     run would create. Writes the price
          *     book, so it carries catalog.update rather than the day-close
          *     permission the rest of this router uses.
          */
@@ -6454,10 +6498,13 @@ export interface paths {
         get: operations["storebook_accounts_route_storebook_accounts_get"];
         /**
          * Storebook Accounts Update Route
-         * @description Put departments on other lines (or back on their type's) and
+         * @description Put departments In, Out, on a line or on none (or back where
+         *     the register has a place for them), and
          *     say what the register's payment type numbers are. All of it lands
-         *     or none. Days already taken follow the next time they are opened;
-         *     a locked day keeps its figures until it is unlocked.
+         *     or none. The first answer for a department that waited, or for a
+         *     payment number, fills the days that waited for it; any other change
+         *     reaches a day already taken when it is opened. A locked day keeps its
+         *     figures until it is unlocked.
          */
         put: operations["storebook_accounts_update_route_storebook_accounts_put"];
         post?: never;
@@ -6474,7 +6521,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Storebook Lines Route
+         * @description The Daily book's "Add line" and "Edit lines". For every store
+         *     with the Daily book, with a register or without one.
+         */
+        get: operations["storebook_lines_route_storebook_lines_get"];
         put?: never;
         /**
          * Storebook Line Add Route
@@ -6530,31 +6582,6 @@ export interface paths {
         get: operations["storebook_month_route_storebook_month_get"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/storebook/starter-lines": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Storebook Starter Lines Route
-         * @description The superadmin's ready-made lines, and which the store has.
-         */
-        get: operations["storebook_starter_lines_route_storebook_starter_lines_get"];
-        put?: never;
-        /**
-         * Storebook Starter Take Route
-         * @description Add the ticked ready-made lines to the store's Daily book. One
-         *     it already has is left as it is.
-         */
-        post: operations["storebook_starter_take_route_storebook_starter_lines_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6863,124 +6890,6 @@ export interface paths {
          *     disabled, and the stores on a trial, a paid plan or no plan.
          */
         get: operations["dashboard_route_superadmin_dashboard_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/superadmin/department-type-groups": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Superadmin Order Department Type Groups Route
-         * @description Put the groups in a new order (every group's id, once).
-         */
-        put: operations["superadmin_order_department_type_groups_route_superadmin_department_type_groups_put"];
-        /**
-         * Superadmin Create Department Type Group Route
-         * @description A new group, last in the list.
-         */
-        post: operations["superadmin_create_department_type_group_route_superadmin_department_type_groups_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/superadmin/department-type-groups/{group_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Superadmin Rename Department Type Group Route
-         * @description Rename a group. Its key, and every type in it, stay.
-         */
-        put: operations["superadmin_rename_department_type_group_route_superadmin_department_type_groups__group_id__put"];
-        post?: never;
-        /**
-         * Superadmin Delete Department Type Group Route
-         * @description Delete a group no type sits in (409 names how many do).
-         */
-        delete: operations["superadmin_delete_department_type_group_route_superadmin_department_type_groups__group_id__delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/superadmin/department-types": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Superadmin Department Types Route
-         * @description Every department type, its rules and how many departments use it.
-         */
-        get: operations["superadmin_department_types_route_superadmin_department_types_get"];
-        put?: never;
-        /** Superadmin Create Department Type Route */
-        post: operations["superadmin_create_department_type_route_superadmin_department_types_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/superadmin/department-types/{type_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Superadmin Update Department Type Route
-         * @description Change a type's name, group or rules. The rules reach every
-         *     store's departments of the type at once (a type that stops
-         *     allowing tax takes tax off them).
-         */
-        put: operations["superadmin_update_department_type_route_superadmin_department_types__type_id__put"];
-        post?: never;
-        /**
-         * Superadmin Delete Department Type Route
-         * @description Delete a type no department has (409 names how many have it).
-         */
-        delete: operations["superadmin_delete_department_type_route_superadmin_department_types__type_id__delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/superadmin/department-types/{type_id}/changes": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Superadmin Department Type Changes Route
-         * @description What saving these rules would change in the stores, read only:
-         *     the departments that would lose tax, "negative sales" or their
-         *     margin, and how many stores they are in. The edit popup asks
-         *     first, naming both, before the PUT.
-         */
-        get: operations["superadmin_department_type_changes_route_superadmin_department_types__type_id__changes_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -9439,7 +9348,6 @@ export interface components {
             clocked_in: components["schemas"]["ClockedInRow"][];
             /** Company Stats */
             company_stats: components["schemas"]["CompanyStat"][];
-            day_close: components["schemas"]["DayCloseSnapshot"] | null;
             kpis: components["schemas"]["AdminDashboardKpis"];
             lottery: components["schemas"]["LotterySnapshot"] | null;
             /** Modules */
@@ -9453,16 +9361,12 @@ export interface components {
             /** Recent Transfers */
             recent_transfers: components["schemas"]["DashboardTransferRow"][];
             register: components["schemas"]["RegisterActivityBlock"] | null;
-            /**
-             * Role
-             * @constant
-             */
-            role: "admin";
             sales: components["schemas"]["SalesBlock"] | null;
             /** Stripe Accounts */
             stripe_accounts: components["schemas"]["DashboardBankAccount"][];
             /** Today */
             today: string;
+            top_departments: components["schemas"]["TopDepartments"] | null;
             transfers_rollup: components["schemas"]["TransfersRollup"] | null;
             /**
              * @description discriminator enum property added by openapi-typescript
@@ -9472,8 +9376,6 @@ export interface components {
         };
         /** AdminDashboardKpis */
         AdminDashboardKpis: {
-            /** Net Income Month */
-            net_income_month: number | null;
             /** Pending Ach */
             pending_ach: number;
             /** Today Report Entered */
@@ -13196,8 +13098,10 @@ export interface components {
         };
         /**
          * DashboardPLMonth
-         * @description The Monthly P&L tile (the store's numbers view, with the
-         *     Monthly P&L box).
+         * @description The month's profit tile (the store's numbers view, with the
+         *     Monthly P&L box): the Monthly P&L's figures, or the Retail P&L's at
+         *     a store with no money services (``retail``; the income is then its
+         *     gross profit).
          */
         DashboardPLMonth: {
             /** Days Entered */
@@ -13206,6 +13110,8 @@ export interface components {
             month: number;
             /** Net Profit */
             net_profit: number;
+            /** Retail */
+            retail: boolean;
             /** To Reconcile */
             to_reconcile: number | null;
             /** Total Expenses */
@@ -13229,23 +13135,6 @@ export interface components {
             sender_name: string | null;
             /** Status */
             status: string | null;
-        };
-        /** DayCloseSnapshot */
-        DayCloseSnapshot: {
-            /** Closes */
-            closes: number;
-            /** Date */
-            date: string;
-            /** Gross Sales */
-            gross_sales: number;
-            /** Over Short */
-            over_short: number | null;
-            /** Sales Tax */
-            sales_tax: number;
-            /** Top Departments */
-            top_departments: components["schemas"]["TopDepartment"][];
-            /** Uncounted Drawers */
-            uncounted_drawers: number;
         };
         /** DayCloseSummaryResponse */
         DayCloseSummaryResponse: {
@@ -13304,6 +13193,13 @@ export interface components {
             /** Pack Id */
             pack_id: number;
         };
+        /** DaySales */
+        DaySales: {
+            /** Amount */
+            amount: number;
+            /** Date */
+            date: string;
+        };
         /** DaySummaryResponse */
         DaySummaryResponse: {
             /** Date */
@@ -13326,8 +13222,6 @@ export interface components {
         DepartmentImportCheckResponse: {
             /** Columns Ignored */
             columns_ignored: string[];
-            /** Columns Used */
-            columns_used: string[];
             /** Issues */
             issues: components["schemas"]["DepartmentImportIssue"][];
             /** Rows */
@@ -13340,16 +13234,14 @@ export interface components {
         DepartmentImportCheckRow: {
             /** Changes */
             changes: ("name" | "type" | "tax" | "age" | "nacs" | "pos")[];
-            /** Department Type */
-            department_type: string;
-            /** Existing Id */
-            existing_id: number | null;
             /** Existing Name */
             existing_name: string;
-            /** Existing Type */
-            existing_type: string | null;
+            /** Existing Type Group */
+            existing_type_group: string | null;
             /** Include */
             include: boolean;
+            /** Is Negative Sales */
+            is_negative_sales: boolean;
             /** Is Taxable */
             is_taxable: boolean | null;
             /** Items */
@@ -13377,11 +13269,8 @@ export interface components {
             status: "new" | "update" | "same" | "skip";
             /** Tax Rate */
             tax_rate: number | null;
-            /**
-             * Type Group
-             * @enum {string}
-             */
-            type_group: "merchandise" | "fuel" | "lottery" | "services" | "misc" | "";
+            /** Type Group */
+            type_group: string;
             /** Type Sure */
             type_sure: boolean;
             /** Unused */
@@ -13415,12 +13304,20 @@ export interface components {
         };
         /**
          * DepartmentImportRow
-         * @description A reviewed row: the file's values plus the type the person chose.
+         * @description A reviewed row: the file's values plus the type the person picked.
          *     None leaves a matched department's value alone.
          */
         DepartmentImportRow: {
-            /** Department Type */
-            department_type: string;
+            /**
+             * Answered
+             * @default true
+             */
+            answered: boolean;
+            /**
+             * Is Negative Sales
+             * @default false
+             */
+            is_negative_sales: boolean;
             /** Is Taxable */
             is_taxable?: boolean | null;
             /** Min Age */
@@ -13433,6 +13330,8 @@ export interface components {
             pos_code?: string | null;
             /** Tax Rate */
             tax_rate?: number | null;
+            /** Type Group */
+            type_group: string;
         };
         /** DepartmentListResponse */
         DepartmentListResponse: {
@@ -13445,52 +13344,50 @@ export interface components {
         };
         /** DepartmentRow */
         DepartmentRow: {
-            /** Age Time Restricted */
-            age_time_restricted: boolean;
+            /** Answered */
+            answered: boolean;
             /** Book Line */
             book_line: string;
-            /** Book Line From Type */
-            book_line_from_type: boolean;
+            /** Commission Rate */
+            commission_rate: number | null;
+            /** Commission Since */
+            commission_since: string | null;
             /** Department Type */
             department_type: string;
             /** Id */
             id: number;
-            /** Import To Deli */
-            import_to_deli: boolean;
-            /** Is Active */
-            is_active: boolean;
+            /** Is Coupon Key */
+            is_coupon_key: boolean;
+            /** Is Department Key */
+            is_department_key: boolean;
+            /** Is Discountable */
+            is_discountable: boolean;
             /** Is Ebt */
             is_ebt: boolean;
             /** Is Negative Sales */
             is_negative_sales: boolean;
             /** Is Taxable */
             is_taxable: boolean;
-            /** Max Ring Cents */
-            max_ring_cents: number | null;
             /** Min Age */
             min_age: number | null;
-            /** Min Ring Cents */
-            min_ring_cents: number | null;
             /** Nacs Code */
             nacs_code: string;
             /** Name */
             name: string;
-            /** Parent Id */
-            parent_id: number | null;
-            /** Parent Name */
-            parent_name: string;
+            /** Needs */
+            needs: ("kind" | "commission") | null;
+            /** On Till Report */
+            on_till_report: boolean;
             /** Pos Codes */
             pos_codes: string[];
-            /** Pos Icon */
-            pos_icon: string;
-            /** Retail Margin */
-            retail_margin: number | null;
-            /** Sort Order */
-            sort_order: number;
             /** Tax Rate */
             tax_rate: number | null;
-            /** Track Inventory */
-            track_inventory: boolean;
+            /** Type Group */
+            type_group: string;
+            /** Waiting */
+            waiting: boolean;
+            /** Wrong Way */
+            wrong_way: boolean;
         };
         /** DepartmentSaleLine */
         DepartmentSaleLine: {
@@ -13508,6 +13405,23 @@ export interface components {
             /** Department Name */
             department_name: string;
         };
+        /**
+         * DepartmentSuggestionResponse
+         * @description What a department's name says. `type_group` is null when it could
+         *     be more than one type and a person has to say; `commission_rate` is
+         *     what its box starts with (1 for a fee). `sure` is false when the name
+         *     is taken for goods only because nothing in it says otherwise.
+         */
+        DepartmentSuggestionResponse: {
+            /** Commission Rate */
+            commission_rate: number | null;
+            /** Is Negative Sales */
+            is_negative_sales: boolean;
+            /** Sure */
+            sure: boolean;
+            /** Type Group */
+            type_group: string | null;
+        };
         /** DepartmentTotalRow */
         DepartmentTotalRow: {
             /** Amount */
@@ -13518,97 +13432,32 @@ export interface components {
             department_name: string;
         };
         /**
-         * DepartmentTypeChangesResponse
-         * @description What saving a type's rules would change in the stores (read
-         *     only): how many departments lose tax, "negative sales" or their
-         *     margin, and in how many stores. The edit popup asks first when
-         *     it is not 0.
-         */
-        DepartmentTypeChangesResponse: {
-            /** Departments */
-            departments: number;
-            /** Stores */
-            stores: number;
-        };
-        /**
-         * DepartmentTypeGroupOrderRequest
-         * @description Every group's id, in the new order.
-         */
-        DepartmentTypeGroupOrderRequest: {
-            /** Ids */
-            ids: number[];
-        };
-        /** DepartmentTypeGroupResponse */
-        DepartmentTypeGroupResponse: {
-            group: components["schemas"]["DepartmentTypeGroupRow"];
-        };
-        /**
          * DepartmentTypeGroupRow
-         * @description A heading the types sit under, in the superadmin's order.
+         * @description A department type as a person picks it.
          */
         DepartmentTypeGroupRow: {
-            /** Id */
-            id: number;
+            /** Example */
+            example: string;
             /** Key */
             key: string;
-            /** Name */
-            name: string;
-            /** Sort Order */
-            sort_order: number;
-            /** Type Count */
-            type_count: number;
-        };
-        /**
-         * DepartmentTypeGroupWriteRequest
-         * @description A group's name (superadmin): a new group goes last.
-         */
-        DepartmentTypeGroupWriteRequest: {
             /** Name */
             name: string;
         };
         /** DepartmentTypeListResponse */
         DepartmentTypeListResponse: {
-            /** Book Lines */
-            book_lines: string[];
             /** Groups */
             groups: components["schemas"]["DepartmentTypeGroupRow"][];
             /** Types */
             types: components["schemas"]["DepartmentTypeRow"][];
         };
-        /** DepartmentTypeResponse */
-        DepartmentTypeResponse: {
-            type: components["schemas"]["DepartmentTypeRow"];
-        };
         /** DepartmentTypeRow */
         DepartmentTypeRow: {
-            /**
-             * Active Department Count
-             * @default 0
-             */
-            active_department_count: number;
-            /** Allow Negative Sales */
-            allow_negative_sales: boolean;
             /** Allow Tax */
             allow_tax: boolean;
-            /** Book Line */
-            book_line: string | null;
-            /**
-             * Book Side
-             * @enum {string}
-             */
-            book_side: "in" | "out";
             /** Commission Rate */
             commission_rate: number | null;
-            /** Default Track Inventory */
-            default_track_inventory: boolean;
-            /** Department Count */
-            department_count: number;
-            /** Enable Margin */
-            enable_margin: boolean;
             /** Group Key */
             group_key: string;
-            /** Id */
-            id: number;
             /** Key */
             key: string;
             /** Name */
@@ -13618,96 +13467,57 @@ export interface components {
              * @enum {string}
              */
             revenue_mode: "full_sale" | "commission_only" | "pass_through" | "offset_expense";
-            /** Sort Order */
-            sort_order: number;
-        };
-        /**
-         * DepartmentTypeWriteRequest
-         * @description A type and its rules (superadmin). On an edit, an omitted field
-         *     is left as it is; ``commission_rate`` 0 clears it.
-         */
-        DepartmentTypeWriteRequest: {
-            /** Allow Negative Sales */
-            allow_negative_sales?: boolean | null;
-            /** Allow Tax */
-            allow_tax?: boolean | null;
-            /** Book Line */
-            book_line?: string | null;
-            /** Book Side */
-            book_side?: ("in" | "out") | null;
-            /** Commission Rate */
-            commission_rate?: number | null;
-            /** Default Track Inventory */
-            default_track_inventory?: boolean | null;
-            /** Enable Margin */
-            enable_margin?: boolean | null;
-            /** Group Key */
-            group_key?: string | null;
-            /** Name */
-            name?: string | null;
-            /** Revenue Mode */
-            revenue_mode?: ("full_sale" | "commission_only" | "pass_through" | "offset_expense") | null;
-            /** Sort Order */
-            sort_order?: number | null;
         };
         /** DepartmentUpdateRequest */
         DepartmentUpdateRequest: {
-            /** Age Time Restricted */
-            age_time_restricted?: boolean | null;
-            /** Book Line */
-            book_line?: string | null;
-            /** Book Line Name */
-            book_line_name?: string | null;
+            /** Commission Rate */
+            commission_rate?: number | null;
+            /** Commission Since */
+            commission_since?: string | null;
             /** Department Type */
             department_type?: string | null;
-            /** Import To Deli */
-            import_to_deli?: boolean | null;
+            /** Is Coupon Key */
+            is_coupon_key?: boolean | null;
+            /** Is Department Key */
+            is_department_key?: boolean | null;
+            /** Is Discountable */
+            is_discountable?: boolean | null;
             /** Is Ebt */
             is_ebt?: boolean | null;
             /** Is Negative Sales */
             is_negative_sales?: boolean | null;
             /** Is Taxable */
             is_taxable?: boolean | null;
-            /** Max Ring Cents */
-            max_ring_cents?: number | null;
             /** Min Age */
             min_age?: number | null;
-            /** Min Ring Cents */
-            min_ring_cents?: number | null;
             /** Nacs Code */
             nacs_code?: string | null;
             /** Name */
             name?: string | null;
-            /** Parent Id */
-            parent_id?: number | null;
+            /** On Till Report */
+            on_till_report?: boolean | null;
             /** Pos Codes */
             pos_codes?: string[] | null;
-            /** Pos Icon */
-            pos_icon?: string | null;
-            /** Retail Margin */
-            retail_margin?: number | null;
-            /** Sort Order */
-            sort_order?: number | null;
             /** Tax Rate */
             tax_rate?: number | null;
-            /** Track Inventory */
-            track_inventory?: boolean | null;
+            /** Type Group */
+            type_group?: string | null;
         };
         /** DepartmentWriteRequest */
         DepartmentWriteRequest: {
-            /** Age Time Restricted */
-            age_time_restricted?: boolean | null;
-            /** Book Line */
-            book_line?: string | null;
-            /** Book Line Name */
-            book_line_name?: string | null;
+            /** Commission Rate */
+            commission_rate?: number | null;
             /**
              * Department Type
              * @default merchandise
              */
             department_type: string;
-            /** Import To Deli */
-            import_to_deli?: boolean | null;
+            /** Is Coupon Key */
+            is_coupon_key?: boolean | null;
+            /** Is Department Key */
+            is_department_key?: boolean | null;
+            /** Is Discountable */
+            is_discountable?: boolean | null;
             /** Is Ebt */
             is_ebt?: boolean | null;
             /** Is Negative Sales */
@@ -13717,12 +13527,8 @@ export interface components {
              * @default true
              */
             is_taxable: boolean;
-            /** Max Ring Cents */
-            max_ring_cents?: number | null;
             /** Min Age */
             min_age?: number | null;
-            /** Min Ring Cents */
-            min_ring_cents?: number | null;
             /**
              * Nacs Code
              * @default
@@ -13730,23 +13536,14 @@ export interface components {
             nacs_code: string;
             /** Name */
             name: string;
-            /** Parent Id */
-            parent_id?: number | null;
+            /** On Till Report */
+            on_till_report?: boolean | null;
             /** Pos Codes */
             pos_codes?: string[];
-            /** Pos Icon */
-            pos_icon?: string | null;
-            /** Retail Margin */
-            retail_margin?: number | null;
-            /**
-             * Sort Order
-             * @default 0
-             */
-            sort_order: number;
             /** Tax Rate */
             tax_rate?: number | null;
-            /** Track Inventory */
-            track_inventory?: boolean | null;
+            /** Type Group */
+            type_group?: string | null;
         };
         /** DevDeleteFilesRequest */
         DevDeleteFilesRequest: {
@@ -13846,6 +13643,8 @@ export interface components {
             imported: boolean;
             /** Kind */
             kind: string;
+            /** Partly */
+            partly: boolean;
             /** Reason */
             reason: string;
             /** Received At */
@@ -14034,16 +13833,11 @@ export interface components {
         };
         /** EmployeeDashboard */
         EmployeeDashboard: {
-            day_close: components["schemas"]["DayCloseSnapshot"] | null;
             lottery: components["schemas"]["LotterySnapshot"] | null;
             /** Modules */
             modules: string[];
             register: components["schemas"]["RegisterActivityBlock"] | null;
-            /**
-             * Role
-             * @constant
-             */
-            role: "employee";
+            store_sales: components["schemas"]["DaySales"] | null;
             /** Today */
             today: string;
             /** Today Transfers */
@@ -14317,8 +14111,6 @@ export interface components {
             kind: "tank" | "blend";
             /** Name */
             name: string;
-            /** Sort Order */
-            sort_order: number;
         };
         /**
          * FuelCardFeeRequest
@@ -14344,6 +14136,8 @@ export interface components {
             day: string;
             /** Fee Cents */
             fee_cents: number;
+            /** Fee Locked */
+            fee_locked: boolean;
             /** Gross Cents */
             gross_cents: number;
             /** Name */
@@ -14370,6 +14164,8 @@ export interface components {
             closing_inches: number | null;
             /** Delivered Gallons */
             delivered_gallons: number | null;
+            /** Delivery Again Day */
+            delivery_again_day: string | null;
             /** Gallons Sold */
             gallons_sold: number | null;
             /** Grade Id */
@@ -14398,10 +14194,15 @@ export interface components {
             sold_amount_cents: number;
             /** Sold Gallons */
             sold_gallons: number;
+            /** Sold Missing Day */
+            sold_missing_day: string | null;
+            /** Sold No Tank */
+            sold_no_tank: string | null;
         };
         /**
          * FuelDayLineWrite
-         * @description A grade's five typed numbers; null clears one.
+         * @description A grade's typed numbers: null clears one, one left out stays as
+         *     it is.
          */
         FuelDayLineWrite: {
             /** Amount Sold Cents */
@@ -14476,8 +14277,6 @@ export interface components {
             kind?: ("tank" | "blend") | null;
             /** Name */
             name?: string | null;
-            /** Sort Order */
-            sort_order?: number | null;
         };
         /** FuelGradesResponse */
         FuelGradesResponse: {
@@ -14674,6 +14473,8 @@ export interface components {
          *     fees of their own (+).
          */
         FuelPaymentWriteRequest: {
+            /** Amount Cents */
+            amount_cents?: number | null;
             /**
              * Bank
              * @default
@@ -15719,8 +15520,10 @@ export interface components {
             balance_cents: number;
             /** Date */
             date: string;
+            /** Is Locked */
+            is_locked: boolean;
             /** Over Short Cents */
-            over_short_cents: number;
+            over_short_cents: number | null;
             /** Rows */
             rows: components["schemas"]["LotterySheetRow"][];
             /** Saved */
@@ -15738,64 +15541,49 @@ export interface components {
          * LotterySheetRow
          * @description One comparison: the receipt's figure against the register's.
          *     `key` is a receipt field, or "payouts" when the store rings both
-         *     kinds of prize under one department.
+         *     kinds of prize under one department. `register_cents` and
+         *     `over_short_cents` are null when the register said nothing for the
+         *     day; `own_cents` is the register's own figure whatever is typed.
          */
         LotterySheetRow: {
             /** Key */
             key: string;
             /** Over Short Cents */
-            over_short_cents: number;
+            over_short_cents: number | null;
+            /** Own Cents */
+            own_cents: number | null;
             /** Receipt Cents */
             receipt_cents: number;
             /** Register Cents */
-            register_cents: number;
+            register_cents: number | null;
             /** Typed */
             typed: boolean;
         };
         /**
          * LotterySheetWriteRequest
          * @description The lottery terminal's receipt for one day, in cents.
+         *     Send only what changed: a figure left out stays as it is.
          *     `settlements_register` null = take the register's scratch-off
          *     sales; a number = what the store typed in its place.
          */
         LotterySheetWriteRequest: {
-            /**
-             * Adjustments
-             * @default 0
-             */
-            adjustments: number;
-            /**
-             * Commissions
-             * @default 0
-             */
-            commissions: number;
-            /**
-             * Inst Cashes
-             * @default 0
-             */
-            inst_cashes: number;
-            /**
-             * Net Cashes
-             * @default 0
-             */
-            net_cashes: number;
-            /**
-             * Online Sales
-             * @default 0
-             */
-            online_sales: number;
-            /**
-             * Settlements
-             * @default 0
-             */
-            settlements: number;
+            /** Adjustments */
+            adjustments?: number | null;
+            /** Commissions */
+            commissions?: number | null;
+            /** Inst Cashes */
+            inst_cashes?: number | null;
+            /** Net Cashes */
+            net_cashes?: number | null;
+            /** Online Sales */
+            online_sales?: number | null;
+            /** Settlements */
+            settlements?: number | null;
             /** Settlements Register */
             settlements_register?: number | null;
         };
         /** LotterySnapshot */
         LotterySnapshot: {
-            /** Active Packs */
-            active_packs: number;
             /** Date */
             date: string;
             /** Tickets Sold */
@@ -17493,6 +17281,18 @@ export interface components {
         PackResponse: {
             pack: components["schemas"]["PackRow"];
         };
+        /**
+         * PackReturnRequest
+         * @description A pack that was on sale goes back with its last count: the next
+         *     ticket to sell. Not needed for one never put on sale, or already
+         *     counted that day.
+         */
+        PackReturnRequest: {
+            /** Next Ticket */
+            next_ticket?: number | null;
+            /** On */
+            on: string;
+        };
         /** PackRow */
         PackRow: {
             /** Activated On */
@@ -18240,14 +18040,16 @@ export interface components {
             business_date: string;
             /** Cashier Id */
             cashier_id: string;
+            /** Cashier Name */
+            cashier_name: string;
             /** Ended At */
             ended_at: string | null;
             /** Has Voided Line */
             has_voided_line: boolean;
             /** Id */
             id: number;
-            /** Receipt At */
-            receipt_at: string | null;
+            /** Kind */
+            kind: string;
             /** Register Id */
             register_id: string;
             /** Total */
@@ -18668,6 +18470,10 @@ export interface components {
             fuel_big_sticks: components["schemas"]["RetailPLDayAmount"][];
             /** Fuel Days Differ */
             fuel_days_differ: components["schemas"]["RetailPLDayAmount"][];
+            /** Fuel Not Set Up */
+            fuel_not_set_up: string[];
+            /** Fuel Sold Missing */
+            fuel_sold_missing: components["schemas"]["RetailPLDayAmount"][];
             /** No Goods Cost */
             no_goods_cost: boolean;
             /** Pass Through In Sales */
@@ -18793,7 +18599,7 @@ export interface components {
              * Reason
              * @enum {string}
              */
-            reason: "derived" | "commission" | "subtotal" | "carried" | "fuel_invoices" | "lottery_sheet" | "lottery_line" | "typed" | "choice" | "paid_from_register" | "changed";
+            reason: "derived" | "commission" | "subtotal" | "carried" | "fuel_invoices" | "lottery_sheet" | "lottery_line" | "typed" | "choice" | "paid_from_register" | "changed" | "real_commission";
         };
         /** RetailPLLine */
         RetailPLLine: {
@@ -18811,7 +18617,7 @@ export interface components {
              * Source
              * @enum {string}
              */
-            source: "book" | "invoices" | "bank" | "typed" | "lottery" | "fuel";
+            source: "book" | "invoices" | "bank" | "typed" | "lottery" | "fuel" | "estimate";
         };
         /** RetailPLNamedLine */
         RetailPLNamedLine: {
@@ -20071,6 +19877,8 @@ export interface components {
              * @enum {string}
              */
             column: "sales" | "tenders" | "deposit" | "hidden";
+            /** From Register */
+            from_register: boolean;
             /** Id */
             id: number;
             /**
@@ -20082,13 +19890,10 @@ export interface components {
             name: string;
             /** Note */
             note: string;
-            /** Type Key */
-            type_key: string | null;
         };
         /**
          * StarterLineWriteRequest
-         * @description A category left out is the type's, or the column's; a line for a
-         *     department type sits on the side the type says.
+         * @description A category left out is the column's.
          */
         StarterLineWriteRequest: {
             /** Category */
@@ -20098,7 +19903,7 @@ export interface components {
              * @default sales
              * @enum {string}
              */
-            column: "sales" | "tenders" | "deposit" | "hidden";
+            column: "sales" | "tenders";
             /**
              * Level
              * @enum {string}
@@ -20111,8 +19916,6 @@ export interface components {
              * @default
              */
             note: string;
-            /** Type Key */
-            type_key?: string | null;
         };
         /**
          * StarterType
@@ -20140,8 +19943,10 @@ export interface components {
         };
         /**
          * StoreBookAccountChange
-         * @description Put one department on a line. `line` null puts it back on what
-         *     its type says. `discount_line` / `refund_line` send its discounts
+         * @description Put one department on a line. `line` "in" or "out" puts it on a
+         *     line of its own name in that column, made now when there is none
+         *     (`effect` is then the column's); null puts it back on what its type
+         *     says. `discount_line` / `refund_line` send its discounts
          *     (with promotions) and its refunds to a line of their own; null
          *     leaves them in its sales, and a field not sent keeps what is
          *     stored.
@@ -20198,8 +20003,6 @@ export interface components {
             effect: 1 | -1;
             /** Is Active */
             is_active: boolean;
-            /** Is Default */
-            is_default: boolean;
             /** Last Amount Cents */
             last_amount_cents: number | null;
             /** Last Discount Cents */
@@ -20214,6 +20017,8 @@ export interface components {
             pos_codes: string[];
             /** Refund Line */
             refund_line: string | null;
+            /** Waiting */
+            waiting: boolean;
         };
         /**
          * StoreBookAccountFixed
@@ -20238,10 +20043,6 @@ export interface components {
          *     choices. `values` is empty while `ready` is false.
          */
         StoreBookAccountLastClose: {
-            /** Counts */
-            counts: {
-                [key: string]: number;
-            };
             /** Date */
             date: string;
             /** Problem */
@@ -20366,8 +20167,8 @@ export interface components {
             /** Store Id */
             store_id: number;
             totals: components["schemas"]["StoreBookTotals"];
-            /** Updated At */
-            updated_at: string | null;
+            /** Typed Zeros */
+            typed_zeros: string[];
             /** Values */
             values: {
                 [key: string]: number;
@@ -20533,6 +20334,13 @@ export interface components {
             /** Source */
             source?: ("entry" | "formula" | "carry") | null;
         };
+        /** StoreBookLinesResponse */
+        StoreBookLinesResponse: {
+            /** Lines */
+            lines: components["schemas"]["StoreBookSheetLine"][];
+            /** Ready */
+            ready: components["schemas"]["StarterLineRow"][];
+        };
         /** StoreBookLockRequest */
         StoreBookLockRequest: {
             /** Locked */
@@ -20561,10 +20369,6 @@ export interface components {
         };
         /** StoreBookMonthRow */
         StoreBookMonthRow: {
-            /** Cash Counted */
-            cash_counted: boolean;
-            /** Deposit Cents */
-            deposit_cents: number;
             /** Entry Date */
             entry_date: string;
             /** Is Locked */
@@ -20575,8 +20379,6 @@ export interface components {
             over_short_cents: number;
             /** Sales Cents */
             sales_cents: number;
-            /** Tenders Cents */
-            tenders_cents: number;
         };
         /**
          * StoreBookPaymentType
@@ -20673,7 +20475,8 @@ export interface components {
          * StoreBookRegisterItem
          * @description Something the register reported that sits on no line: a
          *     department number the store has not set up, a department whose
-         *     type has no line, or a payment type the book does not know.
+         *     type has no line, a payment type the book does not know, or a line
+         *     the store switched off (`code` its key).
          */
         StoreBookRegisterItem: {
             /** Amount Cents */
@@ -20684,7 +20487,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "department" | "payment_type";
+            kind: "department" | "payment_type" | "line";
             /** Name */
             name: string;
         };
@@ -20720,43 +20523,59 @@ export interface components {
             /** Label */
             label: string;
         };
-        /** StoreBookStarterLine */
-        StoreBookStarterLine: {
+        /**
+         * StoreBookSheetLine
+         * @description A line with what the register puts on it: the departments
+         *     (their discounts and refunds too) and its own totals.
+         */
+        StoreBookSheetLine: {
+            /** Always On */
+            always_on: boolean;
+            /** Carry From */
+            carry_from: string | null;
             /**
              * Category
              * @enum {string}
              */
             category: "revenue" | "liability" | "asset" | "expense" | "cogs" | "tender" | "equity";
+            /** Code */
+            code: string;
             /**
              * Column
              * @enum {string}
              */
             column: "sales" | "tenders" | "deposit" | "hidden";
-            /** Have */
-            have: boolean;
-            /** Id */
-            id: number;
-            /**
-             * Level
-             * @enum {string}
-             */
-            level: "basic" | "more" | "advanced";
+            /** Custom */
+            custom: boolean;
+            /** Departments */
+            departments: string[];
+            /** Formula */
+            formula: string | null;
+            /** Hidden */
+            hidden: boolean;
+            /** In Total */
+            in_total: boolean;
+            /** In Use */
+            in_use: boolean;
+            /** Key */
+            key: string;
             /** Name */
             name: string;
-            /** Note */
-            note: string;
+            /** Register Fills */
+            register_fills: boolean;
+            /** Section */
+            section: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "entry" | "formula" | "carry";
             /** Type Key */
             type_key: string | null;
-        };
-        /** StoreBookStarterLinesResponse */
-        StoreBookStarterLinesResponse: {
-            /** Rows */
-            rows: components["schemas"]["StoreBookStarterLine"][];
-        };
-        /** StoreBookStarterTakeRequest */
-        StoreBookStarterTakeRequest: {
-            /** Ids */
-            ids: number[];
+            /** Type Payout */
+            type_payout: boolean;
+            /** Used By */
+            used_by: string | null;
         };
         /**
          * StoreBookTotals
@@ -20780,17 +20599,20 @@ export interface components {
          *     Unknown keys are rejected by the Service rather than dropped
          *     here, so a typo surfaces as an error instead of a save that
          *     silently discarded a number.
+         *
+         *     ``null`` = the box was left empty: it takes the register's figure
+         *     when there is one (owner, 2026-12-24). 0 is a number a person typed.
          */
         StoreBookUpdateRequest: {
             /** Counts */
             counts?: {
-                [key: string]: number;
+                [key: string]: number | null;
             } | null;
             /** Notes */
             notes?: string | null;
             /** Values */
             values?: {
-                [key: string]: number;
+                [key: string]: number | null;
             } | null;
         };
         /**
@@ -22799,6 +22621,13 @@ export interface components {
             amount: number;
             /** Name */
             name: string;
+        };
+        /** TopDepartments */
+        TopDepartments: {
+            /** Date */
+            date: string;
+            /** Rows */
+            rows: components["schemas"]["TopDepartment"][];
         };
         /** TopRecipientsResponse */
         TopRecipientsResponse: {
@@ -31731,9 +31560,7 @@ export interface operations {
     };
     list_departments_route_dayclose_departments_get: {
         parameters: {
-            query?: {
-                include_inactive?: boolean;
-            };
+            query?: never;
             header?: {
                 authorization?: string | null;
             };
@@ -31895,6 +31722,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MissingDepartmentNumbersResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    suggest_department_route_dayclose_departments_suggest_get: {
+        parameters: {
+            query: {
+                name: string;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepartmentSuggestionResponse"];
                 };
             };
             /** @description Validation Error */
@@ -33217,6 +33079,41 @@ export interface operations {
             };
         };
     };
+    reopen_pack_route_lottery_packs__pack_id__reopen_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                pack_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     return_pack_route_lottery_packs__pack_id__return_post: {
         parameters: {
             query?: never;
@@ -33232,7 +33129,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PackDateRequest"];
+                "application/json": components["schemas"]["PackReturnRequest"];
             };
         };
         responses: {
@@ -33348,6 +33245,41 @@ export interface operations {
                 "application/json": components["schemas"]["LotterySheetWriteRequest"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LotterySheetResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    clear_lottery_sheet_route_lottery_sheet__day__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                day: string;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {
@@ -36710,6 +36642,39 @@ export interface operations {
             };
         };
     };
+    storebook_lines_route_storebook_lines_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreBookLinesResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     storebook_line_add_route_storebook_lines_post: {
         parameters: {
             query?: never;
@@ -36733,7 +36698,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["StoreBookAccountsResponse"];
+                    "application/json": components["schemas"]["StoreBookLinesResponse"];
                 };
             };
             /** @description Validation Error */
@@ -36768,7 +36733,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["StoreBookAccountsResponse"];
+                    "application/json": components["schemas"]["StoreBookLinesResponse"];
                 };
             };
             /** @description Validation Error */
@@ -36807,7 +36772,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["StoreBookAccountsResponse"];
+                    "application/json": components["schemas"]["StoreBookLinesResponse"];
                 };
             };
             /** @description Validation Error */
@@ -36844,76 +36809,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StoreBookMonthResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    storebook_starter_lines_route_storebook_starter_lines_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StoreBookStarterLinesResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    storebook_starter_take_route_storebook_starter_lines_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["StoreBookStarterTakeRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StoreBookAccountsResponse"];
                 };
             };
             /** @description Validation Error */
@@ -37569,337 +37464,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SuperadminDashboardResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    superadmin_order_department_type_groups_route_superadmin_department_type_groups_put: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DepartmentTypeGroupOrderRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DepartmentTypeListResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    superadmin_create_department_type_group_route_superadmin_department_type_groups_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DepartmentTypeGroupWriteRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DepartmentTypeGroupResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    superadmin_rename_department_type_group_route_superadmin_department_type_groups__group_id__put: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                group_id: number;
-            };
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DepartmentTypeGroupWriteRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DepartmentTypeGroupResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    superadmin_delete_department_type_group_route_superadmin_department_type_groups__group_id__delete: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                group_id: number;
-            };
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    superadmin_department_types_route_superadmin_department_types_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DepartmentTypeListResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    superadmin_create_department_type_route_superadmin_department_types_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DepartmentTypeWriteRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DepartmentTypeResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    superadmin_update_department_type_route_superadmin_department_types__type_id__put: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                type_id: number;
-            };
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DepartmentTypeWriteRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DepartmentTypeResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    superadmin_delete_department_type_route_superadmin_department_types__type_id__delete: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                type_id: number;
-            };
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    superadmin_department_type_changes_route_superadmin_department_types__type_id__changes_get: {
-        parameters: {
-            query?: {
-                allow_tax?: boolean | null;
-                allow_negative_sales?: boolean | null;
-                enable_margin?: boolean | null;
-            };
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                type_id: number;
-            };
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DepartmentTypeChangesResponse"];
                 };
             };
             /** @description Validation Error */

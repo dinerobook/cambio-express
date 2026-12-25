@@ -495,8 +495,8 @@ class _MovementReportRow:
     detail (MSM does).
 
     These rows are DERIVED from the raw file kept in
-    ``PosJournalFile`` (``event_kind="movement"``). Nothing books
-    them into a day total, P&L or daily-entry line yet.
+    ``PosJournalFile`` (``event_kind="movement"``). The
+    Daily book and the Fuel book read a day's figures from them.
     """
 
     # Header columns sort first so a table reads like the file:

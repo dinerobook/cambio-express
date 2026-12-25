@@ -170,23 +170,6 @@ function ItemForm({
     setAutoFill({ name: "", size: "" });
   }
 
-  // Cronysoft-style Department → Sub Department cascade. The flat
-  // department list carries parent_id; departmentId always holds
-  // the LEAF that gets stored on the item (a sub-department when
-  // one is picked, else the parent). Both selects derive from it.
-  const parents = departments.filter((d) => d.parent_id == null);
-  const currentDept = departments.find(
-    (d) => String(d.id) === departmentId,
-  );
-  const parentSel =
-    currentDept == null
-      ? ""
-      : String(currentDept.parent_id ?? currentDept.id);
-  const subSel = currentDept?.parent_id != null ? departmentId : "";
-  const subs = departments.filter(
-    (d) => parentSel !== "" && d.parent_id === Number(parentSel),
-  );
-
   // Derived numbers for the pricing helpers.
   const caseSizeNum = Number.parseInt(caseSize, 10) || 0;
   const unitFromCase =
@@ -334,27 +317,11 @@ function ItemForm({
       <div className={styles.fieldGrid}>
         <Field label={t("pb.deptOptional")}>
           <Select
-            value={parentSel}
+            value={departmentId}
             onChange={(e) => setDepartmentId(e.target.value)}
           >
             <option value="">{t("pb.noneOption")}</option>
-            {parents.map((d) => (
-              <option key={d.id} value={d.id}>{d.name}</option>
-            ))}
-          </Select>
-        </Field>
-        <Field label={t("pb.subDept")}>
-          <Select
-            value={subSel}
-            disabled={subs.length === 0}
-            onChange={(e) =>
-              setDepartmentId(e.target.value || parentSel)
-            }
-          >
-            <option value="">
-              {subs.length === 0 ? "—" : t("pb.noneOption")}
-            </option>
-            {subs.map((d) => (
+            {departments.map((d) => (
               <option key={d.id} value={d.id}>{d.name}</option>
             ))}
           </Select>
@@ -365,7 +332,10 @@ function ItemForm({
             onChange={(e) => setVendorId(e.target.value)}
           >
             <option value="">{t("pb.noneOption")}</option>
-            {vendors.map((v) => (
+            {/* The item's own vendor stays pickable once switched off. */}
+            {vendors.filter(
+              (v) => v.is_active || v.id === existing?.vendor_id,
+            ).map((v) => (
               <option key={v.id} value={v.id}>{v.name}</option>
             ))}
           </Select>

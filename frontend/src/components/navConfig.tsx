@@ -161,7 +161,7 @@ export const NAV: NavGroup[] = [
         roles: STORE_LOGIN_ROLES,
         flag: "module_day_close",
         icon: iconRegister(),
-        desc: "Sales, tenders, deposits, and the day's over/short.",
+        desc: "Money in, money out, and the day's over/short.",
       },
       {
         // Gallons by grade: sold (the register), delivered and the
@@ -436,9 +436,6 @@ export const NAV: NavGroup[] = [
       { to: "/superadmin/audit-log",     label: "Audit log",     icon: iconAudit(),       desc: "Who did what on the platform." },
       { to: "/superadmin/announcements", label: "Announcements", icon: iconBanner(),      desc: "Banners and emails to stores." },
       { to: "/superadmin/maintenance",   label: "Maintenance",   icon: iconMaintenance(), desc: "Maintenance mode and its message." },
-      // Retail department types and their rules, one list for every
-      // store (owner, 2026-12-10).
-      { to: "/superadmin/department-types", label: "Department types", icon: iconSystem(), desc: "Retail department types and their rules." },
       // The P&L categories a store can start with, one list per kind
       // of business (owner, 2026-12-18).
       { to: "/superadmin/category-templates", label: "Starting categories", icon: iconRollup(), desc: "P&L categories a store can start with." },

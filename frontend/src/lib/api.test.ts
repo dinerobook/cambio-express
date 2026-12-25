@@ -204,6 +204,18 @@ describe("api() when the server fails or can't be reached", () => {
     expect((err as ApiError).message).toMatch(/went wrong on our side/);
   });
 
+  // A too big amount on the daily book, 2026-12-23.
+  it("a 422 from the request model says to check what was typed", async () => {
+    fetchMock.mockResolvedValueOnce(json(422, {
+      detail: [{ loc: ["body", "x"], msg: "Input should be less than 5", type: "less_than" }],
+    }));
+    const err = await api("/api/v2/transfers").catch((e: unknown) => e);
+    expect((err as ApiError).message).toMatch(/too big/);
+    fetchMock.mockResolvedValueOnce(json(422, { detail: "Pick a vendor." }));
+    const own = await api("/api/v2/transfers").catch((e: unknown) => e);
+    expect((own as ApiError).message).toBe("Pick a vendor.");
+  });
+
   it("a 5xx that gives its own reason keeps it", async () => {
     fetchMock.mockResolvedValueOnce(json(503, { detail: "Maintenance until 3 PM." }));
     const err = await api("/api/v2/transfers").catch((e: unknown) => e);

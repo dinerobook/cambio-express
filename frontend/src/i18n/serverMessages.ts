@@ -10,6 +10,7 @@
 // rewording can't silently fall back to English.
 
 import { getLanguage, t, type MessageKey } from "./index";
+import { formatDate, isIsoDay } from "../lib/datetime";
 
 export const SERVER_MESSAGES: Record<string, MessageKey> = {
   "Invalid username or password": "login.invalidCredentials",
@@ -32,6 +33,9 @@ export const SERVER_MESSAGES: Record<string, MessageKey> = {
   "The city name is too long.": "address.cityLong",
   "Pick a US state.": "address.stateBad",
   "Enter a 5-digit ZIP code, or ZIP+4 (12345-6789).": "address.zipBad",
+  // Departments (DayClose)
+  "The commission can't start after today.": "dept.commission.sinceInvalid",
+  "Changing departments you have needs Departments Edit.": "dept.needsEdit",
   // Retail P&L (RetailPL/Services/entries.py)
   "Pick what the money was for.": "rpl.entry.whatNeeded",
   "Give the category a name.": "rpl.entry.newNameNeeded",
@@ -40,7 +44,7 @@ export const SERVER_MESSAGES: Record<string, MessageKey> = {
   "This month's fuel cost fills itself from Fuel → Invoices. To use your own figure, press “Change the fuel cost”.": "rpl.entry.useFuelInvoices",
   "You already changed this month's fuel cost. To use another figure, press “Change the fuel cost”.": "rpl.entry.fuelChanged",
   "This month's lottery commission fills itself from the Lottery page. To use your own figure, press Change on that line.": "rpl.entry.useLotterySheet",
-  "A Daily book line works out the lottery commission. To use your own figure, press Change on that line.": "rpl.entry.useLotteryLine",
+  "A Daily book line has the lottery commission. To use your own figure, press Change on that line.": "rpl.entry.useLotteryLine",
   "Pick at most one year.": "rpl.rangeTooLong",
   "That line is not on this month's statement.": "rpl.fig.gone",
   "That amount is too large.": "rpl.fig.tooLarge",
@@ -108,14 +112,115 @@ export const SERVER_MESSAGES: Record<string, MessageKey> = {
   "Someone you would delete made a role with permissions you do not have. Ask someone who has those permissions.": "staff.serverHandOver",
   "People outside your team have this role, so you cannot change it. Ask the person above you.": "staffRoles.serverNotYours",
   "This ticket is closed. Reopen it first.": "saTix.serverClosed",
+  // Fuel book (api/Modules/Fuel)
+  "An amount cannot be below zero.": "fuel.server.badGallons",
+  "That invoice is already paid. Undo its payment on the Payments tab first.": "fuel.server.paid",
+  "A fee cannot be more than the card money it comes off.": "fuel.server.feeMore",
+  "There is no card money on that day for that payment number.": "fuel.server.noCardMoney",
+  "That payment number is not card money the jobber holds.": "fuel.server.notHeld",
+  "That card row is already paid. Undo its payment first.": "fuel.server.rowPaid",
+  "That fee is already paid. Undo its payment first.": "fuel.server.feePaid",
+  "What this payment settles has changed since you opened it. Look at the new amount, then save again.": "fuel.server.changed",
+  "An invoice in the payment is not open.": "fuel.server.invoiceNotOpen",
+  "A card row in the payment is not open.": "fuel.server.cardNotOpen",
+  "A fee in the payment is not open.": "fuel.server.feeNotOpen",
+  "Give the fee's amount.": "fuel.server.feeAmount",
+  "Give the grade a name.": "fuel.server.gradeName",
+  "The shares of a blend add up to 100%.": "fuel.server.blendSum",
+  // Lottery (api/Modules/Lottery)
+  "Game not found": "lot.server.gameNotFound",
+  "Pack not found": "lot.server.packNotFound",
+  "Opening ticket cannot be negative.": "lot.server.openingNegative",
+  "Ticket count cannot be negative.": "lot.server.countNegative",
+  "A pack can't go on sale before the day it was received.": "lot.server.beforeReceived",
+  "Type the next ticket to sell, so the tickets sold since the last count are not lost.": "lot.server.nextTicket",
+  "This game's packs already have day-close counts, so its ticket price and tickets per pack can't change: the days already counted would change too.": "lot.server.gameCounted",
+  "This pack already has a day-close count, so its opening ticket and bin can't change.": "lot.server.packCounted",
+  "The opening ticket is set when the pack goes on sale.": "lot.server.openingWhenOnSale",
+  "This day's Daily book is locked. Unlock it to change the lottery receipt.": "lot.server.dayLocked",
+  // The rest of Retail (Daily book, Departments, Price book, Purchases)
+  "This day is locked. Unlock it before making changes.": "srv.dayLocked",
+  "This day is before the register Daily book was switched on, so it stays as it was.": "srv.beforeRegister",
+  "Scan code is required.": "srv.codeNeeded",
+  "Vendor name is required.": "srv.vendorNeeded",
+  "Invoice number is required.": "srv.invoiceNoNeeded",
+  "Vendor not found.": "srv.vendorGone",
+  "Item not found.": "srv.itemGone",
+  "Invoice not found.": "srv.invoiceGone",
+  "Department not found": "srv.deptGone",
+  "Transaction not found": "srv.txGone",
+  "An invoice needs at least one grade.": "srv.invoiceNeedsGrade",
+  "Tick at least one invoice, card row or fee.": "fuel.pay.tickSomething",
+  "Each share is more than 0% and at most 100%.": "srv.shareRange",
+  "A blend cannot be mixed from itself.": "srv.blendSelf",
+  "A fee cannot be below zero.": "srv.feeBelow",
+  "This pack is not closed.": "srv.packOpen",
+  "A line needs a name.": "srv.lineName",
+  "This line is always on.": "srv.lineAlwaysOn",
+  "Could not read the uploaded file.": "srv.badFile",
+  "No header row with Department Name and Depart Type was found. Export the departments from Modisoft and upload that file.": "srv.noDeptHeader",
+  "No header row with Scan Code and Item Description was found. Export the price book from Modisoft and upload that file.": "srv.noItemHeader",
+  "That bank category was not found.": "srv.bankCategoryGone",
 };
+
+/** Sentences with a name, a number or a date in them: `{name}` stands
+ *  for what the server put there. A quote stands for either kind. A
+ *  date shows as the pages show it, in English too. */
+export const SERVER_PATTERNS: Record<string, MessageKey> = {
+  "A department named '{name}' already exists.": "srv.deptTaken",
+  "POS dept no {code} already belongs to '{name}'.": "srv.posTaken",
+  "There is already a line named '{name}'.": "srv.lineTaken",
+  "'{name}' is in use (money on a day, a register figure or a department). Switch it off instead.": "srv.lineInUse",
+  "A vendor named '{name}' already exists.": "srv.vendorTaken",
+  "An item with scan code '{code}' already exists.": "srv.itemTaken",
+  "Invoice '{number}' already exists for this vendor.": "srv.invoiceTaken",
+  "Invoice {number} is already saved, dated {date}.": "srv.fuelInvoiceTaken",
+  "Grade number {code} is already set up.": "srv.gradeTaken",
+  "There is already a grade named '{name}'.": "srv.gradeNameTaken",
+  "{name} is in another grade's mix: it keeps its tank.": "srv.gradeInMix",
+  "{name} has stick readings or deliveries: it keeps its tank.": "srv.gradeHasStick",
+  "Game #{number} already exists for this store.": "srv.gameTaken",
+  "Pack {pack} of game #{game} is already logged.": "srv.packTaken",
+  "Opening ticket is past the end of the pack ({total} tickets).": "srv.openingPast",
+  "This pack went on sale on {start} — pick that day or a later one.": "srv.beforeSale",
+  "This pack was counted on {last} — pick that day or a later one.": "srv.countedLater",
+  "Count {count} is below the previous count ({before}) — ticket numbers only move forward.": "srv.countBelow",
+  "Count {count} is past the end of the pack ({total} tickets).": "srv.countPast",
+  "Count {count} exceeds the later count already recorded on {day} ({later}).": "srv.countAfter",
+  "The file has more than {max} items.": "srv.tooManyItems",
+  "The file has more than {max} departments.": "srv.tooManyDepts",
+};
+
+const PATTERNS = Object.entries(SERVER_PATTERNS).map(([template, key]) => ({
+  key,
+  names: [...template.matchAll(/\{(\w+)\}/g)].map((m) => m[1]),
+  match: new RegExp(`^${template
+    .replace(/[.*+?^$()|[\]\\]/g, "\\$&")
+    .replace(/'/g, "['\"]")
+    .replace(/\{\w+\}/g, "(.+?)")}$`),
+}));
+
+function withValues(text: string): string | null {
+  for (const p of PATTERNS) {
+    const found = p.match.exec(text);
+    if (found) {
+      return t(p.key, Object.fromEntries(p.names.map((name, i) => {
+        const value = found[i + 1];
+        return [name, isIsoDay(value) ? formatDate(value) : value];
+      })));
+    }
+  }
+  return null;
+}
 
 /** The server's `message` in the current language when known. A 429
  *  (rate limit) carries a library sentence, so it is matched by
- *  status instead. English always returns `message` unchanged. */
+ *  status instead. English returns `message` as sent, but for the
+ *  dates in it. */
 export function translateServerMessage(message: string, status?: number): string {
-  if (getLanguage() === "en") return message;
+  if (getLanguage() === "en") return withValues(message.trim()) ?? message;
   if (status === 429) return t("common.tooManyAttempts");
   const text = message.trim();
-  return Object.hasOwn(SERVER_MESSAGES, text) ? t(SERVER_MESSAGES[text]) : message;
+  return Object.hasOwn(SERVER_MESSAGES, text) ? t(SERVER_MESSAGES[text])
+    : withValues(text) ?? message;
 }

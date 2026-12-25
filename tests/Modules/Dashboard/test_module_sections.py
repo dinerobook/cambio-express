@@ -48,7 +48,7 @@ def test_cstore_gets_retail_sections_not_money_services(
     assert data["recent_transfers"] == []
     assert data["recent_batches"] == []
     # No day-close data booked yet → section stays None.
-    assert data["day_close"] is None
+    assert data["top_departments"] is None
     assert data["lottery"] is None
 
 
@@ -57,35 +57,46 @@ def test_msb_hybrid_keeps_transfer_shape(client, test_store_id):
     token = login_admin(client, test_store_id)
     data = _summary(client, token)
     assert "module_money_services" in data["modules"]
-    assert data["day_close"] is None
+    assert data["top_departments"] is None
     assert data["lottery"] is None
     assert "total_transfers" in data["kpis"]
 
 
-def test_day_close_snapshot_prefers_latest_booked_day(
-    client, test_store_id,
-):
+def _department(client, h, name):
+    r = client.post(
+        "/api/v2/dayclose/departments", headers=h, json={"name": name},
+    )
+    assert r.status_code in (200, 201), r.text
+    return r.json()["department"]["id"]
+
+
+def test_top_departments_are_the_ones_that_sold_most(client, test_store_id):
+    """By money, not by name, on the last booked day; a payout sold
+    nothing."""
     _set_type(test_store_id, "cstore")
-    token = login_admin(client, test_store_id)
-    h = _headers(token)
-    # Book a close on a past business day (no closes today).
+    h = _headers(login_admin(client, test_store_id))
+    sold = {
+        "Auto": 1.0, "Bags": 2.0, "Candy": 3.0, "Dairy": 4.0, "Eggs": 5.0,
+        "Tobacco": 5000.0, "Wine": 900.0, "Paid out": -50.0,
+    }
     resp = client.post(
         "/api/v2/dayclose/day/2026-08-20/closes", headers=h,
         json={
             "register_label": "Register 1",
-            "gross_sales": 1200.0, "sales_tax": 96.0,
-            "cash_total": 500.0, "card_total": 796.0, "other_total": 0.0,
+            "gross_sales": 5865.0, "sales_tax": 0.0,
+            "cash_total": 5865.0, "card_total": 0.0, "other_total": 0.0,
+            "department_sales": [
+                {"department_id": _department(client, h, name), "amount": amount}
+                for name, amount in sold.items()
+            ],
         },
     )
     assert resp.status_code == 200, resp.text
-
-    data = _summary(client, token)
-    snap = data["day_close"]
-    assert snap is not None
-    assert snap["date"] == "2026-08-20"
-    assert snap["gross_sales"] == 1200.0
-    assert snap["closes"] == 1
-    assert snap["uncounted_drawers"] == 1
+    top = client.get("/api/v2/dashboard/summary", headers=h).json()["top_departments"]
+    assert top["date"] == "2026-08-20"
+    assert [r["name"] for r in top["rows"]] == [
+        "Tobacco", "Wine", "Eggs", "Dairy", "Candy",
+    ]
 
 
 def test_employee_summary_carries_module_sections(client, test_store_id):

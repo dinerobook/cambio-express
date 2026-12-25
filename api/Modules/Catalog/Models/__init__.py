@@ -32,11 +32,6 @@ from api.Core.Database import Base
 from api.Core.Money import DollarView
 from api.Core.Clock import utc_now
 
-# POSCode formats we accept — matches the NAXML vocabulary the
-# Gilbarco ingest already parses, so warm-started items round-trip.
-POS_CODE_FORMATS = ("upc", "plu")
-
-
 class Vendor(Base):
     __tablename__ = "retail_vendor"
     id             = Column(Integer, primary_key=True)
@@ -233,6 +228,6 @@ class PurchaseInvoiceLine(Base):
 
 
 __all__ = [
-    "INVOICE_STATUSES", "POS_CODE_FORMATS", "PriceBookItem", "Product",
+    "INVOICE_STATUSES", "PriceBookItem", "Product",
     "PurchaseInvoice", "PurchaseInvoiceLine", "Vendor",
 ]

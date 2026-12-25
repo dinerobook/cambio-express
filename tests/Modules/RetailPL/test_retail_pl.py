@@ -371,7 +371,7 @@ def test_sales_with_no_cost_of_goods_are_named():
 def _fuel_invoice(sid, grade_id, gallons, cents, day):
     from api.Modules.Fuel.Services.invoices import create_invoice
     create_invoice(db.session, sid, {
-        "invoice_date": day, "payee": "J", "invoice_no": "1", "bol_no": "",
+        "invoice_date": day, "payee": "J", "invoice_no": "", "bol_no": "",
         "lines": [{"grade_id": grade_id, "net_gallons": gallons,
                    "amount_cents": cents}],
     }, user_id=None)
@@ -578,7 +578,7 @@ def test_a_misread_stick_and_its_correction_cancel_out():
         reg, _p, _s = _grades(sid)
         _fuel_invoice(sid, reg, 5000, 1_000_000, D)
         for n, gallons in enumerate((5000, 6005, 5010)):
-            _stick(sid, D + timedelta(days=n), reg, gallons)
+            _stick(sid, D + timedelta(days=n), reg, gallons, gallons_sold=0)
         found = fuel_costs(db.session, sid, *NOV).over_short
     # 1,005 up is a misread; 995 down after it leaves 10, not a loss.
     assert [round(x.gallons) for x in found if abs(x.gallons) < 1000] == [10]
@@ -610,8 +610,12 @@ def test_the_lottery_pays_a_commission_not_its_sales():
 
 
 def test_a_commission_line_that_gives_nothing_holds_nothing():
+    from api.Modules.DayClose.Models import DepartmentType
     from api.Modules.StoreBook.Services.lines import add_line
     with db_session():
+        db.session.query(DepartmentType).filter_by(
+            key="lotto_sell",
+        ).update({"commission_rate": None})
         sid = _store("pl-lottery-empty-line")
         _day(sid, taxable_sales=1_000)
         add_line(
@@ -638,8 +642,13 @@ def test_many_lottery_days_read_the_same_as_one_by_one():
                 online_sales_cents=1_000 * n, commissions_cents=0,
             ))
         db.session.commit()
+        # No register report on any of them: nothing to compare.
+        assert lottery_over_shorts(db.session, sid, *NOV) == {}
+        for row in db.session.query(LotteryDaySheet).filter_by(store_id=sid):
+            row.settlements_register_cents = 700
+        db.session.commit()
         many = lottery_over_shorts(db.session, sid, *NOV)
-        assert len(many) == 3
+        assert set(many.values()) == {700} and len(many) == 3
         assert many == {
             day: lottery_over_short(db.session, sid, day) for day in many
         }

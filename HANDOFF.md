@@ -24,8 +24,8 @@ changed since:
   formulas, the register feeding the Daily book (switch per store), the
   fuel book with invoices and payments, the lottery sheet, bank Reconcile
   with ACH matching, P&L categories.
-- **Next on retail:** the Daily book built from the chart, then the
-  Retail P&L.
+- **Live too:** the Retail P&L (switch per store).
+- **Next on retail:** the Daily book built from the chart.
 - Open work is in [`BACKLOG.md`](BACKLOG.md), the rules in `CLAUDE.md`.
 
 ---
@@ -169,11 +169,10 @@ doubt, write it here rather than leaving it in chat.
 >   the store's world is user-definable CRUD, never hardcoded.
 >   Never auto-seed a catalog; an empty one offers Add and Import
 >   (the starter departments list was removed, owner 2026-12-16).
->   Always editable after. Deactivate-not-delete so
->   customizing never orphans history. Sub-departments are the
->   designed extension: a nullable `Department.parent_id` when the
->   price book lands — extend that table, don't invent a second
->   catalog.
+>   Always editable after. Deleting one keeps its past days
+>   (departments: a deleted row stays behind for the days it sold on). Sub-departments
+>   were removed again (owner, 2026-12-23: a department has only
+>   Gilbarco's own fields).
 > - **MSB and back-office never blur in the UI** (owner directive,
 >   2026-08-27). Sidebar IA: Dashboard is its own top entry;
 >   "MSB Daily book" is the MSB ledger's name; Returned checks
@@ -238,9 +237,9 @@ doubt, write it here rather than leaving it in chat.
    semantics, department sale lines. Derived-not-stored:
    over_short = counted − cash tender (null until counted, nagged
    in the day summary), tender_variance surfaced never blocked.
-   `/day-close` SPA page gated on `module_day_close` +
-   `day_close.read`; employees submit closes, admins run the
-   catalog + deletes.
+   Its `/day-close` page became the Daily book (`/store-book`,
+   `module_day_close` + `day_close.read`); writing a close or
+   deleting one needs `day_close.update`.
 8. Accounting export — journal-entry CSV first, QuickBooks Online
    OAuth after.
 9. ✅ SHIPPED (PRs #865 parser, #866 ingest API, #867 import
@@ -302,7 +301,8 @@ in flight as the P2 series):**
   newest sale wins, departments via PosMerchandiseMap) and
   creates the missing items with source="gilbarco"; existing
   scan codes are never overwritten, so re-seeding is safe.
-- ✅ P2-4 — sub-departments via nullable `Department.parent_id`,
+- ✅ P2-4 (removed 2026-12-23: a department has only Gilbarco's own
+  fields) — sub-departments via nullable `Department.parent_id`,
   one level deep (Service-enforced: parent must be top-level, no
   self/cycle, a department with children can't be nested; 0
   clears the link on update). Day-close department picker +

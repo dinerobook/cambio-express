@@ -3,6 +3,7 @@
   GET   /storebook/month?year=&month=   calendar month
   GET   /storebook/accounts             the chart of accounts
   PUT   /storebook/accounts             put departments on other lines
+  GET   /storebook/lines                the sheet's lines and ready-made ones
   POST  /storebook/lines                add a line of the store's own
   PATCH /storebook/lines/{key}          rename / hide / show a line
   DELETE /storebook/lines/{key}         delete an unused own line
@@ -37,23 +38,23 @@ from api.Modules.PosImport.Services.transactions import (
 from api.Modules.StoreBook.Requests import (
     StoreBookAccountsResponse, StoreBookAccountsUpdateRequest,
     StoreBookCardBrand, StoreBookCardBrandList, StoreBookSalesCheck,
-    StoreBookLineCreateRequest, StoreBookLineRow, StoreBookLineUpdateRequest,
+    StoreBookLineCreateRequest, StoreBookLineRow, StoreBookLinesResponse,
+    StoreBookLineUpdateRequest, StoreBookSheetLine,
     StoreBookDayResponse, StoreBookLockRequest, StoreBookMonthResponse,
     StoreBookMonthRow, StoreBookPreviousClosing, StoreBookRegisterDay, StoreBookRegisterItem,
-    StoreBookRestoreRequest, StoreBookStarterLine,
-    StoreBookStarterLinesResponse, StoreBookStarterTakeRequest,
-    StoreBookTotals, StoreBookUpdateRequest,
+    StoreBookRestoreRequest, StarterLineRow, StoreBookTotals, StoreBookUpdateRequest,
 )
 from api.Modules.StoreBook.Services import (
     COUNT_FIELDS, DayLockedError, StoreBookError, column_totals,
     entry_for_reading, get_or_create_entry, month_summary, originals_for, over_short_cents,
-    restore_original, set_lock, update_entry,
+    restore_original, set_lock, typed_zeros, update_entry,
 )
 from api.Modules.StoreBook.Services.accounts import (
-    AccountDepartmentNotFound, overview, save_changes,
+    AccountDepartmentNotFound, overview, waiting_departments,
 )
+from api.Modules.StoreBook.Services.department_line import place_departments
 from api.Modules.StoreBook.Services.formulas import previous_entry, worked_day
-from api.Modules.StoreBook.Services.payment_types import save_payment_types
+from api.Modules.StoreBook.Services.payment_types import save_payment_types, saved_places
 from api.Modules.StoreBook.Services.lines import (
     LineNotFound, add_line, delete_line, layout_for, lines_overview,
     own_values, update_line,
@@ -61,11 +62,14 @@ from api.Modules.StoreBook.Services.lines import (
 from api.Modules.StoreBook.Services.day_transactions import (
     card_brands, chevron_rewards_cents, sales_checks,
 )
+from api.Modules.StoreBook.Services.starter_lines import (
+    ready_for_store, starter_fields,
+)
 from api.Modules.StoreBook.Services.register_day import (
     RegisterDayBeforeStart, RegisterDayNotReady, RegisterItem,
-    before_register_start, is_pending, pull_register_day, register_day,
+    before_register_start, fill_for_person, is_pending, pull_register_day, register_day,
     register_day_enabled, register_day_open, register_from_date,
-    register_lines,
+    register_lines, register_report_days,
 )
 
 router = APIRouter(prefix="/storebook", tags=["storebook"])
@@ -182,12 +186,14 @@ def _day_payload(db: Session, entry: StoreDailyEntry) -> StoreBookDayResponse:
             key: float(getattr(entry, key, 0) or 0)
             for key in COUNT_FIELDS
         },
-        # A day before the register Daily book was switched on shows no
-        # register figure (P16 part 2), whatever an earlier pull left.
+        # A day before the register Daily book was switched on, or a
+        # store with it switched off, shows no register figure (P16 part
+        # 2), whatever an earlier pull left.
         originals=(
-            {} if before_register_start(db, store_id, entry.entry_date)
+            {} if not register_day_open(db, store_id, entry.entry_date)
             else originals_for(entry)
         ),
+        typed_zeros=sorted(typed_zeros(entry)),
         totals=StoreBookTotals(
             sales_cents=totals["sales"],
             tenders_cents=totals["tenders"],
@@ -198,9 +204,6 @@ def _day_payload(db: Session, entry: StoreDailyEntry) -> StoreBookDayResponse:
         is_locked=entry.locked_at is not None,
         locked_at=(
             entry.locked_at.isoformat() if entry.locked_at else None
-        ),
-        updated_at=(
-            entry.updated_at.isoformat() if entry.updated_at else None
         ),
         # The store's sheet: hidden lines left out unless this day
         # holds something on them, its own lines added.
@@ -257,19 +260,23 @@ def storebook_month_route(
     # The Lottery day sheet's over / short, the same figure the day
     # page adds to its own (``_lottery_over_short``), so a day's pill
     # on the calendar says what the day says.
-    from api.Modules.Lottery.Services.day_sheet import lottery_over_short
-    lottery = _lottery_on(db, store_id)
+    from calendar import monthrange
+    from api.Modules.Lottery.Services.day_sheet import lottery_over_shorts
+    first = date(year, month, 1)
+    last = date(year, month, monthrange(year, month)[1])
+    lottery = (
+        lottery_over_shorts(db, store_id, first, last)
+        if _lottery_on(db, store_id) else {}
+    )
 
     # Fuel rollups for the header cards come from the entries
     # themselves rather than a second query shape.
-    from calendar import monthrange
     entries = (
         db.query(StoreDailyEntry)
         .filter(
             StoreDailyEntry.store_id == store_id,
-            StoreDailyEntry.entry_date >= date(year, month, 1),
-            StoreDailyEntry.entry_date
-            <= date(year, month, monthrange(year, month)[1]),
+            StoreDailyEntry.entry_date >= first,
+            StoreDailyEntry.entry_date <= last,
         )
         .all()
     )
@@ -278,17 +285,14 @@ def storebook_month_route(
         rows=[
             StoreBookMonthRow(
                 **r,
-                lottery_over_short_cents=(
-                    lottery_over_short(
-                        db, store_id, date.fromisoformat(r["entry_date"]),
-                    ) if lottery else None
+                lottery_over_short_cents=lottery.get(
+                    date.fromisoformat(r["entry_date"]),
                 ),
             )
             for r in rows
         ],
         sales_checks=_month_checks(
-            db, store_id, date(year, month, 1),
-            date(year, month, monthrange(year, month)[1]),
+            db, store_id, first, last,
         ),
         total_sales_cents=sum(r["sales_cents"] for r in rows),
         total_fuel_gallons=round(
@@ -322,6 +326,7 @@ def _month_checks(
 
 
 def _require_register_feed(db: Session, store_id: int) -> None:
+    """The page is not there without the register feed (404)."""
     if not register_day_enabled(db, store_id):
         raise HTTPException(
             status_code=404,
@@ -352,17 +357,55 @@ def _audit_lines(
 _LINE_KEY = Path(..., min_length=1, max_length=40, pattern=r"^[a-z_]+$|^line:\d+$")
 
 
-@router.post("/lines", response_model=StoreBookAccountsResponse)
+def _lines_payload(db: Session, store_id: int) -> StoreBookLinesResponse:
+    """Every line of the sheet, what the register puts on it, and the
+    ready-made lines the store may still add."""
+    feed = register_day_enabled(db, store_id)
+    chart = overview(db, store_id) if feed else None
+    names: dict[str, list[str]] = {}
+    for dept in chart["departments"] if chart else []:
+        if not dept["is_active"]:
+            continue
+        for key in {dept["line"], dept["discount_line"], dept["refund_line"]}:
+            if key:
+                names.setdefault(key, []).append(dept["name"])
+    filled = {row["line"] for row in chart["fixed"]} if chart else set()
+    return StoreBookLinesResponse(
+        lines=[
+            StoreBookSheetLine(
+                **row, departments=names.get(row["key"], []),
+                register_fills=row["key"] in filled,
+            )
+            for row in lines_overview(db, store_id)
+        ],
+        ready=[
+            StarterLineRow(**starter_fields(row))
+            for row in ready_for_store(db, store_id, register=feed)
+        ],
+    )
+
+
+# Before ``/{day}``, which would take "lines" for a date.
+@router.get("/lines", response_model=StoreBookLinesResponse)
+def storebook_lines_route(
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> StoreBookLinesResponse:
+    """The Daily book's "Add line" and "Edit lines". For every store
+    with the Daily book, with a register or without one."""
+    store_id = resolve_store_scope(claims)
+    require_permission(claims, "chart_of_accounts", "update")
+    return _lines_payload(db, store_id)
+
+
+@router.post("/lines", response_model=StoreBookLinesResponse)
 def storebook_line_add_route(
     body: StoreBookLineCreateRequest,
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
-) -> StoreBookAccountsResponse:
+) -> StoreBookLinesResponse:
     """Add a line of the store's own to a column of its daily book."""
     store_id = resolve_store_scope(claims)
-    # The page is not there without the register feed (404), and the
-    # Admin's Chart of accounts box follows that same switch.
-    _require_register_feed(db, store_id)
     require_permission(claims, "chart_of_accounts", "update")
     try:
         line = add_line(
@@ -383,75 +426,35 @@ def storebook_line_add_route(
         + (f": {line.carry_from}" if line.carry_from else "") + ")",
     )
     db.commit()
-    return _accounts_payload(db, store_id)
+    return _lines_payload(db, store_id)
 
 
-def starter_fields(row: Any) -> dict[str, Any]:
-    """A ``StarterLine`` as its row on both pages (the superadmin's
-    Starting lines, the store's Lines tab)."""
-    return dict(
-        id=int(row.id), level=str(row.level), name=str(row.name),
-        column=str(row.column), category=str(row.category),
-        type_key=row.type_key, note=str(row.note or ""),
-    )
+def _fill_days_that_waited(
+    db: Session, claims: dict[str, Any], store_id: int,
+    waited: set[int], placed: set[str],
+) -> None:
+    """The first answer for a department that waited (``waited``: who did
+    before this save), or for a payment number, puts its money on the
+    register's days too."""
+    db.flush()
+    if (
+        waited - waiting_departments(db, store_id)
+        or set(saved_places(db, store_id)) - placed
+    ):
+        fill_for_person(db, claims, store_id, register_report_days(db, store_id))
 
 
-@router.get("/starter-lines", response_model=StoreBookStarterLinesResponse)
-def storebook_starter_lines_route(
-    db: Session = Depends(get_db),
-    claims: dict[str, Any] = Depends(get_principal),
-) -> StoreBookStarterLinesResponse:
-    """The superadmin's ready-made lines, and which the store has."""
-    store_id = resolve_store_scope(claims)
-    _require_register_feed(db, store_id)
-    require_permission(claims, "chart_of_accounts", "update")
-    from api.Modules.StoreBook.Services.starter_lines import for_store
-    return StoreBookStarterLinesResponse(rows=[
-        StoreBookStarterLine(**starter_fields(row), have=have)
-        for row, have in for_store(db, store_id)
-    ])
-
-
-@router.post("/starter-lines", response_model=StoreBookAccountsResponse)
-def storebook_starter_take_route(
-    body: StoreBookStarterTakeRequest,
-    db: Session = Depends(get_db),
-    claims: dict[str, Any] = Depends(get_principal),
-) -> StoreBookAccountsResponse:
-    """Add the ticked ready-made lines to the store's Daily book. One
-    it already has is left as it is."""
-    store_id = resolve_store_scope(claims)
-    _require_register_feed(db, store_id)
-    require_permission(claims, "chart_of_accounts", "update")
-    from api.Modules.StoreBook.Services.starter_lines import take
-    try:
-        added = take(db, store_id, body.ids, user_id=int(claims["sub"]))
-    except StoreBookError as exc:
-        db.rollback()
-        raise HTTPException(status_code=422, detail=str(exc))
-    if added:
-        _audit_lines(
-            db, claims, store_id,
-            f"added ready-made daily book lines: {', '.join(added)}",
-        )
-    db.commit()
-    return _accounts_payload(db, store_id)
-
-
-@router.patch("/lines/{key}", response_model=StoreBookAccountsResponse)
+@router.patch("/lines/{key}", response_model=StoreBookLinesResponse)
 def storebook_line_update_route(
     body: StoreBookLineUpdateRequest,
     key: str = _LINE_KEY,
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
-) -> StoreBookAccountsResponse:
+) -> StoreBookLinesResponse:
     """Change the store's own line (name, code, category, column, in
     the total, formula or carried figure), or hide / show any line. A
     formula that does not work out is a 422 saying why."""
     store_id = resolve_store_scope(claims)
-    # The page is not there without the register feed (404), and the
-    # Admin's Chart of accounts box follows that same switch.
-    _require_register_feed(db, store_id)
     require_permission(claims, "chart_of_accounts", "update")
     try:
         changed = update_line(
@@ -470,22 +473,19 @@ def storebook_line_update_route(
     if changed:
         _audit_lines(db, claims, store_id, f"daily book line {changed}")
     db.commit()
-    return _accounts_payload(db, store_id)
+    return _lines_payload(db, store_id)
 
 
-@router.delete("/lines/{key}", response_model=StoreBookAccountsResponse)
+@router.delete("/lines/{key}", response_model=StoreBookLinesResponse)
 def storebook_line_delete_route(
     key: str = _LINE_KEY,
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
-) -> StoreBookAccountsResponse:
+) -> StoreBookLinesResponse:
     """Delete a line of the store's own that nothing uses yet. A line
     with money, a register figure or a department on it is refused
     (409): hide it instead."""
     store_id = resolve_store_scope(claims)
-    # The page is not there without the register feed (404), and the
-    # Admin's Chart of accounts box follows that same switch.
-    _require_register_feed(db, store_id)
     require_permission(claims, "chart_of_accounts", "update")
     try:
         name = delete_line(db, store_id, key)
@@ -497,7 +497,7 @@ def storebook_line_delete_route(
         raise HTTPException(status_code=409, detail=str(exc))
     _audit_lines(db, claims, store_id, f"deleted the daily book line {name!r}")
     db.commit()
-    return _accounts_payload(db, store_id)
+    return _lines_payload(db, store_id)
 
 
 # Before ``/{day}``, which would take "accounts" for a date.
@@ -510,8 +510,6 @@ def storebook_accounts_route(
     department's sales go to. Setup, so it needs Edit on the daily
     book, and only a store with the register feed has it."""
     store_id = resolve_store_scope(claims)
-    # The page is not there without the register feed (404), and the
-    # Admin's Chart of accounts box follows that same switch.
     _require_register_feed(db, store_id)
     require_permission(claims, "chart_of_accounts", "update")
     return _accounts_payload(db, store_id)
@@ -523,17 +521,20 @@ def storebook_accounts_update_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> StoreBookAccountsResponse:
-    """Put departments on other lines (or back on their type's) and
+    """Put departments In, Out, on a line or on none (or back where
+    the register has a place for them), and
     say what the register's payment type numbers are. All of it lands
-    or none. Days already taken follow the next time they are opened;
-    a locked day keeps its figures until it is unlocked."""
+    or none. The first answer for a department that waited, or for a
+    payment number, fills the days that waited for it; any other change
+    reaches a day already taken when it is opened. A locked day keeps its
+    figures until it is unlocked."""
     store_id = resolve_store_scope(claims)
-    # The page is not there without the register feed (404), and the
-    # Admin's Chart of accounts box follows that same switch.
     _require_register_feed(db, store_id)
     require_permission(claims, "chart_of_accounts", "update")
+    waited = waiting_departments(db, store_id)
+    placed = set(saved_places(db, store_id))
     try:
-        changed = save_changes(
+        changed = place_departments(
             # Not sent = as stored (discount / refund lines).
             db, store_id,
             [c.model_dump(exclude_unset=True) for c in body.departments],
@@ -557,6 +558,7 @@ def storebook_accounts_update_route(
                 "changed the chart of accounts: " + "; ".join(changed)
             )[:500],
         )
+        _fill_days_that_waited(db, claims, store_id, waited, placed)
     db.commit()
     return _accounts_payload(db, store_id)
 
@@ -647,6 +649,7 @@ def storebook_restore_route(
     """Take the register's number back for one overridden field."""
     require_permission(claims, "day_close", "update")
     store_id = resolve_store_scope(claims)
+    _require_register_feed(db, store_id)
     entry = get_or_create_entry(db, store_id, parse_iso_day(day, field="day"))
     if before_register_start(db, store_id, entry.entry_date):
         # "Use" is not offered before the switch (P16 part 2).

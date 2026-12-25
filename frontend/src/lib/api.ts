@@ -286,6 +286,12 @@ export async function api<T = unknown>(
         );
       }
     }
+    // The request model's own refusal is a list for a program ("ensure
+    // this value is less than …"), never a sentence.
+    if (resp.status === 422 && !hasDetail(parsed)
+      && message.startsWith("Request failed")) {
+      message = t("status.notAccepted");
+    }
     if (resp.status >= 500 && !hasDetail(parsed)) {
       message = serverFailureMessage(resp.status);
     }

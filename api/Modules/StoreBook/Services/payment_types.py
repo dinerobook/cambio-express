@@ -86,16 +86,11 @@ def _seen(db: Session, store_id: int) -> dict[str, tuple[date, int]]:
     """{number: (latest business day it was on, its amount that day)}
     from the register's business-day reports."""
     q = (
-        db.query(
+        _mop_rows(db, store_id)
+        .with_entities(
             PosMiscSummaryMovement.summary_sub_code_modifier,
             PosMiscSummaryMovement.book_date,
             func.sum(PosMiscSummaryMovement.summary_amount_cents),
-        )
-        .filter(
-            PosMiscSummaryMovement.store_id == store_id,
-            is_day_report(PosMiscSummaryMovement),
-            PosMiscSummaryMovement.summary_code == "sales",
-            PosMiscSummaryMovement.summary_sub_code == "MOP",
         )
         .group_by(
             PosMiscSummaryMovement.summary_sub_code_modifier,

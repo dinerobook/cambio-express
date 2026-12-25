@@ -12,12 +12,6 @@ Each route is a thin shell:
   3. The service's `(rows, totals)` tuple is wrapped in the
      matching `*Response` Pydantic schema and returned.
 
-No auth on these routes today — auth migration is module 5 of 6
-in the migration order. The dispatch path is internal-only at this
-point (Flask still serves the user-facing `/reports/*` HTML pages),
-so missing auth doesn't expose anything to end users yet. PR
-that adds auth will gate every route here behind a JWT dependency.
-
 Layer rules from the ADR:
     Controller → Service     ✓
     Controller → Repository  ✗

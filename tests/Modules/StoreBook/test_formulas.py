@@ -305,11 +305,21 @@ def test_built_in_lines_keep_their_code():
 URL = "/api/v2/storebook/lines"
 
 
+def _seller(sid, rate):
+    from api.Modules.DayClose.Services import create_department
+    create_department(
+        db.session, sid, name="Lottery", department_type="lottery_sell",
+        commission_rate=rate, answered=True,
+    )
+    db.session.commit()
+
+
 def test_the_routes_add_a_formula_line_and_the_day_shows_it(
     client, test_store_id,
 ):
     with db_session():
         _flag_on(test_store_id)
+        _seller(test_store_id, 0.05)
     h = _h(login_admin(client, test_store_id))
     r = client.post(URL, headers=h, json={"name": "Lottery", "column": "sales"})
     assert r.status_code == 200, r.text
@@ -336,9 +346,8 @@ def test_the_routes_add_a_formula_line_and_the_day_shows_it(
                      json={"values": {lottery: 100_000}})
     assert r.status_code == 200, r.text
     body = r.json()
-    # 1,000.00 × the type's commission (the seeded types have none
-    # set: 0).
-    assert body["values"][commission["key"]] == 0
+    # 1,000.00 × what the store keeps of its lottery, 5 %.
+    assert body["values"][commission["key"]] == 5_000
     hidden = next(c for c in body["layout"] if c["column"] == "hidden")
     field = hidden["sections"][0]["fields"][0]
     assert field["worked"] is True
@@ -368,14 +377,10 @@ def test_a_formula_that_does_not_work_out_is_a_422(client, test_store_id):
     assert r.status_code == 422
 
 
-def test_the_commission_comes_from_the_department_type(client, test_store_id):
-    from api.Modules.DayClose.Models import DepartmentType
+def test_the_commission_comes_from_the_stores_own_department(client, test_store_id):
+    """Never from the type (5 %): that only starts a new department."""
     with db_session():
         _flag_on(test_store_id)
-        db.session.query(DepartmentType).filter_by(key="lottery_sell").update(
-            {"commission_rate": 0.06},
-        )
-        db.session.commit()
     h = _h(login_admin(client, test_store_id))
     client.post(URL, headers=h, json={"name": "Lottery", "column": "sales"})
     rows = client.post(URL, headers=h, json={
@@ -386,6 +391,10 @@ def test_the_commission_comes_from_the_department_type(client, test_store_id):
     body = client.patch(f"/api/v2/storebook/{DAY_ISO}", headers=h, json={
         "values": {by_name["Lottery"]: 271_300},
     }).json()
+    assert body["values"][by_name["Commission"]] == 0
+    with db_session():
+        _seller(test_store_id, 0.06)
+    body = client.get(f"/api/v2/storebook/{DAY_ISO}", headers=h).json()
     assert body["values"][by_name["Commission"]] == 16_278   # 2,713.00 × 6 %
 
 

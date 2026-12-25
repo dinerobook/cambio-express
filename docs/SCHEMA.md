@@ -156,6 +156,8 @@ Library-owned, not renamed: `alembic_version`, `casbin_rule`.
 | Table | Model | Module | Scope | Foreign keys | Read first |
 |---|---|---|---|---|---|
 | `retail_department` | `Department` | `DayClose` | store | `retail_department.id`, `tenancy_store.id` | — |
+| `retail_department_commission` | `DepartmentCommission` | `DayClose` | store | `retail_department.id`, `tenancy_store.id` | — |
+| `retail_department_past_line` | `DepartmentPastLine` | `StoreBook` | store | `tenancy_store.id` | — |
 | `retail_department_sale` | `DepartmentSale` | `DayClose` | store | `retail_department.id`, `retail_register_close.id`, `tenancy_store.id` | — |
 | `retail_department_type` | `DepartmentType` | `DayClose` | global | — | — |
 | `retail_department_type_group` | `DepartmentTypeGroup` | `DayClose` | global | — | — |

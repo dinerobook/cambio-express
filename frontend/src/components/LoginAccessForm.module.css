@@ -1,12 +1,12 @@
 /* LoginAccessForm: a login's role and active, on the employee page's
- * popup and the old login page. Kit primitives do the rest. */
+ * card and the old login page. Kit primitives do the rest. */
 .form {
   display: flex;
   flex-direction: column;
   gap: 1.25rem;
 }
 
-/* Who signs in, with what sits beside it (Unlink in the popup). */
+/* Who signs in, with what sits beside it (Unlink on the employee page). */
 .top {
   display: flex;
   flex-wrap: wrap;

@@ -8,8 +8,8 @@ typed is what the line costs, and the invoice's total is its lines.
 An invoice's gallons are the Fuel book's Delivered for its date and
 grade (``deliveries``), unless a person typed another number on the
 day (a typed number is kept, as everywhere in the books). Cost per
-gallon (``amount / net gallons``) is kept for the fuel profit and the
-over / short at cost (Retail P&L, later).
+gallon (``amount / net gallons``) is what the Retail P&L's fuel profit
+and its over / short at cost read (``Services/cost.py``).
 """
 from __future__ import annotations
 
@@ -19,6 +19,7 @@ from typing import Any
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
+from api.Core.Database import lock_store
 from api.Modules.Fuel.Models import TANK, FuelGrade, FuelInvoice, FuelInvoiceLine
 
 TEXT_MAX = {"payee": 80, "invoice_no": 40, "bol_no": 40}
@@ -27,6 +28,10 @@ MAX_GALLONS = 1_000_000.0
 
 class FuelInvoiceError(ValueError):
     """An invoice the book cannot take."""
+
+
+class FuelInvoiceTwin(FuelInvoiceError):
+    """The same number from the same payee is saved already (409)."""
 
 
 class FuelInvoiceNotFound(LookupError):
@@ -63,15 +68,10 @@ def cost_per_gallon_cents(amount_cents: int, gallons: float) -> int | None:
 
 def list_invoices(
     db: Session, store_id: int, *, q: str = "",
-    start: date | None = None, end: date | None = None,
 ) -> Any:
     """The store's invoices, newest first, as a query for the list's
     paging. ``q`` matches the payee, invoice or bill-of-lading number."""
     query = db.query(FuelInvoice).filter(FuelInvoice.store_id == store_id)
-    if start is not None:
-        query = query.filter(FuelInvoice.invoice_date >= start)
-    if end is not None:
-        query = query.filter(FuelInvoice.invoice_date <= end)
     text = q.strip().lower()
     if text:
         like = f"%{text}%"
@@ -114,6 +114,28 @@ def _clean_lines(
     return out
 
 
+def _refuse_twin(
+    db: Session, store_id: int, body: dict[str, Any], but: int | None,
+) -> None:
+    """The same number from the same payee is the same invoice: saved
+    twice, its gallons and its amount would count twice."""
+    number = str(body.get("invoice_no") or "").strip()[:TEXT_MAX["invoice_no"]]
+    payee = str(body.get("payee") or "").strip()[:TEXT_MAX["payee"]]
+    if not number:
+        return
+    twins = db.query(FuelInvoice).filter(
+        FuelInvoice.store_id == store_id,
+        func.lower(FuelInvoice.invoice_no) == number.lower(),
+        func.lower(FuelInvoice.payee) == payee.lower(),
+    )
+    for twin in twins:
+        if but is None or int(twin.id) != but:
+            raise FuelInvoiceTwin(
+                f"Invoice {number} is already saved, dated "
+                f"{twin.invoice_date.isoformat()}.",
+            )
+
+
 def _apply(
     db: Session, inv: FuelInvoice, store_id: int, body: dict[str, Any],
 ) -> None:
@@ -133,6 +155,8 @@ def _apply(
 def create_invoice(
     db: Session, store_id: int, body: dict[str, Any], *, user_id: int | None,
 ) -> FuelInvoice:
+    lock_store(db, store_id)
+    _refuse_twin(db, store_id, body, None)
     inv = FuelInvoice(store_id=store_id, updated_by=user_id)
     db.add(inv)
     _apply(db, inv, store_id, body)
@@ -146,7 +170,7 @@ def _not_paid(db: Session, inv: FuelInvoice) -> None:
         FuelPaymentItem.invoice_id == inv.id,
     ).first() is not None:
         raise FuelInvoiceError(
-            "That invoice is already paid; delete its payment first.",
+            "That invoice is already paid. Undo its payment on the Payments tab first.",
         )
 
 
@@ -154,8 +178,10 @@ def update_invoice(
     db: Session, store_id: int, invoice_id: int, body: dict[str, Any], *,
     user_id: int | None,
 ) -> FuelInvoice:
+    lock_store(db, store_id)
     inv = get_invoice(db, store_id, invoice_id)
     _not_paid(db, inv)
+    _refuse_twin(db, store_id, body, invoice_id)
     _apply(db, inv, store_id, body)
     inv.updated_by = user_id
     db.flush()
@@ -163,6 +189,7 @@ def update_invoice(
 
 
 def delete_invoice(db: Session, store_id: int, invoice_id: int) -> str:
+    lock_store(db, store_id)
     inv = get_invoice(db, store_id, invoice_id)
     _not_paid(db, inv)
     label = describe(inv)

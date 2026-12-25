@@ -17,10 +17,12 @@ Modisoft; until then Sales and Tenders, and the code keeps the keys
 `sales` / `tenders`). Over/short is Out minus In. Money is integer cents.
 
 ## The sheet
-- **A day with no closing cash typed is not short** (owner,
-  2026-12-22: not every store counts). The month calendar gives it no
-  over / short pill (`StoreBookMonthRow.cash_counted`) and the day page
-  no red, locked or not.
+- **Over / short always shows, green (over or even) or red (short)**,
+  in every calendar day that has a sheet and on the day page, whatever
+  the person left out (owner, 2026-12-24, replacing the "no closing
+  cash, no red" of 2026-12-22): a missing figure is theirs to type. The
+  day page still says "Closing cash not typed yet" under it. The
+  Retail P&L still counts no loss on a day with no closing cash.
 - **Only the register's own lines are built in** (owner, 2026-12-10:
   "bs wahi rehne do jo built in gilbarco se ati ha"): Taxable, Non
   tax, Sales tax, Fuel (+ gallons), Cards, Gas POS cards, Purchases,
@@ -121,14 +123,30 @@ before changing it; the short version:
 - `register_day()` only reads PosImport's movement tables (the
   business-day reports) and the store's departments. `GET
   /storebook/{day}` reports it as `register_day` and writes nothing.
-- `POST /storebook/{day}/register` is the one writer
-  (`pull_register_day` → `apply_import`). The page calls it when a day
-  opens with `register_day.pending`, and from Refresh. A person asked,
-  so a locked day is refused.
-- **A number a person typed is never replaced**, before or after the
-  register's first figure: `apply_import` fills an empty box, follows
-  a box it filled itself, and otherwise only records the register's
-  figure as the line's original (`retail_store_daily_entry_original`).
+- **An empty box takes the register's figure, a number typed by hand
+  stays, also when it differs** (owner, 2026-12-24: "koi field khali ho
+  toh register ki value lo; hath se jo dali hai toh hath wali hi lena").
+  `apply_import` fills an empty box, follows a box it filled itself, and
+  otherwise only records the register's figure as the line's original
+  (`retail_store_daily_entry_original`).
+  - A box a person empties gets the figure back at once: the page sends
+    `null` for an empty box. A 0 is a typed number: sent as 0, kept in
+    `StoreDailyEntry.typed_zeros` and shown as 0.00. Never treat a
+    stored 0 as empty without asking `typed_zeros`.
+  - **Nobody has to open the day.** `take_register_days` fills it when
+    the last of its day reports arrives (`PosImport` `fill_daily_book`),
+    and when a first answer frees days that waited (a register number put
+    on a department, the first In / Out or ready-made line, a payment
+    number placed; the newest 31 days). Who waited is
+    `waiting_departments` (`department_places`): a department whose type
+    has no line yet has no `waiting` row, so never look for the row. So
+    one typed box never hides a day's sales on the Dashboard or the
+    Retail P&L. Audited: "Register" when a file arrived, the person when
+    their answer did it (`fill_for_person`). A locked day, one before
+    the switch-on date and one not ready are left.
+  - `POST /storebook/{day}/register` (`pull_register_day`) is the same by
+    hand: when a day opens with `register_day.pending`, and from Refresh.
+    A person asked, so a locked day is refused.
 - Each department goes where the chart of accounts says (below):
   the store's own choice, else its TYPE (Setup → Departments).
   Never a department number. Taxable and non taxable come from the
@@ -203,6 +221,17 @@ and never in a total.
   a minus on the jobber's statement or a bank deposit the owner will
   say (P8b), so it is connected to no fuel payment and no bank line.
 
+## Saving a day, box by box
+`frontend/src/routes/StoreBookDay.tsx`: only the boxes a person changed
+are sent. A box the server refuses (4xx) waits for its own row and holds
+back no other; a save that never arrived goes again with the next one.
+Lock saves what is typed first and does not lock a day it could not
+save. **Saves go one after another** (`useInTurn`, the Fuel book too): a
+slower answer never puts an older sheet back. Leaving a day with a figure
+not saved tries once more, then asks (`useUnsavedGuard`); "Saved" shows
+only when nothing waits. A day somebody locked meanwhile (409) is read
+again. A line the register fills asks before it is switched off.
+
 ## The lottery over / short joins the day's
 The Lottery page's Day sheet (owner, 2026-12-15;
 `api/Modules/Lottery/Services/day_sheet.py`, table
@@ -211,8 +240,14 @@ day and compares it with the register's lottery departments by type
 (`lotto_sell`, `lottery_sell`, `lotto_cash`, `lottery_cash`). Its over /
 short (money in: register − receipt; prizes out: receipt − register) is
 sent with the day as `lottery_over_short_cents` and the page adds it to
-its own over / short. Each row of the month calendar carries the same
-figure (`StoreBookMonthRow.lottery_over_short_cents`, None without the
+its own over / short.
+A day without a receipt, or with nothing from the register to compare it
+with, has no over / short (never the whole receipt as a loss). A save
+keeps the register's lottery departments as they were set up then
+(`register_codes`), so deleting or changing one later moves no past day. A
+receipt cannot change on a day whose Daily book is locked (409), and
+"Clear this day" takes one off again. Each row of the month calendar has
+the figure (`StoreBookMonthRow.lottery_over_short_cents`, None without the
 Lottery module or a typed receipt) and the calendar's pill adds it the
 same way, so a day says one over / short on both pages. Nothing is
 written into the sheet's lines.
@@ -231,9 +266,18 @@ on and Edit on the daily book). The owner asked for it on 2026-11-28
   and Tenders columns, never Opening balance, Closing cash or a line
   kept out of the total), to `merchandise` (its sales stay in the tax report split) or
   to `none` (on no line; the day lists it).
+- **A person only says In, Out or Don't show** (owner, 2026-12-24: "bs
+  in mein dalna ha ya out mein ya nahi dalna"): never a list of lines.
+  One already on another line (its type's, a built-in one) keeps it and
+  reads as In or Out by that line's column, its name under the figure.
+  Nobody is asked for a plus or minus: In adds, Out subtracts (the
+  route still takes `effect`).
+  **"Don't show" never takes store goods out of the money:** a
+  department whose type goes to the split stays `merchandise`, whatever
+  is sent or stored (`_own_place`); a beer on `none` took its sale out
+  of Taxable.
 - **No row = the department follows its type** (`default_target`):
-  the type's `book_line` (superadmin, Department types; owner
-  2026-12-15: "superadmin apne hisaab se sub change kar sake") says
+  the type's `book_line` (a hidden rule row, below) says
   where: `merchandise` = the tax report split, a built-in line's key
   (fuel starts on `fuel_amount`), or NULL = **the store's own line for
   that type** (`Services/type_lines.py`, `StoreBookLine.type_key`).
@@ -246,32 +290,92 @@ on and Edit on the daily book). The owner asked for it on 2026-11-28
   khud banayega gilbarco mein phir apni web app mein"; it replaces the
   first department of a type making its line). Saving a department
   makes nothing by itself. Three ways to a line, each asked for:
-  1. the department form's "Where do its sales go on the Daily book?"
-     (`Services/department_line.py`, `book_line` / `book_line_name` on
-     the department routes: `type`, `new`, `merchandise`, `none` or a
-     line's key; needs the register feed and `chart_of_accounts.update`,
-     asked before anything is written);
-  2. Chart of accounts → Lines → Add ready-made lines (below);
-  3. Chart of accounts → Lines → Add line.
-  A type with no line yet leaves its departments on `none`; the day,
-  the page's steps and the department form say so. One line per type
-  per store (`type_key`), in Sales or Tenders by the type's `book_side`
-  (superadmin, Department types); a line in Tenders subtracts (money
+  1. **In** or **Out** on the Chart of accounts → Departments
+     (`Services/department_line.py`: `in` / `out` on
+     `PUT /storebook/accounts`): a line with the department's own name
+     in Sales or Tenders, made by that Save. One it is on alone, or one
+     of that name there, is used ("Scratch 5" is not Scratch's); a change
+     of mind moves its empty line across (`_side_line`). "Don't show" is `none`; the route still takes a line's key;
+  2. Daily book → a day → Add line, under In or Out: a name of its own;
+  3. the same popup's ready-made names (below).
+  A department with no line stays off the sheet; the day and the
+  page's steps say so. One line per type
+  per store (`type_key`), in Sales or Tenders by the type's `book_side`;
+  a line in Tenders subtracts (money
   paid out arrives as a minus amount). A line made already stays where
   it is when the type's side changes. A type's line that nothing uses
   goes with its last department only when the app had made it itself
   (`delete_unused_made_line`).
-- **A negative department** (`is_negative_sales`, the prompt: "a minus
-  POS value shows plus in OUT") pays money out whatever its type: it
-  lands on its type's own line when that line is in Tenders, else on the
-  type's **payout line** ("<type> payout" in Tenders, `type_key`
-  `<type>:out`, made only when a person asks for
-  it, `new` on its form), subtracting. The
-  tick only records what Gilbarco's department setup does; the minus
-  amount comes from the register.
+- **A new department waits** (owner, 2026-12-23: which departments show
+  on the Daily book is the store's choice, "aur yeh cheez chart of
+  account mein hongi k in mein dalna ha k out mein"). What the register
+  has a place for shows by itself: merchandise in the tax report's
+  split, gas on Fuel. Every other new department, or one whose type
+  changed, gets a row with line `waiting` (`wait_for_person`), counts as
+  `none` in the figures, and the Chart of accounts lists it first with
+  **In / Out / Don't show**. The department's form never asks it: the
+  Departments page only shows the place and links there. Departments
+  saved before keep their line; nothing is moved.
+- **Five types** (owner, 2026-12-23): Merchandise, Lottery, Service,
+  Fuel, Misc (Other Income) are the `DepartmentTypeGroup` rows, and the
+  only thing a person picks. The `DepartmentType` rows behind them are
+  the accounting rules (a money order is owed, its fee is income): never
+  shown, worked out by `kind_for` (`DayClose/Services/
+  department_guess.py`) from the type, the Negative department tick,
+  the share kept and the name.
+  - **A saved department keeps its row** while its answers allow it: a
+    save that changes nothing, a new name or a new percent never takes
+    it off its line. Another type makes one that followed its type
+    wait; goods and gas then show by themselves whatever was chosen
+    before; a line the new answer does not fit is asked again. When what it
+    earns changes (a fee that is only a percent now), `kind_changed`
+    turns its own empty line; a line with figures keeps its category for
+    its days, so the department waits for a new In or Out.
+  - Each type has its own box: Merchandise **Taxable / Non taxable**;
+    Lottery and Service **Your commission (%)**; Fuel and Misc none. A
+    negative department has no commission.
+  - `GET /dayclose/departments/suggest` says what a name looks like
+    (type, tick, percent: lottery 5, a fee 100, a money order 0). The
+    form warns by name when the person picks another ("MONEY TRANSFER
+    FEE" under Misc); **the person decides**. A name that leaves a doubt
+    (phone card, gift card, ATM, MO, WU) says nothing.
+  - One paid-out department may serve both lottery games.
+  - `commission_rate` is the department's own: 1 = a fee, all income;
+    0 = handed on, none of it. The whole sale goes on the Daily book,
+    only the percent on the Retail P&L. The type's rate (5) is only
+    what a NEW lottery department starts with.
+  - **A changed percent counts from a day** (`commission_since`, today
+    unless said; `DepartmentCommission`, `commission_dates.py`): the
+    days before keep the old one, so an old month never moves.
+  - `needs` (`department_status.py`): `kind` (never answered, and the
+    name doubts it or says something else) or `commission` (nobody said
+    the percent). An answer given is never asked again (`answered`).
+    `wrong_way` flags one the register keeps sending the other way.
+  - The form has the fields of Gilbarco's Department Maintenance
+    (Passport manual, p. 14-25) and no other (owner, 2026-12-23: "sirf
+    gilbarco wali field rakho"): number, name, tax, age, food
+    stampable, discountable, negative, product code, department key,
+    coupon key, till report; plus our type, the commission and, beside
+    Taxable, the sales tax percent (`tax_rate`, may stay empty; no
+    figure reads it: the day's tax is the register's). Track
+    inventory, margin, ring limits, sub-department... are gone. A new
+    field needs Gilbarco's screen or the owner's word.
+  - A line of the store's own that never held money takes the category
+    of the type put on it (`fit_category`), so tickets never read as
+    store sales; one that did is named on the P&L instead.
+  - No page changes the types (the superadmin's Department types page,
+    its routes and staff box went, owner 2026-12-23: "zarurat nahi toh
+    hata do"). A new type or word is a migration plus `DEFAULT_*` in
+    `DayClose/Models`.
+- **A negative department** (`is_negative_sales`) is what Gilbarco
+  calls one that pays money out: lottery paid out, a check cashed, a
+  coupon, a bottle return. The tick only records what the register's
+  setup does; the minus amount comes from the register, and In or Out
+  is still said on the Chart of accounts. One saved before with a
+  type's **payout line** (`type_key` `<type>:out`) keeps it.
 - `effect` is +1 or -1. A paid-out department arrives as a minus
   amount; subtracting it leaves the positive figure its line holds,
-  which is why the lottery cashed types default to -1.
+  which is why a line in Out starts on -1.
 - **Merchandise is not a sum of departments by default.** One
   department (Drinks, Grocery) sells taxed and untaxed items: on a
   real day no set of whole departments adds up to the tax report's
@@ -374,11 +478,9 @@ each store changes or adds the rest itself.
 - The superadmin edits ONE list: System → Starting lines
   (`frontend/src/routes/SuperadminStarterLines.tsx`, staff area
   `sa_starter_lines`, audited). Levels: `basic`, `more`, `advanced`.
-- A store ticks what it needs (`StarterLinesModal`, nothing ticked
-  beforehand); `take` skips a line it has by name or by type. What it
-  took is its own line. **Changing the list changes no store.**
-- A line for a department type sits on the side the type says and
-  becomes that type's line; a type with a built-in place is refused.
+- A store meets them in the Daily book's Add line popup
+  (`StoreBookLines.tsx`): a press on one fills in its name. What it
+  saves is its own line. **Changing the list changes no store.**
 
 ## Opening balance and yesterday's closing cash
 The day answers `previous_closing` (`formulas.previous_entry`: the
@@ -388,14 +490,18 @@ by itself**, because both figures are what a person counted.
 
 ## The store's own lines
 `Services/lines.py`, tables `retail_store_book_line` and
-`retail_store_daily_line_value`, the Lines tab of the Chart of
-accounts page (same switch). The owner (2026-11-28): every store has
+`retail_store_daily_line_value`, "Add line" and "Edit lines" under In
+and Out on the Daily book's day (`StoreBookLines.tsx`; there was a Lines
+tab on the Chart of accounts until 2026-12-24). With a register or
+without one, for whoever has `chart_of_accounts.update`. The owner (2026-11-28): every store has
 its own daily book fields; two of their stores show different sets.
 
 - **A store adds a line**: name (unique among its own, at most 40) and
-  column (Sales, Tenders, Deposit & balance). Its key is `line:<id>`;
+  column: the card it was added under, In (Sales) or Out (Tenders).
+  Its key is `line:<id>`;
   it sits at the end of its column in the section `store_lines`
-  ("Your lines"). Its Sales and Tenders lines are chart of accounts
+  ("Your lines"; the day page shows no such heading: they read on from
+  the lines above, owner 2026-12-24). Its Sales and Tenders lines are chart of accounts
   targets (`store_targets`), its Deposit lines are not, like the
   built-in ones.
 - **A store switches a line off** it does not use, built-in or its
@@ -416,8 +522,11 @@ its own daily book fields; two of their stores show different sets.
 
 ## Every line is an account; formulas
 `Services/formulas.py`, migration `a3d8f1c6e9b2` (phase 3 of the
-owner's retail engine, 2026-12-10). The Lines tab's one form
-(`frontend/src/components/StoreBookLineForm.tsx`) adds and edits.
+owner's retail engine, 2026-12-10). **No page makes a code, a formula, a
+carried line or a hidden one any more** (the Lines tab's long form went
+on 2026-12-24; "Add line" makes plain typed lines). The engine stays:
+lines made before keep working, and phase 4 builds on it. The routes
+still take these fields.
 
 - **A code** names each line in a formula: a built-in line's key in
   capitals (`BUILTIN_CODES`, fixed), a store's own line its own
@@ -438,8 +547,10 @@ owner's retail engine, 2026-12-10). The Lines tab's one form
   only a typed / register line can be carried).
 - **A formula** is `+ - * / ( )` over codes, `SUM_SECTION(IN|OUT|
   DEPOSIT)` (the column's in-total lines, never itself),
-  `SALES_TAX_RATE` (Store info) and `COMMISSION(<type>)` (Department
-  types). Rates come from settings, never typed (owner); a plain number
+  `SALES_TAX_RATE` (Store info) and `COMMISSION(<type>)` (the percent
+  that counted that day on the store's own departments that were of the
+  type then, the lowest when they differ; one that joins, leaves or is
+  deleted later moves no day before; never the type's own). Rates come from settings, never typed (owner); a plain number
   is allowed for what no setting holds (`* 100`). Figures read as
   dollars, the result is rounded half up to the cent; a division by
   zero is 0.

@@ -3,13 +3,13 @@ import { useQueryClient } from "@tanstack/react-query";
 
 import {
   PACK_STATUS_TONES, activateLotteryPack, createLotteryGame, receiveLotteryPack,
-  recordLotteryCount, returnLotteryPack, settleLotteryPack,
+  recordLotteryCount, reopenLotteryPack, returnLotteryPack, settleLotteryPack,
   updateLotteryGame, updateLotteryPack, useLotteryDay, useLotteryGames, useLotteryPacks,
   type LotteryDayRow, type LotteryGame, type LotteryPack,
 } from "../api/lottery";
 import { apiErrorMessage } from "../lib/api";
 import { canDo } from "../lib/access";
-import { useUnsavedGuard } from "../lib/useUnsavedGuard";
+import { activeUnsavedMessage, useUnsavedGuard } from "../lib/useUnsavedGuard";
 import { fmtMoney2 } from "../lib/formatters";
 import {
   Alert, Button, Card, Checkbox, ConfirmDialog, DataTable, DateInput, EmptyState,
@@ -18,7 +18,7 @@ import {
   TabsBar, TabsButton, Table, tdStyle, thStyle, useToast, type DataColumn,
 } from "../components/ui";
 import styles from "./Lottery.module.css";
-import { todayIso } from "../lib/datetime";
+import { isIsoDay, todayIso } from "../lib/datetime";
 import LotteryDaySheet from "../components/LotteryDaySheet";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { t, useT, type MessageKey } from "../i18n";
@@ -38,6 +38,13 @@ const PACK_STATUS_LABELS: Record<string, MessageKey> = {
 function packStatusLabel(status: string): string {
   return Object.hasOwn(PACK_STATUS_LABELS, status) ? t(PACK_STATUS_LABELS[status]) : status;
 }
+/** What closes a pack, and the undo of either. */
+type PackEnd = "settle" | "return" | "reopen";
+const PACK_END: Record<PackEnd, Record<"title" | "message" | "button" | "done", MessageKey>> = {
+  settle: { title: "lot.settleTitle", message: "lot.settleMessage", button: "lot.settle", done: "lot.packSettled" },
+  return: { title: "lot.returnTitle", message: "lot.returnMessage", button: "lot.returnToState", done: "lot.packReturned" },
+  reopen: { title: "lot.reopenTitle", message: "lot.reopenMessage", button: "lot.reopen", done: "lot.packReopened" },
+};
 // The Packs list's status filter: the value is what the server's
 // `?status=` takes (one status or a comma list); "" = every pack.
 const PACK_FILTERS: { value: string; label: MessageKey }[] = [
@@ -50,11 +57,19 @@ const PACK_FILTERS: { value: string; label: MessageKey }[] = [
 ];
 const OPEN_PACK = ["received", "active"];
 
+type Tab = "sheet" | "day" | "packs" | "games";
+
 export default function Lottery() {
   useT(); // re-render on a language switch
   // The day sheet (the terminal's receipt) comes first: it is the
   // daily work (owner, 2026-12-15).
-  const [tab, setTab] = useState<"sheet" | "day" | "packs" | "games">("sheet");
+  const [tab, setTabNow] = useState<Tab>("sheet");
+  const [asked, setAsked] = useState<Tab | null>(null);
+  // Another tab takes the form off the screen, and what was typed with it.
+  const setTab = (next: Tab) => {
+    if (next !== tab && activeUnsavedMessage() !== null) setAsked(next);
+    else setTabNow(next);
+  };
   return (
     <PageShell maxWidth="64rem">
       <PageCrumbs />
@@ -84,6 +99,16 @@ export default function Lottery() {
       {tab === "day" && <DayCloseTab />}
       {tab === "packs" && <PacksTab />}
       {tab === "games" && <GamesTab />}
+      <ConfirmDialog
+        open={asked !== null}
+        title={t("unsaved.title")}
+        message={t("unsaved.message")}
+        confirmLabel={t("unsaved.leave")}
+        cancelLabel={t("unsaved.keepEditing")}
+        confirmTone="danger"
+        onConfirm={() => { if (asked) setTabNow(asked); setAsked(null); }}
+        onCancel={() => setAsked(null)}
+      />
     </PageShell>
   );
 }
@@ -120,6 +145,8 @@ function DayCloseTab() {
   const guard = useUnsavedGuard(dirty && !busy);
 
   function pickDay(next: string) {
+    // A date box emptied on the way to another day: keep this one.
+    if (!isIsoDay(next)) return;
     // Another day would drop the counts typed for this one.
     guard.confirmLeave(() => {
       setDrafts({});
@@ -166,11 +193,13 @@ function DayCloseTab() {
     <Section
       title={t("lot.tabDay")}
       actions={
-        <DateInput
-          aria-label={t("lot.countDate")}
-          value={day}
-          onChange={(e) => pickDay(e.target.value)}
-        />
+        <div className={styles.dayBox}>
+          <DateInput
+            aria-label={t("lot.countDate")}
+            value={day}
+            onChange={(e) => pickDay(e.target.value)}
+          />
+        </div>
       }
     >
       {summary.isLoading && <Loading />}
@@ -316,32 +345,37 @@ function PacksTab() {
   // both ask first, with the day it happened. The failure shows
   // inside the dialog.
   const [pending, setPending] =
-    useState<{ kind: "settle" | "return"; pack: LotteryPack } | null>(null);
+    useState<{ kind: PackEnd; pack: LotteryPack } | null>(null);
   const [pendingOn, setPendingOn] = useState(todayIso());
+  // A pack on sale goes back with its last count.
+  const [pendingNext, setPendingNext] = useState("");
   const [pendingBusy, setPendingBusy] = useState(false);
   const [pendingErr, setPendingErr] = useState<string | null>(null);
+
+  const pendingKind: PackEnd = pending?.kind ?? "settle";
 
   function refresh() {
     void qc.invalidateQueries({ queryKey: ["lottery"] });
   }
 
-  function ask(kind: "settle" | "return", pack: LotteryPack) {
+  function ask(kind: PackEnd, pack: LotteryPack) {
     setPendingErr(null);
     setPendingOn(todayIso());
+    setPendingNext("");
     setPending({ kind, pack });
   }
 
   async function confirmPending() {
     if (!pending || pendingBusy) return;
-    const fn = pending.kind === "settle" ? settleLotteryPack : returnLotteryPack;
     setPendingBusy(true);
     setPendingErr(null);
     try {
-      await fn(pending.pack.id, pendingOn);
+      if (pending.kind === "settle") await settleLotteryPack(pending.pack.id, pendingOn);
+      else if (pending.kind === "return") {
+        await returnLotteryPack(pending.pack.id, pendingOn, parseCount(pendingNext));
+      } else await reopenLotteryPack(pending.pack.id);
       toast({
-        message: pending.kind === "settle"
-          ? t("lot.packSettled", { pack: pending.pack.pack_number })
-          : t("lot.packReturned", { pack: pending.pack.pack_number }),
+        message: t(PACK_END[pending.kind].done, { pack: pending.pack.pack_number }),
         tone: "success",
       });
       setPending(null);
@@ -390,6 +424,12 @@ function PacksTab() {
               hidden: !OPEN_PACK.includes(p.status),
               onClick: () => ask("return", p),
             },
+            {
+              label: t("lot.reopen"),
+              perm: "lottery.update",
+              hidden: OPEN_PACK.includes(p.status),
+              onClick: () => ask("reopen", p),
+            },
           ]}
         />
       ),
@@ -420,15 +460,17 @@ function PacksTab() {
           emptyTitle={t("lot.noPacks")}
           emptyBody={statusFilter === PACK_FILTERS[0].value ? t("lot.noPacksBody") : t("lot.noPacksFiltered")}
           toolbar={
-            <Select
-              aria-label={t("lot.filterStatus")}
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-            >
-              {PACK_FILTERS.map((f) => (
-                <option key={f.value} value={f.value}>{t(f.label)}</option>
-              ))}
-            </Select>
+            <div className={styles.statusFilter}>
+              <Select
+                aria-label={t("lot.filterStatus")}
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+              >
+                {PACK_FILTERS.map((f) => (
+                  <option key={f.value} value={f.value}>{t(f.label)}</option>
+                ))}
+              </Select>
+            </div>
           }
         />
       </Card>
@@ -469,21 +511,30 @@ function PacksTab() {
       )}
       <ConfirmDialog
         open={pending != null}
-        title={pending?.kind === "return"
-          ? t("lot.returnTitle", { pack: pending.pack.pack_number })
-          : t("lot.settleTitle", { pack: pending?.pack.pack_number ?? "" })}
+        title={t(PACK_END[pendingKind].title, { pack: pending?.pack.pack_number ?? "" })}
         message={
           <div className={styles.modalForm}>
             <p className={styles.confirmText}>
-              {pending?.kind === "return" ? t("lot.returnMessage") : t("lot.settleMessage")}
+              {pendingKind === "reopen" && pending?.pack.activated_on == null
+                ? t("lot.reopenReceived") : t(PACK_END[pendingKind].message)}
             </p>
-            <Field label={pending?.kind === "return" ? t("lot.returnedOn") : t("lot.settledOn")}>
-              <DateInput value={pendingOn} onChange={(e) => setPendingOn(e.target.value)} />
-            </Field>
+            {pendingKind !== "reopen" && (
+              <Field label={pendingKind === "return" ? t("lot.returnedOn") : t("lot.settledOn")}>
+                <DateInput value={pendingOn} onChange={(e) => setPendingOn(e.target.value)} />
+              </Field>
+            )}
+            {pending?.kind === "return" && pending.pack.status === "active" && (
+              <Field label={t("lot.returnNext")} hint={t("lot.returnNextHint")}>
+                <Input
+                  type="number" min={0} value={pendingNext}
+                  onChange={(e) => setPendingNext(e.target.value)}
+                />
+              </Field>
+            )}
           </div>
         }
-        confirmLabel={pending?.kind === "return" ? t("lot.returnToState") : t("lot.settle")}
-        confirmTone="danger"
+        confirmLabel={t(PACK_END[pendingKind].button)}
+        confirmTone={pendingKind === "reopen" ? undefined : "danger"}
         busy={pendingBusy}
         error={pendingErr}
         onConfirm={() => { void confirmPending(); }}
@@ -849,7 +900,7 @@ function GamesTab() {
       key: "status", header: t("common.status"),
       render: (g) => (
         <Pill tone={g.is_active ? "accent" : "neutral"}>
-          {g.is_active ? t("dept.active") : t("dept.inactive")}
+          {g.is_active ? t("pb.activeCsv") : t("pb.inactiveCsv")}
         </Pill>
       ),
     },
@@ -966,8 +1017,8 @@ function GameModal({
       } else {
         const res = await updateLotteryGame(game.id, {
           name: name.trim(),
+          ...(locked && game.ticket_price ? {} : { ticket_price: price }),
           ...(locked ? {} : {
-            ticket_price: price,
             tickets_per_pack: Number.parseInt(perPack, 10) || 0,
           }),
         });
@@ -1012,7 +1063,8 @@ function GameModal({
         {locked && <Alert tone="info">{t("lot.gameCountedHint")}</Alert>}
         <MoneyInput
           label={t("lot.colTicketPrice")} value={price} onChange={setPrice}
-          fullWidth disabled={locked}
+          // A game saved without a price takes one even once counted.
+          fullWidth required disabled={locked && Boolean(game?.ticket_price)}
         />
         <Field label={t("lot.perPack")}>
           <Input

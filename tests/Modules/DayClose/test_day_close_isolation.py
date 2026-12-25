@@ -10,6 +10,7 @@ Complements `test_day_close.py` (math + happy paths). Pins:
 """
 import pytest
 
+from api.Modules.DayClose.Models import Department
 from tests._app import db, db_session
 from tests.conftest import login_admin, make_employee_client
 
@@ -85,7 +86,7 @@ def test_other_stores_department_and_close_are_404(client, test_store_id):
             {"department_id": dept["id"], "amount": 10.0}]),
     ).status_code == 404
 
-    assert client.get("/api/v2/dayclose/departments?include_inactive=1",
+    assert client.get("/api/v2/dayclose/departments",
                       headers=h_b).json()["departments"] == []
     b_day = client.get("/api/v2/dayclose/day/2026-08-20",
                        headers=h_b).json()
@@ -105,15 +106,6 @@ def test_same_department_name_allowed_in_different_stores(
     _, h_b = _second_store_admin(client)
     _dept(client, h_a, "Produce")
     _dept(client, h_b, "Produce")
-
-
-def test_sub_department_parent_from_other_store_is_404(client, test_store_id):
-    h_a = _h(login_admin(client, test_store_id))
-    parent_a = _dept(client, h_a, "Tobacco")
-    _, h_b = _second_store_admin(client)
-    resp = client.post("/api/v2/dayclose/departments", headers=h_b,
-                       json={"name": "Cigs", "parent_id": parent_a["id"]})
-    assert resp.status_code == 404
 
 
 def test_requests_without_token_are_401(client):
@@ -193,9 +185,6 @@ def test_department_validation_and_rename_conflict(client, test_store_id):
                        json={"name": ""}).status_code == 422
     assert client.post("/api/v2/dayclose/departments", headers=h,
                        json={"name": "x" * 81}).status_code == 422
-    assert client.post("/api/v2/dayclose/departments", headers=h,
-                       json={"name": "n", "sort_order": -1}
-                       ).status_code == 422
     # Renaming onto another department (case-insensitive) conflicts.
     resp = client.put(f"/api/v2/dayclose/departments/{b['id']}",
                       headers=h, json={"name": "ALPHA"})
@@ -222,8 +211,8 @@ def test_deleted_department_hidden_unless_requested(
                          headers=h).status_code == 200
     assert client.get("/api/v2/dayclose/departments",
                       headers=h).json()["departments"] == []
-    assert len(client.get("/api/v2/dayclose/departments?include_inactive=1",
-                          headers=h).json()["departments"]) == 1
+    with db_session():
+        assert db.session.get(Department, d["id"]) is not None
 
 
 # ── audit trail ─────────────────────────────────────────────
@@ -233,7 +222,7 @@ def test_every_mutation_is_audited(client, test_store_id):
     h = _h(login_admin(client, test_store_id))
     d = _dept(client, h, "Audited")
     client.put(f"/api/v2/dayclose/departments/{d['id']}", headers=h,
-               json={"sort_order": 3})
+               json={"is_ebt": True})
     day = client.post("/api/v2/dayclose/day/2026-08-20/closes",
                       headers=h, json=_body()).json()
     client.delete(f"/api/v2/dayclose/closes/{day['closes'][0]['id']}",

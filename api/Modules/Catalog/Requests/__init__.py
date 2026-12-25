@@ -18,6 +18,9 @@ MAX_IMPORT_BYTES = 20 * 1024 * 1024
 
 # ── Vendors ────────────────────────────────────────────────
 
+# No bill or price is near this; past it the database cannot hold it.
+MAX_MONEY = 10_000_000_000
+
 
 class VendorWriteRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -79,17 +82,17 @@ class ItemWriteRequest(BaseModel):
     name:            str = Field(..., min_length=1, max_length=160)
     department_id:   int | None = Field(None, ge=1)
     vendor_id:       int | None = Field(None, ge=1)
-    price:           float = Field(0, ge=0)
-    cost:            float = Field(0, ge=0)
+    price:           float = Field(0, ge=0, le=MAX_MONEY)
+    cost:            float = Field(0, ge=0, le=MAX_MONEY)
     is_taxable:      bool = True
     # Item-editor parity (P2-5): vendor ordering number, size
     # label, case pack fields, EBT eligibility.
     item_number:     str = Field("", max_length=40)
     size:            str = Field("", max_length=40)
-    case_size:       int | None = Field(None, ge=1)
-    case_cost:       float | None = Field(None, ge=0)
+    case_size:       int | None = Field(None, ge=1, le=1_000_000)
+    case_cost:       float | None = Field(None, ge=0, le=MAX_MONEY)
     # The vendor's discount per case; the unit cost is after it.
-    case_discount:   float | None = Field(None, ge=0)
+    case_discount:   float | None = Field(None, ge=0, le=MAX_MONEY)
     is_ebt:          bool = False
 
 
@@ -104,17 +107,17 @@ class ItemUpdateRequest(BaseModel):
     # update, so 0 is the only way to unset an optional FK.
     department_id:   int | None = Field(None, ge=0)
     vendor_id:       int | None = Field(None, ge=0)
-    price:           float | None = Field(None, ge=0)
-    cost:            float | None = Field(None, ge=0)
+    price:           float | None = Field(None, ge=0, le=MAX_MONEY)
+    cost:            float | None = Field(None, ge=0, le=MAX_MONEY)
     is_taxable:      bool | None = None
     is_active:       bool | None = None
     item_number:     str | None = Field(None, max_length=40)
     size:            str | None = Field(None, max_length=40)
     # 0 clears case_size / case_cost (None = leave unchanged),
     # mirroring the FK-clear sentinel above.
-    case_size:       int | None = Field(None, ge=0)
-    case_cost:       float | None = Field(None, ge=0)
-    case_discount:   float | None = Field(None, ge=0)
+    case_size:       int | None = Field(None, ge=0, le=1_000_000)
+    case_cost:       float | None = Field(None, ge=0, le=MAX_MONEY)
+    case_discount:   float | None = Field(None, ge=0, le=MAX_MONEY)
     is_ebt:          bool | None = None
 
 
@@ -248,10 +251,11 @@ class InvoiceLineWrite(BaseModel):
 
     item_id:     int | None = Field(None, ge=1)
     description: str = Field("", max_length=160)
-    quantity:    float = Field(1, gt=0)
-    unit_cost:   float = Field(0, ge=0)
+    # Capped apart: their product has to fit the line's money column.
+    quantity:    float = Field(1, gt=0, le=1_000_000)
+    unit_cost:   float = Field(0, ge=0, le=10_000_000)
     # The printed extended amount — omit to derive quantity × cost.
-    line_total:  float | None = Field(None, ge=0)
+    line_total:  float | None = Field(None, ge=0, le=MAX_MONEY)
 
 
 class InvoiceWriteRequest(BaseModel):
@@ -261,9 +265,9 @@ class InvoiceWriteRequest(BaseModel):
     invoice_number: str = Field(..., min_length=1, max_length=60)
     invoice_date:   str = Field(..., min_length=10, max_length=10)
     due_date:       str | None = Field(None, min_length=10, max_length=10)
-    subtotal:       float = Field(0, ge=0)
-    tax:            float = Field(0, ge=0)
-    other:          float = Field(0, ge=0)
+    subtotal:       float = Field(0, ge=0, le=MAX_MONEY)
+    tax:            float = Field(0, ge=0, le=MAX_MONEY)
+    other:          float = Field(0, ge=0, le=MAX_MONEY)
     status:         str = Field("open", pattern="^(open|paid)$")
     paid_on:        str | None = Field(None, min_length=10, max_length=10)
     notes:          str = Field("", max_length=500)
@@ -284,9 +288,9 @@ class InvoiceUpdateRequest(BaseModel):
     invoice_date:   str | None = Field(None, min_length=10, max_length=10)
     due_date:       str | None = Field(None, min_length=10, max_length=10)
     clear_due_date: bool = False
-    subtotal:       float | None = Field(None, ge=0)
-    tax:            float | None = Field(None, ge=0)
-    other:          float | None = Field(None, ge=0)
+    subtotal:       float | None = Field(None, ge=0, le=MAX_MONEY)
+    tax:            float | None = Field(None, ge=0, le=MAX_MONEY)
+    other:          float | None = Field(None, ge=0, le=MAX_MONEY)
     status:         str | None = Field(None, pattern="^(open|paid)$")
     paid_on:        str | None = Field(None, min_length=10, max_length=10)
     notes:          str | None = Field(None, max_length=500)

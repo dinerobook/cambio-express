@@ -1,7 +1,7 @@
-"""A department's own tax rate (Account → Departments, owner 2026-11-20).
+"""A department's own sales tax (owner, 2026-11-20; again 2026-12-23,
+after it was taken off with the fields Gilbarco does not have).
 
-Ticking "Taxable" on the department form shows a "Tax rate (%)" box,
-empty by default. The rate travels as a fraction (0.0825 = 8.25 %), like
+Taxable on the department form opens "Sales tax (%)", empty by default. The rate travels as a fraction (0.0825 = 8.25 %), like
 the store's sales tax rate. Pins:
   * the rate round-trips on create and update,
   * no rate is fine (the box starts empty),

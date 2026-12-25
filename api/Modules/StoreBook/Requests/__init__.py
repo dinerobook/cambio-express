@@ -11,6 +11,11 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 
+# No store's day is near these; past them the database cannot hold it.
+Cents = Annotated[int, Field(ge=-10**12, le=10**12)]
+Gallons = Annotated[float, Field(ge=-10**8, le=10**8)]
+
+
 class StoreBookFieldSpec(BaseModel):
     """One input on the sheet."""
     model_config = ConfigDict(extra="forbid")
@@ -60,10 +65,11 @@ class StoreBookTotals(BaseModel):
 class StoreBookRegisterItem(BaseModel):
     """Something the register reported that sits on no line: a
     department number the store has not set up, a department whose
-    type has no line, or a payment type the book does not know."""
+    type has no line, a payment type the book does not know, or a line
+    the store switched off (`code` its key)."""
     model_config = ConfigDict(extra="forbid")
 
-    kind: Literal["department", "payment_type"]
+    kind: Literal["department", "payment_type", "line"]
     code: str
     name: str
     amount_cents: int
@@ -178,11 +184,12 @@ class StoreBookDayResponse(BaseModel):
     values: dict[str, int]
     counts: dict[str, float]
     originals: dict[str, int]
+    # The boxes a person typed 0 in: shown as 0.00, not as empty.
+    typed_zeros: list[str]
     totals: StoreBookTotals
     notes: str
     is_locked: bool
     locked_at: str | None
-    updated_at: str | None
     # The layout, served with the data so the page can't hold a
     # stale copy of the field list.
     layout: list[StoreBookColumnSpec]
@@ -203,11 +210,14 @@ class StoreBookUpdateRequest(BaseModel):
     Unknown keys are rejected by the Service rather than dropped
     here, so a typo surfaces as an error instead of a save that
     silently discarded a number.
+
+    ``null`` = the box was left empty: it takes the register's figure
+    when there is one (owner, 2026-12-24). 0 is a number a person typed.
     """
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
-    values: dict[str, int] | None = None
-    counts: dict[str, float] | None = None
+    values: dict[str, Cents | None] | None = None
+    counts: dict[str, Gallons | None] | None = None
     notes: str | None = Field(None, max_length=2000)
 
 
@@ -228,14 +238,11 @@ class StoreBookMonthRow(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     entry_date: str
+    # What was sold (the lines the Retail P&L counts as sales); the
+    # whole In column has opening cash and tax in it too.
     sales_cents: int
-    tenders_cents: int
-    deposit_cents: int
     over_short_cents: int
     is_locked: bool
-    # The closing cash is typed. Without it the day only looks short
-    # (a store that never counts its cash), so no over / short shows.
-    cash_counted: bool
     # The Lottery day sheet's over / short for the day, which the page
     # adds to ``over_short_cents`` like the day page does; None without
     # the Lottery module or a typed receipt.
@@ -286,7 +293,8 @@ class StoreBookAccountDepartment(BaseModel):
     effect: Literal[1, -1]
     default_line: str
     default_effect: Literal[1, -1]
-    is_default: bool
+    # On no line because nobody has said In, Out or "Don't show" yet.
+    waiting: bool
     discount_line: str | None
     refund_line: str | None
     last_amount_cents: int | None
@@ -317,7 +325,6 @@ class StoreBookAccountLastClose(BaseModel):
     ready: bool
     problem: str
     values: dict[str, int]
-    counts: dict[str, float]
 
 
 LineColumn = Literal["sales", "tenders", "deposit", "hidden"]
@@ -393,7 +400,7 @@ class StoreBookAccountsResponse(BaseModel):
 
     # The sheet's layout with every line, hidden ones too, for names.
     layout: list[StoreBookColumnSpec]
-    # Every line of the sheet, for the Lines tab.
+    # Every line of the sheet (which are off, and their column).
     lines: list[StoreBookLineRow]
     # The lines a department may be put on.
     targets: list[str]
@@ -405,8 +412,10 @@ class StoreBookAccountsResponse(BaseModel):
 
 
 class StoreBookAccountChange(BaseModel):
-    """Put one department on a line. `line` null puts it back on what
-    its type says. `discount_line` / `refund_line` send its discounts
+    """Put one department on a line. `line` "in" or "out" puts it on a
+    line of its own name in that column, made now when there is none
+    (`effect` is then the column's); null puts it back on what its type
+    says. `discount_line` / `refund_line` send its discounts
     (with promotions) and its refunds to a line of their own; null
     leaves them in its sales, and a field not sent keeps what is
     stored."""
@@ -505,8 +514,9 @@ class StarterLineRow(BaseModel):
     name: str
     column: LineColumn
     category: AccountCategory
-    # The department type whose sales land on it; null = typed by hand.
-    type_key: str | None
+    # A register sells this in a department of its own: offered only to
+    # a store that types its day by hand.
+    from_register: bool
     note: str
 
 
@@ -516,6 +526,21 @@ class StarterLineListResponse(BaseModel):
     rows: list[StarterLineRow]
 
 
+class StoreBookSheetLine(StoreBookLineRow):
+    """A line with what the register puts on it: the departments
+    (their discounts and refunds too) and its own totals."""
+    departments: list[str]
+    register_fills: bool
+
+
+class StoreBookLinesResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    lines: list[StoreBookSheetLine]
+    # The superadmin's ready-made lines this store does not have.
+    ready: list[StarterLineRow]
+
+
 class StarterLineResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -523,39 +548,19 @@ class StarterLineResponse(BaseModel):
 
 
 class StarterLineWriteRequest(BaseModel):
-    """A category left out is the type's, or the column's; a line for a
-    department type sits on the side the type says."""
+    """A category left out is the column's."""
     model_config = ConfigDict(extra="forbid")
 
     level: StarterLevel
     name: LineName
-    column: LineColumn = "sales"
+    column: Literal["sales", "tenders"] = "sales"
     category: AccountCategory | None = None
-    type_key: str | None = Field(None, max_length=30)
     note: str = Field("", max_length=160)
-
-
-class StoreBookStarterLine(StarterLineRow):
-    # The store has a line of this name, or its type's line.
-    have: bool
-
-
-class StoreBookStarterLinesResponse(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    rows: list[StoreBookStarterLine]
-
-
-class StoreBookStarterTakeRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    ids: list[int] = Field(..., min_length=1, max_length=200)
 
 
 __all__ = [
     "StarterLineListResponse", "StarterLineResponse", "StarterLineRow",
-    "StarterLineWriteRequest", "StoreBookStarterLine",
-    "StoreBookStarterLinesResponse", "StoreBookStarterTakeRequest",
+    "StarterLineWriteRequest", "StoreBookLinesResponse", "StoreBookSheetLine",
     "StoreBookLineCreateRequest", "StoreBookLineRow",
     "StoreBookLineUpdateRequest",
     "StoreBookAccountChange", "StoreBookAccountDepartment",

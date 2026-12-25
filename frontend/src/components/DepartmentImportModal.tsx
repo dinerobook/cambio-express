@@ -3,32 +3,32 @@ import { useMemo, useRef, useState } from "react";
 import {
   checkModisoftDepartments,
   importDepartments,
+  useDepartmentTypes,
   type DepartmentImportCheck,
   type DepartmentImportCheckRow,
-  type DepartmentType,
+  type DepartmentTypeGroup,
 } from "../api/dayclose";
 import { apiErrorMessage } from "../lib/api";
-import { ratePercentText } from "../lib/departmentTypes";
+import { MERCHANDISE_GROUP, groupName, taxText } from "../lib/departmentTypes";
 import { fmtNumber } from "../lib/formatters";
 import {
   InfoTip,
-  Alert, Button, Checkbox, KpiCard, KpiGrid, Modal, ModalActions, Pill,
+  Alert, Button, Checkbox, ErrorState, KpiCard, KpiGrid, Modal, ModalActions, Pill,
   Select, Table, useToast,
 } from "./ui";
-import { DepartmentTypeOptions } from "./DepartmentTypeOptions";
 import styles from "./DepartmentImportModal.module.css";
 import { t, tn, useT, type MessageKey, type PluralBase } from "../i18n";
 
-// Account → Departments → "Import from Modisoft" (owner, 2026-11-19).
+// Setup → Departments → "Import from Modisoft" (owner, 2026-11-19).
 // The person picks Modisoft's departments export; the server CHECKS it
-// (nothing written) and plans each row. Modisoft has five types and
-// DineroBook splits Lottery and Services by the daily book line their
-// sales land on, so those rows come with a guess from the name and are
-// marked: the person confirms the type here, inside the import, and
-// only then does anything save. Rules: api/Modules/DayClose/Services/
-// modisoft_departments.py.
+// (nothing written) and plans each row: its type comes from its name
+// and Modisoft's type. A row the two disagree on is marked, and the
+// person picks the type here (owner, 2026-12-23) before anything
+// saves. Rules:
+// api/Modules/DayClose/Services/modisoft_departments.py.
 
-const EDIT_PERM = "day_close.update";
+// The server also asks for Edit when a row changes a department.
+const ADD_PERM = "departments.create";
 
 const ISSUE_TEXT: Record<string, PluralBase> = {
   no_name: "deptImport.issue.no_name",
@@ -46,12 +46,12 @@ const CHANGE_TEXT: Record<string, MessageKey> = {
   pos: "deptImport.change.pos",
 };
 
-// Rows whose Modisoft type covers several DineroBook types.
-const NARROWED = new Set(["lottery", "services"]);
-
 interface Choice {
   include: boolean;
-  type: DepartmentType;
+  group: string;
+  negative: boolean;
+  /** A person picked the answer. */
+  said?: boolean;
 }
 
 export function DepartmentImportModal({
@@ -71,6 +71,8 @@ export function DepartmentImportModal({
   const [busy, setBusy] = useState<"" | "check" | "import">("");
   const [error, setError] = useState<string | null>(null);
   const toast = useToast();
+  const types = useDepartmentTypes();
+  const groups = types.data?.groups ?? [];
 
   function reset() {
     setFile(null); setReport(null); setChoices({}); setOnlyToCheck(false);
@@ -84,7 +86,10 @@ export function DepartmentImportModal({
       const r = await checkModisoftDepartments(next);
       setReport(r);
       setChoices(Object.fromEntries(r.rows.map((row) => [
-        row.line, { include: row.include, type: row.department_type },
+        row.line, {
+          include: row.include, group: row.type_group,
+          negative: row.is_negative_sales,
+        },
       ])));
     } catch (err) {
       setError(apiErrorMessage(err, t("deptImport.readFailed"), { anyError: true }));
@@ -97,7 +102,7 @@ export function DepartmentImportModal({
     () => (report?.rows ?? []).filter((r) => choices[r.line]?.include),
     [report, choices],
   );
-  const toCheck = picked.filter((r) => !r.type_sure);
+  const toCheck = picked.filter((r) => !r.type_sure && !choices[r.line].said);
 
   async function runImport() {
     if (!picked.length || busy) return;
@@ -106,11 +111,14 @@ export function DepartmentImportModal({
       const done = await importDepartments(picked.map((r) => ({
         name: r.name,
         pos_code: r.pos_code,
-        department_type: choices[r.line].type,
+        type_group: choices[r.line].group,
+        is_negative_sales: choices[r.line].negative,
         is_taxable: r.is_taxable,
         tax_rate: r.tax_rate,
         min_age: r.min_age,
         nacs_code: r.nacs_code,
+        // A doubt nobody looked at stays one: the page goes on asking.
+        answered: r.type_sure || Boolean(choices[r.line].said),
       })));
       toast({
         message: t("deptImport.done", {
@@ -131,8 +139,10 @@ export function DepartmentImportModal({
     setChoices((c) => ({ ...c, [line]: { ...c[line], ...next } }));
   }
 
+  // The last one looked at: the box that filters is gone, so is its
+  // filter.
   const shown = (report?.rows ?? []).filter(
-    (r) => !onlyToCheck || (!r.type_sure && choices[r.line]?.include),
+    (r) => !(onlyToCheck && toCheck.length > 0) || (!r.type_sure && choices[r.line]?.include),
   );
 
   return (
@@ -170,6 +180,12 @@ export function DepartmentImportModal({
           {file && <span className={styles.fileName}>{file.name}</span>}
         </div>
         {error && <Alert tone="error">{error}</Alert>}
+        {types.isError && !types.data && (
+          <ErrorState
+            message={t("dept.typePick.loadFailed")}
+            onRetry={() => { void types.refetch(); }}
+          />
+        )}
         {report && (
           <ReviewSummary
             report={report} picked={picked} toCheck={toCheck.length}
@@ -201,6 +217,7 @@ export function DepartmentImportModal({
                   key={row.line}
                   row={row}
                   choice={choices[row.line]}
+                  groups={groups}
                   disabled={busy !== ""}
                   onChange={(next) => setChoice(row.line, next)}
                 />
@@ -217,7 +234,7 @@ export function DepartmentImportModal({
           {t("common.cancel")}
         </Button>
         <Button
-          type="button" perm={EDIT_PERM}
+          type="button" perm={ADD_PERM}
           busy={busy === "import"}
           disabled={busy !== "" || picked.length === 0}
           onClick={() => { void runImport(); }}
@@ -233,12 +250,17 @@ export function DepartmentImportModal({
 
 /** "New", "Update" or "Up to date" for a row, counting a type the
  *  person changed. */
-function rowStatus(row: DepartmentImportCheckRow, type: DepartmentType) {
+function rowStatus(row: DepartmentImportCheckRow, { group, negative }: Choice) {
   if (row.status === "new" || row.status === "skip") {
     return { status: row.status, changes: row.changes };
   }
   const others = row.changes.filter((c) => c !== "type");
-  const changes = row.existing_type !== type ? [...others, "type" as const] : others;
+  // As planned: what the server found. Changed here: against the file's
+  // department, and a changed tick always counts.
+  const planned = row.type_group === group && row.is_negative_sales === negative;
+  const moved = planned ? row.changes.includes("type")
+    : row.existing_type_group !== group || row.is_negative_sales !== negative;
+  const changes = moved ? [...others, "type" as const] : others;
   return { status: changes.length ? "update" : "same", changes };
 }
 
@@ -251,7 +273,7 @@ function ReviewSummary({
   choices: Record<number, Choice>;
 }) {
   useT(); // re-render on a language switch
-  const statuses = picked.map((r) => rowStatus(r, choices[r.line].type).status);
+  const statuses = picked.map((r) => rowStatus(r, choices[r.line]).status);
   const count = (s: string) => statuses.filter((x) => x === s).length;
   const unused = report.rows.filter((r) => r.unused && !choices[r.line]?.include).length;
   return (
@@ -295,18 +317,19 @@ function ReviewSummary({
 }
 
 function ReviewRow({
-  row, choice, disabled, onChange,
+  row, choice, groups, disabled, onChange,
 }: {
   row: DepartmentImportCheckRow;
   choice: Choice;
+  groups: DepartmentTypeGroup[];
   disabled: boolean;
   onChange: (next: Partial<Choice>) => void;
 }) {
   useT(); // re-render on a language switch
   const skip = row.status === "skip";
-  const needsLook = !row.type_sure && choice.include;
-  const { status, changes } = rowStatus(row, choice.type);
-  const group = NARROWED.has(row.type_group) ? row.type_group : undefined;
+  const needsLook = !row.type_sure && choice.include && !choice.said;
+  const { status, changes } = rowStatus(row, choice);
+  const typeBox = useRef<HTMLSelectElement>(null);
   return (
     <tr className={needsLook ? styles.needsLook : skip ? styles.skipped : undefined}>
       <td className={styles.tick}>
@@ -327,17 +350,45 @@ function ReviewRow({
       <td>{row.modisoft_type || <span className={styles.muted}>—</span>}</td>
       <td>
         <Select
+          ref={typeBox}
           className={styles.typePick}
           aria-label={t("deptImport.typeAria", { name: row.name })}
-          value={choice.type}
+          value={choice.group}
           disabled={disabled || skip}
-          onChange={(e) => onChange({ type: e.target.value as DepartmentType })}
+          onChange={(e) => onChange({ group: e.target.value, said: true })}
         >
-          <DepartmentTypeOptions group={group} />
+          {groups.map((g) => (
+            <option key={g.key} value={g.key}>{groupName(g)}</option>
+          ))}
         </Select>
-        {needsLook && <span className={styles.lookHint}>{t("deptImport.checkThis")}</span>}
+        {(choice.negative || row.is_negative_sales) && (
+          <Checkbox
+            checked={choice.negative} disabled={disabled || skip}
+            onChange={(negative) => onChange({ negative, said: true })}
+          >
+            {t("dept.negativeShort")}
+          </Checkbox>
+        )}
+        {needsLook && (
+          <span className={styles.lookHint}>
+            {t("deptImport.checkThis")}
+            {/* Picking the answer already shown changes nothing, so a
+                right guess needs its own yes. */}
+            <Button
+              tone="ghost" size="sm" disabled={disabled}
+              aria-label={t("deptImport.isRightAria", { name: row.name })}
+              onClick={() => {
+                // This button goes with the question: stay on the row.
+                typeBox.current?.focus();
+                onChange({ said: true });
+              }}
+            >
+              {t("deptImport.isRight")}
+            </Button>
+          </span>
+        )}
       </td>
-      <td><TaxText row={row} /></td>
+      <td><TaxText row={row} group={choice.group} /></td>
       <td>
         {row.min_age
           ? t("dept.agePlus", { age: String(row.min_age) })
@@ -348,17 +399,11 @@ function ReviewRow({
   );
 }
 
-function TaxText({ row }: { row: DepartmentImportCheckRow }) {
+/** Only goods are saved with a tax. */
+function TaxText({ row, group }: { row: DepartmentImportCheckRow; group: string }) {
   useT(); // re-render on a language switch
-  if (row.is_taxable == null) return <span className={styles.muted}>—</span>;
-  if (!row.is_taxable) return <>{t("dept.nonTaxable")}</>;
-  return (
-    <>
-      {row.tax_rate != null
-        ? t("dept.taxableAt", { rate: ratePercentText(row.tax_rate) })
-        : t("dept.taxable")}
-    </>
-  );
+  if (row.is_taxable == null || group !== MERCHANDISE_GROUP) return <span className={styles.muted}>—</span>;
+  return <>{taxText(row)}</>;
 }
 
 function StatusCell({

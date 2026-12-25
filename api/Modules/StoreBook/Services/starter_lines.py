@@ -2,18 +2,17 @@
 
 "Super admin sub stores ke liye bana dega (basic to advance), phir
 store wala bhi sub kar paye": the superadmin keeps ONE list of lines
-in three levels (``StarterLine``: System → Starting lines); a store
-ticks the ones it needs on Chart of accounts → Lines and gets them as
-its own lines, once.
+in three levels (``StarterLine``: System → Starting lines). "Add line"
+on a store's Daily book offers the ones of that column it does not have
+yet; a press fills in the form, and what the store saves is its own
+line, to rename, switch off or delete (``lines.add_line``).
 
 * Nothing is added to a store by itself, and changing the list changes
-  no store: what a store took is its own, to rename, move, switch off
-  or delete.
-* A line for a department type becomes that type's line
-  (``type_lines``), on the side the type says; the store's departments
-  of the type follow it.
-* A line the store already has (the same name, or its type's line) is
-  skipped, so pressing twice adds nothing twice.
+  no store.
+* A line a register sells in a department of its own (``type_key``:
+  lottery, money orders) is offered only to a store that types its day
+  by hand. With a register the person says In or Out for the department
+  on the Chart of accounts, which makes that line (``department_line``).
 """
 from __future__ import annotations
 
@@ -21,21 +20,17 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
-from api.Modules.DayClose.Models import DepartmentType
 from api.Modules.StoreBook.Models import (
     ACCOUNT_CATEGORIES, COLUMN_CATEGORY, StarterLine,
 )
 from api.Modules.StoreBook.Services import StoreBookError
-from api.Modules.StoreBook.Services.lines import (
-    COLUMNS, add_line, clean_name, own_lines,
-)
-from api.Modules.StoreBook.Services.type_lines import (
-    TYPE_CATEGORY, ensure_type_line, type_lines,
-)
+from api.Modules.StoreBook.Services.lines import clean_name, own_lines
 
 # From what nearly every store needs to what few do.
 LEVELS: tuple[str, ...] = ("basic", "more", "advanced")
 NOTE_MAX = 160
+# In and Out: the columns a line is added to.
+SIDES: tuple[str, ...] = ("sales", "tenders")
 
 
 def _key(name: str | None) -> str:
@@ -49,7 +44,7 @@ def list_starters(db: Session) -> list[StarterLine]:
 
 def _values(
     db: Session, *, level: str, name: str, column: str,
-    category: str | None, type_key: str | None, note: str,
+    category: str | None, note: str,
     but: int | None = None,
 ) -> dict[str, Any]:
     """The cleaned row, or ``StoreBookError`` saying what is wrong."""
@@ -59,23 +54,7 @@ def _values(
     others = [r for r in list_starters(db) if r.id != but]
     if any(_key(r.name) == _key(cleaned) for r in others):
         raise StoreBookError("The list already has a line with that name.")
-    kind = str(type_key or "").strip() or None
-    if kind is not None:
-        dtype = db.query(DepartmentType).filter_by(key=kind).first()
-        if dtype is None:
-            raise StoreBookError("That department type does not exist.")
-        if dtype.book_line:
-            raise StoreBookError(
-                f"{dtype.name!r} already has a built-in place on the Daily book.",
-            )
-        if any(r.type_key == kind for r in others):
-            raise StoreBookError(
-                f"The list already has a line for {dtype.name!r}.",
-            )
-        # The type says the side; money paid out goes on Out.
-        column = "tenders" if dtype.book_side == "out" else "sales"
-        category = category or TYPE_CATEGORY.get(str(dtype.revenue_mode or ""))
-    if column not in COLUMNS:
+    if column not in SIDES:
         raise StoreBookError(f"Unknown column {column!r}.")
     category = category or COLUMN_CATEGORY[column]
     if category not in ACCOUNT_CATEGORIES:
@@ -85,7 +64,7 @@ def _values(
         raise StoreBookError(f"The note is at most {NOTE_MAX} characters.")
     return dict(
         level=level, name=cleaned, column=column, category=category,
-        type_key=kind, note=text,
+        note=text,
     )
 
 
@@ -105,54 +84,30 @@ def update_starter(db: Session, row: StarterLine, **fields: Any) -> StarterLine:
     return row
 
 
-def _names(db: Session, store_id: int) -> set[str]:
-    return {_key(str(line.name)) for line in own_lines(db, store_id)}
-
-
-def for_store(db: Session, store_id: int) -> list[tuple[StarterLine, bool]]:
-    """Every ready-made line, and whether the store has it already."""
-    names = _names(db, store_id)
-    typed = type_lines(db, store_id)
+def ready_for_store(
+    db: Session, store_id: int, *, register: bool,
+) -> list[StarterLine]:
+    """The ready-made lines this store may still add: none it has a line
+    of that name for, and with a ``register`` none its departments make."""
+    names = {_key(str(line.name)) for line in own_lines(db, store_id)}
     return [
-        (r, _key(str(r.name)) in names or (r.type_key or "") in typed)
-        for r in list_starters(db)
+        r for r in list_starters(db)
+        if _key(str(r.name)) not in names and str(r.column) in SIDES
+        and not (register and r.type_key)
     ]
 
 
-def take(
-    db: Session, store_id: int, ids: list[int], *, user_id: int | None,
-) -> list[str]:
-    """Give the store the ticked lines it does not have yet; the names
-    added. The caller commits and audits."""
-    wanted = set(ids)
-    rows = {int(r.id): (r, have) for r, have in for_store(db, store_id)}
-    if not wanted or not wanted <= set(rows):
-        raise StoreBookError("Pick lines from the list.")
-    added: list[str] = []
-    for row_id, (row, have) in rows.items():
-        if row_id not in wanted or have:
-            continue
-        line = None
-        if row.type_key:
-            line = ensure_type_line(
-                db, store_id, str(row.type_key), name=str(row.name),
-                user_id=user_id,
-            )
-            if line is not None:
-                line.category = row.category
-        if line is None:
-            # No type, or a type that has been deleted since or given a
-            # built-in place: a plain line of the store's own.
-            line = add_line(
-                db, store_id, name=str(row.name), column=str(row.column),
-                category=str(row.category), user_id=user_id,
-            )
-        added.append(str(line.name))
-    db.flush()
-    return added
+def starter_fields(row: StarterLine) -> dict[str, Any]:
+    """A row as both pages read it (System → Starting lines, the Daily
+    book's "Add line")."""
+    return dict(
+        id=int(row.id), level=str(row.level), name=str(row.name),
+        column=str(row.column), category=str(row.category),
+        from_register=bool(row.type_key), note=str(row.note or ""),
+    )
 
 
 __all__ = [
-    "LEVELS", "NOTE_MAX", "create_starter", "for_store", "list_starters",
-    "take", "update_starter",
+    "LEVELS", "NOTE_MAX", "create_starter", "list_starters",
+    "ready_for_store", "starter_fields", "update_starter",
 ]

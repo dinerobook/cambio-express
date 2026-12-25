@@ -1,3 +1,4 @@
+import { useSearchParams } from "react-router-dom";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
@@ -40,14 +41,18 @@ const REGISTER_EXPORT_URL = "/api/v2/posimport/naxml/pricebook-export";
 // /app/price-book — the item catalog + vendor directory (P2-2).
 // Two tabs on one page: Items (paginated live search over the
 // price book) and Vendors (the supplier directory items link to).
-// Departments are set up in one place only, Account → Departments
+// Departments are set up in one place only, Setup → Departments
 // (owner, 2026-11-19); an item just picks one. Everything here is an operator-owned catalog
 // (HANDOFF.md §2 product principle) — cashiers can look items up
 // (catalog.read), managing rows needs catalog.update.
 
 export default function PriceBook() {
   useT(); // re-render on a language switch
-  const [tab, setTab] = useState<"items" | "vendors">("items");
+  const [search, setSearch] = useSearchParams();
+  const tab = search.get("tab") === "vendors" ? "vendors" : "items";
+  function setTab(next: "items" | "vendors") {
+    setSearch(next === "vendors" ? { tab: "vendors" } : {}, { replace: true });
+  }
   return (
     <PageShell maxWidth="72rem">
       <PageCrumbs />
@@ -101,7 +106,8 @@ function ItemsTab() {
     ...listQuery, page: filters.page, perPage: filters.perPage,
   });
   const departments = useDepartments();
-  const vendors = useVendors();
+  // Switched-off vendors too: their items are still here to filter.
+  const vendors = useVendors(true);
   const qc = useQueryClient();
   const toastApiError = useApiErrorToast();
   const [adding, setAdding] = useState(false);
@@ -159,7 +165,7 @@ function ItemsTab() {
       key: "status", header: t("common.status"),
       render: (i) => (
         <Pill tone={i.is_active ? "accent" : "neutral"}>
-          {i.is_active ? t("dept.active") : t("dept.inactive")}
+          {i.is_active ? t("pb.activeCsv") : t("pb.inactiveCsv")}
         </Pill>
       ),
       csv: (i) => (i.is_active ? t("pb.activeCsv") : t("pb.inactiveCsv")),
@@ -503,7 +509,7 @@ function VendorsTab() {
       key: "status", header: t("common.status"),
       render: (v) => (
         <Pill tone={v.is_active ? "accent" : "neutral"}>
-          {v.is_active ? t("dept.active") : t("dept.inactive")}
+          {v.is_active ? t("pb.activeCsv") : t("pb.inactiveCsv")}
         </Pill>
       ),
     },

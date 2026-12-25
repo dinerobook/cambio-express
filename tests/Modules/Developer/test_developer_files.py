@@ -312,3 +312,23 @@ def test_header_file_names_are_cleaned():
     from api.Modules.Developer.Services import safe_filename
     assert safe_filename('a"b\r\nc.xml') == "a_b__c.xml"
     assert safe_filename("../..") == "file"
+
+
+def test_a_file_read_in_part_says_so_and_is_no_unknown_file(
+    client, test_store_id, files,
+):
+    from api.Modules.PosImport.Models import PosJournalFile
+    with db_session():
+        for name in ("sale", "movement"):
+            db.session.get(PosJournalFile, files[name]).parse_error = "one part"
+        db.session.commit()
+    headers = _impersonate(client, test_store_id)
+
+    def one(name):
+        return client.get(
+            f"/api/v2/developer/files/{files[name]}", headers=headers,
+        ).json()["file"]
+
+    assert [(one(n)["imported"], one(n)["partly"]) for n in (
+        "sale", "movement", "broken", "pricebook",
+    )] == [(False, True), (False, False), (False, False), (False, False)]

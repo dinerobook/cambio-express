@@ -7,7 +7,7 @@ each store gets one line per department type it uses."""
 import importlib.util
 from pathlib import Path
 
-from api.Modules.DayClose.Models import OUT_SIDE_TYPES
+from api.Modules.DayClose.Models import OUT_MONEY_TYPE, OUT_SIDE_TYPES
 from api.Modules.StoreBook.Models import (
     MONEY_FIELDS, RETIRED_COUNT_FIELDS, RETIRED_FIELDS,
 )
@@ -29,7 +29,8 @@ def test_the_revision_lists_match_the_model():
     assert tuple(m._RETIRED) == RETIRED_FIELDS
     assert tuple(m._RETIRED_COUNTS) == RETIRED_COUNT_FIELDS
     assert set(m._MONEY_FIELDS) <= set(MONEY_FIELDS)
-    assert set(m._OUT_TYPES) == OUT_SIDE_TYPES
+    # "Money paid out" came later, with its side (e4b9c7a1d3f6).
+    assert set(m._OUT_TYPES) == OUT_SIDE_TYPES - {OUT_MONEY_TYPE}
 
 
 def test_upgrade_empties_the_retired_lines_and_makes_a_line_per_type(
@@ -119,7 +120,8 @@ def test_upgrade_empties_the_retired_lines_and_makes_a_line_per_type(
         sides = dict(conn.execute(text(
             "SELECT key, book_side FROM retail_department_type"
         )).all())
-        assert {k for k, side in sides.items() if side == "out"} == OUT_SIDE_TYPES
+        assert {k for k, side in sides.items() if side == "out"} == (
+            OUT_SIDE_TYPES - {OUT_MONEY_TYPE})
         assert sides["lottery_sell"] == "in"
 
         lines = conn.execute(text(

@@ -1,0 +1,44 @@
+/* A department's type, the box it opens, and the negative tick. */
+
+.answer {
+  display: grid;
+  gap: 1.25rem;
+  min-width: 0;
+}
+
+.looksLike {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+
+/* Two boxes that belong together (the percent and the day it starts),
+   side by side; one under the other on a phone. */
+.pair {
+  display: grid;
+  gap: 1.25rem;
+}
+
+@media (min-width: 36rem) {
+  .pair {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.percent {
+  font-family: var(--db-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.negative {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.note {
+  margin: 0.35rem 0 0;
+  color: var(--db-text-muted);
+  font-size: 0.95rem;
+}

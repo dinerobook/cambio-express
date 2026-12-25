@@ -10,7 +10,9 @@ the booked data).
 
 "Not imported" means the readers could not read the file (it is
 not well-formed XML, not a Passport document, or holds no event
-they know), so nothing from it reached any tab. A file that did
+they know), so nothing from it reached any tab. A combined file read
+but for some of its events is "partly": what was read counts, and the
+file is listed with the ones that need a look. A file that did
 read is "imported"; whether its day is booked yet is not this list's
 business (a day books itself once the register's day rolls).
 
@@ -156,6 +158,8 @@ def file_row(f: PosJournalFile) -> dict[str, Any]:
         ),
         "received_at": iso_or_none(f.received_at),
         "imported": not reason,
+        # Some of its events were read, and count.
+        "partly": bool(reason) and _kind_of(event_kind) == KIND_JOURNAL,
         "reason": reason,
         "repeat": REPEAT_NONE,
         "repeat_of_id": None,
@@ -469,7 +473,9 @@ class DeletePlan:
 
 def delete_locks(db: Session, store_id: int) -> DeleteLocks:
     from api.Core.Clock import store_local_today
-    from api.Modules.PosImport.Services.agent import IS_JOURNAL, booked_days
+    from api.Modules.PosImport.Services.agent import (
+        booked_days, journal_dates,
+    )
 
     newest = (
         db.query(func.max(PosJournalFile.business_date))
@@ -479,16 +485,9 @@ def delete_locks(db: Session, store_id: int) -> DeleteLocks:
         )
         .scalar()
     )
-    journal_days = [
-        d for (d,) in db.query(PosJournalFile.business_date)
-        .filter(
-            PosJournalFile.store_id == store_id,
-            PosJournalFile.business_date.isnot(None),
-            IS_JOURNAL,
-        )
-        .distinct()
-        .all()
-    ]
+    dates = journal_dates(store_id)
+    journal_days = [d for (d,) in db.query(dates.c.business_date).distinct()]
+    newest = max([d for d in (newest, *journal_days) if d], default=None)
     booked = booked_days(db, store_id, journal_days)
     open_day = newest or store_local_today(db, store_id)
     return DeleteLocks(
@@ -499,9 +498,13 @@ def delete_locks(db: Session, store_id: int) -> DeleteLocks:
     )
 
 
-def _in_range(db: Session, store_id: int, start: date, end: date) -> Any:
+def _in_range(
+    db: Session, store_id: int, start: date, end: date, locks: DeleteLocks,
+) -> Any:
     """Files of ``[start, end]``: by business date, or — a file that
-    has none — by the store-local day it was received."""
+    has none — by the store-local day it was received. A combined file
+    that also holds tickets of a day not booked yet is left out: it can
+    go once that day is booked."""
     from datetime import timedelta
 
     from api.Core.Clock import local_day_start_utc
@@ -509,8 +512,16 @@ def _in_range(db: Session, store_id: int, start: date, end: date) -> Any:
 
     store = db.get(Store, store_id)
     zone = str(store.timezone or "") if store is not None else None
+    needed = db.query(PosJournalEvent.file_id).filter(
+        PosJournalEvent.store_id == store_id,
+        or_(
+            PosJournalEvent.business_date >= locks.open_day,
+            PosJournalEvent.business_date.in_(locks.unbooked),
+        ),
+    )
     return and_(
         PosJournalFile.store_id == store_id,
+        PosJournalFile.id.notin_(needed),
         or_(
             and_(
                 PosJournalFile.business_date.isnot(None),
@@ -540,9 +551,13 @@ def delete_plan(
     if end >= locks.open_day:
         plan.blocked.append(max(start, locks.open_day))
     # A file nothing could read (or that holds no event) is "failed",
-    # whatever it was meant to be.
+    # whatever it was meant to be; one read in part is not.
     failed = or_(
-        PosJournalFile.parse_error != "", PosJournalFile.event_kind == "",
+        PosJournalFile.event_kind == "",
+        and_(
+            PosJournalFile.parse_error != "",
+            PosJournalFile.event_kind == MOVEMENT_KIND,
+        ),
     )
     journal, reports, broken = db.query(
         func.sum(case(
@@ -554,7 +569,7 @@ def delete_plan(
             else_=0,
         )),
         func.sum(case((failed, 1), else_=0)),
-    ).filter(_in_range(db, store_id, start, end)).one()
+    ).filter(_in_range(db, store_id, start, end, locks)).one()
     plan.journal = int(journal or 0)
     plan.reports = int(reports or 0)
     plan.failed = int(broken or 0)
@@ -575,18 +590,22 @@ def delete_files(
             + ", ".join(d.isoformat() for d in plan.blocked)
             + ". Pick days before them.",
         )
-    doomed = db.query(PosJournalFile.id).filter(
-        _in_range(db, store_id, start, end),
+    doomed = _in_range(
+        db, store_id, start, end, delete_locks(db, store_id),
     )
+    ids = [int(i) for (i,) in db.query(PosJournalFile.id).filter(doomed)]
     # Their indexed events first (the FK cascades on Postgres; SQLite
     # enforces none).
-    db.query(PosJournalEvent).filter(
-        PosJournalEvent.store_id == store_id,
-        PosJournalEvent.file_id.in_(doomed.scalar_subquery()),
-    ).delete(synchronize_session=False)
-    db.query(PosJournalFile).filter(
-        _in_range(db, store_id, start, end),
-    ).delete(synchronize_session=False)
+    for at in range(0, len(ids), 500):
+        part = ids[at:at + 500]
+        db.query(PosJournalEvent).filter(
+            PosJournalEvent.store_id == store_id,
+            PosJournalEvent.file_id.in_(part),
+        ).delete(synchronize_session=False)
+        db.query(PosJournalFile).filter(
+            PosJournalFile.store_id == store_id,
+            PosJournalFile.id.in_(part),
+        ).delete(synchronize_session=False)
     db.flush()
     return plan
 

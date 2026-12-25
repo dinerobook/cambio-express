@@ -7,6 +7,7 @@ to 404/422 so the service layer stays HTTP-free.
 """
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from sqlalchemy import func
@@ -260,6 +261,9 @@ def update_item(
     )
     if item is None:
         raise CatalogNotFoundError("Item not found.")
+    # "Item 0123" is the stand-in for an item that came without a name.
+    code_was = str(item.pos_code or "")
+    named = not re.fullmatch(r"Item \d+", str(item.name or ""))
     if changes.get("pos_code") is not None:
         pos_code = str(changes["pos_code"]).strip()
         if not pos_code:
@@ -271,8 +275,11 @@ def update_item(
         item.pos_code = pos_code
     if changes.get("pos_code_format") is not None:
         item.pos_code_format = str(changes["pos_code_format"])
+    renamed = False
     if changes.get("name") is not None:
-        item.name = str(changes["name"]).strip()
+        name = str(changes["name"]).strip()
+        renamed = name != str(item.name or "")
+        item.name = name
     # 0 = explicit "clear the link" (None means leave unchanged —
     # see ItemUpdateRequest).
     if changes.get("department_id") is not None:
@@ -313,7 +320,12 @@ def update_item(
     # A new code (or a first real name) may now match a shared
     # product; an item saved before the catalog existed links here.
     if changes.get("pos_code") is not None or changes.get("name") is not None:
-        link_item(db, item, source="manual")
+        # A name nobody changed is not a name somebody gave: it must not
+        # become the shared product's.
+        recoded = str(item.pos_code) != code_was
+        link_item(
+            db, item, source="manual", named=renamed or (recoded and named),
+        )
     db.flush()
     return item
 
@@ -370,9 +382,11 @@ def _invoice_number_taken(
     db: Session, store_id: int, vendor_id: int, invoice_number: str, *,
     exclude_id: int | None = None,
 ) -> bool:
-    q = db.query(PurchaseInvoice.id).filter_by(
-        store_id=store_id, vendor_id=vendor_id,
-        invoice_number=invoice_number,
+    # The same bill typed "INV-1" and "inv-1" is one bill.
+    q = db.query(PurchaseInvoice.id).filter(
+        PurchaseInvoice.store_id == store_id,
+        PurchaseInvoice.vendor_id == vendor_id,
+        func.lower(PurchaseInvoice.invoice_number) == invoice_number.lower(),
     )
     if exclude_id is not None:
         q = q.filter(PurchaseInvoice.id != exclude_id)
@@ -466,9 +480,12 @@ def create_invoice(
         tax_cents=to_cents(fields.get("tax") or 0),
         other_cents=to_cents(fields.get("other") or 0),
         status=status,
-        paid_on=fields.get("paid_on"),
+        # Not paid: it came out of nothing yet.
+        paid_on=fields.get("paid_on") if status == "paid" else None,
         notes=str(fields.get("notes") or "").strip(),
-        paid_from_register=bool(fields.get("paid_from_register")),
+        paid_from_register=(
+            status == "paid" and bool(fields.get("paid_from_register"))
+        ),
         created_by=created_by,
     )
     invoice.lines = _build_lines(db, store_id, fields.get("lines") or [])
@@ -535,13 +552,17 @@ def update_invoice(
             raise CatalogConflictError("Unknown invoice status.")
         invoice.status = status
         if status != "paid":
+            # Not paid: it did not come out of the register either.
             invoice.paid_on = None
-    if "paid_on" in changes and changes["paid_on"] is not None:
+            invoice.paid_from_register = False
+    if invoice.status == "paid" and "paid_on" in changes:
         invoice.paid_on = changes["paid_on"]
     if changes.get("notes") is not None:
         invoice.notes = str(changes["notes"]).strip()
     if changes.get("paid_from_register") is not None:
-        invoice.paid_from_register = bool(changes["paid_from_register"])
+        invoice.paid_from_register = (
+            invoice.status == "paid" and bool(changes["paid_from_register"])
+        )
     if changes.get("lines") is not None:
         invoice.lines = _build_lines(db, store_id, changes["lines"])
     db.flush()

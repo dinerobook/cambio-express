@@ -187,3 +187,10 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* "Check the stick" and what it means. */
+.stick {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}

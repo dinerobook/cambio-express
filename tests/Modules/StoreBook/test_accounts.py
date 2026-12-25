@@ -125,11 +125,10 @@ def test_a_store_that_changes_nothing_keeps_its_figures():
         assert db.session.query(StoreBookAccount).count() == 0
         assert register_day(db.session, sid, DAY).values == expected(sid)
         page = overview(db.session, sid)
-        assert all(d["is_default"] for d in page["departments"])
+        assert all(d["line"] == d["default_line"] for d in page["departments"])
         assert page["last_close"] == {
             "date": DAY_ISO, "ready": True, "problem": "",
             "values": expected(sid),
-            "counts": {"fuel_gallons": 200.0},
         }
 
 
@@ -233,6 +232,42 @@ def test_none_takes_a_department_off_the_sheet_and_the_day_lists_it():
         ]
         # Still not merchandise: Non tax does not gain its 3.00.
         assert figures.values["non_taxable_sales"] == BUILTIN_EXPECTED["non_taxable_sales"]
+
+
+def test_dont_show_never_takes_store_goods_out_of_taxable():
+    """"Don't show" for beer: no line of its own, its sale still counted
+    in Taxable / Non tax (owner, 2026-12-24)."""
+    with db_session():
+        sid = _store("coa-goods")
+        _setup_departments(sid)
+        _seed_reports(sid)
+        goods = db.session.query(Department).filter_by(
+            store_id=sid, department_type="merchandise",
+        ).all()
+        assert goods
+        before = register_day(db.session, sid, DAY)
+        # Said on the page: nothing changed, so nothing is stored.
+        assert save_changes(db.session, sid, [
+            {"department_id": int(d.id), "line": NONE} for d in goods
+        ], user_id=None) == []
+        assert db.session.query(StoreBookAccount).filter_by(store_id=sid).count() == 0
+        # One stored before the rule reads the same way.
+        for d in goods:
+            db.session.add(StoreBookAccount(
+                store_id=sid, department_id=int(d.id), line=NONE, effect=ADD,
+            ))
+        db.session.commit()
+        after = register_day(db.session, sid, DAY)
+        assert (after.values, after.unplaced) == (before.values, before.unplaced)
+        rows = {
+            r["department_id"]: r
+            for r in overview(db.session, sid)["departments"]
+        }
+        for d in goods:
+            row = rows[int(d.id)]
+            assert (row["line"], row["waiting"]) == (
+                MERCHANDISE, False,
+            )
 
 
 def test_merchandise_leaves_a_department_in_the_tax_report_split():
@@ -429,14 +464,18 @@ def test_a_line_the_sheet_no_longer_has_falls_back_to_the_type():
         assert register_day(db.session, sid, DAY).values == expected(sid)
 
 
-def test_only_departments_the_register_can_report_are_listed():
+def test_every_department_is_listed_and_a_deleted_one_only_with_its_number():
     with db_session():
         sid = _store("coa-listed")
         _setup_departments(sid)
+        # In or Out is said here only, so a department without its
+        # register number yet is listed too.
         db.session.add(Department(store_id=sid, name="No register number"))
+        db.session.add(Department(store_id=sid, name="Deleted", is_active=False))
         db.session.commit()
         names = [d["name"] for d in overview(db.session, sid)["departments"]]
-        assert "No register number" not in names
+        assert "No register number" in names
+        assert "Deleted" not in names
         assert "Fuel 1" in names
         # No day close yet: nothing to show beside a department.
         page = overview(db.session, sid)
@@ -477,7 +516,6 @@ def test_the_page_lists_every_department_with_its_line(client, test_store_id):
     assert paid_out["pos_codes"] == ["6"]
     assert paid_out["department_type"] == "lottery_cash"
     assert (paid_out["line"], paid_out["effect"]) == (cashed, -1)
-    assert paid_out["is_default"] is True
     assert paid_out["last_amount_cents"] == -12_000
     assert by_name["Taxable Items"]["line"] == "merchandise"
     # Set up, sold nothing on the latest close.
@@ -516,7 +554,6 @@ def test_saving_puts_departments_on_other_lines(client, test_store_id):
     body = r.json()
     by_name = {d["name"]: d for d in body["departments"]}
     assert by_name["Lotto Paid In"]["line"] == lottery_line
-    assert by_name["Lotto Paid In"]["is_default"] is False
     assert by_name["Lotto Paid In"]["default_line"] == lotto_line
     assert by_name["Money Order Fee"]["line"] == "none"
     assert body["last_close"]["values"][lottery_line] == 38_000
@@ -536,7 +573,7 @@ def test_saving_puts_departments_on_other_lines(client, test_store_id):
     ]})
     assert r.status_code == 200
     back = {d["name"]: d for d in r.json()["departments"]}["Lotto Paid In"]
-    assert (back["line"], back["is_default"]) == (lotto_line, True)
+    assert back["line"] == lotto_line
 
 
 def test_a_save_that_changes_nothing_writes_no_audit_row(client, test_store_id):
@@ -641,7 +678,8 @@ def test_one_stores_choices_do_not_reach_another():
         assert register_day(db.session, a, DAY).values[_line(a, "lottery_sell")] == 38_000
         assert register_day(db.session, b, DAY).values == expected(b)
         assert all(
-            d["is_default"] for d in overview(db.session, b)["departments"]
+            d["line"] == d["default_line"]
+            for d in overview(db.session, b)["departments"]
         )
         # The map that names departments is per store too.
         assert db.session.query(PosMerchandiseMap).filter_by(store_id=b).count() == 12

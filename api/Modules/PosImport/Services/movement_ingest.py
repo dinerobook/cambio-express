@@ -4,9 +4,9 @@ that read a day back out of them (G-7).
 Ingest is replace-by-report: a report's rows are deleted by its key
 (store, family, business date, begin date + time, report periods —
 ``MovementHeader.key``) and written again, so a re-sent or
-regenerated file never doubles anything. Nothing here touches a day
-total, a P&L line or a daily-entry line: the movement data is stored
-and shown, not booked.
+regenerated file never doubles anything. Nothing here writes a book:
+the Daily book (``StoreBook/Services/register_day``) and the Fuel book
+read their figures from these tables.
 
 The readers are careful about the two traps the real files hold:
 

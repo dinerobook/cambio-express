@@ -171,3 +171,19 @@ def test_cost_per_gallon_rounds_half_up_like_the_popup():
     assert cost_per_gallon_cents(2_100_000, 8000) == 263
     assert cost_per_gallon_cents(2_120_970, 7442) == 285
     assert cost_per_gallon_cents(100, 0) is None
+
+
+def test_the_grades_page_reads_the_registers_numbers_once(monkeypatch):
+    from api.Modules.Fuel import Services as fuel
+    with db_session():
+        sid = _store("fa-once")
+        for n in range(4):
+            add_grade(db.session, sid, code=f"01{n}", name=f"G{n}", user_id=None)
+        db.session.commit()
+        calls = []
+        real = fuel.register_codes
+        monkeypatch.setattr(
+            fuel, "register_codes", lambda *a: calls.append(1) or real(*a),
+        )
+        fuel.grades_overview(db.session, sid)
+    assert len(calls) == 1

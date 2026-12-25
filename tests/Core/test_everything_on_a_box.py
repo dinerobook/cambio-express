@@ -123,15 +123,6 @@ def test_no_store_feature_is_gated_on_the_role_name_alone():
 # ── Review fixes (2026-12-08) ───────────────────────────────
 
 
-def test_the_payload_keeps_role_for_one_release(client, test_store_id):
-    from tests.conftest import login_admin
-    body = client.get(SUMMARY, headers=_h(login_admin(client, test_store_id))).get_json()
-    assert body["view"] == "overview" and body["role"] == "admin"
-    emp_client, h = _employee(test_store_id, "box_compat_emp")
-    body = emp_client.get(SUMMARY, headers=h).get_json()
-    assert body["view"] == "day" and body["role"] == "employee"
-
-
 def test_reset_to_defaults_never_hands_out_more_than_the_caller_holds(
     client, test_store_id,
 ):

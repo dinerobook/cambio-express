@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
@@ -34,7 +34,7 @@ const updateInvoice = vi.fn();
 const lookupScanCode = vi.fn();
 const createVendor = vi.fn();
 const createItem = vi.fn();
-let vendorList: { id: number; name: string }[] = [];
+let vendorList: { id: number; name: string; is_active: boolean }[] = [];
 
 vi.mock("../api/catalog", async (importOriginal) => {
   const real = await importOriginal<typeof import("../api/catalog")>();
@@ -129,7 +129,7 @@ describe("PurchaseInvoiceForm", () => {
     lookupScanCode.mockResolvedValue(scan());
     createVendor.mockReset();
     createItem.mockReset();
-    vendorList = [{ id: 3, name: "Coca-Cola Bottling" }];
+    vendorList = [{ id: 3, name: "Coca-Cola Bottling", is_active: true }];
   });
 
   it("saves a line's unit cost, and a blank line total as 'derive it'", async () => {
@@ -326,7 +326,7 @@ describe("PurchaseInvoiceForm", () => {
 
   it("adds a new vendor from the vendor picker and picks it", async () => {
     createVendor.mockImplementation(async (body: { name: string }) => {
-      const vendor = { id: 8, name: body.name };
+      const vendor = { id: 8, name: body.name, is_active: true };
       vendorList = [...vendorList, vendor];
       return { vendor };
     });
@@ -391,6 +391,67 @@ describe("PurchaseInvoiceForm", () => {
     await user.type(screen.getByLabelText("Line 1 unit cost"), "1");
     expect(screen.getByText("Lines:").parentElement).toHaveTextContent("$7.53");
     expect(subtotal).toHaveValue("8.00");
+  });
+
+  it("does not fill the subtotal itself while it is retyped", async () => {
+    editing(EXISTING.lines, { subtotal: 119.94 });
+    renderAt("/purchase-invoices/5");
+    const box = await screen.findByLabelText(/^Merchandise subtotal/);
+    await userEvent.click(box);
+    await userEvent.clear(box);
+    expect(box).toHaveValue("");
+    await userEvent.type(box, "55");
+    await userEvent.tab();
+    expect(box).toHaveValue("55.00");
+    await userEvent.clear(box);
+    await userEvent.tab();
+    // Left empty: the lines' total again.
+    expect(box).toHaveValue("119.94");
+  });
+
+  it("a saved subtotal that is the lines' total follows an edited line", async () => {
+    const user = userEvent.setup();
+    editing(EXISTING.lines, { subtotal: 119.94 });
+    renderAt("/purchase-invoices/5");
+    const qty = await screen.findByLabelText("Qty");
+    await user.clear(qty);
+    await user.type(qty, "7");
+    expect(screen.getByLabelText(/^Merchandise subtotal/)).toHaveValue("139.93");
+  });
+
+  it("a saved subtotal somebody typed stays", async () => {
+    const user = userEvent.setup();
+    editing(EXISTING.lines);
+    renderAt("/purchase-invoices/5");
+    const qty = await screen.findByLabelText("Qty");
+    await user.clear(qty);
+    await user.type(qty, "7");
+    expect(screen.getByLabelText(/^Merchandise subtotal/)).toHaveValue("120.00");
+  });
+
+  it("asks for a quantity instead of saving 1", async () => {
+    const user = userEvent.setup();
+    editing(EXISTING.lines);
+    renderAt("/purchase-invoices/5");
+    await user.clear(await screen.findByLabelText("Qty"));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(updateInvoice).not.toHaveBeenCalled();
+  });
+
+  it("clears a due date that was emptied", async () => {
+    const user = userEvent.setup();
+    editing(EXISTING.lines, { due_date: "2026-10-20" });
+    renderAt("/purchase-invoices/5");
+    fireEvent.change(await screen.findByLabelText(/^Due date/), { target: { value: "" } });
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(updateInvoice).toHaveBeenCalledTimes(1));
+    expect(updateInvoice.mock.calls[0][1]).toMatchObject({ clear_due_date: true });
+  });
+
+  it("keeps the vendor of an invoice whose vendor is switched off", async () => {
+    editing(EXISTING.lines, { vendor_id: 8, vendor_name: "Old Vendor" });
+    renderAt("/purchase-invoices/5");
+    expect(await screen.findByLabelText("Vendor")).toHaveDisplayValue("Old Vendor");
   });
 
   it("labels every line's boxes, not only the first line's", async () => {
@@ -471,5 +532,62 @@ describe("PurchaseInvoiceForm", () => {
     expect(screen.getByLabelText("Costo unitario de la línea 1")).toBeInTheDocument();
     expect(screen.getByText("Total de la factura:")).toBeInTheDocument();
     expect(englishLeftovers(document.body, ["invForm.", "inv."])).toEqual([]);
+  });
+});
+
+describe("PurchaseInvoiceForm: the scout, 2026-12-23", () => {
+  beforeEach(() => {
+    lookupScanCode.mockReset().mockResolvedValue(scan());
+    updateInvoice.mockReset().mockResolvedValue({ invoice: EXISTING, items_cost_updated: 0 });
+    vendorList = [{ id: 3, name: "Coca-Cola Bottling", is_active: true }];
+  });
+  const LINKED = {
+    id: 1, item_id: 9, item_name: "Coke 20oz", item_pos_code: "049000006346",
+    description: "Coke", quantity: 1, unit_cost: 1.1, line_total: 1.1,
+  };
+
+  it("another code whose lookup failed never keeps the item before it", async () => {
+    editing([LINKED], { subtotal: 1.1 });
+    lookupScanCode.mockRejectedValue(new TypeError("Failed to fetch"));
+    const user = userEvent.setup();
+    renderAt("/purchase-invoices/5");
+    const code = screen.getByLabelText("Scan code");
+    await user.clear(code);
+    await user.type(code, "012345678905");
+    await user.tab();
+    await waitFor(() => expect(screen.queryByText("Coke 20oz")).toBeNull());
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(updateInvoice).toHaveBeenCalledTimes(1));
+    expect(updateInvoice.mock.calls[0][1].lines[0].item_id).toBeNull();
+  });
+
+  it("the same code whose lookup failed keeps its item", async () => {
+    editing([LINKED], { subtotal: 1.1 });
+    lookupScanCode.mockRejectedValue(new TypeError("Failed to fetch"));
+    const user = userEvent.setup();
+    renderAt("/purchase-invoices/5");
+    await user.click(screen.getByLabelText("Scan code"));
+    await user.tab();
+    await waitFor(() => expect(lookupScanCode).toHaveBeenCalled());
+    expect(screen.getByText("Coke 20oz")).toBeInTheDocument();
+  });
+
+  it("adds whole cents, like the lines it shows", async () => {
+    const half = { ...LINKED, item_id: null, item_name: "", item_pos_code: "", quantity: 1.5, unit_cost: 0.33, line_total: 0.5 };
+    editing([{ ...half, id: 1 }, { ...half, id: 2 }, { ...half, id: 3 }], { subtotal: 1.5 });
+    const user = userEvent.setup();
+    renderAt("/purchase-invoices/5");
+    await user.type(screen.getByLabelText("Invoice #"), "A");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(updateInvoice).toHaveBeenCalledTimes(1));
+    expect(updateInvoice.mock.calls[0][1].subtotal).toBe(1.5);
+  });
+
+  it("a refresh that failed takes no open invoice off the page", () => {
+    useInvoice.mockReturnValue({
+      data: { invoice: EXISTING }, isLoading: false, isError: true, refetch: vi.fn(),
+    });
+    renderAt("/purchase-invoices/5");
+    expect(screen.getByLabelText("Invoice #")).toHaveValue("INV-77");
   });
 });

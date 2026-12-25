@@ -26,8 +26,7 @@ import { t, useT } from "../i18n";
 // dollars over a date range from the booked Gilbarco journal
 // data. Top sellers first; a returned item is taken off. Populates as
 // business days book (automatically once the store computer is
-// connected and every register department is on the chart of
-// accounts). A row opens the Transactions Items view on that scan
+// connected and every register number has a department). A row opens the Transactions Items view on that scan
 // code, so every sale of it can be read.
 
 type MovementRow = ItemMovementData["rows"][number];

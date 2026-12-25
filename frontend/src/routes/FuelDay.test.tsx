@@ -36,15 +36,15 @@ vi.mock("../api/fuel", async (importOriginal) => ({
 const DAY = "2026-11-25";
 
 const GRADES = [
-  { id: 1, code: "001", name: "Regular", kind: "tank", sort_order: 1, blend: [], in_use: true },
+  { id: 1, code: "001", name: "Regular", kind: "tank", blend: [], in_use: true },
   {
-    id: 2, code: "002", name: "Plus", kind: "blend", sort_order: 2, in_use: true,
+    id: 2, code: "002", name: "Plus", kind: "blend", in_use: true,
     blend: [
       { source_grade_id: 1, source_name: "Regular", percent: 66 },
       { source_grade_id: 3, source_name: "Super", percent: 34 },
     ],
   },
-  { id: 3, code: "003", name: "Super", kind: "tank", sort_order: 3, blend: [], in_use: true },
+  { id: 3, code: "003", name: "Super", kind: "tank", blend: [], in_use: true },
 ];
 
 function line(over: Record<string, unknown>) {
@@ -56,7 +56,7 @@ function line(over: Record<string, unknown>) {
     blend_out_gallons: 0, opening_inches: null, opening_gallons: null,
     opening_from: null, opening_estimated: false, books_gallons: null,
     closing_inches: null, closing_gallons: null, over_short_gallons: null,
-    large_over_short: false,
+    large_over_short: false, sold_missing_day: null, sold_no_tank: null, delivery_again_day: null,
     ...over,
   };
 }
@@ -168,8 +168,7 @@ describe("FuelDay", () => {
     await waitFor(() => expect(updateFuelDay).toHaveBeenCalledTimes(1));
     expect(updateFuelDay).toHaveBeenCalledWith(DAY, {
       lines: [{
-        grade_id: 3, gallons_sold: null, amount_sold_cents: null,
-        delivered_gallons: 500, closing_inches: 51.71, closing_gallons: 1695,
+        grade_id: 3, delivered_gallons: 500, closing_inches: 51.71, closing_gallons: 1695,
       }],
     });
     expect(await screen.findByText(/^Saved/)).toBeInTheDocument();
@@ -189,11 +188,76 @@ describe("FuelDay", () => {
     expect(regular.getByLabelText("Gallons sold, Regular")).toHaveValue(500);
     await userEvent.click(regular.getByRole("button", { name: "Use: Register 508.114 gal" }));
     await waitFor(() => expect(updateFuelDay).toHaveBeenCalledWith(DAY, {
-      lines: [{
-        grade_id: 1, gallons_sold: null, amount_sold_cents: null,
-        delivered_gallons: null, closing_inches: null, closing_gallons: null,
-      }],
+      lines: [{ grade_id: 1, gallons_sold: null }],
     }));
+  });
+
+  it("Use saves the row's typed boxes with it", async () => {
+    fetchDay.mockResolvedValue(day({
+      lines: [line({
+        grade_id: 1, register_gallons: 508.114, gallons_sold: 500, sold_gallons: 500,
+      })],
+    }));
+    renderPage();
+    const regular = await gradeRow("Regular");
+    await userEvent.type(regular.getByLabelText("Closing stick gallons, Regular"), "1700");
+    await userEvent.click(regular.getByRole("button", { name: "Use: Register 508.114 gal" }));
+    await waitFor(() => expect(updateFuelDay).toHaveBeenCalledWith(DAY, {
+      lines: [{ grade_id: 1, gallons_sold: null, closing_gallons: 1700 }],
+    }));
+  });
+
+  it("Retry sends a Use that did not arrive again, not the figure it replaced", async () => {
+    fetchDay.mockResolvedValue(day({
+      lines: [line({
+        grade_id: 1, register_gallons: 508.114, gallons_sold: 500, sold_gallons: 500,
+      })],
+    }));
+    updateFuelDay.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    renderPage();
+    const regular = await gradeRow("Regular");
+    await userEvent.click(regular.getByRole("button", { name: "Use: Register 508.114 gal" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(updateFuelDay).toHaveBeenCalledTimes(2));
+    expect(updateFuelDay).toHaveBeenLastCalledWith(DAY, {
+      lines: [{ grade_id: 1, gallons_sold: null }],
+    });
+  });
+
+  it("keeps a row that failed on the page until that row is saved", async () => {
+    updateFuelDay.mockRejectedValueOnce(new ApiError(400, "Regular: the closing stick is too big.", null));
+    renderPage();
+    const regular = await gradeRow("Regular");
+    const box = regular.getByLabelText("Closing stick gallons, Regular");
+    await userEvent.clear(box);
+    await userEvent.type(box, "99999");
+    await userEvent.click(screen.getByLabelText("Notes"));
+    expect(await screen.findByText("Regular: the closing stick is too big.")).toBeInTheDocument();
+    // Another row saves: the refused one is still said.
+    const sup = await gradeRow("Super");
+    await userEvent.type(sup.getByLabelText("Delivered, Super"), "500");
+    await userEvent.click(screen.getByLabelText("Notes"));
+    await waitFor(() => expect(updateFuelDay).toHaveBeenCalledTimes(2));
+    expect(screen.getByText("Regular: the closing stick is too big.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(updateFuelDay).toHaveBeenLastCalledWith(DAY, {
+      lines: [{ grade_id: 1, closing_gallons: 99999 }],
+    }));
+    await waitFor(() => expect(
+      screen.queryByText("Regular: the closing stick is too big."),
+    ).not.toBeInTheDocument());
+  });
+
+  it("says why the over / short waits, and when a truck may be counted twice", async () => {
+    fetchDay.mockResolvedValue(day({
+      lines: [line({
+        grade_id: 1, sold_missing_day: "2026-11-24", delivery_again_day: "2026-11-23",
+      })],
+    }));
+    renderPage();
+    const regular = await gradeRow("Regular");
+    expect(regular.getByText(/^No gallons sold for/)).toBeInTheDocument();
+    expect(regular.getByText(/^Also counted on/)).toBeInTheDocument();
   });
 
   it("says when the opening is carried forward, and flags a big over / short", async () => {
@@ -285,5 +349,24 @@ describe("FuelDay", () => {
     await screen.findByRole("group", { name: "Regular" });
     expect(screen.getAllByText("Inventario en libros").length).toBeGreaterThan(0);
     expect(englishLeftovers(document.body, ["fuel."])).toEqual([]);
+  });
+
+  it("asks before a day with an unsaved row is left, and never says Saved beside it", async () => {
+    updateFuelDay.mockRejectedValue(new ApiError(400, "Regular: the closing stick is too big.", null));
+    renderPage();
+    const regular = await gradeRow("Regular");
+    await userEvent.clear(regular.getByLabelText("Closing stick gallons, Regular"));
+    await userEvent.type(regular.getByLabelText("Closing stick gallons, Regular"), "99999");
+    await userEvent.click(screen.getByLabelText("Notes"));
+    await screen.findByText("Regular: the closing stick is too big.");
+    // The notes save: the row still is not.
+    updateFuelDay.mockResolvedValueOnce(day());
+    await userEvent.type(screen.getByLabelText("Notes"), "x");
+    await userEvent.tab();
+    await waitFor(() => expect(updateFuelDay).toHaveBeenCalledTimes(2));
+    expect(screen.queryByText(/^Saved/)).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Previous day" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Leave" }));
+    await waitFor(() => expect(fetchDay).toHaveBeenLastCalledWith("2026-11-24"));
   });
 });

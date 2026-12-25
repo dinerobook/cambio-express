@@ -31,13 +31,16 @@ from sqlalchemy.orm import Session
 
 from api.Modules.Fuel.Services.cost import FuelCosts, fuel_costs
 from api.Modules.RetailPL.Services.book import (
-    add_book, book_plan, commission_line_months, days_with_sales,
-    modules_on, pass_through_in_sales, register_days,
+    add_book, commission_plan, days_with_sales, line_months, modules_on,
+    pass_through_in_sales, register_days, sheet_commissions,
+)
+from api.Modules.RetailPL.Services.commission import (
+    LOTTERY_ESTIMATE, Pair, Real, add_estimates, named, pairs_in,
 )
 from api.Modules.RetailPL.Services.figures import apply_figures
 from api.Modules.RetailPL.Services.fuel import add_card_fees, add_fuel
 from api.Modules.RetailPL.Services.money import (
-    LOTTERY, add_invoices, add_money, held_elsewhere, read_money,
+    LOTTERY, Month, add_invoices, add_money, held_elsewhere, paid_months, read_money,
     rows_without_category, whole_months,
 )
 from api.Modules.RetailPL.Services.shapes import RetailPL, RetailPLError
@@ -81,8 +84,8 @@ def automatic_pl(
     )
     out = RetailPL(d_from=start, d_to=end, days=(end - start).days + 1)
     chart = build_chart(store_accounts(db, store_id), strict=False)
-    plan = book_plan(chart)
-    fuel_sales = add_book(
+    plan, sold_for_commission, own = commission_plan(db, store_id, chart)
+    fuel_sales, held_by_day = add_book(
         db, store_id, out, plan, chart, counting=not lines_only,
     )
     add_invoices(db, store_id, out)
@@ -90,12 +93,40 @@ def automatic_pl(
     # the Monthly P&L, so one rent is never on two statements (owner).
     with_bank = "module_money_services" not in modules_on(db, store_id)
     money = read_money(db, store_id, start, end, with_bank=with_bank)
-    held = held_elsewhere(db, store_id, line_months=(
-        commission_line_months(
-            db, store_id, chart, plan, *whole_months(start, end),
-        ) if LOTTERY in money.typed or LOTTERY in money.bank else set()
-    ))
+    # The months a Daily book line of the store's own holds a commission:
+    # the lottery's (``plan.commission``) stands over typed and bank
+    # money too.
+    asked = {LOTTERY: plan.commission, **{key: {key} for key in own}}
+    if not (
+        sold_for_commission or LOTTERY in money.typed or LOTTERY in money.bank
+    ):
+        asked = {key: set() for key in asked}
+    months = line_months(
+        db, store_id, chart, asked, *whole_months(start, end),
+    )
+    held = held_elsewhere(db, store_id, line_months=months[LOTTERY])
     bought = add_money(out, money, held)
+    real: dict[Pair, set[Month]] = {}
+
+    def replaces(pairs: set[Pair], when: set[Month]) -> None:
+        for pair in pairs if when else ():
+            real[pair] = real.get(pair, set()) | when
+
+    for line, pairs in own.items():
+        replaces(pairs, months[line])
+    # Money typed on the page or paid by the bank, by its name.
+    for slug in {*money.typed, *money.bank}:
+        cat = money.names.get(slug)
+        replaces(
+            pairs_in(sold_for_commission, LOTTERY_ESTIMATE) if slug == LOTTERY
+            else named(cat.name, sold_for_commission)
+            if cat is not None and cat.income else set(),
+            paid_months(money, held, slug),
+        )
+    add_estimates(
+        db, store_id, out, sold_for_commission, held_by_day,
+        Real(set(sheet_commissions(db, store_id, start, end)), real),
+    )
     if costs is None:
         costs = _fuel_costs(db, store_id, start, end)
     add_fuel(out, fuel_sales, bought, held.fuel_months, costs)

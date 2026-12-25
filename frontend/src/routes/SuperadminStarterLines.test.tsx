@@ -5,32 +5,31 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import SuperadminStarterLines from "./SuperadminStarterLines";
 import { callsTo, mockFetch } from "../test/fetchMock";
 import { renderRoute } from "../test/renderRoute";
-import { SEED_BOOK_LINES, SEED_GROUPS, SEED_TYPES } from "../test/departmentTypes";
 import { setCurrentIdentity } from "../lib/auth";
 import { setLanguage } from "../i18n";
 import { englishLeftovers } from "../test/i18n";
 
 // System → Starting lines (owner, 2026-12-22): the ready-made Daily
 // book lines the superadmin prepares, basic to advanced; a store takes
-// what it needs on Chart of accounts → Lines.
+// what it needs with Add line on its Daily book.
 
 const ALL = ["read", "create", "update", "delete"].map((a) => `sa_starter_lines.${a}`);
 const SA = {
   user_id: 1, username: "superadmin", full_name: "Owner", role: "superadmin",
-  store_id: null, permissions: [...ALL, "sa_department_types.read"],
+  store_id: null, permissions: ALL,
 };
 const ROWS = [
   {
     id: 1, level: "basic", name: "Lottery sales", column: "sales",
-    category: "liability", type_key: "lottery_sell", note: "Scratch tickets sold.",
+    category: "liability", from_register: true, note: "Scratch tickets sold.",
   },
   {
-    id: 2, level: "basic", name: "Bank deposit", column: "deposit",
-    category: "asset", type_key: null, note: "Cash taken to the bank.",
+    id: 2, level: "basic", name: "Bank deposit", column: "sales",
+    category: "asset", from_register: false, note: "Cash taken to the bank.",
   },
   {
     id: 3, level: "advanced", name: "Owner took out", column: "tenders",
-    category: "equity", type_key: null, note: "",
+    category: "equity", from_register: false, note: "",
   },
 ];
 const URL = "/api/v2/superadmin/starter-lines";
@@ -38,9 +37,6 @@ const URL = "/api/v2/superadmin/starter-lines";
 function routes(over: Record<string, unknown> = {}) {
   return {
     [`GET ${URL}`]: { body: { rows: ROWS } },
-    "GET /api/v2/superadmin/department-types": {
-      body: { types: SEED_TYPES, groups: SEED_GROUPS, book_lines: SEED_BOOK_LINES },
-    },
     [`POST ${URL}`]: { status: 201, body: { row: ROWS[0] } },
     [`PUT ${URL}/*`]: { body: { row: ROWS[1] } },
     [`DELETE ${URL}/*`]: { body: { ok: true } },
@@ -63,31 +59,31 @@ describe("SuperadminStarterLines", () => {
     const lottery = within(
       (await screen.findByText("Scratch tickets sold.")).closest("tr") as HTMLElement,
     );
-    // The line's name, and the type whose departments land on it.
-    expect(await lottery.findAllByText("Lottery sales")).toHaveLength(2);
+    expect(lottery.getByText("Lottery sales")).toBeInTheDocument();
+    expect(lottery.getByText("In")).toBeInTheDocument();
+    // A register's own department makes that line.
+    expect(lottery.getByText("Offered only to a store without a register")).toBeInTheDocument();
+    expect(screen.getAllByText(/Offered only/)).toHaveLength(1);
     expect(screen.getByRole("heading", { name: "Advanced" })).toBeInTheDocument();
     expect(screen.getByText("No lines at this level yet.")).toBeInTheDocument();
   });
 
-  it("adds a line for a type without asking its column", async () => {
+  it("adds a line to In or Out", async () => {
     const calls = mockFetch(routes());
     open();
     await userEvent.click(await screen.findByRole("button", { name: "Add starting line" }));
     const dialog = within(await screen.findByRole("dialog"));
     await userEvent.type(dialog.getByLabelText(/^Name/), "Money orders");
     await userEvent.selectOptions(dialog.getByLabelText("Level"), "more");
-    expect(dialog.getByLabelText("Column")).toBeInTheDocument();
-    const type = dialog.getByLabelText("For department type");
-    // Merchandise and Fuel have a built-in place: no line to make.
-    expect(within(type).queryByRole("option", { name: "Fuel" })).toBeNull();
-    await userEvent.selectOptions(type, "money_order");
-    expect(dialog.queryByLabelText("Column")).toBeNull();
+    const column = dialog.getByLabelText("In or Out");
+    expect(within(column).getAllByRole("option").map((o) => o.textContent)).toEqual(["In", "Out"]);
+    await userEvent.selectOptions(column, "tenders");
     await userEvent.type(dialog.getByLabelText("Explanation"), "Sold here.");
     await userEvent.click(dialog.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(callsTo(calls, `POST ${URL}`)).toHaveLength(1));
     expect(callsTo(calls, `POST ${URL}`)[0].body).toEqual({
-      level: "more", name: "Money orders", column: "sales",
-      type_key: "money_order", category: null, note: "Sold here.",
+      level: "more", name: "Money orders", column: "tenders",
+      category: null, note: "Sold here.",
     });
   });
 
@@ -104,7 +100,7 @@ describe("SuperadminStarterLines", () => {
 
     await userEvent.click(await screen.findByRole("button", { name: "Open Bank deposit" }));
     dialog = within(await screen.findByRole("dialog"));
-    await userEvent.selectOptions(dialog.getByLabelText("Column"), "tenders");
+    await userEvent.selectOptions(dialog.getByLabelText("In or Out"), "tenders");
     await userEvent.click(dialog.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(callsTo(calls, `PUT ${URL}/2`)).toHaveLength(1));
     expect(callsTo(calls, `PUT ${URL}/2`)[0].body)

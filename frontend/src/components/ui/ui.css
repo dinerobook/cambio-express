@@ -534,10 +534,6 @@
   gap: 0.5rem;
 }
 
-.ds-input-row--end {
-  align-items: flex-end;
-}
-
 .ds-input-row > :first-child {
   flex: 1 1 10rem;
   min-width: 0;
@@ -549,6 +545,41 @@
   display: flex;
   flex-direction: column;
   gap: 1rem;
+}
+
+/* A form with room to breathe (owner, 2026-12-23: "spacing itni out
+ * ha"): larger words and boxes for older eyes, one gap between rows, a
+ * hint nearer its own box than the next label. */
+.ds-form--roomy {
+  gap: 1.25rem;
+}
+
+.ds-form--roomy .ds-field {
+  gap: 0.4rem;
+}
+
+.ds-form--roomy .ds-field__label {
+  font-size: 0.95rem;
+}
+
+.ds-form--roomy .ds-field__hint,
+.ds-form--roomy .ds-field__error {
+  font-size: 0.875rem;
+}
+
+.ds-form--roomy .ds-input {
+  min-height: 2.75rem;
+}
+
+.ds-form--roomy .ds-checkbox {
+  align-items: center !important;
+  min-height: 2rem;
+}
+
+.ds-form--roomy .ds-checkbox > input {
+  width: 1.25rem !important;
+  height: 1.25rem !important;
+  margin: 0 !important;
 }
 
 /* ── Form actions bar (kit <FormActions>) ─────────────────────

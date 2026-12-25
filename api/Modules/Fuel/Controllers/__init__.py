@@ -48,7 +48,7 @@ from api.Modules.Fuel.Requests import (
 from api.Modules.Fuel.Services import (
     LARGE_OVER_SHORT_GALLONS, DayFigures, FuelError, FuelGradeInUse,
     FuelGradeNotFound, add_grade, delete_grade, fuel_day, fuel_enabled,
-    grade_row, grades_overview, save_day, store_grades, update_grade,
+    grade_row, grades_overview, register_codes, save_day, store_grades, update_grade,
 )
 
 router = APIRouter(prefix="/fuel", tags=["fuel"])
@@ -141,7 +141,6 @@ def fuel_grade_update_route(
         changed = update_grade(
             db, store_id, grade_id,
             name=body.name, code=body.code, kind=body.kind,
-            sort_order=body.sort_order,
             blend=(
                 None if body.blend is None
                 else [(p.source_grade_id, p.percent) for p in body.blend]
@@ -180,7 +179,11 @@ def fuel_grade_delete_route(
 
 
 def _day_payload(db: Session, figures: DayFigures) -> FuelDayResponse:
-    rows = [grade_row(db, g, figures.grades) for g in figures.grades]
+    sold = (
+        register_codes(db, int(figures.grades[0].store_id))
+        if figures.grades else {}
+    )
+    rows = [grade_row(db, g, figures.grades, sold) for g in figures.grades]
     return FuelDayResponse(
         day=figures.day.isoformat(),
         grades=[FuelBookGrade(**r) for r in rows],
@@ -208,6 +211,13 @@ def _day_payload(db: Session, figures: DayFigures) -> FuelDayResponse:
                 closing_gallons=f.closing_gallons,
                 over_short_gallons=f.over_short_gallons,
                 large_over_short=f.large_over_short,
+                sold_no_tank=f.sold_no_tank,
+                sold_missing_day=(
+                    f.sold_missing.isoformat() if f.sold_missing else None
+                ),
+                delivery_again_day=(
+                    f.delivery_again.isoformat() if f.delivery_again else None
+                ),
             )
             for f in figures.lines
         ],
@@ -256,7 +266,7 @@ def fuel_day_update_route(
             db, store_id, when,
             lines=(
                 None if body.lines is None
-                else [line.model_dump() for line in body.lines]
+                else [line.model_dump(exclude_unset=True) for line in body.lines]
             ),
             notes=body.notes, user_id=int(claims["sub"]),
         )
@@ -344,11 +354,14 @@ def create_invoice_route(
     claims: dict[str, Any] = Depends(get_principal),
 ) -> FuelInvoiceResponse:
     from api.Modules.Fuel.Services.invoices import (
-        FuelInvoiceError, create_invoice, describe,
+        FuelInvoiceError, FuelInvoiceTwin, create_invoice, describe,
     )
     store_id = _store(db, claims, "update")
     try:
         inv = create_invoice(db, store_id, _invoice_body(body), user_id=int(claims["sub"]))
+    except FuelInvoiceTwin as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail=str(exc))
     except FuelInvoiceError as exc:
         db.rollback()
         raise HTTPException(status_code=422, detail=str(exc))
@@ -368,7 +381,8 @@ def update_invoice_route(
     claims: dict[str, Any] = Depends(get_principal),
 ) -> FuelInvoiceResponse:
     from api.Modules.Fuel.Services.invoices import (
-        FuelInvoiceError, FuelInvoiceNotFound, describe, update_invoice,
+        FuelInvoiceError, FuelInvoiceNotFound, FuelInvoiceTwin, describe,
+        update_invoice,
     )
     store_id = _store(db, claims, "update")
     try:
@@ -378,6 +392,9 @@ def update_invoice_route(
     except FuelInvoiceNotFound as exc:
         db.rollback()
         raise HTTPException(status_code=404, detail=str(exc))
+    except FuelInvoiceTwin as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail=str(exc))
     except FuelInvoiceError as exc:
         db.rollback()
         raise HTTPException(status_code=422, detail=str(exc))
@@ -426,7 +443,7 @@ def _open_answer(db: Session, store_id: int) -> FuelOpenResponse:
         cards=[
             FuelCardRow(day=r.day.isoformat(), code=r.code, name=r.name,
                         gross_cents=r.gross_cents, fee_cents=r.fee_cents,
-                        net_cents=r.net_cents)
+                        net_cents=r.net_cents, fee_locked=r.fee_locked)
             for r in o.cards
         ],
         fees=[
@@ -449,10 +466,14 @@ def _payment_row(p: Any) -> FuelPaymentRow:
 
 
 def _payment_refuse(db: Session, exc: Exception) -> HTTPException:
-    from api.Modules.Fuel.Services.payments import FuelPaymentNotFound
+    from api.Modules.Fuel.Services.payments import (
+        FuelPaymentChanged, FuelPaymentNotFound,
+    )
     db.rollback()
     if isinstance(exc, FuelPaymentNotFound):
         return HTTPException(status_code=404, detail=str(exc))
+    if isinstance(exc, FuelPaymentChanged):
+        return HTTPException(status_code=409, detail=str(exc))
     return HTTPException(status_code=422, detail=str(exc))
 
 

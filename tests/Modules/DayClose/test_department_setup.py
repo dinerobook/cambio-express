@@ -1,4 +1,4 @@
-"""Department setup fields (Account → Departments).
+"""Department setup fields (Setup → Departments).
 
 The owner sets up departments the way Modisoft does: the register's
 department number, the kind of sales (type), taxable, minimum buyer age
@@ -216,4 +216,25 @@ def test_the_migration_seeds_the_starting_types_the_code_lists():
     spec = importlib.util.spec_from_file_location("dtypes_migration", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    assert module._SEED == DEFAULT_DEPARTMENT_TYPES
+    # Later changed by the one question's migration: a type's group, and
+    # three more types (test_department_question.py pins its rows).
+    path = path.parent / "e4b9c7a1d3f6_department_one_question.py"
+    spec = importlib.util.spec_from_file_location("question_migration", path)
+    later = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(later)
+    rows = list(module._SEED) + [
+        (key, name, group, mode, tax, False, out, False, order)
+        for key, name, group, mode, tax, out, order in later._NEW_TYPES
+    ]
+    # And by the five types' one: its type, the lottery names, and
+    # "Negative department" on goods and gas.
+    path = path.parent / "b6e3a9d1c7f4_department_five_types.py"
+    spec = importlib.util.spec_from_file_location("five_migration", path)
+    five = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(five)
+    names = {kind: name for kind, _before, name in five._NAMES}
+    assert tuple(
+        (k, names.get(k, n), five._BELONGS[k], mode, tax, inv,
+         neg or k in ("merchandise", "fuel"), margin, order)
+        for k, n, _g, mode, tax, inv, neg, margin, order in rows
+    ) == DEFAULT_DEPARTMENT_TYPES

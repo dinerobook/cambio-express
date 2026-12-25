@@ -10,6 +10,9 @@ import styles from "./PLMonthTile.module.css";
  *  days are in the books, the bank rows still to reconcile, and one
  *  click into the full P&L.
  *
+ *  A store with no money services gets its Retail P&L here instead
+ *  (`pl.retail`): the same figures that page shows.
+ *
  *  The server sends `pl_month` to store Admins only (Dashboard
  *  `_pl_month_block`); every other role gets null or no key, so the
  *  tile simply does not render. It is the kit `KpiCard`, wider: it
@@ -22,7 +25,7 @@ export function PLMonthTile({ pl }: { pl: DashboardPLMonth }) {
   return (
     <div className={styles.tile} data-testid="pl-month-tile">
       <KpiCard
-        label={t("dash.plTile.label", {
+        label={t(pl.retail ? "dash.plTile.retailLabel" : "dash.plTile.label", {
           month: formatMonthYear(pl.year, pl.month),
         })}
         value={empty ? t("dash.plTile.nothingYet") : fmtMoney2(pl.net_profit)}
@@ -33,7 +36,7 @@ export function PLMonthTile({ pl }: { pl: DashboardPLMonth }) {
             {!empty && (
               <span className={styles.figures}>
                 <span>
-                  {t("dash.plTile.income")}{" "}
+                  {t(pl.retail ? "dash.plTile.grossProfit" : "dash.plTile.income")}{" "}
                   <span className={styles.money}>{fmtMoney2(pl.total_income)}</span>
                 </span>
                 <span>
@@ -42,7 +45,7 @@ export function PLMonthTile({ pl }: { pl: DashboardPLMonth }) {
                 </span>
               </span>
             )}
-            {!empty && (
+            {pl.days_entered > 0 && (
               <span>{tn("dash.plTile.days", pl.days_entered, fmtNumber)}</span>
             )}
             <span className={styles.links}>
@@ -53,7 +56,7 @@ export function PLMonthTile({ pl }: { pl: DashboardPLMonth }) {
                   </Pill>
                 </AppLink>
               )}
-              <AppLink to="/monthly" className={`ds-link ${styles.open}`}>
+              <AppLink to={pl.retail ? "/retail-pl" : "/monthly"} className={`ds-link ${styles.open}`}>
                 {t("dash.plTile.open")}
               </AppLink>
             </span>

@@ -94,8 +94,8 @@
   min-width: 11rem;
 }
 
-/* A Lottery / Services row: Modisoft's type covers several of ours,
-   so the person confirms the pick. A warning stripe on the first cell
+/* A row whose name and Modisoft's type disagree: the person confirms
+   the type. A warning stripe on the first cell
    marks the row without colour alone (the "Check this" line says it). */
 .needsLook > td:first-child {
   box-shadow: inset 3px 0 0 var(--db-warning);

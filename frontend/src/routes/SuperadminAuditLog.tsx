@@ -126,9 +126,6 @@ function auditTargetHref(r: SuperadminAuditRow): string | undefined {
       return "/superadmin/announcements";
     case "discount":
       return "/superadmin/discounts";
-    case "department_type":
-    case "department_type_group":
-      return "/superadmin/department-types";
     default:
       return undefined;
   }

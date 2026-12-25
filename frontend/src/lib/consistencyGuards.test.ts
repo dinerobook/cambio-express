@@ -555,7 +555,6 @@ describe("explanations go behind the (i)", () => {
     "coa.applies",
     "customer.mergeLead",
     "daily.noMoneyOrderCompanies",
-    "dtype.reachBody",
     "forgot.subtitle",
     "fuel.noRegister",
     "fuel.pay.noCardsBody",

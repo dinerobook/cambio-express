@@ -29,3 +29,15 @@
   margin: 0.35rem 0 0;
   padding-left: 1.1rem;
 }
+
+/* The day's date beside the heading: a date's width, not the page's. */
+.dayBox {
+  flex: 0 1 12rem;
+  min-width: 0;
+}
+
+/* Wide enough for the longest choice ("On sale or received"). */
+.statusFilter {
+  flex: 0 1 15rem;
+  min-width: 0;
+}

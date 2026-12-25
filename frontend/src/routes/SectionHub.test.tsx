@@ -2,6 +2,7 @@ import { screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import SectionHub from "./SectionHub";
+import { setLanguage } from "../i18n";
 import { mockFetch } from "../test/fetchMock";
 import { renderRoute, signInAs } from "../test/renderRoute";
 
@@ -30,5 +31,14 @@ describe("SectionHub", () => {
   it("sends the old Daily link, now split in two, to the dashboard", async () => {
     renderRoute(<SectionHub />, { path: "/hub/:key", at: "/hub/daily" });
     expect(await screen.findByText("Navigated to /dashboard")).toBeInTheDocument();
+  });
+
+  it("reads in Spanish for a Spanish reader", async () => {
+    setLanguage("es");
+    renderRoute(<SectionHub />, { path: "/hub/:key", at: "/hub/retail" });
+    expect(await screen.findByRole("heading", { name: "Tienda" })).toBeInTheDocument();
+    expect(screen.getByText("Elija a dónde ir en esta sección.")).toBeInTheDocument();
+    expect(screen.getByText("Libro diario")).toBeInTheDocument();
+    expect(screen.getByText("Cada recibo de la caja, artículo por artículo.")).toBeInTheDocument();
   });
 });

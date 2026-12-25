@@ -6,7 +6,8 @@ import { AppLink,
   Card, KpiCard, KpiGrid, Pill, Section, tokens,
 } from "./ui";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
-import { formatTimestamp } from "../lib/datetime";
+import { cashierLabel } from "../api/posimport";
+import { formatShortDate, formatTimestamp } from "../lib/datetime";
 import styles from "./RegisterActivity.module.css";
 import { useT } from "../i18n";
 
@@ -32,10 +33,11 @@ export function RegisterActivityTiles({
         label={t("register.receipts")}
         value={fmtNumber(register.receipts)}
         sub={
-          <AppLink to="/transactions" className="ds-link"
-            style={{ color: tokens.accent }}
+          <AppLink
+            to={`/transactions?start=${register.date}&end=${register.date}`}
+            className="ds-link" style={{ color: tokens.accent }}
           >
-            {register.is_today ? t("register.today") : register.date} →
+            {register.is_today ? t("register.today") : formatShortDate(register.date)} →
           </AppLink>
         }
       />
@@ -49,7 +51,9 @@ export function RegisterActivityTiles({
         value={fmtNumber(register.voided_tickets)}
         sub={
           register.voided_tickets > 0 ? (
-            <AppLink to="/transactions?voided=1" className="ds-link"
+            <AppLink
+              to={`/transactions?tab=void&start=${register.date}&end=${register.date}`}
+              className="ds-link"
               style={{ color: tokens.accent }}
             >
               {t("register.reviewThem")}
@@ -108,12 +112,14 @@ export function RecentReceipts({ receipts }: { receipts: ReceiptRow[] }) {
                 <span className={styles.receiptNo}>
                   {r.transaction_no || `#${r.id}`}
                 </span>
-                {r.has_voided_line && <Pill tone="warning">{t("register.void")}</Pill>}
+                {r.kind === "void"
+                  ? <Pill tone="warning">{t("register.void")}</Pill>
+                  : r.has_voided_line && <Pill tone="warning">{t("posTx.voidedItem")}</Pill>}
               </div>
               <dl className={styles.receiptBody}>
                 <div className={styles.receiptRow}>
                   <dt>{t("transfer.cashier")}</dt>
-                  <dd>{r.cashier_id || "—"}</dd>
+                  <dd>{cashierLabel(r.cashier_id, r.cashier_name)}</dd>
                 </div>
                 <div className={styles.receiptRow}>
                   <dt>{t("register.register")}</dt>
@@ -129,7 +135,7 @@ export function RecentReceipts({ receipts }: { receipts: ReceiptRow[] }) {
               <div className={styles.receiptFoot}>
                 {r.ended_at
                   ? formatTimestamp(r.ended_at)
-                  : r.business_date}
+                  : formatShortDate(r.business_date)}
               </div>
             </Card>
           </AppLink>

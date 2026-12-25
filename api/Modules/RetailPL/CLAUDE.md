@@ -37,7 +37,8 @@ engine (2026-12-22). Every total is worked out on each read
 | Sales, cost, expenses | the Daily book's lines by their category (`BUILTIN_CATEGORY`, a store's own by the chart of accounts); sales tax and other liabilities are not sales |
 | Cost of goods | also Retail → Purchases by invoice date, paid or not; one ticked "Paid from the register's cash" is already the Daily book's Purchases (`paid_from_register`) |
 | Fuel | the Daily book's fuel sales; the cost is the tanks' weighted average (`api/Modules/Fuel/Services/cost.py`) |
-| Lottery | the commission only: the Lottery day sheet, else a Daily book commission line, else typed |
+| Lottery | the commission only: the Lottery day sheet, else a Daily book commission line, else typed, else the estimate |
+| Other commissions | the estimate, on their own line |
 | Expenses | typed here and the bank's P&L categories, by booking day |
 | Over / short | only days whose closing cash is typed. **A lock is not a count** |
 
@@ -55,7 +56,41 @@ engine (2026-12-22). Every total is worked out on each read
 - **A bank refund takes back what it refunds** (signed amounts, by the
   category's half); it is never the copy of a typed amount.
 - **A Daily book commission line holds a typed commission back only in a
-  month it comes to something** (`commission_line_months`).
+  month it comes to something** (`line_months`).
+- **The estimate** (`Services/commission.py`, owner 2026-12-23):
+  each day's money on the department's Daily book line x the percent
+  that counted that day (`commission_periods`, DayClose; a new percent
+  never moves the days before its start); a line that is store sales earns none
+  on top. Departments with different percents (or prizes) on one line,
+  and refunds taken apart, are split by the register's day report: each
+  one's own net sale; the lowest percent where nothing splits it.
+  - It is the last resort: a Lottery day sheet with a commission
+    replaces that day; a typed / bank lottery commission that counts, or
+    a Daily book line of the store's own that already holds the
+    commission (`own_lines`: a formula on the sales, or a line a person
+    calls "... commission") and comes to something, replaces the whole
+    month (`real_commission`). Never added to them.
+  - The box stays open like every automatic one. A figure a person said
+    is for the days with no receipt then (`for_days`): only a receipt
+    typed for one of those days takes its share off, never a new percent.
+    With a receipt on every one of those days the change is over: the
+    days since are the estimate's again.
+  - The estimate itself is worked out on every read, each day with the
+    percent of that day.
+  - **Moving, renumbering, re-placing the refunds of, deleting a
+    department or giving it another answer leaves the days before it**
+    as they were
+    (`DepartmentPastLine`, StoreBook `remember_line`: where it was, its
+    numbers, percent and negative tick, from which day to which; the time on no line
+    too, `none`, so one put on a shared line today says nothing of its
+    older days). Adding one never changes a day before it came. A day
+    before everybody takes the first ones' percent of that day
+    (`SoldLine.early`).
+  - What was given back comes off the departments whose refunds or
+    discounts go to that line, by the crew of that day; a line switched
+    off does not count.
+  - A changed lottery figure is dated on the month's last day, so the
+    whole month's estimate comes off there with it.
 - **A day with only its closing cash typed is no profit** (`CASH_COUNTS`).
 - **A new name is made where it is typed** (`named_category`:
   `new_expense` / `new_income` + `new_name`): a store starts with no

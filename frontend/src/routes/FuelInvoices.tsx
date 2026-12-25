@@ -8,11 +8,11 @@ import {
 import { ApiError, apiErrorMessage } from "../lib/api";
 import { canDo } from "../lib/access";
 import { csvMoney } from "../lib/csv";
-import { csvDate, formatDate, todayIso } from "../lib/datetime";
+import { csvDate, formatDate, isIsoDay, todayIso } from "../lib/datetime";
 import { fmtMoney2, fmtQuantity } from "../lib/formatters";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
 import {
-  Alert, Button, ButtonLink, Card, ConfirmDialog, DataTable, DateInput, EmptyState,
+  Alert, Button, ButtonLink, Card, ConfirmDialog, DataTable, DateInput, EmptyState, ErrorState,
   Field, InfoTip, Input, Modal, ModalActions, MoneyInput, PageHeader, PageShell,
   Pill, RowActions, useToast, type DataColumn,
 } from "../components/ui";
@@ -94,14 +94,16 @@ export default function FuelInvoices() {
   const noTanks = grades.isSuccess && tanks.length === 0;
   const off = error instanceof ApiError && error.status === 404;
   const canEdit = canDo("day_close.update");
+  const gradesFailed = grades.isError && !off;
   const [editing, setEditing] = useState<FuelInvoice | "new" | null>(null);
   const [deleting, setDeleting] = useState<FuelInvoice | null>(null);
   const [busy, setBusy] = useState(false);
 
   function refresh() {
     // The day's Delivered and the Payments tab's unpaid invoices both
-    // follow the invoices.
+    // follow the invoices, and so does the fuel's cost on the P&L.
     void qc.invalidateQueries({ queryKey: ["fuel"] });
+    void qc.invalidateQueries({ queryKey: ["retail-pl"] });
   }
 
   async function doDelete() {
@@ -134,6 +136,12 @@ export default function FuelInvoices() {
       <FuelTabs />
       {off ? (
         <Card><EmptyState title={t("fuel.off.title")} body={t("fuel.off.body")} /></Card>
+      ) : gradesFailed ? (
+        <ErrorState
+          message={apiErrorMessage(grades.error, t("fuel.grades.loadFailed"))}
+          onRetry={() => { void grades.refetch(); }}
+          busy={grades.isFetching}
+        />
       ) : noTanks ? (
         // An invoice is typed per tank grade: say what to set up first
         // instead of a greyed-out Add button.
@@ -142,7 +150,7 @@ export default function FuelInvoices() {
             title={t("fuel.inv.noTanksTitle")}
             body={t("fuel.inv.noTanksBody")}
             cta={(
-              <ButtonLink to="/fuel/grades" tone="primary" size="sm">
+              <ButtonLink to="/fuel/grades" perm="fuel_setup.update" tone="primary" size="sm">
                 {t("fuel.empty.cta")}
               </ButtonLink>
             )}
@@ -165,8 +173,8 @@ export default function FuelInvoices() {
           rows={data?.rows}
           rowKey={(r) => r.id}
           // The row opens the invoice (UI-STANDARDS §7 "Opening a row");
-          // a paid one is settled and stays as it is.
-          onRowClick={canEdit ? (r) => { if (!r.paid) setEditing(r); } : undefined}
+          // a paid one is settled: it opens to read.
+          onRowClick={grades.isSuccess ? (r) => setEditing(r) : undefined}
           rowLabel={(r) => t("fuel.inv.openNamed", {
             number: r.invoice_no || formatDate(r.invoice_date),
           })}
@@ -190,6 +198,7 @@ export default function FuelInvoices() {
         <InvoiceModal
           row={editing === "new" ? null : editing}
           tanks={tanks}
+          readOnly={!canEdit || (editing !== "new" && editing.paid)}
           onClose={() => setEditing(null)}
           onSaved={() => { setEditing(null); refresh(); }}
         />
@@ -210,9 +219,10 @@ export default function FuelInvoices() {
 
 type LineDraft = { gallons: string; amount: number };
 
-function InvoiceModal({ row, tanks, onClose, onSaved }: {
+function InvoiceModal({ row, tanks, readOnly, onClose, onSaved }: {
   row: FuelInvoice | null;
   tanks: FuelGrade[];
+  readOnly: boolean;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -240,10 +250,19 @@ function InvoiceModal({ row, tanks, onClose, onSaved }: {
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
+    const noGallons = tanks.find((g) => (
+      lines[g.id].amount !== 0 || lines[g.id].gallons.trim() !== ""
+    ) && !(Number(lines[g.id].gallons) > 0));
+    if (noGallons) {
+      // It would be left out of the invoice without a word.
+      setError(t("fuel.inv.needGallons", { grade: noGallons.name }));
+      return;
+    }
     if (filled.length === 0) {
       setError(t("fuel.inv.needLine"));
       return;
     }
+    if (!isIsoDay(date)) { setError(t("fuel.pickDate")); return; }
     setBusy(true);
     setError(null);
     try {
@@ -263,21 +282,27 @@ function InvoiceModal({ row, tanks, onClose, onSaved }: {
   }
 
   return (
-    <Modal open onClose={onClose} title={row ? t("fuel.inv.editTitle") : t("fuel.inv.add")} size="lg" disabled={busy}>
+    <Modal
+      open onClose={onClose} size="lg" disabled={busy}
+      title={readOnly
+        ? t("fuel.inv.viewTitle", { number: row?.invoice_no || formatDate(row?.invoice_date ?? "") })
+        : row ? t("fuel.inv.editTitle") : t("fuel.inv.add")}
+    >
       <form onSubmit={onSubmit} className={styles.form} noValidate>
         {error && <Alert tone="error">{error}</Alert>}
+        {row?.paid && <Alert tone="info">{t("fuel.inv.paidNote")}</Alert>}
         <div className={styles.head}>
           <Field label={t("fuel.inv.date")} required>
-            <DateInput value={date} disabled={busy} onChange={(e) => setDate(e.target.value)} />
+            <DateInput value={date} disabled={busy || readOnly} onChange={(e) => setDate(e.target.value)} />
           </Field>
           <Field label={t("fuel.inv.payee")}>
-            <Input value={payee} maxLength={80} disabled={busy} onChange={(e) => setPayee(e.target.value)} />
+            <Input value={payee} maxLength={80} disabled={busy || readOnly} onChange={(e) => setPayee(e.target.value)} />
           </Field>
           <Field label={t("fuel.inv.number")}>
-            <Input value={number} maxLength={40} disabled={busy} onChange={(e) => setNumber(e.target.value)} />
+            <Input value={number} maxLength={40} disabled={busy || readOnly} onChange={(e) => setNumber(e.target.value)} />
           </Field>
           <Field label={t("fuel.inv.bol")}>
-            <Input value={bol} maxLength={40} disabled={busy} onChange={(e) => setBol(e.target.value)} />
+            <Input value={bol} maxLength={40} disabled={busy || readOnly} onChange={(e) => setBol(e.target.value)} />
           </Field>
         </div>
         <div className={styles.lines}>
@@ -300,12 +325,12 @@ function InvoiceModal({ row, tanks, onClose, onSaved }: {
                   type="number" step="0.001" inputMode="decimal"
                   aria-label={t("fuel.inv.gallonsFor", { grade: g.name })}
                   placeholder={t("fuel.inv.gallonsPlaceholder")}
-                  value={d.gallons} disabled={busy}
+                  value={d.gallons} disabled={busy || readOnly}
                   onChange={(e) => setLines({ ...lines, [g.id]: { ...d, gallons: e.target.value } })}
                 />
                 <MoneyInput
                   aria-label={t("fuel.inv.amountFor", { grade: g.name })}
-                  value={d.amount} disabled={busy} fullWidth dense
+                  value={d.amount} disabled={busy || readOnly} fullWidth dense
                   onChange={(v) => setLines({ ...lines, [g.id]: { ...d, amount: v } })}
                 />
                 <span className={styles.perGal}>
@@ -317,8 +342,10 @@ function InvoiceModal({ row, tanks, onClose, onSaved }: {
         </div>
         <p className={styles.total}>{t("fuel.inv.totalIs", { amount: fmtMoney2(total) })}</p>
         <ModalActions>
-          <Button tone="secondary" onClick={onClose} disabled={busy}>{t("common.cancel")}</Button>
-          <Button type="submit" busy={busy}>{t("common.save")}</Button>
+          <Button tone="secondary" onClick={onClose} disabled={busy}>
+            {readOnly ? t("common.close") : t("common.cancel")}
+          </Button>
+          {!readOnly && <Button type="submit" busy={busy}>{t("common.save")}</Button>}
         </ModalActions>
       </form>
     </Modal>

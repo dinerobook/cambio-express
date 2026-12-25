@@ -8,8 +8,8 @@ import {
   type FuelGrade,
 } from "../api/fuel";
 import {
-  Alert, ButtonLink, Card, EmptyState, ErrorState, Field, Input, Loading,
-  PageShell, PeriodStepper, Pill, Textarea,
+  Alert, Button, ButtonLink, Card, ConfirmDialog, EmptyState, ErrorState, Field, InfoTip, Input,
+  Loading, PageShell, PeriodStepper, Pill, Textarea, useToast,
 } from "../components/ui";
 import { DayStepLabel, DayToolbar } from "../components/DayBookChrome";
 import { FuelTabs } from "../components/FuelTabs";
@@ -20,6 +20,8 @@ import { ApiError, apiErrorMessage } from "../lib/api";
 import { getCurrentIdentity } from "../lib/auth";
 import { addDaysIso, formatDate, formatDayLabel, formatTime, todayIso } from "../lib/datetime";
 import { fmtMoney2, fmtQuantity } from "../lib/formatters";
+import { useInTurn } from "../lib/useInTurn";
+import { useUnsavedGuard } from "../lib/useUnsavedGuard";
 import { useT } from "../i18n";
 import styles from "./FuelDay.module.css";
 
@@ -40,6 +42,11 @@ import styles from "./FuelDay.module.css";
 type FieldKey =
   | "gallons_sold" | "amount_sold" | "delivered_gallons"
   | "closing_inches" | "closing_gallons";
+
+const FIELDS: FieldKey[] = [
+  "gallons_sold", "amount_sold", "delivered_gallons",
+  "closing_inches", "closing_gallons",
+];
 
 const NOTES_KEY = "notes";
 
@@ -75,12 +82,24 @@ export default function FuelDay() {
   const [sp, setSP] = useSearchParams();
   const day = sp.get("date") || todayIso();
   const qc = useQueryClient();
+  const toast = useToast();
   const { data, isLoading, isError, error, refetch } = useFuelDay(day);
   const canEdit = canDo("day_close.update");
 
   const [boxes, setBoxes] = useState<Buffer>({});
   const [notes, setNotes] = useState("");
   const [serverError, setServerError] = useState<string | null>(null);
+  // The day on screen: a save can end after the person moved on.
+  const shown = useRef(day);
+  // Counts the days opened: back on the same day is another visit, and
+  // a save still waiting from the one before is not this one's.
+  const visit = useRef(0);
+  useEffect(() => { shown.current = day; visit.current += 1; }, [day]);
+  // Boxes going back to the register's figure whose save has not landed.
+  const taking = useRef(new Set<string>());
+  // What the last save of it refused: a grade's row, or the notes.
+  // Shown until that very part is saved, whatever else saves meanwhile.
+  const [failed, setFailed] = useState<ReadonlySet<number | typeof NOTES_KEY>>(new Set());
   const [savedAt, setSavedAt] = useState<Date | null>(null);
   // Boxes typed in and not saved yet (`grade:field`), each with how
   // many times: a fresh answer from the server fills every other box.
@@ -95,6 +114,8 @@ export default function FuelDay() {
       dirty.current.clear();
       setSavedAt(null);
       setServerError(null);
+      setFailed(new Set());
+      taking.current.clear();
     }
     const typing = dirty.current;
     setBoxes((prev) => {
@@ -114,82 +135,122 @@ export default function FuelDay() {
     if (!typing.has(NOTES_KEY)) setNotes(data.notes);
   }, [data]);
 
-  function goToDay(next: string) {
-    const params = new URLSearchParams(sp);
-    params.set("date", next);
-    setSP(params, { replace: true });
+  const inTurn = useInTurn();
+  // What the server does not have is lost with the page: asked first,
+  // whichever way the person leaves.
+  const guard = useUnsavedGuard(failed.size > 0);
+  async function goToDay(next: string) {
+    const go = () => {
+      setFailed(new Set());
+      const params = new URLSearchParams(sp);
+      params.set("date", next);
+      setSP(params, { replace: true });
+    };
+    // One more try before asking.
+    if (failed.size === 0 || await saveAgain()) go();
+    else guard.confirmLeave(go);
   }
 
   function setBox(gradeId: number, key: FieldKey, value: string) {
     const k = `${gradeId}:${key}`;
+    taking.current.delete(k);
     dirty.current.set(k, (dirty.current.get(k) ?? 0) + 1);
     setBoxes((b) => ({ ...b, [gradeId]: { ...b[gradeId], [key]: value } }));
   }
 
-  async function send(keys: string[], body: Parameters<typeof updateFuelDay>[1]) {
+  async function send(
+    part: number | typeof NOTES_KEY, keys: string[],
+    body: Parameters<typeof updateFuelDay>[1],
+  ): Promise<boolean> {
     const sent = keys.map((k) => [k, dirty.current.get(k)] as const);
-    setServerError(null);
+    const asked = visit.current;
     try {
-      const next = await updateFuelDay(day, body);
-      for (const [k, stamp] of sent) {
-        if (dirty.current.get(k) === stamp) dirty.current.delete(k);
-      }
+      const next = await inTurn(async () => {
+        // The save before this one took it along: nothing left to send.
+        const left = visit.current !== asked
+          || keys.some((k) => dirty.current.has(k) || taking.current.has(k));
+        return left ? updateFuelDay(day, body) : null;
+      });
+      if (next == null) return true;
       const storeId = getCurrentIdentity()?.store_id;
+      const here = shown.current === day;
+      if (here) {
+        for (const [k, stamp] of sent) {
+          taking.current.delete(k);
+          if (dirty.current.get(k) === stamp) dirty.current.delete(k);
+        }
+      }
       qc.setQueryData<FuelDaySheet>(["fuel", "day", storeId, next.day], next);
       // Other days open from this day's stick: fetch them afresh.
       void qc.invalidateQueries({
         queryKey: ["fuel", "day"],
         predicate: (q) => q.queryKey[3] !== next.day,
       });
+      void qc.invalidateQueries({ queryKey: ["retail-pl"] });
+      if (!here) return true;
+      setFailed((was) => {
+        const left = new Set(was);
+        left.delete(part);
+        return left;
+      });
       setSavedAt(new Date());
+      return true;
     } catch (err) {
-      setServerError(apiErrorMessage(err, t("fuel.saveFailed")));
+      const reason = apiErrorMessage(err, t("fuel.saveFailed"));
+      if (shown.current !== day) {
+        // The page already shows another day: say which one failed.
+        toast({
+          message: t("fuel.dayNotSaved", { day: formatDayLabel(day), reason }),
+          tone: "error",
+        });
+        return false;
+      }
+      setServerError(reason);
+      setFailed((was) => new Set(was).add(part));
+      setSavedAt(null);
+      return false;
     }
   }
 
-  /** Save a grade's row if any of its boxes was typed in. A box
-   *  nobody touched sends what the server has, so a register figure
-   *  shown in a box is never stored as typed. */
-  function saveRow(line: FuelDayLine) {
-    if (!canEdit) return;
-    const keys = (Object.keys(boxesOf(line)) as FieldKey[])
-      .map((k) => `${line.grade_id}:${k}`);
-    if (!keys.some((k) => dirty.current.has(k))) return;
+  /** Save a grade's row: the boxes typed in and nothing else, so a
+   *  figure shown in a box nobody touched is never stored as typed and
+   *  what somebody else saved meanwhile stays. `take` goes back to the
+   *  register's figure. */
+  async function saveRow(
+    line: FuelDayLine, take?: "gallons_sold" | "amount_sold",
+  ): Promise<boolean> {
+    if (!canEdit) return true;
+    const id = (k: FieldKey) => `${line.grade_id}:${k}`;
+    if (take) taking.current.add(id(take));
+    // Still not saved from an earlier try: goes again with this one.
+    const taken = FIELDS.filter((k) => taking.current.has(id(k)));
+    const typed = FIELDS.filter((k) => dirty.current.has(id(k)) && !taken.includes(k));
+    if (typed.length === 0 && taken.length === 0) return true;
     const box = boxes[line.grade_id] ?? boxesOf(line);
-    const touched = (k: FieldKey) => dirty.current.has(`${line.grade_id}:${k}`);
-    const amount = parse(box.amount_sold);
-    const write: FuelDayLineWrite = {
-      grade_id: line.grade_id,
-      gallons_sold: touched("gallons_sold")
-        ? parse(box.gallons_sold) : line.gallons_sold ?? null,
-      amount_sold_cents: touched("amount_sold")
-        ? (amount == null ? null : Math.round(amount * 100))
-        : line.amount_sold_cents ?? null,
-      // An untouched Delivered box keeps the server's value: the box
-      // shows the invoice's gallons, which must never be stored as
-      // typed (a later invoice fix would then stop reaching the day).
-      delivered_gallons: touched("delivered_gallons")
-        ? parse(box.delivered_gallons) : line.delivered_gallons ?? null,
-      closing_inches: parse(box.closing_inches),
-      closing_gallons: parse(box.closing_gallons),
-    };
-    void send(keys, { lines: [write] });
+    const write: FuelDayLineWrite = { grade_id: line.grade_id };
+    for (const k of typed) {
+      const value = parse(box[k]);
+      if (k === "amount_sold") {
+        write.amount_sold_cents = value == null ? null : Math.round(value * 100);
+      } else {
+        write[k] = value;
+      }
+    }
+    if (taken.includes("gallons_sold")) write.gallons_sold = null;
+    if (taken.includes("amount_sold")) write.amount_sold_cents = null;
+    return send(line.grade_id, [...typed, ...taken].map(id), { lines: [write] });
   }
 
-  /** Put the register's figure back in a sold box and save it. */
-  function takeRegister(line: FuelDayLine, key: "gallons_sold" | "amount_sold") {
-    const k = `${line.grade_id}:${key}`;
-    dirty.current.delete(k);
-    const write: FuelDayLineWrite = {
-      grade_id: line.grade_id,
-      gallons_sold: key === "gallons_sold" ? null : line.gallons_sold ?? null,
-      amount_sold_cents: key === "amount_sold"
-        ? null : line.amount_sold_cents ?? null,
-      delivered_gallons: line.delivered_gallons ?? null,
-      closing_inches: line.closing_inches ?? null,
-      closing_gallons: line.closing_gallons ?? null,
-    };
-    void send([k], { lines: [write] });
+  async function saveNotes(): Promise<boolean> {
+    if (!canEdit || !dirty.current.has(NOTES_KEY)) return true;
+    return send(NOTES_KEY, [NOTES_KEY], { notes });
+  }
+
+  async function saveAgain(): Promise<boolean> {
+    const tries = (data?.lines ?? [])
+      .filter((line) => failed.has(line.grade_id)).map((line) => saveRow(line));
+    if (failed.has(NOTES_KEY)) tries.push(saveNotes());
+    return (await Promise.all(tries)).every(Boolean);
   }
 
   const grades = new Map<number, FuelGrade>(
@@ -201,7 +262,8 @@ export default function FuelDay() {
     <PageShell gap="1rem">
       <DayToolbar
         lead={<PageCrumbs current={formatDayLabel(day)} />}
-        trail={savedAt ? (
+        // Never "Saved" beside a row that was not.
+        trail={savedAt && failed.size === 0 ? (
           <Pill tone="accent">{t("daily.savedAt", { time: formatTime(savedAt) })}</Pill>
         ) : null}
       >
@@ -209,9 +271,9 @@ export default function FuelDay() {
           unit="day"
           variant="chevrons"
           arrowKeys
-          onPrev={() => goToDay(addDaysIso(day, -1))}
-          onNext={() => goToDay(addDaysIso(day, 1))}
-          onToday={day === todayIso() ? undefined : () => goToDay(todayIso())}
+          onPrev={() => { void goToDay(addDaysIso(day, -1)); }}
+          onNext={() => { void goToDay(addDaysIso(day, 1)); }}
+          onToday={day === todayIso() ? undefined : () => { void goToDay(todayIso()); }}
         >
           <DayStepLabel>{formatDayLabel(day)}</DayStepLabel>
         </PeriodStepper>
@@ -240,7 +302,7 @@ export default function FuelDay() {
             title={t("fuel.empty.title")}
             body={t("fuel.empty.body")}
             cta={(
-              <ButtonLink to="/fuel/grades" tone="primary" size="sm">
+              <ButtonLink to="/fuel/grades" perm="fuel_setup.update" tone="primary" size="sm">
                 {t("fuel.empty.cta")}
               </ButtonLink>
             )}
@@ -250,7 +312,14 @@ export default function FuelDay() {
 
       {data && data.grades.length > 0 && (
         <>
-          {serverError && <Alert tone="error">{serverError}</Alert>}
+          {serverError && failed.size > 0 && (
+            <Alert tone="error">
+              <span className={styles.alertText}>{serverError}</span>
+              <Button tone="secondary" size="sm" onClick={() => { void saveAgain(); }}>
+                {t("common.retry")}
+              </Button>
+            </Alert>
+          )}
           {data.unset.length > 0 && (
             <Alert tone="warning">
               <span className={styles.alertText}>
@@ -262,7 +331,7 @@ export default function FuelDay() {
                   })).join(", "),
                 })}
               </span>
-              <ButtonLink to="/fuel/grades" tone="secondary" size="sm">
+              <ButtonLink to="/fuel/grades" perm="fuel_setup.update" tone="secondary" size="sm">
                 {t("fuel.unsetLink")}
               </ButtonLink>
             </Alert>
@@ -295,8 +364,8 @@ export default function FuelDay() {
                   readOnly={!canEdit}
                   large={data.large_over_short_gallons}
                   onBox={(key, value) => setBox(line.grade_id, key, value)}
-                  onLeave={() => saveRow(line)}
-                  onUseRegister={(key) => takeRegister(line, key)}
+                  onLeave={() => { void saveRow(line); }}
+                  onUseRegister={(key) => { void saveRow(line, key); }}
                 />
               );
             })}
@@ -324,16 +393,13 @@ export default function FuelDay() {
                   dirty.current.set(NOTES_KEY, (dirty.current.get(NOTES_KEY) ?? 0) + 1);
                   setNotes(e.target.value);
                 }}
-                onBlur={() => {
-                  if (canEdit && dirty.current.has(NOTES_KEY)) {
-                    void send([NOTES_KEY], { notes });
-                  }
-                }}
+                onBlur={() => { void saveNotes(); }}
               />
             </Field>
           </Card>
         </>
       )}
+      <ConfirmDialog {...guard.dialogProps} />
     </PageShell>
   );
 }
@@ -399,8 +465,8 @@ function GradeRow({
       ) : <div className={styles.blank} aria-hidden="true" />}
 
       {tank
-        ? box_("delivered_gallons", t("fuel.col.delivered"), "0.001", (
-          line.invoice_gallons != null ? (
+        ? box_("delivered_gallons", t("fuel.col.delivered"), "0.001", (<>
+          {line.invoice_gallons != null && (
             <RegisterFigure
               className={styles.reg}
               value={fmtQuantity(line.invoice_gallons)}
@@ -413,8 +479,13 @@ function GradeRow({
               differs={typedDelivered == null
                 || Math.abs(typedDelivered - line.invoice_gallons) > 0.0005}
             />
-          ) : undefined
-        ))
+          )}
+          {line.delivery_again_day && (
+            <span className={`${styles.caption} ${styles.warn}`}>
+              {t("fuel.deliveryAgain", { date: formatDate(line.delivery_again_day) })}
+            </span>
+          )}
+        </>))
         : <div className={styles.blank} aria-hidden="true" />}
 
       {box_("gallons_sold", t("fuel.col.sold"), "0.001", (
@@ -503,7 +574,23 @@ function Opening({ line }: { line: FuelDayLine }) {
 function OverShort({ line, large }: { line: FuelDayLine; large: number }) {
   const t = useT();
   const value = line.over_short_gallons;
-  if (value == null) return <span className={styles.figure}>—</span>;
+  if (value == null) {
+    return (
+      <>
+        <span className={styles.figure}>—</span>
+        {line.sold_missing_day && (
+          <span className={`${styles.caption} ${styles.warn}`}>
+            {t("fuel.soldMissing", { date: formatDate(line.sold_missing_day) })}
+          </span>
+        )}
+        {!line.sold_missing_day && line.sold_no_tank && (
+          <span className={`${styles.caption} ${styles.warn}`}>
+            {t("fuel.soldNoTank", { grade: line.sold_no_tank })}
+          </span>
+        )}
+      </>
+    );
+  }
   const sign = value > 0 ? "+" : "";
   return (
     <>
@@ -511,8 +598,9 @@ function OverShort({ line, large }: { line: FuelDayLine; large: number }) {
         {sign}{fmtQuantity(value)}
       </span>
       {line.large_over_short && (
-        <span title={t("fuel.checkStickTip", { gallons: fmtQuantity(large) })}>
+        <span className={styles.stick}>
           <Pill tone="warning" dot>{t("fuel.checkStick")}</Pill>
+          <InfoTip text={t("fuel.checkStickTip", { gallons: fmtQuantity(large) })} />
         </span>
       )}
     </>

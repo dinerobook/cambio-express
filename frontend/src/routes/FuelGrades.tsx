@@ -43,8 +43,11 @@ export default function FuelGrades() {
 
   function replace(next: FuelGradesData) {
     qc.setQueryData(["fuel", "grades", getCurrentIdentity()?.store_id], next);
-    // The day pages list the grades too.
+    // The day pages and the invoices list the grades too, and the
+    // fuel's cost on the P&L is worked out from the tanks.
     void qc.invalidateQueries({ queryKey: ["fuel", "day"] });
+    void qc.invalidateQueries({ queryKey: ["fuel", "invoices"] });
+    void qc.invalidateQueries({ queryKey: ["retail-pl"] });
   }
 
   const title = (
@@ -130,7 +133,7 @@ export default function FuelGrades() {
           onRowClick={canEdit ? (g) => setEditing(g) : undefined}
           rowLabel={(g) => t("common.openNamed", { name: g.name })}
           emptyTitle={t("fuel.grades.none")}
-          emptyBody={t("fuel.grades.noneBody")}
+          emptyBody={canEdit ? t("fuel.grades.noneBody") : undefined}
         />
       </Card>
 
@@ -334,6 +337,13 @@ function EditGrade({
     grades.filter((g) => g.kind === "tank" && g.id !== grade.id), grade.blend,
   );
   const mixOk = kind !== "blend" || mix.ok;
+  const mixText = (parts: { source_grade_id: number; percent: number }[]) =>
+    parts.map((p) => `${p.source_grade_id}:${p.percent}`).sort().join(" ");
+  // The past days are worked out with the same mix (a wrong one is put
+  // right everywhere): say so before it is saved.
+  const changesPast = grade.in_use && (
+    kind !== grade.kind || code.trim() !== grade.code
+    || (kind === "blend" && mixText(mix.parts) !== mixText(grade.blend)));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -384,6 +394,7 @@ function EditGrade({
           />
         </Field>
         {kind === "blend" && <BlendMix mix={mix} />}
+        {changesPast && <Alert tone="warning">{t("fuel.grades.changesPast")}</Alert>}
         <ModalActions>
           <Button tone="secondary" onClick={onClose} disabled={busy}>
             {t("common.cancel")}

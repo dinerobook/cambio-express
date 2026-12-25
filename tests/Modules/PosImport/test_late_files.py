@@ -175,7 +175,7 @@ def test_staging_reports_the_late_day():
                 content=_sale(business_date=day).encode("ISO-8859-1"),
             )
 
-        assert stage("S-1.xml", D1).late_day is None   # not booked yet
+        assert stage("S-1.xml", D1).late_days == []   # not booked yet
         stage("S-2.xml", D2)
         d1 = date.fromisoformat(D1)
         commit_business_day(
@@ -183,8 +183,8 @@ def test_staging_reports_the_late_day():
             events=staged_events_for_day(db.session, sid, d1),
             created_by=None,
         )
-        assert stage("S-3.xml", D1).late_day == d1
-        assert stage("S-4.xml", D2).late_day is None    # the open day
+        assert stage("S-3.xml", D1).late_days == [d1]
+        assert stage("S-4.xml", D2).late_days == []    # the open day
         db.session.rollback()
 
 
@@ -219,3 +219,27 @@ def test_days_older_than_the_auto_book_window_are_booked_one_per_upload(
         db.session.commit()
     _agent_upload(client, key, "NEW-2.xml", _sale(business_date="2025-02-02"))
     assert _transactions(test_store_id, "2025-01-01") == ["OLD-0.xml"]
+
+
+def test_a_day_with_an_unmapped_number_is_read_again_only_once_it_is_mapped(
+    client, test_store_id, monkeypatch,
+):
+    from api.Modules.PosImport.Services import agent, ingest
+    h = _admin(client, test_store_id)
+    key = _issue_key(client, h)["key"]
+    tried = []
+    real = ingest.commit_business_day
+    monkeypatch.setattr(ingest, "commit_business_day", lambda db_, sid, day, **kw: (
+        tried.append(day), real(db_, sid, day, **kw))[1])
+    _agent_upload(client, key, "D1-001.xml", _sale(business_date=D1))
+    for i in range(3):
+        _agent_upload(client, key, f"D2-00{i}.xml", _sale(business_date=D2))
+    first = date.fromisoformat(D1)
+    assert tried == [first]
+    assert agent._REFUSED[test_store_id, first] == {"17"}
+
+    dept = _mk_department(client, h, "Misc mapped")
+    _map_codes(client, h, {"17": dept["id"]})
+    _agent_upload(client, key, "D2-009.xml", _sale(business_date=D2))
+    assert _gross(client, h, D1) == 2.99
+    assert (test_store_id, first) not in agent._REFUSED

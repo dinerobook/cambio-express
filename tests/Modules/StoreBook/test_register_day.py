@@ -25,7 +25,7 @@ from api.Modules.StoreBook.Services import (
     update_entry,
 )
 from api.Modules.StoreBook.Services.type_lines import (
-    ensure_type_line, type_line_targets,
+    type_line_targets,
 )
 from api.Modules.StoreBook.Services.register_day import (
     PROBLEM_DEPARTMENTS, PROBLEM_SHIFTS, PROBLEM_TAX_SPLIT, PROBLEM_WAITING,
@@ -33,6 +33,7 @@ from api.Modules.StoreBook.Services.register_day import (
     pull_register_day, register_day, register_day_enabled, register_lines,
 )
 from tests._app import db, db_session
+from tests._type_line import ensure_type_line
 from tests.conftest import login_admin
 
 DAY = date(2026, 9, 14)
@@ -455,15 +456,32 @@ def test_two_closes_on_one_day_are_added_and_counted():
         sid = _store("rd-two")
         _setup_departments(sid)
         _seed_reports(sid, families=("TLM", "MCM", "MSM"))
-        # A second close that began just after midnight on DAY itself.
-        from api.Modules.PosImport.Models import PosTaxLevelMovement as Tlm
-        db.session.add(Tlm(
+        # A second close that began just after midnight on DAY itself:
+        # half of it is no day yet, so nothing is put on the book.
+        from api.Modules.PosImport.Models import (
+            PosMerchandiseCodeMovement as Mcm, PosMiscSummaryMovement as Msm,
+            PosTaxLevelMovement as Tlm,
+        )
+        head = dict(
             store_id=sid, source_file="second.xml", report_sequence_number=2,
             primary_report_period=2, secondary_report_period=0,
             business_date=DAY, begin_date=DAY, begin_time=time(0, 0, 13),
             end_date=DAY, end_time=time(1, 0, 0), detail_seq=1,
-            tax_level_id="104", merchandise_code="0",
+        )
+        db.session.add(Tlm(
+            **head, tax_level_id="104", merchandise_code="0",
             taxable_sales_amount_cents=1_000, tax_collected_amount_cents=0,
+        ))
+        db.session.commit()
+        half = register_day(db.session, sid, DAY)
+        assert (half.ready, half.problem) == (False, PROBLEM_WAITING)
+        db.session.add(Mcm(
+            **head, merchandise_code="2", description="Grocery",
+            sales_amount_cents=1_000, sales_quantity=1, transaction_count=1,
+        ))
+        db.session.add(Msm(
+            **head, summary_code="totalizer", summary_sub_code="sales",
+            summary_sub_code_modifier="sales", summary_amount_cents=1_000,
         ))
         db.session.commit()
         figures = register_day(db.session, sid, DAY)

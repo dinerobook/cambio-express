@@ -116,7 +116,7 @@ DEFAULT_FEATURE_FLAGS: list[tuple[str, str, str, bool]] = [
     ("register_day_book", "Daily book: register day close",
      "Fill the Retail daily book from the register's day close and "
      "show the register's figure under each line. Needs the store's "
-     "departments set up with their types (Account → Departments).",
+     "departments set up with their types (Setup → Departments).",
      False),
     # Off until a store is switched on (owner, 2026-11-28): the Fuel
     # page — gallons sold by grade from the register's fuel report,

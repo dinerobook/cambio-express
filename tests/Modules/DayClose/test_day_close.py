@@ -14,6 +14,7 @@ The invariants under test:
     (409) until it is unlocked,
   * module flag bundles: day_close ON for cstore, OFF for msb_hybrid.
 """
+from api.Modules.DayClose.Models import Department
 from tests._app import db, db_session
 from tests.conftest import login_admin, make_employee_client
 
@@ -26,10 +27,8 @@ def _admin(client, test_store_id):
     return _headers(login_admin(client, test_store_id))
 
 
-def _mk_department(client, h, name="Grocery", sort_order=0):
-    resp = client.post("/api/v2/dayclose/departments", headers=h, json={
-        "name": name, "sort_order": sort_order,
-    })
+def _mk_department(client, h, name="Grocery"):
+    resp = client.post("/api/v2/dayclose/departments", headers=h, json={"name": name})
     assert resp.status_code == 201, resp.text
     return resp.json()["department"]
 
@@ -52,7 +51,7 @@ def _close_payload(**overrides):
 
 def test_department_crud_roundtrip(client, test_store_id):
     h = _admin(client, test_store_id)
-    dept = _mk_department(client, h, "Tobacco", sort_order=2)
+    dept = _mk_department(client, h, "Tobacco")
     assert dept["name"] == "Tobacco"
 
     resp = client.put(
@@ -76,9 +75,9 @@ def test_department_crud_roundtrip(client, test_store_id):
     assert client.get(
         "/api/v2/dayclose/departments", headers=h,
     ).json()["departments"] == []
-    assert len(client.get(
-        "/api/v2/dayclose/departments?include_inactive=1", headers=h,
-    ).json()["departments"]) == 1
+    with db_session():
+        assert db.session.query(Department).filter_by(
+            store_id=test_store_id).count() == 1
 
 
 def test_duplicate_department_name_conflicts(client, test_store_id):
@@ -98,8 +97,8 @@ def test_close_math_and_day_rollup(client, test_store_id):
     roll up across closes; over_short and tender_variance compute
     from the entered figures."""
     h = _admin(client, test_store_id)
-    groc = _mk_department(client, h, "Grocery", sort_order=0)
-    beer = _mk_department(client, h, "Beer", sort_order=1)
+    groc = _mk_department(client, h, "Grocery")
+    beer = _mk_department(client, h, "Beer")
 
     day = client.post(
         "/api/v2/dayclose/day/2026-08-20/closes", headers=h,
@@ -227,8 +226,8 @@ def test_a_department_line_may_be_below_zero(client, test_store_id):
     close form sends every line back when the drawer is counted, so
     this route takes them and the day's rollup nets them."""
     h = _admin(client, test_store_id)
-    groc = _mk_department(client, h, "Grocery", sort_order=0)
-    paid = _mk_department(client, h, "Lottery (Cashed)", sort_order=1)
+    groc = _mk_department(client, h, "Grocery")
+    paid = _mk_department(client, h, "Lottery (Cashed)")
     body = _close_payload(
         gross_sales=650.0, sales_tax=0.0,
         cash_total=650.0, card_total=0.0, other_total=0.0,
@@ -334,12 +333,11 @@ def test_locked_day_refuses_deleting_a_close(client, test_store_id):
     assert client.delete(url, headers=h).json()["closes"] == []
 
 
-def test_employee_close_on_a_locked_day_is_refused(client, test_store_id):
+def test_a_close_on_a_locked_day_is_refused(client, test_store_id):
     h = _admin(client, test_store_id)
     _set_lock(client, h, "2026-08-24", True)
-    _emp_client, emp_jwt = make_employee_client(test_store_id)
     resp = client.post(
-        "/api/v2/dayclose/day/2026-08-24/closes", headers=_headers(emp_jwt),
+        "/api/v2/dayclose/day/2026-08-24/closes", headers=h,
         json=_close_payload(register_label="Register 9"),
     )
     assert resp.status_code == 409
@@ -348,17 +346,17 @@ def test_employee_close_on_a_locked_day_is_refused(client, test_store_id):
 # ── Permissions ────────────────────────────────────────────
 
 
-def test_employee_can_close_but_not_manage(client, test_store_id):
+def test_an_employee_reads_and_changes_nothing(client, test_store_id):
     admin_h = _admin(client, test_store_id)
     _mk_department(client, admin_h, "Grocery")
 
     emp_client, emp_jwt = make_employee_client(test_store_id)
     emp_h = _headers(emp_jwt)
-    # Submitting a close: allowed (day_close.create).
-    resp = client.post(
-        "/api/v2/dayclose/day/2026-08-20/closes", headers=emp_h,
-        json=_close_payload(register_label="Register 9"),
-    )
+    # Writing a close needs Daily book Edit, like deleting one.
+    body = _close_payload(register_label="Register 9")
+    url = "/api/v2/dayclose/day/2026-08-20/closes"
+    assert client.post(url, headers=emp_h, json=body).status_code == 403
+    resp = client.post(url, headers=admin_h, json=body)
     assert resp.status_code == 200, resp.text
     close_id = resp.json()["closes"][0]["id"]
     # Department catalog + deletion: denied (day_close.update).
@@ -407,56 +405,6 @@ def test_session_status_carries_day_close_flag(client, test_store_id):
         "/api/v2/auth/session-status", headers=_headers(token),
     ).json()
     assert "module_day_close" in body["features"]
-
-
-# ── Sub-departments (P2-4) ─────────────────────────────────
-
-
-def test_sub_department_one_level_rules(client, test_store_id):
-    h = _admin(client, test_store_id)
-    tobacco = _mk_department(client, h, "Tobacco")
-    resp = client.post("/api/v2/dayclose/departments", headers=h, json={
-        "name": "Cigarettes", "parent_id": tobacco["id"],
-    })
-    assert resp.status_code == 201, resp.text
-    cigs = resp.json()["department"]
-    assert cigs["parent_id"] == tobacco["id"]
-    assert cigs["parent_name"] == "Tobacco"
-
-    # Depth 2 is rejected: can't nest under a sub-department.
-    resp = client.post("/api/v2/dayclose/departments", headers=h, json={
-        "name": "Menthols", "parent_id": cigs["id"],
-    })
-    assert resp.status_code == 409
-
-    # A department with children can't itself gain a parent.
-    other = _mk_department(client, h, "Beverages")
-    resp = client.put(
-        f"/api/v2/dayclose/departments/{tobacco['id']}", headers=h,
-        json={"parent_id": other["id"]},
-    )
-    assert resp.status_code == 409
-
-    # Self-parenting is a cycle.
-    resp = client.put(
-        f"/api/v2/dayclose/departments/{other['id']}", headers=h,
-        json={"parent_id": other["id"]},
-    )
-    assert resp.status_code == 409
-
-    # Unknown / cross-store parent 404s.
-    resp = client.post("/api/v2/dayclose/departments", headers=h, json={
-        "name": "Bad", "parent_id": 999999,
-    })
-    assert resp.status_code == 404
-
-    # 0 clears the link.
-    resp = client.put(
-        f"/api/v2/dayclose/departments/{cigs['id']}", headers=h,
-        json={"parent_id": 0},
-    )
-    assert resp.status_code == 200
-    assert resp.json()["department"]["parent_id"] is None
 
 
 def test_department_name_check_treats_underscore_and_percent_literally(

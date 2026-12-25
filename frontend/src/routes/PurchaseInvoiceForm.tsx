@@ -40,6 +40,8 @@ interface LineDraft {
   itemName: string;
   code: string;
   codeStatus: "" | "ok" | "missing";
+  /** The code its item was found by. */
+  linkedCode: string;
   description: string;
   quantity: string;
   unitCost: string;
@@ -47,7 +49,7 @@ interface LineDraft {
 }
 
 const EMPTY_LINE: LineDraft = {
-  itemId: null, itemName: "", code: "", codeStatus: "",
+  itemId: null, itemName: "", code: "", codeStatus: "", linkedCode: "",
   description: "", quantity: "1", unitCost: "", lineTotal: "",
 };
 
@@ -75,6 +77,7 @@ function lineFromDetail(line: InvoiceDetail["lines"][number]): LineDraft {
     itemName: line.item_name,
     code: line.item_pos_code,
     codeStatus: line.item_id != null ? "ok" : "",
+    linkedCode: line.item_id != null ? line.item_pos_code : "",
     description: line.description,
     quantity: String(line.quantity),
     unitCost: String(line.unit_cost),
@@ -82,12 +85,14 @@ function lineFromDetail(line: InvoiceDetail["lines"][number]): LineDraft {
   };
 }
 
+/** Each line in whole cents, as the server stores it: adding the
+ *  fractions first made the invoice a cent off its own lines. */
 function lineAmount(line: LineDraft): number {
   const keyed = Number.parseFloat(line.lineTotal);
-  if (!Number.isNaN(keyed)) return keyed;
+  if (!Number.isNaN(keyed)) return Math.round(keyed * 100) / 100;
   const qty = Number.parseFloat(line.quantity) || 0;
   const cost = Number.parseFloat(line.unitCost) || 0;
-  return qty * cost;
+  return Math.round(qty * Math.round(cost * 100)) / 100;
 }
 
 export default function PurchaseInvoiceForm() {
@@ -103,7 +108,8 @@ export default function PurchaseInvoiceForm() {
       </PageShell>
     );
   }
-  if (id != null && (existing.isError || !existing.data)) {
+  // A later refresh that failed takes no half-keyed invoice away.
+  if (id != null && !existing.data) {
     return (
       <PageShell maxWidth="64rem">
         <ErrorState
@@ -147,9 +153,16 @@ function InvoiceForm({
   const [dueDate, setDueDate] = useState(existing?.due_date ?? "");
   const [subtotal, setSubtotal] = useState(existing?.subtotal ?? 0);
   // Until someone types a subtotal it follows the lines' total, so an
-  // invoice keyed line by line needs no sum done by hand.
+  // invoice keyed line by line needs no sum done by hand. A saved one
+  // that is the lines' total was not typed: it goes on following them.
+  // Emptied to be typed again: the lines' total comes back only when
+  // the cursor leaves the box.
+  const [emptying, setEmptying] = useState(false);
   const [subtotalTyped, setSubtotalTyped] = useState(
-    (existing?.subtotal ?? 0) !== 0,
+    existing != null && existing.subtotal !== 0
+    && Math.round(existing.subtotal * 100) !== Math.round(
+      existing.lines.reduce((sum, l) => sum + l.line_total, 0) * 100,
+    ),
   );
   const [tax, setTax] = useState(existing?.tax ?? 0);
   const [other, setOther] = useState(existing?.other ?? 0);
@@ -184,8 +197,14 @@ function InvoiceForm({
     }
   }
 
-  const linesTotal = lines.reduce((sum, line) => sum + lineAmount(line), 0);
-  const effectiveSubtotal = subtotalTyped
+  // The lines that are saved: an empty row is none.
+  const used = lines.filter((line) =>
+    line.itemId != null || line.description.trim()
+    || Number.parseFloat(line.unitCost) > 0
+    // A line keyed with only its printed total is a line too.
+    || Number.parseFloat(line.lineTotal) > 0);
+  const linesTotal = used.reduce((sum, line) => sum + lineAmount(line), 0);
+  const effectiveSubtotal = subtotalTyped && (subtotal !== 0 || emptying)
     ? subtotal
     : Math.round(linesTotal * 100) / 100;
   const { dirty } = useDirtyBaseline({
@@ -212,6 +231,7 @@ function InvoiceForm({
               itemName: item.name,
               code: item.pos_code,
               codeStatus: "ok",
+              linkedCode: item.pos_code,
               description: line.description || item.name,
             }
           : line,
@@ -224,21 +244,32 @@ function InvoiceForm({
     // An empty box looks nothing up and never drops a line's link:
     // it is how a linked line used to lose its item on a stray blur.
     if (!trimmed) return;
+    const failure = t("invForm.lookupFailed");
     try {
       const found = await lookupScanCode(trimmed);
+      setError((was) => (was === failure ? null : was));
       if (found.item != null) {
         linkItem(index, found.item);
         return;
       }
       setScans((prev) => ({ ...prev, [trimmed]: found }));
-      patchLine(index, { itemId: null, itemName: "", codeStatus: "missing" });
+      patchLine(index, { itemId: null, itemName: "", codeStatus: "missing", linkedCode: "" });
     } catch {
-      patchLine(index, { itemId: null, itemName: "", codeStatus: "missing" });
+      // Not looked up (no connection). Another code is another item:
+      // the line never keeps the one before it.
+      if (lines[index]?.linkedCode !== trimmed) {
+        patchLine(index, { itemId: null, itemName: "", codeStatus: "", linkedCode: "" });
+      }
+      setError(failure);
     }
   }
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
+    if (used.some((line) => !(Number.parseFloat(line.quantity) > 0))) {
+      setError(t("invForm.quantityNeeded"));
+      return;
+    }
     setBusy(true);
     setError(null);
     const body: InvoiceWrite = {
@@ -246,7 +277,9 @@ function InvoiceForm({
       invoice_number: number.trim(),
       invoice_date: invoiceDate,
       due_date: dueDate || null,
-      subtotal: effectiveSubtotal,
+      ...(invoiceId != null && !dueDate ? { clear_due_date: true } : {}),
+      // Saved with Enter from an emptied box: the lines' total.
+      subtotal: effectiveSubtotal || Math.round(linesTotal * 100) / 100,
       tax,
       other,
       status,
@@ -254,26 +287,22 @@ function InvoiceForm({
       paid_from_register: fromRegister,
       notes: notes.trim(),
       update_item_costs: updateCosts,
-      lines: lines
-        .filter((line) =>
-          line.itemId != null || line.description.trim()
-          || Number.parseFloat(line.unitCost) > 0
-          // A line keyed with only its printed total is a line too.
-          || Number.parseFloat(line.lineTotal) > 0)
-        .map((line) => ({
-          item_id: line.itemId,
-          description: line.description.trim(),
-          quantity: Number.parseFloat(line.quantity) || 1,
-          unit_cost: Number.parseFloat(line.unitCost) || 0,
-          line_total: line.lineTotal.trim() === ""
-            ? null : Number.parseFloat(line.lineTotal) || 0,
-        })),
+      lines: used.map((line) => ({
+        item_id: line.itemId,
+        description: line.description.trim(),
+        quantity: Number.parseFloat(line.quantity),
+        unit_cost: Number.parseFloat(line.unitCost) || 0,
+        line_total: line.lineTotal.trim() === ""
+          ? null : Number.parseFloat(line.lineTotal) || 0,
+      })),
     };
     try {
       const result = invoiceId == null
         ? await createInvoice(body)
         : await updateInvoice(invoiceId, body);
       void qc.invalidateQueries({ queryKey: ["catalog"] });
+      // The invoice is a cost on the Retail P&L.
+      void qc.invalidateQueries({ queryKey: ["retail-pl"] });
       toast({
         message: result.items_cost_updated > 0
           ? tn("invForm.savedCosts", result.items_cost_updated)
@@ -301,6 +330,12 @@ function InvoiceForm({
         <Card>
           <Section title={t("invForm.invoice")}>
             {error && <Alert tone="error">{error}</Alert>}
+            {vendors.isError && (
+              <ErrorState
+                message={t("invForm.vendorsFailed")}
+                onRetry={() => { void vendors.refetch(); }}
+              />
+            )}
             <div className={styles.formGrid}>
               <Field label={t("inv.colVendor")}>
                 <Select
@@ -311,6 +346,13 @@ function InvoiceForm({
                   }}
                 >
                   <option value="" disabled>{t("invForm.pickVendor")}</option>
+                  {/* The invoice's own vendor, also when it is no
+                      longer in the list (switched off). */}
+                  {existing != null && !(vendors.data?.vendors ?? []).some(
+                    (v) => v.id === existing.vendor_id,
+                  ) && (
+                    <option value={existing.vendor_id}>{existing.vendor_name}</option>
+                  )}
                   {(vendors.data?.vendors ?? []).map((v) => (
                     <option key={v.id} value={v.id}>{v.name}</option>
                   ))}
@@ -337,13 +379,24 @@ function InvoiceForm({
                   onChange={(e) => setDueDate(e.target.value)}
                 />
               </Field>
-              <MoneyInput
-                label={t("invForm.subtotal")} value={effectiveSubtotal}
-                hint={!subtotalTyped && lines.length > 0
-                  ? t("invForm.subtotalFromLines") : undefined}
-                onChange={(n) => { setSubtotal(n); setSubtotalTyped(n !== 0); }}
-                fullWidth
-              />
+              <div
+                onBlur={() => {
+                  setEmptying(false);
+                  if (subtotal === 0) setSubtotalTyped(false);
+                }}
+              >
+                <MoneyInput
+                  label={t("invForm.subtotal")} value={effectiveSubtotal}
+                  hint={!subtotalTyped && lines.length > 0
+                    ? t("invForm.subtotalFromLines") : undefined}
+                  onChange={(n) => {
+                    setSubtotal(n);
+                    setSubtotalTyped(true);
+                    setEmptying(n === 0);
+                  }}
+                  fullWidth
+                />
+              </div>
               <MoneyInput label={t("invForm.tax")} value={tax} onChange={setTax} fullWidth />
               <MoneyInput
                 label={
@@ -374,7 +427,7 @@ function InvoiceForm({
               {status === "paid" && (
                 <Field label={t("invForm.paidOn")}>
                   <DateInput
-                    value={paidOn}
+                    value={paidOn} required
                     onChange={(e) => setPaidOn(e.target.value)}
                   />
                 </Field>

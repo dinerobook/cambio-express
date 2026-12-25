@@ -115,10 +115,10 @@ describe("Item movement", () => {
     expect(callsTo(calls, "GET /api/v2/posimport/item-movement")).toHaveLength(0);
   });
 
-  it("points an empty range at the store computer and the chart of accounts", async () => {
+  it("points an empty range at the store computer and the departments", async () => {
     mockFetch({ "GET /api/v2/posimport/item-movement": { body: body({ rows: [], total: 0, total_pages: 1 }) } });
     renderRoute(<ItemMovement />);
-    expect(await screen.findByText(/Account → Devices/)).toBeInTheDocument();
+    expect(await screen.findByText(/Account → Devices.*Setup → Departments/)).toBeInTheDocument();
     expect(screen.queryByText(/POS import/)).not.toBeInTheDocument();
   });
 

@@ -51,7 +51,7 @@ const PL: RetailPLData = {
   ],
   checks: {
     register_days_not_in_book: ["2026-11-29"], days_not_closed: [],
-    fuel_days_differ: [], fuel_below_empty: [], fuel_big_sticks: [],
+    fuel_days_differ: [], fuel_below_empty: [], fuel_big_sticks: [], fuel_sold_missing: [], fuel_not_set_up: [],
     pass_through_in_sales: [], no_goods_cost: false, bank_on_monthly: false,
     bank_rows_without_category: 0,
   },
@@ -103,6 +103,42 @@ describe("Retail P&L", () => {
     expect(screen.getAllByText("$4,350.00").length).toBeGreaterThan(0);
   });
 
+  it("says a commission worked out from the percent is an estimate", async () => {
+    // Owner, 2026-12-23: the percent on the department, until the
+    // statement's figure is typed.
+    const estimated: RetailPLData = {
+      ...PL,
+      other_income: [
+        line("lottery_estimate", "", 5_000, "estimate"),
+        line("commission_estimate", "", 700, "estimate"),
+      ],
+    };
+    mockFetch(routes({ "GET /api/v2/retail-pl": { body: estimated } }));
+    const { unmount } = show();
+    await screen.findAllByText("$2,050.00");
+    expect(rowOf("Lottery commission").getByText("Estimate")).toBeInTheDocument();
+    expect(rowOf("Lottery commission").getByRole("button", { name: "Change" })).toBeInTheDocument();
+    expect(rowOf("Commission on other sales").getByText("$7.00")).toBeInTheDocument();
+    expect(screen.getByText(/^The lottery commission is an estimate/)).toBeInTheDocument();
+    expect(screen.getByText(/^The commission on other sales is an estimate/)).toBeInTheDocument();
+    unmount();
+    // Replaced by the real figure: listed, with the reason.
+    mockFetch(routes({
+      "GET /api/v2/retail-pl": {
+        body: {
+          ...PL, left_out: [{
+            key: "lottery_estimate", name: "", amount_cents: 5_000,
+            reason: "real_commission", bank: false,
+          }],
+        },
+      },
+    }));
+    setLanguage("es");
+    show();
+    expect(await screen.findByText(/Ya está la comisión real/)).toBeInTheDocument();
+    expect(screen.queryByText(/estimado con el porcentaje/)).toBeNull();
+  });
+
   it("tells a store that does not count its cash one calm sentence", async () => {
     mockFetch(routes());
     show();
@@ -147,6 +183,21 @@ describe("Retail P&L", () => {
     expect(callsTo(calls, "PUT /api/v2/retail-pl/figures")[0].body).toEqual({
       month: "2026-11-01", key: "invoices", amount_cents: 610_000,
     });
+  });
+
+  it("asks before an emptied box is saved as 0.00", async () => {
+    const calls = mockFetch(routes());
+    show();
+    await screen.findAllByText("$2,050.00");
+    await userEvent.click(rowOf("Vendor invoices").getByRole("button", { name: "Change" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await userEvent.clear(dialog.getByLabelText(/^Amount/));
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    expect(callsTo(calls, "PUT /api/v2/retail-pl/figures")).toHaveLength(0);
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(callsTo(calls, "PUT /api/v2/retail-pl/figures")).toHaveLength(1));
+    expect(callsTo(calls, "PUT /api/v2/retail-pl/figures")[0].body)
+      .toMatchObject({ key: "invoices", amount_cents: 0 });
   });
 
   it("shows the automatic figure of a changed one, and goes back to it", async () => {

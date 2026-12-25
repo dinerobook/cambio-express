@@ -4,7 +4,7 @@ The register journal already carries everything a starter price
 book needs: every ItemLine has the scan code (UPC digits or keyed
 PLU), the description, the site's merchandise code, and the shelf
 price at the time of sale. This module harvests the distinct items
-out of the store's staged journal files and seeds the Catalog
+out of what the register sent and seeds the Catalog
 module's price book from them — the "your price book built itself"
 moment vs. keying hundreds of items by hand.
 
@@ -19,31 +19,28 @@ Rules:
 * Seeding NEVER overwrites: scan codes already in the price book
   are skipped, so operator edits always survive a re-seed.
 
-Harvest re-parses the staged originals (same posture as day
-commits — parser fixes re-harvest history). A month of journals is
-~17k files and parses in a few seconds; fine for an occasional
-operator-triggered call, revisit if it ever runs on a hot path.
+The booked days are read from their stored tickets; only the days still
+waiting to be booked are read from their files.
 """
 from __future__ import annotations
 
-from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import date
 
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from api.Modules.Catalog.Models import PriceBookItem
 from api.Modules.Catalog.Services import create_item
 from api.Modules.DayClose.Models import Department
-from api.Modules.PosImport.Models import PosJournalFile, PosMerchandiseMap
-from api.Modules.PosImport.Services.agent import IS_JOURNAL, file_events
-from api.Modules.PosImport.Services.naxml import (
-    LINE_STATUS_NORMAL,
-    PjrEvent,
-    PosJournalParseError,
+from api.Modules.PosImport.Models import PosMerchandiseMap, PosTransactionLine
+from api.Modules.PosImport.Services.agent import (
+    booked_days, journal_dates, staged_events_for_day,
 )
+from api.Modules.PosImport.Services.naxml import LINE_STATUS_NORMAL
 
 SEED_SOURCE = "gilbarco"
+UNBOOKED_DAYS = 7
 
 
 @dataclass
@@ -63,68 +60,78 @@ class HarvestedItem:
 def harvest_price_book(
     db: Session, store_id: int,
 ) -> list[HarvestedItem]:
-    """Distinct sellable items across the store's staged journal
-    files, newest-sale-wins, sorted by description."""
-    files = (
-        db.query(PosJournalFile)
-        .filter(
-            PosJournalFile.store_id == store_id,
-            PosJournalFile.parse_error == "",
-            PosJournalFile.business_date.isnot(None),
-            IS_JOURNAL,
-        )
-        .all()
-    )
+    """Distinct sellable items the store's register sold: the stored
+    tickets of booked days and the files of the days still waiting.
+    Newest sale wins, sorted by description."""
     by_code: dict[str, HarvestedItem] = {}
-    def readable() -> Iterator[PjrEvent]:
-        for f in files:
-            try:
-                # Every event of the file (a combined file holds many).
-                yield from file_events(f)
-            except (PosJournalParseError, OSError):
-                continue
 
-    for event in readable():
-        if event.business_date is None:
-            continue
-        for item in event.items:
-            # Cancelled lines are parsed now (G-5) so the viewer can
-            # show voided items. Don't seed the price book from one:
-            # the sale didn't happen, so its price is the least
-            # trustworthy reading we have. A real sale of the same
-            # code harvests it on the next pass.
-            if item.status != LINE_STATUS_NORMAL:
-                continue
-            code = item.pos_code.strip()
-            if item.is_fuel or not code:
-                continue
-            seen = by_code.get(code)
-            if seen is None:
-                by_code[code] = HarvestedItem(
-                    pos_code=code,
-                    pos_code_format=(
-                        item.pos_code_format
-                        if item.pos_code_format in ("upc", "plu") else "upc"
-                    ),
-                    description=item.description,
-                    merchandise_code=item.merchandise_code,
-                    department_id=None,
-                    department_name="",
-                    price_cents=item.regular_price_cents,
-                    last_seen=event.business_date,
-                    seen_count=1,
-                    already_in_price_book=False,
-                )
-                continue
-            seen.seen_count += 1
-            if event.business_date >= seen.last_seen:
-                seen.last_seen = event.business_date
-                if item.description:
-                    seen.description = item.description
-                if item.regular_price_cents:
-                    seen.price_cents = item.regular_price_cents
-                if item.merchandise_code:
-                    seen.merchandise_code = item.merchandise_code
+    def saw(
+        code: str, code_format: str, description: str, merchandise: str,
+        price_cents: int, day: date, times: int,
+    ) -> None:
+        seen = by_code.get(code)
+        if seen is None:
+            by_code[code] = HarvestedItem(
+                pos_code=code,
+                pos_code_format=(
+                    code_format if code_format in ("upc", "plu") else "upc"
+                ),
+                description=description,
+                merchandise_code=merchandise,
+                department_id=None,
+                department_name="",
+                price_cents=price_cents,
+                last_seen=day,
+                seen_count=times,
+                already_in_price_book=False,
+            )
+            return
+        seen.seen_count += times
+        if day >= seen.last_seen:
+            seen.last_seen = day
+            seen.description = description or seen.description
+            seen.price_cents = price_cents or seen.price_cents
+            seen.merchandise_code = merchandise or seen.merchandise_code
+
+    # Cancelled lines are stored too (the viewer shows voided items),
+    # but they never seed the price book: the sale didn't happen, so
+    # its price is the least trustworthy reading we have.
+    line = PosTransactionLine
+    what = (
+        line.pos_code, line.pos_code_format, line.description,
+        line.merchandise_code, line.regular_price_cents,
+    )
+    for code, code_format, description, merchandise, price, day, times in (
+        db.query(*what, func.max(line.business_date), func.count(line.id))
+        .filter(
+            line.store_id == store_id,
+            line.status == LINE_STATUS_NORMAL,
+            line.is_fuel.is_(False),
+            line.pos_code != "",
+        )
+        .group_by(*what)
+        .order_by(func.max(line.business_date), func.max(line.id))
+    ):
+        saw(
+            str(code).strip(), str(code_format), str(description),
+            str(merchandise), int(price or 0), day, int(times),
+        )
+    # The days not booked yet, from their files: today's, and the
+    # newest of a backlog (reading every file ever sent took minutes).
+    dates = journal_dates(store_id)
+    staged = [d for (d,) in db.query(dates.c.business_date).distinct()]
+    waiting = sorted(set(staged) - booked_days(db, store_id, staged))
+    for day in waiting[-UNBOOKED_DAYS:]:
+        for event in staged_events_for_day(db, store_id, day):
+            for item in event.items:
+                code = item.pos_code.strip()
+                if item.status == LINE_STATUS_NORMAL and code \
+                        and not item.is_fuel:
+                    saw(
+                        code, item.pos_code_format, item.description,
+                        item.merchandise_code, item.regular_price_cents,
+                        day, 1,
+                    )
 
     if not by_code:
         return []

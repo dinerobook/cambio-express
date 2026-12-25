@@ -16,7 +16,8 @@ class Line:
     key: str
     name: str               # the store's word; "" for a source's own
     amount_cents: int
-    source: str             # book | invoices | bank | typed | lottery | fuel
+    # book | invoices | bank | typed | lottery | fuel | estimate
+    source: str
     count: int = 0
     # The automatic figure, when a person changed it (figures.py).
     auto_cents: int | None = None
@@ -32,6 +33,7 @@ class LeftOut:
     # paid_from_register: a vendor invoice.
     # fuel_invoices | lottery_sheet | lottery_line | typed | choice:
     # bank rows and typed money the books already hold.
+    # real_commission: an estimate the real figure replaced.
     # changed: a figure a person changed whose automatic line is gone.
     reason: str
     # A bank category the store itself took off: it may count it again.
@@ -105,6 +107,12 @@ class Checks:
     fuel_days_differ: list[DayAmount] = field(default_factory=list)
     fuel_below_empty: list[str] = field(default_factory=list)
     fuel_big_sticks: list[DayAmount] = field(default_factory=list)
+    # Days nobody knows the gallons sold of, between two sticks: that
+    # tank's over / short is not counted.
+    fuel_sold_missing: list[DayAmount] = field(default_factory=list)
+    # Grades sold with no tank to come out of: not set up, or a blend
+    # with no mix. No tank has an over / short while they are.
+    fuel_not_set_up: list[str] = field(default_factory=list)
     # Lines counted as sales that hold money the store only passes on
     # (lottery, money orders).
     pass_through_in_sales: list[NamedLine] = field(default_factory=list)
@@ -135,6 +143,9 @@ class RetailPL:
     lottery_over_short_cents: int = 0
     left_out: list[LeftOut] = field(default_factory=list)
     checks: Checks = field(default_factory=Checks)
+    # Never shown: day → (the lottery's estimate, how much of it the
+    # real commission replaced), for a figure a person changed.
+    lottery_days: dict[date, tuple[int, int]] = field(default_factory=dict)
 
     @property
     def sales_cents(self) -> int:
@@ -185,5 +196,5 @@ def _total(lines: list[Line]) -> int:
 
 __all__ = [
     "Checks", "DayAmount", "FuelGradeTotal", "FuelPart", "LeftOut", "Line",
-    "NamedLine",    "RetailPL", "RetailPLError",
+    "NamedLine", "RetailPL", "RetailPLError",
 ]

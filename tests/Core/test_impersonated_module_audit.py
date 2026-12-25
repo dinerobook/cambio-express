@@ -74,7 +74,7 @@ def _create_lottery_game(client, h):
 
 def _create_department(client, h):
     return client.post("/api/v2/dayclose/departments", headers=h, json={
-        "name": "Audit Dept", "sort_order": 0,
+        "name": "Audit Dept",
     })
 
 

@@ -31,7 +31,7 @@ from __future__ import annotations
 
 from sqlalchemy import (
     BigInteger, Boolean, Column, Date, DateTime, ForeignKey, Integer,
-    String, UniqueConstraint,
+    String, Text, UniqueConstraint,
 )
 from sqlalchemy.orm import relationship
 
@@ -145,6 +145,11 @@ class LotteryDaySheet(Base):
     settlements_register_cents = Column(BigInteger, nullable=True)
     adjustments_cents    = Column(BigInteger, nullable=False, default=0, server_default="0")
     commissions_cents    = Column(BigInteger, nullable=False, default=0, server_default="0")
+    # The register's lottery departments as they were set up when the
+    # sheet was last saved, {number: type} as JSON: deleting or changing
+    # a department later must not move this day. NULL = saved before
+    # 2026-12-23, today's setup is read.
+    register_codes       = Column(Text, nullable=True)
     updated_by           = Column(Integer, ForeignKey("tenancy_user.id"), nullable=True)
     updated_at           = Column(DateTime, default=utc_now, onupdate=utc_now)
     __table_args__ = (

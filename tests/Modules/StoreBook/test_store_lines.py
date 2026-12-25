@@ -423,7 +423,7 @@ def test_a_type_line_with_departments_of_its_type_is_in_use():
         dept = db.session.get(Department, _dept_id(sid, "Lotto Paid In"))
         dept.is_active = False
         db.session.commit()
-        assert delete_line(db.session, sid, lotto) == "Lotto sales"
+        assert delete_line(db.session, sid, lotto) == "Lotto Sales"
 
 
 # ── Routes ──────────────────────────────────────────────────
@@ -432,11 +432,20 @@ def test_a_type_line_with_departments_of_its_type_is_in_use():
 URL = "/api/v2/storebook/lines"
 
 
-def test_the_line_routes_need_the_register_feed(client, test_store_id):
+def test_a_store_that_types_by_hand_has_its_own_lines_too(client, test_store_id):
+    """No register feed: the lines are what such a store needs most
+    (audit, 2026-12-24); the Chart of accounts stays a 404."""
     h = _h(login_admin(client, test_store_id))
-    assert client.post(URL, headers=h, json={"name": "X", "column": "sales"}).status_code == 404
-    assert client.patch(f"{URL}/cards", headers=h, json={"hidden": True}).status_code == 404
-    assert client.delete(f"{URL}/line:1", headers=h).status_code == 404
+    r = client.post(URL, headers=h, json={"name": "Bank deposit", "column": "tenders"})
+    assert r.status_code == 200, r.text
+    key = next(x["key"] for x in r.json()["lines"] if x["custom"])
+    assert client.patch(f"{URL}/cards", headers=h, json={"hidden": True}).status_code == 200
+    day = client.get(f"/api/v2/storebook/{DAY_ISO}", headers=h).json()
+    out = next(c for c in day["layout"] if c["column"] == "tenders")
+    keys = [f["key"] for s in out["sections"] for f in s["fields"]]
+    assert key in keys and "cards" not in keys
+    assert client.delete(f"{URL}/{key}", headers=h).status_code == 200
+    assert client.get("/api/v2/storebook/accounts", headers=h).status_code == 404
 
 
 def test_a_store_adds_hides_renames_and_deletes_lines(client, test_store_id):
@@ -455,8 +464,9 @@ def test_a_store_adds_hides_renames_and_deletes_lines(client, test_store_id):
         ("Club Citgo", "sales", False),
     ]
     key = mine[0]["key"]
-    assert key in body["targets"]
-    sales = next(c for c in body["layout"] if c["column"] == "sales")
+    chart = client.get("/api/v2/storebook/accounts", headers=h).json()
+    assert key in chart["targets"]
+    sales = next(c for c in chart["layout"] if c["column"] == "sales")
     assert sales["sections"][-1]["fields"][-1] == {
         "key": key, "label": "Club Citgo", "gallons_field": None,
         "always_on": False, "default_off": False, "in_total": True,
@@ -548,6 +558,7 @@ def test_the_line_routes_need_edit_rights(client, test_store_id):
             "store_id": test_store_id,
         }).get_json()["access_token"]
         h = _h(tok)
+        assert client.get(URL, headers=h).status_code == 403
         assert client.post(URL, headers=h, json={"name": "X", "column": "sales"}).status_code == 403
         assert client.patch(f"{URL}/cards", headers=h, json={"hidden": True}).status_code == 403
         assert client.delete(f"{URL}/line:1", headers=h).status_code == 403

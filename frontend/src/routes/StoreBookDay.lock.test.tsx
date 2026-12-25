@@ -30,7 +30,7 @@ vi.mock("../api/storebook", async (importOriginal) => ({
 
 
 const sheet = (is_locked: boolean) => ({
-  store_id: 1, entry_date: DAY, values: {}, counts: {}, originals: {},
+  store_id: 1, entry_date: DAY, values: {}, counts: {}, originals: {}, typed_zeros: [],
   notes: "", layout: [], is_locked,
   locked_at: is_locked ? `${DAY}T20:00:00` : null,
 });
@@ -39,7 +39,7 @@ const LOCKED = { data: sheet(true), isLoading: false, isError: false, refetch: v
 
 const EDITOR = {
   ...TEST_ADMIN, role: "employee",
-  permissions: ["day_close.read", "day_close.create", "day_close.update"],
+  permissions: ["day_close.read", "day_close.update"],
 };
 
 function LocationProbe() {

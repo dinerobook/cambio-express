@@ -55,9 +55,8 @@ STAFF_AREA_GROUPS: tuple[tuple[str, tuple[tuple[str, tuple[str, ...]], ...]], ..
         ("sa_announcements", PAGE),
         ("sa_announce_email", SWITCH),
         ("sa_maintenance", (READ, UPDATE)),
-        # Retail department types and their rules, one list for every
-        # store (owner, 2026-12-10).
-        ("sa_department_types", PAGE),
+        # The Department types page went (owner, 2026-12-23), like the
+        # one above.
         # The starting P&L categories a store can take, one list per
         # kind of business (owner, 2026-12-18).
         ("sa_category_templates", PAGE),

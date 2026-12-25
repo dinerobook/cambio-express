@@ -4,14 +4,14 @@ The file is shaped like a real export (2026-11-19): the store's name and
 two title lines, a blank line, then POS Dept | Department Name | Depart
 Type | NACS Code | Tax Rate | Min Age | Items. Pins:
   * the check writes nothing and plans each row (new / update / same /
-    skip), with DineroBook's type: exact for Fuel / Merchandise / Misc,
-    a guess from the name for Lottery / Services, marked to confirm,
+    skip) with one of the five types: Modisoft's own, unless the name
+    says money it calls something else, which is marked to confirm,
   * Modisoft's -1 (not on the register) with no items is offered
     unticked; repeated names / numbers are skipped,
   * the import takes the type the person chose, the tax rate as a
     fraction, the age limit, NACS code and register number, and a
     re-import changes nothing,
-  * a department the store set up keeps its own type within the group,
+  * a department whose type a person picked keeps it,
   * a register number another department holds is refused (409) and
     nothing is saved,
   * only people who may edit departments can use it; one audit row.
@@ -57,7 +57,8 @@ def _reviewed(check_rows, **types):
             continue
         out.append({
             "name": r["name"], "pos_code": r["pos_code"],
-            "department_type": types.get(r["name"], r["department_type"]),
+            "type_group": types.get(r["name"], r["type_group"]),
+            "is_negative_sales": r["is_negative_sales"],
             "is_taxable": r["is_taxable"], "tax_rate": r["tax_rate"],
             "min_age": r["min_age"], "nacs_code": r["nacs_code"],
         })
@@ -65,7 +66,7 @@ def _reviewed(check_rows, **types):
 
 
 def _departments(client, h):
-    rows = client.get(DEPTS_URL, headers=h, params={"include_inactive": 1}).json()
+    rows = client.get(DEPTS_URL, headers=h).json()
     return {d["name"]: d for d in rows["departments"]}
 
 
@@ -95,31 +96,33 @@ def test_check_plans_every_row_and_writes_nothing(client, test_store_id):
     assert resp.status_code == 200, resp.text
     body = resp.json()
     rows = {r["name"]: r for r in body["rows"]}
-    assert body["columns_used"] == HEADER[:6] + ["Items"]
     assert _departments(client, h) == before  # nothing written
 
     beer = rows["BEER"]
     assert beer["status"] == "new" and beer["pos_code"] == "4"
-    assert (beer["department_type"], beer["type_sure"]) == ("merchandise", True)
+    assert (beer["type_group"], beer["type_sure"]) == ("merchandise", True)
     assert (beer["is_taxable"], beer["tax_rate"]) == (True, 0.0825)
     assert (beer["min_age"], beer["nacs_code"], beer["items"]) == (21, "481", 1142)
     assert rows["AUTOMOTIVE"]["min_age"] == 0  # "No Restriction"
     assert rows["GROCERY NON TAXABLE"]["is_taxable"] is False
-    assert rows["UNLEADED"]["department_type"] == "fuel"
+    assert rows["UNLEADED"]["type_group"] == "fuel"
 
     guesses = {
-        "LOTTERY": "lottery_sell", "LOTTERY PAID OUT": "lottery_cash",
-        "LOTTO": "lotto_sell", "LOTTO PAID OUT": "lotto_cash",
-        "MONEY ORDERS": "money_order", "MONEY ORDERS FEE": "money_order_fee",
-        "MONEY TRANSFER": "money_transfer",
-        "MONEY TRANSFER FEE": "money_transfer_fee",
-        "DEBIT FEES": "service", "Donations": "service",
+        "LOTTERY": ("lottery", True, False),
+        "LOTTERY PAID OUT": ("lottery", True, True),
+        "LOTTO": ("lottery", True, False),
+        "LOTTO PAID OUT": ("lottery", True, True),
+        "MONEY ORDERS": ("services", True, False),
+        "MONEY ORDERS FEE": ("services", True, False),
+        "DEBIT FEES": ("services", True, False),
+        # Modisoft has it under Services; its name says Misc.
+        "Donations": ("misc", False, False),
     }
     for name, expected in guesses.items():
-        assert rows[name]["department_type"] == expected, name
-        assert rows[name]["type_sure"] is False, name
-    assert rows["LOTTERY"]["type_group"] == "lottery"
-    assert rows["DEBIT FEES"]["type_group"] == "services"
+        r = rows[name]
+        assert (
+            r["type_group"], r["type_sure"], r["is_negative_sales"],
+        ) == expected, name
 
     # -1 and no items: not used in Modisoft, offered unticked.
     assert rows["BEVERAGES"]["pos_code"] is None
@@ -135,7 +138,7 @@ def test_import_saves_the_chosen_types_and_reimport_changes_nothing(
 
     h = _h(client, test_store_id)
     rows = _check(client, h, _file(*SAMPLE)).json()["rows"]
-    reviewed = _reviewed(rows, **{"DEBIT FEES": "check_cash_fee"})
+    reviewed = _reviewed(rows, **{"DEBIT FEES": "misc"})
     resp = client.post(IMPORT_URL, headers=h, json={"rows": reviewed})
     assert resp.status_code == 200, resp.text
     assert resp.json() == {"created": len(reviewed), "updated": 0, "unchanged": 0}
@@ -148,7 +151,16 @@ def test_import_saves_the_chosen_types_and_reimport_changes_nothing(
     assert (beer["min_age"], beer["nacs_code"]) == (21, "481")
     assert depts["AUTOMOTIVE"]["min_age"] is None
     assert depts["LOTTO PAID OUT"]["department_type"] == "lotto_cash"
-    assert depts["DEBIT FEES"]["department_type"] == "check_cash_fee"  # the pick
+    assert depts["LOTTO PAID OUT"]["is_negative_sales"] is True
+    assert depts["DEBIT FEES"]["type_group"] == "misc"  # the pick
+    # The rule behind a service comes from its name.
+    assert {n: depts[n]["department_type"] for n in (
+        "LOTTERY", "MONEY ORDERS", "MONEY ORDERS FEE", "MONEY TRANSFER FEE",
+    )} == {
+        "LOTTERY": "lottery_sell", "MONEY ORDERS": "money_order",
+        "MONEY ORDERS FEE": "money_order_fee",
+        "MONEY TRANSFER FEE": "money_transfer_fee",
+    }
     assert depts["GROCERY NON TAXABLE"]["is_taxable"] is False
     assert depts["Donations"]["pos_codes"] == []
     with db_session():
@@ -160,10 +172,36 @@ def test_import_saves_the_chosen_types_and_reimport_changes_nothing(
     again = _check(client, h, _file(*SAMPLE)).json()["rows"]
     assert {r["status"] for r in again if r["include"]} == {"same"}
     debit = next(r for r in again if r["name"] == "DEBIT FEES")
-    # The type chosen last time stays (same group as Services).
-    assert (debit["department_type"], debit["type_sure"]) == ("check_cash_fee", True)
+    # The type picked last time stays.
+    assert (debit["type_group"], debit["type_sure"]) == ("misc", True)
     resp = client.post(IMPORT_URL, headers=h, json={"rows": _reviewed(again)})
     assert resp.json()["created"] == 0 and resp.json()["updated"] == 0
+
+
+def test_a_service_nobody_priced_is_asked_after_the_import(client, test_store_id):
+    """The file has no commission, and "Gift card" does not say whether
+    all of it is the store's: it is no income until a person says."""
+    h = _h(client, test_store_id)
+    rows = _check(client, h, _file(
+        [60, "GIFT CARD", "Services", 400, 0, "No Restriction", 0],
+        [61, "MONEY ORDERS", "Services", 400, 0, "No Restriction", 0],
+    )).json()["rows"]
+    resp = client.post(IMPORT_URL, headers=h, json={
+        "rows": _reviewed(rows, **{"GIFT CARD": "services"}),
+    })
+    assert resp.status_code == 200, resp.text
+    depts = _departments(client, h)
+    card, order = depts["GIFT CARD"], depts["MONEY ORDERS"]
+    assert (card["type_group"], card["department_type"]) == ("services", "commission_sale")
+    assert (card["commission_rate"], card["answered"], card["needs"]) == (None, False, "kind")
+    assert (order["answered"], order["needs"]) == (True, None)
+    # The same file again, with an age limit: still nobody said.
+    again = _reviewed(_check(client, h, _file(
+        [60, "GIFT CARD", "Services", 400, 0, 18, 0],
+    )).json()["rows"], **{"GIFT CARD": "services"})
+    assert client.post(IMPORT_URL, headers=h, json={"rows": again}).json()["updated"] == 1
+    card = _departments(client, h)["GIFT CARD"]
+    assert (card["min_age"], card["answered"], card["needs"]) == (18, False, "kind")
 
 
 def test_matches_by_register_number_then_name(client, test_store_id):
@@ -180,7 +218,7 @@ def test_matches_by_register_number_then_name(client, test_store_id):
     )).json()["rows"]}
     assert rows["BEER"]["status"] == "update"
     assert rows["BEER"]["existing_name"] == "Beer & Wine"
-    assert set(rows["BEER"]["changes"]) == {"name", "tax", "nacs"}
+    assert set(rows["BEER"]["changes"]) == {"name", "nacs", "tax"}
     assert rows["LOTTERY"]["status"] == "update"
     assert set(rows["LOTTERY"]["changes"]) == {"name", "age", "nacs", "pos"}
 
@@ -206,9 +244,9 @@ def test_a_number_held_by_another_department_is_refused(client, test_store_id):
     assert chips["include"] is False
 
     forced = [{
-        "name": "CHIPS", "pos_code": "29", "department_type": "merchandise",
+        "name": "CHIPS", "pos_code": "29", "type_group": "merchandise",
     }, {
-        "name": "COFFEE", "pos_code": "31", "department_type": "merchandise",
+        "name": "COFFEE", "pos_code": "31", "type_group": "merchandise",
     }]
     resp = client.post(IMPORT_URL, headers=h, json={"rows": forced})
     assert resp.status_code == 409
@@ -227,8 +265,8 @@ def test_repeats_in_the_file_are_skipped(client, test_store_id):
         ("new", None), ("skip", "duplicate_name"), ("skip", "duplicate_pos"),
     ]
     resp = client.post(IMPORT_URL, headers=h, json={"rows": [
-        {"name": "A", "pos_code": "1", "department_type": "merchandise"},
-        {"name": "a", "pos_code": "2", "department_type": "merchandise"},
+        {"name": "A", "pos_code": "1", "type_group": "merchandise"},
+        {"name": "a", "pos_code": "2", "type_group": "merchandise"},
     ]})
     assert resp.status_code == 409
 
@@ -261,16 +299,16 @@ def test_a_file_that_is_not_a_department_export_is_refused(
 def test_bad_import_values_are_refused(client, test_store_id):
     h = _h(client, test_store_id)
     for row in (
-        {"name": "X", "department_type": "lottery"},
-        {"name": "X", "department_type": "merchandise", "tax_rate": 1.5},
-        {"name": "X", "department_type": "merchandise", "pos_code": "4 4"},
-        {"name": "  ", "department_type": "merchandise"},
+        {"name": "X", "type_group": "tobacco"},
+        {"name": "X", "type_group": "merchandise", "tax_rate": 1.5},
+        {"name": "X", "type_group": "merchandise", "pos_code": "4 4"},
+        {"name": "  ", "type_group": "merchandise"},
     ):
         resp = client.post(IMPORT_URL, headers=h, json={"rows": [row]})
         assert resp.status_code == 422, row
     resp = client.post(
         IMPORT_URL, headers={**h, "Content-Type": "application/json"},
-        content='{"rows": [{"name": "X", "department_type": "merchandise", "tax_rate": NaN}]}',
+        content='{"rows": [{"name": "X", "type_group": "merchandise", "min_age": NaN}]}',
     )
     assert resp.status_code == 422
 
@@ -280,6 +318,6 @@ def test_only_people_who_edit_departments_can_import(client, test_store_id):
     eh = {"Authorization": f"Bearer {etok}"}
     assert _check(emp, eh, _file(*SAMPLE[:1])).status_code == 403
     resp = emp.post(IMPORT_URL, headers=eh, json={"rows": [
-        {"name": "X", "department_type": "merchandise"},
+        {"name": "X", "type_group": "merchandise"},
     ]})
     assert resp.status_code == 403
