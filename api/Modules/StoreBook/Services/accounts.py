@@ -619,9 +619,9 @@ def overview(db: Session, store_id: int) -> dict[str, Any]:
         ]
     fixed += [
         {"line": "sales_tax", "source": "tax_collected", "detail": ""},
-        {"line": "cards", "source": "payment_types",
-         "detail": payments.pop("cards", "")},
-        {"line": "gas_pos_cards", "source": "pay_at_pump", "detail": ""},
+        *({"line": line, "source": "payment_types",
+           "detail": payments.pop(line, "")}
+          for line in ("cards", "gas_pos_cards")),
         {"line": "paid_out_purchases", "source": "payouts", "detail": ""},
     ]
     # EBT, House account, a line of its own...: the numbers put there.
@@ -634,7 +634,7 @@ def overview(db: Session, store_id: int) -> dict[str, Any]:
     fixed = [f for f in fixed if f["line"] not in off]
     fixed += [
         {"line": line, "source": "day_close", "detail": ""}
-        for line in REGISTER_EXTRAS if line not in off and line not in payments
+        for line in REGISTER_EXTRAS if line not in off
     ]
     return {
         "targets": store_targets(db, store_id),

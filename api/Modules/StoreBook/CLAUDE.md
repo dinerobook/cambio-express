@@ -28,9 +28,9 @@ Modisoft; until then Sales and Tenders, and the code keeps the keys
   tax, Sales tax, Fuel (+ gallons), Cards, Gas POS cards, Purchases,
   plus Opening balance and Closing cash, which are always on
   (`ALWAYS_ON_FIELDS`). The register's other day close figures (pay-ins,
-  safe loan, refunds, discounts, store coupons, house account, safe
-  drop) start off (`DEFAULT_OFF_FIELDS`), and so do EBT and Loyalty
-  rewards (2026-12-17). EBT, Loyalty rewards and House account are
+  safe loan, refunds, discounts, store coupons, safe drop) start off
+  (`DEFAULT_OFF_FIELDS`), and so do House account, EBT and Loyalty
+  rewards (2026-12-17). These three are
   switched on by the first payment type number placed there. Refunds, discounts and store
   coupons are already taken off Taxable / Non tax, so they are shown
   and never added into a total (`NOT_IN_TOTAL_FIELDS`, `in_total`
@@ -388,7 +388,7 @@ on and Edit on the daily book). The owner asked for it on 2026-11-28
   and refunds (`department_amounts` / `department_net_cents`, the one
   copy: the Daily book, the chart's latest close, the Lottery day sheet
   and the missing-numbers list all read it); the register's own totals
-  (tax, cards, pay-at-pump, payouts) are ADDED to a line, never put
+  (tax, payment numbers, payouts) are ADDED to a line, never put
   over what a department was put on it.
 - **Gross or net MCM, per day** (`mcm_reports_net`). MCM `SalesAmount`
   is gross when Passport's "Calculate Net Sales for MCM and ISM" is off
@@ -441,9 +441,20 @@ on and Edit on the daily book). The owner asked for it on 2026-11-28
 - **Payment types are the store's** (owner, 2026-12-14; the page's
   Payment types tab, `Services/payment_types.py`, table
   `retail_store_payment_type`). Each register number goes to `cash`
-  (the drawer, no line), `card` (added to Cards), `pump` (already in
-  the register's pay-at-pump total, no line) or `none` (off the sheet,
-  not listed as unplaced), with the store's own name for it. **No row
+  (the drawer, no line), `card` (added to Cards), `pump` (added to Gas
+  POS cards) or `none` (off the sheet, not listed as unplaced), with
+  the store's own name for it.
+  **The numbers alone fill a payment line** (owner, 2026-12-25: "number
+  se hi pharo aur koi faltu field ha toh hata do"). Never read the
+  register's `outsideFuelSales` total beside them: it is fuel only
+  (`outsideWashSales` is a row of its own; the CRIND payment amounts
+  hold both, MDE-5025A report FAQ), so a car wash at the pump left the
+  day short, and a pump number on Cards counted twice. Nor its
+  `methodOfPaymentTotals / houseAccount` rows (two, proprietary and
+  store): the same money as the number. All the numbers together are
+  the sales plus the tax, but for a prepay not pumped at the close
+  (p. 20-10). A pump number put on Cards moves money between two lines
+  and leaves over / short alone. **No row
   = not placed: there is no starting guess** (owner, 2026-12-15: "har
   store ka MOP alag hota, map karna parega; jo missing hoga woh apne ko
   bata de"). A number not placed goes on no line, the day lists it as
@@ -475,19 +486,15 @@ on and Edit on the daily book). The owner asked for it on 2026-11-28
   not asked.
   - Every payment is for a sale that is in In, so one on no line makes
     the day look short. Two more places say where the rest go: `house`
-    (House account; the register's own `methodOfPaymentTotals /
-    houseAccount` is the same money and is then not read for
-    a close that has the number) and `own`: a
+    (House account) and `own`: a
     line of its own in Out called by its name (`line` on the row: gift
     card, coupon, delivery app, drive off). `none` says so under it.
   - Adding is only for a new number (`add` on the change): one a second
     person has put in meanwhile is refused, never changed.
   - A number the register never sent touches no day: only the days that
-    have a newly placed number are taken again (`days_with`), and House
-    account keeps the register's own total on every close without a
-    number of its own.
+    have a newly placed number are taken again (`days_with`).
   - It may not be called like a built-in payment line (House account,
-    EBT, Cards…): the same money would be there twice.
+    EBT, Cards…): two lines of one name.
   - The own line is made by that Save, shared by a second number of the
     name, "Gift card payments" when In has a "Gift card". It follows the
     payment type's name while it is only its, cannot be deleted while a

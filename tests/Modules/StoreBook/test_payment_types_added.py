@@ -9,14 +9,16 @@ Pinned:
   number of that name; it needs a name;
 * the line follows the payment type's name while it is only its, and an
   empty one goes when the payment type leaves it;
-* ``house`` goes on House account, and the register's own house account
-  total, the same money, is then not added a second time;
+* ``house`` goes on House account, ``pump`` on Gas POS cards, by the
+  numbers alone: the register's own totals of the same money are never
+  read (owner, 2026-12-25: "number se hi pharo");
 * a number typed by mistake can be deleted; one the register sent not.
 """
 from __future__ import annotations
 
 import pytest
 
+from api.Modules.PosImport.Models import PosMiscSummaryMovement
 from api.Modules.StoreBook.Models import StoreBookLine, StorePaymentType
 from api.Modules.StoreBook.Services import (
     StoreBookError, get_cents, get_or_create_entry, originals_for,
@@ -34,9 +36,8 @@ from api.Modules.StoreBook.Services.register_day import (
 from tests._app import db, db_session
 from tests.conftest import login_admin
 from tests.Modules.StoreBook.test_register_day import (
-    DAY, _flag_on, _seed_reports, _setup_departments, _store,
+    DAY, _flag_on, _header, _seed_reports, _setup_departments, _store,
 )
-from tests.Modules.StoreBook.test_register_extras import _seed_extras
 
 URL = "/api/v2/storebook/accounts"
 
@@ -176,17 +177,93 @@ def test_a_line_with_a_payment_type_on_it_cannot_be_deleted():
             delete_line(db.session, sid, _row(sid, "8").line)
 
 
-def test_house_account_counts_once():
+def _msm(sid, code, sub, modifier, cents, seq):
+    db.session.add(PosMiscSummaryMovement(
+        **_header(sid, seq), summary_code=code, summary_sub_code=sub,
+        summary_sub_code_modifier=modifier, summary_amount_cents=cents,
+    ))
+    db.session.commit()
+
+
+def _pay(sid, code, cents):
+    """Change what one payment number took on the day close."""
+    db.session.query(PosMiscSummaryMovement).filter_by(
+        store_id=sid, summary_code="sales", summary_sub_code="MOP",
+        summary_sub_code_modifier=code,
+    ).one().summary_amount_cents = cents
+    db.session.commit()
+
+
+def _seeded(slug):
+    sid = _store(slug)
+    _setup_departments(sid)
+    _seed_reports(sid)
+    return sid
+
+
+def test_house_account_is_the_number_never_the_registers_total():
     with db_session():
-        sid = _store("pa-house")
-        _setup_departments(sid)
-        _seed_reports(sid)
-        _seed_extras(sid)       # houseAccount total 25.00
+        sid = _seeded("pa-house")
+        # Passport sends the total in two rows: proprietary and store.
+        _msm(sid, "methodOfPaymentTotals", "houseAccount", None, 0, 300)
+        _msm(sid, "methodOfPaymentTotals", "houseAccount", None, 2_500, 301)
         assert "house_account" in off_lines(db.session, sid)
+        # Switched on with no number on it: a line a person types.
+        update_line(db.session, sid, "house_account", hidden=False, user_id=None)
+        assert "house_account" not in register_day(db.session, sid, DAY).values
+        assert "house_account" not in register_lines(db.session, sid)
+        update_line(db.session, sid, "house_account", hidden=True, user_id=None)
         done = _save(sid, ("8", "house", "Local account"))
         assert "daily book line house_account: on" in done
-        # The number's own 5.00, not 5.00 + the total's 25.00.
         assert register_day(db.session, sid, DAY).values["house_account"] == 500
+
+
+def test_a_car_wash_paid_at_the_pump_is_in_gas_pos_cards():
+    """The register's outside fuel total has no car wash in it (its
+    outsideWashSales is a row of its own), the payment number has."""
+    with db_session():
+        sid = _seeded("pa-wash")
+        _msm(sid, "totalizer", "sales", "outsideWashSales", 1_000, 300)
+        _pay(sid, "202", 35_000)
+        assert register_day(db.session, sid, DAY).values["gas_pos_cards"] == 55_000
+
+
+def test_a_pump_number_put_on_cards_is_counted_once():
+    """Two lines swap money; what is in Out stays the same."""
+    with db_session():
+        sid = _seeded("pa-swap")
+        before = register_day(db.session, sid, DAY).values
+        _save(sid, ("202", "card", "Pump credit"))
+        after = register_day(db.session, sid, DAY).values
+        assert (after["cards"], after["gas_pos_cards"]) == (89_000, 20_000)
+        assert after["cards"] + after["gas_pos_cards"] == (
+            before["cards"] + before["gas_pos_cards"])
+
+
+def test_pump_numbers_nobody_placed_are_named_not_guessed():
+    with db_session():
+        sid = _seeded("pa-unset")
+        entry = _take(sid)
+        assert get_cents(entry, "gas_pos_cards") == 54_000
+        db.session.query(StorePaymentType).filter(
+            StorePaymentType.store_id == sid,
+            StorePaymentType.code.in_(("202", "203"))).delete()
+        db.session.commit()
+        figures = register_day(db.session, sid, DAY)
+        assert figures.values["gas_pos_cards"] == 0
+        assert {i.code for i in figures.unplaced} == {"8", "202", "203"}
+        # Named again, the day has the money back.
+        _save(sid, ("202", "pump", ""), ("203", "pump", ""))
+        assert register_day(db.session, sid, DAY).values["gas_pos_cards"] == 54_000
+
+
+def test_a_pump_number_switches_the_line_back_on():
+    with db_session():
+        sid = _store("pa-pumpoff")
+        update_line(db.session, sid, "gas_pos_cards", hidden=True, user_id=None)
+        done = _save(sid, ("202", "pump", "Pump credit"))
+        assert "daily book line gas_pos_cards: on" in done
+        assert "gas_pos_cards" not in off_lines(db.session, sid)
 
 
 def test_a_number_typed_by_mistake_is_deleted():
@@ -275,17 +352,14 @@ def _add(client, h, code, place, name, **more):
 
 
 def test_a_number_the_register_never_sent_moves_no_day(client, test_store_id):
-    """Typed by mistake or not used yet: House account keeps the
-    register's total, and nothing else on a day already taken moves."""
+    """Typed by mistake or not used yet: nothing on a day already
+    taken moves."""
     sid = test_store_id
     with db_session():
         _setup_departments(sid)
         _flag_on(sid)
         _seed_reports(sid)
-        _seed_extras(sid)
-        update_line(db.session, sid, "house_account", hidden=False, user_id=None)
         entry = _take(sid)
-        assert get_cents(entry, "house_account") == 2_500
         cards = get_cents(entry, "cards")
         # A choice that reaches a taken day only when it is opened.
         _save(sid, ("3", "none", "Credit"))
@@ -293,9 +367,8 @@ def test_a_number_the_register_never_sent_moves_no_day(client, test_store_id):
     assert _add(client, h, "88", "house", "House").status_code == 200
     with db_session():
         entry = get_or_create_entry(db.session, sid, DAY)
-        assert get_cents(entry, "house_account") == 2_500
+        assert get_cents(entry, "house_account") == 0
         assert get_cents(entry, "cards") == cards
-        assert register_day(db.session, sid, DAY).values["house_account"] == 2_500
 
 
 def test_a_first_answer_still_fills_the_days_that_have_the_number(

@@ -1,7 +1,7 @@
 """The register's other day close figures (owner, 2026-12-10): pay-ins,
-safe loan, safe drop, refunds, discounts, store coupons and house
-account. Each has a line that starts off; the register fills it only
-while the store has it on, as a plus figure whatever sign the register
+safe loan, safe drop, refunds, discounts and store coupons. Each has
+a line that starts off; the register fills it only while the store has
+it on, as a plus figure whatever sign the register
 gives it. A built-in line a store switched off is never filled.
 Figures are invented, in the MSM shapes the real store sent."""
 from api.Modules.PosImport.Models import PosMiscSummaryMovement
@@ -25,13 +25,11 @@ EXTRA_ROWS = {
     ("refunds", "total", None): -399,
     ("statistics", "discounts", None): -384,
     ("discount", "storeCoupons", None): -100,
-    ("methodOfPaymentTotals", "houseAccount", None): 2_500,
 }
 # What each line holds: always a plus figure.
 EXTRA_EXPECTED = {
     "pay_ins": 1_500, "safe_loan": 20_000, "safe_drop": 30_000,
     "refunds": 399, "discounts": 384, "store_coupons": 100,
-    "house_account": 2_500,
 }
 
 

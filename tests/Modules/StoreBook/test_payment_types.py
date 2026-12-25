@@ -74,7 +74,9 @@ def test_the_stores_choice_moves_numbers_on_and_off_cards():
         # 4 + 8; 3 is off the sheet and not listed as not placed.
         assert after.values["cards"] == 25_000 + 500
         assert after.unplaced == []
-        assert numbers_by_line(db.session, sid) == {"cards": ["4", "8"]}
+        assert numbers_by_line(db.session, sid) == {
+        "cards": ["4", "8"], "gas_pos_cards": ["202", "203"],
+    }
 
 
 def test_every_choice_is_a_row():

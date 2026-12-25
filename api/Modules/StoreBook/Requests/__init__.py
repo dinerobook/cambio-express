@@ -305,13 +305,14 @@ class StoreBookAccountDepartment(BaseModel):
 class StoreBookAccountFixed(BaseModel):
     """A line the register's own totals fill, whatever the
     departments are put on. `source` says which total; `detail` holds
-    the payment type numbers for `payment_types`."""
+    the payment type numbers for `payment_types` (empty: none is put
+    there yet)."""
     model_config = ConfigDict(extra="forbid")
 
     line: str
     source: Literal[
         "tax_report_taxed", "tax_report_untaxed", "tax_collected",
-        "payment_types", "pay_at_pump", "payouts", "day_close",
+        "payment_types", "payouts", "day_close",
     ]
     detail: str
 
