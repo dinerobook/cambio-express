@@ -11,7 +11,7 @@ low. A line of a carton says whose shelf its goods went on. ``retail_item_count`
 Additive and idempotent.
 
 Revision ID: c5d8f1a3b7e2
-Revises: b7e4a2d9c6f3
+Revises: b3d9f6a1c8e4
 Create Date: 2026-12-25 21:00:00.000000
 
 """
@@ -25,7 +25,7 @@ from sqlalchemy import inspect
 
 # revision identifiers, used by Alembic.
 revision: str = 'c5d8f1a3b7e2'
-down_revision: Union[str, None] = 'b7e4a2d9c6f3'
+down_revision: Union[str, None] = 'b3d9f6a1c8e4'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
