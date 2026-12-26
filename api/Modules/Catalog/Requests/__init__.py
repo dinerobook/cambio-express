@@ -10,6 +10,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from api.Core.Uploads import b64_len
+from api.Modules.Catalog.Models import CODE_LENGTH
 
 # The largest price-book export we read (a 20,000-item Modisoft file
 # is about 1.4 MB).
@@ -20,6 +21,9 @@ MAX_IMPORT_BYTES = 20 * 1024 * 1024
 
 # No bill or price is near this; past it the database cannot hold it.
 MAX_MONEY = 10_000_000_000
+
+# How the register measures what it sells (Passport's Unit of Measure).
+UnitOfMeasure = Literal["each", "pound", "ounce", "gallon", "liter"]
 
 
 class VendorWriteRequest(BaseModel):
@@ -73,49 +77,57 @@ class VendorResponse(BaseModel):
 
 
 class ItemWriteRequest(BaseModel):
+    """An item, as Gilbarco's Item Maintenance asks it, plus what the
+    store buys it for. A field that follows the department is null."""
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
-    pos_code:        str = Field(..., min_length=1, max_length=30)
-    pos_code_format: str = Field("upc", pattern="^(upc|plu)$")
+    pos_code:        str = Field(..., min_length=1, max_length=CODE_LENGTH)
     name:            str = Field(..., min_length=1, max_length=160)
+    # "" = the receipt prints the name.
+    receipt_name:    str = Field("", max_length=160)
     department_id:   int | None = Field(None, ge=1)
+    category_id:     int | None = Field(None, ge=1)
+    price_group_id:  int | None = Field(None, ge=1)
     vendor_id:       int | None = Field(None, ge=1)
-    price:           float = Field(0, ge=0, le=MAX_MONEY)
-    cost:            float = Field(0, ge=0, le=MAX_MONEY)
-    is_taxable:      bool = True
-    # Item-editor parity (P2-5): vendor ordering number, size
-    # label, case pack fields, EBT eligibility.
+    # The vendor's ordering number.
     item_number:     str = Field("", max_length=40)
     size:            str = Field("", max_length=40)
+    unit_of_measure: UnitOfMeasure = "each"
+
+    price:           float = Field(0, ge=0, le=MAX_MONEY)
+    # Yes, every other item of the price group takes this price too.
+    price_whole_group: bool = False
+    # The cashier types the price.
+    price_required:  bool = False
+    return_price:    float | None = Field(None, ge=0, le=MAX_MONEY)
+    cost:            float = Field(0, ge=0, le=MAX_MONEY)
     case_size:       int | None = Field(None, ge=1, le=1_000_000)
     case_cost:       float | None = Field(None, ge=0, le=MAX_MONEY)
     # The vendor's discount per case; the unit cost is after it.
     case_discount:   float | None = Field(None, ge=0, le=MAX_MONEY)
-    is_ebt:          bool = False
+    # Paid back later; never in the cost.
+    case_rebate:     float | None = Field(None, ge=0, le=MAX_MONEY)
+    margin_goal:     float | None = Field(None, gt=0, lt=100)
 
-
-class ItemUpdateRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
-
-    pos_code:        str | None = Field(None, min_length=1, max_length=30)
-    pos_code_format: str | None = Field(None, pattern="^(upc|plu)$")
-    name:            str | None = Field(None, min_length=1, max_length=160)
-    # department_id / vendor_id use 0 as an explicit "clear the
-    # link" sentinel — None means "leave unchanged" in a PATCH-style
-    # update, so 0 is the only way to unset an optional FK.
-    department_id:   int | None = Field(None, ge=0)
-    vendor_id:       int | None = Field(None, ge=0)
-    price:           float | None = Field(None, ge=0, le=MAX_MONEY)
-    cost:            float | None = Field(None, ge=0, le=MAX_MONEY)
+    # null = the same as the department.
     is_taxable:      bool | None = None
-    item_number:     str | None = Field(None, max_length=40)
-    size:            str | None = Field(None, max_length=40)
-    # 0 clears case_size / case_cost (None = leave unchanged),
-    # mirroring the FK-clear sentinel above.
-    case_size:       int | None = Field(None, ge=0, le=1_000_000)
-    case_cost:       float | None = Field(None, ge=0, le=MAX_MONEY)
-    case_discount:   float | None = Field(None, ge=0, le=MAX_MONEY)
     is_ebt:          bool | None = None
+    is_discountable: bool | None = None
+    # 0 = no limit for this item.
+    min_age:         int | None = Field(None, ge=0, le=99)
+    nacs_code:       str | None = Field(None, max_length=10)
+
+    quantity_allowed:  bool = True
+    quantity_required: bool = False
+    linked_item_id:  int | None = Field(None, ge=1)
+    is_for_sale:     bool = True
+
+
+class ItemUpdateRequest(ItemWriteRequest):
+    """Only what is sent changes; null takes a value off."""
+
+    pos_code: str = Field("", min_length=1, max_length=CODE_LENGTH)
+    name:     str = Field("", min_length=1, max_length=160)
 
 
 class ItemRow(BaseModel):
@@ -123,24 +135,45 @@ class ItemRow(BaseModel):
 
     id: int
     pos_code: str
-    pos_code_format: str
     name: str
+    receipt_name: str
     department_id: int | None
     department_name: str
+    category_id: int | None
+    category_name: str
+    price_group_id: int | None
+    price_group_name: str
     vendor_id: int | None
     vendor_name: str
-    price: float
-    cost: float
-    is_taxable: bool
-    source: str
     item_number: str
     size: str
+    unit_of_measure: UnitOfMeasure
+    price: float
+    price_required: bool
+    return_price: float | None
+    cost: float
     case_size: int | None
     case_cost: float | None
     case_discount: float | None
-    is_ebt: bool
+    case_rebate: float | None
+    margin_goal: float | None
+    # null = the same as the department.
+    is_taxable: bool | None
+    is_ebt: bool | None
+    is_discountable: bool | None
+    min_age: int | None
+    nacs_code: str | None
+    # The tax that counts: its own, else its department's.
+    taxed: bool | None
+    quantity_allowed: bool
+    quantity_required: bool
+    linked_item_id: int | None
+    linked_item_code: str
+    linked_item_name: str
+    is_for_sale: bool
+    source: str
     # The shared product (universal catalog) this item is, when its
-    # scan code is a real GTIN.
+    # scan code is a shared one.
     product_id: int | None
 
 
@@ -159,6 +192,86 @@ class ItemListResponse(BaseModel):
     total_pages: int
 
 
+class ItemChangeRow(BaseModel):
+    """What an item's price and cost were from ``changed_at`` on."""
+    model_config = ConfigDict(extra="forbid")
+
+    id: int
+    changed_at: str
+    price: float
+    cost: float
+    source: Literal["item", "group", "invoice", "import", "register", "start"]
+    user_name: str
+
+
+class ItemChangeListResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    rows: list[ItemChangeRow]
+    total: int
+    page: int
+    total_pages: int
+
+
+# ── Categories and price groups ────────────────────────────
+
+
+class NameRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(..., min_length=1, max_length=60)
+
+
+class PriceGroupUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
+    name:  str = Field(..., min_length=1, max_length=60)
+    # Sent = every item of the group takes it.
+    price: float | None = Field(None, gt=0, le=MAX_MONEY)
+
+
+class CategoryRow(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: int
+    name: str
+    item_count: int
+
+
+class CategoryResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    category: CategoryRow
+
+
+class CategoryListResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    categories: list[CategoryRow]
+
+
+class PriceGroupRow(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: int
+    name: str
+    item_count: int
+    # null while no item is in it.
+    price: float | None
+
+
+class PriceGroupResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    price_group: PriceGroupRow
+
+
+class PriceGroupListResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    price_groups: list[PriceGroupRow]
+
+
 # ── Universal products + scan lookup ───────────────────────
 
 
@@ -167,23 +280,49 @@ class UniversalProductRow(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     id: int
-    gtin: str
+    # As printed under the barcode.
+    code: str
     name: str
-    brand: str
     size: str
-    nacs_code: str
     is_verified: bool
+
+
+class ProductListResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    rows: list[UniversalProductRow]
+    total: int
+    page: int
+    total_pages: int
+
+
+class ProductUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name:        str = Field(..., min_length=1, max_length=160)
+    size:        str = Field("", max_length=40)
+    is_verified: bool = False
+
+
+class ProductWriteRequest(ProductUpdateRequest):
+    code: str = Field(..., min_length=1, max_length=CODE_LENGTH)
+
+
+class ProductResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    product: UniversalProductRow
+    # How many store items took the new name or size.
+    items_changed: int
 
 
 class ScanLookupResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     code: str
-    # gtin = a real barcode shared across stores; store = this store's
-    # own code (PLU, in-store number, doubtful check digit); invalid =
-    # not a usable code.
-    kind: Literal["gtin", "store", "invalid"]
-    gtin: str | None
+    # gtin = a real barcode, custom = shared as typed, store = this
+    # store's own (4 characters or fewer), invalid = no code at all.
+    kind: Literal["gtin", "custom", "store", "invalid"]
     note: str
     # This store's item for the code, when it already sells it.
     item: ItemRow | None

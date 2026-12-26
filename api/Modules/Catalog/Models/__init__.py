@@ -22,13 +22,18 @@ from __future__ import annotations
 
 from sqlalchemy import (
     BigInteger, Boolean, Column, Date, DateTime, Float, ForeignKey,
-    Integer, String, UniqueConstraint, false,
+    Integer, String, UniqueConstraint, false, true,
 )
 from sqlalchemy.orm import relationship
 
 from api.Core.Database import Base
 from api.Core.Money import DollarView
 from api.Core.Clock import utc_now
+
+# Wide enough for every barcode there is: no rule stops a code for its
+# length (owner, 2026-12-25: stores make their own codes).
+CODE_LENGTH = 100
+
 
 class Vendor(Base):
     __tablename__ = "retail_vendor"
@@ -48,14 +53,51 @@ class Vendor(Base):
     __table_args__ = (UniqueConstraint("store_id", "name"),)
 
 
+class ItemCategory(Base):
+    """A store's own grouping of its items (Soda, Cereal): for finding
+    them. The department stays what the money goes by."""
+
+    __tablename__ = "retail_item_category"
+    id         = Column(Integer, primary_key=True)
+    store_id   = Column(Integer, ForeignKey("tenancy_store.id"), nullable=False, index=True)
+    name       = Column(String(60), nullable=False)
+    created_at = Column(DateTime, default=utc_now)
+    __table_args__ = (
+        UniqueConstraint("store_id", "name", name="uq_retail_item_category_store_name"),
+    )
+
+
+class PriceGroup(Base):
+    """Items that share one price (every 20 oz soda): a new price on one
+    is the price of all of them. It holds no price itself."""
+
+    __tablename__ = "retail_price_group"
+    id         = Column(Integer, primary_key=True)
+    store_id   = Column(Integer, ForeignKey("tenancy_store.id"), nullable=False, index=True)
+    name       = Column(String(60), nullable=False)
+    created_at = Column(DateTime, default=utc_now)
+    __table_args__ = (
+        UniqueConstraint("store_id", "name", name="uq_retail_price_group_store_name"),
+    )
+
+
 class PriceBookItem(Base):
+    """One item a store sells.
+
+    The columns marked "follows" are the item's own only when it
+    differs from its department (Passport's "exception item"): NULL =
+    the same as the department, now and after the department changes.
+    """
+
     __tablename__ = "retail_price_book_item"
     id              = Column(Integer, primary_key=True)
     store_id        = Column(Integer, ForeignKey("tenancy_store.id"), nullable=False, index=True)
     # The scan code as the register knows it — UPC digits, or a
     # short keyed PLU ("2" = ice bag). Stored as a string so
     # leading zeros survive.
-    pos_code        = Column(String(30), nullable=False)
+    pos_code        = Column(String(CODE_LENGTH), nullable=False)
+    # "plu" for a short code of the store's own, else "upc". Worked out
+    # from the code, never asked.
     pos_code_format = Column(String(10), nullable=False, default="upc")
     name            = Column(String(160), nullable=False)
     department_id   = Column(
@@ -68,7 +110,8 @@ class PriceBookItem(Base):
     cost_cents      = Column(BigInteger, nullable=False, default=0)
     price           = DollarView("price_cents")
     cost            = DollarView("cost_cents")
-    is_taxable      = Column(Boolean, default=True, nullable=False)
+    # Follows the department.
+    is_taxable      = Column(Boolean, nullable=True)
     # False = deleted. The row stays: past sales are costed by its code
     # and invoice lines point at it.
     is_active       = Column(Boolean, default=True, nullable=False)
@@ -82,9 +125,8 @@ class PriceBookItem(Base):
     case_size       = Column(Integer, nullable=True)
     case_cost_cents = Column(BigInteger, nullable=True)
     case_cost       = DollarView("case_cost_cents")
-    # EBT/SNAP-eligible — feeds labels/exports; the POS is still the
-    # enforcement point until POS integration lands.
-    is_ebt          = Column(Boolean, default=False, nullable=False)
+    # EBT can pay for it. Follows the department.
+    is_ebt          = Column(Boolean, nullable=True)
     # Provenance: "manual" or an import source like "gilbarco" /
     # "modisoft". Display only — imported items stay editable.
     source          = Column(String(20), nullable=False, default="manual")
@@ -101,36 +143,103 @@ class PriceBookItem(Base):
     # Vendor's discount per case (Modisoft "Case Discount"). The unit
     # cost after it is cost_cents. NULL = not tracked.
     case_discount_cents = Column(BigInteger, nullable=True)
+    # Gilbarco's item fields (Passport manual, p. 14-91 to 14-94;
+    # owner, 2026-12-25). "" = printed as the name.
+    receipt_name    = Column(String(160), nullable=False, default="", server_default="")
+    category_id     = Column(
+        Integer, ForeignKey("retail_item_category.id"), nullable=True, index=True,
+    )
+    price_group_id  = Column(
+        Integer, ForeignKey("retail_price_group.id"), nullable=True, index=True,
+    )
+    # Sold together with this one, like a bottle deposit.
+    linked_item_id  = Column(
+        Integer, ForeignKey("retail_price_book_item.id"), nullable=True, index=True,
+    )
+    unit_of_measure = Column(
+        String(20), nullable=False, default="each", server_default="each",
+    )
+    # The cashier types the price at the register.
+    price_required  = Column(Boolean, nullable=False, default=False, server_default=false())
+    # What a customer gets back for it. NULL = the price.
+    return_price_cents = Column(BigInteger, nullable=True)
+    # When the price was last set: a sale before it never changes it.
+    price_at        = Column(DateTime, nullable=True)
+    # Money the vendor pays back later for a case; never in the cost.
+    case_rebate_cents = Column(BigInteger, nullable=True)
+    # Percent the store wants to keep of the price.
+    margin_goal     = Column(Float, nullable=True)
+    # Follow the department. min_age 0 = no limit for this item.
+    min_age         = Column(Integer, nullable=True)
+    is_discountable = Column(Boolean, nullable=True)
+    nacs_code       = Column(String(10), nullable=True)
+    quantity_allowed  = Column(Boolean, nullable=False, default=True, server_default=true())
+    quantity_required = Column(Boolean, nullable=False, default=False, server_default=false())
+    # Off = the register does not sell it (recalled, out of season).
+    is_for_sale     = Column(Boolean, nullable=False, default=True, server_default=true())
     __table_args__ = (UniqueConstraint("store_id", "pos_code"),)
 
-    department = relationship("Department")
-    vendor     = relationship("Vendor")
-    product    = relationship("Product")
+    department  = relationship("Department")
+    vendor      = relationship("Vendor")
+    product     = relationship("Product")
+    category    = relationship("ItemCategory")
+    price_group = relationship("PriceGroup")
+    linked_item = relationship("PriceBookItem", remote_side=[id])
+
+
+class PriceBookItemChange(Base):
+    """An item's price or cost, each time one of them changed: what they
+    were from then on, who changed it and where."""
+
+    __tablename__ = "retail_price_book_item_change"
+    id          = Column(Integer, primary_key=True)
+    store_id    = Column(Integer, ForeignKey("tenancy_store.id"), nullable=False, index=True)
+    item_id     = Column(
+        Integer, ForeignKey("retail_price_book_item.id"), nullable=False, index=True,
+    )
+    changed_at  = Column(DateTime, nullable=False, default=utc_now)
+    price_cents = Column(BigInteger, nullable=False)
+    cost_cents  = Column(BigInteger, nullable=False)
+    # One of CHANGE_SOURCES.
+    source      = Column(String(20), nullable=False)
+    user_name   = Column(String(120), nullable=False, default="", server_default="")
+
+
+# Where a price or a cost changed: the item page, a price group, a
+# purchase invoice, the import file, the register's own sale, or the
+# price an item had when its history began.
+CHANGE_SOURCES = ("item", "group", "invoice", "import", "register", "start")
 
 
 class Product(Base):
-    """The universal product catalog: one row per GTIN, shared by every
-    store. Only facts true everywhere live here (barcode, name, brand,
-    size, NACS category). Price, cost, department, tax and vendor are
-    the store's own and stay on its price-book item — no store ever
-    sees another store's price or cost through this table.
+    """The universal product catalog: one row per scan code, shared by
+    every store. Only facts true everywhere live here (barcode, name,
+    size). Price, cost, department, tax and vendor are the store's own
+    and stay on its price-book item: no store ever sees another store's
+    price or cost through this table.
 
-    Rows are learned from store data (a Modisoft import, the register
-    seed, a typed item): the first store to bring a GTIN names it, and
-    later stores never overwrite that name (their own wording stays on
-    their item). ``is_verified`` is for a platform-curated name later.
-    Platform-level, not per store: a store leaving does not delete the
-    products it introduced.
+    Rows are learned from store data (an import, a typed item): the
+    first store to bring a code names it, and later stores never
+    overwrite that name (their own wording stays on their item). The
+    superadmin corrects them on System → Products
+    (``Services/product_admin.py``). Platform-level, not per store: a
+    store leaving does not delete the products it introduced.
     """
 
     __tablename__ = "retail_product"
     id          = Column(Integer, primary_key=True)
-    gtin        = Column(String(14), nullable=False, unique=True)
+    # GTIN-14 for a real barcode, else the code as typed
+    # (Services/barcodes.py).
+    gtin        = Column(String(CODE_LENGTH), nullable=False, unique=True)
     name        = Column(String(160), nullable=False)
     brand       = Column(String(100), nullable=False, default="", server_default="")
     size        = Column(String(40), nullable=False, default="", server_default="")
     nacs_code   = Column(String(10), nullable=False, default="", server_default="")
+    # The superadmin checked the name.
     is_verified = Column(Boolean, nullable=False, default=False, server_default=false())
+    # False = deleted by the superadmin; a store scanning it again does
+    # not bring it back.
+    is_active   = Column(Boolean, nullable=False, default=True, server_default=true())
     # Who first brought it: "modisoft", "gilbarco", "manual".
     source      = Column(String(20), nullable=False, default="", server_default="")
     created_at  = Column(DateTime, default=utc_now)

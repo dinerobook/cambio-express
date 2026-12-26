@@ -1,10 +1,10 @@
 """Universal product catalog, scan lookup and the Modisoft import.
 
 Invariants under test:
-  * scan codes reduce to one GTIN-14 per product; PLUs, in-store
-    numbers, bad check digits and letters stay store codes (never
-    shared),
-  * the first store to bring a GTIN names the shared product; later
+  * scan codes reduce to one key per product: the GTIN-14 of a real
+    barcode, else the code as typed; a code of 4 characters or fewer
+    stays the store's own (owner, 2026-12-25),
+  * the first store to bring a code names the shared product; later
     stores never overwrite it, and nothing about another store's item
     (price, cost, name) comes back from a lookup,
   * the lookup is read-only (invariant 17: no GET changes state),
@@ -100,7 +100,10 @@ def _migration():
 def test_migration_columns_match_the_models():
     from api.Modules.Catalog.Models import PriceBookItem, Product
     m = _migration()
-    assert tuple(m.PRODUCT_COLUMNS) == tuple(c.name for c in Product.__table__.columns)
+    # ``is_active`` came later (b7e4a2d9c6f3).
+    assert set(m.PRODUCT_COLUMNS) == {
+        c.name for c in Product.__table__.columns
+    } - {"is_active"}
     item_columns = {c.name for c in PriceBookItem.__table__.columns}
     assert set(m.ITEM_ADDED) <= item_columns
 
@@ -114,7 +117,7 @@ def test_migration_does_not_import_application_code():
 # ── Scan code normalization ────────────────────────────────
 
 
-@pytest.mark.parametrize("raw, kind, gtin, note", [
+@pytest.mark.parametrize("raw, kind, key, note", [
     ("049000006346", "gtin", "00049000006346", ""),          # UPC-A
     ("04900000634", "gtin", "00049000006346", "check_digit_added"),
     ("4900000634", "gtin", "00049000006346", "check_digit_added"),
@@ -124,31 +127,37 @@ def test_migration_does_not_import_application_code():
     ("96385074", "gtin", "00000096385074", ""),              # GTIN-8
     ("10049000006343", "gtin", "10049000006343", ""),        # case code
     ("  049000006346 ", "gtin", "00049000006346", ""),
-    ("1", "store", None, "plu"),
-    ("123456", "store", None, "plu"),
-    ("049000006347", "store", None, "bad_check_digit"),
-    ("400001219546", "store", None, "in_store"),             # UPC-A 4…
-    ("212345678909", "store", None, "in_store"),             # UPC-A 2…
-    ("2001234567893", "store", None, "in_store"),            # EAN 200
-    ("ABC-12", "store", None, "not_digits"),
-    ("123456789", "store", None, "length"),
+    ("400001219546", "gtin", "00400001219546", ""),          # in-store number
+    ("1", "store", None, ""),
+    ("1234", "store", None, ""),
+    ("AB-1", "store", None, ""),
+    ("12345", "custom", "12345", ""),
+    ("049000006347", "custom", "049000006347", ""),          # wrong check digit
+    ("abc-12", "custom", "ABC-12", ""),
+    ("123456789", "custom", "123456789", ""),
+    ("1" * 60, "custom", "1" * 60, ""),
     ("", "invalid", None, "empty"),
     ("0000", "invalid", None, "all_zeros"),
-    ("1" * 31, "invalid", None, "too_long"),
+    ("1" * 101, "invalid", None, "too_long"),
 ])
-def test_normalize_scan_code(raw, kind, gtin, note):
+def test_normalize_scan_code(raw, kind, key, note):
     from api.Modules.Catalog.Services.barcodes import normalize_scan_code
     code = normalize_scan_code(raw)
-    assert (code.kind, code.gtin, code.note) == (kind, gtin, note)
+    assert (code.kind, code.key, code.note) == (kind, key, note)
     assert code.raw == raw.strip()
 
 
-def test_in_store_rule_covers_gtin8_prefixes():
-    from api.Modules.Catalog.Services.barcodes import is_in_store_number
-    assert is_in_store_number("00000020000007")
-    assert is_in_store_number("00000001234565")
-    assert not is_in_store_number("00000096385074")
-    assert not is_in_store_number("00049000006346")
+@pytest.mark.parametrize("key, shown", [
+    ("00049000006346", "049000006346"),
+    ("05449000000996", "5449000000996"),
+    ("00000096385074", "96385074"),
+    ("10049000006343", "10049000006343"),
+    ("12345", "12345"),
+])
+def test_a_product_shows_the_code_printed_on_it(key, shown):
+    from api.Modules.Catalog.Services.barcodes import normalize_scan_code, shown_code
+    assert shown_code(key) == shown
+    assert normalize_scan_code(shown).key == key
 
 
 # ── Linking items to the shared catalog ────────────────────
@@ -176,15 +185,20 @@ def test_items_share_one_product_across_stores_and_spellings(client, test_store_
     assert _items(other)["04900000634"]["name"] == "COCA COLA 20 OZ"
 
 
-def test_store_codes_never_link(client, test_store_id):
+def test_short_codes_stay_the_stores_own(client, test_store_id):
     h = _admin(client, test_store_id)
-    for code in ("2", "400001219546", "049000006347", "HOTDOG"):
+    for code in ("2", "1234", "TEA"):
         resp = client.post("/api/v2/catalog/items", headers=h, json={
             "pos_code": code, "name": f"Item {code}", "price": 1,
         })
         assert resp.status_code == 201
         assert resp.json()["item"]["product_id"] is None
     assert _products() == {}
+    # One more digit and every store has it, a made-up code too.
+    client.post("/api/v2/catalog/items", headers=h, json={
+        "pos_code": "12345", "name": "Our coffee", "price": 1,
+    })
+    assert _products() == {"12345": "Our coffee"}
 
 
 def test_stand_in_name_links_but_never_names_a_product(client, test_store_id):
@@ -214,14 +228,14 @@ def test_editing_code_or_name_relinks(client, test_store_id):
     assert resp.json()["item"]["product_id"] is None
 
 
-def test_case_discount_roundtrip_and_zero_clears(client, test_store_id):
+def test_case_discount_roundtrip_and_null_clears(client, test_store_id):
     h = _admin(client, test_store_id)
     item = client.post("/api/v2/catalog/items", headers=h, json={
         "pos_code": "555", "name": "Chips", "case_cost": 24, "case_discount": 1.5,
     }).json()["item"]
     assert item["case_discount"] == 1.5
     resp = client.put(f"/api/v2/catalog/items/{item['id']}", headers=h, json={
-        "case_discount": 0,
+        "case_discount": None,
     })
     assert resp.json()["item"]["case_discount"] is None
 
@@ -242,7 +256,7 @@ def test_lookup_fills_from_another_store_without_leaking_its_item(client, test_s
     resp = client.get(LOOKUP_URL, headers=h, query_string={"code": "04900000634"})
     assert resp.status_code == 200
     body = resp.json()
-    assert body["kind"] == "gtin" and body["gtin"] == "00049000006346"
+    assert body["kind"] == "gtin" and body["product"]["code"] == "049000006346"
     assert body["item"] is None
     assert body["product"]["name"] == "Coke 20oz"
     assert body["product"]["size"] == "20oz"
@@ -266,7 +280,7 @@ def test_lookup_of_store_code_and_unknown_code(client, test_store_id):
         "pos_code": "7", "name": "Ice bag", "price": 2,
     })
     body = client.get(LOOKUP_URL, headers=h, query_string={"code": "7"}).json()
-    assert (body["kind"], body["note"], body["product"]) == ("store", "plu", None)
+    assert (body["kind"], body["product"]) == ("store", None)
     assert body["item"]["name"] == "Ice bag"
     body = client.get(LOOKUP_URL, headers=h, query_string={"code": "012345678905"}).json()
     assert body["item"] is None and body["product"] is None
@@ -310,8 +324,8 @@ def test_check_reports_and_writes_nothing(client, test_store_id):
     assert r["rows_read"] == 8
     assert r["items_new"] == 6
     assert r["departments_new"] == ["Grocery", "Ice", "Soda"]
-    assert r["products_new"] == 1  # the unnamed row never names one
-    assert r["store_codes"] == 3
+    assert r["products_new"] == 2  # the unnamed row never names one
+    assert r["store_codes"] == 2
     issues = {i["code"]: i for i in r["issues"]}
     assert issues["invalid_code"]["count"] == 1
     assert issues["duplicate_code"]["examples"] == [{"line": 7, "scan_code": "7"}]
@@ -331,7 +345,8 @@ def test_import_creates_items_departments_and_products(client, test_store_id):
     coke = items["049000006346"]
     assert coke == {
         "name": "COKE 20OZ", "price": 249, "cost": 140, "dept": "Soda",
-        "taxable": True, "case_size": 24, "case_cost": 3600, "discount": 240,
+        # Taxed as Soda is: it follows it.
+        "taxable": None, "case_size": 24, "case_cost": 3600, "discount": 240,
         "product_id": coke["product_id"], "source": "modisoft",
         "item_number": "C-1", "format": "upc",
     }
@@ -339,9 +354,10 @@ def test_import_creates_items_departments_and_products(client, test_store_id):
     assert items["7"]["taxable"] is False and items["7"]["format"] == "plu"
     assert items["7"]["name"] == "ICE BAG"  # first row wins
     assert items["012345678905"]["name"] == "Item 012345678905"
-    assert items["400001219546"]["product_id"] is None
     assert items["8"]["price"] == 0  # a negative amount is left out
-    assert _products() == {"00049000006346": "COKE 20OZ"}
+    assert _products() == {
+        "00049000006346": "COKE 20OZ", "00400001219546": "SCAN PROGRAM",
+    }
     with db_session():
         audit = db.session.query(OperatorAuditLog).filter_by(
             store_id=test_store_id, action="import_price_book",

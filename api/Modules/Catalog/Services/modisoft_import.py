@@ -11,7 +11,7 @@ nothing and reports what would happen, then the **import**.
 Rules:
 
 * An item is matched to the store's price book by its scan code exactly
-  as written; failing that, by another spelling of the same GTIN
+  as written; failing that, by another spelling of the same barcode
   (``04900000634`` and ``049000006346`` are one can of soda), so a
   re-import never doubles an item. Unmatched rows become new items
   (source ``modisoft``).
@@ -21,10 +21,11 @@ Rules:
   real one. Active / inactive is left alone. With ``update_existing``
   off, existing items are not touched at all.
 * Departments are matched by name, ignoring case; missing ones are
-  created. Tax Rate above 0 means taxable.
+  created. Tax Rate above 0 means taxable; an item taxed like its
+  department keeps following it.
 * Rows with no usable scan code are skipped; when a code repeats, the
   first row wins. Each problem is counted with a few line numbers.
-* Real GTINs join the universal catalog (Services/products.py); the
+* Codes of 5 characters or more join the universal catalog (Services/products.py); the
   store's price, cost, department and tax never leave its own items.
 
 Writes are bulk statements: a 20,000-row file is a handful of queries
@@ -34,6 +35,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from datetime import datetime
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from typing import Any
 
@@ -41,10 +43,10 @@ from sqlalchemy import insert, update
 from sqlalchemy.orm import Session
 
 from api.Core.Clock import utc_now
-from api.Modules.Catalog.Models import PriceBookItem
+from api.Modules.Catalog.Models import PriceBookItem, PriceBookItemChange
 from api.Modules.Catalog.Services.barcodes import ScanCode, normalize_scan_code
 from api.Modules.Catalog.Services.products import (
-    NAME_MAX, ProductSeed, ensure_products, products_by_gtin,
+    NAME_MAX, ProductSeed, ensure_products, products_by_key,
 )
 from api.Core.Xlsx import Cell, XlsxError, iter_first_sheet
 from api.Modules.DayClose.Models import Department
@@ -305,9 +307,21 @@ _EXISTING_COLUMNS = (
 )
 
 
+def _own_tax(
+    taxable: bool | None, department_id: int | None,
+    taxed: dict[int | None, bool],
+) -> bool | None:
+    """The tax an item carries itself: None when it is its
+    department's. A department the file brings starts taxed; with no
+    department there is none to follow."""
+    if department_id is not None and taxed.get(department_id, True) == taxable:
+        return None
+    return taxable
+
+
 def _changes(
     existing: Any, row: ParsedRow, department_id: int | None,
-    product_id: int | None,
+    product_id: int | None, taxed: dict[int | None, bool],
 ) -> dict[str, Any]:
     """The fields an existing item takes from the row (empty / zero
     cells never overwrite; a stand-in name never replaces a real one)."""
@@ -321,7 +335,10 @@ def _changes(
         put("name", row.name)
     put("item_number", row.item_number)
     put("department_id", department_id)
-    put("is_taxable", row.taxable)
+    if row.taxable is not None:
+        own = _own_tax(row.taxable, department_id or existing.department_id, taxed)
+        if own != existing.is_taxable:
+            out["is_taxable"] = own
     put("price_cents", row.price_cents or None)
     put("cost_cents", row.cost_cents or None)
     put("case_size", row.case_size)
@@ -332,9 +349,41 @@ def _changes(
     return out
 
 
+def _note_prices(
+    db: Session, store_id: int, new_codes: list[str], repriced: list[int],
+    at: datetime, by_name: str,
+) -> None:
+    """One price history row for every item the file made or gave
+    another price or cost."""
+    parts: list[tuple[Any, list[Any]]] = [
+        (PriceBookItem.pos_code, list(new_codes)),
+        (PriceBookItem.id, list(repriced)),
+    ]
+    rows: list[dict[str, Any]] = []
+    for column, wanted in parts:
+        for i in range(0, len(wanted), 500):
+            rows.extend(
+                {
+                    "store_id": store_id, "item_id": int(item_id),
+                    "changed_at": at, "price_cents": int(price),
+                    "cost_cents": int(cost), "source": "import",
+                    "user_name": by_name[:120],
+                }
+                for item_id, price, cost in db.query(
+                    PriceBookItem.id, PriceBookItem.price_cents,
+                    PriceBookItem.cost_cents,
+                ).filter(
+                    PriceBookItem.store_id == store_id,
+                    column.in_(wanted[i:i + 500]),
+                )
+            )
+    if rows:
+        db.execute(insert(PriceBookItemChange), rows)
+
+
 def run_import(
     db: Session, store_id: int, data: bytes, *,
-    apply: bool, update_existing: bool = True,
+    apply: bool, update_existing: bool = True, by_name: str = "",
 ) -> ImportReport:
     """Check (``apply=False``, writes nothing) or import the file.
     The caller commits."""
@@ -356,36 +405,38 @@ def run_import(
     # Two spellings of one barcode: the item in use is the one matched.
     ).order_by(PriceBookItem.is_active.desc(), PriceBookItem.id).all()
     by_code = {str(e.pos_code): e for e in existing}
-    by_gtin: dict[str, Any] = {}
+    by_key: dict[str, Any] = {}
     for e in existing:
-        g = normalize_scan_code(e.pos_code).gtin
-        if g and g not in by_gtin:
-            by_gtin[g] = e
+        key = normalize_scan_code(e.pos_code).key
+        if key and key not in by_key:
+            by_key[key] = e
 
     # Departments, by name ignoring case. One the store deleted is not
     # there for it: the file brings it back, as adding it by hand does.
-    departments = {
-        str(name).lower(): int(did)
-        for did, name in db.query(Department.id, Department.name)
-                           .filter(
-                               Department.store_id == store_id,
-                               Department.is_active.is_(True),
-                           ).all()
-    }
+    departments: dict[str, int] = {}
+    # Department → whether its items are taxed.
+    taxed: dict[int | None, bool] = {}
+    for did, dept_name, is_taxable in db.query(
+        Department.id, Department.name, Department.is_taxable,
+    ).filter(
+        Department.store_id == store_id, Department.is_active.is_(True),
+    ):
+        departments[str(dept_name).lower()] = int(did)
+        taxed[int(did)] = bool(is_taxable)
     wanted_departments: dict[str, str] = {}
     for row in unique:
         if row.department and row.department.lower() not in departments:
             wanted_departments.setdefault(row.department.lower(), row.department)
     report.departments_new = sorted(wanted_departments.values(), key=str.lower)
 
-    gtins = {row.code.gtin for row in unique if row.code.gtin}
-    report.store_codes = sum(1 for row in unique if row.code.gtin is None)
-    known = products_by_gtin(db, gtins)
+    keys = {row.code.key for row in unique if row.code.key}
+    report.store_codes = sum(1 for row in unique if row.code.key is None)
+    known = products_by_key(db, keys)
     report.products_known = len(known)
 
     seeds = [
-        ProductSeed(row.code.gtin, row.name)
-        for row in unique if row.code.gtin and row.has_name
+        ProductSeed(row.code.key, row.name)
+        for row in unique if row.code.key and row.has_name
     ]
     product_ids = {g: int(p.id) for g, p in known.items()}
     if apply:
@@ -398,7 +449,9 @@ def run_import(
         # will make (an item gaining a new department or product).
         for i, key in enumerate(wanted_departments, start=1):
             departments[key] = -i
-        to_create = {s.gtin for s in seeds} - set(known)
+        to_create = {s.key for s in seeds} - set(
+            products_by_key(db, keys, deleted=True)
+        )
         report.products_new = len(to_create)
         product_ids.update({g: -1 for g in to_create})
 
@@ -412,15 +465,16 @@ def run_import(
 
     new_rows: list[dict[str, Any]] = []
     updates: list[dict[str, Any]] = []
+    repriced: list[int] = []
     now = utc_now()
     for row in unique:
-        product_id = product_ids.get(row.code.gtin) if row.code.gtin else None
+        product_id = product_ids.get(row.code.key) if row.code.key else None
         department_id = (
             departments.get(row.department.lower()) if row.department else None
         )
         match = by_code.get(row.code.raw)
-        if match is None and row.code.gtin:
-            other = by_gtin.get(row.code.gtin)
+        if match is None and row.code.key:
+            other = by_key.get(row.code.key)
             if other is not None and int(other.id) not in claimed:
                 match = other
                 claimed.add(int(other.id))
@@ -434,9 +488,13 @@ def run_import(
             if not update_existing:
                 report.items_skipped += 1
                 continue
-            changes = _changes(match, row, department_id, product_id)
+            changes = _changes(match, row, department_id, product_id, taxed)
             if changes:
                 report.items_updated += 1
+                if "price_cents" in changes:
+                    changes["price_at"] = now
+                if "price_cents" in changes or "cost_cents" in changes:
+                    repriced.append(int(match.id))
                 updates.append({"id": int(match.id), **changes, "updated_at": now})
             else:
                 report.items_unchanged += 1
@@ -445,20 +503,20 @@ def run_import(
         new_rows.append({
             "store_id": store_id,
             "pos_code": row.code.raw,
-            "pos_code_format": "plu" if row.code.note == "plu" else "upc",
+            "pos_code_format": "plu" if row.code.kind == "store" else "upc",
             "name": row.name,
             "department_id": department_id,
             "vendor_id": None,
             "price_cents": row.price_cents or 0,
+            "price_at": now,
             "cost_cents": row.cost_cents or 0,
-            "is_taxable": True if row.taxable is None else row.taxable,
+            "is_taxable": _own_tax(row.taxable, department_id, taxed),
             "is_active": True,
             "item_number": row.item_number or "",
             "size": "",
             "case_size": row.case_size,
             "case_cost_cents": row.case_cost_cents,
             "case_discount_cents": row.case_discount_cents,
-            "is_ebt": False,
             "source": SOURCE,
             "product_id": product_id,
             "created_at": now,
@@ -471,6 +529,10 @@ def run_import(
         if updates:
             db.execute(update(PriceBookItem), updates)
         db.flush()
+        _note_prices(
+            db, store_id, [str(row["pos_code"]) for row in new_rows], repriced,
+            now, by_name,
+        )
     return report
 
 
