@@ -206,8 +206,6 @@ export const COVERED_FILES = [
   "components/DepartmentsManager.tsx",
   "components/DepartmentsToAnswer.tsx",
   "components/DepartmentImportModal.tsx",
-  "routes/Lottery.tsx",
-  "components/LotteryDaySheet.tsx",
   "routes/PriceBook.tsx",
   "components/PriceBookForms.tsx",
   "routes/ModisoftImportModal.tsx",

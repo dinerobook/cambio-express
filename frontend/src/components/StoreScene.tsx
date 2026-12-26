@@ -10,7 +10,7 @@ export const STORE_SCENE_INTERVAL_MS = 4000;
 const PARTS: { key: string; name: MessageKey; line: MessageKey }[] = [
   { key: "fuel", name: "site.scene.fuel", line: "site.scene.fuelLine" },
   { key: "register", name: "site.scene.register", line: "site.scene.registerLine" },
-  { key: "lottery", name: "site.scene.lottery", line: "site.scene.lotteryLine" },
+  { key: "items", name: "site.scene.items", line: "site.scene.itemsLine" },
   { key: "money", name: "site.scene.money", line: "site.scene.moneyLine" },
   { key: "office", name: "site.scene.office", line: "site.scene.officeLine" },
 ];
@@ -109,15 +109,22 @@ export function StoreScene() {
         <rect className={styles.glassPlain} x="424" y="214" width="46" height="138" rx="2" />
         <path className={styles.edge} d="M447 214v138M441 280v18M453 280v18" />
 
-        {zone("lottery", (
+        {zone("items", (
           <>
+            {/* Shelves of goods in the window */}
             <rect className={styles.glass} x="480" y="214" width="58" height="104" rx="3" />
-            {[0, 1, 2].map((row) => [0, 1].map((col) => (
-              <g key={`${row}-${col}`}>
-                <rect className={styles.ticket} x={487 + col * 24} y={222 + row * 31} width="20" height="25" rx="2" />
-                <path className={styles.detail} d={`M${491 + col * 24} ${229 + row * 31}h12M${491 + col * 24} ${240 + row * 31}h12`} />
+            {[0, 1, 2].map((row) => (
+              <g key={row}>
+                <path className={styles.edge} d={`M484 ${247 + row * 32}h50`} />
+                {[0, 1, 2].map((col) => (
+                  <rect
+                    key={col} className={styles.goods}
+                    x={487 + col * 16} y={229 + row * 32 + col * 3}
+                    width="12" height={18 - col * 3} rx="2"
+                  />
+                ))}
               </g>
-            )))}
+            ))}
           </>
         ))}
 

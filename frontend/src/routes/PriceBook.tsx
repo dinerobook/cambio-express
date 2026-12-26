@@ -1,17 +1,12 @@
 import { useSearchParams } from "react-router-dom";
 import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 
 import {
   deleteItem, deleteVendor, fetchItemsPage, useItems, useVendors,
   type PriceBookItem, type Vendor,
 } from "../api/catalog";
-import {
-  commitPriceBookSeed, previewPriceBookSeed,
-  type PriceBookHarvest,
-} from "../api/posimport";
 import { useDepartments } from "../api/dayclose";
-import { apiErrorMessage } from "../lib/api";
 import { fmtMoney2 } from "../lib/formatters";
 import { csvMoney } from "../lib/csv";
 import { hasPermission } from "../lib/permissions";
@@ -19,24 +14,17 @@ import { useUrlFilterState } from "../lib/useUrlFilterState";
 import { ModisoftImportModal } from "./ModisoftImportModal";
 import { ItemModal, VendorModal } from "../components/PriceBookForms";
 import {
-  Alert, Button, ButtonLink, Card, ConfirmDelete, EmptyState, ErrorState,
-  DataTable, Field, InfoTip, Input, Loading, Modal, PageHeader, PageShell,
-  Pill, RowActions, Section, Select, TabsBar, TabsButton, Table,
-  tdStyle, thStyle, useToast, type DataColumn,
-  ModalActions,
+  Button, Card, ConfirmDelete, DataTable, Field, InfoTip, Input,
+  PageHeader, PageShell, Pill, RowActions, Section, Select, TabsBar,
+  TabsButton, type DataColumn,
 } from "../components/ui";
 import styles from "./PriceBook.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
-import { t, tn, tNodes, useT, type MessageKey } from "../i18n";
+import { t, useT } from "../i18n";
 import { navWord } from "../i18n/navWords";
 
-const SEED_COLUMNS: MessageKey[] = ["posTx.colScanCode", "posTx.colItem", "dept.colDepartment", "posTx.colPrice"];
 // The code type's name: the same in every language.
 const PLU_PILL = "PLU";
-// The price book as a NAXML file for the register: a download from
-// the API (a full request), never an in-app page.
-const REGISTER_EXPORT_URL = "/api/v2/posimport/naxml/pricebook-export";
-
 // Off for every store until the platform turns it on.
 const DELETE_PERM = "catalog.delete";
 
@@ -112,7 +100,6 @@ function ItemsTab() {
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<PriceBookItem | null>(null);
   const [deleting, setDeleting] = useState<PriceBookItem | null>(null);
-  const [seeding, setSeeding] = useState(false);
   const [importing, setImporting] = useState(false);
 
   function refresh() {
@@ -173,22 +160,10 @@ function ItemsTab() {
           <div className={styles.toolbarActions}>
             <Button
               size="sm" tone="secondary"
-              onClick={() => setSeeding(true)}
-            >
-              {t("pb.seed")}
-            </Button>
-            <Button
-              size="sm" tone="secondary"
               onClick={() => setImporting(true)}
             >
               {t("pb.importModisoft")}
             </Button>
-            <ButtonLink
-              href={REGISTER_EXPORT_URL}
-              download size="sm" title={t("pb.exportTitle")}
-            >
-              {t("pb.export")}
-            </ButtonLink>
             <Button size="sm" onClick={() => setAdding(true)}>
               {t("pb.addItem")}
             </Button>
@@ -286,165 +261,12 @@ function ItemsTab() {
         onDone={refresh}
         onClose={() => setDeleting(null)}
       />
-      <SeedModal
-        open={seeding}
-        onClose={() => setSeeding(false)}
-        onDone={() => { setSeeding(false); refresh(); }}
-      />
       <ModisoftImportModal
         open={importing}
         onClose={() => setImporting(false)}
         onDone={() => { setImporting(false); refresh(); }}
       />
     </Section>
-  );
-}
-
-// ── Seed-from-register modal (P2-3 warm start) ───────────────
-
-function SeedModal({
-  open, onClose, onDone,
-}: {
-  open: boolean;
-  onClose: () => void;
-  onDone: () => void;
-}) {
-  useT(); // re-render on a language switch
-  return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      // lg: the five-column list of scan codes, names and the
-      // "already added" pill didn't fit a md popup and scrolled sideways.
-      size="lg"
-      title={
-        <>
-          {t("pb.seedTitle")}
-          <InfoTip text={t("pb.seedTip")} />
-        </>
-      }
-    >
-      {open && <SeedPreview onClose={onClose} onDone={onDone} />}
-    </Modal>
-  );
-}
-
-function SeedPreview({
-  onClose, onDone,
-}: {
-  onClose: () => void;
-  onDone: () => void;
-}) {
-  // Fresh fetch per open: the preview re-parses staged journals
-  // server-side, so never serve it from cache.
-  const previewQuery = useQuery<PriceBookHarvest>({
-    queryKey: ["posimport", "pricebook-preview"],
-    queryFn: previewPriceBookSeed,
-    gcTime: 0,
-    staleTime: 0,
-  });
-  useT(); // re-render on a language switch
-  const preview = previewQuery.data ?? null;
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const toast = useToast();
-
-  async function onCommit() {
-    setBusy(true);
-    setError(null);
-    try {
-      const result = await commitPriceBookSeed();
-      toast({
-        message: result.skipped_existing
-          ? tn("pb.seededSkipped", result.created, String, { skipped: result.skipped_existing })
-          : tn("pb.seeded", result.created),
-        tone: "success",
-      });
-      onDone();
-    } catch (err) {
-      setError(
-        apiErrorMessage(err, t("pb.seedFailed")),
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <div className={styles.modalForm}>
-      {error && <Alert tone="error">{error}</Alert>}
-      {previewQuery.isLoading && <Loading />}
-      {previewQuery.isError && (
-        <ErrorState
-          message={t("pb.readFailed")}
-          onRetry={() => { void previewQuery.refetch(); }}
-        />
-      )}
-      {preview != null && preview.items.length === 0 && (
-        <EmptyState
-          title={t("pb.noData")}
-          body={t("pb.noDataBody")}
-        />
-      )}
-      {preview != null && preview.items.length > 0 && (
-        <>
-          <p>
-            {tNodes("pb.found", {
-              found: <strong>{preview.items.length}</strong>,
-              new: <strong>{preview.new_count}</strong>,
-              existing: preview.existing_count,
-            })}
-            <InfoTip text={t("pb.foundTip")} />
-          </p>
-          <div style={{ maxHeight: "18rem", overflowY: "auto" }}>
-            <Table>
-              <thead>
-                <tr>
-                  {SEED_COLUMNS.map(
-                    (h) => <th key={h} style={thStyle}>{t(h)}</th>,
-                  )}
-                  <th style={thStyle} />
-                </tr>
-              </thead>
-              <tbody>
-                {preview.items.slice(0, 50).map((i) => (
-                  <tr key={i.pos_code}>
-                    <td style={tdStyle}>
-                      <span className={styles.posCode}>{i.pos_code}</span>
-                    </td>
-                    <td style={tdStyle}>{i.description || "—"}</td>
-                    <td style={tdStyle}>{i.department_name || "—"}</td>
-                    <td style={tdStyle}>{fmtMoney2(i.price)}</td>
-                    <td style={tdStyle}>
-                      {i.already_in_price_book && (
-                        <Pill tone="neutral">{t("pb.alreadyAdded")}</Pill>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </Table>
-          </div>
-          {preview.items.length > 50 && (
-            <p>{t("pb.more", { count: preview.items.length - 50 })}</p>
-          )}
-        </>
-      )}
-      <ModalActions>
-        <Button tone="secondary" type="button" onClick={onClose}>
-          {t("common.cancel")}
-        </Button>
-        <Button
-          type="button" busy={busy}
-          disabled={busy || preview == null || preview.new_count === 0}
-          onClick={() => { void onCommit(); }}
-        >
-          {preview != null && preview.new_count > 0
-            ? tn("pb.addN", preview.new_count)
-            : t("pb.nothing")}
-        </Button>
-      </ModalActions>
-    </div>
   );
 }
 

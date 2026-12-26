@@ -293,8 +293,7 @@ def _run_action_wave(
 # (marker, boxes nobody holds from that day until ticked again).
 CLEARED_ACTIONS: tuple[tuple[str, frozenset[tuple[str, str]]], ...] = (
     ("casbin_cleared:retail_delete", frozenset({
-        ("catalog", "delete"), ("lottery", "delete"),
-        ("purchases", "delete"),
+        ("catalog", "delete"), ("purchases", "delete"),
     })),
 )
 

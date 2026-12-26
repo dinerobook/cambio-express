@@ -268,14 +268,6 @@ def test_commit_reads_only_journal_files(client, test_store_id, agent_key):
     assert _count(PosMerchandiseCodeMovement) == 2
 
 
-def test_price_book_harvest_skips_reports(client, test_store_id, agent_key):
-    h = _admin(client, test_store_id)
-    _agent_upload(client, agent_key, "ISM-p.xml", ism())
-    resp = client.get("/api/v2/posimport/pricebook/preview", headers=h)
-    assert resp.status_code == 200
-    assert resp.json()["items"] == []
-
-
 def test_rows_belong_to_the_uploading_store(client, test_store_id, agent_key):
     from api.Modules.Tenancy.Models import Store
     with db_session():

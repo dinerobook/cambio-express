@@ -177,7 +177,7 @@ class PjrItemLine:
     fuel_grade_id: str = ""
     fuel_position: str = ""
     gallons: float = 0.0
-    # Item identity for the price-book warm start (P2-3): the scan
+    # Item identity (item movement, the price book's price): the scan
     # code (UPC digits or keyed PLU), its format, and the shelf
     # price at the time of sale. Fuel lines carry none of these.
     pos_code: str = ""

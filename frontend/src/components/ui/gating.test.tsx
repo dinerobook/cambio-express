@@ -68,11 +68,11 @@ describe("kit primitives hide what the person cannot open", () => {
   });
 
   it("Button perm=: rendered only with the permission", () => {
-    signIn("employee", ["lottery.read"]);
+    signIn("employee", ["purchases.read"]);
     render(
       <>
-        <Button perm="lottery.update">Receive pack</Button>
-        <Button perm="lottery.read">Count</Button>
+        <Button perm="purchases.update">Receive pack</Button>
+        <Button perm="purchases.read">Count</Button>
         <Button>Plain</Button>
       </>,
     );

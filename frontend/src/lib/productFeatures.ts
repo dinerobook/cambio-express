@@ -31,7 +31,6 @@ export const PRODUCT_GROUPS: ProductGroup[] = [
       { name: "site.store.book", body: "site.store.bookBody" },
       { name: "site.store.tickets", body: "site.store.ticketsBody" },
       { name: "site.store.fuel", body: "site.store.fuelBody", onRequest: true },
-      { name: "site.store.lottery", body: "site.store.lotteryBody" },
       { name: "site.store.price", body: "site.store.priceBody" },
     ],
   },

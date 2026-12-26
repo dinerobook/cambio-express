@@ -74,14 +74,14 @@ class TestStoreFeatures:
         assert money["default"] is False      # retail bundle
         assert money["override"] is None
         assert money["effective"] is False
-        lottery = rows["module_lottery"]
-        assert lottery["default"] is True
-        assert lottery["effective"] is True
+        book = rows["module_price_book"]
+        assert book["default"] is True
+        assert book["effective"] is True
 
     def test_msb_bundle(self, client, sa_headers):
         rows = _rows(client, sa_headers, _mk_store("msb_hybrid"))
         assert rows["module_money_services"]["effective"] is True
-        assert rows["module_lottery"]["effective"] is False
+        assert rows["module_price_book"]["effective"] is False
 
     def test_addons_and_platform_flags_are_listed_by_kind(
         self, client, sa_headers,

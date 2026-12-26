@@ -39,7 +39,7 @@ const PL: DashboardPLMonth = {
 function admin(pl: DashboardPLMonth | null): AdminDashboard {
   return {
     view: "overview", today: "2026-11-26", modules: [],
-    top_departments: null, lottery: null, sales: null, purchases: null,
+    top_departments: null, sales: null, purchases: null,
     clocked_in: [], register: null, recent_receipts: [],
     transfers_rollup: null, pl_month: pl,
     kpis: {

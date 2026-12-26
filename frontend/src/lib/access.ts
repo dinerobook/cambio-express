@@ -176,7 +176,6 @@ export const ROUTE_ACCESS: RouteAccess[] = [
   { path: "/transactions", perm: "day_close.read" },
   { path: "/transactions/items", perm: "day_close.read" },
   { path: "/transactions/:id", perm: "day_close.read" },
-  { path: "/lottery", perm: "lottery.read" },
   { path: "/price-book", perm: "catalog.read" },
   { path: "/account/departments", perm: "day_close.read" },
   // Developer: store people's roles here, but the sidebar shows it

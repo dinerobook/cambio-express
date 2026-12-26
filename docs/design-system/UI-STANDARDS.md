@@ -1362,7 +1362,7 @@ This is enforced by the kit, not by per-page checks:
   checks, the check cashing link, MSB reports, check cashing report;
   ACH batches are a tab of Money → Reconcile, on this menu only for
   someone without the bank) and **Retail** (convenience store / gas station: daily
-  book, fuel, transactions, lottery, price book, purchases, Retail P&L,
+  book, fuel, transactions, price book, purchases, Retail P&L,
   store reports).
   Each business carries its own report center; the **Reports** group
   is the accountant's menu (Monthly P&L, Data export). A group shows
@@ -1461,7 +1461,7 @@ This is enforced by the kit, not by per-page checks:
   tones keep their one meaning: open = warning (money still owed),
   paid back = success, written off = negative.
 - **In-page actions that are not links** declare what they need:
-  `<Button perm="lottery.update">` and `RowActions` items with
+  `<Button perm="purchases.update">` and `RowActions` items with
   `perm: "users.update"` drop themselves. The value mirrors the
   `require_permission(...)` on the API route the click calls.
 - **Roles are not permissions.** `identity.role === "admin"` as a
@@ -1685,7 +1685,6 @@ always the same Spanish word):
 | Pair / Unpair (TV) | Vincular / Desvincular |
 | Register (POS) / Tenders / Void | Caja / Formas de pago / Anular |
 | Price book / Vendor / Scan code | Lista de precios / Proveedor / Código de barras |
-| Pack (lottery) / Settle | Paquete / Liquidar |
 | Superadmin | Superusuario |
 | Claim / Release (ticket) | Tomar / Soltar |
 | Two-factor (2FA) / Recovery code | Verificación en dos pasos / Código de recuperación |
@@ -1730,8 +1729,7 @@ we ship words for (`sb.col.<column>`, `sb.<key>`) shows through
 renames shows as sent. A ticket kind shows through `ticketKindLabel()`
 (`api/posimport.ts`); one it does not know shows as sent. The rest of
 the back office too: purchase invoices and their form, the
-price book (items, vendors and their popups), departments
-and lottery (day close, packs, games). The first platform pages: permissions, platform
+price book (items, vendors and their popups) and departments. The first platform pages: permissions, platform
 reports, the platform audit log, discounts, maintenance, rule
 templates, controls, the email log, setup progress, health, stores and
 tickets, and the 2FA screens (code step, recovery code, enrolment). A

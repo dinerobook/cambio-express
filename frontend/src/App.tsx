@@ -70,7 +70,6 @@ const ResetPassword = lazy(() => import("./routes/ResetPassword"));
 const JoinStore = lazy(() => import("./routes/JoinStore"));
 const MyInvites = lazy(() => import("./routes/MyInvites"));
 const ReturnCheckForm = lazy(() => import("./routes/ReturnCheckForm"));
-const Lottery = lazy(() => import("./routes/Lottery"));
 const PriceBook = lazy(() => import("./routes/PriceBook"));
 const PurchaseInvoices = lazy(() => import("./routes/PurchaseInvoices"));
 const PurchaseInvoiceForm = lazy(
@@ -291,7 +290,6 @@ export default function App() {
           {/* Moved to Setup → Categories (2026-12-18). */}
           <Route path="monthly/categories" element={<MovedTo pathname="/account/categories" />} />
           <Route path="account/categories" element={<Gate><Categories /></Gate>} />
-          <Route path="lottery"                element={<Gate><Lottery /></Gate>} />
           <Route path="store-book"             element={<Gate><StoreBookMonth /></Gate>} />
           <Route path="store-book/day"         element={<Gate><StoreBookDay /></Gate>} />
           {/* Moved to Account beside Departments (2026-12-01); old

@@ -36,7 +36,7 @@ from api.Modules.Billing.Services.store_state import store_addon_keys
 # boundary — routes stay store-scoped regardless. When modules
 # become billing-tiered, add backend enforcement at that point.
 MODULE_FLAG_KEYS = (
-    "module_money_services", "module_lottery", "module_day_close",
+    "module_money_services", "module_day_close",
     "module_check_cashing", "module_price_book",
 )
 
@@ -72,9 +72,6 @@ _BUSINESS_TYPE_MODULE_DEFAULTS: dict[str, dict[str, bool]] = {
     # sender directory. Check cashing / returned checks are NOT in
     # this bundle — plenty of c-stores cash checks, so those
     # surfaces stay available to every type.
-    # module_lottery: games / packs / day-close counts. ON for the
-    # retail types that sell scratch-offs; OFF for the pure
-    # money-services profile (override available per store).
     # module_day_close: register/shift Z-report totals + department
     # sales (P1-7). ON for the retail types; OFF for msb_hybrid,
     # whose day-close is the daily book itself.
@@ -87,28 +84,24 @@ _BUSINESS_TYPE_MODULE_DEFAULTS: dict[str, dict[str, bool]] = {
     # pure money-services profile, which has no shelf inventory.
     "cstore": {
         "module_money_services": False,
-        "module_lottery": True,
         "module_day_close": True,
         "module_check_cashing": True,
         "module_price_book": True,
     },
     "gas_station": {
         "module_money_services": False,
-        "module_lottery": True,
         "module_day_close": True,
         "module_check_cashing": True,
         "module_price_book": True,
     },
     "grocery": {
         "module_money_services": False,
-        "module_lottery": True,
         "module_day_close": True,
         "module_check_cashing": True,
         "module_price_book": True,
     },
     "msb_hybrid": {
         "module_money_services": True,
-        "module_lottery": False,
         "module_day_close": False,
         "module_check_cashing": True,
         "module_price_book": False,

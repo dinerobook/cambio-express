@@ -51,7 +51,7 @@ function makeBlankUser(): UserDraft {
 const FALLBACK_RESOURCES = [
   "transfers", "customers", "daily_book", "monthly", "batches",
   "bank_sync", "reports", "settings", "users", "time_clock",
-  "return_checks", "lottery", "day_close", "catalog",
+  "return_checks", "day_close", "catalog",
 ];
 const FALLBACK_ACTIONS = ["create", "read", "update", "delete"];
 

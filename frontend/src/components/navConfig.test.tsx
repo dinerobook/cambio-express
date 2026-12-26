@@ -217,7 +217,7 @@ describe("filterNavForRole → section-hub resolution", () => {
   it("splits the store's work into MSB and Retail hubs", () => {
     const perms = [
       "transfers.read", "customers.read", "daily_book.read",
-      "return_checks.read", "day_close.read", "lottery.read", "catalog.read", "purchases.read",
+      "return_checks.read", "day_close.read", "catalog.read", "purchases.read",
     ];
     const groups = filterNavForRole("admin", perms);
     const msb = groups.find((g) => sectionSlug(g.title) === "msb");
@@ -226,7 +226,7 @@ describe("filterNavForRole → section-hub resolution", () => {
       "MSB daily book", "Transfers", "Customers", "Returned checks",
     ]));
     expect(retail!.items.map((i) => i.label)).toEqual(expect.arrayContaining([
-      "Daily book", "Transactions", "Lottery", "Price book", "Purchases",
+      "Daily book", "Transactions", "Price book", "Purchases",
     ]));
     // The old groups are gone.
     expect(groups.map((g) => g.title)).not.toContain("Daily");
@@ -236,11 +236,11 @@ describe("filterNavForRole → section-hub resolution", () => {
   it("a gas station sees MSB only for its check work; a money-services store no Retail", () => {
     const perms = [
       "transfers.read", "customers.read", "daily_book.read", "reports.read",
-      "return_checks.read", "day_close.read", "lottery.read", "catalog.read",
+      "return_checks.read", "day_close.read", "catalog.read",
     ];
     // The business-type bundles (api/Modules/Billing/Services/feature_flags.py).
     const gasStation = filterNavForRole("admin", perms, [
-      "module_lottery", "module_day_close", "module_check_cashing", "module_price_book",
+      "module_day_close", "module_check_cashing", "module_price_book",
     ]);
     const msb = gasStation.find((g) => g.title === "MSB")!;
     expect(msb.items.map((i) => i.label))
@@ -282,7 +282,7 @@ describe("filterNavForRole → section-hub resolution", () => {
     const labels = filterNavForRole("superadmin", [])
       .flatMap((g) => g.items.map((i) => i.label));
     for (const storeOnly of [
-      "MSB daily book", "Daily book", "Transactions", "Lottery",
+      "MSB daily book", "Daily book", "Transactions",
       "Price book", "Purchases", "Check cashing", "MSB reports",
       "Store reports", "Departments",
     ]) {

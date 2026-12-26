@@ -32,10 +32,6 @@ REFUSED = {
         "This month's fuel cost fills itself from Fuel → Invoices. "
         "To use your own figure, press “Change the fuel cost”."
     ),
-    "lottery_sheet": (
-        "This month's lottery commission fills itself from the Lottery "
-        "page. To use your own figure, press Change on that line."
-    ),
     "lottery_line": (
         "A Daily book line has the lottery commission. To use your "
         "own figure, press Change on that line."

@@ -130,7 +130,6 @@ const ADMIN_DASH = {
   },
   purchases: { today: 1, d7: 2, d15: 3, d30: 4, open_count: 2, open_total: 80 },
   top_departments: { date: "2026-11-04", rows: [{ name: "Bebidas", amount: 300 }] },
-  lottery: { date: "2026-11-04", tickets_sold: 12, uncounted_active_packs: 0, value: 60 },
   clocked_in: [{ name: "Rosa", clock_in_at: "2026-11-05T14:00:00" }],
   stripe_accounts: [],
   pl_month: {
@@ -160,7 +159,7 @@ const ADMIN_DASH = {
 
 const EMPLOYEE_DASH = {
   view: "day", today: "2026-11-05", modules: ["module_money_services"],
-  store_sales: null, lottery: null, register: null,
+  store_sales: null, register: null,
   today_transfers: [{
     id: 1, created_at: null, sender_name: "Ana", company: "Intermex",
     service_type: "Money Transfer", payment_method: "cash", send_amount: 100,

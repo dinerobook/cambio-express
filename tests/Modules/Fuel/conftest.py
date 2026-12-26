@@ -1,7 +1,7 @@
 """Retail routes are driven as the default test store's Admin. That
 store is msb_hybrid, whose Retail modules are off, and the Admin
 follows the store's modules (api/Core/Permissions/admin_modules.py),
-so every test here starts with lottery, day close and the price book
+so every test here starts with day close and the price book
 on for it."""
 import pytest
 

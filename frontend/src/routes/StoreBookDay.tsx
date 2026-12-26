@@ -277,11 +277,10 @@ export default function StoreBookDay() {
     }
     const overShort = columns.tenders - columns.sales;
     // The cash that would make the day balance: what a person counted,
-    // less the over / short on screen, the lottery's with it. Never
+    // less the over / short on screen. Never
     // written into the box: Closing cash is what was counted (owner,
     // 2026-12-15).
-    const expectedClosing = dollarsToCents(money[CLOSING_CASH] ?? 0)
-      - overShort - (data?.lottery_over_short_cents ?? 0);
+    const expectedClosing = dollarsToCents(money[CLOSING_CASH] ?? 0) - overShort;
     return { columns, overShort, expectedClosing };
   }, [data, money]);
 
@@ -298,8 +297,6 @@ export default function StoreBookDay() {
     [register],
   );
   const deptSplit: Record<string, number> = register?.department_split ?? {};
-  // The Lottery day sheet's over / short joins this one (owner 8j).
-  const lotteryOverShort = data?.lottery_over_short_cents ?? null;
   const hasDeptSums = Object.keys(deptSplit).length > 0;
   const brandsByLine = useMemo(() => {
     const out: Record<string, StoreBookCardBrandList> = {};
@@ -500,8 +497,6 @@ export default function StoreBookDay() {
       if (!locked && !await save([...dirty.current.keys()])) return;
       const next = await inTurn(() => setStoreBookLock(day, !locked));
       store(next);
-      // The Lottery day sheet is view only on a locked day too.
-      void qc.invalidateQueries({ queryKey: ["lottery", "sheet"] });
       toast({
         message: next.is_locked ? t("sbDay.locked") : t("sbDay.unlocked"),
         tone: "success",
@@ -571,11 +566,9 @@ export default function StoreBookDay() {
           <>
             <OverShortReadout
               label={t("sbDay.overShort")}
-              tip={lotteryOverShort == null
-                ? t("sbDay.overShortTip")
-                : t("sbDay.overShortTipLottery", { amount: fmtMoney2(lotteryOverShort / 100) })}
-              value={(totals.overShort + (lotteryOverShort ?? 0)) / 100}
-              negative={totals.overShort + (lotteryOverShort ?? 0) < 0}
+              tip={t("sbDay.overShortTip")}
+              value={totals.overShort / 100}
+              negative={totals.overShort < 0}
               // The figure and its colour are the calendar's, whatever is
               // still missing (owner, 2026-12-24); the note says why.
               note={totals.overShort !== 0 && !money[CLOSING_CASH]

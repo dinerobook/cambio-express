@@ -110,7 +110,7 @@ class TableInfo:
 
 
 def module_of(model_cls: type) -> str:
-    """``api.Modules.Lottery.Models`` → ``"Lottery"``. Raises for a
+    """``api.Modules.Catalog.Models`` → ``"Catalog"``. Raises for a
     model that does not live under api/Modules."""
     parts = model_cls.__module__.split(".")
     if len(parts) < 3 or parts[:2] != ["api", "Modules"]:

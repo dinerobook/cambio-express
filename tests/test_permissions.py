@@ -432,7 +432,7 @@ class TestOverlayHealsNewResources:
         )
         # Simulate a pre-overlay save: raw rows only, no markers —
         # exactly what set_store_permissions wrote before catalog /
-        # day_close / lottery existed.
+        # day_close / catalog existed.
         # Employee: the Admin follows the store's modules and never
         # reads these rows.
         e = _get_enforcer()
@@ -448,7 +448,6 @@ class TestOverlayHealsNewResources:
             # to the role defaults instead of vanishing.
             assert check_permission("employee", 986, "catalog", "read") is True
             assert check_permission("employee", 986, "day_close", "read") is True
-            assert check_permission("employee", 986, "lottery", "read") is True
         finally:
             reset_store_to_defaults(986, "employee")
 

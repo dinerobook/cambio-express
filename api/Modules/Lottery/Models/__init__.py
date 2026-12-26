@@ -1,31 +1,11 @@
-"""Lottery — Models.
+"""Lottery — Models only.
 
-The c-store lottery workflow (P1-6, HANDOFF.md §2 — the wedge
-feature). Three tables mirror how scratch-off lottery actually
-runs at a counter:
-
-* ``LotteryGame``     — one row per game the store sells ($1 / $5 /
-                        $20 scratchers…): state game number, ticket
-                        price, tickets per pack.
-* ``LotteryPack``     — one physical pack of tickets through its
-                        lifecycle: received → active (in a display
-                        bin, selling) → settled (sold out /
-                        deactivated) or returned (sent back to the
-                        state).
-* ``LotteryDayCount`` — the day-close count for one active pack:
-                        the next-to-sell ticket number at close.
-                        Tickets sold that day = today's count minus
-                        the previous reference (yesterday's count,
-                        or the pack's opening ticket on its first
-                        counted day).
-
-Ticket numbering v1 assumes ASCENDING sell order (packs print
-000..N-1 and sell upward — the common Texas layout). A per-game
-direction flag can be added later without schema change to the
-counts themselves.
-
-Money is integer cents from day one (P0-3 convention) — no Float
-columns in this module, ever.
+The Lottery page (games, packs, day counts and the terminal's day sheet)
+was taken out on 2026-12-25: a scratch-off is an item in the Price book
+like any other, and its commission comes from its department. No code
+writes or reads these four tables any more. They stay, and the models
+with them, so the retention purge can still empty them for a store that
+used the page; a later migration drops both (BACKLOG.md).
 """
 from __future__ import annotations
 

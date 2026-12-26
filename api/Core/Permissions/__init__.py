@@ -46,7 +46,7 @@ _log = logging.getLogger(__name__)
 RBAC_RESOURCES = [
     "transfers", "customers", "daily_book", "monthly",
     "batches", "bank_sync", "reports", "settings",
-    "users", "time_clock", "return_checks", "lottery",
+    "users", "time_clock", "return_checks",
     "day_close", "catalog", "day_lock", "bank_dismiss",
     "check_cashing", "check_cashing_manage",
     # Every store capability its own box (owner, 2026-12-02 and
@@ -129,7 +129,7 @@ RBAC_RESOURCE_ACTIONS: dict[str, list[str]] = {
     # File, read and reply to the store's own tickets (create /
     # read); change a ticket's status (update). No delete.
     "support_tickets": ["create", "read", "update"],
-    # "My day" on the dashboard: today's register, lottery and
+    # "My day" on the dashboard: today's register and
     # transfers. Everyone at a store had it before it was a box.
     "dashboard": ["read"],
     # The store's numbers on the dashboard: the month, bank, batches.
@@ -141,9 +141,6 @@ RBAC_RESOURCE_ACTIONS: dict[str, list[str]] = {
     # The price book: Edit adds and changes an item or a vendor, Delete
     # takes one off the list.
     "catalog": ["read", "update", "delete"],
-    # Lottery: Add is the day's counts and receipt, Edit is games and
-    # packs, Delete takes one of those off the list.
-    "lottery": ["create", "read", "update", "delete"],
     # Purchase invoices: list and open (read), add, change, delete.
     "purchases": ["create", "read", "update", "delete"],
     # Money services settings: see them (read), change them (update).
@@ -173,8 +170,6 @@ RBAC_DEFAULTS: dict[str, list[str]] = {
         "daily_book.read",
         "time_clock.create", "time_clock.read",
         "return_checks.read",
-        # Cashiers enter the lottery day-close counts.
-        "lottery.create", "lottery.read",
         "day_close.read",
         # Cashiers look items up in the price book; managing the
         # catalog (items + vendors) stays admin-side.
@@ -875,7 +870,7 @@ def seed_defaults() -> None:
 def ensure_resource_defaults(resource: str) -> int:
     """Additively seed the default rules for ONE resource into an
     ALREADY-SEEDED policy store — the path a brand-new resource
-    (e.g. "lottery") takes on existing databases, where
+    (e.g. "purchases") takes on existing databases, where
     ``seed_defaults`` is a no-op because policy is non-empty.
 
     A role whose global rows already MENTION the resource (a

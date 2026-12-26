@@ -423,14 +423,14 @@ def test_admin_report_list_surfaces_monthly_pl_and_logs(authed_client):
 
 def test_store_report_collection_is_separate(authed_client):
     """?collection=store returns the back-office center — day close /
-    lottery / price book / accounting — with none of the MSB
+    price book / accounting — with none of the MSB
     categories, and the default index carries none of the store
     ones (owner directive: the two centers never blur)."""
     resp = authed_client.get("/reports?collection=store")
     assert resp.status_code == 200, resp.text
     cats = {c["key"]: c for c in resp.json()["categories"]}
     assert set(cats) == {
-        "store_sales", "lottery", "price_book", "store_accounting",
+        "store_sales", "price_book", "store_accounting",
     }
 
     day_close = next(

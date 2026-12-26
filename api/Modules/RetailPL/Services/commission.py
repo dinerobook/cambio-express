@@ -24,13 +24,10 @@ percent that changed counts from its day on (``commission_dates``): one
 department is then one ``Seller`` per percent.
 
 **It is an estimate and comes last.** The real figure replaces it, never
-adds to it:
-
-* a day whose lottery receipt has a commission uses that;
-* a month in which a Daily book line of the store's own already holds
-  the commission (``own_lines``), or a person typed or the bank paid
-  it under its name, uses that, for the departments it is of
-  ("Phone card commission" says nothing of the bill payments).
+adds to it: in a month a Daily book line of the store's own already
+holds the commission (``own_lines``), or a person typed or the bank paid
+it under its name, that counts for the departments it is of ("Phone card
+commission" says nothing of the bill payments).
 
 A department put on a line that is store sales already has its whole
 sale counted, so it earns no commission on top (the page names it,
@@ -149,9 +146,8 @@ def commission_lines(
         Period, commission_periods, rate_on,
     )
     from api.Modules.DayClose.Services.department_types import (
-        list_types, takes_commission,
+        LOTTERY_TYPES, list_types, takes_commission,
     )
-    from api.Modules.Lottery.Services.day_sheet import LOTTERY_TYPES
     from api.Modules.StoreBook.Models import DepartmentPastLine, line_key
     from api.Modules.StoreBook.Services.accounts import (
         Target, arrival, target_columns, targets_for,
@@ -384,9 +380,9 @@ def own_lines(chart: Any, plan: Any, lines: Sellers) -> dict[str, set[Pair]]:
     percent (``COMMISSION(type)``) or from a line the sales are on, or
     one a person types and calls a commission ("Lottery commission").
 
-    The lottery's own ones join ``plan.commission``: its receipt, a
-    typed statement and the bank's payment are the same money."""
-    from api.Modules.Lottery.Services.day_sheet import LOTTERY_TYPES
+    The lottery's own ones join ``plan.commission``: a typed statement
+    and the bank's payment are the same money."""
+    from api.Modules.DayClose.Services.department_types import LOTTERY_TYPES
     from api.Modules.StoreBook.Services.formulas import codes_in, types_in
     earned = {
         key for key, (group, _sign) in plan.counted.items() if group == "sales"
@@ -560,26 +556,14 @@ def _by_seller(
     return exact, parts, back
 
 
-@dataclass
-class Real:
-    """Where an estimate's real figure is known."""
-    # Days with a lottery receipt.
-    days: set[date]
-    # A line's estimate → its months.
-    months: dict[Pair, set[tuple[int, int]]]
-
-    def has(self, line: str, key: str, day: date) -> bool:
-        return (day.year, day.month) in self.months.get((line, key), set()) or (
-            key == LOTTERY_ESTIMATE and day in self.days
-        )
-
-
 def add_estimates(
     db: Session, store_id: int, out: RetailPL, lines: Sellers,
-    held: list[tuple[date, dict[str, int]]], real: Real,
+    held: list[tuple[date, dict[str, int]]],
+    real: dict[Pair, set[tuple[int, int]]],
 ) -> None:
     """Put the two estimates on the statement. ``held``: each day's
-    figure of every Daily book line."""
+    figure of every Daily book line; ``real``: a line's estimate → the
+    months its real figure is known."""
     if not lines:
         return
     sold = _sold(db, store_id, out.d_from, out.d_to) if any(
@@ -599,7 +583,7 @@ def add_estimates(
                 sold.get(day) if on_it.needs_register else None,
                 back, day, back_known=back_known,
             ).items():
-                replaced = real.has(line, key, day)
+                replaced = (day.year, day.month) in real.get((line, key), ())
                 (left if replaced else counted)[key] += cents
                 if key == LOTTERY_ESTIMATE:
                     was = out.lottery_days.get(day, (0, 0))
@@ -653,7 +637,7 @@ def _sales_of(main: str, figures: dict[str, int]) -> int:
 
 
 __all__ = [
-    "LOTTERY_ESTIMATE", "OTHER_ESTIMATE", "REAL_FIGURE", "Real", "Sale",
+    "LOTTERY_ESTIMATE", "OTHER_ESTIMATE", "REAL_FIGURE", "Sale",
     "Seller", "Sellers", "SoldLine", "add_estimates", "commission_lines",
     "day_commissions", "is_lottery_commission", "named", "own_lines",
     "pairs_in",

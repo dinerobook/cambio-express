@@ -231,7 +231,7 @@ def test_create_and_list(client, sa, test_store_id):
     # Every store starts with its Employee and Accountant roles.
     assert [r["name"] for r in empty["roles"]] == ["Accountant", "Employee"]
     assert "transfers.read" in empty["admin_grants"]
-    assert "lottery.read" not in empty["admin_grants"]
+    assert "purchases.read" not in empty["admin_grants"]
     assert "transfers" in empty["resources"] and "read" in empty["actions"]
 
     made = client.post(_roles_url(test_store_id), headers=sa, json={
@@ -352,12 +352,12 @@ def test_an_edit_reaches_every_member_and_signs_them_out(
 
 
 def test_a_box_of_a_module_that_is_off_is_403(client, sa, test_store_id):
-    # The test store's Admin has no Lottery (Retail is off there).
+    # The test store's Admin has no Purchases (Retail is off there).
     resp = client.post(_roles_url(test_store_id), headers=sa, json={
-        "name": "Lotto", "matrix": {"lottery": {"read": True}},
+        "name": "Lotto", "matrix": {"purchases": {"read": True}},
     })
     assert resp.status_code == 403, resp.text
-    assert "lottery.read" in resp.json()["detail"]
+    assert "purchases.read" in resp.json()["detail"]
 
     # Switching MSB off takes Transfers out of what a role may hold.
     _make_role(client, sa, test_store_id, name="Before")

@@ -34,7 +34,7 @@ import styles from "./RetailPL.module.css";
 
 // Retail P&L at /app/retail-pl?from=YYYY-MM-DD&to=YYYY-MM-DD (this
 // month when the address names no days). Worked out by the server from
-// the Daily book, the vendor and fuel invoices, the Lottery page, the
+// the Daily book, the vendor and fuel invoices, the
 // bank and what people type here (api/Modules/RetailPL/CLAUDE.md).
 //
 // A store that never reconciles reads the same whole statement: what
@@ -50,7 +50,6 @@ const cents = (n: number) => fmtMoney2(n / 100);
 /** A source's own line has no name of the store's. */
 const OWN_LINES: Record<string, MessageKey> = {
   invoices: "rpl.line.invoices",
-  lottery_commission: "rpl.kind.lottery",
   lottery_estimate: "rpl.kind.lottery",
   commission_estimate: "rpl.line.commission",
   fuel_card_fees: "rpl.line.fuelCardFees",
@@ -253,7 +252,7 @@ function Totals({ pl }: { pl: RetailPLData }) {
 
 const SOURCES: Record<RetailPLLine["source"], MessageKey> = {
   book: "pl.source.daily", bank: "pl.source.bank", typed: "rpl.source.typed",
-  invoices: "rpl.source.invoices", lottery: "rpl.source.lottery",
+  invoices: "rpl.source.invoices",
   fuel: "rpl.source.fuel", estimate: "rpl.source.estimate",
 };
 
@@ -464,7 +463,6 @@ function ResultPart({ pl }: { pl: RetailPLData }) {
             },
             ...part("expenses", "rpl.expenses", -pl.expenses_cents),
             ...part("cash", "rpl.cashOverShort", pl.cash_over_short_cents),
-            ...part("lottery", "rpl.lotteryOverShort", pl.lottery_over_short_cents),
           ]}
         />
       </Card>
@@ -565,9 +563,9 @@ function GoodToKnow({ pl, canEdit }: { pl: RetailPLData; canEdit: boolean }) {
 }
 
 const REASONS: Record<RetailPLLeftOut["reason"], MessageKey> = {
-  derived: "rpl.why.derived", commission: "rpl.why.commission",
+  derived: "rpl.why.derived",
   subtotal: "rpl.why.subtotal", carried: "rpl.why.carried",
-  fuel_invoices: "rpl.why.fuelInvoices", lottery_sheet: "rpl.why.lotterySheet",
+  fuel_invoices: "rpl.why.fuelInvoices",
   lottery_line: "rpl.why.lotteryLine", typed: "rpl.why.typed",
   choice: "rpl.why.choice", paid_from_register: "rpl.why.paidFromRegister",
   changed: "rpl.why.changed", real_commission: "rpl.why.realCommission",

@@ -7,15 +7,13 @@ Both tables are operator-owned catalogs per the pivot's product
 principle — the operator names their world, we never hardcode it.
 
 * ``Vendor``        — a supplier the store buys from (beer
-                      distributor, grocery wholesaler, the lottery
-                      commission…). Purchase invoices (Phase 2+)
+                      distributor, grocery wholesaler…). Purchase invoices (Phase 2+)
                       will hang off these rows.
 * ``PriceBookItem`` — one sellable item: scan code (UPC or keyed
                       PLU), name, retail price, cost, department +
                       vendor links. ``source`` records provenance —
                       "manual" (keyed by the operator) or
-                      "gilbarco" (seeded from register journal
-                      data by the warm-start import).
+                      "modisoft" (the import file).
 
 Money is integer cents from day one (P0-3 convention) — no Float
 columns in this module, ever.

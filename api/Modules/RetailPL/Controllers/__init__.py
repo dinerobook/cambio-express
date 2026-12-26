@@ -131,8 +131,6 @@ def retail_pl_route(
         gross_profit_cents=pl.gross_profit_cents,
         expenses_cents=pl.expenses_cents, cash_counted=pl.cash_counted,
         cash_over_short_cents=pl.cash_over_short_cents,
-        lottery_over_short_cents=pl.lottery_over_short_cents,
-        over_short_cents=pl.over_short_cents,
         net_profit_cents=pl.net_profit_cents,
         left_out=[
             RetailPLLeftOut(

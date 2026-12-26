@@ -3,10 +3,10 @@
 The invariants under test:
   * the summary carries ``modules`` so the SPA renders exactly the
     sections the store's business type enables,
-  * a cstore-type store gets day_close + lottery sections and NO
+  * a cstore-type store gets day_close sections and NO
     money-services data (transfer queries are skipped entirely),
   * an msb_hybrid store keeps the transfer-shaped payload and gets
-    no day_close/lottery sections,
+    no day_close sections,
   * the day-close snapshot prefers today and falls back to the
     most recent booked business day,
   * employee summaries carry the same module sections.
@@ -42,7 +42,6 @@ def test_cstore_gets_retail_sections_not_money_services(
     token = login_admin(client, test_store_id)
     data = _summary(client, token)
     assert "module_day_close" in data["modules"]
-    assert "module_lottery" in data["modules"]
     assert "module_money_services" not in data["modules"]
     # Money-services payload empty without their module.
     assert data["company_stats"] == []
@@ -50,7 +49,6 @@ def test_cstore_gets_retail_sections_not_money_services(
     assert data["recent_batches"] == []
     # No day-close data booked yet → section stays None.
     assert data["top_departments"] is None
-    assert data["lottery"] is None
 
 
 def test_msb_hybrid_keeps_transfer_shape(client, test_store_id):
@@ -59,7 +57,6 @@ def test_msb_hybrid_keeps_transfer_shape(client, test_store_id):
     data = _summary(client, token)
     assert "module_money_services" in data["modules"]
     assert data["top_departments"] is None
-    assert data["lottery"] is None
     assert "total_transfers" in data["kpis"]
 
 

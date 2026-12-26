@@ -30,7 +30,6 @@ export const RESOURCE_LABELS: Record<string, MessageKey> = {
   users: "perm.resUsers",
   time_clock: "perm.resTimeClock",
   return_checks: "perm.resReturnChecks",
-  lottery: "perm.resLottery",
   day_close: "perm.resDayClose",
   catalog: "perm.resCatalog",
   purchases: "perm.resPurchases",

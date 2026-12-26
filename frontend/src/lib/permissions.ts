@@ -28,13 +28,12 @@ export const RESOURCE_ACTIONS: Record<string, string[]> = {
   // numbers, each one View box.
   dashboard: ["read"],
   dashboard_overview: ["read"],
-  // The Retail Daily book, the price book, Lottery: only the boxes
+  // The Retail Daily book, the price book: only the boxes
   // that do something there (2026-12-24). Every Retail delete is a box
   // of its own, off for a store until the platform turns it on (owner,
   // 2026-12-25; ADMIN_OFF_BY_DEFAULT on the server).
   day_close: ["read", "update"],
   catalog: ["read", "update", "delete"],
-  lottery: ["create", "read", "update", "delete"],
   purchases: ["create", "read", "update", "delete"],
   day_lock: ["update"],
   // "Dismiss bank transactions" (already handled): Admin by default.

@@ -303,10 +303,8 @@ def set_lock(
 
 
 def _keep_worked(db: Session, entry: StoreDailyEntry) -> None:
-    from api.Modules.Lottery.Services.day_sheet import keep_setup
     from api.Modules.StoreBook.Services.formulas import worked_day
     db.flush()
-    keep_setup(db, int(entry.store_id), entry.entry_date)
     for key, cents in worked_day(db, int(entry.store_id), entry).values.items():
         if cents:
             set_cents(entry, key, cents)

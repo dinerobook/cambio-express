@@ -1473,6 +1473,14 @@ The owner role and every `/owner/*` page were removed on 2026-12-04
   alerts (never sent) were removed; a later revision drops them once
   the release that still maps them is gone.
 
+- **Drop the four lottery tables** (2026-12-25). The Lottery page was
+  removed (owner: a scratch game is a scan code on a lottery department;
+  packs and counts "bad mein dekhte hain"). `retail_lottery_game`,
+  `retail_lottery_pack`, `retail_lottery_day_count` and
+  `retail_lottery_day_sheet` and their models (`api/Modules/Lottery`,
+  kept for the retention purge) are read by nothing; a later revision
+  drops them.
+
 - **Drop the retired department columns** (2026-12-23). Only the fields
   of Gilbarco's Department Maintenance are kept on a department (owner).
   `retail_department.parent_id`, `sort_order`,

@@ -46,7 +46,6 @@ RESOURCE_MODULE: dict[str, str] = {
     "check_cashing_manage": "check_desk",
     # Retail.
     "day_close": "module_day_close",
-    "lottery": "module_lottery",
     "catalog": "module_price_book",
     "purchases": "module_price_book",
     # Bank accounts.
@@ -70,9 +69,8 @@ RESOURCE_MODULE: dict[str, str] = {
 
 # Boxes a store's Admin does NOT hold until the platform turns them
 # on for that store: every delete in Retail (owner, 2026-12-10 for
-# departments, 2026-12-25 for the rest). Undoing a fuel payment and
-# clearing a day's lottery receipt are corrections, not deletes: they
-# stay with Edit / Add.
+# departments, 2026-12-25 for the rest). Undoing a fuel payment is a
+# correction, not a delete: it stays with Edit.
 ADMIN_OFF_BY_DEFAULT: frozenset[tuple[str, str]] = frozenset({
     ("departments", "delete"),
     ("chart_of_accounts", "delete"),
@@ -80,7 +78,6 @@ ADMIN_OFF_BY_DEFAULT: frozenset[tuple[str, str]] = frozenset({
     ("fuel_invoices", "delete"),
     ("retail_pl", "delete"),
     ("catalog", "delete"),
-    ("lottery", "delete"),
     ("purchases", "delete"),
 })
 

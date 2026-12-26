@@ -14,8 +14,7 @@ engine (2026-12-22). Every total is worked out on each read
 
 ## Three rules the owner gave (2026-12-22)
 1. **Reconciling is optional.** Not every store connects a bank, counts
-   its cash, sticks its tanks or types the lottery receipt. The
-   statement is whole without any of them: everything can be typed
+   its cash or sticks its tanks. The statement is whole without any of them: everything can be typed
    (`Services/entries.py`). What nobody counted is one calm sentence,
    never a loss, never a list of jobs.
 2. **Typing works beside an automatic bank.** What a person typed
@@ -38,7 +37,7 @@ engine (2026-12-22). Every total is worked out on each read
 | Sales, cost, expenses | the Daily book's lines by their category (`BUILTIN_CATEGORY`, a store's own by the chart of accounts); sales tax and other liabilities are not sales |
 | Cost of goods | also Retail → Purchases by invoice date, paid or not; one ticked "Paid from the register's cash" is already the Daily book's Purchases (`paid_from_register`) |
 | Fuel | the Daily book's fuel sales; the cost is the tanks' weighted average (`api/Modules/Fuel/Services/cost.py`) |
-| Lottery | the commission only: the Lottery day sheet, else a Daily book commission line, else typed, else the estimate |
+| Lottery | the commission only: a Daily book commission line, else typed, else the estimate |
 | Other commissions | the estimate, on their own line |
 | Expenses | typed here and the bank's P&L categories, by booking day |
 | Over / short | only days whose closing cash is typed. **A lock is not a count** |
@@ -65,17 +64,13 @@ engine (2026-12-22). Every total is worked out on each read
   on top. Departments with different percents (or prizes) on one line,
   and refunds taken apart, are split by the register's day report: each
   one's own net sale; the lowest percent where nothing splits it.
-  - It is the last resort: a Lottery day sheet with a commission
-    replaces that day; a typed / bank lottery commission that counts, or
+  - It is the last resort: a typed / bank lottery commission that counts, or
     a Daily book line of the store's own that already holds the
     commission (`own_lines`: a formula on the sales, or a line a person
     calls "... commission") and comes to something, replaces the whole
     month (`real_commission`). Never added to them.
-  - The box stays open like every automatic one. A figure a person said
-    is for the days with no receipt then (`for_days`): only a receipt
-    typed for one of those days takes its share off, never a new percent.
-    With a receipt on every one of those days the change is over: the
-    days since are the estimate's again.
+  - The box stays open like every automatic one: a figure a person said
+    stays, whatever the percent does later.
   - The estimate itself is worked out on every read, each day with the
     percent of that day.
   - **Moving, renumbering, re-placing the refunds of, deleting a
