@@ -202,6 +202,7 @@ Each answer of `POST /api/v2/posimport/agent/upload` (and
 | 422 with a message | That file can never go (too large, no name): recorded in `skipped.txt`, never tried again. |
 | 422 from the request check | The server no longer takes this version's upload format. Nothing is skipped; the status asks for an update. |
 | 429 | Too many requests: everything pauses a minute. |
+| 3xx | Followed only between `dinerobook.com` and `www.dinerobook.com` (`SameSite`; live sends the first to the second). Any other redirect is reported, never followed, so the key goes nowhere else. |
 | 5xx, network, anything else | That file is tried again: 5 s, 15 s, 1 min, then every 5 min; the other files go on. Never dropped. After 3 failures of the same file it is an Error in the Event Log ("Stuck on …"). Two uploads colliding on the server come back as a 5xx too; the retry then finds the file staged (`duplicate`), which counts as sent. When every try fails (DineroBook or the network is down) it sends one file at a time on the same ladder until one goes through. |
 
 Files over the server's 4 MB, or with names over 120 characters, are

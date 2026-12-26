@@ -6,7 +6,8 @@ namespace DineroBook.Processor;
 
 /// <summary>The HTTP client both programs use: no cookies kept, redirects
 /// not followed (a redirect is reported, never silently followed to another
-/// address), the computer's proxy settings, normal certificate checks.</summary>
+/// address; only <see cref="SameSite"/> goes between dinerobook.com and
+/// www.dinerobook.com), the computer's proxy settings, normal certificate checks.</summary>
 public static class Http
 {
     public static HttpClient Create(string userAgent, TimeSpan timeout, HttpMessageHandler? handler = null)
@@ -19,7 +20,7 @@ public static class Http
             ConnectTimeout = TimeSpan.FromSeconds(20),
             PooledConnectionLifetime = TimeSpan.FromMinutes(5),
         };
-        var client = new HttpClient(handler, disposeHandler: true) { Timeout = timeout };
+        var client = new HttpClient(new SameSite(handler), disposeHandler: true) { Timeout = timeout };
         client.DefaultRequestHeaders.UserAgent.ParseAdd(userAgent);
         client.DefaultRequestHeaders.Accept.ParseAdd("application/json");
         return client;
@@ -45,6 +46,44 @@ public static class Http
             : "");
 
     internal static bool IsRedirect(HttpResponseMessage resp) => (int)resp.StatusCode is >= 300 and < 400;
+}
+
+/// <summary>
+/// The one redirect that is followed: the same https address with or without
+/// "www." in front. The live site sends dinerobook.com to www (seen
+/// 2026-12-25), and without this no computer could connect or upload. The
+/// key goes nowhere else: another name, port or path, or plain http, is
+/// reported as before. The answer is remembered, so the next files go
+/// straight there instead of twice.
+/// </summary>
+internal sealed class SameSite(HttpMessageHandler inner) : DelegatingHandler(inner)
+{
+    private sealed record Move(string From, string To);
+
+    private volatile Move? _move;
+
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    {
+        var asked = request.RequestUri!;
+        if (_move is { } known && asked.Host == known.From) request.RequestUri = WithHost(asked, known.To);
+        var response = await base.SendAsync(request, ct).ConfigureAwait(false);
+        if (!Http.IsRedirect(response) || !IsSameSite(request.RequestUri!, response.Headers.Location)) return response;
+        var to = response.Headers.Location!.Host;
+        response.Dispose();
+        _move = to == asked.Host ? null : new Move(asked.Host, to);
+        request.RequestUri = WithHost(asked, to);
+        // Once only: a second redirect is given back and reported.
+        return await base.SendAsync(request, ct).ConfigureAwait(false);
+    }
+
+    private static Uri WithHost(Uri uri, string host) => new UriBuilder(uri) { Host = host }.Uri;
+
+    internal static bool IsSameSite(Uri from, Uri? to) =>
+        to is { IsAbsoluteUri: true }
+        && from.Scheme == Uri.UriSchemeHttps && to.Scheme == Uri.UriSchemeHttps
+        && from.Port == to.Port && to.UserInfo.Length == 0
+        && from.PathAndQuery == to.PathAndQuery
+        && (to.Host == "www." + from.Host || from.Host == "www." + to.Host);
 }
 
 public interface IAgentUploader

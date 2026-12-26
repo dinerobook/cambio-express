@@ -256,6 +256,64 @@ public class AgentUploaderTests
         Assert.Single(handler.Requests);
     }
 
+    /// <summary>Live sends dinerobook.com to www.dinerobook.com. The file and
+    /// the key go along, and the next file goes straight there.</summary>
+    [Fact]
+    public async Task The_same_site_with_www_is_followed_and_remembered()
+    {
+        var hosts = new List<string>();
+        var live = "www.dinerobook.com";
+        var handler = new FakeHandler((q, body) =>
+        {
+            hosts.Add(q.RequestUri!.Host);
+            Assert.Contains("PJR", body);
+            Assert.Equal("pak_TESTKEY_0123456789abcdef", q.Headers.GetValues(ServerContract.AgentKeyHeader).Single());
+            if (q.RequestUri.Host == live) return FakeHandler.Json(200, """{"status":"stored"}""");
+            var r = new HttpResponseMessage(HttpStatusCode.TemporaryRedirect);
+            r.Headers.Location = new Uri($"https://{live}{q.RequestUri.PathAndQuery}");
+            return r;
+        });
+        using var http = Http.Create("t/1", TimeSpan.FromSeconds(30), handler);
+        var up = new AgentUploader(http, Api, "pak_TESTKEY_0123456789abcdef");
+        Assert.Equal(200, (await up.UploadAsync("PJR1.xml", [1], CancellationToken.None)).Status);
+        Assert.Equal(200, (await up.UploadAsync("PJR2.xml", [1], CancellationToken.None)).Status);
+        Assert.Equal(["dinerobook.com", live, live], hosts);
+
+        // The site turns it round one day: still found, without a restart.
+        live = "dinerobook.com";
+        Assert.Equal(200, (await up.UploadAsync("PJR3.xml", [1], CancellationToken.None)).Status);
+        Assert.Equal(200, (await up.UploadAsync("PJR4.xml", [1], CancellationToken.None)).Status);
+        Assert.Equal(["dinerobook.com", "www.dinerobook.com", "www.dinerobook.com", "www.dinerobook.com", "dinerobook.com", "dinerobook.com"], hosts);
+    }
+
+    [Theory]
+    [InlineData("https://dinerobook.com/a?b=1", "https://www.dinerobook.com/a?b=1", true)]
+    [InlineData("https://www.dinerobook.com/a", "https://dinerobook.com/a", true)]
+    [InlineData("https://dinerobook.com/a", "http://www.dinerobook.com/a", false)]
+    [InlineData("https://dinerobook.com/a", "https://www.dinerobook.com/b", false)]
+    [InlineData("https://dinerobook.com/a", "https://www.dinerobook.com:8443/a", false)]
+    [InlineData("https://dinerobook.com/a", "https://www.dinerobook.com.evil.example/a", false)]
+    [InlineData("https://dinerobook.com/a", "https://wwwdinerobook.com/a", false)]
+    [InlineData("https://dinerobook.com/a", "https://api.dinerobook.com/a", false)]
+    [InlineData("https://dinerobook.com/a", "/a", false)]
+    public void Only_www_in_front_is_the_same_site(string from, string to, bool same) =>
+        Assert.Equal(same, SameSite.IsSameSite(new Uri(from), new Uri(to, UriKind.RelativeOrAbsolute)));
+
+    [Fact]
+    public async Task Two_addresses_that_point_at_each_other_end_after_one_try()
+    {
+        var handler = new FakeHandler((q, _) =>
+        {
+            var r = new HttpResponseMessage(HttpStatusCode.TemporaryRedirect);
+            r.Headers.Location = new Uri($"https://{(q.RequestUri!.Host == "dinerobook.com" ? "www." : "")}dinerobook.com{q.RequestUri.PathAndQuery}");
+            return r;
+        });
+        using var http = Http.Create("t/1", TimeSpan.FromSeconds(30), handler);
+        var r = await new AgentUploader(http, Api, "pak_TESTKEY_0123456789abcdef").UploadAsync("PJR1.xml", [1], CancellationToken.None);
+        Assert.Equal(UploadVerdict.TryAgain, r.Verdict);
+        Assert.Equal(2, handler.Requests.Count);
+    }
+
     [Fact]
     public async Task A_network_failure_is_tried_again_and_never_mentions_the_key()
     {
