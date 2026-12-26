@@ -30,13 +30,14 @@ public static class FolderCheck
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {
-            return new Result(false, $"Cannot read {path}: {Faults.Describe(ex)}", 0);
+            return new Result(false, Advice.Under($"Cannot read the folder {path}: {Faults.Describe(ex, path)}"), 0);
         }
     }
 
     private static Result CheckNow(string path)
     {
-        if (!Directory.Exists(path)) return new Result(false, $"{path} does not exist (or this Windows login cannot see it).", 0);
+        // No Directory.Exists first: it answers "no" to a wrong name, a
+        // computer that is off and a refused sign-in alike.
         var listed = PassportFolder.ListNow(path).Where(f => FileNames.Sendable(f.Name)).ToList();
         if (listed.Count == 0) return new Result(true, "The folder can be read, but it has no files yet.", 0);
         var newest = listed.MaxBy(f => f.LastWriteUtc)!;

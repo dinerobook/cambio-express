@@ -113,7 +113,7 @@ public sealed class ProcessorEngine
 
     /// <summary>How collecting from Passport's folder is going
     /// (<see cref="OutboxCollector"/>), for the status page.</summary>
-    public readonly record struct SourceInfo(string Problem, int Missed);
+    public readonly record struct SourceInfo(string Problem, int Missed, bool Opening = false);
 
     private enum AttemptKind { Uploaded, NotReady, Gone, DayChanged, ReadFailed, Cancelled }
 
@@ -875,7 +875,7 @@ public sealed class ProcessorEngine
         else
         {
             _status.NextTryAt = null;
-            SetState(ProcessorState.Idle, "Up to date.");
+            SetState(ProcessorState.Idle, source.Opening ? "Opening the Passport folder…" : "Up to date.");
         }
     }
 

@@ -48,7 +48,7 @@ public sealed class FolderLane : IDisposable
             inbox: paths.Inbox,
             onFinished: (file, settings) => InboxFiles.Finish(
                 paths, file, settings.DeleteFromInbox, time.GetUtcNow(), time.LocalTimeZone),
-            source: () => new ProcessorEngine.SourceInfo(collector.Problem, collector.MissedCount));
+            source: () => new ProcessorEngine.SourceInfo(collector.Problem, collector.MissedCount, collector.Opening));
         _collector = collector;
         _engine = engine;
     }

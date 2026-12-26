@@ -44,7 +44,7 @@ internal sealed class ConnectForm : Form
         MaximizeBox = false;
         MinimizeBox = false;
         StartPosition = FormStartPosition.CenterParent;
-        ClientSize = new Size(460, 270);
+        ClientSize = new Size(460, 370);
         AutoScaleMode = AutoScaleMode.Dpi;
         Font = new Font("Segoe UI", 9.75f);
 
@@ -102,7 +102,7 @@ internal sealed class ConnectForm : Form
                 return;
             }
             _progress.ForeColor = Color.Firebrick;
-            _progress.Text = Result.Message;
+            _progress.Text = Advice.Under(Result.Message);
             ManagerLog.Failed("Connect: " + Result.Message);
             _code.SelectAll();
         }

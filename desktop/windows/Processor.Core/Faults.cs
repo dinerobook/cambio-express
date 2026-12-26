@@ -29,6 +29,11 @@ public static class Faults
     /// (a folder, a file, the network).</summary>
     public static string Describe(Exception ex) => WithCode(Message(ex), Code(ex));
 
+    /// <summary>As <see cref="Describe(Exception)"/>, where our own sentence
+    /// already names the path Windows repeats behind its words.</summary>
+    public static string Describe(Exception ex, string named) =>
+        Describe(ex).Replace($" : '{named}'", "", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>For a failure nobody expected (a bug, a crash): also its
     /// type and where in our code it happened.</summary>
     public static string Unexpected(Exception ex)
@@ -97,8 +102,8 @@ public static class Faults
     public static bool IsFolderGone(IOException ex) =>
         ex is DirectoryNotFoundException or FolderTimeoutException
         || ((ex.HResult & unchecked((int)0xFFFF0000)) == Win32Facility
-            && (ex.HResult & 0xFFFF) is 21 or 51 or 53 or 54 or 55 or 58 or 59 or 64 or 65 or 67 or 71 or 121
-                or 1203 or 1219 or 1222 or 1225 or 1231 or 1232 or 1236 or 1311 or 1326 or 2250);
+            && (ex.HResult & 0xFFFF) is 21 or 51 or 53 or 54 or 55 or 58 or 59 or 64 or 65 or 67 or 71 or 121 or 384
+                or 1203 or 1219 or 1222 or 1225 or 1231 or 1232 or 1236 or 1272 or 1311 or 1326 or 2250);
 
     private static string? WindowsCode(Exception e) => e switch
     {

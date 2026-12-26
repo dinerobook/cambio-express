@@ -284,6 +284,7 @@ public class FolderLaneTests
         rig.Start(dead: OutBox);
         rig.Put(InBox, "ITT001.XML");
         await rig.Until(() => rig.SentFrom(InBox) == 1, "running");
+        await rig.Until(() => ProcessorStatus.TryRead(rig.Paths.Status)?.Message == "Opening the Passport folder…", "not \"Up to date\" before the folder answered");
 
         var clock = Stopwatch.StartNew();
         await rig.Stop();

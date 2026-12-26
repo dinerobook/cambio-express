@@ -30,7 +30,7 @@ internal sealed class MainForm : Form
     /// <summary>One line per Passport folder, each with its own figure.</summary>
     private static readonly string[] FolderRows =
     [
-        "Folder", "Now", "Last upload", "Sent today", "Waiting", "Skipped", "Missed", "Last problem", "Updated",
+        "Now", "What to do", "Folder", "Last upload", "Sent today", "Waiting", "Skipped", "Missed", "Last problem", "Updated",
     ];
     private const string OutBox = "BOOutBox";
     private const string InBox = "BOInBox";
@@ -212,7 +212,7 @@ internal sealed class MainForm : Form
         line++;
         foreach (var row in FolderRows)
         {
-            grid.Controls.Add(Heading(row), 0, line);
+            grid.Controls.Add(_values[Key("", row)] = Heading(row), 0, line);
             grid.Controls.Add(Value(Key(OutBox, row), 260), 1, line);
             grid.Controls.Add(Value(Key(InBox, row), 260), 2, line);
             line++;
@@ -462,6 +462,10 @@ internal sealed class MainForm : Form
             Set(Key(InBox, "Now"), "Off — Setup → Read BOInBox too");
         }
 
+        // Takes no room while neither folder has anything to do.
+        var advice = new[] { OutBox, InBox }.Any(f => _values[Key(f, "What to do")].Text != "—");
+        foreach (var f in new[] { "", OutBox, InBox }) _values[Key(f, "What to do")].Visible = advice;
+
         _account.Text = settings.StoreName.Length > 0
             ? $"This computer sends {settings.StoreName}'s register files" +
               (settings.KeyLabel.Length > 0 ? $" (key “{settings.KeyLabel}”)." : ".")
@@ -492,6 +496,8 @@ internal sealed class MainForm : Form
         var stale = running && DateTimeOffset.UtcNow - status.UpdatedAt > TimeSpan.FromMinutes(2);
         Show("Now", (!running && service.Installed ? "The service is not running. " : "")
                     + (stale ? "(not updated for a while) " : "") + status.Message);
+        // Only for what is wrong now; "Last problem" may be long over.
+        Show("What to do", (running || _paths.IsCustom) && Advice.For(status.Message) is { Length: > 0 } advice ? advice : "—");
         Show("Last upload", status.LastUploadAt is { } lu
             ? $"{status.LastUploadFile} at {lu.LocalDateTime:g} ({status.LastUploadResult})"
             : "None yet");
@@ -654,7 +660,7 @@ internal sealed class MainForm : Form
                     }
                 }
             }
-            _testResult.Text = string.Join("\n", lines);
+            _testResult.Text = string.Join("\n", lines.Select(Advice.Under));
             var tested = "Test connection: " + string.Join(" ", lines);
             if (lines.Any(l => l.StartsWith('✖'))) ManagerLog.Failed(tested);
             else ManagerLog.Did(tested);

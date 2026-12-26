@@ -138,6 +138,10 @@ public sealed class OutboxCollector : IDisposable
     /// ("" when nothing is): shown on the Manager's status page.</summary>
     public string Problem { get; private set; } = "";
 
+    /// <summary>The folder has not answered yet since collecting started: a
+    /// share that is down can take a minute to say so.</summary>
+    public bool Opening { get; private set; }
+
     /// <summary>Files seen in the folder and not yet copied.</summary>
     public int Pending => _candidates.Count;
 
@@ -172,6 +176,7 @@ public sealed class OutboxCollector : IDisposable
         if (!string.Equals(_source, settings.WatchFolder, StringComparison.OrdinalIgnoreCase))
         {
             _source = settings.WatchFolder;
+            Opening = true;
             _candidates.Clear();
             _listedBefore.Clear();
             _toldBusy.Clear();
@@ -259,9 +264,11 @@ public sealed class OutboxCollector : IDisposable
                 : "";
             FolderDown(ex, hint);
             _folderAnswers = false;
+            Opening = false;
             return;
         }
         _folderAnswers = true;
+        Opening = false;
         if (Problem.StartsWith("Cannot open the Passport folder", StringComparison.Ordinal))
         {
             Clear($"The Passport folder {_source} can be read again.");
@@ -523,6 +530,7 @@ public sealed class OutboxCollector : IDisposable
     {
         StopWatcher();
         _source = "";
+        Opening = false;
         _nextWatcherTry = DateTimeOffset.MinValue;
         Problem = "";
         _logged.Clear();
@@ -554,7 +562,7 @@ public sealed class OutboxCollector : IDisposable
     }
 
     private void FolderDown(Exception ex, string hint) =>
-        Report($"Cannot open the Passport folder {_source}: {Faults.Describe(ex)}" + hint, LogLevel.Error, "folder " + Faults.Code(ex));
+        Report($"Cannot open the Passport folder {_source}: {Faults.Describe(ex, _source)}" + hint, LogLevel.Error, "folder " + Faults.Code(ex));
 
     /// <param name="what">The problem without the file it was met on.</param>
     private void Report(string message, LogLevel level, string what)

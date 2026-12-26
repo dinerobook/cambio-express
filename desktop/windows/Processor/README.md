@@ -344,6 +344,8 @@ finds the file to send us.
 | `Windows 5` | Access denied: the share does not let this computer in |
 | `Windows 32` | Another program holds the file open |
 | `Windows 53`, `64`, `67` | The Passport computer, its connection or the shared folder cannot be reached |
+| `Windows 384` | The Passport computer only shares over SMB1, which Windows refuses |
+| `Windows 1272` | This computer's Windows does not open a share without a sign-in (guest) |
 | `Windows 112` | This computer's disk is full |
 | `Windows 1326` | The Passport computer refused the sign-in |
 | `Windows 10060`, `10061`, `11001` | The internet: no answer, refused, or the address was not found |
@@ -352,6 +354,10 @@ finds the file to send us.
 | `HTTP 429` | Too many uploads; it carries on by itself |
 | `HTTP 500` and up, `request …` | DineroBook's own problem; the request number finds it in the server's log |
 | `timeout` | No answer within the time limit |
+
+The Manager says under a problem what to do about it (`Advice.cs`): on
+the Status tab in the row **What to do**, and below **Check**, **Test
+connection** and **Connect**. The log keeps to the one line.
 
 A line that says "Unexpected error" also ends with where in the code it
 happened (`at OutboxCollector.Collect:312 < …`), which is why the two
