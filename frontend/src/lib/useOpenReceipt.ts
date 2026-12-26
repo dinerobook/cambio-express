@@ -14,17 +14,17 @@ function roomForPanel(): boolean {
 }
 
 /** Which ticket's receipt is open beside a Transactions list
- *  (`<ReceiptSplit>`). It rides in the URL as `ticket`, beside the
+ *  (`<ReceiptSplit>`). It rides in the URL as `transaction`, beside the
  *  list's filters, but choosing one keeps the page the list is on (a
  *  filter change would reset it). */
 export function useOpenReceipt() {
   const navigate = useNavigate();
   const [sp, setSP] = useSearchParams();
-  const selected = Number(sp.get("ticket")) || null;
+  const selected = Number(sp.get("transaction")) || null;
   const set = (id: number | null) => {
     const next = new URLSearchParams(sp);
-    if (id) next.set("ticket", String(id));
-    else next.delete("ticket");
+    if (id) next.set("transaction", String(id));
+    else next.delete("transaction");
     setSP(next, { replace: true });
   };
   return {

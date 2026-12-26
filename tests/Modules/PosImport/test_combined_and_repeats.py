@@ -6,7 +6,7 @@ what a ticket shows when it is opened (owner, 2026-12-16).
   (``<file>``, ``<file>#2``, ``<file>#3``…), booked once; a re-sent
   file changes nothing.
 * **P11 — the same transaction twice.** A second file bringing a
-  transaction already staged (same register, transaction number and
+  transaction already staged (same transaction number and
   event start) is never counted. Identical content is just "sent
   before"; other content is flagged and shown on the Developer tab.
 * **P12 / P7 / card brand.** A line's promotion and price override,
@@ -18,6 +18,8 @@ Fixtures are SYNTHETIC, shaped like real Passport 22.01 files — no
 store data in the repo.
 """
 from datetime import date
+
+import pytest
 
 from api.Modules.PosImport.Models import (
     PosJournalEvent, PosTransaction, PosTransactionLine, PosTransactionTender,
@@ -300,7 +302,7 @@ def test_other_content_is_flagged_and_never_counted():
 
 def test_a_repeat_of_a_file_booked_before_the_index_is_found():
     """Files staged before events were indexed have no index row: the
-    booked transaction (same four keys, same business day) is found."""
+    booked transaction (same number and start, same business day) is found."""
     with db_session():
         sid = _store("repeat-old")
         _stage(sid, "PJR-a.xml", _wrap(_plain("101", "08:00:00", "20.00")))
@@ -315,6 +317,27 @@ def test_a_repeat_of_a_file_booked_before_the_index_is_found():
         _book(sid)
         assert set(_txns(sid)) == {"PJR-a.xml"}
         assert _gross(sid) == 2000
+
+
+@pytest.mark.parametrize(("txn", "clock", "register", "counts"), [
+    ("101", "08:00:00", "2", 1),   # the register makes no difference
+    ("101", "08:00:01", "1", 2),   # the number comes again later
+    ("102", "08:00:00", "1", 2),   # two begin in the same second
+])
+def test_a_transaction_is_its_number_and_its_start_to_the_second(
+    txn, clock, register, counts,
+):
+    """Owner, 2026-12-26: "transaction id + date + time even second"."""
+    lines = _item("3.00") + _tender("3.00")
+    with db_session():
+        sid = _store(f"key-{txn}-{clock[-2:]}-{register}")
+        _stage(sid, "PJR-a.xml", _wrap(_plain("101", "08:00:00")))
+        again = _stage(sid, "PJR-b.xml", _wrap(
+            _sale(txn, clock, lines, "3.00", register=register)))
+        assert again.repeats == 2 - counts
+        _book(sid)
+        assert len(_txns(sid)) == counts
+        assert _gross(sid) == 300 * counts
 
 
 def test_a_repeat_inside_one_combined_file_counts_once():

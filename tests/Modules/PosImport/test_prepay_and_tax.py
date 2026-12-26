@@ -313,7 +313,7 @@ def test_parse_reads_the_prepay_link():
     assert completion.completes_prepay is True
     # The two halves share one key; a plain sale has none.
     assert completion.prepay_key == deposit.prepay_key == (
-        "1|1475|2025-03-04T12:48:02"
+        "1475|2025-03-04T12:48:02"
     )
     assert parse_pjr(PROMO_SALE).prepay_key == ""
 
@@ -862,8 +862,8 @@ def test_staging_keys_both_halves_of_a_prepaid_ticket():
             for f in db.session.query(PosJournalFile).filter_by(store_id=sid)
         }
         assert keys == {
-            "PJR-dep.xml": "1|1475|2025-03-04T22:45:00",
-            "PJR-comp.xml": "1|1475|2025-03-04T22:45:00",
+            "PJR-dep.xml": "1475|2025-03-04T22:45:00",
+            "PJR-comp.xml": "1475|2025-03-04T22:45:00",
             "PJR-sale.xml": "",
         }
 

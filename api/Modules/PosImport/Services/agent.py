@@ -408,7 +408,7 @@ def _first_copy(
 
     The event index answers for files staged since it exists. An older
     file has no index row, so its booked transaction is looked up by
-    the same four keys on the same business day and its file re-read
+    its number and start on the same business day and its file re-read
     for the hash ("" when that file is gone)."""
     from api.Modules.PosImport.Models import PosTransaction
 
@@ -435,7 +435,6 @@ def _first_copy(
         .filter(
             PosTransaction.store_id == store_id,
             PosTransaction.business_date == event.business_date,
-            PosTransaction.register_id == (event.register_id or "")[:20],
             PosTransaction.transaction_no == (event.transaction_id or "")[:30],
             PosTransaction.started_at == event.started_at,
             # Its own earlier booking (the file's copy was replaced).
