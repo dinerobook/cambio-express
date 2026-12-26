@@ -87,13 +87,17 @@ def last_counts(
 
 def counted_on_day(
     db: Session, store_id: int, item_ids: set[int], day: date,
-) -> str | None:
-    """The name of one of these items whose last count was that day."""
-    for item_id, count in last_counts(db, store_id, item_ids).items():
-        if count.counted_on == day:
-            item = db.get(PriceBookItem, item_id)
-            return str(item.name) if item is not None else ""
-    return None
+) -> dict[int, str]:
+    """These items whose last count was that day → their names."""
+    found = [
+        item_id for item_id, count in last_counts(db, store_id, item_ids).items()
+        if count.counted_on == day
+    ]
+    return {
+        int(item_id): str(name) for item_id, name in
+        db.query(PriceBookItem.id, PriceBookItem.name)
+          .filter(PriceBookItem.id.in_(found))
+    } if found else {}
 
 
 def _zone_of(db: Session, store_id: int) -> str:
@@ -138,7 +142,7 @@ def _add_received(db: Session, store_id: int, stocks: dict[int, Stock]) -> None:
         )
         * case((PurchaseInvoiceLine.is_return.is_(True), -1), else_=1)
     )
-    came_after = PurchaseInvoice.came_after_count_at
+    came_after = PurchaseInvoiceLine.came_after_count_at
     rows = (
         db.query(root, PurchaseInvoice.invoice_date, came_after, func.sum(units))
           .select_from(PurchaseInvoiceLine)
@@ -164,7 +168,10 @@ def _add_received(db: Session, store_id: int, stocks: dict[int, Stock]) -> None:
             stock.received += float(quantity or 0)
 
 
-def _add_sold(db: Session, store_id: int, stocks: dict[int, Stock]) -> None:
+def _add_sold(
+    db: Session, store_id: int, stocks: dict[int, Stock],
+    old: tuple[PriceBookItem, str] | None = None,
+) -> None:
     from api.Modules.PosImport.Models import (
         PosItemDaySale, PosTransaction, PosTransactionLine,
     )
@@ -182,6 +189,10 @@ def _add_sold(db: Session, store_id: int, stocks: dict[int, Stock]) -> None:
     for stock in stocks.values():
         for member in (*stock.packs, stock.item):
             by_code[str(member.pos_code)] = (stock, pack_size(member))
+    if old is not None:
+        item, code_was = old
+        for code in spellings(code_was):
+            by_code.setdefault(code, (stocks[family_root(item)], pack_size(item)))
 
     zone = _zone_of(db, store_id)
     until: date | None = None
@@ -233,7 +244,11 @@ def _add_sold(db: Session, store_id: int, stocks: dict[int, Stock]) -> None:
         until = day + _AROUND
 
 
-def _stocks(db: Session, store_id: int, items: list[PriceBookItem]) -> list[Stock]:
+def _stocks(
+    db: Session, store_id: int, items: list[PriceBookItem],
+    old: tuple[PriceBookItem, str] | None = None,
+) -> list[Stock]:
+    """``old``: an item and a code it had before; its sales count too."""
     counts = last_counts(
         db, store_id,
         [int(item.id) for item in items] if len(items) <= _CHUNK else None,
@@ -244,16 +259,16 @@ def _stocks(db: Session, store_id: int, items: list[PriceBookItem]) -> list[Stoc
     }
     if not stocks:
         return []
+    # A deleted carton too: what it sold is gone from the shelf.
     for pack in db.query(PriceBookItem).filter(
         PriceBookItem.store_id == store_id,
         PriceBookItem.pack_of_item_id.isnot(None),
-        PriceBookItem.is_active.is_(True),
     ):
         stock = stocks.get(int(pack.pack_of_item_id))
         if stock is not None:
             stock.packs.append(pack)
     _add_received(db, store_id, stocks)
-    _add_sold(db, store_id, stocks)
+    _add_sold(db, store_id, stocks, old)
     return list(stocks.values())
 
 
@@ -333,6 +348,32 @@ def count_item(
     return _stocks(db, store_id, [single])[0]
 
 
+def keep_over_new_code(
+    db: Session, item: PriceBookItem, code_was: str, by_name: str,
+) -> None:
+    """An item got another scan code: what it sold under the old one is
+    still gone, so its stock starts again from what was left."""
+    store_id = int(item.store_id)
+    single = db.get(PriceBookItem, family_root(item))
+    if single is None:
+        return
+    db.flush()
+    left = _stocks(db, store_id, [single], (item, code_was))
+    if not left or left[0].on_hand == _stocks(db, store_id, [single])[0].on_hand:
+        return
+    now = utc_now()
+    count = ItemCount(
+        store_id=store_id, item_id=int(single.id), quantity=left[0].on_hand,
+        counted_at=now, counted_on=local_day_of(now, _zone_of(db, store_id)),
+        user_name=by_name[:120],
+    )
+    db.add(count)
+    db.flush()
+    # An invoice dated ahead still adds to it by itself.
+    count.quantity += left[0].on_hand - _stocks(db, store_id, [single])[0].on_hand
+    db.flush()
+
+
 def forget_counts(db: Session, item: PriceBookItem) -> int:
     """Stop following an item: its counts go."""
     gone = db.query(ItemCount).filter_by(
@@ -343,6 +384,6 @@ def forget_counts(db: Session, item: PriceBookItem) -> int:
 
 
 __all__ = [
-    "Stock", "count_item", "counted_on_day", "forget_counts", "last_counts",
-    "list_stock", "packs_of", "sales_through", "stock_of",
+    "Stock", "count_item", "counted_on_day", "forget_counts",
+    "keep_over_new_code", "last_counts", "list_stock", "packs_of", "sales_through", "stock_of",
 ]

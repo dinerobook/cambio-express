@@ -342,9 +342,6 @@ class PurchaseInvoice(Base):
         Boolean, nullable=False, default=False, server_default=false(),
     )
     notes      = Column(String(500), nullable=False, default="")
-    # Set when its goods came after a count made on the same day: they
-    # add to that count, never to one made later.
-    came_after_count_at = Column(DateTime, nullable=True)
     created_by = Column(Integer, ForeignKey("tenancy_user.id"), nullable=True)
     created_at = Column(DateTime, default=utc_now)
     updated_at = Column(
@@ -396,6 +393,9 @@ class PurchaseInvoiceLine(Base):
     units_per_case  = Column(Integer, nullable=True)
     # Goods that went back to the vendor.
     is_return       = Column(Boolean, nullable=False, default=False, server_default=false())
+    # Set when these goods came after a count made on the same day: they
+    # add to that count, never to one made later.
+    came_after_count_at = Column(DateTime, nullable=True)
     unit_cost_cents = Column(BigInteger, nullable=False, default=0)
     unit_cost       = DollarView("unit_cost_cents")
     # Stored (not derived) so the operator can key the printed

@@ -3816,6 +3816,7 @@ export const en = {
   "invForm.removeLine": "Remove line {n}",
   "invForm.countedTitle": "Did you count these goods already?",
   "invForm.countedBody": "You counted {name} on {date}, the day of this invoice. Were the goods of this invoice on the shelf when you counted?",
+  "invForm.countedMore": "{name} and {count} more",
   "invForm.countedYes": "Yes, I counted them",
   "invForm.countedNo": "No, they came later",
   "invForm.saveFailed": "Could not save.",

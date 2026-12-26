@@ -214,7 +214,8 @@ def test_an_invoice_of_the_day_of_the_count_asks_once(client, h, vendor):
     _count(item, 10)
     line = {"item_id": item["id"], "quantity": 4, "unit_cost": 1}
     asked = _buy(client, h, vendor, "2026-12-01", "a", line, status=409)
-    assert (asked["code"], asked["item"]) == ("counted_same_day", "Item 1")
+    assert (asked["code"], asked["item"], asked["more"]) == (
+        "counted_same_day", "Item 1", 0)
     # Nothing was saved, and an item nobody counted asks nothing.
     assert _call(client, h, "get", "/invoices")["total"] == 0
     _buy(client, h, vendor, "2026-12-01", "b", {**line, "item_id": other["id"]})
@@ -233,6 +234,64 @@ def test_an_invoice_of_the_day_of_the_count_asks_once(client, h, vendor):
     assert _call(client, h, "put", url, 409, invoice_date="2026-12-01")["code"] == (
         "counted_same_day")
     assert before["invoice"]["line_count"] == 1
+
+
+def test_each_item_keeps_its_own_answer(client, h, vendor):
+    a, b, c = (_add(client, h, code) for code in "123")
+    for item in (a, b, c):
+        _count(item, 10)
+
+    def line(item, quantity):
+        return {"item_id": item["id"], "quantity": quantity, "unit_cost": 1}
+    bill = _buy(client, h, vendor, "2026-12-01", "a", line(a, 48),
+                came_after_count=True)
+    url = f"/invoices/{bill['invoice']['id']}"
+    # Two forgotten items: asked about them, and only them.
+    more = [line(a, 48), line(b, 5), line(c, 6)]
+    asked = _call(client, h, "put", url, 409, lines=more)
+    assert (asked["item"], asked["more"]) == ("Item 2", 1)
+    _call(client, h, "put", url, lines=more, came_after_count=False)
+    assert [_stock(client, h, item)["on_hand"] for item in (a, b, c)] == [58, 10, 10]
+
+
+def test_a_deleted_carton_keeps_what_it_sold(client, h, test_store_id, vendor):
+    pack = _add(client, h, "1")
+    carton = _add(client, h, "2", pack_of_item_id=pack["id"], pack_units=10)
+    _count(pack, 100)
+    _buy(client, h, vendor, "2026-12-02", "a",
+         {"item_id": carton["id"], "quantity": 5, "unit_cost": 10})
+    _sell(test_store_id, "2", _on(5), 3)
+    _sell(test_store_id, "1", _on(5), 20)
+    assert _stock(client, h, pack)["on_hand"] == 100
+    _call(client, h, "delete", f"/items/{carton['id']}")
+    assert _stock(client, h, pack)["on_hand"] == 100
+
+
+def test_a_new_scan_code_keeps_the_stock(client, h, test_store_id, vendor):
+    item = _add(client, h, "1")
+    _count(item, 50)
+    line = {"item_id": item["id"], "quantity": 4, "unit_cost": 1}
+    _buy(client, h, vendor, "2026-12-02", "a", line)
+    # Dated ahead: on the figure already, and never twice.
+    _buy(client, h, vendor, "2027-06-01", "b", line)
+    _sell(test_store_id, "1", _on(5), 20)
+    assert _stock(client, h, item)["on_hand"] == 38
+    url = f"/items/{item['id']}"
+    _call(client, h, "put", url, pos_code="77")
+    assert _stock(client, h, item)["on_hand"] == 38
+    # Back again: nothing sold under the other one, still the same.
+    _call(client, h, "put", url, pos_code="1")
+    assert _stock(client, h, item)["on_hand"] == 38
+
+
+def test_a_carton_gets_a_new_scan_code(client, h, test_store_id):
+    pack = _add(client, h, "1")
+    carton = _add(client, h, "2", pack_of_item_id=pack["id"], pack_units=10)
+    _count(pack, 100)
+    _sell(test_store_id, "2", _on(5), 3)
+    _sell(test_store_id, "1", _on(5), 1)
+    _call(client, h, "put", f"/items/{carton['id']}", pos_code="22")
+    assert _stock(client, h, pack)["on_hand"] == 69
 
 
 def test_counting_and_finding(client, h):

@@ -15,9 +15,13 @@ late never changes what an item costs today.
   all free.
 * The newest invoice of an item beats a cost typed by hand before it:
   its cost begins again on the day it is saved. An older invoice does
-  not.
-* A carton and its single share one cost: whichever was bought sets the
-  cost of all of them, each by how many singles it holds.
+  not: today's cost stays.
+* An invoice corrected later keeps its place: its cost counts as set
+  when the invoice was first saved, so it beats neither a later invoice
+  of the same date nor a cost typed since.
+* A carton and its single share one cost: whichever was bought or typed
+  (``share_cost``) sets the cost of all of them, each by how many
+  singles it holds.
 """
 from __future__ import annotations
 
@@ -135,18 +139,36 @@ def bought_on(invoice: PurchaseInvoice) -> dict[int, Bought]:
     }
 
 
-def _newer_invoice(
-    db: Session, invoice: PurchaseInvoice, item_ids: list[int],
-) -> set[int]:
-    """The items another invoice of a later date (or the same day,
-    typed later) sets the cost of."""
-    return {
-        int(item_id) for (item_id,) in
-        db.query(ItemCost.item_id)
-          .join(PurchaseInvoice, PurchaseInvoice.id == ItemCost.invoice_id)
+def lines_by_family(invoice: PurchaseInvoice) -> dict[int, list[tuple[Any, ...]]]:
+    """What the invoice says about each family, to tell which of them a
+    save changed."""
+    out: dict[int, list[tuple[Any, ...]]] = {}
+    for line in invoice.lines:
+        if line.item is not None:
+            out.setdefault(family_root(line.item), []).append((
+                int(line.item.id), float(line.quantity or 0), line.buy_unit,
+                line.units_per_case, bool(line.is_return),
+                int(line.unit_cost_cents or 0), int(line.line_total_cents or 0),
+            ))
+    return out
+
+
+def _newer_invoices(
+    db: Session, invoice: PurchaseInvoice, roots: set[int],
+) -> dict[int, date]:
+    """The families bought on a later invoice (a later date, or the same
+    one typed later) → the date of the first of those."""
+    root = func.coalesce(PriceBookItem.pack_of_item_id, PriceBookItem.id)
+    rows = (
+        db.query(root, func.min(PurchaseInvoice.invoice_date))
+          .select_from(PurchaseInvoiceLine)
+          .join(PurchaseInvoice, PurchaseInvoice.id == PurchaseInvoiceLine.invoice_id)
+          .join(PriceBookItem, PriceBookItem.id == PurchaseInvoiceLine.item_id)
           .filter(
-              ItemCost.item_id.in_(item_ids),
-              PurchaseInvoice.id != invoice.id,
+              PurchaseInvoice.store_id == invoice.store_id,
+              root.in_(roots),
+              PurchaseInvoiceLine.is_return.is_(False),
+              PurchaseInvoiceLine.line_total_cents > 0,
               or_(
                   PurchaseInvoice.invoice_date > invoice.invoice_date,
                   and_(
@@ -155,8 +177,9 @@ def _newer_invoice(
                   ),
               ),
           )
-          .distinct()
-    }
+          .group_by(root)
+    )
+    return {int(item_id): day for item_id, day in rows}
 
 
 def _case_from(
@@ -180,75 +203,95 @@ def _case_from(
     item.case_discount_cents = asked - paid if paid < asked else None
 
 
+def _forget_first_cost(
+    db: Session, item: PriceBookItem, rows: list[ItemCost],
+) -> None:
+    """The first cost an item ever got was wrong: its price was never
+    decided at it, so the right one is no rise."""
+    if int(item.price_cost_cents or 0) not in {int(row.cost_cents) for row in rows}:
+        return
+    if db.query(ItemCost.id).filter(
+        ItemCost.item_id == item.id, ItemCost.id.notin_([row.id for row in rows]),
+    ).first() is None:
+        item.price_cost_cents = 0
+
+
 def apply_invoice_costs(
-    db: Session, invoice: PurchaseInvoice, by_name: str = "",
+    db: Session, invoice: PurchaseInvoice, families: set[int],
+    by_name: str = "",
 ) -> list[int]:
-    """Bring the costs of an invoice's items in line with its lines.
-    Which items cost something else now. An invoice saved again with
-    nothing changed about an item leaves that item alone."""
-    store_id = int(invoice.store_id)
+    """Bring the costs of these families in line with an invoice's
+    lines: the ones a save changed. Which items cost something else
+    now."""
+    if not families:
+        return []
+    store_id, bill = int(invoice.store_id), int(invoice.id)
     today = store_local_today(db, store_id)
     starts = min(invoice.invoice_date, today)
     bought = bought_on(invoice)
     before: dict[int, list[ItemCost]] = {}
-    for row in db.query(ItemCost).filter_by(invoice_id=invoice.id):
+    for row in db.query(ItemCost).filter_by(invoice_id=bill):
         before.setdefault(int(row.item_id), []).append(row)
-
-    wanted: dict[int, int] = {}
-    items: dict[int, PriceBookItem] = {}
-    for root, members in _families(db, store_id, bought).items():
-        for item in members:
-            wanted[int(item.id)] = bought[root].cost_of(pack_size(item))
-            items[int(item.id)] = item
-    for item in db.query(PriceBookItem).filter(
-        PriceBookItem.id.in_(set(before) - set(items)),
-    ):
-        items[int(item.id)] = item
-
-    touched: dict[int, bool] = {}
-    for item_id in items:
-        rows = before.get(item_id, [])
-        cost = wanted.get(item_id)
-        if rows and cost is not None and all(
-            int(row.cost_cents) == cost for row in rows
-        ) and min(row.from_date for row in rows) == starts:
-            continue
-        now = cost_in_force(db, item_id, today)
-        # Its cost was changed by hand since: that stays.
-        touched[item_id] = not rows or (
-            now is not None and now.invoice_id == invoice.id
-        )
-        for row in rows:
-            db.delete(row)
-    db.flush()
-
-    newer = _newer_invoice(db, invoice, list(touched)) if touched else set()
-    changed: list[int] = []
+    newer = _newer_invoices(db, invoice, families)
     by = By("invoice", by_name)
-    for item_id, may_lead in touched.items():
-        item = items[item_id]
-        cost = wanted.get(item_id)
-        if cost is not None:
-            note_cost(db, item, cost, from_date=starts, invoice_id=int(invoice.id))
-            db.flush()
-            now = cost_in_force(db, item_id, today)
-            if (
-                may_lead and item_id not in newer
-                and now is not None and now.invoice_id != invoice.id
-            ):
-                note_cost(db, item, cost, from_date=today, invoice_id=int(invoice.id))
-                db.flush()
+    changed: list[int] = []
+
+    def sets_today(item_id: int) -> bool:
         now = cost_in_force(db, item_id, today)
-        cents = int(now.cost_cents) if now is not None else 0
-        if set_price_and_cost(
-            db, item, price_cents=int(item.price_cents or 0),
-            cost_cents=cents, by=by,
-        ):
-            changed.append(item_id)
-        if now is not None and now.invoice_id == invoice.id:
-            _case_from(invoice, item, bought[family_root(item)])
-            if item.vendor_id is None and invoice.vendor.is_active:
-                item.vendor_id = invoice.vendor_id
+        return now is not None and now.invoice_id == bill
+
+    for root, members in _families(db, store_id, families).items():
+        led = any(sets_today(int(item.id)) for item in members)
+        # Its cost was changed by hand since: that stays.
+        may_lead = led or not any(int(item.id) in before for item in members)
+        for item in members:
+            item_id, cost_was = int(item.id), int(item.cost_cents or 0)
+            rows = before.get(item_id, [])
+            cost = (
+                bought[root].cost_of(pack_size(item)) if root in bought else None
+            )
+            if not rows and cost is None:
+                continue
+            same = bool(rows) and min(row.from_date for row in rows) == starts and all(
+                int(row.cost_cents) == cost for row in rows
+            )
+            if not same:
+                if rows and cost != cost_was:
+                    _forget_first_cost(db, item, rows)
+                since = max((row.from_date for row in rows), default=today)
+                for row in rows:
+                    db.delete(row)
+                db.flush()
+                if cost is not None:
+                    note_cost(
+                        db, item, cost, from_date=starts, invoice_id=bill,
+                        set_at=invoice.created_at,
+                    )
+                    db.flush()
+                    if root in newer:
+                        if sets_today(item_id) and not led and cost_was > 0:
+                            # The later invoice is from before costs had
+                            # dates: what the item costs now is its.
+                            note_cost(
+                                db, item, cost_was,
+                                from_date=min(newer[root], today),
+                            )
+                    elif may_lead and not sets_today(item_id):
+                        note_cost(
+                            db, item, cost, from_date=since, invoice_id=bill,
+                        )
+                    db.flush()
+                now = cost_in_force(db, item_id, today)
+                if set_price_and_cost(
+                    db, item, price_cents=int(item.price_cents or 0),
+                    cost_cents=int(now.cost_cents) if now is not None else 0,
+                    by=by,
+                ):
+                    changed.append(item_id)
+            if root in bought and sets_today(item_id):
+                _case_from(invoice, item, bought[root])
+                if item.vendor_id is None and invoice.vendor.is_active:
+                    item.vendor_id = invoice.vendor_id
     db.flush()
     return changed
 
@@ -258,19 +301,60 @@ def drop_invoice_costs(
 ) -> None:
     """A deleted invoice's costs go; each item costs what it did without
     it."""
-    rows = db.query(ItemCost).filter_by(invoice_id=invoice.id).all()
-    item_ids = {int(row.item_id) for row in rows}
-    for row in rows:
-        db.delete(row)
+    before: dict[int, list[ItemCost]] = {}
+    for row in db.query(ItemCost).filter_by(invoice_id=invoice.id):
+        before.setdefault(int(row.item_id), []).append(row)
+    items = db.query(PriceBookItem).filter(PriceBookItem.id.in_(set(before))).all()
+    for item in items:
+        _forget_first_cost(db, item, before[int(item.id)])
+    for rows in before.values():
+        for row in rows:
+            db.delete(row)
     db.flush()
     today = store_local_today(db, int(invoice.store_id))
-    for item in db.query(PriceBookItem).filter(PriceBookItem.id.in_(item_ids)).all():
+    for item in items:
         now = cost_in_force(db, int(item.id), today)
         set_price_and_cost(
             db, item, price_cents=int(item.price_cents or 0),
             cost_cents=int(now.cost_cents) if now is not None else 0,
             by=By("invoice", by_name),
         )
+    db.flush()
+
+
+# ── Typed by hand ──────────────────────────────────────────
+
+
+def share_cost(db: Session, item: PriceBookItem, by: By) -> None:
+    """What was typed on a carton or on its single, on the others too."""
+    cents = int(item.cost_cents or 0)
+    if cents <= 0:
+        return
+    db.flush()
+    root, holds = family_root(item), pack_size(item)
+    for other in _families(db, int(item.store_id), [root])[root]:
+        if other.id != item.id:
+            set_price_and_cost(
+                db, other, price_cents=int(other.price_cents or 0),
+                cost_cents=int(cents * pack_size(other) / holds + 0.5),
+                by=by, looked=False,
+            )
+    db.flush()
+
+
+def take_cost(db: Session, item: PriceBookItem, by: By) -> None:
+    """An item that just became the carton of another costs what the
+    singles in it do; one whose single has no cost yet brings it."""
+    db.flush()
+    single = db.get(PriceBookItem, family_root(item))
+    cents = int(single.cost_cents or 0) if single is not None else 0
+    if cents <= 0:
+        share_cost(db, item, by)
+        return
+    set_price_and_cost(
+        db, item, price_cents=int(item.price_cents or 0),
+        cost_cents=cents * pack_size(item), by=by,
+    )
     db.flush()
 
 
@@ -297,5 +381,6 @@ def purchases_query(db: Session, store_id: int, item_id: int) -> Any:
 __all__ = [
     "Bought", "apply_invoice_costs", "bought_on", "cost_in_force",
     "costs_by_day", "drop_invoice_costs", "family_root", "held_on",
-    "pack_size", "purchases_query",
+    "lines_by_family", "pack_size", "purchases_query", "share_cost",
+    "take_cost",
 ]

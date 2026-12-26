@@ -26,12 +26,15 @@ from api.Modules.Catalog.Services.barcodes import normalize_scan_code
 from api.Modules.Catalog.Services.errors import (
     CatalogConflictError, CatalogNotFoundError, GroupPriceQuestion,
 )
+from api.Modules.Catalog.Services.item_costs import share_cost, take_cost
 from api.Modules.Catalog.Services.item_lists import (
     find_row, others_at_another_price, price_group,
 )
 from api.Modules.Catalog.Services.prices import By, set_price_and_cost
 from api.Modules.Catalog.Services.products import link_item
-from api.Modules.Catalog.Services.stock import forget_counts
+from api.Modules.Catalog.Services.stock import (
+    forget_counts, keep_over_new_code,
+)
 from api.Modules.DayClose.Models import Department
 
 # Column slugs the price book sorts by (``?sort=``); anything else =
@@ -286,6 +289,8 @@ def create_item(
         cost_cents=to_cents(fields.get("cost") or 0),
     ):
         db.flush()
+    if item.pack_of_item_id is not None:
+        (share_cost if item.cost_cents else take_cost)(db, item, by)
     link_item(db, item, source=source, named=share_name)
     _price_the_group(
         db, item, by, agreed=bool(fields.get("price_whole_group")),
@@ -320,8 +325,9 @@ def update_item(
     group_was = item.price_group_id
     if changes.get("pack_of_item_id") is not None and item.pack_of_item_id is None:
         forget_counts(db, item)
+    pack_was = (item.pack_of_item_id, item.pack_units)
     _put(item, changes)
-    price_was = int(item.price_cents or 0)
+    price_was, cost_was = int(item.price_cents or 0), int(item.cost_cents or 0)
     set_price_and_cost(
         db, item, by=by,
         price_cents=(
@@ -329,9 +335,17 @@ def update_item(
         ),
         cost_cents=(
             to_cents(changes["cost"]) if "cost" in changes
-            else int(item.cost_cents or 0)
+            else cost_was
         ),
     )
+    if int(item.cost_cents) != cost_was:
+        share_cost(db, item, by)
+    elif item.pack_of_item_id is not None and pack_was != (
+        item.pack_of_item_id, item.pack_units,
+    ):
+        take_cost(db, item, by)
+    if str(item.pos_code) != code_was:
+        keep_over_new_code(db, item, code_was, by.name)
     # A new code (or a first real name) may now match a shared
     # product; an item saved before the catalog existed links here.
     if "pos_code" in changes or "name" in changes:

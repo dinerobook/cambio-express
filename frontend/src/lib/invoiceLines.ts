@@ -43,8 +43,11 @@ export const moneyDraft = (n: number) => (n === 0 ? "" : String(n));
 
 /** What the price book says one case (or one) costs. */
 function bookCost(line: LineDraft, unit: BuyUnit): string {
-  const { caseCost, cost } = line.book;
-  if (unit === "each") return moneyDraft(cost);
+  const { caseCost, caseSize, cost } = line.book;
+  // A saved line knows the item's case only: one of it is its share.
+  if (unit === "each") {
+    return moneyDraft(cost || (caseSize > 0 ? cents(caseCost / caseSize) : 0));
+  }
   return moneyDraft(caseCost || cents(cost * num(line.caseSize)));
 }
 
@@ -148,6 +151,17 @@ export function lineBody(line: LineDraft): InvoiceLineWrite {
   };
 }
 
+/** One more on the line. A total somebody typed grows with it. */
+function oneMore(line: LineDraft): LineDraft {
+  const had = num(line.quantity);
+  const total = num(line.lineTotal);
+  return {
+    ...line, quantity: String(had + 1),
+    lineTotal: had > 0 && total > 0
+      ? String(cents(total / had * (had + 1))) : line.lineTotal,
+  };
+}
+
 /** The item once more: one more of it on the line it has. */
 export function addItem(lines: LineDraft[], item: PriceBookItem): {
   lines: LineDraft[]; at: number; again: boolean;
@@ -157,9 +171,7 @@ export function addItem(lines: LineDraft[], item: PriceBookItem): {
     return { lines: [...lines, lineFor(item)], at: lines.length, again: false };
   }
   return {
-    lines: lines.map((l, i) => (
-      i === at ? { ...l, quantity: String(num(l.quantity) + 1) } : l
-    )),
+    lines: lines.map((l, i) => (i === at ? oneMore(l) : l)),
     at, again: true,
   };
 }

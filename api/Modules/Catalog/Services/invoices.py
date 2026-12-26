@@ -7,11 +7,13 @@
   (``item_costs.py``).
 * An item counted on the bill's own date: were these goods on the shelf
   by then? The person says it once (``CountQuestion``,
-  ``came_after_count``), so stock never counts them twice.
+  ``came_after_count``), so stock never counts them twice. The answer
+  is each line's own: an item added later is asked about alone.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy import func
@@ -27,7 +29,7 @@ from api.Modules.Catalog.Services.errors import (
     CatalogConflictError, CatalogNotFoundError, CountQuestion,
 )
 from api.Modules.Catalog.Services.item_costs import (
-    apply_invoice_costs, drop_invoice_costs, family_root,
+    apply_invoice_costs, drop_invoice_costs, family_root, lines_by_family,
 )
 from api.Modules.Catalog.Services.items import live_vendor
 from api.Modules.Catalog.Services.stock import counted_on_day
@@ -136,27 +138,39 @@ def _build_lines(
     return out
 
 
-def _families(invoice: PurchaseInvoice) -> set[int]:
+def _settled(invoice: PurchaseInvoice) -> dict[int, datetime | None]:
+    """Family → what an earlier save said about the count."""
     return {
-        family_root(line.item) for line in invoice.lines if line.item is not None
+        family_root(line.item): line.came_after_count_at
+        for line in invoice.lines if line.item is not None
     }
 
 
 def _ask_about_the_count(
     db: Session, invoice: PurchaseInvoice, answer: bool | None,
-    known: set[int],
+    known: dict[int, datetime | None],
 ) -> None:
     """Some of its goods were counted on its own date: did they come
-    after? ``known``: the ones an earlier save already settled."""
-    if answer is None:
-        fresh = _families(invoice) - known
-        name = counted_on_day(
-            db, int(invoice.store_id), fresh, invoice.invoice_date,
-        ) if fresh else None
-        if name is not None:
-            raise CountQuestion(name)
+    after? ``known``: what an earlier save already settled."""
+    fresh: dict[int, list[PurchaseInvoiceLine]] = {}
+    for line in invoice.lines:
+        if line.item is None:
+            continue
+        root = family_root(line.item)
+        line.came_after_count_at = known.get(root)
+        if root not in known:
+            fresh.setdefault(root, []).append(line)
+    counted = counted_on_day(
+        db, int(invoice.store_id), set(fresh), invoice.invoice_date,
+    ) if fresh else {}
+    if not counted:
         return
-    invoice.came_after_count_at = utc_now() if answer else None
+    if answer is None:
+        raise CountQuestion(min(counted.values()), len(counted) - 1)
+    now = utc_now()
+    for root in counted:
+        for line in fresh[root]:
+            line.came_after_count_at = now if answer else None
 
 
 @dataclass
@@ -205,9 +219,11 @@ def create_invoice(
     )
     invoice.lines = _build_lines(db, store_id, fields.get("lines") or [])
     db.add(invoice)
-    _ask_about_the_count(db, invoice, fields.get("came_after_count"), set())
+    _ask_about_the_count(db, invoice, fields.get("came_after_count"), {})
     db.flush()
-    return Saved(invoice, apply_invoice_costs(db, invoice, by_name))
+    return Saved(invoice, apply_invoice_costs(
+        db, invoice, set(lines_by_family(invoice)), by_name,
+    ))
 
 
 def update_invoice(
@@ -253,11 +269,11 @@ def update_invoice(
         )
     invoice.vendor_id = vendor_id
     invoice.invoice_number = number
-    known = _families(invoice)
-    if changes.get("invoice_date") not in (None, invoice.invoice_date):
+    known, was = _settled(invoice), lines_by_family(invoice)
+    moved = changes.get("invoice_date") not in (None, invoice.invoice_date)
+    if moved:
         invoice.invoice_date = changes["invoice_date"]
-        invoice.came_after_count_at = None
-        known = set()
+        known = {}
     if "due_date" in changes:
         invoice.due_date = changes["due_date"]
     for money_field in ("subtotal", "tax", "other"):
@@ -287,9 +303,11 @@ def update_invoice(
         invoice.lines = _build_lines(db, store_id, changes["lines"])
     _ask_about_the_count(db, invoice, changes.get("came_after_count"), known)
     db.flush()
-    if changes.get("lines") is None and changes.get("invoice_date") is None:
-        return Saved(invoice)
-    return Saved(invoice, apply_invoice_costs(db, invoice, by_name))
+    # What this save changed nothing about is left alone.
+    now = lines_by_family(invoice)
+    return Saved(invoice, apply_invoice_costs(db, invoice, {
+        root for root in {*was, *now} if moved or was.get(root) != now.get(root)
+    }, by_name))
 
 
 def delete_invoice(

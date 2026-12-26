@@ -56,13 +56,11 @@ def _new_columns() -> dict[str, list[sa.Column]]:
             ),
             sa.Column("pack_units", sa.Integer(), nullable=True),
         ],
-        INVOICE: [
-            sa.Column("came_after_count_at", sa.DateTime(), nullable=True),
-        ],
         LINE: [
             sa.Column("buy_unit", sa.String(8), nullable=False, server_default="each"),
             sa.Column("units_per_case", sa.Integer(), nullable=True),
             sa.Column("is_return", sa.Boolean(), nullable=False, server_default=sa.false()),
+            sa.Column("came_after_count_at", sa.DateTime(), nullable=True),
         ],
     }
 

@@ -458,6 +458,7 @@ def item_purchases_route(
 ) -> ItemPurchaseListResponse:
     sid = resolve_store_scope(claims)
     require_permission(claims, "catalog", "read")
+    require_permission(claims, "purchases", "read")
 
     def row(line: PurchaseInvoiceLine) -> ItemPurchaseRow:
         bill = line.invoice
@@ -487,6 +488,7 @@ def _item_conflict(exc: CatalogConflictError) -> HTTPException:
     if isinstance(exc, CountQuestion):
         return HTTPException(status_code=409, detail={
             "code": "counted_same_day", "message": str(exc), "item": exc.item,
+            "more": exc.more,
         })
     if isinstance(exc, GroupPriceQuestion):
         return HTTPException(status_code=409, detail={

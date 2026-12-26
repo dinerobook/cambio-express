@@ -26,12 +26,14 @@ class CountQuestion(CatalogConflictError):
     """Goods on this invoice were counted on its own date: the person
     says whether they came after the count (``came_after_count``)."""
 
-    def __init__(self, item: str) -> None:
+    def __init__(self, item: str, more: int) -> None:
         super().__init__(
             f'"{item}" was counted on the date of this invoice. Were these '
             "goods on the shelf by then?"
         )
         self.item = item
+        # How many other items on it were counted that day too.
+        self.more = more
 
 
 __all__ = [

@@ -65,23 +65,27 @@ def needs_a_look(
 def note_cost(
     db: Session, item: PriceBookItem, cost_cents: int, *,
     from_date: date | None = None, invoice_id: int | None = None,
+    set_at: datetime | None = None,
 ) -> None:
     """This is what the item costs from a day on (the store's today)."""
     store_id = int(item.store_id)
     db.add(ItemCost(
         store_id=store_id, item_id=int(item.id), cost_cents=cost_cents,
         from_date=from_date or store_local_today(db, store_id),
-        invoice_id=invoice_id, set_at=utc_now(),
+        invoice_id=invoice_id, set_at=set_at or utc_now(),
     ))
 
 
 def set_price_and_cost(
     db: Session, item: PriceBookItem, *,
     price_cents: int, cost_cents: int, by: By, at: datetime | None = None,
+    looked: bool = True,
 ) -> bool:
     """Put a price and a cost on an item and note the change. Nothing
     changed = nothing noted. ``at`` = when it changed (now). A purchase
-    invoice writes the cost's own dates itself (``item_costs.py``)."""
+    invoice writes the cost's own dates itself (``item_costs.py``).
+    ``looked=False``: the cost came from its carton or single, nobody
+    looked at this item's price."""
     new = item.id is None
     when = at or utc_now()
     price_was = int(item.price_cents or 0)
@@ -101,7 +105,7 @@ def set_price_and_cost(
             # it is what ours was.
             item.register_price_cents = price_was
     decided = int(item.price_cost_cents or 0)
-    if by.source != "invoice" or (
+    if (looked and by.source != "invoice") or (
         # The first cost an item ever gets.
         decided == 0 and not needs_a_look(
             price_cents, cost_cents, 0, item.margin_goal,

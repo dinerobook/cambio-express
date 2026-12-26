@@ -3820,6 +3820,7 @@ export const es: Record<MessageKey, string> = {
   "invForm.removeLine": "Quitar la línea {n}",
   "invForm.countedTitle": "¿Ya contó esta mercancía?",
   "invForm.countedBody": "Usted contó {name} el {date}, el día de esta factura. ¿La mercancía de esta factura ya estaba en el estante cuando contó?",
+  "invForm.countedMore": "{name} y {count} más",
   "invForm.countedYes": "Sí, ya la conté",
   "invForm.countedNo": "No, llegó después",
   "invForm.saveFailed": "No se pudo guardar.",

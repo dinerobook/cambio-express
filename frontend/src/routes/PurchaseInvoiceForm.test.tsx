@@ -350,6 +350,18 @@ describe("PurchaseInvoiceForm", () => {
     });
   });
 
+  it("a saved invoice with goods sent back still adds its lines up", async () => {
+    const user = userEvent.setup();
+    editing([...EXISTING.lines, {
+      ...PLAIN, id: 2, item_id: 9, item_name: "Coke 20oz", is_return: true,
+      item_pos_code: "049000006346", description: "Coke 20oz", quantity: 2,
+      unit_cost: 1, line_total: 2,
+    }], { subtotal: 117.94 });
+    renderAt("/purchase-invoices/5");
+    await user.click(screen.getAllByLabelText("Sent back to the vendor")[1]);
+    expect(screen.getByLabelText(/^Merchandise subtotal/)).toHaveValue("121.94");
+  });
+
   it("Enter in a line goes on to the next box, then back to the scan box", async () => {
     lookupScanCode.mockResolvedValue(scan({ item: ITEM }));
     const user = userEvent.setup();
@@ -378,7 +390,7 @@ describe("PurchaseInvoiceForm", () => {
 
   it("asks if goods counted that day were already on the shelf", async () => {
     createInvoice.mockRejectedValueOnce(new ApiError(409, "Counted that day.", {
-      detail: { code: "counted_same_day", message: "Counted that day.", item: "Coke 20oz" },
+      detail: { code: "counted_same_day", message: "Counted that day.", item: "Coke 20oz", more: 2 },
     }));
     const user = userEvent.setup();
     renderAt("/purchase-invoices/new");
@@ -387,7 +399,7 @@ describe("PurchaseInvoiceForm", () => {
     const dialog = await screen.findByRole("dialog", {
       name: "Did you count these goods already?",
     });
-    expect(dialog).toHaveTextContent("You counted Coke 20oz on");
+    expect(dialog).toHaveTextContent("You counted Coke 20oz and 2 more on");
     expect(createInvoice.mock.calls[0][0]).not.toHaveProperty("came_after_count");
     await user.click(within(dialog).getByRole("button", { name: "No, they came later" }));
     await waitFor(() => expect(createInvoice).toHaveBeenCalledTimes(2));

@@ -10,6 +10,7 @@ import {
   type ItemChange, type PriceBookItem, type ScanLookup,
 } from "../api/catalog";
 import { useDepartments } from "../api/dayclose";
+import { hasPermission } from "../lib/permissions";
 import { apiErrorMessage } from "../lib/api";
 import { formatTimestamp } from "../lib/datetime";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
@@ -45,9 +46,10 @@ import { t, tn, useT, type MessageKey } from "../i18n";
 
 const LIST = "/price-book";
 const TABS = ["item", "purchases", "history"] as const;
+type Tab = (typeof TABS)[number];
 const TAB_WORDS = {
   item: "item.title", purchases: "bought.tab", history: "item.history",
-} as const satisfies Record<(typeof TABS)[number], MessageKey>;
+} as const satisfies Record<Tab, MessageKey>;
 
 export default function ItemPage() {
   useT(); // re-render on a language switch
@@ -108,8 +110,12 @@ function ItemForm({ existing, arrived }: {
   // Back to the category or price group it was opened from.
   const { back = LIST, start } = arrived;
   const keep = { back: arrived.back, start } satisfies ItemArrival;
-  const tab = existing == null ? "item"
-    : TABS.find((name) => name === search.get("tab")) ?? "item";
+  // What the store pays its vendors is behind the Purchases box.
+  const tabs = TABS.filter(
+    (name) => name !== "purchases" || hasPermission("purchases", "read"),
+  );
+  const tab: Tab = existing == null ? "item"
+    : tabs.find((name) => name === search.get("tab")) ?? "item";
 
   const departments = useDepartments();
   const categories = useCategories();
@@ -295,7 +301,7 @@ function ItemForm({ existing, arrived }: {
       </Card>
       {existing && (
         <TabsBar>
-          {TABS.map((name) => (
+          {tabs.map((name) => (
             <TabsButton
               key={name} active={tab === name}
               onClick={() => setSearch(

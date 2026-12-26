@@ -72,7 +72,9 @@ nobody leaves the page to fill one:
 - **A cost has a date** (`Services/item_costs.py`, `ItemCost`). An
   invoice's cost begins on the invoice's date by itself, no box to tick;
   a sale of March is costed at March's cost; an old bill typed late
-  never changes today's.
+  never changes today's. A corrected invoice keeps its place in time: it
+  beats neither a later one nor a cost typed since, and a save that
+  changed nothing about an item leaves that item alone.
 - **No price changes by itself.** A higher cost puts the item under
   Price book → Prices to check with a price ending in 9
   (`Services/price_checks.py`): the person takes it, types another or
@@ -84,10 +86,14 @@ nobody leaves the page to fill one:
   the counts are stored. Sales are matched to the count by the minute,
   so a store without a timezone is asked for it before its first count.
   Goods counted on the date of their invoice: the person says once
-  whether they were on the shelf (409 `counted_same_day`).
+  whether they were on the shelf (409 `counted_same_day`); the answer is
+  the line's own. A new scan code or a deleted carton never puts back
+  what was sold (`keep_over_new_code`).
 - **A carton is its own item** with its own code and price
   (`pack_of_item_id`, `pack_units`); it shares the single's stock and
-  cost, counted in singles.
+  cost, counted in singles, bought or typed by hand (`share_cost`).
+- Where an item was bought, from whom and for how much needs the
+  Purchases box (`purchases.read`), on the item's page too.
 
 ## Rules
 - **An item follows its department** for tax, age, EBT, discount and

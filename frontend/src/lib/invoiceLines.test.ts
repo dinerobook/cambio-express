@@ -26,6 +26,14 @@ describe("invoice lines", () => {
     expect(withUnit({ ...line, unitCost: "30" }, "each").unitCost).toBe("30");
   });
 
+  it("a saved line changed to the piece takes its share of the case", () => {
+    // A saved line knows the item's case, not its cost.
+    const saved = {
+      ...lineFor(ITEM), book: { caseSize: 24, caseCost: 20.4, cost: 0 },
+    };
+    expect(withUnit(saved, "each").unitCost).toBe("0.85");
+  });
+
   it("says what one comes to, the printed total first", () => {
     const line = { ...lineFor(ITEM), quantity: "2", unitCost: "24" };
     expect(costOfOne(line)).toBe(1);
@@ -49,6 +57,13 @@ describe("invoice lines", () => {
     expect(lineProblem({ ...line, quantity: "049000006346" })).toBe("quantity");
     expect(lineProblem({ ...line, caseSize: "" })).toBe("caseSize");
     expect(lineProblem({ ...line, caseSize: "", unit: "each" })).toBeNull();
+  });
+
+  it("one more makes a typed total grow with it", () => {
+    const line = { ...lineFor(ITEM), quantity: "2", lineTotal: "45" };
+    expect(addItem([line], ITEM).lines[0]).toMatchObject({
+      quantity: "3", lineTotal: "67.5",
+    });
   });
 
   it("the same item again adds one, never to the one sent back", () => {

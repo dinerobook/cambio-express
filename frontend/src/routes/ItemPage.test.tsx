@@ -5,11 +5,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import ItemPage from "./ItemPage";
 import type { ItemStock } from "../api/catalog";
+import { setCurrentIdentity } from "../lib/auth";
 import type { MockHandler } from "../test/fetchMock";
 import { callsTo, mockFetch } from "../test/fetchMock";
 import { englishLeftovers } from "../test/i18n";
 import { ITEM, scanOf } from "../test/priceBookItem";
 import { renderRouteWithGuard, signInAs } from "../test/renderRoute";
+import { TEST_ADMIN } from "../test/setup";
 import { setLanguage } from "../i18n";
 
 // One item's own page (owner, 2026-12-25). Pinned here:
@@ -474,6 +476,14 @@ describe("ItemPage: an item the store has", () => {
     expect(await screen.findByRole("link", { name: "Pick the timezone" }))
       .toHaveAttribute("href", "/settings/general");
     expect(screen.queryByRole("button", { name: "Count now" })).toBeNull();
+  });
+
+  it("keeps the purchases from a person without that box", async () => {
+    setCurrentIdentity({ ...TEST_ADMIN, permissions: ["catalog.read", "catalog.update"] });
+    mockFetch(routes());
+    open("/price-book/9?tab=purchases");
+    expect(await screen.findByRole("tab", { name: "Price history" })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Purchases" })).toBeNull();
   });
 
   it("lists every time it was bought", async () => {

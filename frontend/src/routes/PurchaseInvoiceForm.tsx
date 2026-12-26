@@ -102,7 +102,9 @@ function InvoiceForm({
   const [subtotalTyped, setSubtotalTyped] = useState(
     existing != null && existing.subtotal !== 0
     && Math.round(existing.subtotal * 100) !== Math.round(
-      existing.lines.reduce((sum, l) => sum + l.line_total, 0) * 100,
+      existing.lines.reduce(
+        (sum, l) => sum + (l.is_return ? -l.line_total : l.line_total), 0,
+      ) * 100,
     ),
   );
   const [tax, setTax] = useState(existing?.tax ?? 0);
@@ -119,7 +121,7 @@ function InvoiceForm({
   // Save was pressed with something missing on a line.
   const [checked, setChecked] = useState(false);
   // An item counted on the invoice's own date: asked before it saves.
-  const [counted, setCounted] = useState<string | null>(null);
+  const [counted, setCounted] = useState<ReturnType<typeof countQuestion>>(null);
   const [addingVendor, setAddingVendor] = useState(false);
 
   const features = useSessionStatus().data?.features;
@@ -199,9 +201,9 @@ function InvoiceForm({
         checks > 0 ? "/price-book?tab=checks" : "/purchase-invoices",
       ));
     } catch (err) {
-      const item = countQuestion(err);
-      setCounted(item);
-      if (item == null) setError(apiErrorMessage(err, t("invForm.saveFailed")));
+      const asked = countQuestion(err);
+      setCounted(asked);
+      if (asked == null) setError(apiErrorMessage(err, t("invForm.saveFailed")));
     } finally {
       setBusy(false);
     }
@@ -413,7 +415,10 @@ function InvoiceForm({
       >
         <p className={styles.payAmount}>
           {t("invForm.countedBody", {
-            name: counted ?? "", date: formatDate(invoiceDate),
+            name: counted?.more
+              ? t("invForm.countedMore", { name: counted.item, count: counted.more })
+              : counted?.item ?? "",
+            date: formatDate(invoiceDate),
           })}
         </p>
       </Modal>

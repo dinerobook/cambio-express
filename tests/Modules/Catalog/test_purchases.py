@@ -310,6 +310,115 @@ def test_a_price_not_yet_at_the_register_is_listed(client, h):
     }]
 
 
+# ── An invoice corrected later (review, 2026-12-25) ────────
+
+
+def _again(client, h, saved, *lines, **fields):
+    return _call(client, h, "put", f"/invoices/{saved['invoice']['id']}",
+                 lines=list(lines), **fields)
+
+
+def test_a_corrected_invoice_keeps_its_place(client, h, vendor, day):
+    item = _add(client, h, "1")
+    first = _buy(client, h, vendor, day(3), _each(item, cost=1.0))
+    _buy(client, h, vendor, day(3), _each(item, cost=1.2))
+    _again(client, h, first, _each(item, cost=1.05))
+    assert _item(client, h, item)["cost"] == 1.2
+    # Nor does it beat a cost typed since, also on the same day.
+    typed = _add(client, h, "2")
+    bill = _buy(client, h, vendor, day(), _each(typed, cost=1.0))
+    _call(client, h, "put", f"/items/{typed['id']}", cost=1.4)
+    _again(client, h, bill, _each(typed, cost=1.05))
+    assert _item(client, h, typed)["cost"] == 1.4
+
+
+def test_the_leading_invoice_corrected_still_leads(client, h, vendor, day):
+    item = _add(client, h, "1", cost=1)
+    bill = _buy(client, h, vendor, day(5), _each(item, cost=2.0))
+    _again(client, h, bill, _each(item, cost=2.5))
+    assert _item(client, h, item)["cost"] == 2.5
+    _again(client, h, bill, _each(item, cost=2.5), invoice_date=day(9))
+    assert _item(client, h, item)["cost"] == 2.5
+    # Taken off the invoice: back to what was typed.
+    _again(client, h, bill)
+    assert _item(client, h, item)["cost"] == 1
+
+
+def _from_before_costs_had_dates(item, cost_cents, since):
+    """The state the migration leaves: one cost, no invoice on it."""
+    from api.Modules.Catalog.Models import ItemCost, PriceBookItem
+    with db_session():
+        row = db.session.get(PriceBookItem, item["id"])
+        row.cost_cents = row.price_cost_cents = cost_cents
+        db.session.query(ItemCost).filter_by(item_id=row.id).delete()
+        db.session.add(ItemCost(
+            store_id=row.store_id, item_id=row.id, cost_cents=cost_cents,
+            from_date=since,
+        ))
+        db.session.commit()
+
+
+def test_invoices_from_before_costs_had_dates(client, h, vendor, day):
+    item = _add(client, h, "1")
+    old = _buy(client, h, vendor, day(100), _each(item, 10, 1.0))
+    _buy(client, h, vendor, day(20), _each(item, 10, 1.5))
+    _from_before_costs_had_dates(item, 150, date.fromisoformat(day(200)))
+    # Paid from its own page, which sends the lines again.
+    _again(client, h, old, _each(item, 10, 1.0), notes="paid",
+           invoice_date=day(100))
+    assert _item(client, h, item)["cost"] == 1.5
+    # Really corrected, or an older one typed late: its days, not today.
+    _again(client, h, old, _each(item, 10, 1.1))
+    assert _item(client, h, item)["cost"] == 1.5
+    _buy(client, h, vendor, day(60), _each(item, 1, 0.9))
+    assert _item(client, h, item)["cost"] == 1.5
+
+
+def test_the_case_follows_a_correction_at_the_same_cost(client, h, vendor, day):
+    item = _add(client, h, "1")
+    bill = _buy(client, h, vendor, day(2), _case(item, 1, 24, 24))
+    _again(client, h, bill, _case(item, 2, 12, 12))
+    got = _item(client, h, item)
+    assert (got["cost"], got["case_size"], got["case_cost"]) == (1, 12, 12)
+    # A case typed on the item since stays when nothing about it changed.
+    _call(client, h, "put", f"/items/{item['id']}", case_size=6)
+    _again(client, h, bill, _case(item, 2, 12, 12), notes="paid")
+    assert _item(client, h, item)["case_size"] == 6
+
+
+def test_a_first_cost_typed_wrong_is_no_rise(client, h, vendor, day):
+    item = _add(client, h, "1", price=3)
+    bill = _buy(client, h, vendor, day(2), _each(item, cost=0.5))
+    _again(client, h, bill, _each(item, cost=1.5))
+    assert _call(client, h, "get", "/price-checks")["costs_up"] == []
+    # Deleted, and the next one is the first.
+    _call(client, h, "delete", f"/invoices/{bill['invoice']['id']}")
+    _buy(client, h, vendor, day(1), _each(item, cost=1.8))
+    assert _call(client, h, "get", "/price-checks")["costs_up"] == []
+    _buy(client, h, vendor, day(), _each(item, cost=2.2))
+    assert len(_call(client, h, "get", "/price-checks")["costs_up"]) == 1
+
+
+def test_a_typed_cost_is_the_cartons_too(client, h):
+    single = _add(client, h, "1", price=5, cost=3)
+    # A carton with no cost of its own takes the singles' in it.
+    carton = _add(client, h, "2", price=45, cost=0,
+                  pack_of_item_id=single["id"], pack_units=10)
+    assert carton["cost"] == 30
+    _call(client, h, "put", f"/items/{single['id']}", cost=4)
+    assert _item(client, h, carton)["cost"] == 40
+    _call(client, h, "put", f"/items/{carton['id']}", cost=42)
+    assert _item(client, h, single)["cost"] == 4.2
+    # Nobody looked at the other one's price.
+    checks = _call(client, h, "get", "/price-checks")["costs_up"]
+    assert [row["item_id"] for row in checks] == [single["id"]]
+    # Saved with the cost it has: nothing moves.
+    _call(client, h, "put", f"/items/{single['id']}", cost=4.2, name="Box")
+    assert _item(client, h, carton)["cost"] == 42
+    _call(client, h, "put", f"/items/{carton['id']}", pack_units=20)
+    assert _item(client, h, carton)["cost"] == 84
+
+
 # ── Who, and whose ─────────────────────────────────────────
 
 
@@ -317,9 +426,10 @@ def test_an_employee_looks_but_decides_nothing(client, h, test_store_id):
     item = _add(client, h, "1")
     emp, token = make_employee_client(test_store_id)
     eh = {"Authorization": f"Bearer {token}"}
-    for path in ("/price-checks", "/stock", f"/items/{item['id']}/stock",
-                 f"/items/{item['id']}/purchases"):
+    for path in ("/price-checks", "/stock", f"/items/{item['id']}/stock"):
         _call(emp, eh, "get", path)
+    # What the store pays its vendors is behind the Purchases box.
+    _call(emp, eh, "get", f"/items/{item['id']}/purchases", 403)
     _call(emp, eh, "post", f"/items/{item['id']}/price", 403, price=3)
     _call(emp, eh, "post", f"/items/{item['id']}/count", 403, quantity=3)
     _call(emp, eh, "delete", f"/items/{item['id']}/count", 403)

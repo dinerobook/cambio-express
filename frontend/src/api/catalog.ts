@@ -277,10 +277,13 @@ export function groupPriceQuestion(
 }
 
 /** Saving an invoice whose goods were counted on its own date asks if
- *  they came after the count (409 `counted_same_day`): the item. */
-export function countQuestion(err: unknown): string | null {
-  const asked = questionOf<{ item: string }>(err, "counted_same_day");
-  return asked && (asked.item ?? "");
+ *  they came after the count (409 `counted_same_day`): the item, and
+ *  how many more there are. */
+export function countQuestion(
+  err: unknown,
+): { item: string; more: number } | null {
+  const asked = questionOf<{ item: string; more: number }>(err, "counted_same_day");
+  return asked && { item: asked.item ?? "", more: asked.more ?? 0 };
 }
 
 export async function createVendor(body: VendorWrite): Promise<VendorResponse> {
