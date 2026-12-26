@@ -37,7 +37,7 @@ from sqlalchemy.orm import Session
 from api.Core.Audit import audit_operator, audit_superadmin
 from api.Core.Clock import parse_iso_day
 from api.Core.Database import get_db
-from api.Core.Pagination import PaginationParams
+from api.Core.Pagination import PaginationParams, pagination_dep
 from api.Modules.Auth.Controllers import get_principal
 from api.Modules.Auth.Services.principal import resolve_store_scope
 from api.Modules.Developer.Requests import (
@@ -262,7 +262,7 @@ def list_boinbox_files_route(
     end: str = Query("", max_length=10, description="YYYY-MM-DD"),
     sort: str = Query("received", max_length=20),
     direction: str = Query("desc", max_length=4),
-    pagination: PaginationParams = Depends(),
+    pagination: PaginationParams = Depends(pagination_dep),
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> DevBoInBoxListResponse:

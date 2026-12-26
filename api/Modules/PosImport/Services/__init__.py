@@ -14,6 +14,7 @@ from api.Modules.PosImport.Services.agent import (
     revoke_agent_key,
     stage_journal_file,
     staged_events_for_day,
+    wait_for_staging,
 )
 from api.Modules.PosImport.Services.ingest import (
     PosImportError,
@@ -39,6 +40,7 @@ __all__ = [
     "revoke_agent_key",
     "stage_journal_file",
     "staged_events_for_day",
+    "wait_for_staging",
     "PosImportError",
     "PosJournalParseError",
     "LINE_STATUS_CANCEL",

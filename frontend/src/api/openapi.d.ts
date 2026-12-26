@@ -32283,7 +32283,9 @@ export interface operations {
                 end?: string;
                 sort?: string;
                 direction?: string;
+                /** @description 1-based page number */
                 page?: number;
+                /** @description Rows per page (1 to 200) */
                 per_page?: number;
             };
             header?: {

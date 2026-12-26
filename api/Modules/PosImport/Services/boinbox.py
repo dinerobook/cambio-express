@@ -15,6 +15,11 @@ A file is kept as it came whether it can be read or not. ``kind`` and
 ``document`` only say what it is, from its first element. The same
 name with the same content is a duplicate; the same name with other
 content is another file, because a back office may use a name again.
+
+One thing is not kept: a password. An EmployeeMaintenance file carries
+every cashier's SecurityCode, so what such an element or attribute
+holds is blanked before anything is stored, or hashed
+(``without_secrets``).
 """
 from __future__ import annotations
 
@@ -27,6 +32,7 @@ from defusedxml import ElementTree as SafeET
 from sqlalchemy.orm import Session
 
 from api.Core.Clock import utc_now
+from api.Core.Database import one_row_made
 from api.Modules.PosImport.Models import PosBoInBoxFile
 from api.Modules.PosImport.Services.agent import clean_upload_name
 
@@ -44,6 +50,44 @@ _KIND_OF_DOCUMENT = {
     "FuelGradeMaintenance": KIND_FUEL_PRICE,
     "FuelPriceMaintenance": KIND_FUEL_PRICE,
 }
+
+
+# A cashier's or a person's secret, by the name of what holds it.
+_SECRET = (
+    r"(?:[\w.-]*(?:password|passwd|passcode|security-?code|pin-?code"
+    r"|pin-?number)[\w.-]*|pin)"
+)
+_SECRET_ELEMENT = re.compile(
+    rf"(<(?P<tag>(?:[\w.-]+:)?{_SECRET})(?:\s[^<>]*)?(?<!/)>)"
+    r".*?(?P<end></(?P=tag)\s*>|\Z)",
+    re.IGNORECASE | re.DOTALL,
+)
+_SECRET_ATTRIBUTE = re.compile(
+    rf"(\s(?:[\w.-]+:)?{_SECRET}\s*=\s*)(\"[^\"]*\"|'[^']*')",
+    re.IGNORECASE,
+)
+
+
+def without_secrets(content: bytes) -> bytes:
+    """The file with every password and security code emptied; the
+    rest byte for byte as it came. Works on the text, not the parsed
+    XML, so a file nobody can read is cleaned too."""
+    # latin-1 gives every byte back as it was; UTF-16 is the one
+    # encoding a back office might use that is not ASCII underneath.
+    encoding = "latin-1"
+    if content[:2] == b"\xff\xfe" or content[1:2] == b"\x00":
+        encoding = "utf-16-le"
+    elif content[:2] == b"\xfe\xff" or content[:1] == b"\x00":
+        encoding = "utf-16-be"
+    tail = b""
+    if encoding != "latin-1" and len(content) % 2:  # cut off mid-letter
+        content, tail = content[:-1], content[-1:]
+    text = content.decode(encoding, errors="surrogatepass")
+    clean = _SECRET_ELEMENT.sub(r"\1\g<end>", text)
+    clean = _SECRET_ATTRIBUTE.sub(r'\1""', clean)
+    if clean == text:
+        return content + tail
+    return clean.encode(encoding, errors="surrogatepass") + tail
 
 
 def _local(tag: object) -> str:
@@ -85,26 +129,20 @@ def stage_boinbox_file(
     ``PosImportError`` for no name or a file over the upload limit.
     Caller commits."""
     filename = clean_upload_name(filename, content)
+    content = without_secrets(content)
     digest = hashlib.sha256(content).hexdigest()
-    existing = (
-        db.query(PosBoInBoxFile)
-        .filter_by(store_id=store_id, filename=filename, content_sha256=digest)
-        .first()
-    )
-    if existing is not None:
-        return BoInBoxResult(file=existing, duplicate=True)
     kind, document = describe(content)
-    row = PosBoInBoxFile(
-        store_id=store_id, filename=filename, kind=kind, document=document,
-        size_bytes=len(content), content_sha256=digest,
+    row, made = one_row_made(
+        db, PosBoInBoxFile,
+        {"store_id": store_id, "filename": filename, "content_sha256": digest},
+        kind=kind, document=document, size_bytes=len(content),
         content_gz=gzip.compress(content), received_at=utc_now(),
     )
-    db.add(row)
-    db.flush()
-    return BoInBoxResult(file=row, duplicate=False)
+    return BoInBoxResult(file=row, duplicate=not made)
 
 
 __all__ = [
     "BoInBoxResult", "KINDS", "KIND_FUEL_PRICE", "KIND_ITEM", "KIND_OTHER",
     "KIND_REPORT_REQUEST", "describe", "stage_boinbox_file",
+    "without_secrets",
 ]

@@ -18,7 +18,12 @@ ticket behind.
   `retail_pos_boinbox_file` (`Services/boinbox.py`), and is shown on
   Developer → Files → BOInBox. Nothing reads it into the books, and it
   never takes the store's lock: its own route also has its own rate
-  limit, so neither Passport folder can hold up the other.
+  limit, so neither Passport folder can hold up the other. A password, PIN
+  or security code in such a file is blanked before it is hashed or stored
+  (`without_secrets`), and never reaches Sentry.
+- **One store's register uploads are staged one after another**
+  (`wait_for_staging`, a Postgres lock of its own, not the store's row):
+  two uploads at once must not both miss the other's ticket.
 - **Whether a day is booked is asked after the lock, never decided at
   staging**: another upload may be booking it that very moment. Staging
   only notes which days a file touches (`rebook_days`, `redate_day`,

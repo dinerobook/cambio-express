@@ -65,6 +65,7 @@ def test_filters(client, test_store_id, files):
     assert _names(client, h, "?kind=fuel_price") == ["FGT_1.XML"]
     assert _names(client, h, "?q=itemmaint") == ["ITT_1.XML"]
     assert _names(client, h, "?sort=filename&direction=asc")[0] == "DATA1.xml"
+    assert _names(client, h, "?page=2&per_page=2") == ["ITT_1.XML"]
     for bad in ("kind=nope", "sort=nope", "direction=nope",
                 "start=2025-03-06&end=2025-03-04", "start=nope"):
         assert client.get(f"{LIST}?{bad}", headers=h).status_code == 422, bad
@@ -90,6 +91,22 @@ def test_opens_one_file(client, test_store_id, files):
     assert raw.content == ITEM.encode()
     saved = client.get(f"{LIST}/{files['item']}/raw?download=1", headers=h)
     assert 'filename="ITT_1.XML"' in saved.headers["content-disposition"]
+
+
+def test_a_code_kept_before_it_was_known_is_not_shown(client, test_store_id):
+    import gzip
+    from api.Modules.PosImport.Models import PosBoInBoxFile
+    old = _put(test_store_id, "EMT_1.XML", "<EmployeeMaintenance/>")
+    with db_session():
+        db.session.get(PosBoInBoxFile, old).content_gz = gzip.compress(
+            b"<EmployeeMaintenance><SecurityCode>4321</SecurityCode>"
+            b"</EmployeeMaintenance>")
+        db.session.commit()
+    h = _impersonate(client, test_store_id)
+    for path in (f"{LIST}/{old}", f"{LIST}/{old}/raw"):
+        out = client.get(path, headers=h)
+        assert "<SecurityCode></SecurityCode>" in out.text
+        assert "4321" not in out.text
 
 
 def test_another_stores_file_is_not_found(client, test_store_id, files):

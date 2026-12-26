@@ -21,7 +21,7 @@ from api.Modules.Developer.Services import (
 )
 from api.Modules.PosImport.Models import PosBoInBoxFile
 from api.Modules.PosImport.Services.boinbox import (
-    KIND_FUEL_PRICE, KIND_ITEM, KIND_REPORT_REQUEST, KINDS,
+    KIND_FUEL_PRICE, KIND_ITEM, KIND_REPORT_REQUEST, KINDS, without_secrets,
 )
 
 SORTS = {
@@ -128,14 +128,20 @@ def _get(db: Session, store_id: int, file_id: int) -> PosBoInBoxFile | None:
     )
 
 
+def _content(f: PosBoInBoxFile) -> bytes:
+    """What is shown: cleaned again, for a file kept before a name was
+    known to hold a secret."""
+    return without_secrets(gzip.decompress(f.content_gz))
+
+
 def boinbox_raw(
     db: Session, store_id: int, file_id: int,
 ) -> tuple[str, bytes, str] | None:
-    """(file name, its exact bytes, their encoding), or None."""
+    """(file name, its bytes, their encoding), or None."""
     f = _get(db, store_id, file_id)
     if f is None:
         return None
-    raw = gzip.decompress(f.content_gz)
+    raw = _content(f)
     return f.filename, raw, declared_encoding(raw)
 
 
@@ -145,7 +151,7 @@ def boinbox_detail(
     f = _get(db, store_id, file_id)
     if f is None:
         return None
-    return {"file": boinbox_row(f), **xml_text(gzip.decompress(f.content_gz))}
+    return {"file": boinbox_row(f), **xml_text(_content(f))}
 
 
 __all__ = ["boinbox_detail", "boinbox_raw", "boinbox_row", "list_boinbox_files"]

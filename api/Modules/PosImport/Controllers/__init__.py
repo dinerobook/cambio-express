@@ -88,6 +88,7 @@ from api.Modules.PosImport.Services import (
     list_agent_keys,
     revoke_agent_key,
     stage_journal_file,
+    wait_for_staging,
 )
 
 router = APIRouter(prefix="/posimport", tags=["posimport"])
@@ -239,7 +240,9 @@ def _uploading_store(db: Session, key: str) -> int | JSONResponse:
 
     Commits the key's heartbeat: left open, it would hold the key's
     row until this upload is done, and the other Passport folder
-    sends with the same key."""
+    sends with the same key. (That held row was also what made two
+    register files of one store wait for each other:
+    ``wait_for_staging`` does that now.)"""
     cred = authenticate_agent(db, key)
     if cred is None:
         raise HTTPException(status_code=401, detail="Invalid agent key.")
@@ -273,11 +276,11 @@ def agent_upload_route(
     store_id = _uploading_store(db, x_agent_key)
     if isinstance(store_id, JSONResponse):
         return store_id
+    content = _decode_payload(body.content_base64)
+    wait_for_staging(db, store_id)
     try:
         result = stage_journal_file(
-            db, store_id,
-            filename=body.filename,
-            content=_decode_payload(body.content_base64),
+            db, store_id, filename=body.filename, content=content,
         )
     except PosImportError as exc:
         raise HTTPException(status_code=422, detail=str(exc))

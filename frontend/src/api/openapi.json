@@ -53671,21 +53671,28 @@
             }
           },
           {
+            "description": "1-based page number",
             "in": "query",
             "name": "page",
             "required": false,
             "schema": {
               "default": 1,
+              "description": "1-based page number",
+              "minimum": 1,
               "title": "Page",
               "type": "integer"
             }
           },
           {
+            "description": "Rows per page (1 to 200)",
             "in": "query",
             "name": "per_page",
             "required": false,
             "schema": {
               "default": 50,
+              "description": "Rows per page (1 to 200)",
+              "maximum": 200,
+              "minimum": 1,
               "title": "Per Page",
               "type": "integer"
             }
