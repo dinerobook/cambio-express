@@ -288,7 +288,7 @@ How the popup is built:
 adds it in the list's OWN popup and carries on with it picked. The
 invoice's Vendor picker ends with "+ New vendor" (the Price book's
 `VendorModal`), and a line's unknown scan code offers "Add to price
-book" (its `ItemModal`, starting from the code), both from
+book" (its `NewItemModal`, starting from the code), both from
 `components/PriceBookForms.tsx` and both shown only to someone who may
 add there (`catalog.update`). Never a second copy of the form, and
 never "go to the other page first".
@@ -1341,10 +1341,10 @@ This is enforced by the kit, not by per-page checks:
     `/account/departments`); the trail follows the sidebar.
 
   A page with parts of its own shows them as **route tabs** under its
-  header (`components/SuperadminTabs.tsx`, `StaffTabs`), never as
+  header (`components/SuperadminTabs.tsx`, `components/TeamTabs.tsx`), never as
   another sidebar item:
   - Billing: Overview / Discounts;
-  - Staff: People / Roles.
+  - Team: Team / Team roles.
 
   Every tab has its own URL; its page keeps the parent's title and
   trail. One store's details and actions live on its page (Stores →

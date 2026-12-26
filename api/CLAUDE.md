@@ -10,7 +10,7 @@
 pip install -r requirements.txt
 uvicorn asgi:asgi_app --reload --port 5000   # dev server on :5000
 pytest tests/                                # full suite
-python -m scripts.purge_expired_stores       # daily cron (render.yaml) — deletes inactive stores past retention
+python -m scripts.purge_expired_stores       # daily cron in render.yaml (suspended by hand on Render: README) — deletes inactive stores past retention
 python -m scripts.send_trial_reminders       # by hand (no cron in render.yaml) — trial-ending emails
 python -m scripts.send_daily_summaries       # daily cron (render.yaml) — per-store close-out summary
 python -m scripts.send_missed_shift_digest   # by hand (no cron in render.yaml) — missed planned shifts
@@ -82,9 +82,11 @@ when you add a route a lapsed store must still be able to write to.
 **4. Data retention** — on Stripe `customer.subscription.deleted` we set
 `Store.data_retention_until = now + 180 days`; on resubscribe
 (`checkout.session.completed`) we clear it. `purge_expired_stores()`
-cascades through every per-store table (`STORE_OWNED_MODELS` in
-`api/Modules/Billing/Services/retention.py`) before deleting the
-`Store` row. Add new per-store models to that list.
+cascades through every per-store table (`_store_owned_models()` in
+`api/Modules/Billing/Services/retention.py`, whose names are
+`STORE_OWNED_MODELS`) before deleting the `Store` row. Add a new
+per-store model to both: `tests/Modules/Billing/test_retention_service.py`
+fails when they differ.
 The superadmin's "Keep this store's data" (Billing → Overview,
 `clear-retention`) takes only `data_retention_until` off:
 `canceled_at` stays, so the store is still a cancellation and a
@@ -253,7 +255,7 @@ Every domain owns four layers: `Models`, `Repositories`, `Services`,
 | `BankSync` | Stripe Financial Connections, `BankTransaction`, `BankRule`, `BUILTIN_BANK_RULES` |
 | `Batches` | ACH batch CRUD + linked transfers; ACH auto-reconcile (`Batches/CLAUDE.md`) |
 | `Billing` | Stripe checkout, subscriptions, add-ons, referrals, data retention |
-| `CheckCashing` | Check cashing, its own app behind the top-bar "Back office \| Check cashing" switch: a desk program on one activated computer (`require_check_device`), opt-in `check_desk`, standalone — reads and writes no other module's tables (`api/Modules/CheckCashing/CLAUDE.md`) |
+| `CheckCashing` | Check cashing, its own app behind the top-bar "Back office \| Check cashing" switch: a desk program on one activated computer (`require_check_device`), opt-in `check_desk`, standalone: it does not read or write the daily book, the monthly P&L, Returned checks or the Transfers `Customer` table (`api/Modules/CheckCashing/CLAUDE.md`) |
 | `Customers` | `upsert` (find or create a sender), autocomplete search, `PHONE_COUNTRY_CODES` |
 | `DailyBook` | Daily report, line items, drops, deposits |
 | `Developer` | The store's Developer tab: its register's import files (BOOutBox) and what a back office wrote for the register (BOInBox), with their raw XML, for the superadmin, or a staff role with the Developer box, on an impersonation token; GET only but one audited delete (a range of booked days' files, superadmin only) |

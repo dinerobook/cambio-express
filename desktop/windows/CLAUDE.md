@@ -12,9 +12,10 @@
 The reasons are in [`Processor/README.md`](Processor/README.md): read
 it first. A `.cs` file named below is in `Processor.Core/`.
 
-- BOOutbox is always a network share, the service runs as
-  NetworkService, and nobody types an id, a name or a password: the
-  Manager connects the computer with a one-time code.
+- BOOutbox is a network share (a folder on this computer is taken
+  with a note that Passport's is normally the share), the service
+  runs as NetworkService, and nobody types an id, a name or a
+  password: the Manager connects the computer with a one-time code.
 - Passport's files are only read unless the store turned on "Delete
   files from XMLGateway" (default off). Then only `OutboxCollector.cs`
   deletes from BOOutbox, once the copy is in the inbox and the day's
@@ -28,7 +29,8 @@ it first. A `.cs` file named below is in `Processor.Core/`.
 - Never drop a file; the only "never again" is a 422 with a message
   from the route itself (`UploadAnswers.cs`).
 - From the inbox every file goes at once as it came, no waiting and no
-  business-day order: `BusinessDateReader.cs` only orders a folder
+  business-day order: `BusinessDateReader.cs` (the contract test
+  compares its event kinds with the server's) only orders a folder
   read directly.
 - A watcher alone is never trusted: the folder is listed every poll,
   and the watcher is made again (at most every 30 s) when it failed,

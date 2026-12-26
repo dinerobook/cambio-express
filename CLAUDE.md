@@ -117,8 +117,9 @@ is in the file named after the arrow.
    inactive}`; after the trial only writes are refused, except under
    `WRITE_EXEMPT_PREFIXES` (`api/Core/Subscription.py`). → `api/CLAUDE.md`
 4. **Data retention** — every per-store model goes in
-   `STORE_OWNED_MODELS` (`api/Modules/Billing/Services/retention.py`)
-   so `purge_expired_stores()` cascades. → `api/CLAUDE.md`
+   `STORE_OWNED_MODELS` and `_store_owned_models()`
+   (`api/Modules/Billing/Services/retention.py`) so
+   `purge_expired_stores()` cascades. → `api/CLAUDE.md`
 5. **Customer upsert** — `Customers.Services.upsert()` is the only path
    that creates or updates `Customer` rows from the transfer form,
    shared across linked stores (`sibling_store_ids`). → `api/CLAUDE.md`,
@@ -141,7 +142,8 @@ is in the file named after the arrow.
     1-hour expiry; `/forgot-password` never reveals whether an account
     exists; superadmin is excluded from the email flow.
     → `api/Modules/Auth/CLAUDE.md`
-11. **`db.get(Model, id)`** — never `Model.query.get(id)`.
+11. **`db.get(Model, id)`** (`db.session.get` in tests) — never
+    `Model.query.get(id)`.
 12. **Referrals** — one `ReferralCode` per store, credits applied once
     in the `checkout.session.completed` webhook. → `api/CLAUDE.md`
 13. **2FA (TOTP) is mandatory for superadmin** — only the 2FA finalize
@@ -216,8 +218,8 @@ is in the file named after the arrow.
     feed and no counts; an automatic figure fills its box but the box
     stays open, a person's figure wins, and the same money typed and
     fed counts once. The Retail P&L counts no loss on a day nobody
-    counted; the Daily book shows that day's over / short, green or red
-    (owner, 2026-12-24). → `api/Modules/RetailPL/CLAUDE.md`, UI-STANDARDS §1
+    counted; the Retail Daily book shows that day's over / short, green
+    or red (owner, 2026-12-24). → `api/Modules/RetailPL/CLAUDE.md`, UI-STANDARDS §1
 
 Money modules carry an `INVARIANTS.md` (Auth, BankSync, CheckCashing,
 DailyBook, Monthly, Transfers). It loads with that module's `CLAUDE.md`; the SPA
