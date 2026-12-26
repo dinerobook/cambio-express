@@ -55,7 +55,7 @@ INSTRUCTION_FILES = [
 ]
 # The names in the two documents every rule file sends its reader to are
 # checked like a rule file's. Not read yet: the six `INVARIANTS.md`
-# files (25 names in them fail these checks today).
+# files (23 names in them fail these checks today).
 RULE_DOCS = [*INSTRUCTION_FILES, ROOT / "README.md", ROOT / "docs" / "design-system" / "UI-STANDARDS.md"]
 
 # Paths inside backticks that start at one of these roots are checked.
@@ -74,13 +74,9 @@ _EXAMPLE_FILES = {
 _FILE_ENDING = r"\.(?:py|ts|tsx|cs|csproj|css|json|yaml|yml|toml|html|ps1|sh|ini|md|mako|txt|cfg|svg)$"
 # A file named without its folder: `OutboxCollector.cs`, `navConfig.tsx`.
 _BARE_FILE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.\-]*" + _FILE_ENDING)
-# A file named by a path: `Services/naxml.py`, `api/Core/Audit.py`.
+# A file named by a path, whole or only its end: `api/Core/Audit.py`,
+# `Services/naxml.py`, `ui/dayPicker.css`.
 _FILE_PATH = re.compile(r"^[A-Za-z0-9_.\-/]+/[A-Za-z0-9_.\-]+" + _FILE_ENDING)
-# A short path is read from the rule file's own folder, or from one of these.
-_SHORT_PATH_BASES = (
-    "", "api/", "api/Modules/", "frontend/", "frontend/src/", "frontend/src/components/",
-    "desktop/windows/", "docs/design-system/", "tests/",
-)
 
 
 def _text(path: Path) -> str:
@@ -162,13 +158,13 @@ def _code_spans(text: str) -> list[str]:
 def test_every_file_a_rule_names_exists() -> None:
     """`SuperadminBIDrilldown.tsx` stayed in the README long after the
     file went. A file named alone is somewhere in the repo; one named by
-    a short path is found from the document's folder or a usual base."""
+    a path is a file whose path ends with it (a rule file names another
+    module's file as `Services/daily_feed.py`)."""
     there = set(REPO_FILES)
     names_there = {n.rsplit("/", 1)[-1] for n in REPO_FILES}
     missing = []
     for path in RULE_DOCS:
         rel = path.relative_to(ROOT).as_posix()
-        folder = rel.rsplit("/", 1)[0] + "/" if "/" in rel else ""
         for span in sorted(set(_code_spans(_text(path)))):
             token = span.rstrip(".,:;)")
             if token in _ABSENT_ON_PURPOSE | _EXAMPLE_FILES:
@@ -176,7 +172,7 @@ def test_every_file_a_rule_names_exists() -> None:
             if _BARE_FILE.match(token):
                 found = token in names_there
             elif _FILE_PATH.match(token):
-                found = any(base + token in there for base in (folder, *_SHORT_PATH_BASES))
+                found = token in there or any(n.endswith("/" + token) for n in REPO_FILES)
             else:
                 continue
             if not found:
