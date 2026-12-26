@@ -87,6 +87,11 @@ from api.Modules.Auth.Services import (
     update_profile,
     verify_password_reset_token,
 )
+from api.Modules.Auth.Services.desk_login import (
+    CheckDeskRefused,
+    DeskApp,
+    may_open_checks,
+)
 from api.Modules.Auth.Services.jwt_issuer import (
     DEFAULT_ACCESS_TOKEN_TTL_SECONDS,
     JWTIssuer,
@@ -621,12 +626,15 @@ def login_route(
             store_id=body.store_id,
             username=body.username,
             password=body.password,
+            app=body.app,
         )
         # After the password: a browser remembered on the 2FA step
         # skips the code (Services/remembered_browser.py).
         result = _try_remembered_browser(db, result, db_trusted_browser)
     except StoreDisabledError:
         raise _store_disabled_http()
+    except CheckDeskRefused as exc:
+        raise HTTPException(status_code=403, detail=str(exc))
     except AuthenticationError:
         raise HTTPException(
             status_code=401,
@@ -682,12 +690,15 @@ def login_cross_store_route(
     try:
         result = authenticate_password_cross_store(
             db, username=body.username, password=body.password,
+            app=body.app,
         )
         # After the password: a browser remembered on the 2FA step
         # skips the code (Services/remembered_browser.py).
         result = _try_remembered_browser(db, result, db_trusted_browser)
     except StoreDisabledError:
         raise _store_disabled_http()
+    except CheckDeskRefused as exc:
+        raise HTTPException(status_code=403, detail=str(exc))
     except AuthenticationError as exc:
         raise HTTPException(
             status_code=401, detail=str(exc) or "Invalid username or password",
@@ -1933,6 +1944,7 @@ _NO_STORES_TO_SWITCH = "This login has no stores to switch between."
 
 @router.get("/my-stores", response_model=MyStoresResponse)
 def my_stores_route(
+    app: DeskApp | None = None,
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> MyStoresResponse:
@@ -1944,7 +1956,10 @@ def my_stores_route(
     sign-in is linked to (``Services/linked_logins.py``, how
     accountants work). The current one is included; one row means
     there is nothing to switch to. Any other login (the platform's)
-    has no stores to switch between: 403."""
+    has no stores to switch between: 403.
+
+    ``app=check_desk`` (the Check Desk Windows app): only the stores
+    where they can use check cashing."""
     member = _switching_member(db, claims)
     linked = _linked_my_stores(db, claims)
     if member is None and not linked:
@@ -1952,7 +1967,33 @@ def my_stores_route(
     rows = list(_member_my_stores(db, claims, member).stores) if member else []
     have = {r.store_id for r in rows}
     rows += [r for r in linked if r.store_id not in have]
+    if app is not None:
+        rows = _with_check_cashing(db, claims, member, rows)
     return MyStoresResponse(stores=sorted(rows, key=lambda r: r.name.lower()))
+
+
+def _with_check_cashing(
+    db: Session, claims: dict[str, Any], member: Any,
+    rows: list[SwitchableStoreRow],
+) -> list[SwitchableStoreRow]:
+    """The rows where the person who would stand there after the
+    switch (themselves, or their linked login) has check cashing."""
+    from api.Modules.Auth.Services.linked_logins import linked_logins
+    from api.Modules.Auth.Services.members import role_at_store
+    linked = {link.store.id: link.user for link in linked_logins(db, claims)}
+
+    def opens(store_id: int) -> bool:
+        role = role_at_store(db, member, store_id)
+        if role:
+            return may_open_checks(
+                db, store_id=store_id, role=role, user_id=member.id,
+            )
+        user = linked.get(store_id)
+        return user is not None and may_open_checks(
+            db, store_id=store_id, role=user.role, user_id=user.id,
+        )
+
+    return [r for r in rows if opens(r.store_id)]
 
 
 @router.post("/switch-store", response_model=SwitchStoreResponse)

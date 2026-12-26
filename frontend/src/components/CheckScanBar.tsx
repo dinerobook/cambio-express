@@ -10,7 +10,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { Button, Input } from "./ui";
+import { CHECK_DEVICES } from "./navConfig";
+import { AppLink, Button, Input } from "./ui";
 import { useT, type MessageKey } from "../i18n";
 import { parseMicrLine, type MicrFields } from "../lib/micr";
 import {
@@ -32,6 +33,8 @@ const SCAN_ERRORS: Record<ScanErrorCode, MessageKey> = {
   failed: "checkCashing.scanFailed",
   no_app: "checkCashing.scannerOff",
 };
+
+const LOOK_AGAIN = 10_000;
 
 type Note = { tone: "ok" | "warn"; key: MessageKey } | null;
 
@@ -55,26 +58,36 @@ export function CheckScanBar({
   const [note, setNote] = useState<Note>(null);
   const box = useRef<HTMLSpanElement>(null);
 
-  const recheck = useCallback(async () => {
-    if (!app) return;
-    setStatus("checking");
-    setStatus(await scannerStatus());
-  }, [app]);
-
+  // Ask the app when the page opens, and again by itself while the
+  // scanner is missing: plugging it in is enough.
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- ask the app once when the page opens
-    void recheck();
-  }, [recheck]);
+    if (!app || status === "ready") return undefined;
+    let gone = false;
+    const look = () => {
+      void scannerStatus().then((s) => {
+        if (gone) return;
+        setStatus(s);
+        if (s === "ready") setNote(null);
+      });
+    };
+    if (status === "checking") look();
+    const timer = window.setInterval(look, LOOK_AGAIN);
+    return () => { gone = true; window.clearInterval(timer); };
+  }, [app, status]);
 
-  const ready = app && status === "ready";
+  // A line the cashier is typing is never taken away by a scanner that
+  // turns up meanwhile.
+  const ready = app && status === "ready" && line === "";
 
   // Back to the start after a clear: focus the scan button or the box.
   useEffect(() => {
     if (disabled) return;
     box.current?.querySelector<HTMLElement>("button[data-scan], input")?.focus();
+  }, [resetKey, ready, disabled]);
+  useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- a cleared form starts with no message
     setNote(null);
-  }, [resetKey, ready, disabled]);
+  }, [resetKey]);
 
   const scan = useCallback(async () => {
     if (scanning || disabled) return;
@@ -164,9 +177,7 @@ export function CheckScanBar({
             <span className={styles.warn}>{t("checkCashing.scannerOff")}</span>
           )}
           {app && status === "not_connected" && (
-            <Button type="button" tone="ghost" size="sm" disabled={disabled} onClick={() => void recheck()}>
-              {t("checkCashing.scannerRetry")}
-            </Button>
+            <AppLink to={CHECK_DEVICES} className={styles.link}>{t("devices.check")}</AppLink>
           )}
           <span className={styles.line}>
           <Input
@@ -174,7 +185,7 @@ export function CheckScanBar({
             aria-label={t("checkCashing.micrLine")}
             placeholder={t("checkCashing.micrPlaceholder")}
             title={t("checkCashing.micrHint")}
-            disabled={disabled || status === "checking"}
+            disabled={disabled}
             value={line}
             onChange={(e) => setLine(e.target.value)}
             onKeyDown={(e) => {

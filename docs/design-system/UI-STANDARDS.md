@@ -1428,9 +1428,33 @@ This is enforced by the kit, not by per-page checks:
   cashing here (confirm popup; once in 30 days) and a cashier is told
   to ask an Admin, and a plain browser gets the app to download. The
   Windows app itself is check cashing only: no app switch, no back
-  office page, search or bell item. `DeskPage.test.tsx` fails
+  office page, search or bell item. A page about the computer itself
+  (Settings → Devices) opens before it is activated
+  (`<DeskPage anyComputer>`). `DeskPage.test.tsx` fails
   when a check cashing route skips the frame or the CSS loses the
   no-scroll rules.
+- **The Check Desk Windows app has a face of its own** (owner,
+  2026-12-26: beside the back office installed as a web app, one logo
+  for both confuses people). Its mark is the family turned around, a
+  green paper check on a black square
+  (`static/check-desk-logo.svg`; the back office keeps the `$` on
+  green), on the program's icon, its sign-in and over its sidebar. Its
+  signed-out pages are drawn by `DeskAuthChrome`, which `AuthChrome`
+  picks inside the app (`inDesktopApp()`): the form beside a check going
+  through the scanner, nothing of the website and no "create account".
+  A page never asks which app it is in to draw a second version of
+  itself: only the shell, the auth chrome and the sign-in do.
+- **A window that cannot open** (an ended plan, a store or a login
+  without check cashing) is one `GateScreen`
+  (`components/GateScreen.tsx`): a mark, one line, why and who can
+  change it, the buttons. Never an empty shell with a sidebar.
+- **Something plugged into the computer** is shown on one page, check
+  cashing's Settings → Devices, never in a page's own box: connected
+  with its model, or what is wrong and what to do about it, one
+  sentence for each cause. It looks again by itself, so plugging it in
+  is enough, and a page that needs it links there ("Check the scanner
+  and camera"). The live camera is `useCamera` + `CameraView`
+  everywhere.
 - **Check cashing pictures** (check front/back, ID front/back, the
   customer's photo) go through ONE component pair in
   `components/CheckPictures.tsx`: `PictureSlot` (the saved picture

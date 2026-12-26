@@ -13,7 +13,8 @@ import {
   resetFirstLanding, workspaceFor,
 } from "../lib/workspace";
 import { fakeDeskApp, leaveDeskApp } from "../test/deskApp";
-import { mockFetch } from "../test/fetchMock";
+import { callsTo, mockFetch } from "../test/fetchMock";
+import { englishLeftovers } from "../test/i18n";
 import { renderRoute, signInAs } from "../test/renderRoute";
 import { TEST_ADMIN } from "../test/setup";
 import { ToastProvider } from "./ui/Toast";
@@ -24,13 +25,16 @@ import { ToastProvider } from "./ui/Toast";
 // person's last view remembered, and someone who may only cash
 // checks always lands in it.
 
-const session = vi.hoisted(() => ({ features: undefined as string[] | undefined }));
+const session = vi.hoisted(() => ({
+  features: undefined as string[] | undefined, storeName: "Corner Market",
+}));
 
 vi.mock("../api/account", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../api/account")>()),
   useProfile: () => ({ data: undefined }),
   useSessionStatus: () => ({
-    data: session.features ? { features: session.features } : undefined,
+    data: session.features
+      ? { features: session.features, store_name: session.storeName } : undefined,
   }),
   useStoreInfo: () => ({ data: undefined }),
 }));
@@ -200,12 +204,74 @@ describe("inside the Check Desk Windows app", () => {
     expect(screen.queryByText("Dashboard")).not.toBeInTheDocument();
   });
 
-  it("tells someone without check cashing why, and lets them sign out", () => {
+  const noBackOffice = () => {
+    expect(screen.queryByTestId("where")).not.toBeInTheDocument();
+    expect(screen.queryByRole("complementary", { name: "Primary navigation" })).not.toBeInTheDocument();
+  };
+
+  // Owner, 2026-12-26: signed in at a store without check cashing, the
+  // app showed the back office's sidebar with nothing behind it.
+  it("shows no sidebar and no page to a store without check cashing", () => {
+    session.features = ["module_money_services"];
+    for (const at of ["/dashboard", "/check-cashing", "/settings/profile"]) {
+      const shell = renderShell(at);
+      noBackOffice();
+      expect(screen.getByRole("heading", { name: "Check cashing is not available" })).toBeInTheDocument();
+      expect(screen.getByText("Corner Market")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Sign out" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Switch store" })).not.toBeInTheDocument();
+      shell.unmount();
+    }
+  });
+
+  it("tells a login without the right to ask an Admin", () => {
+    signInAs({ role: "employee", permissions: ["transfers.read"] });
+    renderShell("/dashboard");
+    noBackOffice();
+    expect(screen.getByRole("heading", { name: "Your login has no check cashing" })).toBeInTheDocument();
+    expect(screen.getByText(/Ask an Admin of/)).toBeInTheDocument();
+  });
+
+  it("shows nothing of the back office while the answer is on its way", () => {
+    session.features = undefined;
+    renderShell("/dashboard");
+    noBackOffice();
+    expect(screen.queryByText(/not available/)).not.toBeInTheDocument();
+  });
+
+  it("offers the stores that do have check cashing", async () => {
+    session.features = ["module_money_services"];
+    const calls = mockFetch({
+      "GET /api/v2/maintenance-status": { body: { enabled: false, message: "" } },
+      "GET /api/v2/auth/my-stores?app=check_desk": { body: { stores: [{
+        store_id: 2, name: "Beta Books", slug: "beta", address: "", is_current: false, is_home: false,
+      }] } },
+      "GET /api/v2/*": { body: {} },
+    });
+    renderShell("/dashboard");
+    await userEvent.click(await screen.findByRole("button", { name: "Switch store" }));
+    expect(await screen.findByText("Beta Books")).toBeInTheDocument();
+    expect(callsTo(calls, "GET /api/v2/auth/my-stores").every(
+      (c) => c.path.includes("app=check_desk"))).toBe(true);
+  });
+
+  it("has its own mark over the sidebar; the back office keeps the $", () => {
+    const shell = renderShell("/check-cashing");
+    expect(rail().querySelector('img[src="/static/check-desk-logo.svg"]')).not.toBeNull();
+    expect(within(rail()).queryByText("$")).not.toBeInTheDocument();
+    shell.unmount();
+    leaveDeskApp();
+    renderShell("/check-cashing");
+    expect(rail().querySelector('img[src="/static/check-desk-logo.svg"]')).toBeNull();
+    expect(within(rail()).getAllByText("$").length).toBeGreaterThan(0);
+  });
+
+  it("is in Spanish without check cashing", () => {
+    setLanguage("es");
     session.features = ["module_money_services"];
     renderShell("/dashboard");
-    expect(screen.queryByTestId("where")).not.toBeInTheDocument();
-    expect(screen.getByText("This app is for check cashing")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Sign out" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "El cambio de cheques no está disponible" })).toBeInTheDocument();
+    expect(englishLeftovers(document.body, ["desk."])).toEqual([]);
   });
 });
 

@@ -1,12 +1,13 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import Login from "./Login";
 import { ApiError } from "../lib/api";
 import { getCurrentIdentity } from "../lib/auth";
 import { setLanguage } from "../i18n";
+import { fakeDeskApp, leaveDeskApp } from "../test/deskApp";
 import { englishLeftovers } from "../test/i18n";
 
 // Sign-in is the front door. Pinned here (CLAUDE.md invariant #13):
@@ -46,6 +47,7 @@ function renderPage(at = "/login") {
         <Route path="/login" element={<Login />} />
         <Route path="/dashboard" element={<p>dashboard page</p>} />
         <Route path="/transfers" element={<p>transfers page</p>} />
+        <Route path="/check-cashing" element={<p>cash a check page</p>} />
         <Route path="/login/2fa/enroll" element={<p>enroll page</p>} />
       </Routes>
     </MemoryRouter>,
@@ -208,6 +210,79 @@ describe("Login", () => {
     // store is not chosen yet.
     expect(await screen.findByText("dashboard page")).toBeInTheDocument();
     expect(afterMemberLogin).toHaveBeenCalledTimes(1);
+  });
+});
+
+// Owner, 2026-12-26: the Windows app has a sign-in of its own, only for
+// check cashing, and a store without check cashing does not get in.
+describe("signing in to the Check Desk Windows app", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    api.mockReset();
+    afterMemberLogin.mockReset().mockResolvedValue("none");
+    fakeDeskApp();
+  });
+  afterEach(leaveDeskApp);
+
+  it("looks like check cashing, with nothing of the website", () => {
+    renderPage();
+    expect(screen.getByRole("heading", { name: "Sign in to cash checks" })).toBeInTheDocument();
+    // Beside the form on a wide window (jsdom has none).
+    expect(screen.getByText("Cash checks at the counter")).toBeInTheDocument();
+    expect(document.querySelector('img[src="/static/check-desk-logo.svg"]')).not.toBeNull();
+    expect(screen.queryByRole("link", { name: /Create/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Forgot?" })).toBeInTheDocument();
+  });
+
+  it("tells the server it is Check Desk and opens on Cash a check", async () => {
+    api.mockResolvedValue(ok);
+    renderPage();
+    await signIn();
+    expect(await screen.findByText("cash a check page")).toBeInTheDocument();
+    expect(api).toHaveBeenCalledWith("/api/v2/auth/login-cross-store", {
+      method: "POST", json: { username: "ana", password: "secret", app: "check_desk" },
+    });
+  });
+
+  it("stays on the sign-in with the reason when the store has no check cashing", async () => {
+    api.mockRejectedValue(new ApiError(
+      403, "Check cashing is not available for this store. Contact DineroBook to add it.", {}));
+    renderPage();
+    await signIn();
+    expect(await screen.findByText(/Check cashing is not available for this store/)).toBeInTheDocument();
+    expect(getCurrentIdentity()).toBeNull();
+    expect(afterMemberLogin).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Sign in →" })).toBeInTheDocument();
+  });
+
+  it("sends the store picked for a shared username, and picks a store over check cashing", async () => {
+    api.mockRejectedValueOnce(new ApiError(409, "Pick a store", {
+      detail: { code: "store_ambiguous", stores: [
+        { store_id: 2, store_name: "South" }, { store_id: 3, store_name: "North" }] },
+    })).mockResolvedValueOnce(ok);
+    afterMemberLogin.mockResolvedValue("pick");
+    renderPage();
+    await signIn();
+    await userEvent.click(await screen.findByRole("button", { name: /North/ }));
+    expect(await screen.findByText("cash a check page")).toBeInTheDocument();
+    expect(api).toHaveBeenLastCalledWith("/api/v2/auth/login", {
+      method: "POST",
+      json: { username: "ana", password: "secret", store_id: 3, app: "check_desk" },
+    });
+  });
+
+  it("is in Spanish, the refusal too", async () => {
+    setLanguage("es");
+    api.mockRejectedValue(new ApiError(
+      403, "Your login cannot use check cashing. Ask your store's Admin to give you access.", {}));
+    renderPage();
+    expect(englishLeftovers(document.body, ["desk.", "login."])).toEqual([]);
+    await userEvent.type(screen.getByLabelText("Correo o teléfono"), "ana");
+    await userEvent.type(screen.getByPlaceholderText("••••••••"), "x");
+    await userEvent.click(screen.getByRole("button", { name: "Iniciar sesión →" }));
+    await screen.findByRole("alert");
+    expect(englishLeftovers(document.body, ["desk.", "login."])).toEqual([]);
   });
 });
 

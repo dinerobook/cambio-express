@@ -1,0 +1,225 @@
+/* The Check Desk Windows app before sign-in (DeskAuthChrome): two
+   full-height halves, the counter on the left and the form on the
+   right. The window is never narrower than a small desktop screen; on
+   less than that the form stands alone. */
+
+.window,
+.window * {
+  box-sizing: border-box;
+}
+
+.window {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  background: var(--db-bg);
+  color: var(--db-text);
+  font-family: var(--db-font-body);
+  -webkit-font-smoothing: antialiased;
+}
+
+.counter { display: none; }
+
+.form {
+  display: flex;
+  flex-direction: column;
+  padding: 1.5rem 2rem;
+  background: var(--db-bg-elevated);
+}
+
+.top {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 1rem;
+}
+
+.link {
+  color: var(--db-text-muted);
+  font-size: 0.85rem;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.link:hover { color: var(--db-text); }
+
+.body {
+  width: 100%;
+  max-width: 24rem;
+  margin: auto;
+  padding: 1.5rem 0;
+}
+
+@media (min-width: 900px) {
+  .window { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
+
+  .form {
+    grid-column: 2;
+    grid-row: 1;
+    border-left: 1px solid var(--db-border);
+  }
+
+  .counter {
+    grid-column: 1;
+    grid-row: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 2rem;
+    padding: 2rem clamp(2rem, 4vw, 4rem);
+    overflow: hidden;
+    background:
+      radial-gradient(ellipse 60% 45% at 50% 42%, var(--db-neon-glow-15), transparent 75%),
+      var(--db-bg);
+  }
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+}
+
+.mark {
+  width: 3rem;
+  height: 3rem;
+  display: block;
+}
+
+.name {
+  display: block;
+  font-family: var(--db-font-display);
+  font-size: 1.35rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.by {
+  color: var(--db-text-muted);
+  font-size: 0.85rem;
+}
+
+/* ── The check going in ─────────────────────────────────────── */
+
+.scene {
+  width: 100%;
+  max-width: 30rem;
+  margin: 0 auto;
+  overflow: hidden;
+  padding-top: 0.5rem;
+}
+
+.paper {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  margin: 0 1.75rem;
+  padding: 1.35rem 1.35rem 1.5rem;
+  border-radius: 0.6rem 0.6rem 0 0;
+  background: var(--db-surface);
+  border: 1px solid var(--db-neon);
+  border-bottom: 0;
+  animation: feed 3.2s ease-in-out infinite alternate;
+}
+
+.line {
+  height: 0.5rem;
+  border-radius: 1rem;
+  background: var(--db-border-strong);
+}
+
+.amount {
+  position: absolute;
+  top: 1.35rem;
+  right: 1.35rem;
+  padding: 0.3rem 0.7rem;
+  border: 1px solid var(--db-border);
+  border-radius: 0.35rem;
+  font-family: var(--db-font-mono);
+  font-size: 0.95rem;
+}
+
+.rule {
+  margin-top: 1.4rem;
+  height: 1px;
+  background: var(--db-border);
+}
+
+.micr {
+  margin-top: 0.4rem;
+  font-family: var(--db-font-mono);
+  font-size: clamp(0.8rem, 1.2vw, 1rem);
+  letter-spacing: 0.08em;
+  color: var(--db-neon);
+  white-space: nowrap;
+}
+
+/* The MICR line's own marks, drawn: no font has them for sure. */
+.micr i {
+  display: inline-block;
+  width: 0.5em;
+  height: 0.75em;
+  margin: 0 0.25em;
+  border-left: 0.16em solid currentcolor;
+  border-right: 0.16em dotted currentcolor;
+}
+
+.slot {
+  position: relative;
+  height: 1.1rem;
+  border-radius: 0.55rem;
+  background: var(--db-gray-3);
+  border-top: 2px solid var(--db-neon);
+  box-shadow: 0 -10px 24px var(--db-neon-glow-25);
+}
+
+@keyframes feed {
+  from { transform: translateY(0); }
+  to { transform: translateY(1.6rem); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .paper { animation: none; }
+}
+
+/* ── What it does ───────────────────────────────────────────── */
+
+.title {
+  margin: 0 0 1rem;
+  font-family: var(--db-font-display);
+  font-size: clamp(1.6rem, 2.6vw, 2.3rem);
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+}
+
+.steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem 1.75rem;
+  color: var(--db-text-muted);
+}
+
+.steps li {
+  counter-increment: step;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.steps li::before {
+  content: counter(step);
+  font-family: var(--db-font-mono);
+  font-size: 0.8rem;
+  color: var(--db-neon);
+  border: 1px solid var(--db-neon-glow-25);
+  border-radius: 0.35rem;
+  padding: 0.1rem 0.45rem;
+}

@@ -2,16 +2,18 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
 import { activateCheckDevice, useCheckDevice, type CheckDevice } from "../api/checkCashing";
+import { GetCheckDesk } from "./GetCheckDesk";
+import { CHECK_DEVICES } from "./navConfig";
 import { PageCrumbs } from "./PageCrumbs";
 import {
-  Alert, Button, ButtonLink, Card, ConfirmDialog, Empty, ErrorState, Field, Input, Loading,
+  Alert, AppLink, Button, Card, ConfirmDialog, Empty, ErrorState, Field, Input, Loading,
   PageHeader, SectionTitle,
 } from "./ui";
 import { useT } from "../i18n";
 import { apiErrorMessage } from "../lib/api";
 import { formatDateTime } from "../lib/datetime";
 import { hasPermission } from "../lib/permissions";
-import { CHECK_DESK_INSTALLER, inDesktopApp } from "../lib/scanner";
+import { inDesktopApp } from "../lib/scanner";
 import { useDeskScreen } from "../lib/useDeskScreen";
 import styles from "./DeskPage.module.css";
 
@@ -24,11 +26,17 @@ import styles from "./DeskPage.module.css";
 // else the frame shows why. Inside the Check Desk Windows app a manager
 // can activate this one; a plain browser gets the app to download.
 
-export function DeskPage({ children }: { children: ReactNode }) {
+export function DeskPage({ children, anyComputer = false }: {
+  children: ReactNode;
+  /** A page about the computer itself, with nothing of the store on it:
+   *  the Check Desk app shows it before it is activated too. */
+  anyComputer?: boolean;
+}) {
   const wide = useDeskScreen();
   const device = useCheckDevice();
   let body: ReactNode;
   if (!wide) body = <DesktopOnly />;
+  else if (anyComputer && inDesktopApp()) body = children;
   else if (device.isError && !device.data) {
     body = (
       <DeviceError
@@ -130,11 +138,7 @@ function DeviceLock({ device }: { device: CheckDevice }) {
       {!app ? (
         <>
           <p>{t("checkCashing.needsApp")}</p>
-          <div>
-            <ButtonLink href={CHECK_DESK_INSTALLER} tone="primary">
-              {t("checkCashing.downloadApp")}
-            </ButtonLink>
-          </div>
+          <GetCheckDesk />
         </>
       ) : device.next_move_at ? (
         <Alert tone="warning">
@@ -159,6 +163,7 @@ function DeviceLock({ device }: { device: CheckDevice }) {
       ) : (
         <p className={styles.note}>{t("checkCashing.askAdmin")}</p>
       )}
+      {app && <p><AppLink to={CHECK_DEVICES}>{t("devices.check")}</AppLink></p>}
       <ConfirmDialog
         open={confirming}
         title={t("checkCashing.moveTitle")}

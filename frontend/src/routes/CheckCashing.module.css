@@ -275,3 +275,20 @@
   align-items: center;
   gap: 0.35rem;
 }
+
+/* Devices: a card's parts under each other, its buttons side by side. */
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.stack > p {
+  margin: 0;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}

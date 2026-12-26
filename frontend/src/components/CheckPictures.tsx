@@ -2,15 +2,17 @@
 // the front and back of an ID, the customer's photo. A slot shows the
 // saved picture (click to see it large) or offers the computer's
 // camera or a file; the server cleans every picture before saving it.
-// The Excella scanner will fill the check slots by itself later.
+// The Excella scanner fills the check slots by itself (CheckScanBar).
 // Rules: api/Modules/CheckCashing/INVARIANTS.md ("Pictures").
 
 import { useEffect, useRef, useState } from "react";
 
 import { useCheckPictureBlob } from "../api/checkCashing";
+import { CameraView } from "./CameraView";
 import { Alert, Button, Modal, ModalActions } from "./ui";
 import { useT } from "../i18n";
 import { apiErrorMessage } from "../lib/api";
+import { useCamera } from "../lib/camera";
 import { fileToBase64 } from "../lib/files";
 import styles from "./CheckPictures.module.css";
 
@@ -161,46 +163,10 @@ function CameraDialog({
   onClose: () => void;
 }) {
   const t = useT();
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const [problem, setProblem] = useState<string | null>(null);
-  const [live, setLive] = useState(false);
-
-  useEffect(() => {
-    if (!open) return undefined;
-    let stream: MediaStream | null = null;
-    let cancelled = false;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- reset the view each time the popup opens
-    setProblem(null);
-    setLive(false);
-    if (!navigator.mediaDevices?.getUserMedia) {
-      setProblem(t("checkCashing.noCamera"));
-      return undefined;
-    }
-    navigator.mediaDevices
-      .getUserMedia({ video: { width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false })
-      .then((s) => {
-        if (cancelled) { s.getTracks().forEach((tr) => tr.stop()); return; }
-        stream = s;
-        if (videoRef.current) {
-          videoRef.current.srcObject = s;
-          void videoRef.current.play().catch(() => undefined);
-        }
-        setLive(true);
-      })
-      .catch((err: unknown) => {
-        const name = err instanceof DOMException ? err.name : "";
-        setProblem(name === "NotAllowedError"
-          ? t("checkCashing.cameraBlocked")
-          : t("checkCashing.noCamera"));
-      });
-    return () => {
-      cancelled = true;
-      stream?.getTracks().forEach((tr) => tr.stop());
-    };
-  }, [open, t]);
+  const camera = useCamera(open);
 
   function take() {
-    const video = videoRef.current;
+    const video = camera.videoRef.current;
     if (!video || !video.videoWidth) return;
     const canvas = document.createElement("canvas");
     canvas.width = video.videoWidth;
@@ -215,15 +181,13 @@ function CameraDialog({
       open={open} onClose={onClose} title={title} size="lg" disabled={busy}
       actions={null}
     >
-      {problem ? <Alert tone="warning">{problem}</Alert> : (
-        <video ref={videoRef} className={styles.video} muted playsInline />
-      )}
+      <CameraView camera={camera} noneText={t("checkCashing.noCamera")} />
       {error && <Alert tone="error">{error}</Alert>}
       <ModalActions>
         <Button type="button" tone="secondary" onClick={onClose} disabled={busy}>
           {t("common.cancel")}
         </Button>
-        <Button type="button" onClick={take} busy={busy} disabled={!live || busy}>
+        <Button type="button" onClick={take} busy={busy} disabled={!camera.live || busy}>
           {t("checkCashing.takePicture")}
         </Button>
       </ModalActions>

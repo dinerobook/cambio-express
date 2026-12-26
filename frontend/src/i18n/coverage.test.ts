@@ -124,6 +124,12 @@ export const COVERED_FILES = [
   "components/CheckActivity.tsx",
   "components/CheckPictures.tsx",
   "components/CheckScanBar.tsx",
+  "components/CheckAppOnly.tsx",
+  "components/CheckSettingsTabs.tsx",
+  "components/CameraView.tsx",
+  "components/DeskAuthChrome.tsx",
+  "components/GetCheckDesk.tsx",
+  "routes/CheckCashingDevices.tsx",
   "components/BadCheck.tsx",
   "routes/BadChecks.tsx",
   "routes/CheckCompliance.tsx",
@@ -306,6 +312,7 @@ export const COVERED_FILES = [
   "components/ui/Textarea.tsx",
   "components/ui/Input.tsx",
   "components/StoreGate.tsx",
+  "components/GateScreen.tsx",
   "components/RouteErrorBoundary.tsx",
   "components/ui/PageSkeleton.tsx",
   "components/ui/PasswordInput.tsx",
@@ -368,7 +375,7 @@ function code(src: string): string {
 }
 
 // Text that is not a word to translate: symbols, numbers, the brand.
-const NOT_WORDS = /^[\s$·|—–•…←→✓#%0-9.,:()+-]*$|^\$$|^DineroBook$/;
+const NOT_WORDS = /^[\s$·|—–•…←→✓#%0-9.,:()+-]*$|^\$$|^(DineroBook|Check Desk)$/;
 // Acronyms read the same in both languages: MRR, ACH, CSV.
 const ACRONYM = /^[A-Z]{2,5}$/;
 // Examples that read the same in every language.

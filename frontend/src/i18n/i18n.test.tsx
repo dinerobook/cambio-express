@@ -45,6 +45,8 @@ const SAME_IN_BOTH: MessageKey[] = [
   // An example number.
   "item.caseSizeExample", "item.packUnitsExample",
   "login.copyright",
+  // The app's name, and a word Spanish spells the same.
+  "devices.app", "devices.firmware",
   // Placeholders and punctuation only.
   "posTx.tender.withBrand",
   "range.label", "pl.rangeLeftOutLine", "ach.minusPart", "ach.pullTitle",

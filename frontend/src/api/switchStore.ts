@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ACCOUNTANT_ROLE } from "../lib/access";
 import { api } from "../lib/api";
 import { getCurrentIdentity, persistLoginResponse } from "../lib/auth";
+import { inDesktopApp } from "../lib/scanner";
 import type { components } from "./openapi";
 
 // Store switching: one login that works at several stores (a store
@@ -41,11 +42,17 @@ export function isAccountantSession(): boolean {
   return getCurrentIdentity()?.role === ACCOUNTANT_ROLE;
 }
 
+/** The stores to switch between. The Check Desk Windows app is check
+ *  cashing only, so there it is the stores that have it. */
+const myStores = () => api<MyStoresResponse | undefined>(
+  `/api/v2/auth/my-stores${inDesktopApp() ? "?app=check_desk" : ""}`,
+);
+
 export function useMyStores(enabled: boolean) {
   return useQuery<MyStoresResponse>({
     enabled,
     queryKey: ["auth", "my-stores"],
-    queryFn: () => api<MyStoresResponse>("/api/v2/auth/my-stores"),
+    queryFn: async () => (await myStores()) ?? { stores: [] },
   });
 }
 
@@ -66,12 +73,14 @@ export async function switchStore(
   // re-entered after a silent refresh. An accountant's switch moved
   // the refresh row itself, so a refresh already lands in the chosen
   // store.
-  if (MEMBER_ROLES.has(body.role)) {
-    try {
-      window.localStorage.setItem(ACTIVE_STORE_KEY, String(body.store_id));
-    } catch { /* per-device convenience only */ }
-  }
+  if (MEMBER_ROLES.has(body.role)) rememberStore(body.store_id);
   return body;
+}
+
+function rememberStore(storeId: number): void {
+  try {
+    window.localStorage.setItem(ACTIVE_STORE_KEY, String(storeId));
+  } catch { /* per-device convenience only */ }
 }
 
 /** A store admin or employee just signed in. One store: nothing
@@ -82,10 +91,16 @@ export async function afterMemberLogin(): Promise<"none" | "pick"> {
   if (!isMemberSession()) return "none";
   let rows: SwitchableStoreRow[];
   try {
-    const body = await api<MyStoresResponse | undefined>("/api/v2/auth/my-stores");
-    rows = body?.stores ?? [];
+    rows = (await myStores())?.stores ?? [];
   } catch {
     return "none";
+  }
+  // On Check Desk the sign-in may land in a further store, the one with
+  // check cashing: a silent refresh must come back to it.
+  const landed = getCurrentIdentity()?.store_id;
+  if (inDesktopApp() && landed != null && !rows.some((s) => s.store_id === rememberedStoreId())) {
+    rememberStore(landed);
+    return rows.length < 2 ? "none" : "pick";
   }
   if (rows.length < 2) return "none";
   const remembered = rememberedStoreId();
