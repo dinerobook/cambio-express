@@ -11,12 +11,12 @@ Fixtures are SYNTHETIC — no store data in the repo.
 """
 import pytest
 
-from api.Core.Clock import utc_now
 from api.Modules.PosImport.Services import stage_journal_file
 from tests._app import db, db_session
 from tests.conftest import login_admin, login_employee, login_superadmin
 from tests.Modules.PosImport.movement_fixtures import fgm
 from tests.Modules.PosImport.test_naxml import _sale
+from tests._unique import unique
 
 NOT_XML = b"this is not xml at all"
 PRICE_BOOK = (
@@ -48,7 +48,7 @@ def _new_store(slug):
 
 def _mk_user(store_id, role="admin"):
     from api.Modules.Tenancy.Models import User
-    stamp = utc_now().timestamp()
+    stamp = unique()
     with db_session():
         u = User(username=f"dev-{role}-{store_id}-{stamp}@test.com",
                  role=role, full_name="Dev Target", store_id=store_id,
@@ -73,7 +73,7 @@ def _impersonate(client, store_id, role="admin"):
 def files(test_store_id):
     """One of each: a sale, a movement report, a price book the
     readers don't take, and a file that is not XML."""
-    stamp = int(utc_now().timestamp() * 1000)
+    stamp = unique()
     return {
         "sale": _stage(test_store_id, f"PJR-dev-sale-{stamp}.xml",
                        _sale(business_date="2025-03-04")),
@@ -146,7 +146,7 @@ def test_a_deactivated_superadmin_loses_it_at_once(
 
 
 def test_another_stores_file_is_not_found(client, test_store_id):
-    other = _new_store(f"dev-other-{int(utc_now().timestamp() * 1000)}")
+    other = _new_store(f"dev-other-{unique()}")
     fid = _stage(other, "PJR-other.xml", _sale())
     headers = _impersonate(client, test_store_id)
     for suffix in ("", "/raw"):

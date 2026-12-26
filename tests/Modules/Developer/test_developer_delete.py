@@ -20,7 +20,6 @@ from datetime import date, datetime
 
 import pytest
 
-from api.Core.Clock import utc_now
 from api.Modules.PosImport.Services import (
     commit_business_day, stage_journal_file, staged_events_for_day,
 )
@@ -32,6 +31,7 @@ from tests.Modules.Developer.test_developer_files import (
 from tests.Modules.PosImport.movement_fixtures import fgm
 from tests.Modules.PosImport.test_naxml import _sale
 from tests.Modules.PosImport.test_prepay_and_tax import _map_all
+from tests._unique import unique
 
 PREVIEW = "/api/v2/developer/files/delete-preview"
 DELETE = "/api/v2/developer/files/delete"
@@ -63,7 +63,7 @@ def store():
     received that day), D3 staged but not booked, D4 the open day."""
     from api.Modules.PosImport.Models import PosJournalFile
 
-    sid = _new_store(f"dev-del-{int(utc_now().timestamp() * 1000)}")
+    sid = _new_store(f"dev-del-{unique()}")
     with db_session():
         _map_all(sid, "17")
         _stage(sid, "D1-a.xml", _sale(business_date=D1))
@@ -175,7 +175,7 @@ def test_deletes_only_this_stores_files_of_the_range(client, store):
     from api.Modules.DayClose.Models import RegisterClose
     from api.Modules.PosImport.Models import PosTransaction
 
-    other = _new_store(f"dev-del-other-{int(utc_now().timestamp() * 1000)}")
+    other = _new_store(f"dev-del-other-{unique()}")
     with db_session():
         _stage(other, "OTHER-D1.xml", _sale(business_date=D1))
         db.session.commit()

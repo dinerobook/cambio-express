@@ -18,6 +18,7 @@ from api.Core.Subscription import write_block_reason
 from api.Modules.Tenancy.Models import Store
 from tests._app import db, db_session
 from tests.conftest import login_admin
+from tests._unique import unique
 
 
 def _headers(token):
@@ -48,7 +49,7 @@ def _write(client, token):
     POST with no money semantics to muddy the result."""
     return client.post(
         "/api/v2/admin/roles", headers=_headers(token),
-        json={"name": f"probe-{utc_now().timestamp()}", "matrix": {}},
+        json={"name": f"probe-{unique()}", "matrix": {}},
     )
 
 

@@ -14,7 +14,7 @@ import pytest
 from tests._app import db, db_session
 from tests._modules import turn_on_retail
 from tests.conftest import login_admin, login_superadmin
-from api.Core.Clock import utc_now
+from tests._unique import unique
 
 
 @pytest.fixture(autouse=True)
@@ -30,7 +30,7 @@ def _h(token):
 
 def _mk_admin(store_id):
     from api.Modules.Tenancy.Models import User
-    stamp = utc_now().timestamp()
+    stamp = unique()
     with db_session():
         u = User(
             username=f"imp-audit-{stamp}@test.com", role="admin",

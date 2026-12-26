@@ -6,6 +6,7 @@ import pytest
 
 from tests._app import db, db_session
 from tests.conftest import login_admin, login_superadmin
+from tests._unique import unique
 from api.Core.Clock import utc_now
 
 
@@ -16,7 +17,7 @@ def sa_headers(client):
 
 def _mk_store(name):
     from api.Modules.Tenancy.Models import Store
-    stamp = utc_now().timestamp()
+    stamp = unique()
     with db_session():
         s = Store(name=name, slug=f"tk-{stamp}", plan="trial")
         db.session.add(s)

@@ -108,6 +108,18 @@ def test_nothing_calls_timestamp_directly():
     assert offenders == [], "use utc_timestamp() from api.Core.Clock"
 
 
+def test_no_test_names_a_row_by_the_clock():
+    # On Windows the clock stands still for up to 16 ms: two rows made
+    # one after the other got one name.
+    offenders = [
+        p.relative_to(ROOT).as_posix()
+        for p in sorted((ROOT / "tests").rglob("*.py"))
+        if p.name not in {"test_one_copy_helpers.py", "test_clock_off_utc.py"}
+        and "utc_now().timestamp()" in _src(p)
+    ]
+    assert offenders == [], "use unique() from tests._unique"
+
+
 def test_utc_timestamp_reads_naive_as_utc():
     from datetime import datetime, timezone
 

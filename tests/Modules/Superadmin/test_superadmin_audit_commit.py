@@ -23,6 +23,7 @@ import pytest
 
 from tests._app import db, db_session
 from tests.conftest import login_superadmin
+from tests._unique import unique
 from api.Core.Clock import utc_now
 
 
@@ -42,7 +43,7 @@ def _seed_user(store_id, *, role="admin", email="", with_2fa=False):
     Opens its own committed transaction so the row is visible to the
     request under test (which runs in a separate session)."""
     from api.Modules.Tenancy.Models import User
-    stamp = utc_now().timestamp()
+    stamp = unique()
     with db_session():
         u = User(
             username=f"audit-target-{store_id}-{stamp}@test.com",

@@ -333,8 +333,8 @@ def test_a_repeat_inside_one_combined_file_counts_once():
 def test_the_developer_tab_shows_a_repeat_with_other_content(
     client, test_store_id,
 ):
-    from api.Core.Clock import utc_now
-    stamp = int(utc_now().timestamp() * 1000)
+    from tests._unique import unique
+    stamp = unique()
     first, second, same = (
         f"PJR-first-{stamp}.xml", f"PJR-second-{stamp}.xml",
         f"PJR-same-{stamp}.xml",
@@ -456,8 +456,8 @@ def test_promotion_override_loyalty_and_card_brand_are_stored():
 
 
 def test_the_detail_route_returns_them(client, test_store_id):
-    from api.Core.Clock import utc_now
-    name = f"PJR-detail-{int(utc_now().timestamp() * 1000)}.xml"
+    from tests._unique import unique
+    name = f"PJR-detail-{unique()}.xml"
     with db_session():
         sid = test_store_id
         _map(sid)

@@ -11,6 +11,7 @@ import pytest
 
 from tests._app import db, db_session
 from tests.conftest import login_superadmin
+from tests._unique import unique
 from api.Core.Clock import utc_now
 
 
@@ -26,7 +27,7 @@ def sa_headers(sa_token):
 
 def _mk_store(**overrides):
     from api.Modules.Tenancy.Models import Store
-    stamp = utc_now().timestamp()
+    stamp = unique()
     fields = dict(
         name="Comp Store", slug=f"comp-{stamp}", plan="trial",
         trial_ends_at=utc_now() + timedelta(days=3),

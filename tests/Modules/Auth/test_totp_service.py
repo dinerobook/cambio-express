@@ -2,6 +2,7 @@
 
 import pyotp
 from tests._app import db, db_session
+from tests._unique import unique
 from api.Core.Clock import utc_now
 
 
@@ -10,7 +11,7 @@ def _seed_user(role="employee", *, totp_secret=None, totp_enrolled_at=None):
     from tests._app import db
     s = db.session.query(Store).filter_by(slug="test-store").first()
     u = User(
-        store_id=s.id, username=f"u-{role}-{utc_now().timestamp()}@x.com",
+        store_id=s.id, username=f"u-{role}-{unique()}@x.com",
         role=role,
         totp_secret=totp_secret,
         totp_enrolled_at=totp_enrolled_at,
