@@ -116,6 +116,9 @@ internal sealed class AccessData : IOldData
                 (string)r["PK_TABLE_NAME"], (string)r["PK_COLUMN_NAME"]))
             .ToList();
 
-    private IEnumerable<DataRow> Schema(Guid what) =>
-        _connection.GetOleDbSchemaTable(what, null)?.AsEnumerable() ?? [];
+    private List<DataRow> Schema(Guid what)
+    {
+        using var table = _connection.GetOleDbSchemaTable(what, null);
+        return table is null ? [] : [.. table.Rows.Cast<DataRow>()];
+    }
 }
