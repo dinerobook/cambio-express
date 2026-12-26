@@ -79,7 +79,8 @@ permissions.
   - Edit reaches every item, except logins.
   - On the Team tab a staff user sees and manages only the staff
     below them.
-  - The Users tab lists store logins only, for everyone.
+  - The Users page (Customers → Users) lists store logins only, for
+    everyone.
 - **Nobody deletes themselves.** Deleting a staff login deletes the
   staff below it, down the chain. Each is marked `deleted_at`, signed
   out, and has its username and email freed; the row stays so the
@@ -119,5 +120,5 @@ permissions.
 
 ## Not built yet
 - Refusing a staff email on the store side (sign-up, adding an
-  employee, an owner invite).
+  employee, a store invite).
 - Giving a staff user only some stores.

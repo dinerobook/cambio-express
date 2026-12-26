@@ -23,7 +23,7 @@ it disappears the moment its work is done.
 
 **On for every store** since 2026-12-16 (owner): `notification_bell`
 is in `PERMANENT_FLAG_KEYS` (api/CLAUDE.md invariant 6), no switch.
-No store on the session (superadmin, support, an owner at the umbrella)
+No store on the session (the superadmin, a staff login)
 → `enabled: false`.
 
 **Dismissals** are the only rows: `BellDismissal`
@@ -105,8 +105,8 @@ thing to do, counted once; BankSync INVARIANTS "One engine").
 about the PERSON rather than the store they are in, today only
 `store_invite.pending` (another store invited them,
 `Auth/Services/invites.py`). It needs no box (it is their own
-business), is collected wherever they are signed in, even where the
-store has no bell (no store on the session), and is never dismissed: the dismiss route refuses its
+business), is collected in whichever store they are signed in to (a
+session with no store has no bell), and is never dismissed: the dismiss route refuses its
 kind (422) and its `BELL_ITEMS` row is `personal: true`, so no
 Dismiss button. It goes once the person answers it. Still read-only.
 

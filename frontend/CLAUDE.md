@@ -191,6 +191,10 @@ Non-negotiables:
   shared component. On desktop, navigation
   controls must not move when buttons beside them appear or change. A
   field that does not apply disappears rather than showing $0.
+- **One way to open and close** (root invariant 1). Anything that opens
+  in place is the kit `<Accordion>` / `<Disclosure>` /
+  `<DataTable expandable>`, the kit `<Caret>` on the left
+  (UI-STANDARDS §5 "Open and close").
 - **Emoji is retired from nav.** Use inline stroke SVGs matching the set
   (`stroke-width:2; stroke-linecap:round; fill:none; currentColor`).
   Emoji survives only in status / eyebrow prefixes (`⏳ ✅ 🔴 📣`) and
@@ -216,22 +220,26 @@ The nav is ONE table, `NAV` in `src/components/navConfig.tsx`, with
 one group order for every role (UI-STANDARDS §8 "Every role's sidebar
 has one structure"): Dashboard · the work (MSB · Retail for a store,
 Customers for the platform) · People · Money ·
-Reports · Setup · Account. People holds every login and every roles
-page; Setup holds store setup; Account is the person's own pages
-only. A platform login's last group is System instead of Account:
-Tickets, Audit log, Announcements, Maintenance and Devices. A store's
-work is grouped by business: MSB (money services) and Retail
+Reports · Setup · Account. What a group holds is read from `NAV`, not
+from a list here: People is a store's people and its roles page;
+Setup holds store setup; Account is the person's own pages only. A
+platform login's last group is System instead of Account; the
+platform's own team and its roles are System → Team, and every
+store's logins are Customers → Users (`api/Modules/Staff/CLAUDE.md`).
+A store's work is grouped by business: MSB (money services) and Retail
 (convenience store / gas station), each with its own reports
 (UI-STANDARDS §8). A new page belongs to
 exactly one group: add the link there and the route's access row in
 `src/lib/access.ts`. `filterNavForRole` hides items the person cannot
 open and groups left empty.
 **Developer** (a direct link after Account, `impersonation: true`) shows
-only while a superadmin is signed in AS the store
+only while a superadmin or a staff login is signed in AS the store
 (`session-status.impersonation`, passed to `filterNavForRole` by the
 shell): the register's files and their raw XML, for debugging. Its pages
 send anyone else home, and the server refuses its routes to everyone but
-an active superadmin on an impersonation token (`api/Modules/Developer`).
+an active superadmin, or an active staff login whose role has the
+Developer box (`sa_developer.read`), on an impersonation token
+(`api/Modules/Developer`).
 It only reads, but one action: Files → "Delete files" deletes the
 store's files over a range of booked days (a superadmin only, never a
 day not booked yet or the open day; the server re-checks and audits).
@@ -245,7 +253,9 @@ office rights (`lib/workspace.ts`), and someone with only check rights
 always lands in it. Its pages are titled by their `CHECK_NAV` title
 and their trail starts with the app's name. Never put a separate
 app's pages back into `NAV`: the MSB group carries ONE link that opens
-the app ("Check cashing"), and nothing else of it.
+the app ("Check cashing"), and nothing else of it. Check cashing is a
+desk program, every page a `DeskPage`: the rules are UI-STANDARDS §8
+"Check cashing is a desk program" and `api/Modules/CheckCashing/CLAUDE.md`.
 Accountant is an ordinary store role (owner, 2026-12-08): its holders
 are `employee` logins and see what its boxes open (Reports, Monthly
 P&L, Data export; no dashboard box, so they land on the first page
@@ -253,7 +263,7 @@ they may open, `homePathFor`). `ACCOUNTANT_PAGES` stays only for a
 leftover `role="accountant"` login. A login's page has ONE Role
 picker: Admin, the store's roles, or access for this one person.
 Nobody makes a login there: a person is added on Employees, and "Can
-sign in" invites them (UI-STANDARDS §1, owner 2026-12-09). Moving between
+sign in" invites them (UI-STANDARDS §2, owner 2026-12-09). Moving between
 stores is the ONE shared Switch Store popup (`SwitchStoreModal`) for
 accountants and store members alike; the accountant's chip shows only
 once their sign-in is linked to two or more stores, and a store

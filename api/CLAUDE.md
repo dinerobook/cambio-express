@@ -10,14 +10,14 @@
 pip install -r requirements.txt
 uvicorn asgi:asgi_app --reload --port 5000   # dev server on :5000
 pytest tests/                                # full suite
-python -m scripts.purge_expired_stores       # deletes inactive stores past retention
-python -m scripts.send_trial_reminders       # daily cron — trial-ending emails
-python -m scripts.send_daily_summaries       # daily cron — per-store close-out summary
-python -m scripts.send_missed_shift_digest   # daily cron — missed planned shifts
+python -m scripts.purge_expired_stores       # daily cron in render.yaml (suspended by hand on Render: README) — deletes inactive stores past retention
+python -m scripts.send_trial_reminders       # by hand (no cron in render.yaml) — trial-ending emails
+python -m scripts.send_daily_summaries       # daily cron (render.yaml) — per-store close-out summary
+python -m scripts.send_missed_shift_digest   # by hand (no cron in render.yaml) — missed planned shifts
 python -m scripts.broadcast_announcement N   # resend announcement #N
 python -m scripts.backfill_federal_tax       # one-shot — recompute Transfer.federal_tax (only when the owner asks)
 ```
-Set `DEV_RELOAD=1` for hot-reload on Python edits. The Vite dev server
+`--reload` restarts the server on Python edits. The Vite dev server
 (port 5173) handles SPA reload on its own.
 Set `LOCAL_2FA_OFF=1` to sign in as the superadmin with the password
 alone on your own computer; a deployed server ignores it (invariant 13,
@@ -39,9 +39,10 @@ First boot on an empty database seeds one login, `superadmin /
 super2025!`. `SUPERADMIN_PASSWORD` replaces that password and is read
 only then; no store login is seeded (the tests make their own).
 
-Passkey env (optional): `WEBAUTHN_RP_ID` pins the WebAuthn Relying Party
-ID in prod (`dinerobook.com`). Dev falls back to `request.host` with the
-port stripped. **Changing this value invalidates every existing
+Passkey env (optional; today only the time clock's passkeys use it, a
+login has none): `WEBAUTHN_RP_ID` pins the WebAuthn Relying Party
+ID in prod (`dinerobook.com`). Dev falls back to the request's host with
+the port stripped. **Changing this value invalidates every existing
 passkey** — they're bound to the rpId active at registration.
 
 ## Tests
@@ -71,17 +72,21 @@ the SPA (`frontend/CLAUDE.md`).
 
 **3. Trial state machine** — `Store.plan ∈ {trial, basic, pro,
 inactive}`. `get_trial_status(store)` returns `active | expiring_soon |
-grace | expired | exempt`. Routes allowed during `expired` are
-enumerated in `_TRIAL_EXEMPT` — extend it when you add routes that must
-stay reachable after the trial ends (subscribe, logout, billing portal,
-cancel, admin_subscription, password-reset routes).
+grace | expired | exempt`. In `grace` and `expired` (and for a frozen
+store) `SubscriptionGateMiddleware` (`api/Core/Subscription.py`)
+refuses every write with a 402; reads are never blocked. Paths under
+`WRITE_EXEMPT_PREFIXES` stay writable (`/auth/`, `/billing/`,
+`/subscribe`, `/webhooks/`, `/tickets`, `/superadmin/`) — extend it
+when you add a route a lapsed store must still be able to write to.
 
 **4. Data retention** — on Stripe `customer.subscription.deleted` we set
 `Store.data_retention_until = now + 180 days`; on resubscribe
 (`checkout.session.completed`) we clear it. `purge_expired_stores()`
-cascades through every per-store table (`_STORE_OWNED_MODELS` in
-`api/Modules/Billing/Services/retention.py`) before deleting the
-`Store` row. Add new per-store models to that list.
+cascades through every per-store table (`_store_owned_models()` in
+`api/Modules/Billing/Services/retention.py`, whose names are
+`STORE_OWNED_MODELS`) before deleting the `Store` row. Add a new
+per-store model to both: `tests/Modules/Billing/test_retention_service.py`
+fails when they differ.
 The superadmin's "Keep this store's data" (Billing → Overview,
 `clear-retention`) takes only `data_retention_until` off:
 `canceled_at` stays, so the store is still a cancellation and a
@@ -94,9 +99,9 @@ clock (owner, 2026-12-18): the daily clean-up first runs
 `canceled_at` and `data_retention_until` 180 days from that day, under
 the same both-empty guard. Until then Billing lists it as "Trial ended".
 
-**5. Customer upsert (linked stores)** —
-`find_or_upsert_customer()` is the only path that creates or updates
-`Customer` rows from the transfer form. Lookup order:
+**5. Customer upsert (linked stores)** — `Customers.Services.upsert()`
+(`api/Modules/Customers/Services/customers.py`) is the only path that
+creates or updates `Customer` rows from the transfer form. Lookup order:
 1. explicit `customer_id` (only reused if the target customer lives in
    a sibling store — a store linked to the current one);
 2. `(phone_country, phone_number)` across **every store that shares a
@@ -111,11 +116,12 @@ The links are the rows of `tenancy_store_owner_link` (stores that
 shared an owner before the owner role was removed, 2026-12-04); they
 are kept for this and nothing creates new ones.
 
-**6. Feature flags** — `store_feature_enabled(store, key)` resolves
-per-store override → global default → **fail-open** (undeclared flag
+**6. Feature flags** — `store_feature_enabled(db, store, key)` resolves
+per-store override → the business type's module bundle (`module_*`
+flags only) → global default → **fail-open** (undeclared flag
 returns True). New optional features gate on `addon_<key>` (add-ons) or
 a descriptive key (`bank_sync`). Declare defaults
-in `_DEFAULT_FEATURE_FLAGS`, and list the key in its part of
+in `DEFAULT_FEATURE_FLAGS`, and list the key in its part of
 `STORE_MODULE_GROUPS` (`frontend/src/lib/storeModules.ts`: MSB, Retail,
 Money, Store or Emails) so the superadmin store page shows it in the
 right tab (`tests/Core/test_store_module_groups.py`). The label and
@@ -143,10 +149,14 @@ Switches that stay: features still being built or tested
 (`check_desk`, `register_day_book`, `fuel_book`), the business modules, add-ons and plans, and the store
 emails. When one of those is finished, move it to the set.
 
-**7. Audit log** — every superadmin mutation calls `record_audit(action,
-target_type, target_id, details)`; use `audit_superadmin(db, user, ...)`
-or `audit_operator(db, claims, ...)` from `api.Core.Audit`. Don't commit
-a superadmin route that mutates state without an audit entry.
+**7. Audit log** — every superadmin mutation calls
+`audit_superadmin(db, user, action=..., target_type=..., target_id=...,
+details=...)` (a row in `audit_superadmin_log`); a store login's action
+is audited with `audit_operator(db, claims, ...)`
+(`audit_operator_log`). Both are in `api.Core.Audit` and only add the
+row: the route's commit saves it (the Superadmin controllers end with
+`_audit_and_commit`). Don't commit a superadmin route that mutates
+state without an audit entry.
 
 **12. Referrals** — `ReferralCode` is one-per-store, minted lazily by
 `ensure_referral_code(store)` when an admin on a paid plan loads any
@@ -155,7 +165,8 @@ Credits are applied by `apply_pending_referral_credits(referee_store)`
 in that webhook — $50 to the referee, $100 to the referrer, via Stripe
 `create_balance_transaction`. Idempotent: `ReferralRedemption` is the
 lockout row and `Store.referee_credit_applied_at` gates retries. The
-topbar crown reads `my_referral_code` — empty string hides it.
+topbar crown reads `referral_code` on the store info answer — none
+hides it.
 
 **15. Rate limiting** — every auth route, password-reset route and
 webhook ingest endpoint is bucketed by slowapi.
@@ -240,11 +251,12 @@ Every domain owns four layers: `Models`, `Repositories`, `Services`,
 | `Admin` | Store settings, employees, tax export |
 | `Announcements` | Global banner system + email broadcast |
 | `Audit` | Operator + superadmin audit logs, transfer audit |
-| `Auth` | Login (password + TOTP + passkey), JWT issuance, password reset, sessions, notification prefs |
+| `Auth` | Login (password + TOTP), JWT issuance, password reset, sessions, notification prefs |
 | `BankSync` | Stripe Financial Connections, `BankTransaction`, `BankRule`, `BUILTIN_BANK_RULES` |
 | `Batches` | ACH batch CRUD + linked transfers; ACH auto-reconcile (`Batches/CLAUDE.md`) |
 | `Billing` | Stripe checkout, subscriptions, add-ons, referrals, data retention |
-| `Customers` | `find_or_upsert_customer`, autocomplete search, `PHONE_COUNTRY_CODES` |
+| `CheckCashing` | Check cashing, its own app behind the top-bar "Back office \| Check cashing" switch: a desk program on one activated computer (`require_check_device`), opt-in `check_desk`, standalone: it does not read or write the daily book, the monthly P&L, Returned checks or the Transfers `Customer` table (`api/Modules/CheckCashing/CLAUDE.md`) |
+| `Customers` | `upsert` (find or create a sender), autocomplete search, `PHONE_COUNTRY_CODES` |
 | `DailyBook` | Daily report, line items, drops, deposits |
 | `Developer` | The store's Developer tab: its register's import files (BOOutBox) and what a back office wrote for the register (BOInBox), with their raw XML, for the superadmin, or a staff role with the Developer box, on an impersonation token; GET only but one audited delete (a range of booked days' files, superadmin only) |
 | `Dashboard` | Per-role landing data |
@@ -254,6 +266,7 @@ Every domain owns four layers: `Models`, `Repositories`, `Services`,
 | `ReportImport` | Parse remittance-company daily close reports (Intermex first; deterministic text-layer parse, no OCR) + commit reviewed giros into the day's MT breakdown |
 | `Reports` | Per-store + platform reports, CSV exports (registry-driven) |
 | `ReturnChecks` | Returned-check tracking + payments |
+| `Staff` | Platform staff: staff roles made from every superadmin feature (`STAFF_AREAS`) and staff logins (`role = "staff"`, no store); `require_platform(area, action)` is what every `/superadmin` route asks (`api/Modules/Staff/CLAUDE.md`) |
 | `Superadmin` | `/superadmin/*` controls, anomalies, BI reports |
 | `Support` | In-app support tickets (admin → superadmin) |
 | `Tenancy` | `Store`, `User`, `StoreEmployee`, `StoreMember`; `StoreOwnerLink` / `OwnerConnectCode` kept for the store links only |
@@ -282,7 +295,7 @@ migration that drops them (`BACKLOG.md`).
 | `Maintenance` | `MaintenanceWriteGate`: while the superadmin's Maintenance switch is on, every write from a store login gets a 503 with the maintenance sentence (owner, 2026-12-18). Reads, `/auth/`, `/superadmin/`, `/webhooks/`, the register computer's `/posimport/agent/` and platform staff (also while "Signed in as") still go through. Fails open |
 | `Observability` | structlog, Sentry, `RequestIDMiddleware`, `SecurityHeadersMiddleware`, `with_page_security_headers` |
 | `Pagination` | `PaginationParams` + `paginate()` + `paginate_list()` — the list-endpoint envelope |
-| `PasswordHash` | bcrypt wrappers |
+| `PasswordHash` | `generate_password_hash` / `check_password_hash`: scrypt, in werkzeug's string format; old `pbkdf2:sha256` hashes still verify |
 | `Permissions` | Casbin RBAC — `check_permission`, `permissions_for`, `set_store_permissions`, the rank rule (`ranks.py`), the one matrix-route path (`matrix_update.py`) |
 | `RateLimit` | slowapi singleton + `client_ip` |
 | `StoreScope` | `authorize_store_id(s)` — which stores a client-supplied id may reach (invariant 19). The token's own store is `resolve_store_scope(claims)`; never re-write that 403 inline |

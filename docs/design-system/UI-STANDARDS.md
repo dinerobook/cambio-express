@@ -46,8 +46,12 @@ gives is filled in for the person, and can be changed:
   arrives later.
 - The automatic figure stays readable under it ("Automatic: $200.00"),
   with one button back ("Use the automatic figure").
-- A store with no bank feed and no counts gets the same whole page:
-  what nobody counted is one calm sentence, never red, never a loss.
+- A store with no bank feed and no counts gets the same whole page.
+  On the Retail P&L what nobody counted is one calm sentence, never a
+  loss. The day books differ (§3 "Day books — one frame"): the MSB
+  daily book shows an over / short nobody counted without red, the
+  Retail Daily book shows it green or red all the same (owner,
+  2026-12-24).
 - The Monthly P&L (`EditMonthly`), the Retail P&L
   (`RetailPLFigureForm`) and the Daily book's register figures (§3)
   are the examples.
@@ -161,7 +165,6 @@ The only Adds that keep a page are forms that need the room:
 | Price book item (`/price-book/new`, and its edit) | scan, then what it is, what it costs and what the register does, with the profit beside it; a code an invoice does not know keeps a four-box popup |
 | Returned-check batch (`/return-checks/batches/new`) | one row per check the bank sent back |
 | Role and staff role (`/team/roles/new`, `/superadmin/staff/roles/new`) | a whole permission grid, one card per part |
-| Login (`/admin/users/new`) | the custom-access permission grid |
 | Check cashing customer / company (`/check-cashing/*/new`) | desk-app screens (`DeskPage`) |
 | Daily book, monthly P&L (`/daily/edit`, `/monthly/edit`) | money entry the person works through |
 
@@ -285,7 +288,7 @@ How the popup is built:
 adds it in the list's OWN popup and carries on with it picked. The
 invoice's Vendor picker ends with "+ New vendor" (the Price book's
 `VendorModal`), and a line's unknown scan code offers "Add to price
-book" (its `ItemModal`, starting from the code), both from
+book" (its `NewItemModal`, starting from the code), both from
 `components/PriceBookForms.tsx` and both shown only to someone who may
 add there (`catalog.update`). Never a second copy of the form, and
 never "go to the other page first".
@@ -480,8 +483,12 @@ month" button, and the copies inside `EditDailyBook.tsx`). Owner,
   to the month) with a `<DayStepLabel>` dead centre, and on the right
   `<OverShortReadout>`, one pill (Locked · when, else Saved · when) and
   `<LockButton>`. It stays on screen while a day loads.
-  A number that is not an answer yet (the store's cash is not counted)
-  passes `pending`: the reason under it, and no red.
+  On the MSB daily book a number that is not an answer yet (the
+  store's cash is not counted) passes `pending`: the reason under it,
+  and no red. The Retail Daily book never passes it: its over / short
+  is always green or red (owner, 2026-12-24), with a `note` under it
+  ("Closing cash not typed yet") while it is not even and no closing
+  cash is typed.
 - `<ColumnHeader>`: one per column, sticky under the toolbar (not on a
   phone), a 3px stripe on top and the column's total in mono. Stripe
   tones: `accent` money in, `negative` money out (the only tone that
@@ -1334,10 +1341,10 @@ This is enforced by the kit, not by per-page checks:
     `/account/departments`); the trail follows the sidebar.
 
   A page with parts of its own shows them as **route tabs** under its
-  header (`components/SuperadminTabs.tsx`, `StaffTabs`), never as
+  header (`components/SuperadminTabs.tsx`, `components/TeamTabs.tsx`), never as
   another sidebar item:
   - Billing: Overview / Discounts;
-  - Staff: People / Roles.
+  - Team: Team / Team roles.
 
   Every tab has its own URL; its page keeps the parent's title and
   trail. One store's details and actions live on its page (Stores →
@@ -1848,9 +1855,9 @@ is on for every store (owner, 2026-11-04; permanent, no switch, since
   shown, and the server only sends items the person's permissions,
   modules and features allow.
 - **Items about the person** (`personal: true` in `BELL_ITEMS`: a
-  store's invite) have no Dismiss button and show even where the
-  store's bell is off; they go once the person answers them on the
-  page they link to.
+  store's invite) have no Dismiss button and show in whichever store
+  the person is signed in to; they go once the person answers them on
+  the page they link to.
 - **Adding an item** is a server source (rules in
   `api/Modules/Notifications/CLAUDE.md`) plus one row in `BELL_ITEMS`
   (`lib/bellItems.ts`): words, icon, link — sentence case, every word
