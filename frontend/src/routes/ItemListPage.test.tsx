@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import ItemListPage from "./ItemListPage";
 import ItemPage from "./ItemPage";
+import PriceBook from "./PriceBook";
 import type { MockHandler } from "../test/fetchMock";
 import { callsTo, mockFetch } from "../test/fetchMock";
 import { englishLeftovers } from "../test/i18n";
@@ -53,6 +54,7 @@ function mock(over: Record<string, MockHandler> = {}) {
 function open(at = "/price-book/categories/6") {
   return renderRouteWithGuard(
     <Routes>
+      <Route index element={<PriceBook />} />
       <Route path="categories/:id" element={<ItemListPage kind="category" />} />
       <Route path="groups/:id" element={<ItemListPage kind="group" />} />
       <Route path="new" element={<ItemPage />} />
@@ -112,6 +114,28 @@ describe("ItemListPage: what is in it", () => {
     expect(await screen.findByText("No items in it yet")).toBeInTheDocument();
     expect(screen.getByLabelText("Scan an item to add it")).toHaveFocus();
     expect(screen.queryByLabelText("Search")).toBeNull();
+  });
+
+  it("a new one opens on its page as soon as it is made", async () => {
+    const made: unknown[] = [];
+    mock({
+      [`GET ${API}/items`]: { body: paged([]) },
+      [`GET ${API}/categories`]: () => ({ body: { categories: [...made] } }),
+      [`POST ${API}/categories`]: () => {
+        made.push({ ...SODA, item_count: 0 });
+        return { status: 201, body: { category: made[0] } };
+      },
+    });
+    open("/price-book?tab=categories");
+    await userEvent.click(await screen.findByRole("button", { name: "+ Category" }));
+    await userEvent.type(screen.getByLabelText(/^Category name/), "Soda{Enter}");
+    const gone = vi.fn();
+    await waitFor(() => {
+      if (screen.queryByText(/not on your list any more/)) gone();
+      expect(screen.getByRole("heading", { name: /Soda/ })).toBeInTheDocument();
+    }, { interval: 1 });
+    expect(gone).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Scan an item to add it")).toHaveFocus();
   });
 
   it("one that was deleted says so", async () => {

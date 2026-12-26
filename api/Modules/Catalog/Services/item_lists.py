@@ -210,6 +210,7 @@ def price_group(
 
 
 __all__ = [
-    "add_row", "change_group_items", "change_items", "delete_row", "find_row", "group_price", "item_count",
+    "add_row", "change_group_items", "change_items", "delete_row",
+    "find_row", "group_price", "item_count",
     "list_rows", "others_at_another_price", "price_group", "rename_row",
 ]

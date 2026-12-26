@@ -56,7 +56,8 @@ export default function ItemListPage({ kind }: { kind: ItemListKind }) {
       </PageShell>
     );
   }
-  if (list.isLoading) return <PageSkeleton />;
+  // One made a moment ago is not in the list the tab had read.
+  if (list.isFetching) return <PageSkeleton />;
   return (
     <PageShell maxWidth="72rem">
       <PageCrumbs via={trail} />
