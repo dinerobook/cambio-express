@@ -13,8 +13,9 @@ internal sealed class AccessData : IOldData
     private static readonly string[] Engines =
         ["Microsoft.Jet.OLEDB.4.0", "Microsoft.ACE.OLEDB.16.0", "Microsoft.ACE.OLEDB.12.0"];
 
-    /// <summary>Jet's own number for "Not a valid password".</summary>
-    private const string WrongPassword = "3031";
+    /// <summary>OLE DB's "authentication failed": Jet's "Not a valid
+    /// password", whatever language Windows is in.</summary>
+    private const int WrongPassword = unchecked((int)0x80040E4D);
 
     private readonly OleDbConnection _connection;
 
@@ -76,7 +77,7 @@ internal sealed class AccessData : IOldData
                 connection.Open();
                 return connection;
             }
-            catch (OleDbException e) when (e.Errors.Cast<OleDbError>().Any(x => x.SQLState == WrongPassword))
+            catch (OleDbException e) when (e.ErrorCode == WrongPassword)
             {
                 connection.Dispose();
                 throw new OldDataException(
@@ -85,7 +86,7 @@ internal sealed class AccessData : IOldData
             catch (Exception e) when (e is OleDbException or InvalidOperationException)
             {
                 connection.Dispose();
-                problems.Add($"{engine}: {e.Message}");
+                problems.Add($"{engine}: {e.Message} (0x{e.HResult:X8})");
             }
         }
         throw new OldDataException($"Windows could not open the database.\n\n{string.Join("\n", problems)}");
