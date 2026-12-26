@@ -6,10 +6,10 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-LineSource = Literal["book", "invoices", "bank", "typed", "lottery", "fuel", "estimate"]
+LineSource = Literal["book", "invoices", "bank", "typed", "fuel", "estimate"]
 LeftOutReason = Literal[
-    "derived", "commission", "subtotal", "carried", "fuel_invoices",
-    "lottery_sheet", "lottery_line", "typed", "choice", "paid_from_register",
+    "derived", "subtotal", "carried", "fuel_invoices",
+    "lottery_line", "typed", "choice", "paid_from_register",
     "changed", "real_commission",
 ]
 EntrySection = Literal["cost", "fuel", "income", "expense"]
@@ -115,8 +115,6 @@ class RetailPLResponse(_Shape):
     # The closing cash was typed on at least one day.
     cash_counted: bool
     cash_over_short_cents: int
-    lottery_over_short_cents: int
-    over_short_cents: int
     net_profit_cents: int
     left_out: list[RetailPLLeftOut]
     checks: RetailPLChecks

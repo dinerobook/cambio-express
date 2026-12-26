@@ -75,7 +75,7 @@ export function MoneyInput({
    *  money-transfer grid), so a narrow column still shows ~7 digits. */
   dense?: boolean;
   /** Let a leading "-" through, for the rare figure that can be below
-   *  zero (the lottery receipt's adjustments). Off by default: every
+   *  zero (a figure below zero on the Retail P&L). Off by default: every
    *  other money box keeps refusing a minus. */
   allowNegative?: boolean;
   /** For a box where empty and 0 are not the same (an empty daily book

@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 
-import { api } from "../lib/api";
+import { api, ApiError } from "../lib/api";
 import { fileToBase64 } from "../lib/files";
 import type { components } from "./openapi";
 
@@ -13,6 +13,13 @@ export type ItemUpdate = components["schemas"]["ItemUpdateRequest"];
 export type VendorWrite = components["schemas"]["VendorWriteRequest"];
 export type VendorUpdate = components["schemas"]["VendorUpdateRequest"];
 
+export type Category = components["schemas"]["CategoryRow"];
+export type PriceGroup = components["schemas"]["PriceGroupRow"];
+export type ItemChange = components["schemas"]["ItemChangeRow"];
+
+type ItemChangeList = components["schemas"]["ItemChangeListResponse"];
+type CategoryList = components["schemas"]["CategoryListResponse"];
+type PriceGroupList = components["schemas"]["PriceGroupListResponse"];
 type VendorListResponse = components["schemas"]["VendorListResponse"];
 type VendorResponse = components["schemas"]["VendorResponse"];
 type ItemResponse = components["schemas"]["ItemResponse"];
@@ -33,6 +40,8 @@ export interface ItemListQuery {
   page: number;
   departmentId: string;
   vendorId: string;
+  categoryId?: string;
+  priceGroupId?: string;
   sort?: string;
   dir?: string;
   perPage?: number;
@@ -48,6 +57,8 @@ export function fetchItemsPage(params: ItemListQuery): Promise<ItemList> {
   if (params.q) qs.set("q", params.q);
   if (params.departmentId) qs.set("department_id", params.departmentId);
   if (params.vendorId) qs.set("vendor_id", params.vendorId);
+  if (params.categoryId) qs.set("category_id", params.categoryId);
+  if (params.priceGroupId) qs.set("price_group_id", params.priceGroupId);
   return api<ItemList>(`/api/v2/catalog/items?${qs}`);
 }
 
@@ -57,6 +68,110 @@ export function useItems(params: ItemListQuery) {
     queryFn: () => fetchItemsPage(params),
     placeholderData: (prev) => prev,
   });
+}
+
+/** One item, for its page. Never from the cache: the page's boxes start
+ *  from this answer, so an old one would be typed over a newer save. */
+export function useItem(id: number | null) {
+  return useQuery<ItemResponse>({
+    queryKey: ["catalog", "item", id],
+    queryFn: () => api<ItemResponse>(`/api/v2/catalog/items/${id}`),
+    enabled: id != null,
+    gcTime: 0,
+  });
+}
+
+/** Every price and cost an item had, newest first. */
+export function useItemChanges(id: number, page: number) {
+  return useQuery<ItemChangeList>({
+    queryKey: ["catalog", "item", id, "changes", page],
+    queryFn: () =>
+      api<ItemChangeList>(`/api/v2/catalog/items/${id}/changes?page=${page}`),
+    placeholderData: (prev) => prev,
+  });
+}
+
+export function useCategories(enabled = true) {
+  return useQuery<CategoryList>({
+    queryKey: ["catalog", "categories"],
+    queryFn: () => api<CategoryList>("/api/v2/catalog/categories"),
+    enabled,
+  });
+}
+
+export function usePriceGroups(enabled = true) {
+  return useQuery<PriceGroupList>({
+    queryKey: ["catalog", "price-groups"],
+    queryFn: () => api<PriceGroupList>("/api/v2/catalog/price-groups"),
+    enabled,
+  });
+}
+
+/** Add a category, or give one another name. */
+export async function saveCategory(
+  id: number | null, body: { name: string },
+): Promise<Category> {
+  const res = await api<components["schemas"]["CategoryResponse"]>(
+    `/api/v2/catalog/categories${id == null ? "" : `/${id}`}`,
+    { method: id == null ? "POST" : "PUT", json: body },
+  );
+  return res.category;
+}
+
+/** Its items stay, with no category. */
+export async function deleteCategory(id: number): Promise<{ ok: boolean }> {
+  return api<{ ok: boolean }>(`/api/v2/catalog/categories/${id}`, {
+    method: "DELETE",
+  });
+}
+
+/** Add a price group, or change one. A price goes on every item in it. */
+export async function savePriceGroup(
+  id: number | null, body: { name: string; price?: number },
+): Promise<PriceGroup> {
+  const res = await api<components["schemas"]["PriceGroupResponse"]>(
+    `/api/v2/catalog/price-groups${id == null ? "" : `/${id}`}`,
+    { method: id == null ? "POST" : "PUT", json: body },
+  );
+  return res.price_group;
+}
+
+/** Its items stay, each at the price it has. */
+export async function deletePriceGroup(id: number): Promise<{ ok: boolean }> {
+  return api<{ ok: boolean }>(`/api/v2/catalog/price-groups/${id}`, {
+    method: "DELETE",
+  });
+}
+
+/** Put items in a category or price group and take others out. An item
+ *  that joins a group takes its price; `price` only when the group has
+ *  none yet. */
+export async function changeListItems(
+  kind: "category" | "group", id: number,
+  body: { add?: number[]; remove?: number[]; price?: number },
+): Promise<Category | PriceGroup> {
+  if (kind === "category") {
+    const res = await api<components["schemas"]["CategoryResponse"]>(
+      `/api/v2/catalog/categories/${id}/items`, { method: "POST", json: body },
+    );
+    return res.category;
+  }
+  const res = await api<components["schemas"]["PriceGroupResponse"]>(
+    `/api/v2/catalog/price-groups/${id}/items`, { method: "POST", json: body },
+  );
+  return res.price_group;
+}
+
+/** Saving a price that other items of its price group share asks first
+ *  (409 `price_group`): how many more change, and the group's name. */
+export function groupPriceQuestion(
+  err: unknown,
+): { group: string; count: number } | null {
+  if (!(err instanceof ApiError) || err.status !== 409) return null;
+  const detail = (err.body as { detail?: unknown } | null)?.detail as
+    { code?: string; group?: string; count?: number } | undefined;
+  return detail?.code === "price_group"
+    ? { group: detail.group ?? "", count: detail.count ?? 0 } : null;
 }
 
 export async function createVendor(body: VendorWrite): Promise<VendorResponse> {

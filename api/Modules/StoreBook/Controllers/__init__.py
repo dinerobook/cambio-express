@@ -212,7 +212,6 @@ def _day_payload(db: Session, entry: StoreDailyEntry) -> StoreBookDayResponse:
         # holds something on them, its own lines added.
         layout=layout_for(db, store_id, entry),  # type: ignore[arg-type]
         register_day=_register_payload(db, entry),
-        lottery_over_short_cents=_lottery_over_short(db, entry),
         previous_closing=_previous_closing(db, entry),
     )
 
@@ -230,24 +229,6 @@ def _previous_closing(
     )
 
 
-def _lottery_on(db: Session, store_id: int) -> bool:
-    """Whether the store has the Lottery module, whose day sheet's
-    over / short joins the Daily book's."""
-    from api.Modules.Billing.Services.feature_flags import enabled_module_flags
-    from api.Modules.Tenancy.Models import Store
-    store = db.get(Store, store_id)
-    return store is not None and "module_lottery" in enabled_module_flags(db, store)
-
-
-def _lottery_over_short(db: Session, entry: StoreDailyEntry) -> int | None:
-    """The day's lottery over / short, for a store with the Lottery
-    module; None without a typed receipt."""
-    from api.Modules.Lottery.Services.day_sheet import lottery_over_short
-    if not _lottery_on(db, int(entry.store_id)):
-        return None
-    return lottery_over_short(db, int(entry.store_id), entry.entry_date)
-
-
 @router.get("/month", response_model=StoreBookMonthResponse)
 def storebook_month_route(
     year: int = Query(..., ge=2000, le=2100),
@@ -260,17 +241,9 @@ def storebook_month_route(
     require_permission(claims, "day_close", "read")
     store_id = resolve_store_scope(claims)
     rows = month_summary(db, store_id, year, month)
-    # The Lottery day sheet's over / short, the same figure the day
-    # page adds to its own (``_lottery_over_short``), so a day's pill
-    # on the calendar says what the day says.
     from calendar import monthrange
-    from api.Modules.Lottery.Services.day_sheet import lottery_over_shorts
     first = date(year, month, 1)
     last = date(year, month, monthrange(year, month)[1])
-    lottery = (
-        lottery_over_shorts(db, store_id, first, last)
-        if _lottery_on(db, store_id) else {}
-    )
 
     # Fuel rollups for the header cards come from the entries
     # themselves rather than a second query shape.
@@ -286,13 +259,7 @@ def storebook_month_route(
     return StoreBookMonthResponse(
         year=year, month=month,
         rows=[
-            StoreBookMonthRow(
-                **r,
-                lottery_over_short_cents=lottery.get(
-                    date.fromisoformat(r["entry_date"]),
-                ),
-            )
-            for r in rows
+            StoreBookMonthRow(**r) for r in rows
         ],
         sales_checks=_month_checks(
             db, store_id, first, last,

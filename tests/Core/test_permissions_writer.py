@@ -91,12 +91,12 @@ def test_global_rows_are_a_per_resource_overlay(restore_global):
     m["transfers"] = {"read": True, "create": False, "update": False, "delete": False}
     set_global_permissions("employee", m)
     assert check_permission("employee", 777, "transfers", "read") is True
-    assert check_permission("employee", 777, "lottery", "read") is False
-    # Pretend lottery joined the platform after that save: drop its
-    # marker and the default for it comes back, nothing else moves.
-    rows = [(r, a) for r, a in _rows("employee", "global") if r != "lottery"]
+    assert check_permission("employee", 777, "support_tickets", "read") is False
+    # Pretend support tickets joined the platform after that save: drop its
+    # marker and the default for them comes back, nothing else moves.
+    rows = [(r, a) for r, a in _rows("employee", "global") if r != "support_tickets"]
     P._replace_subject_rows("global", {"employee": rows})
-    assert check_permission("employee", 777, "lottery", "read") is True
+    assert check_permission("employee", 777, "support_tickets", "read") is True
     assert check_permission("employee", 777, "transfers", "create") is False
 
 
@@ -125,7 +125,7 @@ def test_boot_seeds_a_new_resource_once(restore_global):
     from api.Core.Permissions import check_permission, get_global_matrix, set_global_permissions
     with db_session():
         assert seed_new_resources(db.session) == [
-            "lottery", "day_close", "catalog", "day_lock", "bank_dismiss",
+            "day_close", "catalog", "day_lock", "bank_dismiss",
             "check_cashing", "check_cashing_manage",
             "departments", "chart_of_accounts", "fuel_setup",
             "register_connection", "tv_display", "roles", "payroll",
@@ -134,28 +134,28 @@ def test_boot_seeds_a_new_resource_once(restore_global):
             "fuel_invoices", "retail_pl",
         ]
     m = get_global_matrix()["matrix"]["employee"]
-    m["lottery"] = {a: False for a in ("create", "read", "update", "delete")}
+    m["support_tickets"] = {a: False for a in ("create", "read", "update")}
     set_global_permissions("employee", m)
-    assert check_permission("employee", 777, "lottery", "create") is False
+    assert check_permission("employee", 777, "support_tickets", "create") is False
     with db_session():
         assert seed_new_resources(db.session) == []  # already seeded
-    assert check_permission("employee", 777, "lottery", "create") is False
+    assert check_permission("employee", 777, "support_tickets", "create") is False
 
 
 def test_additive_seed_skips_a_role_that_mentions_the_resource(restore_global):
     import api.Core.Permissions as P
     from api.Core.Permissions import check_permission, ensure_resource_defaults, set_global_permissions
     m = P.get_global_matrix()["matrix"]["employee"]
-    m["lottery"] = {a: False for a in ("create", "read", "update", "delete")}
+    m["support_tickets"] = {a: False for a in ("create", "read", "update")}
     set_global_permissions("employee", m)  # writes a __none__ marker
-    assert ensure_resource_defaults("lottery") == 0
-    assert check_permission("employee", 777, "lottery", "create") is False
+    assert ensure_resource_defaults("support_tickets") == 0
+    assert check_permission("employee", 777, "support_tickets", "create") is False
     # A role with NO row for the resource (a save from before it
     # existed) does get the default, once.
-    rows = [(r, a) for r, a in _rows("employee", "global") if r != "lottery"]
+    rows = [(r, a) for r, a in _rows("employee", "global") if r != "support_tickets"]
     P._replace_subject_rows("global", {"employee": rows})
-    assert ensure_resource_defaults("lottery") == 2
-    assert ("lottery", "create") in _rows("employee", "global")
+    assert ensure_resource_defaults("support_tickets") == 2
+    assert ("support_tickets", "create") in _rows("employee", "global")
 
 
 # ── Finding 8: one transaction, last writer wins ──

@@ -1,5 +1,5 @@
 """``api.Core.Clock.parse_iso_day`` — the one YYYY-MM-DD parser the
-store-day routes share (DailyBook, Catalog, Lottery, DayClose,
+store-day routes share (DailyBook, Catalog, DayClose,
 StoreBook each used to carry a private copy with its own 422 text).
 
 The 422 detail is ``{"field", "message"}``; the SPA's
@@ -71,13 +71,6 @@ def test_dailybook_bad_period_bound(client, test_store_id):
         headers=_h(client, test_store_id),
     )
     _assert_detail(resp, "to")
-
-
-def test_lottery_bad_day(client, test_store_id):
-    resp = client.get(
-        "/api/v2/lottery/day/2026-13-45", headers=_h(client, test_store_id),
-    )
-    _assert_detail(resp, "day")
 
 
 def test_dayclose_bad_day(client, test_store_id):

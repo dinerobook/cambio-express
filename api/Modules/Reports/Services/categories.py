@@ -176,17 +176,6 @@ STORE_REPORT_CATEGORIES: list[dict[str, Any]] = [
         ],
     },
     {
-        "key":   "lottery",
-        "label": "Lottery",
-        "icon":  '<svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9V7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2a2 2 0 0 0 0 6v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-6z"/><path d="M13 5v2"/><path d="M13 11v2"/><path d="M13 17v2"/></svg>',
-        "reports": [
-            {"key": "lottery_day_counts",
-             "label": "Lottery day counts",
-             "description": "Tickets sold and value per pack from the day-close counts.",
-             "url": "/lottery"},
-        ],
-    },
-    {
         "key":   "price_book",
         "label": "Price book",
         "icon":  '<svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.6 13.4L11 3H4v7l9.6 10.4a2 2 0 0 0 2.8 0l4.2-4.2a2 2 0 0 0 0-2.8z"/><path d="M7.5 6.5h.01"/></svg>',

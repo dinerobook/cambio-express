@@ -10,7 +10,7 @@ from tests.conftest import login_admin, login_superadmin
 
 AREAS = (
     "departments", "chart_of_accounts", "fuel_setup", "fuel_invoices",
-    "retail_pl", "catalog", "lottery", "purchases",
+    "retail_pl", "catalog", "purchases",
 )
 
 
@@ -66,7 +66,7 @@ def test_the_stores_admin_cannot_give_it_to_themselves(client, test_store_id):
 
 
 def test_old_ticks_are_taken_off_once(test_store_id):
-    """The Price book, Lottery and Purchases had a Delete box before: a
+    """The Price book and Purchases had a Delete box before: a
     grid saved then may hold a tick that did nothing since. It starts
     unticked, and a tick given later stays."""
     from api.Core.Permissions import (
@@ -95,7 +95,7 @@ def test_old_ticks_are_taken_off_once(test_store_id):
         role = StoreRole(store_id=test_store_id, name="Old clerk")
         role.permissions = [
             StoreRolePermission(store_id=test_store_id, resource=r, action=a)
-            for r, a in (("catalog", "read"), ("lottery", "delete"))
+            for r, a in (("catalog", "read"), ("purchases", "delete"))
         ]
         db.session.add(role)
         db.session.commit()
@@ -106,7 +106,7 @@ def test_old_ticks_are_taken_off_once(test_store_id):
         with db_session():
             assert split_store_boxes(db.session) is True
         assert may("catalog", "read")
-        for area in ("catalog", "purchases", "lottery"):
+        for area in ("catalog", "purchases"):
             assert not may(area, "delete"), area
         with db_session():
             role = db.session.get(StoreRole, role_id)
@@ -124,10 +124,10 @@ def test_old_ticks_are_taken_off_once(test_store_id):
 def test_an_area_left_with_no_box_is_written_off():
     """Never handed back by the row for all stores underneath."""
     from api.Core.Permissions.split_resources import without_boxes
-    boxes = frozenset({("lottery", "delete")})
+    boxes = frozenset({("purchases", "delete")})
     assert without_boxes(
-        [("lottery", "delete"), ("catalog", "read")], boxes,
-    ) == [("catalog", "read"), ("lottery", "__none__")]
+        [("purchases", "delete"), ("catalog", "read")], boxes,
+    ) == [("catalog", "read"), ("purchases", "__none__")]
     assert without_boxes(
-        [("lottery", "delete"), ("lottery", "read")], boxes,
-    ) == [("lottery", "read")]
+        [("purchases", "delete"), ("purchases", "read")], boxes,
+    ) == [("purchases", "read")]

@@ -194,11 +194,6 @@ class StoreBookDayResponse(BaseModel):
     # stale copy of the field list.
     layout: list[StoreBookColumnSpec]
     register_day: StoreBookRegisterDay | None
-    # The lottery over / short of the day's lottery sheet (the terminal's
-    # receipt against the register), which the page adds to its own
-    # over / short (owner, 2026-12-15). Null when nobody typed the
-    # receipt, or the store has no Lottery module.
-    lottery_over_short_cents: int | None
     # Shown under Opening balance for the person to take; never put in
     # the box by itself. Null when the sheet before has no closing cash.
     previous_closing: StoreBookPreviousClosing | None
@@ -243,10 +238,6 @@ class StoreBookMonthRow(BaseModel):
     sales_cents: int
     over_short_cents: int
     is_locked: bool
-    # The Lottery day sheet's over / short for the day, which the page
-    # adds to ``over_short_cents`` like the day page does; None without
-    # the Lottery module or a typed receipt.
-    lottery_over_short_cents: int | None = None
 
 
 class StoreBookMonthResponse(BaseModel):

@@ -89,8 +89,7 @@ def test_vendor_item_count(client, test_store_id):
 def test_item_crud_and_search(client, test_store_id):
     h = _admin(client, test_store_id)
     _mk_item(client, h, "012345678905", "Monster Energy 16oz")
-    _mk_item(client, h, "2", "7lb ice bag", pos_code_format="plu",
-             price=2.99)
+    _mk_item(client, h, "2", "7lb ice bag", price=2.99)
 
     # Name substring match.
     body = client.get(
@@ -147,10 +146,10 @@ def test_item_links_validate_and_clear(client, test_store_id):
     })
     assert resp.status_code == 404
 
-    # 0 clears an optional link on update.
+    # null clears an optional link on update.
     resp = client.put(
         f"/api/v2/catalog/items/{item['id']}", headers=h,
-        json={"vendor_id": 0},
+        json={"vendor_id": None},
     )
     assert resp.status_code == 200
     assert resp.json()["item"]["vendor_id"] is None
@@ -197,7 +196,7 @@ def test_price_book_bundle_by_business_type(client, test_store_id):
 
 def test_item_editor_fields_roundtrip(client, test_store_id):
     """item_number / size / case fields / EBT persist on create,
-    PATCH individually, and clear via the 0 sentinel."""
+    change one by one, and null takes them off."""
     h = _admin(client, test_store_id)
     item = _mk_item(
         client, h, pos_code="345", name="ROOTS GINGER ( POUND )",
@@ -222,10 +221,10 @@ def test_item_editor_fields_roundtrip(client, test_store_id):
     assert row["item_number"] == "4612"
     assert row["case_size"] == 30
 
-    # 0 clears the nullable case fields.
+    # null clears the case fields.
     cleared = client.put(
         f"/api/v2/catalog/items/{item['id']}", headers=h,
-        json={"case_size": 0, "case_cost": 0},
+        json={"case_size": None, "case_cost": None},
     )
     assert cleared.status_code == 200
     row = cleared.json()["item"]
@@ -234,15 +233,16 @@ def test_item_editor_fields_roundtrip(client, test_store_id):
 
 
 def test_item_editor_fields_default_empty(client, test_store_id):
-    """Items created without the new fields keep safe defaults —
-    imports and old clients are unaffected."""
+    """Only a code and a name: what the store never said is empty, and
+    tax and EBT are the department's."""
     h = _admin(client, test_store_id)
     item = _mk_item(client, h, pos_code="777", name="Plain item")
     assert item["item_number"] == ""
     assert item["size"] == ""
     assert item["case_size"] is None
     assert item["case_cost"] is None
-    assert item["is_ebt"] is False
+    assert item["is_ebt"] is None and item["is_taxable"] is None
+    assert item["taxed"] is None  # no department to follow
 
 
 # ── Edge paths: validation, 404/409, cross-store, audit ────
@@ -385,7 +385,7 @@ def test_item_create_blank_scan_code_and_validation(client, test_store_id):
     # Schema-level validation -> 422.
     for bad in (
         {"pos_code": "1", "name": "X", "price": -1},
-        {"pos_code": "1", "name": "X", "pos_code_format": "ean"},
+        {"pos_code": "1", "name": "X", "unit_of_measure": "dozen"},
         {"pos_code": "1"},
     ):
         assert client.post("/api/v2/catalog/items", headers=h,
@@ -405,15 +405,13 @@ def test_item_update_scan_code_rules(client, test_store_id):
     assert client.put(url, headers=h,
                       json={"pos_code": "200"}).status_code == 200
     resp = client.put(url, headers=h, json={
-        "pos_code": "300", "pos_code_format": "plu",
+        "pos_code": "300",
         "name": "Item B2", "cost": 1.25, "is_taxable": False,
         "item_number": "N1",
     })
     assert resp.status_code == 200, resp.text
     row = resp.json()["item"]
-    assert (row["pos_code"], row["pos_code_format"], row["name"]) == (
-        "300", "plu", "Item B2",
-    )
+    assert (row["pos_code"], row["name"]) == ("300", "Item B2")
     assert row["cost"] == 1.25 and row["is_taxable"] is False
     assert row["item_number"] == "N1"
     assert client.get(f"/api/v2/catalog/items?q={a['pos_code']}",
@@ -436,14 +434,14 @@ def test_item_update_unknown_and_other_store_is_404(client, test_store_id):
         assert resp.status_code == 404
 
 
-def test_item_update_clears_department_with_zero(client, test_store_id):
+def test_item_update_clears_department_with_null(client, test_store_id):
     h = _admin(client, test_store_id)
     dept = client.post("/api/v2/dayclose/departments", headers=h, json={
         "name": "Dairy",
     }).json()["department"]
     item = _mk_item(client, h, "77", "Milk", department_id=dept["id"])
     resp = client.put(f"/api/v2/catalog/items/{item['id']}", headers=h,
-                      json={"department_id": 0})
+                      json={"department_id": None})
     assert resp.status_code == 200
     assert resp.json()["item"]["department_id"] is None
 

@@ -42,6 +42,8 @@ const SAME_IN_BOTH: MessageKey[] = [
   "fuel.pay.cardNamed", "fuel.inv.gradeGallons",
   // A payment program's name.
   "dept.ebt", "sb.ebt", "pay.place.ebt",
+  // An example number.
+  "item.caseSizeExample",
   "login.copyright",
   // Placeholders and punctuation only.
   "posTx.tender.withBrand",

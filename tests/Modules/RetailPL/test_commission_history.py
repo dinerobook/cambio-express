@@ -12,7 +12,6 @@ import pytest
 
 from api.Modules.DayClose.Models import Department
 from api.Modules.DayClose.Services import delete_department, update_department
-from api.Modules.Lottery.Models import LotteryDaySheet
 from api.Modules.PosImport.Models import (
     PosMerchandiseCodeMovement as Mcm, PosMiscSummaryMovement as Msm,
     PosTaxLevelMovement as Tlm,
@@ -305,7 +304,7 @@ def test_a_formula_for_one_lottery_leaves_the_others_estimate():
         assert _pl(sid).net_profit_cents == 15_000
 
 
-@pytest.mark.parametrize("real", ["typed", "bank", "receipt"])
+@pytest.mark.parametrize("real", ["typed", "bank"])
 @pytest.mark.parametrize("percent", [0.05, 0])
 def test_a_daily_book_line_and_a_real_figure_are_one_commission(real, percent):
     from api.Modules.RetailPL.Services.shapes import RetailPLError
@@ -319,11 +318,8 @@ def test_a_daily_book_line_and_a_real_figure_are_one_commission(real, percent):
         if real == "typed":
             with pytest.raises(RetailPLError, match="Daily book line has the lottery"):
                 _typed(sid, "lottery", 4_700)
-        elif real == "bank":
-            _named_income(sid, "Lottery commission", 4_700, "bank")
         else:
-            db.session.add(LotteryDaySheet(store_id=sid, day=D, commissions_cents=4_700))
-            db.session.commit()
+            _named_income(sid, "Lottery commission", 4_700, "bank")
         pl = _pl(sid)
         assert (pl.sales_cents, pl.net_profit_cents) == (0, 4_700)
         # The Dashboard's sales leave it out too.
@@ -339,27 +335,6 @@ def test_a_small_bank_charge_is_no_commission():
 
 
 # ── A figure a person said ─────────────────────────────────────
-
-
-def test_a_figure_for_the_receipts_is_the_whole_months():
-    with db_session():
-        sid = _store("said-sheet")
-        d = _dept(sid, "Scratch", "lottery_sell")
-        for n in range(3):
-            _sell(sid, d, 100_000, D + timedelta(days=n))
-        db.session.add(LotteryDaySheet(store_id=sid, day=D, commissions_cents=5_100))
-        db.session.commit()
-        assert _pl(sid).net_profit_cents == 15_100
-        _change(sid, "lottery_commission", 16_000)
-        pl = _pl(sid)
-        cut = D + timedelta(days=1)
-        first, rest = _pl(sid, date(2026, 11, 1), cut), _pl(
-            sid, cut + timedelta(days=1), date(2026, 11, 30),
-        )
-    assert pl.net_profit_cents == 16_000
-    assert _why(pl)[(LOT, "real_commission")] == 15_000
-    # The month's figure is on its last day; the parts add up to it.
-    assert first.net_profit_cents + rest.net_profit_cents == 16_000
 
 
 def test_a_figure_said_for_the_estimate_outlives_the_percent():

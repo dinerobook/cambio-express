@@ -207,15 +207,6 @@ describe("Store daily book: saving", () => {
     await type("Taxable", "-12.50");
     await waitFor(() => expect(sent()).toEqual([{ taxable_sales: -1_250 }]));
   });
-
-  it("expects the cash that also covers the lottery's over / short", async () => {
-    // In $100, out $0: $100 should be there. The lottery is $2 over, so
-    // $98 brings the day to nothing over or short.
-    fetchDay.mockResolvedValue(sheet(
-      { taxable_sales: 10_000 }, { lottery_over_short_cents: 200 }));
-    await renderPage();
-    expect(screen.getByText("Expected $98.00")).toBeInTheDocument();
-  });
 });
 
 describe("Store daily book: a day not on the sheet yet", () => {

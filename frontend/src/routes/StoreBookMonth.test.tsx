@@ -112,21 +112,6 @@ describe("StoreBookMonth", () => {
     expect(screen.queryByText(/✓ Matches/)).not.toBeInTheDocument();
   });
 
-  // The day page adds the Lottery day sheet's over / short to its own;
-  // the calendar's pill says the same (2026-12-17).
-  it("adds the lottery over / short to the day's pill", () => {
-    state = {
-      ...state,
-      data: {
-        ...state.data!,
-        rows: [{ ...state.data!.rows[0], lottery_over_short_cents: 200 }],
-      },
-    };
-    renderPage();
-    expect(screen.getByText("−$22.63")).toBeInTheDocument();
-    expect(screen.queryByText("−$24.63")).not.toBeInTheDocument();
-  });
-
   // Owner, 2026-12-24: every day with a sheet shows it, green or red.
   it("shows over, even and short in every day with a sheet", () => {
     const day = state.data!.rows[0];

@@ -69,7 +69,7 @@ def test_msb_store_admin_has_msb_areas_and_not_retail(test_store_id):
     for resource in ("transfers", "customers", "batches", "daily_book",
                      "return_checks"):
         assert _all(test_store_id, resource), resource
-    for resource in ("lottery", "day_close", "catalog", "check_cashing",
+    for resource in ("day_close", "catalog", "purchases", "check_cashing",
                      "check_cashing_manage"):
         assert not any(
             _admin_can(test_store_id, resource, a) for a in actions_for(resource)
@@ -82,7 +82,7 @@ def test_cstore_admin_has_retail_and_not_msb():
         assert not _admin_can(sid, resource), resource
     for resource in ("day_close", "return_checks"):
         assert _all(sid, resource), resource
-    for resource in ("lottery", "catalog", "purchases"):
+    for resource in ("catalog", "purchases"):
         assert _all_but_delete(sid, resource), resource
 
 
@@ -94,30 +94,30 @@ def test_areas_of_no_module_are_always_the_admins(test_store_id):
 
 
 def test_a_module_switch_changes_the_admin_at_once(client, test_store_id):
-    _ensure_flag("module_lottery")
+    _ensure_flag("module_price_book")
     sa = login_superadmin(client)
-    url = f"/api/v2/feature-flags/module_lottery/stores/{test_store_id}"
-    assert not _admin_can(test_store_id, "lottery")
+    url = f"/api/v2/feature-flags/module_price_book/stores/{test_store_id}"
+    assert not _admin_can(test_store_id, "catalog")
 
     r = client.put(url, headers=_h(sa), json={"enabled": True})
     assert r.status_code == 200, r.text
-    assert _all_but_delete(test_store_id, "lottery")
+    assert _all_but_delete(test_store_id, "catalog")
     admin = login_admin(client, test_store_id)
-    assert client.get("/api/v2/lottery/games",
+    assert client.get("/api/v2/catalog/vendors",
                       headers=_h(admin)).status_code == 200
 
     r = client.put(url, headers=_h(sa), json={"enabled": False})
     assert r.status_code == 200, r.text
-    assert not _admin_can(test_store_id, "lottery")
-    assert client.get("/api/v2/lottery/games",
+    assert not _admin_can(test_store_id, "catalog")
+    assert client.get("/api/v2/catalog/vendors",
                       headers=_h(admin)).status_code == 403
 
     # Clearing the override goes back to the business type's default
-    # (msb_hybrid: lottery off).
+    # (msb_hybrid: price book off).
     r = client.put(url, headers=_h(sa), json={"enabled": True})
-    assert _admin_can(test_store_id, "lottery")
+    assert _admin_can(test_store_id, "catalog")
     assert client.delete(url, headers=_h(sa)).status_code == 204
-    assert not _admin_can(test_store_id, "lottery")
+    assert not _admin_can(test_store_id, "catalog")
 
 
 def test_a_store_row_for_admin_changes_nothing(test_store_id):
@@ -145,7 +145,7 @@ def test_the_admin_row_is_never_edited_but_the_employee_row_saves(
     assert "admin" not in got["has_overrides"]
     # The page shows what the Admin really holds: the store's modules.
     assert got["matrix"]["admin"]["transfers"]["delete"] is True
-    assert got["matrix"]["admin"]["lottery"]["read"] is False
+    assert got["matrix"]["admin"]["catalog"]["read"] is False
 
     off = {r: {a: False for a in RBAC_ACTIONS} for r in RBAC_RESOURCES}
     assert client.put(url, headers=_h(admin),
@@ -161,10 +161,10 @@ def test_the_admin_row_is_never_edited_but_the_employee_row_saves(
 
 
 def test_an_employee_does_not_follow_modules(test_store_id):
-    """msb_hybrid has lottery off, yet the Employee keeps the lottery
-    grants its role gives it: only the Admin follows modules."""
+    """msb_hybrid has the price book off, yet the Employee keeps the
+    price book grants its role gives it: only the Admin follows modules."""
     from api.Core.Permissions import check_permission
-    assert check_permission("employee", test_store_id, "lottery", "read") is True
+    assert check_permission("employee", test_store_id, "catalog", "read") is True
     assert check_permission("employee", test_store_id, "transfers", "delete") is False
 
 

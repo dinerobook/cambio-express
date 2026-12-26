@@ -11,12 +11,9 @@ day, as the difference from the automatic figure of that month, so two
 halves of a month still add up to the month.
 
 **It never counts money twice.** When the line's money goes to another
-line later (the person types that bill, the lottery's receipt is typed,
-a bank row changes category), that part comes off the changed figure;
-with none of it left the figure is named under "Not counted".
-
-A figure said for the lottery terminal's commission is the month's: the
-estimate of the days nobody typed a receipt for goes to "Not counted".
+line later (the person types that bill, a bank row changes category),
+that part comes off the changed figure; with none of it left the figure
+is named under "Not counted".
 """
 from __future__ import annotations
 
@@ -44,15 +41,14 @@ FUEL_COST = "fuel_cost"
 MAX_CENTS = 100_000_000_00
 # Reasons money of a line is left out because another line counts it.
 MOVED = frozenset({
-    "typed", "commission", "lottery_sheet", "lottery_line", "fuel_invoices",
+    "typed", "lottery_line", "fuel_invoices",
 })
 # The lines that are a source's own: the page names them.
 OWN_KEYS = (
-    FUEL_COST, "invoices", "lottery", "lottery_commission", "fuel_card_fees",
-    LOTTERY_ESTIMATE, OTHER_ESTIMATE,
+    FUEL_COST, "invoices", "lottery", "fuel_card_fees", LOTTERY_ESTIMATE,
+    OTHER_ESTIMATE,
 )
 
-LOTTERY_SHEET = "lottery_commission"
 ESTIMATES = (LOTTERY_ESTIMATE, OTHER_ESTIMATE)
 
 WorkOut = Callable[[date, date], RetailPL]
@@ -112,10 +108,8 @@ def apply_figures(
     months: dict[date, RetailPL] = {}
     changes: list[tuple[RetailPLFigure, str, int, int]] = []
     names = _names(db, store_id)
-    said = {row.month for row in rows if row.key == LOTTERY_SHEET}
     aside: dict[str, int] = {}
     fuel: list[tuple[RetailPLFigure, FuelPart]] = []
-    drop: list[RetailPL] = []
     for row in rows:
         if row.month not in months:
             whole = (row.month, month_end(row.month))
@@ -123,9 +117,9 @@ def apply_figures(
                 out if whole == (out.d_from, out.d_to) else work_out(*whole)
             )
         month = months[row.month]
-        if row.key == LOTTERY_ESTIMATE and (
-            row.month in said           # the month's commission is said
-            or (row.amount_cents and _all_receipts(row, month))
+        if (
+            row.key == LOTTERY_ESTIMATE and row.amount_cents
+            and _all_replaced(row, month)
         ):
             continue
         if row.key == FUEL_COST:
@@ -136,8 +130,6 @@ def apply_figures(
             changes.append((
                 row, found[0], found[1].amount_cents, _counting(row, month),
             ))
-            if row.key == LOTTERY_SHEET:
-                drop.append(replace(month, lottery_days=dict(month.lottery_days)))
             continue
         elif row.key in ESTIMATES and not _real_there(row.key, month):
             # The percent was taken off since; what was said stands.
@@ -148,8 +140,6 @@ def apply_figures(
         # the figure too would count that money twice, so it is named.
         if row.key in names:
             aside[row.key] = aside.get(row.key, 0) + row.amount_cents
-    for month in drop:
-        _drop_estimate(out, month)
     for row, part in fuel:
         _change_fuel(out, row, part)
     for row, section, auto, figure in changes:
@@ -170,28 +160,9 @@ def _real_there(key: str, month: RetailPL) -> bool:
     if any(x.key == key and x.reason == REAL_FIGURE for x in month.left_out):
         return True
     return key == LOTTERY_ESTIMATE and any(
-        x.key in ("lottery", LOTTERY_SHEET) or x.source == "book"
+        x.key == "lottery" or x.source == "book"
         for x in month.other_income
     )
-
-
-def _drop_estimate(out: RetailPL, month: RetailPL) -> None:
-    """Take the lottery's estimate of a whole month off the statement,
-    on its last day like every change."""
-    cents = sum(whole - real for whole, real in month.lottery_days.values())
-    if not cents:
-        return
-    line = _line_for(out, LOTTERY_ESTIMATE, "other_income", month)
-    line.amount_cents -= cents
-    if not line.amount_cents:
-        out.other_income.remove(line)
-    for left in out.left_out:
-        if left.key == LOTTERY_ESTIMATE and left.reason == REAL_FIGURE:
-            left.amount_cents += cents
-            return
-    out.left_out.append(LeftOut(
-        key=LOTTERY_ESTIMATE, name="", amount_cents=cents, reason=REAL_FIGURE,
-    ))
 
 
 def _counting(row: RetailPLFigure, month: RetailPL) -> int:
@@ -208,7 +179,7 @@ def _counting(row: RetailPLFigure, month: RetailPL) -> int:
 
 def _said_for(row: RetailPLFigure, month: RetailPL) -> tuple[int, int]:
     """Of the days a lottery estimate was changed for: what they come to
-    by the percent, and how much of it a receipt has replaced."""
+    by the percent, and how much of it a real figure has replaced."""
     said_for = {int(day) for day in (row.for_days or "").split(",") if day}
     days = [
         x for day, x in month.lottery_days.items() if day.day in said_for
@@ -216,17 +187,17 @@ def _said_for(row: RetailPLFigure, month: RetailPL) -> tuple[int, int]:
     return sum(cents for cents, _real in days), sum(real for _cents, real in days)
 
 
-def _all_receipts(row: RetailPLFigure, month: RetailPL) -> bool:
-    """Every day the figure was said for has its receipt now: nothing is
-    left of it, and the days since are the estimate's again."""
+def _all_replaced(row: RetailPLFigure, month: RetailPL) -> bool:
+    """Every day the figure was said for has its real commission now:
+    nothing is left of it."""
     whole, replaced = _said_for(row, month)
     return 0 < whole == replaced
 
 
 def _estimate_counting(row: RetailPLFigure, month: RetailPL) -> int:
-    """The same for the lottery's estimate, by its days: a day the
-    figure was said for whose receipt is typed since takes its share of
-    the estimate off. A new percent or a corrected sale moves nothing."""
+    """The same for the lottery's estimate: a line whose real commission
+    is known since takes its share of the estimate off. A new percent or
+    a corrected sale moves nothing."""
     whole, replaced = _said_for(row, month)
     if row.amount_cents <= 0 or whole <= 0 or not 0 < replaced <= whole:
         return row.amount_cents

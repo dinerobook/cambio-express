@@ -349,7 +349,7 @@ def rebuild_transactions(
                 reporting_date=shown,
                 line_seq=line.line_seq,
                 status=line.status,
-                pos_code=(line.pos_code or "")[:30],
+                pos_code=(line.pos_code or "")[:100],
                 pos_code_format=(line.pos_code_format or "")[:20],
                 description=(line.description or "")[:160],
                 entry_method=(line.entry_method or "")[:20],

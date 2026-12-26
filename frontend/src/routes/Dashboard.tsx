@@ -199,20 +199,6 @@ function AdminPanel({ d }: { d: AdminDashboard }) {
             />
           </>
         )}
-        {d.lottery && (
-          <KpiCard
-            label={t("dash.lotteryOn", { date: formatShortDate(d.lottery.date) })}
-            value={fmtMoney2(d.lottery.value)}
-            sub={
-              d.lottery.uncounted_active_packs > 0
-                ? tn("dash.packsUncounted", d.lottery.uncounted_active_packs, fmtNumber)
-                : tn("dash.ticketsSold", d.lottery.tickets_sold, fmtNumber)
-            }
-            tone={
-              d.lottery.uncounted_active_packs > 0 ? "warning" : "positive"
-            }
-          />
-        )}
         {d.purchases && (
           <KpiCard
             label={t("dash.purchases30")}
@@ -663,24 +649,6 @@ function EmployeePanel({ d }: { d: EmployeeDashboard }) {
               <AppLink to="/store-book" className="ds-link" style={{ color: tokens.accent }}>
                 {t("dash.openDailyBook")}
               </AppLink>
-            }
-          />
-        )}
-        {d.lottery && (
-          <KpiCard
-            label={t("dash.lotteryCounts")}
-            value={
-              d.lottery.uncounted_active_packs > 0
-                ? t("dash.nPending", { count: fmtNumber(d.lottery.uncounted_active_packs) })
-                : t("dash.done")
-            }
-            sub={
-              <AppLink to="/lottery" className="ds-link" style={{ color: tokens.accent }}>
-                {t("dash.countPacks")}
-              </AppLink>
-            }
-            tone={
-              d.lottery.uncounted_active_packs > 0 ? "warning" : "positive"
             }
           />
         )}

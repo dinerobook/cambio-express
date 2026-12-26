@@ -27,6 +27,10 @@ from api.Modules.DayClose.Models import (
 )
 
 
+# The accounting rows behind the Lottery type: sold, and paid out.
+LOTTERY_TYPES = ("lotto_sell", "lottery_sell", "lotto_cash", "lottery_cash")
+
+
 class DepartmentTypeError(Exception):
     """A type that cannot be taken; ``status`` is the HTTP code."""
 

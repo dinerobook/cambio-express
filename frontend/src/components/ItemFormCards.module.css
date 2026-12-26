@@ -1,0 +1,70 @@
+/* The item page's cards (ItemFormCards.tsx). */
+
+.grid,
+.thirds {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  align-items: start;
+}
+
+/* Money boxes are short: three on one row. */
+.thirds {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+/* A picker and the button that adds to its list, on one row. */
+.pick {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.5rem;
+  align-items: start;
+}
+
+/* Beside the box, not beside its label: the label's line plus the
+   field's own gap; as tall as the box. */
+.pickAdd {
+  margin-top: 1.685rem;
+  min-height: 2.75rem !important;
+}
+
+.band {
+  margin: 0;
+  font-family: var(--db-font-body);
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--db-text-muted);
+}
+
+.thirds + .band {
+  margin-top: 0.5rem;
+}
+
+.ticks {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.9rem;
+  margin-top: 1.1rem;
+}
+
+.tickNote {
+  display: block;
+  color: var(--db-text-muted);
+  font-size: 0.85rem;
+}
+
+.summaryName {
+  margin: 0 0 0.75rem;
+  font-family: var(--db-font-display);
+  font-size: 1.1rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 38rem) {
+  .grid,
+  .thirds {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

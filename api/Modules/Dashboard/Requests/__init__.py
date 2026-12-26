@@ -32,13 +32,6 @@ class DaySales(_Strict):
     amount: float
 
 
-class LotterySnapshot(_Strict):
-    date: str
-    tickets_sold: int
-    value: float
-    uncounted_active_packs: int
-
-
 class RegisterActivityBlock(_Strict):
     date: str
     is_today: bool
@@ -181,7 +174,6 @@ class AdminDashboard(_Strict):
     today: str
     modules: list[str]
     top_departments: TopDepartments | None
-    lottery: LotterySnapshot | None
     sales: SalesBlock | None
     purchases: PurchasesBlock | None
     clocked_in: list[ClockedInRow]
@@ -229,7 +221,6 @@ class EmployeeDashboard(_Strict):
     today: str
     modules: list[str]
     store_sales: DaySales | None
-    lottery: LotterySnapshot | None
     # ``register`` is a BaseModel method name, so the field takes it
     # as an alias.
     register_: RegisterActivityBlock | None = Field(alias="register")

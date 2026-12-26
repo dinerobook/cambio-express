@@ -4,7 +4,7 @@ figure replaces the estimate, never adds to it.
 """
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import date
 from decimal import Decimal
 
 import pytest
@@ -111,21 +111,6 @@ def _lottery_category(sid):
     made = create_category(db.session, sid, "Lottery commission", "income")
     db.session.commit()
     return made.slug
-
-
-def test_the_lottery_receipt_replaces_its_own_day():
-    from api.Modules.Lottery.Models import LotteryDaySheet
-    with db_session():
-        sid = _store("est-sheet")
-        d = _dept(sid, "Scratch", "lottery_sell")
-        _sell(sid, d, 100_000)
-        _sell(sid, d, 60_000, D + timedelta(days=1))
-        db.session.add(LotteryDaySheet(store_id=sid, day=D, commissions_cents=5_400))
-        db.session.commit()
-        pl = _pl(sid)
-    assert _amounts(pl.other_income) == {
-        ("lottery", "lottery_commission"): 5_400, EST: 3_000,
-    }
 
 
 def test_a_daily_book_commission_line_replaces_it():
@@ -372,50 +357,25 @@ def test_a_persons_line_takes_the_kind_of_what_goes_on_it():
     assert [x.name for x in pl.checks.pass_through_in_sales] == ["Old tickets"]
 
 
-def test_a_changed_estimate_moves_only_with_a_receipt():
-    from api.Modules.Lottery.Models import LotteryDaySheet
-
-    def receipt(day):
-        db.session.add(LotteryDaySheet(store_id=sid, day=day, commissions_cents=2_000))
-        db.session.commit()
-
+def test_a_changed_estimate_moves_only_with_a_real_figure():
     def shown():
         return _amounts(_pl(sid).other_income)[EST]
 
     with db_session():
         sid = _store("est-moves")
-        d = _dept(sid, "Lottery", "lottery_sell")
-        days = [D + timedelta(days=n) for n in range(4)]
-        for day in days[:3]:
-            _sell(sid, d, 100_000, day)
-        receipt(days[0])
-        _change(sid, "lottery_estimate", 9_000)         # for days 2 and 3
-        update_department(db.session, sid, d.id, commission_rate=0.08)
-        _sell(sid, d, 150_000, days[0])                 # a receipt day corrected
-        assert shown() == 9_000
-        _sell(sid, d, 100_000, days[3])                 # a day after it was said
-        receipt(days[3])
-        assert shown() == 9_000
-        receipt(days[1])                                # half of what it covers
-        assert shown() == 4_500
-
-
-def test_a_changed_estimate_ends_when_its_last_day_has_a_receipt():
-    """Seen in the browser, 2026-12-23: the estimate was changed on the
-    22nd, that day's receipt was typed, and the sales of the 23rd then
-    earned nothing for the rest of the month."""
-    from api.Modules.Lottery.Models import LotteryDaySheet
-    with db_session():
-        sid = _store("est-ends")
-        d = _dept(sid, "Lottery", "lottery_sell")
-        _sell(sid, d, 100_000, D)
-        _change(sid, "lottery_estimate", 4_800)
-        _sell(sid, d, 200_000, D + timedelta(days=1))
-        assert _amounts(_pl(sid).other_income)[EST] == 4_800    # still the month's
-        db.session.add(LotteryDaySheet(store_id=sid, day=D, commissions_cents=5_200))
+        scratch = _dept(sid, "Scratch", "lottery_sell")
+        lotto = _dept(sid, "Lotto", "lotto_sell")
+        for d in (scratch, lotto):
+            _sell(sid, d, 100_000)
+        _change(sid, "lottery_estimate", 9_000)
+        for d in (scratch, lotto):
+            update_department(db.session, sid, d.id, commission_rate=0.08)
         db.session.commit()
-        pl = _pl(sid)
-        assert _amounts(pl.other_income) == {
-            ("lottery", "lottery_commission"): 5_200, EST: 10_000,
-        }, _amounts(pl.other_income)
-        assert next(x for x in pl.other_income if x.key == EST[1]).auto_cents is None
+        assert shown() == 9_000                     # never with a new percent
+        real = _line(sid, "Lotto commission")
+        entry = db.session.query(StoreDailyEntry).filter_by(store_id=sid).one()
+        set_cents(entry, real, 5_000)
+        db.session.commit()
+        assert shown() == 4_500                     # half of what it covers
+
+

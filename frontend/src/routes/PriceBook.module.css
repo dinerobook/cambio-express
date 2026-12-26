@@ -2,12 +2,6 @@
    primitives don't cover (CLAUDE.md inline-styles-vs-modules). The
    item and vendor popups have their own (components/PriceBookForms). */
 
-.modalForm {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-}
-
 .toolbarActions {
   display: flex;
   gap: 0.5rem;

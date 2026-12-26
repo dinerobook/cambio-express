@@ -1,19 +1,18 @@
 """The universal product catalog (``retail_product``).
 
 Every store keeps its own price-book item (price, cost, department,
-tax, vendor). When the item's scan code is a real GTIN it also points
-at one shared ``Product`` row, so the next store that scans the same
-barcode gets the name and size filled in.
+tax, vendor). When the item's scan code is a shared one (5 characters
+or more, ``barcodes.py``) it also points at one ``Product`` row, so the
+next store that scans the same code gets the name and size filled in.
 
-Rules (the reasons are in ``Models.Product`` and ``barcodes.py``):
-
-* Only codes ``normalize_scan_code`` calls a GTIN are shared. PLUs and
-  doubtful codes stay the store's own and never link.
-* The first store to bring a GTIN names it; later stores never
+* The first store to bring a code names it; later stores never
   overwrite the shared name (their own wording stays on their item).
+  Only the superadmin corrects it (``product_admin.py``).
 * An item with no real name (an import row without a description gets
-  a stand-in like "Item 0123") never creates a product — it only links
+  a stand-in like "Item 0123") never creates a product: it only links
   to one that already exists.
+* A product the superadmin deleted is not made again by a store and
+  fills nothing in; the items that had it stay as they are.
 * Nothing here reads or returns another store's price, cost or item.
 """
 from __future__ import annotations
@@ -29,13 +28,13 @@ from api.Modules.Catalog.Services.barcodes import ScanCode, normalize_scan_code
 
 NAME_MAX = 160
 SIZE_MAX = 40
-# How many GTINs one IN (...) query carries.
+# How many keys one IN (...) query carries.
 _CHUNK = 500
 
 
 @dataclass(frozen=True)
 class ProductSeed:
-    gtin: str
+    key: str
     name: str
     size: str = ""
 
@@ -45,11 +44,18 @@ def _chunks(values: list[str]) -> Iterable[list[str]]:
         yield values[i:i + _CHUNK]
 
 
-def products_by_gtin(db: Session, gtins: Iterable[str]) -> dict[str, Product]:
-    wanted = sorted({g for g in gtins if g})
+def products_by_key(
+    db: Session, keys: Iterable[str], *, deleted: bool = False,
+) -> dict[str, Product]:
+    """The products of these keys; ``deleted`` = those the superadmin
+    took off too."""
+    wanted = sorted({k for k in keys if k})
     found: dict[str, Product] = {}
     for part in _chunks(wanted):
-        for p in db.query(Product).filter(Product.gtin.in_(part)).all():
+        query = db.query(Product).filter(Product.gtin.in_(part))
+        if not deleted:
+            query = query.filter(Product.is_active.is_(True))
+        for p in query.all():
             found[str(p.gtin)] = p
     return found
 
@@ -57,7 +63,7 @@ def products_by_gtin(db: Session, gtins: Iterable[str]) -> dict[str, Product]:
 def _insert_ignoring_existing(
     db: Session, rows: list[dict[str, Any]],
 ) -> None:
-    """INSERT the rows, skipping any GTIN another request created in
+    """INSERT the rows, skipping any code another request created in
     the meantime (two stores importing the same file at once)."""
     if not rows:
         return
@@ -82,24 +88,25 @@ def _insert_ignoring_existing(
 def ensure_products(
     db: Session, seeds: Iterable[ProductSeed], *, source: str,
 ) -> tuple[dict[str, Product], int]:
-    """Product rows for every seed's GTIN, creating the missing ones.
-    Returns ``(gtin → Product, how many were created)``. Existing rows
-    are never changed."""
-    by_gtin: dict[str, ProductSeed] = {}
+    """Product rows for every seed, creating the missing ones.
+    Returns ``(key → Product, how many were created)``. Existing rows
+    are never changed; a deleted one is neither made again nor
+    returned."""
+    by_key: dict[str, ProductSeed] = {}
     for s in seeds:
         name = s.name.strip()[:NAME_MAX]
-        if s.gtin and name and s.gtin not in by_gtin:
-            by_gtin[s.gtin] = ProductSeed(s.gtin, name, s.size.strip()[:SIZE_MAX])
-    have = products_by_gtin(db, by_gtin)
+        if s.key and name and s.key not in by_key:
+            by_key[s.key] = ProductSeed(s.key, name, s.size.strip()[:SIZE_MAX])
+    have = products_by_key(db, by_key, deleted=True)
     missing = [
-        {"gtin": g, "name": s.name, "size": s.size, "source": source[:20]}
-        for g, s in by_gtin.items() if g not in have
+        {"gtin": k, "name": s.name, "size": s.size, "source": source[:20]}
+        for k, s in by_key.items() if k not in have
     ]
     if missing:
         db.flush()
         _insert_ignoring_existing(db, missing)
-        have.update(products_by_gtin(db, [str(m["gtin"]) for m in missing]))
-    return have, len(missing)
+        have.update(products_by_key(db, [str(m["gtin"]) for m in missing]))
+    return {k: p for k, p in have.items() if p.is_active}, len(missing)
 
 
 def link_item(
@@ -107,20 +114,20 @@ def link_item(
 ) -> ScanCode:
     """Point ``item.product_id`` at the shared product for its scan
     code (creating the product when the item has a real name), or clear
-    it for a store code. Returns the normalized code."""
+    it for a code of its own. Returns the normalized code."""
     code = normalize_scan_code(item.pos_code)
-    if code.gtin is None:
+    if code.key is None:
         item.product_id = None
         return code
     if named:
         products, _ = ensure_products(
             db,
-            [ProductSeed(code.gtin, str(item.name or ""), str(item.size or ""))],
+            [ProductSeed(code.key, str(item.name or ""), str(item.size or ""))],
             source=source,
         )
     else:
-        products = products_by_gtin(db, [code.gtin])
-    product = products.get(code.gtin)
+        products = products_by_key(db, [code.key])
+    product = products.get(code.key)
     item.product_id = product.id if product is not None else None
     return code
 
@@ -129,10 +136,10 @@ def link_item(
 class ScanLookup:
     code: ScanCode
     # This store's own item for the code (same spelling, or another
-    # spelling of the same GTIN). None when the store does not sell it,
+    # spelling of the same barcode). None when the store does not sell it,
     # or deleted it.
     item: PriceBookItem | None
-    # The shared product, when the code is a GTIN someone has named.
+    # The shared product, when someone has named the code.
     product: Product | None
 
 
@@ -140,8 +147,8 @@ def lookup_scan_code(db: Session, store_id: int, raw: str) -> ScanLookup:
     """What the price book knows about a scanned code. Read-only."""
     code = normalize_scan_code(raw)
     product = (
-        db.query(Product).filter(Product.gtin == code.gtin).first()
-        if code.gtin else None
+        db.query(Product).filter(Product.gtin == code.key).first()
+        if code.key else None
     )
     item = None
     if code.kind != "invalid":
@@ -159,10 +166,12 @@ def lookup_scan_code(db: Session, store_id: int, raw: str) -> ScanLookup:
               .order_by(PriceBookItem.id)
               .first()
         )
+    if product is not None and not product.is_active:
+        product = None
     return ScanLookup(code=code, item=item, product=product)
 
 
 __all__ = [
     "ProductSeed", "ScanLookup", "ensure_products", "link_item",
-    "lookup_scan_code", "products_by_gtin",
+    "lookup_scan_code", "products_by_key",
 ]

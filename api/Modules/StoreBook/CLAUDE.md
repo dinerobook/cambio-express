@@ -232,26 +232,6 @@ not saved tries once more, then asks (`useUnsavedGuard`); "Saved" shows
 only when nothing waits. A day somebody locked meanwhile (409) is read
 again. A line the register fills asks before it is switched off.
 
-## The lottery over / short joins the day's
-The Lottery page's Day sheet (owner, 2026-12-15;
-`api/Modules/Lottery/Services/day_sheet.py`, table
-`retail_lottery_day_sheet`) holds the lottery terminal's receipt for the
-day and compares it with the register's lottery departments by type
-(`lotto_sell`, `lottery_sell`, `lotto_cash`, `lottery_cash`). Its over /
-short (money in: register − receipt; prizes out: receipt − register) is
-sent with the day as `lottery_over_short_cents` and the page adds it to
-its own over / short.
-A day without a receipt, or with nothing from the register to compare it
-with, has no over / short (never the whole receipt as a loss). A save
-keeps the register's lottery departments as they were set up then
-(`register_codes`), so deleting or changing one later moves no past day. A
-receipt cannot change on a day whose Daily book is locked (409), and
-"Clear this day" takes one off again. Each row of the month calendar has
-the figure (`StoreBookMonthRow.lottery_over_short_cents`, None without the
-Lottery module or a typed receipt) and the calendar's pill adds it the
-same way, so a day says one over / short on both pages. Nothing is
-written into the sheet's lines.
-
 ## The chart of accounts
 `Services/accounts.py`, table `retail_store_book_account`, page
 `/account/chart-of-accounts` (sidebar: Account, beside Departments since
@@ -386,7 +366,7 @@ on and Edit on the daily book). The owner asked for it on 2026-11-28
   (`splits_by_tax_report`).
 - A department's figure is its NET sale, after discounts, promotions
   and refunds (`department_amounts` / `department_net_cents`, the one
-  copy: the Daily book, the chart's latest close, the Lottery day sheet
+  copy: the Daily book, the chart's latest close
   and the missing-numbers list all read it); the register's own totals
   (tax, payment numbers, payouts) are ADDED to a line, never put
   over what a department was put on it.

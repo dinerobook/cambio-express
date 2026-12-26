@@ -108,6 +108,7 @@ const STAFF_HOMES = [
   "/superadmin/maintenance",
   "/superadmin/category-templates",
   "/superadmin/starter-lines",
+  "/superadmin/products",
   "/superadmin/banks",
 ];
 
@@ -176,8 +177,11 @@ export const ROUTE_ACCESS: RouteAccess[] = [
   { path: "/transactions", perm: "day_close.read" },
   { path: "/transactions/items", perm: "day_close.read" },
   { path: "/transactions/:id", perm: "day_close.read" },
-  { path: "/lottery", perm: "lottery.read" },
   { path: "/price-book", perm: "catalog.read" },
+  { path: "/price-book/new", perm: "catalog.update" },
+  { path: "/price-book/categories/:id", perm: "catalog.read" },
+  { path: "/price-book/groups/:id", perm: "catalog.read" },
+  { path: "/price-book/:id", perm: "catalog.update" },
   { path: "/account/departments", perm: "day_close.read" },
   // Developer: store people's roles here, but the sidebar shows it
   // only while a superadmin is signed in AS them (impersonation),
@@ -276,6 +280,7 @@ export const ROUTE_ACCESS: RouteAccess[] = [
   { path: "/superadmin/maintenance", perm: "sa_maintenance.read", roles: PLATFORM_ROLES },
   { path: "/superadmin/category-templates", perm: "sa_category_templates.read", roles: PLATFORM_ROLES },
   { path: "/superadmin/starter-lines", perm: "sa_starter_lines.read", roles: PLATFORM_ROLES },
+  { path: "/superadmin/products", perm: "sa_products.read", roles: PLATFORM_ROLES },
   { path: "/superadmin/banks", perm: "sa_banks.read", roles: PLATFORM_ROLES },
   { path: "/superadmin/*", roles: ["superadmin"] },
 ];

@@ -20,7 +20,6 @@ export type DashboardTransferRow = Schemas["DashboardTransferRow"];
 export type DashboardBatchRow = Schemas["DashboardBatchRow"];
 export type DashboardBankAccount = Schemas["DashboardBankAccount"];
 export type DashboardPLMonth = Schemas["DashboardPLMonth"];
-export type LotterySnapshot = Schemas["LotterySnapshot"];
 export type HourlyBlock = Schemas["HourlyBlock"];
 export type SalesBlock = Schemas["SalesBlock"];
 export type PurchasesBlock = Schemas["PurchasesBlock"];

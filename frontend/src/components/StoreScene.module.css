@@ -28,7 +28,7 @@
 .detail { fill: none; stroke: var(--db-gray-6); stroke-width: 2; stroke-linecap: round; }
 .person { fill: var(--db-gray-5); }
 .customer { fill: var(--db-gray-4); stroke: var(--db-gray-5); }
-.ticket, .bill { fill: var(--db-gray-3); stroke: var(--db-gray-5); }
+.goods, .bill { fill: var(--db-gray-3); stroke: var(--db-gray-5); }
 .tube { stroke: var(--db-gray-4); stroke-width: 3; stroke-linecap: round; }
 .beam { fill: var(--db-neon-glow-15); opacity: 0; }
 .ground { stroke: var(--db-gray-5); stroke-width: 2; stroke-linecap: round; }
@@ -47,7 +47,7 @@
 .on .beam { opacity: 1; }
 .on .detail,
 .on .tube { stroke: var(--db-neon); }
-.on .ticket,
+.on .goods,
 .on .bill,
 .on .object { stroke: var(--db-neon); }
 .on .awning { fill: var(--db-neon-glow-40); }

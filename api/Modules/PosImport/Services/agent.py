@@ -638,6 +638,8 @@ def stage_journal_file(
             PosJournalEvent.file_id == row.id,
         ).delete(synchronize_session=False)
 
+    from api.Modules.Catalog.Services.register_prices import take_register_prices
+
     result = StageResult(file=row, duplicate=False, redate_day=redate_day)
     newest = newest_business_date(db, store_id) if events else None
     firsts: dict[str, PjrEvent] = {}
@@ -676,6 +678,8 @@ def stage_journal_file(
             _stage_event(db, store_id, e, counted, filename, newest, result)
         counted.append(e)
     db.flush()
+    # The price book follows the register's shelf prices at once.
+    take_register_prices(db, store_id, counted)
     result.days = sorted({e.business_date for e in counted if e.business_date})
     # Marked before the upload is stored: a booking that fails after it
     # is taken up again by a later upload.

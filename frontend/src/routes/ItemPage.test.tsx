@@ -1,0 +1,443 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { Route, Routes } from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import ItemPage from "./ItemPage";
+import type { MockHandler } from "../test/fetchMock";
+import { callsTo, mockFetch } from "../test/fetchMock";
+import { englishLeftovers } from "../test/i18n";
+import { ITEM, scanOf } from "../test/priceBookItem";
+import { renderRouteWithGuard, signInAs } from "../test/renderRoute";
+import { setLanguage } from "../i18n";
+
+// One item's own page (owner, 2026-12-25). Pinned here:
+//   - The scan box: an item of the store opens, a shared product fills
+//     the name, an unknown code asks for everything.
+//   - Price and margin work both ways; the case fills the cost of one
+//     until a person typed another.
+//   - What the department says stands on the register boxes, and is
+//     sent as "follow it" (null).
+//   - A price that other items of the group share is asked about first.
+//   - An empty store (no departments, no lists) can add an item.
+
+const API = "/api/v2/catalog";
+const DEPARTMENT = {
+  id: 2, name: "Drinks", pos_code: "2", is_taxable: true, tax_rate: 0.0825,
+  min_age: null, is_ebt: true, is_discountable: true, nacs_code: "7",
+};
+const PRODUCT = {
+  id: 3, code: "049000006346", name: "Coke 20oz", size: "20oz",
+  is_verified: false,
+};
+const GROUP = { id: 5, name: "Soda 20 oz", item_count: 6, price: 2.29 };
+
+function routes(over: Record<string, MockHandler> = {}): Record<string, MockHandler> {
+  return {
+    ...over,
+    "GET /api/v2/dayclose/departments": over["GET /api/v2/dayclose/departments"]
+      ?? { body: { departments: [DEPARTMENT] } },
+    [`GET ${API}/categories`]: { body: { categories: [{ id: 6, name: "Soda", item_count: 0 }] } },
+    [`GET ${API}/price-groups`]: { body: { price_groups: [GROUP] } },
+    [`GET ${API}/vendors`]: { body: { vendors: [] } },
+    [`GET ${API}/items/9`]: over[`GET ${API}/items/9`] ?? { body: { item: ITEM } },
+    [`GET ${API}/products/lookup`]: over[`GET ${API}/products/lookup`] ?? { body: scanOf() },
+    [`POST ${API}/items`]: over[`POST ${API}/items`] ?? { status: 201, body: { item: ITEM } },
+    [`PUT ${API}/items/9`]: over[`PUT ${API}/items/9`] ?? { body: { item: ITEM } },
+  };
+}
+
+function open(at: string) {
+  return renderRouteWithGuard(
+    <Routes>
+      <Route index element={<p>the price book</p>} />
+      <Route path="new" element={<ItemPage />} />
+      <Route path=":id" element={<ItemPage />} />
+    </Routes>,
+    { path: "/price-book/*", at },
+  );
+}
+
+/** A box by how its label starts; "Price" is never "Price group". */
+const box = (label: string) => screen.getByLabelText(
+  label === "Price" ? /^Price(?! (group|at))/ : new RegExp(`^${label}`),
+);
+/** The code box on top (an open item has a second one, folded away). */
+const scanBox = () => screen.getAllByLabelText(/^Scan code/)[0];
+/** A scanner puts the whole code in at once and presses Enter. */
+async function scan(code: string) {
+  await userEvent.click(scanBox());
+  await userEvent.paste(code);
+  await userEvent.keyboard("{Enter}");
+}
+const body = (calls: ReturnType<typeof mockFetch>, key: string) =>
+  callsTo(calls, key)[0].body as Record<string, unknown>;
+
+beforeEach(() => signInAs());
+afterEach(() => { vi.unstubAllGlobals(); setLanguage("en"); });
+
+describe("ItemPage: a new item", () => {
+  it("fills the name from the shared products and moves on to the department", async () => {
+    const calls = mockFetch(routes({ [`GET ${API}/products/lookup`]: { body: scanOf({ product: PRODUCT }) } }));
+    open("/price-book/new");
+    await screen.findByRole("option", { name: "Drinks" });
+    expect(scanBox()).toHaveFocus();
+    await scan("049000006346");
+    expect(await screen.findByText(/New to your store\. We filled in the name/)).toBeInTheDocument();
+    expect(box("Item name")).toHaveValue("Coke 20oz");
+    expect(box("Size")).toHaveValue("20oz");
+    expect(box("Department")).toHaveFocus();
+    expect(callsTo(calls, `POST ${API}/items`)).toHaveLength(0);
+
+    await userEvent.selectOptions(box("Department"), "2");
+    await userEvent.type(box("Price"), "2.29");
+    await userEvent.click(screen.getByRole("button", { name: "Save item" }));
+    expect(await screen.findByText("the price book")).toBeInTheDocument();
+    expect(body(calls, `POST ${API}/items`)).toMatchObject({
+      pos_code: "049000006346", name: "Coke 20oz", size: "20oz",
+      department_id: 2, price: 2.29, cost: 0, category_id: null,
+      unit_of_measure: "each", price_whole_group: false,
+      // Untouched register boxes follow the department.
+      is_taxable: null, is_ebt: null, is_discountable: null, min_age: null,
+      nacs_code: null, quantity_allowed: true, is_for_sale: true,
+    });
+  });
+
+  it("another code takes back what the lookup filled in, never a typed name", async () => {
+    mockFetch(routes({ [`GET ${API}/products/lookup`]: { body: scanOf({ product: PRODUCT }) } }));
+    open("/price-book/new");
+    await scan("049000006346");
+    await waitFor(() => expect(box("Item name")).toHaveValue("Coke 20oz"));
+    await userEvent.type(scanBox(), "9");
+    expect(box("Item name")).toHaveValue("");
+    await userEvent.type(box("Item name"), "My cola");
+    await userEvent.type(scanBox(), "{Enter}");
+    await screen.findByText(/New to your store/);
+    expect(box("Item name")).toHaveValue("My cola");
+  });
+
+  it("asks for everything when nobody has added the code", async () => {
+    mockFetch(routes());
+    open("/price-book/new");
+    await userEvent.type(scanBox(), "049000006346");
+    await userEvent.click(screen.getAllByRole("button", { name: "Find" })[0]);
+    expect(await screen.findByText(/Nobody has added this code yet/)).toBeInTheDocument();
+    expect(box("Item name")).toHaveFocus();
+  });
+
+  it("opens the store's own item when the code is one of its", async () => {
+    mockFetch(routes({ [`GET ${API}/products/lookup`]: { body: scanOf({ item: ITEM }) } }));
+    const { router } = open("/price-book/new");
+    await scan("012345678905");
+    // A code alone is no work to lose: nothing is asked.
+    expect(await screen.findByText(/This item is in your store/)).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/price-book/9");
+    expect(box("Item name")).toHaveValue("Cola 12oz");
+  });
+
+  it("does not save without a code, and says so", async () => {
+    const calls = mockFetch(routes());
+    open("/price-book/new");
+    await screen.findByRole("option", { name: "Drinks" });
+    await userEvent.type(box("Item name"), "Ice");
+    await userEvent.selectOptions(box("Department"), "2");
+    await userEvent.type(box("Price"), "2");
+    await userEvent.click(screen.getByRole("button", { name: "Save item" }));
+    expect(await screen.findByText("Scan or type the code first.")).toBeInTheDocument();
+    expect(scanBox()).toHaveFocus();
+    expect(callsTo(calls, `POST ${API}/items`)).toHaveLength(0);
+  });
+
+  it("saves and starts the next one, blank or with the last values", async () => {
+    const calls = mockFetch(routes());
+    open("/price-book/new");
+    await screen.findByRole("option", { name: "Drinks" });
+    const fill = async (code: string, name: string) => {
+      await userEvent.click(scanBox());
+      await userEvent.paste(code);
+      await userEvent.click(box("Item name"));
+      await userEvent.paste(name);
+    };
+    await fill("11111", "Cola");
+    await userEvent.selectOptions(box("Department"), "2");
+    await userEvent.type(box("Price"), "2.29");
+    await userEvent.click(screen.getByRole("button", { name: "Save and add another" }));
+    await waitFor(() => expect(scanBox()).toHaveValue(""));
+    expect(box("Department")).toHaveValue("");
+    expect(scanBox()).toHaveFocus();
+
+    // Ticked now: the item just saved comes back, without its own name.
+    await userEvent.click(screen.getByRole("checkbox", { name: /Repeat last values/ }));
+    expect(box("Department")).toHaveValue("2");
+    expect(box("Price")).toHaveValue("2.29");
+    expect(box("Item name")).toHaveValue("");
+    await fill("22222", "Diet cola");
+    await userEvent.click(screen.getByRole("button", { name: "Save and add another" }));
+    await waitFor(() => expect(scanBox()).toHaveValue(""));
+    expect(box("Department")).toHaveValue("2");
+    expect(callsTo(calls, `POST ${API}/items`).map((c) => (c.body as { name: string }).name))
+      .toEqual(["Cola", "Diet cola"]);
+  });
+
+  it("lets a brand new store add an item before it has a department", async () => {
+    const calls = mockFetch(routes({
+      "GET /api/v2/dayclose/departments": { body: { departments: [] } },
+    }));
+    open("/price-book/new");
+    expect(await screen.findByRole("link", { name: "Add departments" }))
+      .toHaveAttribute("href", "/account/departments");
+    expect(box("Department")).not.toBeRequired();
+    await userEvent.type(scanBox(), "77");
+    await userEvent.type(box("Item name"), "Coffee");
+    await userEvent.type(box("Price"), "1.5");
+    await userEvent.click(screen.getByRole("button", { name: "Save item" }));
+    await screen.findByText("the price book");
+    expect(body(calls, `POST ${API}/items`)).toMatchObject({ pos_code: "77", department_id: null });
+  });
+
+  it("shows the server's reason when a save is refused", async () => {
+    mockFetch(routes({
+      [`POST ${API}/items`]: {
+        status: 409, body: { detail: 'An item with scan code "77" already exists.' },
+      },
+    }));
+    open("/price-book/new");
+    await screen.findByRole("option", { name: "Drinks" });
+    await userEvent.type(scanBox(), "77");
+    await userEvent.type(box("Item name"), "Coffee");
+    await userEvent.selectOptions(box("Department"), "2");
+    await userEvent.type(box("Price"), "1.5");
+    await userEvent.click(screen.getByRole("button", { name: "Save item" }));
+    expect(await screen.findByText(/already exists/)).toBeInTheDocument();
+    expect(box("Item name")).toHaveValue("Coffee");
+  });
+
+  it("adds a category without leaving the page", async () => {
+    const calls = mockFetch(routes({
+      [`POST ${API}/categories`]: {
+        status: 201, body: { category: { id: 6, name: "Soda", item_count: 0 } },
+      },
+    }));
+    open("/price-book/new");
+    await userEvent.type(box("Item name"), "Cola");
+    await userEvent.click(screen.getByRole("button", { name: "+ Category" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Add category" }));
+    await userEvent.type(dialog.getByLabelText(/^Category name/), "Soda");
+    await userEvent.click(dialog.getByRole("button", { name: "Add category" }));
+    await waitFor(() => expect(box("Category")).toHaveValue("6"));
+    expect(box("Item name")).toHaveValue("Cola");
+    expect(callsTo(calls, `POST ${API}/items`)).toHaveLength(0);
+  });
+});
+
+describe("ItemPage: prices", () => {
+  async function openNew() {
+    const calls = mockFetch(routes());
+    open("/price-book/new");
+    await screen.findByRole("option", { name: "Drinks" });
+    return calls;
+  }
+
+  it("the case fills the cost of one until a person typed another", async () => {
+    await openNew();
+    await userEvent.type(box("Units in a case"), "24");
+    await userEvent.type(box("Case cost"), "36");
+    expect(box("Cost of one")).toHaveValue("1.50");
+    await userEvent.type(box("Case discount"), "2.40");
+    expect(box("Cost of one")).toHaveValue("1.40");
+    // Typed by hand: the case no longer moves it, and offers its own.
+    await userEvent.clear(box("Cost of one"));
+    await userEvent.type(box("Cost of one"), "1.45");
+    await userEvent.clear(box("Case discount"));
+    expect(box("Cost of one")).toHaveValue("1.45");
+    const hint = screen.getByText(/From the case: \$1\.50/);
+    await userEvent.click(within(hint).getByRole("button", { name: "Use" }));
+    expect(box("Cost of one")).toHaveValue("1.50");
+  });
+
+  it("margin and price work both ways", async () => {
+    await openNew();
+    expect(box("Margin \\(your")).toBeDisabled(); // no cost yet
+    await userEvent.type(box("Cost of one"), "1.5");
+    await userEvent.type(box("Price"), "2.5");
+    expect(box("Margin \\(your")).toHaveValue("40.00");
+    await userEvent.clear(box("Margin \\(your"));
+    await userEvent.type(box("Margin \\(your"), "41");
+    // Not yet 40.94, the margin of the whole-cent price.
+    expect(box("Margin \\(your")).toHaveValue("41");
+    expect(box("Price")).toHaveValue("2.54");
+    await userEvent.tab();
+    expect(box("Margin \\(your")).toHaveValue("40.94");
+    const side = within(screen.getByRole("complementary"));
+    expect(side.getByText("$1.04")).toBeInTheDocument(); // profit on one
+    expect(side.getByText("40.94%")).toBeInTheDocument();
+  });
+
+  it("suggests a price ending in 9 for the margin goal", async () => {
+    await openNew();
+    await userEvent.type(box("Cost of one"), "1.5");
+    await userEvent.type(box("Margin goal"), "40");
+    const hint = screen.getByText(/Suggested price: \$2\.59/);
+    await userEvent.click(within(hint).getByRole("button", { name: "Use" }));
+    expect(box("Price")).toHaveValue("2.59");
+    expect(screen.getByText("Your price meets this goal.")).toBeInTheDocument();
+  });
+
+  it("says the margin with the rebate and leaves the cost alone", async () => {
+    await openNew();
+    await userEvent.type(box("Units in a case"), "10");
+    await userEvent.type(box("Case cost"), "15");
+    await userEvent.type(box("Price"), "2.5");
+    await userEvent.type(box("Case rebate"), "2.5");
+    expect(screen.getByText("Margin after rebate: 50.00%")).toBeInTheDocument();
+    expect(box("Cost of one")).toHaveValue("1.50");
+  });
+
+  it("joining a price group takes its price", async () => {
+    await openNew();
+    await userEvent.selectOptions(box("Price group"), "5");
+    expect(box("Price")).toHaveValue("2.29");
+    expect(screen.getByText("Price of the group: $2.29")).toBeInTheDocument();
+    await userEvent.clear(box("Price"));
+    await userEvent.type(box("Price"), "2.49");
+    expect(screen.getByText(/also changes 6 more items in the group “Soda 20 oz”/)).toBeInTheDocument();
+  });
+});
+
+describe("ItemPage: an item the store has", () => {
+  it("opens with its figures and sends them back unchanged", async () => {
+    const calls = mockFetch(routes());
+    open("/price-book/9");
+    expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("Cola 12oz");
+    expect(box("Price")).toHaveValue("1.99");
+    expect(box("Case cost")).toHaveValue("20.40");
+    expect(screen.queryByRole("checkbox", { name: /Repeat last/ })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await screen.findByText("the price book");
+    const sent = body(calls, `PUT ${API}/items/9`);
+    for (const [key, value] of Object.entries(sent)) {
+      if (key !== "price_whole_group") {
+        expect([key, value]).toEqual([key, ITEM[key as keyof typeof ITEM]]);
+      }
+    }
+  });
+
+  it("says what the department has, and sends only a choice of its own", async () => {
+    const calls = mockFetch(routes());
+    open("/price-book/9");
+    await screen.findByRole("option", { name: "Drinks" });
+    expect(box("Sales tax")).toHaveDisplayValue("Taxable · 8.25% (like Drinks)");
+    expect(box("Minimum age")).toHaveDisplayValue("No limit (like Drinks)");
+    expect(box("EBT can pay")).toHaveDisplayValue("Yes (like Drinks)");
+    await userEvent.selectOptions(box("Sales tax"), "Non taxable");
+    await userEvent.selectOptions(box("Minimum age"), "21+");
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await screen.findByText("the price book");
+    expect(body(calls, `PUT ${API}/items/9`)).toMatchObject({
+      is_taxable: false, min_age: 21, is_ebt: null,
+    });
+  });
+
+  it("asks before it changes the price of a whole group", async () => {
+    let first = true;
+    const calls = mockFetch(routes({
+      [`GET ${API}/items/9`]: { body: { item: { ...ITEM, price_group_id: 5, price: 2.29 } } },
+      [`PUT ${API}/items/9`]: () => {
+        if (!first) return { body: { item: ITEM } };
+        first = false;
+        return {
+          status: 409,
+          body: { detail: { code: "price_group", message: "x", group: "Soda 20 oz", count: 5 } },
+        };
+      },
+    }));
+    open("/price-book/9");
+    await screen.findByRole("option", { name: "Soda 20 oz" });
+    await userEvent.clear(box("Price"));
+    await userEvent.type(box("Price"), "2.49");
+    // Five others: the item itself is one of the six.
+    expect(screen.getByText(/also changes 5 more items/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByText("5 more items in this price group also become $2.49.")).toBeInTheDocument();
+    await userEvent.click(dialog.getByRole("button", { name: "Change them all" }));
+    await screen.findByText("the price book");
+    expect(callsTo(calls, `PUT ${API}/items/9`)
+      .map((c) => (c.body as { price_whole_group: boolean }).price_whole_group))
+      .toEqual([false, true]);
+  });
+
+  it("links the item sold with it by its code, never itself", async () => {
+    let answer = scanOf({ item: ITEM });
+    const calls = mockFetch(routes({ [`GET ${API}/products/lookup`]: () => ({ body: answer }) }));
+    open("/price-book/9");
+    await screen.findByRole("heading", { level: 1 });
+    await userEvent.type(box("Linked item"), "012345678905{Enter}");
+    expect(await screen.findByText(/That is this item/)).toBeInTheDocument();
+    answer = scanOf({ item: { ...ITEM, id: 12, pos_code: "88", name: "Bottle deposit" } });
+    await userEvent.clear(box("Linked item"));
+    await userEvent.type(box("Linked item"), "88{Enter}");
+    expect(await screen.findByText("Bottle deposit")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await screen.findByText("the price book");
+    expect(body(calls, `PUT ${API}/items/9`)).toMatchObject({ linked_item_id: 12 });
+  });
+
+  it("must a quantity be typed only where one may be", async () => {
+    mockFetch(routes());
+    open("/price-book/9");
+    await screen.findByRole("heading", { level: 1 });
+    expect(screen.getByLabelText(/must type a quantity/)).toBeEnabled();
+    await userEvent.click(screen.getByLabelText(/can type a quantity/));
+    expect(screen.getByLabelText(/must type a quantity/)).toBeDisabled();
+  });
+
+  it("asks before leaving with changes", async () => {
+    mockFetch(routes());
+    open("/price-book/9");
+    await screen.findByRole("heading", { level: 1 });
+    await userEvent.type(box("Item name"), "!");
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(await screen.findByText(/changes on this item that are not saved/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Leave" }));
+    expect(await screen.findByText("the price book")).toBeInTheDocument();
+  });
+
+  it("lists its price history", async () => {
+    mockFetch({
+      ...routes(),
+      [`GET ${API}/items/9/changes`]: {
+        body: {
+          rows: [
+            { id: 2, changed_at: "2026-12-20T18:00:00", price: 2.49, cost: 1.5, source: "item", user_name: "Sara" },
+            { id: 1, changed_at: "2026-10-02T18:00:00", price: 1.99, cost: 0, source: "register", user_name: "" },
+          ],
+          total: 2, page: 1, total_pages: 1,
+        },
+      },
+    });
+    open("/price-book/9");
+    await userEvent.click(await screen.findByRole("tab", { name: "Price history" }));
+    const newest = (await screen.findByText("Sara")).closest("tr")!;
+    expect(newest).toHaveTextContent("$2.49");
+    expect(newest).toHaveTextContent("39.76%");
+    expect(newest).toHaveTextContent("Item page");
+    expect(screen.getByText("Register").closest("tr")).toHaveTextContent("—");
+    // The form behind it is out of sight, with what was typed kept.
+    expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
+  });
+
+  it("says when it cannot be opened", async () => {
+    mockFetch(routes({ [`GET ${API}/items/9`]: { status: 404, body: { detail: "Item not found." } } }));
+    open("/price-book/9");
+    expect(await screen.findByRole("button", { name: "Retry" })).toBeInTheDocument();
+  });
+
+  it("reads in Spanish", async () => {
+    mockFetch(routes());
+    setLanguage("es");
+    open("/price-book/9");
+    expect(await screen.findByRole("heading", { name: "Datos del precio" })).toBeInTheDocument();
+    expect(englishLeftovers(document.body, ["item.", "itemList.", "pb."])).toEqual([]);
+  });
+});
