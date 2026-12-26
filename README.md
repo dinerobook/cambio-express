@@ -19,7 +19,7 @@ several stores; the platform runs under one Superadmin.
 | Billing | Stripe Checkout + Billing Portal + webhooks | `api/Modules/Billing/`, `api/Modules/Webhooks/` |
 | Auth | JWT (httpOnly cookie + rotating refresh), password + TOTP + WebAuthn | `api/Modules/Auth/` |
 | Observability | Sentry (opt-in via DSN), structlog, X-Request-ID middleware | `api/Core/Observability/` |
-| Tests | pytest (~6,500) + Vitest (~3,200) + Playwright browser smoke (optional) | `tests/`, `tests/smoke/` |
+| Tests | pytest (~7,700) + Vitest (~3,600) + Playwright browser smoke (optional) | `tests/`, `tests/smoke/` |
 
 Flask was retired in PRs #546–#550 — ``asgi.py`` is the single
 entry point and FastAPI handles every request.
@@ -38,7 +38,7 @@ uvicorn asgi:asgi_app --reload --port 5000
 cd frontend && npm run dev    # opens :5173, proxies /api/v2 → :5000
 
 # 4. Run tests
-pytest tests/                  # full suite (~6,500 tests; takes a while)
+pytest tests/                  # full suite (~7,700 tests; takes a while)
 pytest tests/ -x -q            # stop on first failure, quiet
 pytest tests/ --ignore=tests/smoke   # skip browser tests if no Chromium
 

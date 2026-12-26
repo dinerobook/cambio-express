@@ -22,7 +22,7 @@
 > | [`frontend/`](frontend/CLAUDE.md) | design system, UI standards, OpenAPI types, the SPA checks CI runs |
 > | [`alembic/`](alembic/CLAUDE.md) | migrations and table naming |
 > | [`desktop/windows/`](desktop/windows/README.md) | the Check Desk Windows app (check cashing window + Excella scanner) |
-> | [`desktop/windows/Processor/`](desktop/windows/Processor/README.md) | DineroBook Processor (Windows service sending Passport's BOOutbox files and, with "Read BOInBox too" on, its BOInBox files, neither folder waiting on the other; replaces `agent/` for new installs) + DineroBook Manager: network share, NetworkService, connect code, never a typed name or password; copies each file to its own inbox the moment it is complete (Modisoft runs beside it) and deletes from BOOutbox only when the "Delete files from XMLGateway" switch is on; its server copy is `ServerContract.cs` |
+> | [`desktop/windows/Processor/`](desktop/windows/Processor/CLAUDE.md) | DineroBook Processor, the Windows service that sends Passport's BOOutbox files (and its BOInBox files, when that is switched on), and DineroBook Manager; replaces `agent/` for new installs; deletes from BOOutbox only when the "Delete files from XMLGateway" switch is on; the whole description is its `README.md` |
 >
 > `tests/test_instruction_files.py` fails when a key rule disappears
 > from these files or a path they name stops existing. A new rule goes
@@ -70,7 +70,7 @@ straight to production** — nothing may break sign-in or daily use.
 
 ## Before you commit
 ```bash
-pytest tests/ -q                     # ~6,100 tests
+pytest tests/ -q                     # ~7,700 tests
 python -m mypy                       # strict ratchet (api/CLAUDE.md)
 cd frontend && npm run lint -- --max-warnings 0 && npm run build && npx vitest run
 ```
@@ -99,28 +99,21 @@ is in the file named after the arrow.
 1. **Design system is the source of truth** — dark by default, neon
    `#3fff00` the only accent, Space Grotesk + Inter + JetBrains Mono,
    semantic `--db-*` tokens, reuse the kit before building. Nothing
-   overflows its box: pills are the kit `<Pill>`, tables fill their
-   card inside `.ds-table-scroll`, auto-fit grids use
-   `minmax(min(X, 100%), 1fr)`. Anything that opens in place is the
-   kit `<Accordion>` / `<Disclosure>` / `<DataTable expandable>`, the
-   kit `<Caret>` on the left (UI-STANDARDS §5 "Open and close").
+   overflows its box, and anything that opens in place is the kit's
+   one pattern (UI-STANDARDS §5 "Open and close").
    → `frontend/CLAUDE.md`, `docs/design-system/UI-STANDARDS.md`
 2. **Sidebar** is ONE table, `NAV` in
    `frontend/src/components/navConfig.tsx`; a new page joins exactly
    one group and gets its access row in `frontend/src/lib/access.ts`.
-   Every role gets one group order: Dashboard · the work · People ·
-   Money · Reports · Setup · Account (System for a platform login),
-   each person seeing only what they may open. A store's work is grouped by business: MSB and
-   Retail.
-   The Developer group shows only while a superadmin impersonates
-   the store (read-only tools plus one audited "Delete files" of
-   booked days; the server refuses everyone else).
+   Every role gets one group order and sees only what they may open; a
+   store's work is grouped by business: MSB and Retail. The Developer
+   group shows only while a superadmin impersonates the store.
    A separate app (check cashing) has its own table (`CHECK_NAV`)
    behind the top-bar "Back office | Check cashing" switch (plus one
    link in MSB); it is a desk program: every page a `DeskPage` (full
    window, no page scrolling, desktop only, one activated computer
    per store).
-   → `frontend/CLAUDE.md`
+   → `frontend/CLAUDE.md` "Sidebar"
 3. **Trial state machine** — `Store.plan ∈ {trial, basic, pro,
    inactive}`; routes reachable after expiry are listed in
    `_TRIAL_EXEMPT`. → `api/CLAUDE.md`
@@ -133,7 +126,7 @@ is in the file named after the arrow.
    `api/Modules/Transfers/INVARIANTS.md`
 6. **Feature flags** — `store_feature_enabled()` resolves per-store →
    global default → fail-open; declare defaults in
-   `_DEFAULT_FEATURE_FLAGS`; a module still being built (check
+   `DEFAULT_FEATURE_FLAGS`; a module still being built (check
    cashing, `check_desk`) is opt-in instead and connects to nothing
    else until finished. An upgrade that became how the app works is
    permanent (`PERMANENT_FLAG_KEYS`): always on, no switch.
@@ -211,12 +204,6 @@ is in the file named after the arrow.
     item about the person (a store invite) is a `PERSONAL_SOURCES`
     entry: no box, shown where the store's bell is off, never dismissed.
     → `api/Modules/Notifications/CLAUDE.md`, UI-STANDARDS §11
-25. **Reconciling is optional, typing is never locked** (owner,
-    2026-12-22) — every feature works fully for a store with no bank
-    feed and no counts; an automatic figure fills its box but the box
-    stays open, a person's figure wins, and the same money typed and
-    fed counts once. What nobody counted is never shown as a loss.
-    → `api/Modules/RetailPL/CLAUDE.md`, UI-STANDARDS §1
 25. **Add opens a popup, not a page** — in every portal, Add is a
     `<Modal>` on the page that lists the thing; only forms with line
     items, running money entry, a whole permission grid or a desk-app
@@ -225,6 +212,12 @@ is in the file named after the arrow.
     `?add=1`. Editing stays on the record's page when it has tabs or
     history, with the same fields component. → UI-STANDARDS §2
     "Popup or page"
+26. **Reconciling is optional, typing is never locked** (owner,
+    2026-12-22) — every feature works fully for a store with no bank
+    feed and no counts; an automatic figure fills its box but the box
+    stays open, a person's figure wins, and the same money typed and
+    fed counts once. What nobody counted is never shown as a loss.
+    → `api/Modules/RetailPL/CLAUDE.md`, UI-STANDARDS §1
 
 Money modules carry an `INVARIANTS.md` (Auth, BankSync, CheckCashing,
 DailyBook, Monthly, Transfers). It loads with that module's `CLAUDE.md`; the SPA
@@ -253,22 +246,16 @@ files that count as part of a module are listed in `frontend/CLAUDE.md`.
 - ❌ Drop columns or tables from a running DB without a backfill step.
 - ❌ Import application code in a migration.
 - ❌ Skip audit logging on a superadmin / admin mutation.
-- ❌ Remove `allow_promotion_codes=True` from Stripe checkout.
-- ❌ Use `Model.query.get(id)`.
 - ❌ Add a new `Store.plan` value without updating `get_trial_status`
   and the trial context processor.
-- ❌ Add a per-store model without adding it to the retention-purge list.
 - ❌ Add inline SQL in a Controller when a Repository helper exists (or
   could exist).
 - ❌ Hand-write a store-scope 403, a `strptime` date parse or a report
   period in a controller (`resolve_store_scope`, `parse_iso_day`,
   `resolve_period`), or call `datetime.utcnow()` (use `utc_now()`).
-- ❌ Commit without `pytest tests/`, `python -m mypy` and the SPA checks
-  clean.
 - ❌ Leak the raw password-reset token to the DB or logs.
 - ❌ Query Casbin tables directly — use the `api.Core.Permissions` API.
 - ❌ Skip, disable or quarantine a test to get green.
-- ❌ Add references to the decommissioned `cashnet` / `cambio-db`.
 
 ## Deferred work
 `BACKLOG.md`. Items under **Before going live** are gates for public
@@ -276,7 +263,8 @@ launch; the rest can land on any cadence.
 
 ## PR monitoring — auto-subscribe, auto-fix CI, address comments
 For every PR you open (or find open) on a branch you're working on in
-this repo, **automatically call `subscribe_pr_activity`** without asking.
+this repo, **automatically call `subscribe_pr_activity`** without asking
+(a session with no tool of that name uses the PR monitoring it has).
 
 When PR activity events arrive:
 - **CI failures:** read the failing job's logs, push a fix commit to the

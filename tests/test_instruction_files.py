@@ -98,11 +98,29 @@ def test_no_instruction_file_in_the_design_export() -> None:
     assert not stale, stale
 
 
+# Code and test comments cite "invariant N", so a number is never used
+# twice, skipped or moved. A new invariant takes the next number and
+# raises this with it.
+INVARIANT_COUNT = 26
+
+
+def _invariant_numbers(root: str) -> list[int]:
+    """The numbers of the list under "Critical invariants", in file order."""
+    head = "\n## Critical invariants"
+    assert head in root, 'the root CLAUDE.md lost its "## Critical invariants" heading'
+    section = root.split(head, 1)[1].split("\n## ", 1)[0]
+    return [int(n) for n in re.findall(r"^(\d+)\. ", section, re.M)]
+
+
 def test_root_lists_every_invariant_and_stays_short() -> None:
     root = _text(ROOT / "CLAUDE.md")
-    for n in range(1, 25):
-        # 119 code / test comments cite "invariant N" — the numbering stays.
-        assert re.search(rf"^{n}\. \*\*", root, re.M), f"invariant {n} missing"
+    numbers = _invariant_numbers(root)
+    # Two rules shared the number 25 for a while: this walked 1 to 24 only.
+    twice = sorted({n for n in numbers if numbers.count(n) > 1})
+    assert not twice, f"invariant number used twice: {twice}"
+    assert numbers == list(range(1, INVARIANT_COUNT + 1)), (
+        f"the invariants must be 1 to {INVARIANT_COUNT} in order, none skipped; got {numbers}"
+    )
     assert len(root.encode("utf-8")) < 20_000, "root CLAUDE.md is loaded every session; keep it short"
 
 

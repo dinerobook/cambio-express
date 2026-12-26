@@ -191,6 +191,10 @@ Non-negotiables:
   shared component. On desktop, navigation
   controls must not move when buttons beside them appear or change. A
   field that does not apply disappears rather than showing $0.
+- **One way to open and close** (root invariant 1). Anything that opens
+  in place is the kit `<Accordion>` / `<Disclosure>` /
+  `<DataTable expandable>`, the kit `<Caret>` on the left
+  (UI-STANDARDS §5 "Open and close").
 - **Emoji is retired from nav.** Use inline stroke SVGs matching the set
   (`stroke-width:2; stroke-linecap:round; fill:none; currentColor`).
   Emoji survives only in status / eyebrow prefixes (`⏳ ✅ 🔴 📣`) and
