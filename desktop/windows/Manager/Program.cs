@@ -1,3 +1,6 @@
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
 using DineroBook.Processor;
 
 namespace DineroBook.Manager;
@@ -22,6 +25,17 @@ internal static class Program
             return;
         }
         var paths = DataPaths.FromArgs(args);
+        // One window for one data folder. The one with administrator rights is
+        // its own: "Restart as administrator" opens it while this one closes.
+        var id = "DineroBookManager-" + (Elevation.IsElevated ? "admin-" : "")
+                 + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(paths.Root.ToUpperInvariant())))[..16];
+        using var show = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\" + id, out var first);
+        if (!first)
+        {
+            AllowSetForegroundWindow(-1); // the open window may come to the front
+            show.Set();
+            return;
+        }
         ManagerLog.Open(paths);
         ApplicationConfiguration.Initialize();
         // An error nobody expected is logged and shown, and the window stays.
@@ -36,8 +50,15 @@ internal static class Program
         {
             if (e.ExceptionObject is Exception ex) ManagerLog.Crashed(ex);
         };
-        Application.Run(new MainForm(paths, args));
+        var form = new MainForm(paths, args);
+        var waiting = ThreadPool.RegisterWaitForSingleObject(show, (_, _) => form.ComeForward(), null, Timeout.Infinite, executeOnlyOnce: false);
+        Application.Run(form);
+        waiting.Unregister(null);
     }
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool AllowSetForegroundWindow(int processId);
 
     /// <summary>This is the Manager's copy in Program Files, the one the
     /// no-prompt task starts.</summary>

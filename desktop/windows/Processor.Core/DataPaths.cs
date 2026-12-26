@@ -9,7 +9,10 @@ namespace DineroBook.Processor;
 /// state\inbox\         each Passport file, copied the moment it appears;
 ///                      sent from here and deleted once the server has it
 /// state\archive\       sent files kept on this PC (only with "Delete files
-///                      from the temp folder" unticked), one folder a day
+///                      from the temp folder" unticked), one folder a day;
+///                      a refused file always
+/// state\other-store\   files that were waiting when this computer was
+///                      connected to another store (OtherStore)
 /// state\collected\     files copied from the Passport folder, one file a day
 ///                      (2026-11-20.txt): never copied twice
 /// state\sent.txt       files the server accepted (the ledger)

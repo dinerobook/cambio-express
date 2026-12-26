@@ -20,7 +20,18 @@ internal sealed class ManualClock : TimeProvider
 
     public override TimeZoneInfo LocalTimeZone { get; }
 
-    public void Advance(TimeSpan by) => _now += by;
+    public void Advance(TimeSpan by)
+    {
+        _now += by;
+        _passed += by;
+    }
+
+    /// <summary>Someone sets the computer's clock: no time has passed.</summary>
+    public void Set(TimeSpan by) => _now += by;
+
+    private TimeSpan _passed;
+    public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+    public override long GetTimestamp() => _passed.Ticks;
 
     /// <summary>A delay that just moves the clock.</summary>
     public Task Delay(TimeSpan by, CancellationToken _)

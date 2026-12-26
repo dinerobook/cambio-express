@@ -59,9 +59,17 @@ public sealed class ProcessorSettings
     /// Turned on again, the files waiting there are sent. On by default.</summary>
     public bool SendToDineroBook { get; set; } = true;
 
+    /// <summary>Whether the service may delete there now: never in a folder
+    /// that is BOInBox, whichever box it was typed in.</summary>
+    [JsonIgnore]
+    public bool DeletesOriginals => DeleteFromOutbox && !IsBoInBox(WatchFolder);
+
     // Which store the saved key belongs to (written by the Manager on connect).
     public int? StoreId { get; set; }
     public string StoreName { get; set; } = "";
+    /// <summary>The store this computer's lists and waiting files belong to
+    /// (<see cref="OtherStore"/>); kept when the key is deleted.</summary>
+    public int? FilesOfStoreId { get; set; }
     public int? KeyId { get; set; }
     public string KeyLabel { get; set; } = "";
     public string ConnectedBy { get; set; } = "";
@@ -79,19 +87,21 @@ public sealed class ProcessorSettings
         AllowTrailingCommas = true,
     };
 
-    /// <summary>Reads settings.json. A missing file is the defaults; a file
-    /// that is not valid JSON is the defaults plus a problem to show.</summary>
+    /// <summary>Reads settings.json. A missing file (null) is the defaults; one
+    /// that is empty or not valid JSON is the defaults plus a problem to show.</summary>
     public static ProcessorSettings Parse(string? json, out string problem)
     {
         problem = "";
-        if (string.IsNullOrWhiteSpace(json)) return new ProcessorSettings();
+        if (json is null) return new ProcessorSettings();
         try
         {
-            return JsonSerializer.Deserialize<ProcessorSettings>(json, Json) ?? new ProcessorSettings();
+            var settings = JsonSerializer.Deserialize<ProcessorSettings>(json, Json) ?? throw new JsonException("It holds no settings.");
+            settings.FilesOfStoreId ??= settings.StoreId;
+            return settings;
         }
-        catch (JsonException ex)
+        catch (JsonException)
         {
-            problem = "settings.json could not be read (" + Faults.Message(ex) + "); using the defaults.";
+            problem = "The settings file (settings.json) is damaged.";
             return new ProcessorSettings();
         }
     }
@@ -111,14 +121,22 @@ public sealed class ProcessorSettings
     public static bool SameFolder(string a, string b) =>
         string.Equals(a.Trim().TrimEnd('\\'), b.Trim().TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>A folder called BOInBox, however it is reached.</summary>
+    public static bool IsBoInBox(string folder) =>
+        string.Equals(folder.Trim().TrimEnd('\\').Split('\\', '/')[^1], "BOInBox", StringComparison.OrdinalIgnoreCase);
+
     public static ProcessorSettings Load(DataPaths paths, out string problem) =>
         Parse(AtomicFile.TryReadShared(paths.Settings), out problem);
 
     public string ToJson() => JsonSerializer.Serialize(this, Json);
 
+    /// <summary>Writes settings.json. A damaged one is kept beside it
+    /// (<c>settings.json.damaged</c>), not lost.</summary>
     public void Save(DataPaths paths)
     {
         Directory.CreateDirectory(paths.Root);
+        Load(paths, out var problem);
+        if (problem.Length > 0) File.Copy(paths.Settings, paths.Settings + ".damaged", overwrite: true);
         AtomicFile.WriteAllText(paths.Settings, ToJson());
     }
 }

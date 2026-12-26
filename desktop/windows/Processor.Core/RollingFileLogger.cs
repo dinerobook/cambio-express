@@ -115,7 +115,14 @@ public sealed class RollingFileLoggerProvider : ILoggerProvider
                 if (DateOnly.TryParseExact(stamp, "yyyyMMdd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d)
                     && d <= today.AddDays(-DaysKept))
                 {
-                    File.Delete(file);
+                    try
+                    {
+                        File.Delete(file);
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        // Open somewhere: tomorrow, and the others go now.
+                    }
                 }
             }
         }

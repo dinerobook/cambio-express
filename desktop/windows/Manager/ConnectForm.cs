@@ -29,7 +29,9 @@ internal sealed class ConnectForm : Form
     private readonly AppButton _cancel = new("Cancel");
     private readonly Label _progress = Theme.Wrapping(margin: Theme.Pad(0, 10, 0, 0));
 
-    private CancellationTokenSource? _run;
+    /// <summary>The code is on its way: it works once, so a Cancel now could
+    /// use it up and leave this computer without the key.</summary>
+    private bool _running;
 
     public ConnectResult? Result { get; private set; }
 
@@ -62,19 +64,25 @@ internal sealed class ConnectForm : Form
         AcceptButton = _connect;
         CancelButton = _cancel;
 
-        _code.TextChanged += (_, _) => _connect.Enabled = _run is null && ConnectCode.IsComplete(_code.Text);
+        _code.TextChanged += (_, _) => _connect.Enabled = !_running && ConnectCode.IsComplete(_code.Text);
         // A barcode scanner types the code and presses Enter: AcceptButton.
         _connect.Click += async (_, _) => await ConnectAsync();
         _cancel.Click += (_, _) => Close();
-        FormClosing += (_, _) => _run?.Cancel();
+        FormClosing += (_, e) =>
+        {
+            if (!_running || e.CloseReason == CloseReason.WindowsShutDown) return;
+            e.Cancel = true;
+            _progress.Text = "Please wait, almost done…";
+        };
         Shown += (_, _) => _code.Focus();
     }
 
     private async Task ConnectAsync()
     {
-        if (_run is not null || !ConnectCode.IsComplete(_code.Text)) return;
-        _run = new CancellationTokenSource();
+        if (_running || !ConnectCode.IsComplete(_code.Text)) return;
+        _running = true;
         _connect.Enabled = false;
+        _cancel.Enabled = false;
         _code.Enabled = false;
         _progress.ForeColor = Theme.Text;
         _progress.Text = "Connecting…";
@@ -83,28 +91,25 @@ internal sealed class ConnectForm : Form
             using var http = Http.Create(Http.UserAgent("dinerobook-manager"), TimeSpan.FromSeconds(30));
             var client = new ConnectClient(http, _api, Guard);
             Result = await client.ConnectAsync(_code.Text, ConnectClient.KeyLabel(Environment.MachineName),
-                _previousKey, _setup.Sink(), _run.Token);
+                _previousKey, _setup.Sink(), CancellationToken.None);
             if (Result.Ok)
             {
+                _running = false;
                 DialogResult = DialogResult.OK;
                 Close();
                 return;
             }
             _progress.ForeColor = Theme.Bad.Ink;
-            _progress.Text = Advice.Under(Result.Message);
+            _progress.Text = Advice.Under(Result.Message, asked: true);
             ManagerLog.Failed("Connect: " + Result.Message);
             _code.SelectAll();
         }
-        catch (OperationCanceledException)
-        {
-            // The dialog was closed.
-        }
         finally
         {
-            _run?.Dispose();
-            _run = null;
+            _running = false;
             if (!IsDisposed)
             {
+                _cancel.Enabled = true;
                 _code.Enabled = true;
                 _connect.Enabled = ConnectCode.IsComplete(_code.Text);
                 _code.Focus();

@@ -121,6 +121,37 @@ internal sealed class MainForm : Form
         };
     }
 
+    /// <summary>Another DineroBook Manager was opened: this is the window.
+    /// Called from any thread.</summary>
+    public void ComeForward()
+    {
+        if (!IsHandleCreated || IsDisposed) return;
+        try
+        {
+            BeginInvoke(() =>
+            {
+                if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+                Activate();
+            });
+        }
+        catch (InvalidOperationException)
+        {
+            // It is just closing.
+        }
+    }
+
+    /// <summary>Closed halfway, an install could leave the service stopped.</summary>
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        if (_busy && e.CloseReason == CloseReason.UserClosing)
+        {
+            e.Cancel = true;
+            MessageBox.Show(this, "Please wait, almost done. You can close this window when it has finished.", Text,
+                MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+        base.OnFormClosing(e);
+    }
+
     // ── Layout ──
 
     /// <summary>The pages' names on the black bar.</summary>
@@ -287,18 +318,7 @@ internal sealed class MainForm : Form
             + "BOInBox files in " + _paths.ForBoInBox().Inbox + ").\n"
             + "Nothing is sent and no connection is needed. Turned on again, the files waiting there are sent.");
         _tips.SetToolTip(_openTemp, _paths.Inbox);
-        _openTemp.Click += (_, _) =>
-        {
-            try
-            {
-                Directory.CreateDirectory(_paths.Inbox);
-                Process.Start(new ProcessStartInfo("explorer.exe") { ArgumentList = { _paths.Inbox }, UseShellExecute = false });
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Win32Exception)
-            {
-                MessageBox.Show(this, "Cannot open " + _paths.Inbox + ": " + Faults.Describe(ex), Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            }
-        };
+        _openTemp.Click += (_, _) => OpenFolder(_paths.Inbox);
         _tips.SetToolTip(_deleteFromOutbox,
             "Every file is copied to this computer the moment Passport finishes it, and sent from there.\n"
             + "On: the original is deleted from BOOutbox once the copy is safe, the way Modisoft's service works.\n"
@@ -319,13 +339,13 @@ internal sealed class MainForm : Form
         _browse.Click += async (_, _) =>
         {
             await Task.Yield();
-            Browse(_folder, _folderResult, ProcessorSettings.DefaultWatchFolder);
+            await BrowseAsync(_folder, _folderResult, ProcessorSettings.DefaultWatchFolder);
         };
         _check.Click += async (_, _) => await CheckOutBoxAsync();
         _browseBoInBox.Click += async (_, _) =>
         {
             await Task.Yield();
-            Browse(_boInBoxFolder, _boInBoxResult, ProcessorSettings.DefaultBoInBoxFolder);
+            await BrowseAsync(_boInBoxFolder, _boInBoxResult, ProcessorSettings.DefaultBoInBoxFolder);
         };
         _checkBoInBox.Click += async (_, _) => await CheckBoInBoxAsync();
         _save.Click += async (_, _) => await SaveSettingsAsync();
@@ -353,14 +373,25 @@ internal sealed class MainForm : Form
         page.Controls.Add(_logText);
         page.Controls.Add(top);
         _onlyProblems.CheckedChanged += (_, _) => ShowLog();
-        refresh.Click += (_, _) => ShowLog();
+        refresh.Click += (_, _) => LoadLogList(); // a new day's log too
         _logFiles.SelectedIndexChanged += (_, _) => ShowLog();
-        open.Click += (_, _) =>
-        {
-            Directory.CreateDirectory(_paths.Logs);
-            Process.Start(new ProcessStartInfo("explorer.exe") { ArgumentList = { _paths.Logs }, UseShellExecute = false });
-        };
+        open.Click += (_, _) => OpenFolder(_paths.Logs);
         return page;
+    }
+
+    private void OpenFolder(string folder)
+    {
+        try
+        {
+            Directory.CreateDirectory(folder);
+            // Windows' own, never one from PATH: this may run as administrator.
+            var explorer = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
+            Process.Start(new ProcessStartInfo(explorer) { ArgumentList = { folder }, UseShellExecute = false });
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Win32Exception)
+        {
+            MessageBox.Show(this, "Cannot open " + folder + ": " + Faults.Describe(ex), Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
     }
 
     // ── Status ──
@@ -408,7 +439,7 @@ internal sealed class MainForm : Form
     {
         var settings = _setup.LoadSettings();
         var service = SafeQuery();
-        _status.Show(settings, service, _paths.IsCustom, ProcessorStatus.TryRead(_paths.Status),
+        _status.Show(settings, _setup.SettingsProblem, service, _paths.IsCustom, ProcessorStatus.TryRead(_paths.Status),
             settings.ReadBoInBox ? ProcessorStatus.TryRead(_paths.ForBoInBox().Status) : null);
 
         var connected = settings.StoreName.Length > 0;
@@ -445,6 +476,7 @@ internal sealed class MainForm : Form
         _deleteFromInbox.Enabled = canWrite && !_busy;
         _send.Enabled = canWrite && !_busy;
         _test.Enabled = !_busy;
+        _elevate.Enabled = !_busy;
         _install.Enabled = admin && !_busy;
         _start.Enabled = admin && !_busy && info.Installed && info.Status != ServiceControllerStatus.Running;
         _stop.Enabled = admin && !_busy && info.Installed && info.Status == ServiceControllerStatus.Running;
@@ -496,6 +528,12 @@ internal sealed class MainForm : Form
     {
         await Task.Yield();
         var settings = _setup.LoadSettings();
+        if (_setup.SettingsProblem.Length > 0)
+        {
+            MessageBox.Show(this, _setup.SettingsProblem + "\n\nLook at every box on this page and choose Save settings first.", Text,
+                MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
         if (!ApiAddress.TryParse(settings.ApiUrl, out var api, out var error))
         {
             MessageBox.Show(this, "Fix the DineroBook address first: " + error, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
@@ -526,7 +564,9 @@ internal sealed class MainForm : Form
                     : "\n\nNext: Install / Update the service below.";
                 _testResult.Text = "";
                 ManagerLog.Did("Connect: " + result.Message);
-                MessageBox.Show(this, result.Message + next, Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                var other = _setup.OtherStoreNote;
+                if (other.Length > 0) ManagerLog.Did(other);
+                MessageBox.Show(this, result.Message + (other.Length > 0 ? "\n\n" + other : "") + next, Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
             await Task.CompletedTask;
         });
@@ -574,14 +614,14 @@ internal sealed class MainForm : Form
                     }
                 }
             }
-            _testResult.Text = string.Join("\n", lines.Select(Advice.Under));
+            _testResult.Text = string.Join("\n", lines.Select(l => Advice.Under(l, asked: true)));
             var tested = "Test connection: " + string.Join(" ", lines);
             if (lines.Any(l => l.StartsWith('✖'))) ManagerLog.Failed(tested);
             else ManagerLog.Did(tested);
         });
     }
 
-    private void Browse(TextBox box, Label into, string usual)
+    private async Task BrowseAsync(TextBox box, Label into, string usual)
     {
         using var dialog = new FolderBrowserDialog
         {
@@ -589,7 +629,11 @@ internal sealed class MainForm : Form
             UseDescriptionForTitle = true,
             ShowNewFolderButton = false,
         };
-        if (Directory.Exists(box.Text)) dialog.InitialDirectory = box.Text;
+        // A share that does not answer must not freeze the window: it then
+        // starts at the top.
+        var typed = box.Text;
+        var there = Task.Run(() => Directory.Exists(typed));
+        if (await Task.WhenAny(there, Task.Delay(TimeSpan.FromSeconds(2))) == there && await there) dialog.InitialDirectory = typed;
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
         var chosen = ServiceFolder.Resolve(dialog.SelectedPath, new WindowsDriveMap(), usual);
         box.Text = chosen.Path;
@@ -640,6 +684,11 @@ internal sealed class MainForm : Form
                 : ProcessorSettings.SameFolder(chosen.Path, chosenBoInBox.Path)
                     ? "BOOutBox and BOInBox are the same folder. Choose a folder of its own for each, or turn off \"Read BOInBox too\"."
                     : "";
+            if (problem.Length == 0 && _deleteFromOutbox.Checked && ProcessorSettings.IsBoInBox(chosen.Path))
+            {
+                problem = "The BOOutBox folder is set to BOInBox, where the register still has to read its files. "
+                          + "Choose the BOOutBox folder, or turn off \"Delete files from XMLGateway\".";
+            }
             if (problem.Length > 0)
             {
                 MessageBox.Show(this, problem, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
@@ -669,7 +718,7 @@ internal sealed class MainForm : Form
                 _deleteFromOutbox.Checked = false;
                 return;
             }
-            settings.WatchFolder = _folder.Text.Trim();
+            settings.WatchFolder = chosen.Path;
             // Off, the folder is kept as typed: nothing reads it.
             settings.BoInBoxFolder = chosenBoInBox.Path.Length > 0 ? chosenBoInBox.Path : ProcessorSettings.DefaultBoInBoxFolder;
             settings.ReadBoInBox = _readBoInBox.Checked;
@@ -686,6 +735,7 @@ internal sealed class MainForm : Form
                 _setup.SaveSettings(settings);
                 ManagerLog.Did($"Settings saved: BOOutBox {settings.WatchFolder}; BOInBox {settings.BoInBoxFolder}, read {settings.ReadBoInBox}; send {settings.SendToDineroBook} to {settings.ApiUrl}; delete in XMLGateway {settings.DeleteFromOutbox}, in the temp folder {settings.DeleteFromInbox}.");
                 _api.Text = apiText;
+                _folder.Text = settings.WatchFolder;
                 _boInBoxFolder.Text = settings.BoInBoxFolder;
                 ShowUnsaved();
                 MessageBox.Show(this,
@@ -711,10 +761,9 @@ internal sealed class MainForm : Form
             {
                 var shortcut = await Task.Run(() =>
                 {
-                    ServiceControl.InstallOrUpdate(source);
-                    _setup.SecureFolder();
-                    ServiceControl.Start();
-                    return RegisterNoPrompt();
+                    var note = ServiceControl.InstallOrUpdate(source, _setup.SecureFolder);
+                    var made = RegisterNoPrompt();
+                    return note.Length > 0 ? "\n" + note : made;
                 });
                 _serviceResult.Text = $"✔ Installed and started as {ServiceControl.Account}. It starts by itself with Windows. " + shortcut;
                 ManagerLog.Did(_serviceResult.Text);
@@ -831,17 +880,7 @@ internal sealed class MainForm : Form
                 var cleared = await Task.Run(() =>
                 {
                     // A test folder has no service of its own.
-                    var info = _paths.IsCustom ? new ServiceControl.Info(false, null, "", "") : ServiceControl.Query();
-                    var wasRunning = info.Installed && info.Status is ServiceControllerStatus.Running or ServiceControllerStatus.StartPending;
-                    if (info.Installed) ServiceControl.Stop();
-                    try
-                    {
-                        return StateCache.Clear(_paths);
-                    }
-                    finally
-                    {
-                        if (wasRunning) ServiceControl.Start();
-                    }
+                    return _paths.IsCustom ? StateCache.Clear(_paths) : ServiceControl.WhileStopped(() => StateCache.Clear(_paths));
                 });
                 _cacheResult.Text = cleared.Files == 0
                     ? "The cache was already empty."

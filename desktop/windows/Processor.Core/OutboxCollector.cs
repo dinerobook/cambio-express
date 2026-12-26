@@ -20,7 +20,10 @@ namespace DineroBook.Processor;
 /// <item>It is copied once nobody is writing it: opened for reading while
 /// refusing other writers (Passport still writing it means "not yet", tried
 /// again every <see cref="RetryBusyEvery"/>). Other programs may still read
-/// it and delete it while it is open.</item>
+/// it and delete it while it is open. In BOInBox a program that is writing is
+/// not refused: that is another back office's file for the register.
+/// The copy is taken at once and kept when the file is still the same a
+/// second later (or the register has taken it by then).</item>
 /// <item>The copy is written beside the inbox and moved in whole, then the
 /// name goes in that day's <c>state\collected\YYYY-MM-DD.txt</c>
 /// (<see cref="DailyLedger"/>), so a file is never copied twice — not after
@@ -32,7 +35,7 @@ namespace DineroBook.Processor;
 /// have reported. Store PCs are often on Wi-Fi: the network drops.</item>
 /// <item>Only with "Delete files from XMLGateway" ticked
 /// (<see cref="ProcessorSettings.DeleteFromOutbox"/>) is the original deleted,
-/// after the copy is safe. A delete that fails is reported, never fatal.</item>
+/// after the copy is safe, the switch being asked before each one. A delete that fails is reported, never fatal.</item>
 /// <item>Every call to the share has a time limit (a dead share does not
 /// fail, it waits).</item>
 /// </list>
@@ -55,6 +58,12 @@ public sealed class OutboxCollector : IDisposable
     /// word.</summary>
     public static readonly TimeSpan WatcherGrace = TimeSpan.FromSeconds(2);
     public static readonly TimeSpan RecheckEvery = TimeSpan.FromSeconds(10);
+    /// <summary>With thousands of files waiting, a pass stops after this long
+    /// so that what the watcher sees meanwhile is copied before the rest
+    /// (another program may be about to take it).</summary>
+    public static readonly TimeSpan PassLimit = TimeSpan.FromSeconds(1.5);
+    /// <summary>How long a copied BOInBox file must have stayed the same.</summary>
+    public static readonly TimeSpan StillFor = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan RetryDownEvery = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan RepeatProblemLogEvery = TimeSpan.FromMinutes(30);
     /// <summary>With this many files failing at once (a full disk), the rest
@@ -66,6 +75,8 @@ public sealed class OutboxCollector : IDisposable
     private readonly IPassportFolder _folder;
     private readonly Func<string, IOutboxWatcher?>? _watcherFor;
     private readonly TimeProvider _time;
+    private readonly SteadyTime _steady;
+    private readonly bool _othersMayWrite;
     private readonly ILogger _log;
     private readonly Action? _onCopied;
     private readonly TimeSpan _copyTimeout;
@@ -87,7 +98,6 @@ public sealed class OutboxCollector : IDisposable
     private DateTimeOffset _nextWatcherTry = DateTimeOffset.MinValue;
     private DateTimeOffset _nextScanAt = DateTimeOffset.MinValue;
     private string _source = "";
-    private bool _delete;
     /// <summary>Problems in the log since things last worked, and when: the
     /// same one is written again only now and then, whichever file it is met
     /// on (a share that is down fails for every waiting file).</summary>
@@ -106,14 +116,22 @@ public sealed class OutboxCollector : IDisposable
         /// <summary>Why it cannot be copied ("" while nothing failed).</summary>
         public string Error { get; set; } = "";
         public DateTimeOffset LoggedAt { get; set; }
+        /// <summary>How the file was when the copy waiting beside the inbox
+        /// was taken (BOInBox).</summary>
+        public Look? Copy { get; set; }
     }
 
-    private enum Outcome { Copied, Busy, Gone, Skip, Failed }
+    private enum Outcome { Copied, Busy, Settling, Gone, Skip, Failed }
+
+    /// <summary>A file's size and time.</summary>
+    private readonly record struct Look(long Length, DateTime WriteUtc);
 
     /// <param name="watcherFor">Makes the watcher for a folder (null: never
     /// watch, only list — tests).</param>
     /// <param name="onCopied">Called after each file lands in the inbox, so
     /// the sender looks at once.</param>
+    /// <param name="othersMayWrite">BOInBox: never in the way of a program that
+    /// writes there (see above).</param>
     public OutboxCollector(
         DataPaths paths,
         IConfigSource config,
@@ -122,12 +140,15 @@ public sealed class OutboxCollector : IDisposable
         ILogger log,
         Func<string, IOutboxWatcher?>? watcherFor = null,
         Action? onCopied = null,
-        TimeSpan? copyTimeout = null)
+        TimeSpan? copyTimeout = null,
+        bool othersMayWrite = false)
     {
         _paths = paths;
         _config = config;
         _folder = folder;
         _time = time;
+        _steady = new SteadyTime(time);
+        _othersMayWrite = othersMayWrite;
         _log = log;
         _watcherFor = watcherFor;
         _onCopied = onCopied;
@@ -156,7 +177,7 @@ public sealed class OutboxCollector : IDisposable
     /// waits on it next to the time <see cref="RunOnce"/> returns.</summary>
     public Task Noticed => _watcher?.Noticed ?? Task.Delay(Timeout.Infinite);
 
-    private DateTimeOffset Now => _time.GetUtcNow();
+    private DateTimeOffset Now => _steady.Now;
 
     /// <summary>One pass: take what the watcher saw, list the folder when a
     /// listing is due, copy what is ready. Returns when the next pass is due.</summary>
@@ -183,8 +204,7 @@ public sealed class OutboxCollector : IDisposable
             _nextScanAt = DateTimeOffset.MinValue;
             StopWatcher();
         }
-        _delete = settings.DeleteFromOutbox;
-        if (!_delete && Problem.StartsWith("Could not delete", StringComparison.Ordinal))
+        if (!settings.DeletesOriginals && Problem.StartsWith("Could not delete", StringComparison.Ordinal))
         {
             Clear("Files are no longer deleted from the Passport folder.");
         }
@@ -207,11 +227,17 @@ public sealed class OutboxCollector : IDisposable
         if (now >= _nextScanAt)
         {
             Scan(now);
-            _nextScanAt = now + poll;
+            // Counted from the end: a folder of thousands takes seconds to
+            // list, and while they are being copied the watcher says what is new.
+            var backlog = _candidates.Count > ProcessorEngine.BacklogThreshold && _watcher is { Alive: true };
+            _nextScanAt = Now + (backlog && poll < ProcessorEngine.BacklogSweepEvery ? ProcessorEngine.BacklogSweepEvery : poll);
         }
 
-        foreach (var name in _candidates.Where(kv => kv.Value.NextTry <= now).Select(kv => kv.Key).ToList())
+        var began = Now;
+        foreach (var name in _candidates.Where(kv => kv.Value.NextTry <= now)
+                     .OrderByDescending(kv => kv.Value.FirstSeen).Select(kv => kv.Key).ToList())
         {
+            if (Now - began >= PassLimit) break;
             // Down: every other file would only wait for its time limit too.
             if (_folderAnswers == false) break;
             Collect(name);
@@ -318,7 +344,10 @@ public sealed class OutboxCollector : IDisposable
         try
         {
             Directory.CreateDirectory(_paths.Incoming);
-            outcome = PassportFolder.Wait(Task.Run(() => CopyWhole(source, incoming)), _copyTimeout, name);
+            var before = candidate.Copy;
+            (outcome, candidate.Copy) = PassportFolder.Wait(Task.Run(() => _othersMayWrite
+                ? CopyBeside(source, incoming, before)
+                : (CopyWhole(source, incoming, FileShare.Read), null)), _copyTimeout, name);
         }
         catch (FileNotFoundException)
         {
@@ -356,6 +385,7 @@ public sealed class OutboxCollector : IDisposable
         switch (outcome)
         {
             case Outcome.Busy:
+            case Outcome.Settling:
                 if (now - candidate.FirstSeen >= BusyGiveUpAfter)
                 {
                     // Still written to, or still empty: the next listing
@@ -365,12 +395,14 @@ public sealed class OutboxCollector : IDisposable
                     {
                         _log.LogWarning("{Problem}", error.Length > 0
                             ? Faults.WithCode($"{name}: another program has held it open for {BusyGiveUpAfter.TotalMinutes:N0} minutes; it is tried again at every look.", error)
+                            : outcome == Outcome.Settling
+                            ? $"{name}: still changing after {BusyGiveUpAfter.TotalMinutes:N0} minutes; it is copied once it stays the same."
                             : $"{name}: still empty after {BusyGiveUpAfter.TotalMinutes:N0} minutes; it is copied once it has something in it.");
                     }
                 }
                 else
                 {
-                    candidate.NextTry = now + RetryBusyEvery;
+                    candidate.NextTry = now + (outcome == Outcome.Settling ? StillFor : RetryBusyEvery);
                 }
                 return;
             case Outcome.Gone:
@@ -390,7 +422,7 @@ public sealed class OutboxCollector : IDisposable
         {
             Directory.CreateDirectory(_paths.Inbox);
             File.Move(incoming, Path.Combine(_paths.Inbox, name), overwrite: true);
-            _collected!.Add(name, now, "copied");
+            _collected!.Add(name, _time.GetUtcNow(), "copied");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -401,7 +433,12 @@ public sealed class OutboxCollector : IDisposable
         _toldBusy.Remove(name);
         CopiedCount++;
         _onCopied?.Invoke();
-        if (_delete) DeleteOriginal(name, source);
+        // Asked now, not once a pass: turned off, not one more goes.
+        var settings = _config.Current(out _).Settings;
+        if (settings.DeletesOriginals && string.Equals(settings.WatchFolder, _source, StringComparison.OrdinalIgnoreCase))
+        {
+            DeleteOriginal(name, source);
+        }
     }
 
     /// <summary>A file that cannot be copied: tried again in 5 seconds, shown
@@ -411,6 +448,7 @@ public sealed class OutboxCollector : IDisposable
     {
         var now = Now;
         candidate.NextTry = now + TimeSpan.FromSeconds(5);
+        candidate.Copy = null;
         Problem = message;
         if (candidate.Error == message && now - candidate.LoggedAt < RepeatProblemLogEvery) return;
         var others = _candidates.Values.Count(c => c != candidate && c.Error.Length > 0);
@@ -425,7 +463,7 @@ public sealed class OutboxCollector : IDisposable
     /// test: while Passport still holds the file for writing, opening it this
     /// way fails with a sharing violation. Readers and deleters (Modisoft)
     /// are not in the way.</summary>
-    private static Outcome CopyWhole(string source, string target)
+    private static Outcome CopyWhole(string source, string target, FileShare others)
     {
         // Throws Windows' own error: "the file is gone" and "the network is
         // down" are two different things (File.Exists says "no" to both).
@@ -439,7 +477,7 @@ public sealed class OutboxCollector : IDisposable
         {
             Mode = FileMode.Open,
             Access = FileAccess.Read,
-            Share = FileShare.Read | FileShare.Delete,
+            Share = others | FileShare.Delete,
             Options = FileOptions.SequentialScan,
         });
         var length = from.Length;
@@ -450,7 +488,39 @@ public sealed class OutboxCollector : IDisposable
             to.Flush(flushToDisk: true);
             if (to.Length != length) throw new IOException($"The copy has {to.Length:N0} of {length:N0} bytes.");
         }
+        // The order they were written in is the order they are sent in.
+        File.SetLastWriteTimeUtc(target, File.GetLastWriteTimeUtc(from.SafeFileHandle));
         return Outcome.Copied;
+    }
+
+    /// <summary>A copy that is in nobody's way: taken at once, and good when
+    /// the file has not changed since <paramref name="before"/>, the look at
+    /// it when the copy was taken.</summary>
+    private static (Outcome, Look?) CopyBeside(string source, string target, Look? before)
+    {
+        Look now;
+        try
+        {
+            now = LookAt(source);
+        }
+        catch (FileNotFoundException) when (before is not null)
+        {
+            // The register has taken it, so it was finished.
+            return (Outcome.Copied, null);
+        }
+        if (now == before) return (Outcome.Copied, null);
+        var outcome = CopyWhole(source, target, FileShare.ReadWrite);
+        return outcome == Outcome.Copied ? (Outcome.Settling, now) : (outcome, null);
+    }
+
+    private static Look LookAt(string path)
+    {
+        // First: it says "the folder is gone" where FileInfo only says "no file".
+        File.GetAttributes(path);
+        // Asked of the open file: about a path Windows may answer from what it
+        // remembers of a share, up to ten seconds old.
+        using var file = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        return new Look(RandomAccess.GetLength(file), File.GetLastWriteTimeUtc(file));
     }
 
     private void DeleteOriginal(string name, string source)

@@ -43,10 +43,12 @@ public sealed class FileConfigSource(DataPaths paths, TimeProvider? time = null)
     /// long before the failure counts.</summary>
     public static readonly TimeSpan Patience = TimeSpan.FromMinutes(1);
 
-    private readonly TimeProvider _time = time ?? TimeProvider.System;
+    private readonly SteadyTime _time = new(time ?? TimeProvider.System);
     private DateTimeOffset? _unreadableSince;
     private (Stamp Settings, Stamp Key)? _stamps;
     private EngineConfig? _current;
+    /// <summary>The settings last read whole.</summary>
+    private ProcessorSettings? _good;
 
     private readonly record struct Stamp(bool Exists, long Length, DateTime Write);
 
@@ -82,8 +84,8 @@ public sealed class FileConfigSource(DataPaths paths, TimeProvider? time = null)
         }
         // Tried again on the next call.
         _stamps = null;
-        _unreadableSince ??= _time.GetUtcNow();
-        if (_current is not null && (_current.Problem == next.Problem || _time.GetUtcNow() - _unreadableSince < Patience))
+        _unreadableSince ??= _time.Now;
+        if (_current is not null && (_current.Problem == next.Problem || _time.Now - _unreadableSince < Patience))
         {
             changed = false;
             return _current;
@@ -109,6 +111,15 @@ public sealed class FileConfigSource(DataPaths paths, TimeProvider? time = null)
             return new EngineConfig(_current?.Settings ?? new ProcessorSettings(), null, null, ProcessorState.SettingsInvalid,
                 $"Cannot read {paths.Settings}: {Faults.Describe(ex)} Trying again.");
         }
+        if (settingsProblem.Length > 0)
+        {
+            // The defaults are not what the store chose: with them Send would
+            // turn itself on. What was read before still holds.
+            settingsProblem += " Open DineroBook Manager → Setup, look at every box, then choose Save settings.";
+            if (_good is null) return new EngineConfig(settings, null, null, ProcessorState.SettingsInvalid, settingsProblem);
+            settings = _good;
+        }
+        _good = settings;
         if (!ApiAddress.TryParse(settings.ApiUrl, out var apiBase, out var addressError))
         {
             return new EngineConfig(settings, null, null, ProcessorState.SettingsInvalid,

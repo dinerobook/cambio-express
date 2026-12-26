@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 
 namespace DineroBook.Processor;
@@ -18,6 +19,7 @@ public static class ProcessorState
     public const string SettingsInvalid = "settings_invalid";
     public const string FolderUnavailable = "folder_unavailable";
     public const string RetryLater = "retry_later";        // 5xx / network / 429
+    public const string FileStuck = "file_stuck";          // one file keeps failing, the others go on
     public const string CollectOnly = "collect_only";      // "Send to DineroBook" off: files only collected
     public const string Off = "off";                       // this folder is not read (BOInBox switched off)
     public const string Stopped = "stopped";
@@ -46,6 +48,16 @@ public sealed class ProcessorStatus
     /// <summary>Files the server accepted today (this computer's day).</summary>
     public int TodayCount { get; set; }
     public string TodayDate { get; set; } = "";
+
+    /// <summary>How many were sent on <paramref name="day"/>: the count is of
+    /// the last day a file went, which may be long ago.</summary>
+    public int SentOn(DateOnly day) =>
+        TodayDate == day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ? TodayCount : 0;
+
+    /// <summary>The running service is an older one that knows nothing of
+    /// BOInBox: it writes a status for BOOutBox alone, long after it started.</summary>
+    public static bool TooOldForBoInBox(ProcessorStatus? outBox, ProcessorStatus? boInBox, DateTimeOffset now) =>
+        boInBox is null && outBox?.StartedAt is { } started && now - started > TimeSpan.FromMinutes(1);
     public int SentTotal { get; set; }
     public int SkippedTotal { get; set; }
 

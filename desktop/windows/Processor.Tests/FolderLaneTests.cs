@@ -109,7 +109,8 @@ public class FolderLaneTests
                 var made = 0;
                 _lanes.Add(new FolderLane(name, files, config,
                     () => made++ == 0 && name == dead ? new DeadFolder(_letGo) : new PassportFolder(),
-                    (_, _) => new Server(name, this), TimeProvider.System, new QuietLogger(), "0.1.0"));
+                    (_, _) => new Server(name, this), TimeProvider.System, new QuietLogger(), "0.1.0",
+                    othersMayWrite: name == InBox));
             }
         }
 
@@ -176,7 +177,7 @@ public class FolderLaneTests
         rig.Start();
 
         await rig.Until(() => rig.SentFrom(Other(slow)) == 8, "the other folder's files all go");
-        Assert.Contains(rig.Asked, x => x.Folder == slow);
+        await rig.Until(() => rig.Asked.Any(x => x.Folder == slow), "the slow folder's uploads had started");
         Assert.Equal(0, rig.SentFrom(slow));
     }
 

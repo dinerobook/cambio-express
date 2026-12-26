@@ -69,11 +69,14 @@ internal sealed class StatusPage : Panel
 
     /// <param name="testFolder">No service of its own: the program runs in a
     /// window, and what it wrote last is what counts.</param>
-    public void Show(ProcessorSettings settings, ServiceControl.Info service, bool testFolder,
+    /// <param name="settingsProblem">settings.json is damaged, or "".</param>
+    public void Show(ProcessorSettings settings, string settingsProblem, ServiceControl.Info service, bool testFolder,
         ProcessorStatus? outBox, ProcessorStatus? inBox)
     {
         var running = testFolder || service.Status == ServiceControllerStatus.Running;
-        _store.Text = (settings.StoreName.Length > 0
+        _store.Text = settingsProblem.Length > 0
+            ? settingsProblem + " Look at every box on the Setup page, then choose Save settings."
+            : (settings.StoreName.Length > 0
                           ? "Store: " + settings.StoreName
                             + (settings.ConnectedBy.Length > 0
                                 ? $", connected with a code from {settings.ConnectedBy}"
@@ -82,12 +85,11 @@ internal sealed class StatusPage : Panel
                           + "\nSends to: " + (settings.SendToDineroBook ? settings.ApiUrl : "nowhere, Send to DineroBook is off in Setup")
                           : "The next step is on the Setup page.");
 
-        var help = _outBox.Show(settings.WatchFolder, settings.DeleteFromOutbox, outBox, running, service.Installed || testFolder, "Starting…");
+        var help = _outBox.Show(settings.WatchFolder, settings.DeletesOriginals, outBox, running, service.Installed || testFolder);
         if (settings.ReadBoInBox)
         {
-            // A service from before BOInBox writes no status for it.
             help |= _inBox.Show(settings.BoInBoxFolder, false, inBox, running, service.Installed || testFolder,
-                "Not read yet. If this stays, go to Setup → Install / Update.");
+                tooOld: ProcessorStatus.TooOldForBoInBox(outBox, inBox, DateTimeOffset.UtcNow));
         }
         else
         {
@@ -96,7 +98,8 @@ internal sealed class StatusPage : Panel
 
         var connected = settings.StoreName.Length > 0;
         var stopped = !testFolder && (!service.Installed || service.Status == ServiceControllerStatus.Stopped);
-        _service.Text = !connected ? "This computer is not connected to a store yet"
+        _service.Text = settingsProblem.Length > 0 ? "The settings cannot be read"
+            : !connected ? "This computer is not connected to a store yet"
             : !service.Installed && !testFolder ? "The service is not installed yet"
             : stopped ? "The service is stopped"
             : !running ? "The service is " + service.Describe().ToLowerInvariant()
@@ -105,12 +108,15 @@ internal sealed class StatusPage : Panel
             : "Everything is working";
         _servicePill.Show(testFolder ? "Test folder" : service.Describe(),
             testFolder ? Theme.Quiet : running ? Theme.Good : stopped ? Theme.Bad : Theme.Warn);
-        _toSetup.Show(!connected || stopped);
+        _toSetup.Show(!connected || stopped || settingsProblem.Length > 0);
     }
 
     private sealed class FolderCard
     {
         private static readonly TimeSpan Late = TimeSpan.FromMinutes(2);
+
+        /// <summary>Since when the service runs without a word about this folder.</summary>
+        private DateTimeOffset? _silentSince;
 
         public readonly Card Box = new();
         private readonly StatePill _pill = new();
@@ -171,17 +177,23 @@ internal sealed class StatusPage : Panel
             Only(advice: "", figures: false, details: false);
         }
 
-        /// <param name="noStatus">What to say while the service has not
-        /// written anything about this folder.</param>
+        /// <param name="tooOld">The service that runs does not know this folder.</param>
         /// <returns>True when somebody has to look at it.</returns>
-        public bool Show(string folder, bool deletes, ProcessorStatus? status, bool running, bool installed, string noStatus)
+        public bool Show(string folder, bool deletes, ProcessorStatus? status, bool running, bool installed, bool tooOld = false)
         {
+            if (status is not null || !running) _silentSince = null;
+            else _silentSince ??= DateTimeOffset.UtcNow;
             if (status is null)
             {
-                _pill.Show(running ? "Starting" : "Not running", Theme.Quiet);
-                _message.Text = running ? noStatus : "Nothing is read or sent until the service runs.";
-                Only(advice: "", figures: false, details: false);
-                return false;
+                var silent = tooOld || DateTimeOffset.UtcNow - _silentSince > Late;
+                _pill.Show(silent ? "Not read" : running ? "Starting" : "Not running", silent ? Theme.Bad : Theme.Quiet);
+                _message.Text = !running ? "Nothing is read or sent until the service runs."
+                    : tooOld ? "The service on this computer is an older one that does not read this folder."
+                    : silent ? "The service runs, but has said nothing about this folder."
+                    : "Starting…";
+                Only(advice: !silent ? "" : tooOld ? "Go to Setup → Install / Update."
+                    : "Go to Setup → Install / Update. If this stays, send us the log (Log → Open log folder).", figures: false, details: false);
+                return silent;
             }
             var late = running && DateTimeOffset.UtcNow - status.UpdatedAt > Late;
             var (word, tone) = !running ? (installed ? "Stopped" : "Not running", Theme.Bad) : late ? ("No answer", Theme.Warn) : Word(status.State);
@@ -189,9 +201,11 @@ internal sealed class StatusPage : Panel
             _message.Text = !running ? "Nothing is read or sent until the service runs."
                 : late ? $"The service has said nothing since {When(status.UpdatedAt)}. Last: {status.Message}"
                 : status.Message;
-            Only(running ? Advice.For(status.Message) : "", figures: true, details: true);
+            var advice = running ? Advice.For(status.Message) : "";
+            if (late && advice.Length == 0) advice = "Go to Setup → Restart. If this stays, send us the log (Log → Open log folder).";
+            Only(advice, figures: true, details: true);
 
-            _sent.Text = status.TodayCount.ToString("N0", CultureInfo.CurrentCulture);
+            _sent.Text = status.SentOn(DateOnly.FromDateTime(DateTime.Today)).ToString("N0", CultureInfo.CurrentCulture);
             _waiting.Text = status.Waiting.ToString("N0", CultureInfo.CurrentCulture);
             _last.Text = status.LastUploadAt is { } lu ? When(lu) : "—";
             Row("Last file", status.LastUploadAt is null ? "" : $"{status.LastUploadFile} ({status.LastUploadResult})");
@@ -215,6 +229,7 @@ internal sealed class StatusPage : Panel
             ProcessorState.Starting => ("Starting", Theme.Quiet),
             ProcessorState.CollectOnly => ("Not sending", Theme.Warn),
             ProcessorState.RetryLater => ("Trying again", Theme.Warn),
+            ProcessorState.FileStuck => ("File stuck", Theme.Warn),
             ProcessorState.NotSignedIn => ("Not connected", Theme.Bad),
             ProcessorState.Off => ("Off", Theme.Quiet),
             ProcessorState.Stopped => ("Stopped", Theme.Bad),

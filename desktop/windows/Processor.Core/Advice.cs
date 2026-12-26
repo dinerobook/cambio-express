@@ -15,16 +15,21 @@ public static partial class Advice
 
     /// <summary>The advice for a problem as <see cref="Faults"/> writes it, or
     /// "" when there is none (or the sentence already says it).</summary>
-    public static string For(string problem)
+    /// <param name="asked">Someone is waiting for the answer (Connect, Test
+    /// connection): "it goes by itself" is no help to them.</param>
+    public static string For(string problem, bool asked = false)
     {
         var code = LastCode().Match(problem);
         if (!code.Success) return "";
+        if (asked) return ForServer(code.Groups[1].Value, asked: true);
+        // It says itself what must be allowed; the folder can be read.
+        if (AboutDeleting().IsMatch(problem) && Number(code.Groups[1].Value) is 5 or 65) return "";
         return AboutFolder().IsMatch(problem) ? ForFolder(code.Groups[1].Value) : ForServer(code.Groups[1].Value);
     }
 
     /// <summary>The problem with its advice on the next line.</summary>
-    public static string Under(string problem) =>
-        For(problem) is { Length: > 0 } advice ? $"{problem}\nWhat to do: {advice}" : problem;
+    public static string Under(string problem, bool asked = false) =>
+        For(problem, asked) is { Length: > 0 } advice ? $"{problem}\nWhat to do: {advice}" : problem;
 
     /// <param name="code">As <see cref="Faults.Code"/> gives it.</param>
     internal static string ForFolder(string code)
@@ -50,21 +55,23 @@ public static partial class Advice
         };
     }
 
-    internal static string ForServer(string code)
+    internal static string ForServer(string code, bool asked = false)
     {
-        if (code == "timeout") return NoInternet;
+        var noInternet = asked ? LookAtInternet + " Then try again." : LookAtInternet + " Files wait and are sent by themselves.";
+        if (code == "timeout") return noInternet;
         if (code.StartsWith("SecureConnectionError", StringComparison.Ordinal))
         {
             return "Check this computer's date and time. If they are right, an antivirus or the network may be in the way: " + SendLog + ".";
         }
         if (code.StartsWith("HTTP 5", StringComparison.Ordinal))
         {
+            if (asked) return "This is on DineroBook's side. Try again in a few minutes. If it lasts more than an hour, " + SendLog + ".";
             return "Nothing to do here: this is on DineroBook's side, and the files are sent by themselves once it works. If it lasts more than an hour, " + SendLog + ".";
         }
         return Number(code) switch
         {
             11001 or 11002 or 11004 => "Check that this computer has internet, and that the DineroBook address in Setup is right.",
-            10050 or 10051 or 10053 or 10054 or 10060 or 10061 or 10064 or 10065 => NoInternet,
+            10050 or 10051 or 10053 or 10054 or 10060 or 10061 or 10064 or 10065 => noInternet,
             32 or 33 => Busy,
             112 or 39 => DiskFull,
             _ => "",
@@ -75,9 +82,8 @@ public static partial class Advice
         "Check that the Passport computer is on, and that this computer is on the same network as it, by cable or Wi-Fi. "
         + "Nothing is lost: it carries on by itself once the folder can be reached.";
 
-    private const string NoInternet =
-        "Check that this computer has internet: open DineroBook in a browser. If that works, a firewall or antivirus may be stopping this program. "
-        + "Files wait and are sent by themselves.";
+    private const string LookAtInternet =
+        "Check that this computer has internet: open DineroBook in a browser. If that works, a firewall or antivirus may be stopping this program.";
 
     private const string Busy = "Another program has the file open. It is tried again by itself; nothing to do unless it stays.";
 
@@ -92,6 +98,9 @@ public static partial class Advice
 
     [GeneratedRegex(@"^Windows (\d+)", RegexOptions.CultureInvariant)]
     private static partial Regex WindowsNumber();
+
+    [GeneratedRegex("^Could not delete ", RegexOptions.CultureInvariant)]
+    private static partial Regex AboutDeleting();
 
     /// <summary>Our own sentences about Passport's folder; the rest is about
     /// sending or this computer.</summary>

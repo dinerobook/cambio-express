@@ -32,10 +32,10 @@ public class EngineInboxTests
         {
             var paths = new DataPaths(Dir.Path, isCustom: true);
             Engine = new ProcessorEngine(paths, Config, new ListingSpy(Folder, Listed), Server.For, Clock, Log, "0.1.0",
-                _ => { }, inbox: Inbox, onFinished: (name, settings) =>
+                _ => { }, inbox: Inbox, onFinished: (name, delete) =>
                 {
                     Finished.Add(name);
-                    KeptCopies = !settings.DeleteFromInbox;
+                    KeptCopies = !delete;
                     Folder.Files.Remove(name);
                 }, source: () => Source);
         }
@@ -158,6 +158,39 @@ public class EngineInboxTests
         await rig.Until(() => rig.Finished.Count == 1);
 
         Assert.Equal(1, rig.Engine.Status.SkippedTotal);
+        Assert.True(rig.KeptCopies, "refused: this copy may be the only one left");
+    }
+
+    [Fact]
+    public async Task A_refused_copy_left_over_from_a_stop_is_kept_too()
+    {
+        using var rig = new Rig();
+        rig.Server.Answer = _ => FakeServer.Status(422, "{\"detail\":\"File too large.\"}");
+        rig.Folder.Put("PJR002.xml", Naxml.Sale(D), W0);
+        await rig.Until(() => rig.Finished.Count == 1);
+
+        rig.KeptCopies = false;
+        rig.Folder.Put("PJR002.xml", Naxml.Sale(D), W0);
+        rig.Clock.Advance(TimeSpan.FromMinutes(1));
+        await rig.Until(() => rig.Finished.Count == 2);
+
+        Assert.True(rig.KeptCopies);
+    }
+
+    [Fact]
+    public async Task With_sending_off_a_folder_that_cannot_be_read_still_shows()
+    {
+        using var rig = new Rig();
+        var off = FixedConfig.Running();
+        off.Settings.SendToDineroBook = false;
+        rig.Config.Set(off);
+        rig.Source = new ProcessorEngine.SourceInfo("Cannot open the Passport folder X: gone [Windows 53]", Missed: 0);
+
+        await rig.Engine.RunCycleAsync(CancellationToken.None);
+
+        Assert.Equal(ProcessorState.FolderUnavailable, rig.Engine.Status.State);
+        Assert.StartsWith("Cannot open the Passport folder X", rig.Engine.Status.Message);
+        Assert.Contains("Sending to DineroBook is off", rig.Engine.Status.Message);
     }
 
     [Fact]

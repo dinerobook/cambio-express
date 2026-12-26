@@ -47,8 +47,12 @@ public class CollectorTests
         public int Copied;
         public OutboxCollector Collector;
 
-        public Rig(bool delete = false, bool watch = false, string? folder = null)
+        private readonly bool _othersMayWrite;
+        public Action? OnCopied;
+
+        public Rig(bool delete = false, bool watch = false, string? folder = null, bool othersMayWrite = false)
         {
+            _othersMayWrite = othersMayWrite;
             Paths = new DataPaths(Data.Path, isCustom: true);
             Config = new FixedConfig(Settings(folder ?? Share.Path, delete));
             _watch = watch;
@@ -61,7 +65,11 @@ public class CollectorTests
 
         public OutboxCollector New() => new(Paths, Config, new PassportFolder(), Clock, Log,
             watcherFor: _watch ? _ => NewWatcher() : null,
-            onCopied: () => Copied++);
+            onCopied: () =>
+            {
+                Copied++;
+                OnCopied?.Invoke();
+            }, othersMayWrite: _othersMayWrite);
 
         private FakeWatcher? NewWatcher()
         {
@@ -322,6 +330,105 @@ public class CollectorTests
         var line = Assert.Single(rig.Log.Lines, l => l.Level == LogLevel.Error);
         Assert.StartsWith("Could not copy", line.Message);
         Assert.Equal(1, rig.WatchersMade);
+    }
+
+    [Fact]
+    public void Delete_turned_off_in_the_middle_of_a_pass_stops_at_once()
+    {
+        using var rig = new Rig(delete: true);
+        for (var i = 0; i < 5; i++) rig.Put($"PJR01{i}.xml");
+        rig.OnCopied = () =>
+        {
+            if (rig.Copied == 2) rig.Config.Set(Rig.Settings(rig.Share.Path, delete: false));
+        };
+
+        rig.Pass();
+
+        Assert.Equal(5, rig.Copied);
+        Assert.Equal(1, rig.Collector.DeletedCount);
+        Assert.Equal(4, Directory.GetFiles(rig.Share.Path).Length);
+    }
+
+    [Fact]
+    public void In_a_long_pass_a_file_the_watcher_sees_does_not_wait_for_all_the_rest()
+    {
+        using var rig = new Rig(watch: true);
+        for (var i = 0; i < 30; i++) rig.Put($"OLD{i:D2}.xml");
+        rig.OnCopied = () => rig.Clock.Advance(TimeSpan.FromSeconds(1)); // a slow share
+
+        Assert.Equal(TimeSpan.Zero, rig.Pass());
+        Assert.InRange(rig.Copied, 1, 3);
+        rig.Put("NEW.xml");
+        rig.Watcher!.Names.Add("NEW.xml");
+        rig.Pass();
+
+        Assert.True(File.Exists(rig.InInbox("NEW.xml")));
+        for (var i = 0; i < 40; i++) rig.Pass();
+        Assert.Equal(31, rig.Copied);
+    }
+
+    [Fact]
+    public void Nothing_is_deleted_in_BOInBox_even_when_it_was_typed_in_the_other_box()
+    {
+        using var dir = new TempDir();
+        var boInBox = Directory.CreateDirectory(dir.File("BOInBox")).FullName;
+        File.WriteAllText(Path.Combine(boInBox, "ITT1.xml"), "<x/>");
+        using var rig = new Rig(delete: true, folder: boInBox + @"\");
+
+        rig.Pass();
+
+        Assert.Equal(1, rig.Copied);
+        Assert.True(File.Exists(Path.Combine(boInBox, "ITT1.xml")));
+    }
+
+    [Fact]
+    public void In_BOInBox_a_program_that_writes_is_not_refused_and_only_the_finished_file_is_kept()
+    {
+        using var rig = new Rig(othersMayWrite: true);
+        var path = rig.Share.File("ITT1.xml");
+        using (var writer = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete))
+        {
+            writer.Write("<half"u8);
+            writer.Flush(flushToDisk: true);
+            rig.Pass();
+            Assert.Equal(0, rig.Copied);
+            writer.Write(" done/>"u8);
+        }
+        rig.Clock.Advance(OutboxCollector.StillFor);
+        rig.Pass(); // it changed: copied afresh, looked at once more
+        Assert.Equal(0, rig.Copied);
+        rig.Clock.Advance(OutboxCollector.StillFor);
+        rig.Pass();
+
+        Assert.Equal("<half done/>", File.ReadAllText(rig.InInbox("ITT1.xml")));
+        Assert.Equal(1, rig.Copied);
+    }
+
+    [Fact]
+    public void In_BOInBox_a_file_the_register_takes_within_the_second_is_not_lost()
+    {
+        using var rig = new Rig(othersMayWrite: true);
+        rig.Put("ITT1.xml", "<x/>");
+        rig.Pass();
+        File.Delete(rig.Share.File("ITT1.xml"));
+        rig.Clock.Advance(OutboxCollector.StillFor);
+        rig.Pass();
+
+        Assert.Equal("<x/>", File.ReadAllText(rig.InInbox("ITT1.xml")));
+        Assert.Equal(0, rig.Collector.MissedCount);
+    }
+
+    [Fact]
+    public void The_clock_set_back_does_not_stop_the_listing()
+    {
+        using var rig = new Rig();
+        rig.Pass();
+        rig.Clock.Set(TimeSpan.FromHours(-1));
+        rig.Put("PJR001.xml");
+        rig.Clock.Advance(TimeSpan.FromSeconds(5));
+        rig.Pass();
+
+        Assert.Equal(1, rig.Copied);
     }
 
     [Fact]

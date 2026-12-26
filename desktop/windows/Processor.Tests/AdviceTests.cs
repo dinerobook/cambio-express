@@ -24,6 +24,27 @@ public class AdviceTests
         Assert.StartsWith(problem + "\nWhat to do: ", Advice.Under(problem));
     }
 
+    /// <summary>Reading is allowed; deleting is not.</summary>
+    [Fact]
+    public void A_delete_that_is_refused_is_not_told_to_allow_reading()
+    {
+        const string problem = "Could not delete A.XML from the Passport folder: Access is denied. [Windows 5] It was copied and will be sent; check that this computer may change files in X, or untick \"Delete files from XMLGateway\".";
+        Assert.Equal(problem, Advice.Under(problem));
+    }
+
+    /// <summary>In Connect and Test connection somebody waits: "it goes by
+    /// itself" is no answer.</summary>
+    [Theory]
+    [InlineData("Could not reach DineroBook: No connection could be made. [Windows 10061 ConnectionRefused]", "Then try again")]
+    [InlineData("DineroBook had a problem. Try again in a minute. [HTTP 503, request 3f0c]", "Try again in a few minutes")]
+    public void Someone_who_waits_is_told_to_try_again(string problem, string advice)
+    {
+        var said = Advice.Under(problem, asked: true);
+        Assert.Contains(advice, said);
+        Assert.DoesNotContain("by themselves", said);
+        Assert.DoesNotContain("Nothing to do here", said);
+    }
+
     [Theory]
     [InlineData("Up to date.")]
     [InlineData("")]

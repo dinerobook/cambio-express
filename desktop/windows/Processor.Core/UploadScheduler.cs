@@ -38,6 +38,10 @@ public sealed class TrackedFile
     public int Failures { get; internal set; }
     public DateTimeOffset NextTryAt { get; internal set; }
     public string LastError { get; internal set; } = "";
+
+    /// <summary>Another file went through after this one failed: what is
+    /// wrong is this file, not DineroBook or the network.</summary>
+    public bool OthersWentThrough { get; internal set; }
 }
 
 /// <summary>
@@ -175,7 +179,10 @@ public sealed class UploadScheduler(bool inOrder = true)
             .FirstOrDefault();
 
     /// <summary>The files to start now, at most <paramref name="slots"/>.</summary>
-    public IReadOnlyList<TrackedFile> NextToStart(DateTimeOffset now, int slots)
+    /// <param name="probe">Only to see whether DineroBook answers again: the
+    /// file that failed the least goes first, so one bad file is not the only
+    /// one ever tried.</param>
+    public IReadOnlyList<TrackedFile> NextToStart(DateTimeOffset now, int slots, bool probe = false)
     {
         if (slots <= 0) return [];
         bool Due(TrackedFile f) => f.Stage == FileStage.Ready || (f.Stage == FileStage.Retrying && f.NextTryAt <= now);
@@ -183,7 +190,8 @@ public sealed class UploadScheduler(bool inOrder = true)
         {
             // As they came: the oldest file first, every one due now.
             return _files.Values.Where(Due)
-                .OrderBy(f => f.Snapshot.LastWriteUtc)
+                .OrderBy(f => probe ? f.Failures : 0)
+                .ThenBy(f => f.Snapshot.LastWriteUtc)
                 .ThenBy(f => f.Name, StringComparer.OrdinalIgnoreCase)
                 .Take(slots)
                 .ToList();
@@ -201,12 +209,13 @@ public sealed class UploadScheduler(bool inOrder = true)
         list.AddRange(_files.Values
             .Where(f => f.Day.Kind == DayKind.Undated && f.DayFinal && Due(f))
             .OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase));
-        return list.Take(slots).ToList();
+        return list.OrderBy(f => probe ? f.Failures : 0).Take(slots).ToList();
     }
 
-    /// <summary>When something not due now becomes due (a retry), if ever.</summary>
-    public DateTimeOffset? NextRetryAt =>
-        _files.Values.Where(f => f.Stage == FileStage.Retrying).Select(f => (DateTimeOffset?)f.NextTryAt).Min();
+    /// <summary>When something not due now becomes due (a retry), if ever.
+    /// One already due is not an answer: it waits for something else.</summary>
+    public DateTimeOffset? NextRetryAfter(DateTimeOffset now) =>
+        _files.Values.Where(f => f.Stage == FileStage.Retrying && f.NextTryAt > now).Select(f => (DateTimeOffset?)f.NextTryAt).Min();
 
     /// <summary>Why later business days are waiting, for the status: the
     /// file of the oldest day that is holding them, or null when nothing of
@@ -270,6 +279,23 @@ public sealed class UploadScheduler(bool inOrder = true)
         f.LastError = error;
         f.NextTryAt = at;
         f.Stage = FileStage.Retrying;
+    }
+
+    /// <summary>DineroBook took a file: the ones that failed before it did
+    /// not fail because nothing gets through. After an outage they did: they
+    /// start afresh and go now, not once their own wait is over.</summary>
+    public void WentThrough(DateTimeOffset now, bool afterOutage)
+    {
+        foreach (var f in _files.Values.Where(f => f.Failures > 0 && !f.OthersWentThrough))
+        {
+            if (!afterOutage)
+            {
+                f.OthersWentThrough = true;
+                continue;
+            }
+            f.Failures = 0;
+            if (f.Stage == FileStage.Retrying) f.NextTryAt = now;
+        }
     }
 
     /// <summary>The file is no longer in the folder.</summary>

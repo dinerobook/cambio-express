@@ -9,8 +9,10 @@ namespace DineroBook.Processor.Service;
 /// only while "Read BOInBox too" is on.</item>
 /// </list>
 /// </summary>
-internal sealed class Worker(DataPaths paths, ILogger<Worker> log) : BackgroundService
+internal sealed class Worker(DataPaths paths, ILogger<Worker> hostLog) : BackgroundService
 {
+    private readonly ILogger log = new SafeLogger(hostLog);
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         try
@@ -42,7 +44,7 @@ internal sealed class Worker(DataPaths paths, ILogger<Worker> log) : BackgroundS
 
         using var outbox = Lane("BOOutBox", paths, () => new FileConfigSource(paths), ServerContract.UploadPath);
         using var inbox = Lane("BOInBox", paths.ForBoInBox(),
-            () => new BoInBoxConfigSource(new FileConfigSource(paths)), ServerContract.BoInBoxUploadPath);
+            () => new BoInBoxConfigSource(new FileConfigSource(paths)), ServerContract.BoInBoxUploadPath, othersMayWrite: true);
 
         log.LogInformation("DineroBook Processor {Version} started on {Computer} ({Windows}) as {Account}; its files are in {Folder}.",
             version, Environment.MachineName, Environment.OSVersion.VersionString, Environment.UserDomainName + @"\" + Environment.UserName, paths.Root);
@@ -75,10 +77,10 @@ internal sealed class Worker(DataPaths paths, ILogger<Worker> log) : BackgroundS
             }
         }
 
-        FolderLane Lane(string name, DataPaths files, Func<IConfigSource> config, string uploadPath) => new(
+        FolderLane Lane(string name, DataPaths files, Func<IConfigSource> config, string uploadPath, bool othersMayWrite = false) => new(
             name, files, config, () => new PassportFolder(),
             (api, key) => new AgentUploader(http, api, key, uploadPath),
             TimeProvider.System, log, version,
-            watcherFor: folder => OutboxWatcher.Start(folder));
+            watcherFor: folder => OutboxWatcher.Start(folder), othersMayWrite);
     }
 }

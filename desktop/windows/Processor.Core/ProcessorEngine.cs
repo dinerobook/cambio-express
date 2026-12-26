@@ -56,9 +56,10 @@ public sealed class ProcessorEngine
     /// reads them over several passes).</summary>
     public const int DayReadsPerCycle = 500;
 
-    /// <summary>This many failed tries in a row, whatever the file, means
-    /// DineroBook (or the network) is down: one upload at a time, with the
-    /// backoff ladder between them, until one goes through.</summary>
+    /// <summary>This many different files failing with none going through in
+    /// between means DineroBook (or the network) is down: one upload at a
+    /// time, with the backoff ladder between them, until one goes through.
+    /// One bad file failing again and again never counts as that.</summary>
     public const int OutageStreak = 4;
 
     private static readonly TimeSpan StatusEvery = TimeSpan.FromSeconds(2);
@@ -70,11 +71,12 @@ public sealed class ProcessorEngine
     private readonly IPassportFolder _folder;
     private readonly Func<Uri, string, IAgentUploader> _uploaderFor;
     private readonly TimeProvider _time;
+    private readonly SteadyTime _steady;
     private readonly ILogger _log;
     private readonly Action<ProcessorStatus> _writeStatus;
 
     private readonly string? _inbox;
-    private readonly Action<string, ProcessorSettings>? _onFinished;
+    private readonly Action<string, bool>? _onFinished;
     private readonly Func<SourceInfo>? _source;
     private volatile bool _nudged;
     private readonly UploadScheduler _schedule;
@@ -95,7 +97,18 @@ public sealed class ProcessorEngine
     private bool _folderOk = true;
 
     private DateTimeOffset _pausedUntil;
-    private int _failureStreak;
+    /// <summary>The pause is the ladder of an outage, over with the first
+    /// file that goes through; any other lasts its full time.</summary>
+    private bool _pausedByOutage;
+    /// <summary>The files that failed since one last went through.</summary>
+    private readonly HashSet<string> _failing = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Uploads that were on their way together are one try of the
+    /// network: together they climb the ladder one step.</summary>
+    private int _round;
+    private int _outageStep;
+    /// <summary>What the last try said while nothing goes through: shown until
+    /// something does, not only between two tries.</summary>
+    private string _trouble = "";
     /// <summary>"Send to DineroBook" is off: files are only collected.</summary>
     private bool _collectingOnly;
 
@@ -109,7 +122,7 @@ public sealed class ProcessorEngine
     private readonly Dictionary<string, DateTimeOffset> _said = new();
     private bool _statusWriteFailed;
 
-    private sealed record InFlight(TrackedFile File, BusinessDay Day, int Generation, Task<Attempt> Task);
+    private sealed record InFlight(TrackedFile File, BusinessDay Day, int Generation, int Round, Task<Attempt> Task);
 
     /// <summary>How collecting from Passport's folder is going
     /// (<see cref="OutboxCollector"/>), for the status page.</summary>
@@ -130,13 +143,13 @@ public sealed class ProcessorEngine
         Action<ProcessorStatus>? writeStatus = null,
         int? maxInFlight = null,
         string? inbox = null,
-        Action<string, ProcessorSettings>? onFinished = null,
+        Action<string, bool>? onFinished = null,
         Func<SourceInfo>? source = null)
     {
         // inbox: send from this local folder instead of the Passport folder
         // (the service); onFinished: a file is done with (accepted, or
-        // refused for good) — the service deletes or archives its inbox
-        // copy, as the settings say (InboxFiles.Finish); source:
+        // refused for good) — the service deletes its inbox copy (true) or
+        // archives it (InboxFiles.Finish); source:
         // how the collector is doing.
         _inbox = inbox;
         _onFinished = onFinished;
@@ -149,6 +162,7 @@ public sealed class ProcessorEngine
         _folder = folder;
         _uploaderFor = uploaderFor;
         _time = time;
+        _steady = new SteadyTime(time);
         _log = log;
         _writeStatus = writeStatus ?? (s => s.Write(paths.Status));
         // Tests only: the real service has no fixed limit.
@@ -164,7 +178,14 @@ public sealed class ProcessorEngine
 
     public int UploadsInFlight => _inFlight.Count;
 
-    private DateTimeOffset Now => _time.GetUtcNow();
+    /// <summary>For every wait (<see cref="SteadyTime"/>).</summary>
+    private DateTimeOffset Now => _steady.Now;
+
+    /// <summary>This computer's clock: for what is written down or shown.</summary>
+    private DateTimeOffset Clock => _time.GetUtcNow();
+
+    /// <summary>Nothing goes through: DineroBook or the network is down.</summary>
+    private bool Down => _failing.Count >= OutageStreak;
 
     private static TaskCompletionSource NewSignal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -301,7 +322,7 @@ public sealed class ProcessorEngine
                 // stopped between the answer and the delete): tidy it away.
                 foreach (var f in listed.Where(f => _sent!.Contains(f.Name) || _skipped!.Contains(f.Name)))
                 {
-                    Finished(f.Name);
+                    Finished(f.Name, refused: !_sent!.Contains(f.Name));
                 }
             }
             pending = listed
@@ -379,12 +400,12 @@ public sealed class ProcessorEngine
     {
         var now = Now;
         if (_pausedUntil > now || _uploader is null) return false;
-        var limit = _failureStreak >= OutageStreak ? 1 : _maxInFlight;
+        var limit = Down ? 1 : _maxInFlight;
         var slots = limit - _inFlight.Count;
         if (slots <= 0) return false;
 
         var started = false;
-        foreach (var f in _schedule.NextToStart(now, slots))
+        foreach (var f in _schedule.NextToStart(now, slots, probe: Down))
         {
             if (f.Name.Length > ServerContract.MaxFilenameLength)
             {
@@ -403,7 +424,7 @@ public sealed class ProcessorEngine
             _pacer.Record(now);
             _schedule.Started(f);
             var task = SendAsync(f.Snapshot, f.Day, _uploader, ct);
-            _inFlight.Add(new InFlight(f, f.Day, _generation, task));
+            _inFlight.Add(new InFlight(f, f.Day, _generation, _round, task));
             _ = task.ContinueWith(_ => Signal(), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
             started = true;
         }
@@ -491,7 +512,7 @@ public sealed class ProcessorEngine
                 _schedule.Requeue(name);
                 return;
             case AttemptKind.ReadFailed:
-                Failed(name, attempt.Error, "");
+                Failed(name, attempt.Error, "", round: null);
                 return;
         }
 
@@ -506,7 +527,7 @@ public sealed class ProcessorEngine
                 break;
             case UploadVerdict.RejectedForGood:
                 Skip(name, "rejected", result.DetailWithCode);
-                _failureStreak = 0;
+                WentThrough();
                 break;
             case UploadVerdict.KeyRejected:
                 _schedule.Requeue(name);
@@ -543,14 +564,14 @@ public sealed class ProcessorEngine
             default:
                 // 5xx (two uploads colliding on the server end up here too),
                 // network, odd answers: this file waits, the others go on.
-                Failed(name, result.Detail, result.Code);
+                Failed(name, result.Detail, result.Code, x.Round);
                 break;
         }
     }
 
     private void Accepted(string name, BusinessDay day, AcceptedFile answer)
     {
-        var at = Now;
+        var at = Clock;
         try
         {
             _sent!.Add(name, at, answer.Outcome);
@@ -562,8 +583,8 @@ public sealed class ProcessorEngine
             if (SayNow("sent list")) _log.LogError("Could not write {Ledger}: {Error}", _paths.SentLedger, Faults.Describe(ex));
         }
         _schedule.Done(name);
-        _failureStreak = 0;
-        Finished(name);
+        WentThrough();
+        Finished(name, refused: false);
 
         var today = Today(at);
         if (today != _today)
@@ -579,7 +600,7 @@ public sealed class ProcessorEngine
         _status.LastUploadAt = at;
         _status.LastUploadFile = name;
         _status.LastUploadResult = answer.Outcome;
-        if (_lastLoggedProblem is not null && _pausedUntil <= at)
+        if (_lastLoggedProblem is not null && _pausedUntil <= Now)
         {
             _log.LogInformation("Uploads are going through again.");
             _lastLoggedProblem = null;
@@ -606,29 +627,30 @@ public sealed class ProcessorEngine
     {
         try
         {
-            _skipped!.Add(name, Now, outcome + ": " + why);
+            _skipped!.Add(name, Clock, outcome + ": " + why);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             if (SayNow("skipped list")) _log.LogError("Could not write {Ledger}: {Error}", _paths.SkippedLedger, Faults.Describe(ex));
         }
         _schedule.Done(name);
-        Finished(name);
+        Finished(name, refused: true);
         _status.SkippedTotal = _skipped!.Count;
         _log.LogWarning("{File}: not sent, and will not be tried again ({Why}).", name, why);
     }
 
     /// <summary>The file is done with; the service deletes its inbox copy
     /// (or keeps it in the archive when "Delete files from the temp folder"
-    /// is unticked).
+    /// is unticked). A refused file is always kept in the archive: with the
+    /// original deleted too, this copy is the only one left.
     /// A failure there is only logged: the ledger already keeps it from
     /// going again.</summary>
-    private void Finished(string name)
+    private void Finished(string name, bool refused)
     {
         if (_onFinished is null || _cfg is null) return;
         try
         {
-            _onFinished(name, _cfg.Settings);
+            _onFinished(name, _cfg.Settings.DeleteFromInbox && !refused);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -639,34 +661,64 @@ public sealed class ProcessorEngine
     /// <summary>A try that did not work (5xx, network, odd answer, a read
     /// error). That file is retried on the ladder; files of its own day go
     /// on, later days wait for it.</summary>
-    private void Failed(string name, string detail, string code)
+    /// <param name="round">Which uploads it was on its way with; null when
+    /// it never got as far as DineroBook.</param>
+    private void Failed(string name, string detail, string code, int? round)
     {
         var now = Now;
-        _failureStreak++;
-        var tries = (_schedule.Get(name)?.Failures ?? 0) + 1;
+        var file = _schedule.Get(name);
+        var tries = (file?.Failures ?? 0) + 1;
         var stuck = tries >= RetryPolicy.StuckAfter;
         var wait = RetryPolicy.AfterFailures(tries);
         var shown = Faults.WithCode(detail, code);
+        var message = (stuck ? $"Stuck on {name} ({tries} tries): " : $"Could not send {name}: ")
+                      + shown + $" Trying it again in {Describe(wait)}; "
+                      + (_schedule.InOrder ? "files of later business days wait for it." : "the other files go on.");
+        if (round is not null && file is { OthersWentThrough: false })
+        {
+            _failing.Add(name);
+            _trouble = message;
+        }
         _schedule.Failed(name, shown, now + wait);
         // Written when it starts, when the reason changes, when the file
         // counts as stuck, and now and then; the request number in the code
         // is new each time and changes nothing. While everything fails, the
         // reason is written once, not once per file.
-        var say = SayNow((_failureStreak > OutageStreak ? "" : name) + "|" + detail);
+        var say = SayNow((_failing.Count > OutageStreak ? "" : name) + "|" + detail);
         if (stuck) say |= SayNow("stuck|" + name);
-        Problem(ProcessorState.RetryLater,
-            (stuck ? $"Stuck on {name} ({tries} tries): " : $"Could not send {name}: ")
-            + shown + $" Trying it again in {Describe(wait)}; "
-            + (_schedule.InOrder ? "files of later business days wait for it." : "the other files go on."),
-            stuck ? LogLevel.Error : LogLevel.Warning, log: say);
-        if (_failureStreak >= OutageStreak)
+        Problem(ProcessorState.RetryLater, message, stuck ? LogLevel.Error : LogLevel.Warning, log: say);
+        if (Down && round == _round)
         {
-            // Everything is failing: DineroBook or the network is down.
             // One upload at a time, spaced on the ladder, until one works.
-            var pause = RetryPolicy.AfterFailures(_failureStreak - OutageStreak + 1);
-            _pausedUntil = now + pause;
-            _status.NextTryAt = _pausedUntil;
+            _round++;
+            _outageStep++;
+            PauseFor(RetryPolicy.AfterFailures(_outageStep), outage: true);
         }
+    }
+
+    /// <summary>DineroBook answered about a file: it is there.</summary>
+    private void WentThrough()
+    {
+        _schedule.WentThrough(Now, afterOutage: Down);
+        EndOutage();
+    }
+
+    private void EndOutage()
+    {
+        _failing.Clear();
+        _outageStep = 0;
+        _trouble = "";
+        if (!_pausedByOutage) return;
+        _pausedByOutage = false;
+        _pausedUntil = DateTimeOffset.MinValue;
+        _status.NextTryAt = null;
+    }
+
+    private void PauseFor(TimeSpan pause, bool outage)
+    {
+        _pausedByOutage = outage;
+        _pausedUntil = Now + pause;
+        _status.NextTryAt = Clock + pause;
     }
 
     // ── State, status, logging ──
@@ -694,7 +746,7 @@ public sealed class ProcessorEngine
             var zone = _time.LocalTimeZone;
             _sent = FileLedger.Open(_paths.SentLedger, zone);
             _skipped = FileLedger.Open(_paths.SkippedLedger, zone);
-            _today = Today(Now);
+            _today = Today(Clock);
             _todayCount = _sent.CountOn(_today);
             _status.TodayCount = _todayCount;
             _status.TodayDate = _today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
@@ -741,8 +793,8 @@ public sealed class ProcessorEngine
             _uploader = cfg.CanRun ? _uploaderFor(cfg.ApiBase!, cfg.AgentKey!) : null;
             // A new key (or server) means someone acted: try at once.
             _pausedUntil = DateTimeOffset.MinValue;
-            _failureStreak = 0;
             _status.NextTryAt = null;
+            EndOutage();
             // With Send off the engine only collects, and says so itself.
             if (cfg.CanRun && cfg.Settings.SendToDineroBook)
             {
@@ -763,8 +815,7 @@ public sealed class ProcessorEngine
 
     private void Pause(TimeSpan pause, string state, string message, LogLevel level = LogLevel.Error, string code = "")
     {
-        _pausedUntil = Now + pause;
-        _status.NextTryAt = _pausedUntil;
+        PauseFor(pause, outage: false);
         Problem(state, message, level, code);
     }
 
@@ -777,7 +828,7 @@ public sealed class ProcessorEngine
         var shown = Faults.WithCode(message, code);
         SetState(state, shown);
         _status.LastError = shown;
-        _status.LastErrorAt = now;
+        _status.LastErrorAt = Clock;
         if (!log) return;
         // Log a problem when it starts or changes, then only now and then:
         // a key refused for a week must not write a week of identical lines
@@ -833,9 +884,9 @@ public sealed class ProcessorEngine
         _status.Waiting = collected;
         _status.WaitingOn = "";
         _status.NextTryAt = null;
-        SetState(ProcessorState.CollectOnly,
-            $"Sending to DineroBook is off: {collected:N0} file(s) collected in {where}."
-            + (string.IsNullOrEmpty(source.Problem) ? "" : " " + source.Problem));
+        var off = $"Sending to DineroBook is off: {collected:N0} file(s) collected in {where}.";
+        if (string.IsNullOrEmpty(source.Problem)) SetState(ProcessorState.CollectOnly, off);
+        else SourceDown(source.Problem, " " + off);
     }
 
     /// <summary>The status after a pass (a pause keeps its own message).</summary>
@@ -856,10 +907,20 @@ public sealed class ProcessorEngine
         {
             // Passport's folder cannot be read (or a delete failed): say so,
             // and keep sending what is already in the inbox.
-            if (_status.LastError != source.Problem) _status.LastErrorAt = now;
-            _status.LastError = source.Problem;
-            SetState(ProcessorState.FolderUnavailable, source.Problem
-                + (_status.Waiting > 0 ? $" {_status.Waiting:N0} file(s) already copied are still being sent." : ""));
+            SourceDown(source.Problem, _status.Waiting > 0 ? $" {_status.Waiting:N0} file(s) already copied are still being sent." : "");
+            return;
+        }
+        if (_trouble.Length > 0 && _schedule.Files.Any(f => f.Failures > 0))
+        {
+            SetState(ProcessorState.RetryLater, _trouble);
+            return;
+        }
+        var stuck = _schedule.Files.Where(f => f.Failures >= RetryPolicy.StuckAfter).OrderBy(f => f.FirstSeen).ToList();
+        if (stuck.Count > 0)
+        {
+            SetState(ProcessorState.FileStuck,
+                (stuck.Count == 1 ? "1 file cannot be sent" : $"{stuck.Count:N0} files cannot be sent")
+                + $"; the others go on. {stuck[0].Name}, tried {stuck[0].Failures:N0} times: {stuck[0].LastError}");
             return;
         }
         var heldNote = _status.WaitingOn.Length > 0 ? $" Later business days wait on {_status.WaitingOn}." : "";
@@ -879,6 +940,15 @@ public sealed class ProcessorEngine
         }
     }
 
+    /// <summary>Passport's folder cannot be read, or a file not copied or
+    /// deleted there.</summary>
+    private void SourceDown(string problem, string also)
+    {
+        if (_status.LastError != problem) _status.LastErrorAt = Clock;
+        _status.LastError = problem;
+        SetState(ProcessorState.FolderUnavailable, problem + also);
+    }
+
     private TimeSpan NextWake(TimeSpan poll, bool moreDays)
     {
         if (moreDays) return TimeSpan.Zero;
@@ -895,9 +965,13 @@ public sealed class ProcessorEngine
         }
         else
         {
-            var limit = _failureStreak >= OutageStreak ? 1 : _maxInFlight;
-            if (_inFlight.Count < limit && _schedule.NextToStart(now, 1).Count > 0) Consider(_pacer.WaitBeforeNext(now));
-            if (_schedule.NextRetryAt is { } r) Consider(r - now);
+            var limit = Down ? 1 : _maxInFlight;
+            // With no room for another, an upload that finishes wakes us.
+            if (_inFlight.Count < limit)
+            {
+                if (_schedule.NextToStart(now, 1).Count > 0) Consider(_pacer.WaitBeforeNext(now));
+                if (_schedule.NextRetryAfter(now) is { } r) Consider(r - now);
+            }
         }
         return wake;
     }
@@ -926,7 +1000,7 @@ public sealed class ProcessorEngine
         var now = Now;
         if (!force && now - _lastStatusWrite < StatusEvery) return;
         _lastStatusWrite = now;
-        _status.UpdatedAt = now;
+        _status.UpdatedAt = Clock;
         try
         {
             _writeStatus(_status);

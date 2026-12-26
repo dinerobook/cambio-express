@@ -19,7 +19,7 @@ public sealed class FolderLane : IDisposable
     /// <summary>An error that keeps coming back is not written every time.</summary>
     private static readonly TimeSpan SayAgainEvery = TimeSpan.FromMinutes(30);
 
-    private readonly TimeProvider _time;
+    private readonly SteadyTime _steady;
     private readonly ILogger _log;
     private readonly OutboxCollector _collector;
     private readonly ProcessorEngine _engine;
@@ -28,6 +28,7 @@ public sealed class FolderLane : IDisposable
     /// own (an <see cref="IConfigSource"/> belongs to one thread).</param>
     /// <param name="folder">Called twice: a listing that hangs in one loop is
     /// nobody else's.</param>
+    /// <param name="othersMayWrite">See <see cref="OutboxCollector"/>.</param>
     public FolderLane(
         string name,
         DataPaths paths,
@@ -37,17 +38,17 @@ public sealed class FolderLane : IDisposable
         TimeProvider time,
         ILogger log,
         string version,
-        Func<string, IOutboxWatcher?>? watcherFor = null)
+        Func<string, IOutboxWatcher?>? watcherFor = null,
+        bool othersMayWrite = false)
     {
-        _time = time;
-        _log = new LaneLogger(log, name);
+        _log = new SafeLogger(log, name);
+        _steady = new SteadyTime(time);
         ProcessorEngine? engine = null;
         var collector = new OutboxCollector(paths, config(), folder(), time, _log, watcherFor,
-            onCopied: () => engine?.Nudge());
+            onCopied: () => engine?.Nudge(), othersMayWrite: othersMayWrite);
         engine = new ProcessorEngine(paths, config(), folder(), uploaderFor, time, _log, version,
             inbox: paths.Inbox,
-            onFinished: (file, settings) => InboxFiles.Finish(
-                paths, file, settings.DeleteFromInbox, time.GetUtcNow(), time.LocalTimeZone),
+            onFinished: (file, delete) => InboxFiles.Finish(paths, file, delete, time.GetUtcNow(), time.LocalTimeZone),
             source: () => new ProcessorEngine.SourceInfo(collector.Problem, collector.MissedCount, collector.Opening));
         _collector = collector;
         _engine = engine;
@@ -101,9 +102,9 @@ public sealed class FolderLane : IDisposable
                 // The wait counts too: a loop that ended here would leave its
                 // folder unread with nothing to show for it.
                 var what = Faults.Unexpected(ex);
-                if (what != said.What || _time.GetUtcNow() - said.At >= SayAgainEvery)
+                if (what != said.What || _steady.Now - said.At >= SayAgainEvery)
                 {
-                    said = (what, _time.GetUtcNow());
+                    said = (what, _steady.Now);
                     _log.LogError(ex, "Unexpected error while the service was busy with \"{Loop}\"; carrying on in {Seconds} seconds.",
                         loop, AfterUnexpectedError.TotalSeconds);
                 }
@@ -113,26 +114,4 @@ public sealed class FolderLane : IDisposable
     }
 
     public void Dispose() => _collector.Dispose();
-
-    /// <summary>Both lanes write one log: every line starts with its folder.</summary>
-    private sealed class LaneLogger(ILogger inner, string name) : ILogger
-    {
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => inner.BeginScope(state);
-
-        public bool IsEnabled(LogLevel logLevel) => inner.IsEnabled(logLevel);
-
-        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
-            Func<TState, Exception?, string> formatter)
-        {
-            try
-            {
-                inner.Log(logLevel, eventId, state, exception, (s, e) => $"[{name}] {formatter(s, e)}");
-            }
-            catch (Exception)
-            {
-                // One log refusing a line (a full Windows Event Log) must not
-                // end a loop; every other log has already been given it.
-            }
-        }
-    }
 }
