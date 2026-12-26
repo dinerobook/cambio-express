@@ -100,6 +100,31 @@ def rename_row(
     return row
 
 
+def change_items(
+    db: Session, row: ItemCategory | PriceGroup, *,
+    add: list[int], remove: list[int],
+) -> tuple[int, int]:
+    """Put items in a list and take others out: how many each way. One
+    in another list of the kind leaves it. An item that is not the
+    store's stops the whole change."""
+    column = _ITEM_COLUMN[type(row)]
+    joining, leaving = set(add), set(remove) - set(add)
+    mine = db.query(PriceBookItem).filter(
+        PriceBookItem.store_id == row.store_id,
+        PriceBookItem.is_active.is_(True),
+    )
+    if mine.filter(PriceBookItem.id.in_(joining)).count() != len(joining):
+        raise CatalogNotFoundError("Item not found.")
+    added = mine.filter(
+        PriceBookItem.id.in_(joining), column.is_distinct_from(row.id),
+    ).update({column: row.id}, synchronize_session="fetch")
+    removed = mine.filter(
+        PriceBookItem.id.in_(leaving), column == row.id,
+    ).update({column: None}, synchronize_session="fetch")
+    db.flush()
+    return added, removed
+
+
 def delete_row(
     db: Session, store_id: int, model: type[ListRow], row_id: int,
 ) -> ListRow:
@@ -145,6 +170,30 @@ def others_at_another_price(
     return query.all()
 
 
+def change_group_items(
+    db: Session, group: PriceGroup, *,
+    add: list[int], remove: list[int], price_cents: int | None, by: By,
+) -> tuple[int, int, int]:
+    """The same for a price group, whose items then cost the same: the
+    price that was sent, else the group's own, else the one the new
+    items already share. Also how many got a new price."""
+    if price_cents is None:
+        price_cents = group_price(db, int(group.id))
+    added, removed = change_items(db, group, add=add, remove=remove)
+    if not add:
+        return added, removed, 0
+    if not price_cents:
+        prices = {
+            int(cents or 0) for (cents,) in
+            db.query(PriceBookItem.price_cents)
+              .filter(PriceBookItem.id.in_(set(add)))
+        }
+        price_cents = prices.pop() if len(prices) == 1 else 0
+    if not price_cents:
+        raise CatalogConflictError("Type the price of this group.")
+    return added, removed, price_group(db, group, price_cents, by=by)
+
+
 def price_group(
     db: Session, group: PriceGroup, price_cents: int, *, by: By,
 ) -> int:
@@ -161,6 +210,6 @@ def price_group(
 
 
 __all__ = [
-    "add_row", "delete_row", "find_row", "group_price", "item_count",
+    "add_row", "change_group_items", "change_items", "delete_row", "find_row", "group_price", "item_count",
     "list_rows", "others_at_another_price", "price_group", "rename_row",
 ]

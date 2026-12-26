@@ -121,6 +121,9 @@ const SuperadminDiscounts = lazy(() => import("./routes/SuperadminDiscounts"));
 const SuperadminBilling = lazy(() => import("./routes/SuperadminBilling"));
 const SuperadminMaintenance = lazy(() => import("./routes/SuperadminMaintenance"));
 const SuperadminCategoryTemplates = lazy(() => import("./routes/SuperadminCategoryTemplates"));
+const ItemPage = lazy(() => import("./routes/ItemPage"));
+const ItemListPage = lazy(() => import("./routes/ItemListPage"));
+const SuperadminProducts = lazy(() => import("./routes/SuperadminProducts"));
 const SuperadminStarterLines = lazy(() => import("./routes/SuperadminStarterLines"));
 const SuperadminBanks = lazy(() => import("./routes/SuperadminBanks"));
 const SuperadminStoreDrill = lazy(() => import("./routes/SuperadminStoreDrill"));
@@ -310,6 +313,10 @@ export default function App() {
           <Route path="transactions/items"     element={<Gate><TransactionItems /></Gate>} />
           <Route path="transactions/:id"       element={<Gate><TransactionDetail /></Gate>} />
           <Route path="price-book"             element={<Gate><PriceBook /></Gate>} />
+          <Route path="price-book/new"         element={<Gate><ItemPage /></Gate>} />
+          <Route path="price-book/categories/:id" element={<Gate><ItemListPage kind="category" /></Gate>} />
+          <Route path="price-book/groups/:id"  element={<Gate><ItemListPage kind="group" /></Gate>} />
+          <Route path="price-book/:id"         element={<Gate><ItemPage /></Gate>} />
           <Route path="purchase-invoices"      element={<Gate><PurchaseInvoices /></Gate>} />
           <Route path="purchase-invoices/new"  element={<Gate><PurchaseInvoiceForm /></Gate>} />
           <Route path="purchase-invoices/:id"  element={<Gate><PurchaseInvoiceForm /></Gate>} />
@@ -340,6 +347,7 @@ export default function App() {
           <Route path="superadmin/billing"       element={<Gate><SuperadminBilling /></Gate>} />
           <Route path="superadmin/maintenance"   element={<Gate><SuperadminMaintenance /></Gate>} />
           <Route path="superadmin/category-templates" element={<Gate><SuperadminCategoryTemplates /></Gate>} />
+          <Route path="superadmin/products" element={<Gate><SuperadminProducts /></Gate>} />
           <Route path="superadmin/starter-lines" element={<Gate><SuperadminStarterLines /></Gate>} />
           <Route path="superadmin/banks" element={<Gate><SuperadminBanks /></Gate>} />
           <Route path="superadmin/stores/:id/drill" element={<Gate><SuperadminStoreDrill /></Gate>} />

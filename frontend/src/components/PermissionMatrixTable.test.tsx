@@ -24,12 +24,12 @@ describe("PermissionMatrixTable grouped", () => {
     );
     const msb = screen.getByRole("region", { name: "MSB" });
     expect(within(msb).getByText("Money transfers")).toBeInTheDocument();
-    expect(within(msb).queryByText("Purchases")).not.toBeInTheDocument();
+    expect(within(msb).queryByText("Purchase invoices")).not.toBeInTheDocument();
     expect(within(msb).getByText("2 of 8 on")).toBeInTheDocument();
     expect(within(msb).getAllByRole("columnheader").length).toBe(5);
 
     const retail = screen.getByRole("region", { name: "Retail" });
-    expect(within(retail).getByText("Purchases")).toBeInTheDocument();
+    expect(within(retail).getByText("Purchase invoices")).toBeInTheDocument();
     expect(within(retail).getByText("1 of 4 on")).toBeInTheDocument();
 
     const store = screen.getByRole("region", { name: "Store" });

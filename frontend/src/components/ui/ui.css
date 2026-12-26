@@ -253,6 +253,7 @@
  * The "$" prefix and the input share one bordered box; the input has
  * no border of its own, so the box carries every state. */
 .ds-money {
+  box-sizing: border-box; /* its border stays inside a full-width box */
   background: var(--db-surface);
   border: 1px solid var(--db-border);
   border-radius: 0.55rem;
@@ -547,6 +548,11 @@
   gap: 1rem;
 }
 
+/* A form behind another tab: the display above would show it. */
+.ds-form[hidden] {
+  display: none;
+}
+
 /* A form with room to breathe (owner, 2026-12-23: "spacing itni out
  * ha"): larger words and boxes for older eyes, one gap between rows, a
  * hint nearer its own box than the next label. */
@@ -567,8 +573,13 @@
   font-size: 0.875rem;
 }
 
-.ds-form--roomy .ds-input {
+.ds-form--roomy .ds-input,
+.ds-form--roomy .ds-money {
   min-height: 2.75rem;
+}
+
+.ds-form--roomy .ds-input-row > .ds-btn {
+  min-height: 2.75rem !important;
 }
 
 .ds-form--roomy .ds-checkbox {
@@ -631,6 +642,18 @@
   color: var(--db-text-muted);
   font-size: 0.85rem;
   animation: ds-fade-in var(--ds-dur-base) var(--ds-ease) both;
+}
+
+/* On a phone the pill shares a row with Cancel, so a bar with three
+ * buttons takes two rows and not four. */
+@media (max-width: 640px) {
+  .ds-form-actions__status {
+    flex-basis: 6rem;
+  }
+
+  .ds-form-actions > .ds-btn {
+    padding-inline: 0.55rem !important;
+  }
 }
 
 /* ── Content fade-in: smooth reveal when data arrives ──────── */

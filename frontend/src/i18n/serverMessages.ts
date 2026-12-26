@@ -33,6 +33,12 @@ export const SERVER_MESSAGES: Record<string, MessageKey> = {
   "The city name is too long.": "address.cityLong",
   "Pick a US state.": "address.stateBad",
   "Enter a 5-digit ZIP code, or ZIP+4 (12345-6789).": "address.zipBad",
+  // Price book (Catalog)
+  "An item cannot be linked to itself.": "srv.itemSelfLink",
+  "Item name is required.": "srv.itemNameNeeded",
+  "Type a name.": "srv.nameNeeded",
+  "A code this short is each store's own, so no product can have it.": "srv.productShort",
+  "This is not a scan code.": "srv.productBadCode",
   // Departments (DayClose)
   "The commission can't start after today.": "dept.commission.sinceInvalid",
   "Changing departments you have needs Departments Edit.": "dept.needsEdit",
@@ -166,6 +172,10 @@ export const SERVER_PATTERNS: Record<string, MessageKey> = {
   "A vendor named '{name}' already exists.": "srv.vendorTaken",
   "An item with scan code '{code}' already exists.": "srv.itemTaken",
   "A deleted item has the scan code '{code}'. Add it again to bring it back.": "pb.server.itemDeleted",
+  "There is already a category called '{name}'.": "srv.categoryTaken",
+  "There is already a price group called '{name}'.": "srv.priceGroupTaken",
+  "Type the price of this group.": "itemList.priceNeeded",
+  "This code is already '{name}'.": "srv.productTaken",
   "A deleted vendor is named '{name}'. Add it again to bring it back.": "pb.server.vendorDeleted",
   "Invoice '{number}' already exists for this vendor.": "srv.invoiceTaken",
   "Invoice {number} is already saved, dated {date}.": "srv.fuelInvoiceTaken",

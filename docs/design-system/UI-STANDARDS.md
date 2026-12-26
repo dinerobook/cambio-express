@@ -157,17 +157,28 @@ The only Adds that keep a page are forms that need the room:
 | Transfer (`/transfers/new`, and its edit) | running money entry with the customer lookup |
 | ACH batch (`/batches/new`) | the batch picks its transfers from a list |
 | Purchase invoice (`/purchase-invoices/new`) | line items |
+| Price book item (`/price-book/new`, and its edit) | scan, then what it is, what it costs and what the register does, with the profit beside it; a code an invoice does not know keeps a three-box popup |
 | Returned-check batch (`/return-checks/batches/new`) | one row per check the bank sent back |
 | Role and staff role (`/team/roles/new`, `/superadmin/staff/roles/new`) | a whole permission grid, one card per part |
 | Login (`/admin/users/new`) | the custom-access permission grid |
 | Check cashing customer / company (`/check-cashing/*/new`) | desk-app screens (`DeskPage`) |
 | Daily book, monthly P&L (`/daily/edit`, `/monthly/edit`) | money entry the person works through |
 
+**A list that holds other records opens as a page with them in it**
+(owner, 2026-12-25, a price book category and price group: "bar bar
+back and forth jana parta hai"). Its name is asked in a popup; saving
+opens its page, which says how many it has, lists them, and puts them in
+and takes them out right there: a scan box (`ScanBox`), "Choose items"
+(`ItemPicker`: search, a tick on what is in it, ticks kept across
+searches and pages, one Save) and "Take out" on the row. Never send a
+person to each record to set the list on it. Pattern:
+`routes/ItemListPage.tsx`.
+
 Everything else is a popup: add / edit store (`StoreFormModal`), add
 employee (`EmployeeFormModal`), add returned check
 (`ReturnCheckFormModal`, on the list and on a batch's page with the
-batch preset), staff logins, departments, bank rules, price book items,
-fuel grades, payroll entries, announcements, tickets.
+batch preset), staff logins, departments, bank rules, vendors, item
+categories, price groups, products, fuel grades, payroll entries, announcements, tickets.
 
 **A list of things that each have several settings shows summary
 rows, and the row opens a popup** (Money services → companies,

@@ -1,0 +1,151 @@
+import type { ItemWrite, PriceBookItem, ScanLookup } from "../api/catalog";
+
+// What the item page's boxes hold, and the way there and back. A box
+// for a number a person may leave empty is text; money boxes hold
+// numbers (<MoneyInput>: 0 is an empty box). "" on a register box
+// means "the same as the department".
+
+export type Follows = "" | "yes" | "no";
+
+export interface ItemDraft {
+  code: string;
+  name: string;
+  receiptName: string;
+  departmentId: string;
+  categoryId: string;
+  priceGroupId: string;
+  vendorId: string;
+  itemNumber: string;
+  size: string;
+  unit: ItemWrite["unit_of_measure"];
+  price: number;
+  priceRequired: boolean;
+  returnPrice: number;
+  cost: number;
+  caseSize: string;
+  caseCost: number;
+  caseDiscount: number;
+  caseRebate: number;
+  marginGoal: string;
+  taxable: Follows;
+  ebt: Follows;
+  discountable: Follows;
+  minAge: string;
+  nacs: string;
+  quantityAllowed: boolean;
+  quantityRequired: boolean;
+  linkedId: number | null;
+  linkedName: string;
+  forSale: boolean;
+}
+
+/** What the page before the item page hands it (router state). */
+export interface ItemArrival {
+  /** What the scanned code is, for a new item. */
+  scan?: ScanLookup;
+  /** The scan found this item. */
+  found?: boolean;
+  /** Boxes a new item starts with: the category or price group it is
+   *  added from. */
+  start?: Partial<ItemDraft>;
+  /** The page to go back to; the Price book when it is not said. */
+  back?: string;
+}
+
+export const EMPTY_ITEM: ItemDraft = {
+  code: "", name: "", receiptName: "", departmentId: "", categoryId: "",
+  priceGroupId: "", vendorId: "", itemNumber: "", size: "", unit: "each",
+  price: 0, priceRequired: false, returnPrice: 0, cost: 0, caseSize: "",
+  caseCost: 0, caseDiscount: 0, caseRebate: 0, marginGoal: "",
+  taxable: "", ebt: "", discountable: "", minAge: "", nacs: "",
+  quantityAllowed: true, quantityRequired: false,
+  linkedId: null, linkedName: "", forSale: true,
+};
+
+const id = (n: number | null) => (n == null ? "" : String(n));
+const follows = (b: boolean | null): Follows =>
+  b == null ? "" : b ? "yes" : "no";
+
+export function draftOf(item: PriceBookItem): ItemDraft {
+  return {
+    code: item.pos_code,
+    name: item.name,
+    receiptName: item.receipt_name,
+    departmentId: id(item.department_id),
+    categoryId: id(item.category_id),
+    priceGroupId: id(item.price_group_id),
+    vendorId: id(item.vendor_id),
+    itemNumber: item.item_number,
+    size: item.size,
+    unit: item.unit_of_measure,
+    price: item.price,
+    priceRequired: item.price_required,
+    returnPrice: item.return_price ?? 0,
+    cost: item.cost,
+    caseSize: id(item.case_size),
+    caseCost: item.case_cost ?? 0,
+    caseDiscount: item.case_discount ?? 0,
+    caseRebate: item.case_rebate ?? 0,
+    marginGoal: id(item.margin_goal),
+    taxable: follows(item.is_taxable),
+    ebt: follows(item.is_ebt),
+    discountable: follows(item.is_discountable),
+    minAge: id(item.min_age),
+    nacs: item.nacs_code ?? "",
+    quantityAllowed: item.quantity_allowed,
+    quantityRequired: item.quantity_required,
+    linkedId: item.linked_item_id,
+    linkedName: item.linked_item_name,
+    forSale: item.is_for_sale,
+  };
+}
+
+/** The next item starting from the last one: everything but what is
+ *  each item's own. */
+export function repeatOf(last: ItemDraft): ItemDraft {
+  return { ...last, code: "", name: "", receiptName: "", itemNumber: "" };
+}
+
+const idOf = (s: string) => (s === "" ? null : Number(s));
+const some = (n: number) => (n > 0 ? n : null);
+const answer = (f: Follows) => (f === "" ? null : f === "yes");
+
+export function goalOf(d: ItemDraft): number {
+  const goal = Number.parseFloat(d.marginGoal);
+  return goal > 0 && goal < 100 ? goal : 0;
+}
+
+/** What the server is sent; everything, so an emptied box empties. */
+export function bodyOf(d: ItemDraft, wholeGroup = false): ItemWrite {
+  return {
+    pos_code: d.code.trim(),
+    name: d.name.trim(),
+    receipt_name: d.receiptName.trim(),
+    department_id: idOf(d.departmentId),
+    category_id: idOf(d.categoryId),
+    price_group_id: idOf(d.priceGroupId),
+    vendor_id: idOf(d.vendorId),
+    item_number: d.itemNumber.trim(),
+    size: d.size.trim(),
+    unit_of_measure: d.unit,
+    price: d.price,
+    price_whole_group: wholeGroup,
+    price_required: d.priceRequired,
+    return_price: some(d.returnPrice),
+    cost: d.cost,
+    case_size: some(Number(d.caseSize)),
+    case_cost: some(d.caseCost),
+    case_discount: some(d.caseDiscount),
+    case_rebate: some(d.caseRebate),
+    margin_goal: some(goalOf(d)),
+    is_taxable: answer(d.taxable),
+    is_ebt: answer(d.ebt),
+    is_discountable: answer(d.discountable),
+    min_age: idOf(d.minAge),
+    nacs_code: d.nacs.trim() || null,
+    quantity_allowed: d.quantityAllowed,
+    quantity_required: d.quantityAllowed && d.quantityRequired,
+    linked_item_id: d.linkedId,
+    is_for_sale: d.forSale,
+  };
+}

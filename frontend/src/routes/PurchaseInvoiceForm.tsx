@@ -19,7 +19,7 @@ import {
   Select, Textarea, useToast,
 } from "../components/ui";
 import {
-  ItemModal, VendorModal, type ItemPrefill,
+  NewItemModal, VendorModal, type ItemPrefill,
 } from "../components/PriceBookForms";
 import { useDirtyBaseline, useUnsavedGuard } from "../lib/useUnsavedGuard";
 import styles from "./PurchaseInvoices.module.css";
@@ -617,10 +617,9 @@ function InvoiceForm({
   );
 }
 
-/** The Price book's Add item popup for an invoice line's unknown
- *  code. Mounted only while open, so the departments list is read
- *  only when someone adds an item. A code another item already has
- *  ("Edit it" in the popup) simply links that item to the line. */
+/** The short new item popup for an invoice line's unknown code.
+ *  Mounted only while open, so the departments list is read only when
+ *  someone adds an item. */
 function NewItemPopup({
   prefill, vendors, onClose, onDone,
 }: {
@@ -631,15 +630,12 @@ function NewItemPopup({
 }) {
   const departments = useDepartments();
   return (
-    <ItemModal
-      open
-      existing={null}
+    <NewItemModal
       prefill={prefill}
       departments={departments.data?.departments ?? []}
       vendors={vendors}
       onClose={onClose}
       onDone={onDone}
-      onOpenExisting={onDone}
     />
   );
 }

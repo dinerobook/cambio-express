@@ -1,0 +1,123 @@
+/* "Choose items" (ItemPicker.tsx): the price book with a tick on each
+   row. Rows are tall and the whole of one ticks it. */
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+/* The search and the price stay in reach while the list scrolls. */
+.top {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding-bottom: 0.75rem;
+  background: var(--db-surface-2);
+}
+
+.count {
+  margin-right: auto;
+  align-self: center;
+  color: var(--db-text-muted);
+  font-size: 0.95rem;
+}
+
+.all {
+  padding: 0 1rem 0.65rem;
+  color: var(--db-text-muted);
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--db-border);
+  border-radius: 0.75rem;
+  overflow: hidden;
+}
+
+.item + .item {
+  border-top: 1px solid var(--db-border);
+}
+
+.item:hover {
+  background: var(--db-surface-3);
+}
+
+.on {
+  background: var(--db-neon-glow-8);
+}
+
+/* The kit's tick box and its label, spread over the row. */
+.item > label {
+  box-sizing: border-box;
+  min-height: 3.5rem;
+  padding: 0.55rem 1rem;
+  align-items: center !important; /* over the box's own inline style */
+}
+
+.item input,
+.all input {
+  width: 1.25rem !important;
+  height: 1.25rem !important;
+  margin-top: 0 !important;
+}
+
+.item > label > span {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.words {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.sub {
+  color: var(--db-text-muted);
+  font-size: 0.85rem;
+}
+
+.other {
+  color: var(--db-warning);
+  font-size: 0.85rem;
+}
+
+.price {
+  flex: none;
+  font-family: var(--db-font-mono);
+  text-align: right;
+}
+
+.price s {
+  margin-right: 0.5rem;
+  color: var(--db-text-muted);
+}
+
+@media (max-width: 38rem) {
+  /* Too tall on a phone to keep over the list. */
+  .top {
+    position: static;
+  }
+
+  .price s {
+    display: block;
+    margin-right: 0;
+  }
+
+  .count {
+    flex-basis: 100%;
+  }
+}

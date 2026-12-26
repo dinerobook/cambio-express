@@ -22,7 +22,7 @@ from api.Modules.Catalog.Models import (
 )
 from api.Modules.Catalog.Services.barcodes import normalize_scan_code
 from api.Modules.Catalog.Services.errors import (
-    CatalogConflictError, CatalogNotFoundError,
+    CatalogConflictError, CatalogNotFoundError, GroupPriceQuestion,
 )
 from api.Modules.Catalog.Services.item_lists import (
     find_row, others_at_another_price, price_group,
@@ -219,10 +219,7 @@ def _price_the_group(
     if not others:
         return
     if not agreed:
-        raise CatalogConflictError(
-            f'This price also changes {len(others)} more in the price '
-            f'group "{group.name}".'
-        )
+        raise GroupPriceQuestion(str(group.name), len(others))
     price_group(db, group, price, by=by)
 
 

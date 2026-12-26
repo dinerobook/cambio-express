@@ -212,7 +212,6 @@ describe("step 4a screens in Spanish", () => {
     // section (owner, 2026-11-23): nobody can count a drawer any more,
     // so the dashboard must not nag about an uncounted one.
     expect(screen.queryByText(/cajas? sin contar/)).not.toBeInTheDocument();
-    expect(screen.getByText("12 boletos vendidos")).toBeInTheDocument();
     expect(screen.getByText("Ventas (nov hasta hoy)")).toBeInTheDocument();
     // Stored statuses read in Spanish; names stay as typed.
     expect(screen.getByText("Enviado")).toBeInTheDocument();

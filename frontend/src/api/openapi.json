@@ -5431,6 +5431,60 @@
         "title": "CategorizeResponse",
         "type": "object"
       },
+      "CategoryListResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/CategoryRow"
+            },
+            "title": "Categories",
+            "type": "array"
+          }
+        },
+        "required": [
+          "categories"
+        ],
+        "title": "CategoryListResponse",
+        "type": "object"
+      },
+      "CategoryResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/CategoryRow"
+          }
+        },
+        "required": [
+          "category"
+        ],
+        "title": "CategoryResponse",
+        "type": "object"
+      },
+      "CategoryRow": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "item_count": {
+            "title": "Item Count",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "item_count"
+        ],
+        "title": "CategoryRow",
+        "type": "object"
+      },
       "CategoryTemplateListResponse": {
         "additionalProperties": false,
         "properties": {
@@ -13742,6 +13796,44 @@
         "title": "FuelUnsetGrade",
         "type": "object"
       },
+      "GroupItemsRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "add": {
+            "items": {
+              "minimum": 1.0,
+              "type": "integer"
+            },
+            "maxItems": 1000,
+            "title": "Add",
+            "type": "array"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 10000000000.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price"
+          },
+          "remove": {
+            "items": {
+              "minimum": 1.0,
+              "type": "integer"
+            },
+            "maxItems": 1000,
+            "title": "Remove",
+            "type": "array"
+          }
+        },
+        "title": "GroupItemsRequest",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -15168,6 +15260,86 @@
         "title": "InvoiceWriteRequest",
         "type": "object"
       },
+      "ItemChangeListResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ItemChangeRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "total_pages": {
+            "title": "Total Pages",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rows",
+          "total",
+          "page",
+          "total_pages"
+        ],
+        "title": "ItemChangeListResponse",
+        "type": "object"
+      },
+      "ItemChangeRow": {
+        "additionalProperties": false,
+        "description": "What an item's price and cost were from ``changed_at`` on.",
+        "properties": {
+          "changed_at": {
+            "title": "Changed At",
+            "type": "string"
+          },
+          "cost": {
+            "title": "Cost",
+            "type": "number"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "price": {
+            "title": "Price",
+            "type": "number"
+          },
+          "source": {
+            "enum": [
+              "item",
+              "group",
+              "invoice",
+              "import",
+              "register",
+              "start"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "user_name": {
+            "title": "User Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "changed_at",
+          "price",
+          "cost",
+          "source",
+          "user_name"
+        ],
+        "title": "ItemChangeRow",
+        "type": "object"
+      },
       "ItemListResponse": {
         "additionalProperties": false,
         "properties": {
@@ -15334,6 +15506,17 @@
             ],
             "title": "Case Discount"
           },
+          "case_rebate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case Rebate"
+          },
           "case_size": {
             "anyOf": [
               {
@@ -15344,6 +15527,21 @@
               }
             ],
             "title": "Case Size"
+          },
+          "category_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Id"
+          },
+          "category_name": {
+            "title": "Category Name",
+            "type": "string"
           },
           "cost": {
             "title": "Cost",
@@ -15368,17 +15566,98 @@
             "title": "Id",
             "type": "integer"
           },
+          "is_discountable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Discountable"
+          },
           "is_ebt": {
-            "title": "Is Ebt",
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Ebt"
+          },
+          "is_for_sale": {
+            "title": "Is For Sale",
             "type": "boolean"
           },
           "is_taxable": {
-            "title": "Is Taxable",
-            "type": "boolean"
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Taxable"
           },
           "item_number": {
             "title": "Item Number",
             "type": "string"
+          },
+          "linked_item_code": {
+            "title": "Linked Item Code",
+            "type": "string"
+          },
+          "linked_item_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Linked Item Id"
+          },
+          "linked_item_name": {
+            "title": "Linked Item Name",
+            "type": "string"
+          },
+          "margin_goal": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Margin Goal"
+          },
+          "min_age": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Age"
+          },
+          "nacs_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nacs Code"
           },
           "name": {
             "title": "Name",
@@ -15388,13 +15667,28 @@
             "title": "Pos Code",
             "type": "string"
           },
-          "pos_code_format": {
-            "title": "Pos Code Format",
-            "type": "string"
-          },
           "price": {
             "title": "Price",
             "type": "number"
+          },
+          "price_group_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Group Id"
+          },
+          "price_group_name": {
+            "title": "Price Group Name",
+            "type": "string"
+          },
+          "price_required": {
+            "title": "Price Required",
+            "type": "boolean"
           },
           "product_id": {
             "anyOf": [
@@ -15407,12 +15701,57 @@
             ],
             "title": "Product Id"
           },
+          "quantity_allowed": {
+            "title": "Quantity Allowed",
+            "type": "boolean"
+          },
+          "quantity_required": {
+            "title": "Quantity Required",
+            "type": "boolean"
+          },
+          "receipt_name": {
+            "title": "Receipt Name",
+            "type": "string"
+          },
+          "return_price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Return Price"
+          },
           "size": {
             "title": "Size",
             "type": "string"
           },
           "source": {
             "title": "Source",
+            "type": "string"
+          },
+          "taxed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Taxed"
+          },
+          "unit_of_measure": {
+            "enum": [
+              "each",
+              "pound",
+              "ounce",
+              "gallon",
+              "liter"
+            ],
+            "title": "Unit Of Measure",
             "type": "string"
           },
           "vendor_id": {
@@ -15434,22 +15773,41 @@
         "required": [
           "id",
           "pos_code",
-          "pos_code_format",
           "name",
+          "receipt_name",
           "department_id",
           "department_name",
+          "category_id",
+          "category_name",
+          "price_group_id",
+          "price_group_name",
           "vendor_id",
           "vendor_name",
-          "price",
-          "cost",
-          "is_taxable",
-          "source",
           "item_number",
           "size",
+          "unit_of_measure",
+          "price",
+          "price_required",
+          "return_price",
+          "cost",
           "case_size",
           "case_cost",
           "case_discount",
+          "case_rebate",
+          "margin_goal",
+          "is_taxable",
           "is_ebt",
+          "is_discountable",
+          "min_age",
+          "nacs_code",
+          "taxed",
+          "quantity_allowed",
+          "quantity_required",
+          "linked_item_id",
+          "linked_item_code",
+          "linked_item_name",
+          "is_for_sale",
+          "source",
           "product_id"
         ],
         "title": "ItemRow",
@@ -15457,6 +15815,7 @@
       },
       "ItemUpdateRequest": {
         "additionalProperties": false,
+        "description": "Only what is sent changes; null takes a value off.",
         "properties": {
           "case_cost": {
             "anyOf": [
@@ -15484,20 +15843,7 @@
             ],
             "title": "Case Discount"
           },
-          "case_size": {
-            "anyOf": [
-              {
-                "maximum": 1000000.0,
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Case Size"
-          },
-          "cost": {
+          "case_rebate": {
             "anyOf": [
               {
                 "maximum": 10000000000.0,
@@ -15508,161 +15854,7 @@
                 "type": "null"
               }
             ],
-            "title": "Cost"
-          },
-          "department_id": {
-            "anyOf": [
-              {
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Department Id"
-          },
-          "is_ebt": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Is Ebt"
-          },
-          "is_taxable": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Is Taxable"
-          },
-          "item_number": {
-            "anyOf": [
-              {
-                "maxLength": 40,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Item Number"
-          },
-          "name": {
-            "anyOf": [
-              {
-                "maxLength": 160,
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Name"
-          },
-          "pos_code": {
-            "anyOf": [
-              {
-                "maxLength": 30,
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Pos Code"
-          },
-          "pos_code_format": {
-            "anyOf": [
-              {
-                "pattern": "^(upc|plu)$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Pos Code Format"
-          },
-          "price": {
-            "anyOf": [
-              {
-                "maximum": 10000000000.0,
-                "minimum": 0.0,
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Price"
-          },
-          "size": {
-            "anyOf": [
-              {
-                "maxLength": 40,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Size"
-          },
-          "vendor_id": {
-            "anyOf": [
-              {
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Vendor Id"
-          }
-        },
-        "title": "ItemUpdateRequest",
-        "type": "object"
-      },
-      "ItemWriteRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "case_cost": {
-            "anyOf": [
-              {
-                "maximum": 10000000000.0,
-                "minimum": 0.0,
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Case Cost"
-          },
-          "case_discount": {
-            "anyOf": [
-              {
-                "maximum": 10000000000.0,
-                "minimum": 0.0,
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Case Discount"
+            "title": "Case Rebate"
           },
           "case_size": {
             "anyOf": [
@@ -15676,6 +15868,18 @@
               }
             ],
             "title": "Case Size"
+          },
+          "category_id": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Id"
           },
           "cost": {
             "default": 0,
@@ -15696,15 +15900,43 @@
             ],
             "title": "Department Id"
           },
+          "is_discountable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Discountable"
+          },
           "is_ebt": {
-            "default": false,
-            "title": "Is Ebt",
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Ebt"
+          },
+          "is_for_sale": {
+            "default": true,
+            "title": "Is For Sale",
             "type": "boolean"
           },
           "is_taxable": {
-            "default": true,
-            "title": "Is Taxable",
-            "type": "boolean"
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Taxable"
           },
           "item_number": {
             "default": "",
@@ -15712,22 +15944,68 @@
             "title": "Item Number",
             "type": "string"
           },
+          "linked_item_id": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Linked Item Id"
+          },
+          "margin_goal": {
+            "anyOf": [
+              {
+                "exclusiveMaximum": 100.0,
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Margin Goal"
+          },
+          "min_age": {
+            "anyOf": [
+              {
+                "maximum": 99.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Age"
+          },
+          "nacs_code": {
+            "anyOf": [
+              {
+                "maxLength": 10,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nacs Code"
+          },
           "name": {
+            "default": "",
             "maxLength": 160,
             "minLength": 1,
             "title": "Name",
             "type": "string"
           },
           "pos_code": {
-            "maxLength": 30,
+            "default": "",
+            "maxLength": 100,
             "minLength": 1,
             "title": "Pos Code",
-            "type": "string"
-          },
-          "pos_code_format": {
-            "default": "upc",
-            "pattern": "^(upc|plu)$",
-            "title": "Pos Code Format",
             "type": "string"
           },
           "price": {
@@ -15737,10 +16015,358 @@
             "title": "Price",
             "type": "number"
           },
+          "price_group_id": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Group Id"
+          },
+          "price_required": {
+            "default": false,
+            "title": "Price Required",
+            "type": "boolean"
+          },
+          "price_whole_group": {
+            "default": false,
+            "title": "Price Whole Group",
+            "type": "boolean"
+          },
+          "quantity_allowed": {
+            "default": true,
+            "title": "Quantity Allowed",
+            "type": "boolean"
+          },
+          "quantity_required": {
+            "default": false,
+            "title": "Quantity Required",
+            "type": "boolean"
+          },
+          "receipt_name": {
+            "default": "",
+            "maxLength": 160,
+            "title": "Receipt Name",
+            "type": "string"
+          },
+          "return_price": {
+            "anyOf": [
+              {
+                "maximum": 10000000000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Return Price"
+          },
           "size": {
             "default": "",
             "maxLength": 40,
             "title": "Size",
+            "type": "string"
+          },
+          "unit_of_measure": {
+            "default": "each",
+            "enum": [
+              "each",
+              "pound",
+              "ounce",
+              "gallon",
+              "liter"
+            ],
+            "title": "Unit Of Measure",
+            "type": "string"
+          },
+          "vendor_id": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vendor Id"
+          }
+        },
+        "title": "ItemUpdateRequest",
+        "type": "object"
+      },
+      "ItemWriteRequest": {
+        "additionalProperties": false,
+        "description": "An item, as Gilbarco's Item Maintenance asks it, plus what the\nstore buys it for. A field that follows the department is null.",
+        "properties": {
+          "case_cost": {
+            "anyOf": [
+              {
+                "maximum": 10000000000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case Cost"
+          },
+          "case_discount": {
+            "anyOf": [
+              {
+                "maximum": 10000000000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case Discount"
+          },
+          "case_rebate": {
+            "anyOf": [
+              {
+                "maximum": 10000000000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case Rebate"
+          },
+          "case_size": {
+            "anyOf": [
+              {
+                "maximum": 1000000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case Size"
+          },
+          "category_id": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Id"
+          },
+          "cost": {
+            "default": 0,
+            "maximum": 10000000000.0,
+            "minimum": 0.0,
+            "title": "Cost",
+            "type": "number"
+          },
+          "department_id": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Department Id"
+          },
+          "is_discountable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Discountable"
+          },
+          "is_ebt": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Ebt"
+          },
+          "is_for_sale": {
+            "default": true,
+            "title": "Is For Sale",
+            "type": "boolean"
+          },
+          "is_taxable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Taxable"
+          },
+          "item_number": {
+            "default": "",
+            "maxLength": 40,
+            "title": "Item Number",
+            "type": "string"
+          },
+          "linked_item_id": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Linked Item Id"
+          },
+          "margin_goal": {
+            "anyOf": [
+              {
+                "exclusiveMaximum": 100.0,
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Margin Goal"
+          },
+          "min_age": {
+            "anyOf": [
+              {
+                "maximum": 99.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Age"
+          },
+          "nacs_code": {
+            "anyOf": [
+              {
+                "maxLength": 10,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nacs Code"
+          },
+          "name": {
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "pos_code": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Pos Code",
+            "type": "string"
+          },
+          "price": {
+            "default": 0,
+            "maximum": 10000000000.0,
+            "minimum": 0.0,
+            "title": "Price",
+            "type": "number"
+          },
+          "price_group_id": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Group Id"
+          },
+          "price_required": {
+            "default": false,
+            "title": "Price Required",
+            "type": "boolean"
+          },
+          "price_whole_group": {
+            "default": false,
+            "title": "Price Whole Group",
+            "type": "boolean"
+          },
+          "quantity_allowed": {
+            "default": true,
+            "title": "Quantity Allowed",
+            "type": "boolean"
+          },
+          "quantity_required": {
+            "default": false,
+            "title": "Quantity Required",
+            "type": "boolean"
+          },
+          "receipt_name": {
+            "default": "",
+            "maxLength": 160,
+            "title": "Receipt Name",
+            "type": "string"
+          },
+          "return_price": {
+            "anyOf": [
+              {
+                "maximum": 10000000000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Return Price"
+          },
+          "size": {
+            "default": "",
+            "maxLength": 40,
+            "title": "Size",
+            "type": "string"
+          },
+          "unit_of_measure": {
+            "default": "each",
+            "enum": [
+              "each",
+              "pound",
+              "ounce",
+              "gallon",
+              "liter"
+            ],
+            "title": "Unit Of Measure",
             "type": "string"
           },
           "vendor_id": {
@@ -16026,6 +16652,32 @@
           "check_ids"
         ],
         "title": "LinkReturnChecksRequest",
+        "type": "object"
+      },
+      "ListItemsRequest": {
+        "additionalProperties": false,
+        "description": "Items to put in a category and to take out of it.",
+        "properties": {
+          "add": {
+            "items": {
+              "minimum": 1.0,
+              "type": "integer"
+            },
+            "maxItems": 1000,
+            "title": "Add",
+            "type": "array"
+          },
+          "remove": {
+            "items": {
+              "minimum": 1.0,
+              "type": "integer"
+            },
+            "maxItems": 1000,
+            "title": "Remove",
+            "type": "array"
+          }
+        },
+        "title": "ListItemsRequest",
         "type": "object"
       },
       "LoginCrossStoreRequest": {
@@ -18666,6 +19318,22 @@
         "title": "MyStoresResponse",
         "type": "object"
       },
+      "NameRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "NameRequest",
+        "type": "object"
+      },
       "NewVsReturningResponse": {
         "additionalProperties": false,
         "properties": {
@@ -20905,6 +21573,212 @@
           "candidate"
         ],
         "title": "PossibleReturnedDoubleRow",
+        "type": "object"
+      },
+      "PriceGroupListResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "price_groups": {
+            "items": {
+              "$ref": "#/components/schemas/PriceGroupRow"
+            },
+            "title": "Price Groups",
+            "type": "array"
+          }
+        },
+        "required": [
+          "price_groups"
+        ],
+        "title": "PriceGroupListResponse",
+        "type": "object"
+      },
+      "PriceGroupResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "price_group": {
+            "$ref": "#/components/schemas/PriceGroupRow"
+          }
+        },
+        "required": [
+          "price_group"
+        ],
+        "title": "PriceGroupResponse",
+        "type": "object"
+      },
+      "PriceGroupRow": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "item_count": {
+            "title": "Item Count",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "item_count",
+          "price"
+        ],
+        "title": "PriceGroupRow",
+        "type": "object"
+      },
+      "PriceGroupUpdateRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 10000000000.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "PriceGroupUpdateRequest",
+        "type": "object"
+      },
+      "ProductListResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/UniversalProductRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "total_pages": {
+            "title": "Total Pages",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rows",
+          "total",
+          "page",
+          "total_pages"
+        ],
+        "title": "ProductListResponse",
+        "type": "object"
+      },
+      "ProductResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "items_changed": {
+            "title": "Items Changed",
+            "type": "integer"
+          },
+          "product": {
+            "$ref": "#/components/schemas/UniversalProductRow"
+          }
+        },
+        "required": [
+          "product",
+          "items_changed"
+        ],
+        "title": "ProductResponse",
+        "type": "object"
+      },
+      "ProductUpdateRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "is_verified": {
+            "default": false,
+            "title": "Is Verified",
+            "type": "boolean"
+          },
+          "name": {
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "size": {
+            "default": "",
+            "maxLength": 40,
+            "title": "Size",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "ProductUpdateRequest",
+        "type": "object"
+      },
+      "ProductWriteRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          },
+          "is_verified": {
+            "default": false,
+            "title": "Is Verified",
+            "type": "boolean"
+          },
+          "name": {
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "size": {
+            "default": "",
+            "maxLength": 40,
+            "title": "Size",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "code"
+        ],
+        "title": "ProductWriteRequest",
         "type": "object"
       },
       "ProfileResponse": {
@@ -24085,17 +24959,6 @@
             "title": "Code",
             "type": "string"
           },
-          "gtin": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Gtin"
-          },
           "item": {
             "anyOf": [
               {
@@ -24109,6 +24972,7 @@
           "kind": {
             "enum": [
               "gtin",
+              "custom",
               "store",
               "invalid"
             ],
@@ -24133,7 +24997,6 @@
         "required": [
           "code",
           "kind",
-          "gtin",
           "note",
           "item",
           "product"
@@ -32651,12 +33514,8 @@
         "additionalProperties": false,
         "description": "A shared product: only facts true at every store.",
         "properties": {
-          "brand": {
-            "title": "Brand",
-            "type": "string"
-          },
-          "gtin": {
-            "title": "Gtin",
+          "code": {
+            "title": "Code",
             "type": "string"
           },
           "id": {
@@ -32666,10 +33525,6 @@
           "is_verified": {
             "title": "Is Verified",
             "type": "boolean"
-          },
-          "nacs_code": {
-            "title": "Nacs Code",
-            "type": "string"
           },
           "name": {
             "title": "Name",
@@ -32682,11 +33537,9 @@
         },
         "required": [
           "id",
-          "gtin",
+          "code",
           "name",
-          "brand",
           "size",
-          "nacs_code",
           "is_verified"
         ],
         "title": "UniversalProductRow",
@@ -44446,6 +45299,389 @@
         ]
       }
     },
+    "/catalog/categories": {
+      "get": {
+        "operationId": "list_categories_route_catalog_categories_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Categories Route",
+        "tags": [
+          "catalog"
+        ]
+      },
+      "post": {
+        "operationId": "create_category_route_catalog_categories_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NameRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Category Route",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
+    "/catalog/categories/{row_id}": {
+      "delete": {
+        "description": "Its items stay, with none.",
+        "operationId": "delete_category_route_catalog_categories__row_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "row_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Row Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Category Route",
+        "tags": [
+          "catalog"
+        ]
+      },
+      "put": {
+        "operationId": "update_category_route_catalog_categories__row_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "row_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Row Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NameRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Category Route",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
+    "/catalog/categories/{row_id}/items": {
+      "post": {
+        "description": "Put items in the category and take others out, in one go.",
+        "operationId": "change_category_items_route_catalog_categories__row_id__items_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "row_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Row Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ListItemsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change Category Items Route",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
     "/catalog/import/modisoft": {
       "post": {
         "operationId": "import_modisoft_route_catalog_import_modisoft_post",
@@ -45035,6 +46271,40 @@
             }
           },
           {
+            "in": "query",
+            "name": "category_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "price_group_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Price Group Id"
+            }
+          },
+          {
             "description": "name, code, price or cost; empty = name A\u2192Z.",
             "in": "query",
             "name": "sort",
@@ -45292,6 +46562,79 @@
           "catalog"
         ]
       },
+      "get": {
+        "operationId": "get_item_route_catalog_items__item_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Item Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Item Route",
+        "tags": [
+          "catalog"
+        ]
+      },
       "put": {
         "operationId": "update_item_route_catalog_items__item_id__put",
         "parameters": [
@@ -45371,6 +46714,491 @@
           }
         },
         "summary": "Update Item Route",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
+    "/catalog/items/{item_id}/changes": {
+      "get": {
+        "operationId": "item_changes_route_catalog_items__item_id__changes_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Item Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "1-based page number",
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "description": "1-based page number",
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Rows per page (1 to 200)",
+            "in": "query",
+            "name": "per_page",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Rows per page (1 to 200)",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Per Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemChangeListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Item Changes Route",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
+    "/catalog/price-groups": {
+      "get": {
+        "operationId": "list_price_groups_route_catalog_price_groups_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceGroupListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Price Groups Route",
+        "tags": [
+          "catalog"
+        ]
+      },
+      "post": {
+        "operationId": "create_price_group_route_catalog_price_groups_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NameRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceGroupResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Price Group Route",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
+    "/catalog/price-groups/{row_id}": {
+      "delete": {
+        "description": "Its items stay, with none.",
+        "operationId": "delete_price_group_route_catalog_price_groups__row_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "row_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Row Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Price Group Route",
+        "tags": [
+          "catalog"
+        ]
+      },
+      "put": {
+        "operationId": "update_price_group_route_catalog_price_groups__row_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "row_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Row Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PriceGroupUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceGroupResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Price Group Route",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
+    "/catalog/price-groups/{row_id}/items": {
+      "post": {
+        "description": "Put items in the group, at its price, and take others out.",
+        "operationId": "change_price_group_items_route_catalog_price_groups__row_id__items_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "row_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Row Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GroupItemsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceGroupResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change Price Group Items Route",
         "tags": [
           "catalog"
         ]
@@ -63875,6 +65703,382 @@
           }
         },
         "summary": "Set Maintenance Route",
+        "tags": [
+          "superadmin"
+        ]
+      }
+    },
+    "/superadmin/products": {
+      "get": {
+        "operationId": "superadmin_products_route_superadmin_products_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 160,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "checked",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Checked"
+            }
+          },
+          {
+            "description": "name, code or size; empty = name A\u2192Z.",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "name, code or size; empty = name A\u2192Z.",
+              "title": "Sort",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dir",
+            "required": false,
+            "schema": {
+              "default": "asc",
+              "pattern": "^(asc|desc)$",
+              "title": "Dir",
+              "type": "string"
+            }
+          },
+          {
+            "description": "1-based page number",
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "description": "1-based page number",
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Rows per page (1 to 200)",
+            "in": "query",
+            "name": "per_page",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Rows per page (1 to 200)",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Per Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Superadmin Products Route",
+        "tags": [
+          "superadmin"
+        ]
+      },
+      "post": {
+        "description": "Add one, or bring back a deleted one of that code.",
+        "operationId": "superadmin_create_product_route_superadmin_products_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductWriteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Superadmin Create Product Route",
+        "tags": [
+          "superadmin"
+        ]
+      }
+    },
+    "/superadmin/products/{product_id}": {
+      "delete": {
+        "description": "Off the shared list. The stores' items stay.",
+        "operationId": "superadmin_delete_product_route_superadmin_products__product_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "product_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Product Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Superadmin Delete Product Route",
+        "tags": [
+          "superadmin"
+        ]
+      },
+      "put": {
+        "description": "A corrected name or size, also on every store item that still had\nthe old one.",
+        "operationId": "superadmin_update_product_route_superadmin_products__product_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "product_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Product Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Superadmin Update Product Route",
         "tags": [
           "superadmin"
         ]

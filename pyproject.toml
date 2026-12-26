@@ -53,7 +53,9 @@ files = [
     "api/Core/Uploads.py",
     # ── api/Modules/Catalog ──────────────────────────────────
     "api/Modules/Catalog/Services/barcodes.py",
+    "api/Modules/Catalog/Services/errors.py",
     "api/Modules/Catalog/Services/modisoft_import.py",
+    "api/Modules/Catalog/Services/register_prices.py",
     "api/Core/Xlsx.py",
     # ── api/Modules/CheckCashing ─────────────────────────────
     "api/Modules/CheckCashing/Requests/__init__.py",

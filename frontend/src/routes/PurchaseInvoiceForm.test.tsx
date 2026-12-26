@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import PurchaseInvoiceForm from "./PurchaseInvoiceForm";
+import { ITEM as BOOK_ITEM, scanOf } from "../test/priceBookItem";
 import { ToastProvider } from "../components/ui";
 import { ApiError } from "../lib/api";
 import { setCurrentIdentity } from "../lib/auth";
@@ -70,20 +71,11 @@ const EXISTING = {
 };
 
 const ITEM = {
-  id: 9, pos_code: "049000006346", pos_code_format: "upc",
-  name: "Coke 20oz", department_id: null, department_name: "",
+  ...BOOK_ITEM, pos_code: "049000006346", name: "Coke 20oz",
   vendor_id: 3, vendor_name: "Coca-Cola Bottling", price: 2.29, cost: 1.1,
-  is_taxable: true, is_ebt: false, item_number: "",
-  size: "20oz", case_size: null, case_cost: null, case_discount: null,
-  source: "manual", product_id: null,
+  size: "20oz",
 };
-
-function scan(over: Record<string, unknown> = {}) {
-  return {
-    code: "049000006346", kind: "gtin", gtin: "00049000006346", note: "",
-    item: null, product: null, ...over,
-  };
-}
+const scan = scanOf;
 
 function editing(lines: unknown[], over: Record<string, unknown> = {}) {
   useInvoice.mockReturnValue({
@@ -287,8 +279,8 @@ describe("PurchaseInvoiceForm", () => {
   it("adds an unknown code to the price book and links the line", async () => {
     lookupScanCode.mockResolvedValue(scan({
       product: {
-        id: 3, gtin: "00049000006346", name: "Coke 20oz", brand: "",
-        size: "20oz", nacs_code: "", is_verified: false,
+        id: 3, code: "049000006346", name: "Coke 20oz", size: "20oz",
+        is_verified: false,
       },
     }));
     createItem.mockResolvedValue({ item: ITEM });
@@ -305,9 +297,9 @@ describe("PurchaseInvoiceForm", () => {
     // The popup starts from the scanned code, the shared catalog's
     // name and size, and the invoice's vendor.
     expect(within(dialog).getByLabelText(/^Scan code/)).toHaveValue("049000006346");
-    expect(within(dialog).getByLabelText("Item name")).toHaveValue("Coke 20oz");
-    expect(within(dialog).getByLabelText("Vendor (optional)")).toHaveValue("3");
-    await user.type(within(dialog).getByLabelText(/^Retail price/), "2.29");
+    expect(within(dialog).getByLabelText(/^Item name/)).toHaveValue("Coke 20oz");
+    expect(within(dialog).getByLabelText("Vendor")).toHaveValue("3");
+    await user.type(within(dialog).getByLabelText(/^Price/), "2.29");
     await user.click(within(dialog).getByRole("button", { name: "Add item" }));
 
     await waitFor(() => expect(createItem).toHaveBeenCalledTimes(1));

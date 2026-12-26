@@ -5,7 +5,7 @@ cents stay in the DB + Services (P0-3 convention). Item lists use
 the shared pagination envelope (rows/total/page/total_pages) so the
 SPA's Pager + live-search hooks work unchanged.
 """
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -227,6 +227,25 @@ class PriceGroupUpdateRequest(BaseModel):
 
     name:  str = Field(..., min_length=1, max_length=60)
     # Sent = every item of the group takes it.
+    price: float | None = Field(None, gt=0, le=MAX_MONEY)
+
+
+# One change moves at most this many items each way.
+MAX_ITEMS_MOVED = 1000
+ItemIds = list[Annotated[int, Field(ge=1)]]
+
+
+class ListItemsRequest(BaseModel):
+    """Items to put in a category and to take out of it."""
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
+    add:    ItemIds = Field(default_factory=list, max_length=MAX_ITEMS_MOVED)
+    remove: ItemIds = Field(default_factory=list, max_length=MAX_ITEMS_MOVED)
+
+
+class GroupItemsRequest(ListItemsRequest):
+    # The price of the whole group. Only a group with no price yet needs
+    # it, and only when the new items cost different amounts.
     price: float | None = Field(None, gt=0, le=MAX_MONEY)
 
 

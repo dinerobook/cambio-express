@@ -20,8 +20,13 @@ Mounts at `/api/v2/catalog/*`:
   DELETE /items/{id}             delete item (past figures stay)
   GET / POST / PUT / DELETE      a store's own item categories
        /categories
+  POST /categories/{id}/items    put items in it, take items out
+                                 ({add, remove})
   GET / POST / PUT / DELETE      items that share one price; a price
        /price-groups             on the PUT is every item's
+  POST /price-groups/{id}/items  the same for a group; an item that
+                                 joins takes its price ({price} when
+                                 the group has none yet)
   GET  /products/lookup?code=    what a scanned code is: this store's
                                  item and/or the shared product
                                  (fills the item form). Read-only.
@@ -72,6 +77,7 @@ from api.Modules.Catalog.Requests import (
     CategoryListResponse,
     CategoryResponse,
     CategoryRow,
+    GroupItemsRequest,
     InvoiceDetail,
     InvoiceLineRow,
     InvoiceListResponse,
@@ -88,6 +94,7 @@ from api.Modules.Catalog.Requests import (
     ItemWriteRequest,
     ImportIssueExample,
     ImportIssueRow,
+    ListItemsRequest,
     ModisoftImportRequest,
     ModisoftImportResponse,
     NameRequest,
@@ -122,9 +129,13 @@ from api.Modules.Catalog.Services import (
 )
 from api.Core.Money import to_cents
 from api.Modules.Catalog.Services.barcodes import shown_code
+from api.Modules.Catalog.Services.errors import GroupPriceQuestion
 from api.Modules.Catalog.Services.item_lists import (
     add_row,
+    change_group_items,
+    change_items,
     delete_row,
+    find_row,
     group_price,
     item_count,
     list_rows,
@@ -407,6 +418,16 @@ def item_changes_route(
     )
 
 
+def _item_conflict(exc: CatalogConflictError) -> HTTPException:
+    """A price group's question carries what the page asks with."""
+    if isinstance(exc, GroupPriceQuestion):
+        return HTTPException(status_code=409, detail={
+            "code": "price_group", "message": str(exc),
+            "group": exc.group, "count": exc.count,
+        })
+    return HTTPException(status_code=409, detail=str(exc))
+
+
 @router.post("/items", response_model=ItemResponse, status_code=201)
 def create_item_route(
     body: ItemWriteRequest,
@@ -423,7 +444,7 @@ def create_item_route(
     except CatalogNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
     except CatalogConflictError as exc:
-        raise HTTPException(status_code=409, detail=str(exc))
+        raise _item_conflict(exc)
     audit_operator(
         db, claims, action="create_price_book_item",
         target_type="price_book_item", target_id=str(item.id),
@@ -450,7 +471,7 @@ def update_item_route(
     except CatalogNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
     except CatalogConflictError as exc:
-        raise HTTPException(status_code=409, detail=str(exc))
+        raise _item_conflict(exc)
     audit_operator(
         db, claims, action="update_price_book_item",
         target_type="price_book_item", target_id=str(item.id),
@@ -552,6 +573,32 @@ def update_category_route(
     return CategoryResponse(category=_category_row(db, row, item_count(db, row)))
 
 
+@router.post("/categories/{row_id}/items", response_model=CategoryResponse)
+def change_category_items_route(
+    body: ListItemsRequest,
+    row_id: int = Path(..., ge=1),
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> CategoryResponse:
+    """Put items in the category and take others out, in one go."""
+    sid = resolve_store_scope(claims)
+    require_permission(claims, "catalog", "update")
+    try:
+        row = find_row(db, sid, ItemCategory, row_id)
+        added, removed = change_items(
+            db, row, add=body.add, remove=body.remove,
+        )
+    except CatalogNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    audit_operator(
+        db, claims, action="change_category_items",
+        target_type="item_category", target_id=str(row.id),
+        summary=f"category {row.name}: {added} items in, {removed} out",
+    )
+    db.commit()
+    return CategoryResponse(category=_category_row(db, row, item_count(db, row)))
+
+
 @router.delete("/categories/{row_id}", response_model=OkResponse)
 def delete_category_route(
     row_id: int = Path(..., ge=1),
@@ -633,6 +680,40 @@ def update_price_group_route(
         db, claims, action="update_price_group",
         target_type="price_group", target_id=str(row.id),
         summary=summary,
+    )
+    db.commit()
+    return PriceGroupResponse(price_group=_group_row(db, row, item_count(db, row)))
+
+
+@router.post("/price-groups/{row_id}/items", response_model=PriceGroupResponse)
+def change_price_group_items_route(
+    body: GroupItemsRequest,
+    row_id: int = Path(..., ge=1),
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> PriceGroupResponse:
+    """Put items in the group, at its price, and take others out."""
+    sid = resolve_store_scope(claims)
+    require_permission(claims, "catalog", "update")
+    try:
+        row = find_row(db, sid, PriceGroup, row_id)
+        added, removed, priced = change_group_items(
+            db, row, add=body.add, remove=body.remove,
+            price_cents=None if body.price is None else to_cents(body.price),
+            by=By(name=operator_display_name(claims)),
+        )
+    except CatalogNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except CatalogConflictError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail=str(exc))
+    audit_operator(
+        db, claims, action="change_price_group_items",
+        target_type="price_group", target_id=str(row.id),
+        summary=(
+            f"price group {row.name}: {added} items in, {removed} out, "
+            f"{priced} at a new price"
+        ),
     )
     db.commit()
     return PriceGroupResponse(price_group=_group_row(db, row, item_count(db, row)))

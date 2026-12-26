@@ -1,0 +1,37 @@
+/* One category or price group with its items (ItemListPage.tsx). */
+
+/* How many, and the price they share: the figures of the page. */
+.facts {
+  color: var(--db-text);
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.add [role="alert"],
+.add [role="status"] {
+  margin-top: 1rem;
+}
+
+/* The two other ways to add, at the end of the scan box's row. */
+.ways {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.75rem;
+}
+
+.ways > button {
+  min-height: 3.25rem !important; /* as tall as the scan box */
+}
+
+.unknown {
+  margin-top: 0.6rem;
+}
+
+@media (max-width: 38rem) {
+  .ways > button {
+    flex: 1 1 0;
+    padding-inline: 0.75rem !important;
+    white-space: nowrap;
+  }
+}

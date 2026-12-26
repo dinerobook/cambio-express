@@ -49,6 +49,7 @@ export const NAV_WORDS_ES: Record<string, string> = {
   "Maintenance": "Mantenimiento",
   "Starting categories": "Categorías iniciales",
   "Starting lines": "Líneas iniciales",
+  "Products": "Productos",
   "My activity": "Mi actividad",
   "Notifications": "Notificaciones",
   "Monthly P&L": "P&L mensual",
@@ -103,8 +104,6 @@ export const NAV_DESCS_ES: Record<string, string> = {
     "Galones vendidos, entregados y en los tanques.",
   "Every register ticket, item by item.":
     "Cada recibo de la caja, artículo por artículo.",
-  "Games, packs, and day-close counts.":
-    "Juegos, paquetes y conteos del cierre del día.",
   "Items, prices, and vendors.":
     "Artículos, precios y proveedores.",
   "Vendor invoices and costs.":
@@ -173,6 +172,8 @@ export const NAV_DESCS_ES: Record<string, string> = {
     "Categorías de P&L con que puede empezar una tienda.",
   "Ready-made Daily book lines for retail stores.":
     "Líneas del libro diario ya listas para las tiendas.",
+  "Names and sizes every store's scan fills in.":
+    "Nombres y tamaños que se llenan al escanear en cualquier tienda.",
   "Banks a store can pick, with their rules.":
     "Bancos que una tienda puede elegir, con sus reglas.",
 };

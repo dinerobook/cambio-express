@@ -126,7 +126,9 @@ describe("Retail P&L", () => {
     mockFetch(routes({
       "GET /api/v2/retail-pl": {
         body: {
-          ...PL, left_out: [{
+          ...PL,
+          other_income: [line("line:9", "Lottery commission", 5_000, "book")],
+          left_out: [{
             key: "lottery_estimate", name: "", amount_cents: 5_000,
             reason: "real_commission", bank: false,
           }],

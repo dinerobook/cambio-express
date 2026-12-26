@@ -201,7 +201,10 @@ def test_a_new_price_changes_the_whole_group_after_a_yes(client, h):
     b = _add(client, h, "2", price_group_id=group["id"], cost=1)
     alone = _add(client, h, "3")
     detail = _put(client, h, a, 409, price=2.5)
-    assert detail == 'This price also changes 1 more in the price group "Soda 20 oz".'
+    assert detail == {
+        "code": "price_group", "group": "Soda 20 oz", "count": 1,
+        "message": 'This price also changes 1 more in the price group "Soda 20 oz".',
+    }
     # Refused: nothing moved.
     assert _groups(client, h) == {"Soda 20 oz": (2, 2)}
     assert len(_changes(client, h, a)) == 1
@@ -264,6 +267,91 @@ def test_categories(client, h):
     assert client.get(f"{ITEMS}/{item['id']}", headers=h).json()["item"]["category_id"] is None
 
 
+# ── Items in and out of a list, from its own page ──────────
+
+
+def _move(client, h, url, row, status=200, **body):
+    resp = client.post(f"{url}/{row['id']}/items", headers=h, json=body)
+    assert resp.status_code == status, resp.text
+    if status != 200:
+        return resp.json()["detail"]
+    return next(iter(resp.json().values()))
+
+
+def _in(client, h, key, row):
+    rows = client.get(f"{ITEMS}?{key}={row['id']}", headers=h).json()["rows"]
+    return {r["pos_code"]: r["price"] for r in rows}
+
+
+def test_items_go_in_and_out_of_a_category(client, h):
+    soda, candy = (
+        client.post(CATEGORIES, headers=h, json={"name": n}).json()["category"]
+        for n in ("Soda", "Candy")
+    )
+    a, b, c = (_add(client, h, code) for code in "123")
+    assert _move(client, h, CATEGORIES, soda, add=[a["id"], b["id"], a["id"]])[
+        "item_count"] == 2
+    # One in another category moves; the rest stay where they are.
+    moved = _move(client, h, CATEGORIES, candy, add=[b["id"], c["id"]])
+    assert moved == {"id": candy["id"], "name": "Candy", "item_count": 2}
+    assert set(_in(client, h, "category_id", soda)) == {"1"}
+    # Taking out one that is not in it does nothing.
+    left = _move(client, h, CATEGORIES, candy, remove=[a["id"], c["id"]])
+    assert left["item_count"] == 1
+    assert set(_in(client, h, "category_id", soda)) == {"1"}
+    # A category touches no price.
+    assert len(_changes(client, h, b)) == 1
+
+
+def test_items_joining_a_price_group_take_its_price(client, h):
+    group = _group(client, h)
+    a = _add(client, h, "1", price=2, cost=1)
+    b = _add(client, h, "2", price=3)
+    # The first items cost different amounts: the person says which.
+    assert _move(client, h, GROUPS, group, 409, add=[a["id"], b["id"]]) == (
+        "Type the price of this group."
+    )
+    assert _groups(client, h) == {"Soda 20 oz": (0, None)}
+    assert _move(client, h, GROUPS, group, add=[a["id"], b["id"]], price=2.49) == {
+        "id": group["id"], "name": "Soda 20 oz", "item_count": 2, "price": 2.49,
+    }
+    top = _changes(client, h, a)[0]
+    assert (top["price"], top["cost"], top["source"]) == (2.49, 1, "group")
+    assert top["user_name"]
+    # From then on one more just takes it.
+    c = _add(client, h, "3", price=1)
+    _move(client, h, GROUPS, group, add=[c["id"]], remove=[a["id"]])
+    assert _in(client, h, "price_group_id", group) == {"2": 2.49, "3": 2.49}
+    # The one taken out keeps the price it had, and nothing is noted.
+    assert len(_changes(client, h, a)) == 2
+    assert client.get(f"{ITEMS}/{a['id']}", headers=h).json()["item"]["price"] == 2.49
+
+
+def test_the_first_items_of_a_group_may_already_agree(client, h):
+    group = _group(client, h)
+    a, b = _add(client, h, "1", price=2), _add(client, h, "2", price=2)
+    assert _move(client, h, GROUPS, group, add=[a["id"], b["id"]])["price"] == 2
+    assert len(_changes(client, h, a)) == 1
+    # Items with no price at all agree on nothing.
+    free = _group(client, h, "Free")
+    zero = _add(client, h, "3", price=0)
+    _move(client, h, GROUPS, free, 409, add=[zero["id"]])
+
+
+def test_bad_item_lists_are_refused(client, h):
+    group = _group(client, h)
+    a = _add(client, h, "1")
+    gone = _add(client, h, "2")
+    client.delete(f"{ITEMS}/{gone['id']}", headers=h)
+    # All or nothing.
+    _move(client, h, GROUPS, group, 404, add=[a["id"], gone["id"]])
+    _move(client, h, GROUPS, group, 404, add=[a["id"], 999_999])
+    assert _groups(client, h) == {"Soda 20 oz": (0, None)}
+    _move(client, h, GROUPS, {"id": 999_999}, 404, add=[a["id"]])
+    for bad in ({"add": [0]}, {"add": list(range(1, 1002))}, {"price": 0}, {"x": 1}):
+        _move(client, h, GROUPS, group, 422, **bad)
+
+
 # ── Who, and whose ─────────────────────────────────────────
 
 
@@ -290,6 +378,9 @@ def test_another_stores_rows_do_not_exist_here(client, h, test_store_id):
     assert client.get(f"{ITEMS}/{item}/changes", headers=h).json()["rows"] == []
     assert client.put(f"{GROUPS}/{group}", headers=h, json={"name": "X"}).status_code == 404
     assert client.delete(f"{CATEGORIES}/{category}", headers=h).status_code == 404
+    _move(client, h, CATEGORIES, {"id": category}, 404, add=[mine["id"]])
+    _move(client, h, GROUPS, {"id": group}, 404, add=[mine["id"]])
+    _move(client, h, GROUPS, _group(client, h, "Mine"), 404, add=[item])
     assert client.get(CATEGORIES, headers=h).json() == {"categories": []}
 
 
@@ -307,6 +398,7 @@ def test_reading_changing_and_deleting_are_three_boxes(client, h, test_store_id)
         f"{GROUPS}/{group['id']}", headers=eh, json={"name": "X"},
     ).status_code == 403
     assert reader.delete(f"{GROUPS}/{group['id']}", headers=eh).status_code == 403
+    _move(reader, eh, GROUPS, group, 403, add=[item["id"]])
 
 
 def test_deleting_an_item_unlinks_it(client, h):
