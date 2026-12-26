@@ -4,6 +4,7 @@ import { Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import ItemPage from "./ItemPage";
+import type { ItemStock } from "../api/catalog";
 import type { MockHandler } from "../test/fetchMock";
 import { callsTo, mockFetch } from "../test/fetchMock";
 import { englishLeftovers } from "../test/i18n";
@@ -30,6 +31,13 @@ const PRODUCT = {
   id: 3, code: "049000006346", name: "Coke 20oz", size: "20oz",
   is_verified: false,
 };
+const NOT_COUNTED: ItemStock = {
+  item: {
+    item_id: 9, pos_code: ITEM.pos_code, name: ITEM.name, case_size: 24,
+    packs: [],
+  },
+  stock: null, sales_through: null, needs_timezone: false,
+};
 const GROUP = { id: 5, name: "Soda 20 oz", item_count: 6, price: 2.29 };
 
 function routes(over: Record<string, MockHandler> = {}): Record<string, MockHandler> {
@@ -40,6 +48,7 @@ function routes(over: Record<string, MockHandler> = {}): Record<string, MockHand
     [`GET ${API}/categories`]: { body: { categories: [{ id: 6, name: "Soda", item_count: 0 }] } },
     [`GET ${API}/price-groups`]: { body: { price_groups: [GROUP] } },
     [`GET ${API}/vendors`]: { body: { vendors: [] } },
+    [`GET ${API}/items/9/stock`]: over[`GET ${API}/items/9/stock`] ?? { body: NOT_COUNTED },
     [`GET ${API}/items/9`]: over[`GET ${API}/items/9`] ?? { body: { item: ITEM } },
     [`GET ${API}/products/lookup`]: over[`GET ${API}/products/lookup`] ?? { body: scanOf() },
     [`POST ${API}/items`]: over[`POST ${API}/items`] ?? { status: 201, body: { item: ITEM } },
@@ -403,6 +412,93 @@ describe("ItemPage: an item the store has", () => {
     expect(await screen.findByText("the price book")).toBeInTheDocument();
   });
 
+  it("a carton says which item it holds, and takes its cost", async () => {
+    const calls = mockFetch(routes({
+      [`GET ${API}/products/lookup`]: { body: scanOf({
+        item: { ...ITEM, id: 12, pos_code: "88", name: "Single pack", cost: 6.1 },
+      }) },
+      [`GET ${API}/items/9`]: { body: { item: { ...ITEM, cost: 0, case_size: null, case_cost: null } } },
+    }));
+    open("/price-book/9");
+    await screen.findByRole("heading", { level: 1 });
+    expect(box("Low stock at")).toBeInTheDocument();
+    await userEvent.type(box("A pack of"), "88{Enter}");
+    expect(await screen.findByText("Single pack")).toBeInTheDocument();
+    // The single is counted, not the carton.
+    expect(screen.queryByLabelText(/^Low stock at/)).toBeNull();
+    await userEvent.type(box("How many it holds"), "10");
+    expect(box("Cost of one")).toHaveValue("61.00");
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await screen.findByText("the price book");
+    expect(body(calls, `PUT ${API}/items/9`)).toMatchObject({
+      pack_of_item_id: 12, pack_units: 10, stock_min: null, cost: 61,
+    });
+  });
+
+  it("shows how many are left, and counts it there", async () => {
+    let shelf: ItemStock = NOT_COUNTED;
+    const calls = mockFetch({
+      ...routes({ [`GET ${API}/items/9/stock`]: () => ({ body: shelf }) }),
+      [`POST ${API}/items/9/count`]: () => {
+        shelf = {
+          ...NOT_COUNTED, sales_through: "2026-12-24",
+          stock: {
+            item_id: 9, pos_code: ITEM.pos_code, name: ITEM.name,
+            department_name: "Drinks", stock_min: null, is_low: false,
+            on_hand: 53, counted: 53, counted_at: "2026-12-25T18:00:00",
+            counted_by: "Sara", received: 0, sold: 0, value: 45.05,
+          },
+        };
+        return { body: shelf };
+      },
+    });
+    open("/price-book/9");
+    expect(await screen.findByText(/Not counted yet/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Count now" }));
+    const popup = await screen.findByRole("dialog", { name: "Count stock" });
+    await userEvent.type(within(popup).getByLabelText(/^Cases/), "2");
+    await userEvent.type(within(popup).getByLabelText(/^Single items/), "5");
+    expect(within(popup).getByText("53 in all")).toBeInTheDocument();
+    await userEvent.click(within(popup).getByRole("button", { name: "Save count" }));
+    expect(await screen.findByText("On hand")).toBeInTheDocument();
+    expect(body(calls, `POST ${API}/items/9/count`)).toEqual({ quantity: 53 });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("button", { name: "Stop counting" })).toBeInTheDocument();
+  });
+
+  it("asks for the store's timezone before the first count", async () => {
+    mockFetch(routes({
+      [`GET ${API}/items/9/stock`]: { body: { ...NOT_COUNTED, needs_timezone: true } },
+    }));
+    open("/price-book/9");
+    expect(await screen.findByRole("link", { name: "Pick the timezone" }))
+      .toHaveAttribute("href", "/settings/general");
+    expect(screen.queryByRole("button", { name: "Count now" })).toBeNull();
+  });
+
+  it("lists every time it was bought", async () => {
+    mockFetch({
+      ...routes(),
+      [`GET ${API}/items/9/purchases`]: {
+        body: {
+          rows: [
+            { id: 2, invoice_id: 7, invoice_number: "INV-7", invoice_date: "2026-12-20", vendor_name: "Coca-Cola", quantity: 2, buy_unit: "case", units_per_case: 24, is_return: false, unit_cost: 22.8, line_total: 45.6, cost_of_one: 0.95 },
+            { id: 1, invoice_id: 6, invoice_number: "INV-6", invoice_date: "2026-12-01", vendor_name: "Coca-Cola", quantity: 3, buy_unit: "each", units_per_case: null, is_return: true, unit_cost: 0.85, line_total: 2.55, cost_of_one: 0.85 },
+          ],
+          total: 2, page: 1, total_pages: 1,
+        },
+      },
+    });
+    open("/price-book/9");
+    await userEvent.click(await screen.findByRole("tab", { name: "Purchases" }));
+    const newest = (await screen.findByText("INV-7")).closest("tr")!;
+    expect(newest).toHaveTextContent("2 cases of 24");
+    expect(newest).toHaveTextContent("$0.95");
+    const back = screen.getByText("INV-6").closest("tr")!;
+    expect(back).toHaveTextContent("Sent back");
+    expect(back).toHaveTextContent("-$2.55");
+  });
+
   it("lists its price history", async () => {
     mockFetch({
       ...routes(),
@@ -438,6 +534,6 @@ describe("ItemPage: an item the store has", () => {
     setLanguage("es");
     open("/price-book/9");
     expect(await screen.findByRole("heading", { name: "Datos del precio" })).toBeInTheDocument();
-    expect(englishLeftovers(document.body, ["item.", "itemList.", "pb."])).toEqual([]);
+    expect(englishLeftovers(document.body, ["item.", "itemList.", "pb.", "stock.", "count.", "bought."])).toEqual([]);
   });
 });

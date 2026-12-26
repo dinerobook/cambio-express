@@ -9818,6 +9818,8 @@ export interface components {
         AtRegisterRow: {
             /** Item Id */
             item_id: number;
+            /** Items */
+            items: number;
             /** Name */
             name: string;
             /** Pos Code */
@@ -12578,6 +12580,22 @@ export interface components {
             /** Quantity */
             quantity: number;
         };
+        /**
+         * CountedItem
+         * @description What is counted: the item, or the single a carton holds.
+         */
+        CountedItem: {
+            /** Case Size */
+            case_size: number | null;
+            /** Item Id */
+            item_id: number;
+            /** Name */
+            name: string;
+            /** Packs */
+            packs: components["schemas"]["PackRow"][];
+            /** Pos Code */
+            pos_code: string;
+        };
         /** CountryRow */
         CountryRow: {
             /**
@@ -15335,6 +15353,12 @@ export interface components {
         };
         /** ItemStockResponse */
         ItemStockResponse: {
+            item: components["schemas"]["CountedItem"];
+            /**
+             * Needs Timezone
+             * @default false
+             */
+            needs_timezone: boolean;
             /** Sales Through */
             sales_through: string | null;
             stock: components["schemas"]["StockRow"] | null;
@@ -20086,8 +20110,6 @@ export interface components {
          * @description One counted item, in single items.
          */
         StockRow: {
-            /** Case Size */
-            case_size: number | null;
             /** Counted */
             counted: number;
             /** Counted At */
@@ -20104,8 +20126,6 @@ export interface components {
             name: string;
             /** On Hand */
             on_hand: number;
-            /** Packs */
-            packs: components["schemas"]["PackRow"][];
             /** Pos Code */
             pos_code: string;
             /** Received */

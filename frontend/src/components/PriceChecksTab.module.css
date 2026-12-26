@@ -1,0 +1,21 @@
+/* Price book → Prices to check (PriceChecksTab.tsx). */
+
+.note {
+  display: block;
+  color: var(--db-text-muted);
+  font-family: var(--db-font-body);
+  font-size: 0.85rem;
+  font-weight: 400;
+}
+
+.newPrice {
+  width: 8rem;
+  margin-left: auto;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}

@@ -444,6 +444,15 @@
   animation: ds-page-in var(--ds-dur-slow) var(--ds-ease) both;
 }
 
+/* What to do about a notice: its button(s) under the words
+ * (<Alert> … <div className="ds-alert-actions">). */
+.ds-alert-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin-top: 0.6rem;
+}
+
 /* ── Filter bar: the one row of list tools (UI-STANDARDS §7) ─
  * Search, filters and, in `.ds-filter-bar__end`, the list's own
  * actions (the table's Export CSV, a count). One row while it fits —
@@ -480,6 +489,15 @@
   flex: 1 1 16rem;
   min-width: 12rem;
   max-width: 26rem;
+}
+
+/* A tick among the filters: as wide as its words, on one line, and
+ * level with the boxes beside it. */
+.ds-filter-bar > .ds-checkbox {
+  flex: 0 0 auto;
+  align-items: center !important;
+  min-height: 2.5rem;
+  white-space: nowrap;
 }
 
 /* Fields in a row line up: the card's "field under a field" gap is

@@ -270,7 +270,7 @@ function ItemsOfList({ kind, row }: { kind: ItemListKind; row: ItemListRow }) {
             <Alert tone={notice.tone}>
               {notice.text}
               {notice.scan && (
-                <div className={styles.unknown}>
+                <div className="ds-alert-actions">
                   <Button
                     size="sm" tone="secondary"
                     onClick={() => newItem(notice.scan)}

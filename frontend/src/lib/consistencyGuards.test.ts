@@ -560,6 +560,7 @@ describe("explanations go behind the (i)", () => {
     "fuel.noRegister",
     "fuel.pay.noCardsBody",
     "intermex.lead",
+    "invForm.countedBody",
     "match.beforeLead",
     "money.bankChangeMessage",
     "notify.pushNotConfigured",

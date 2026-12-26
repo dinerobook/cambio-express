@@ -146,7 +146,7 @@ def _at_register(store_id):
     with db_session():
         return [
             (i.price_cents, i.register_price_cents)
-            for i in at_the_register(db.session, store_id)
+            for i, _items in at_the_register(db.session, store_id)
         ]
 
 

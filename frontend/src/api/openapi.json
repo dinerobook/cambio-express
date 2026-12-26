@@ -2671,6 +2671,10 @@
             "title": "Item Id",
             "type": "integer"
           },
+          "items": {
+            "title": "Items",
+            "type": "integer"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -2692,6 +2696,7 @@
           "item_id",
           "pos_code",
           "name",
+          "items",
           "price",
           "register_price"
         ],
@@ -8553,6 +8558,51 @@
           "quantity"
         ],
         "title": "CountRequest",
+        "type": "object"
+      },
+      "CountedItem": {
+        "additionalProperties": false,
+        "description": "What is counted: the item, or the single a carton holds.",
+        "properties": {
+          "case_size": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case Size"
+          },
+          "item_id": {
+            "title": "Item Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "packs": {
+            "items": {
+              "$ref": "#/components/schemas/PackRow"
+            },
+            "title": "Packs",
+            "type": "array"
+          },
+          "pos_code": {
+            "title": "Pos Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "item_id",
+          "pos_code",
+          "name",
+          "case_size",
+          "packs"
+        ],
+        "title": "CountedItem",
         "type": "object"
       },
       "CountryRow": {
@@ -16236,6 +16286,14 @@
       "ItemStockResponse": {
         "additionalProperties": false,
         "properties": {
+          "item": {
+            "$ref": "#/components/schemas/CountedItem"
+          },
+          "needs_timezone": {
+            "default": false,
+            "title": "Needs Timezone",
+            "type": "boolean"
+          },
           "sales_through": {
             "anyOf": [
               {
@@ -16259,6 +16317,7 @@
           }
         },
         "required": [
+          "item",
           "stock",
           "sales_through"
         ],
@@ -26982,17 +27041,6 @@
         "additionalProperties": false,
         "description": "One counted item, in single items.",
         "properties": {
-          "case_size": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Case Size"
-          },
           "counted": {
             "title": "Counted",
             "type": "number"
@@ -27024,13 +27072,6 @@
           "on_hand": {
             "title": "On Hand",
             "type": "number"
-          },
-          "packs": {
-            "items": {
-              "$ref": "#/components/schemas/PackRow"
-            },
-            "title": "Packs",
-            "type": "array"
           },
           "pos_code": {
             "title": "Pos Code",
@@ -27065,7 +27106,6 @@
           "pos_code",
           "name",
           "department_name",
-          "case_size",
           "on_hand",
           "counted",
           "counted_at",
@@ -27074,8 +27114,7 @@
           "sold",
           "stock_min",
           "is_low",
-          "value",
-          "packs"
+          "value"
         ],
         "title": "StockRow",
         "type": "object"

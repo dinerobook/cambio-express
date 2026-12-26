@@ -23,6 +23,8 @@ import {
   type AddingList,
 } from "../components/ItemFormCards";
 import { ItemListModal } from "../components/ItemLists";
+import { ItemPurchases } from "../components/ItemPurchases";
+import { ItemStockCard } from "../components/ItemStockCard";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { VendorModal } from "../components/PriceBookForms";
 import { ScanBox } from "../components/ScanBox";
@@ -32,7 +34,7 @@ import {
   TabsButton, useToast, type AlertTone, type DataColumn,
 } from "../components/ui";
 import styles from "./ItemPage.module.css";
-import { t, tn, useT } from "../i18n";
+import { t, tn, useT, type MessageKey } from "../i18n";
 
 // /app/price-book/new and /price-book/:id — one item of the price
 // book (owner, 2026-12-25). Scan a code on top: an item the store has
@@ -42,6 +44,10 @@ import { t, tn, useT } from "../i18n";
 // asked.
 
 const LIST = "/price-book";
+const TABS = ["item", "purchases", "history"] as const;
+const TAB_WORDS = {
+  item: "item.title", purchases: "bought.tab", history: "item.history",
+} as const satisfies Record<(typeof TABS)[number], MessageKey>;
 
 export default function ItemPage() {
   useT(); // re-render on a language switch
@@ -102,7 +108,8 @@ function ItemForm({ existing, arrived }: {
   // Back to the category or price group it was opened from.
   const { back = LIST, start } = arrived;
   const keep = { back: arrived.back, start } satisfies ItemArrival;
-  const history = existing != null && search.get("tab") === "history";
+  const tab = existing == null ? "item"
+    : TABS.find((name) => name === search.get("tab")) ?? "item";
 
   const departments = useDepartments();
   const categories = useCategories();
@@ -288,23 +295,23 @@ function ItemForm({ existing, arrived }: {
       </Card>
       {existing && (
         <TabsBar>
-          <TabsButton
-            active={!history} onClick={() => setSearch({}, { replace: true })}
-          >
-            {t("item.title")}
-          </TabsButton>
-          <TabsButton
-            active={history}
-            onClick={() => setSearch({ tab: "history" }, { replace: true })}
-          >
-            {t("item.history")}
-          </TabsButton>
+          {TABS.map((name) => (
+            <TabsButton
+              key={name} active={tab === name}
+              onClick={() => setSearch(
+                name === "item" ? {} : { tab: name }, { replace: true },
+              )}
+            >
+              {t(TAB_WORDS[name])}
+            </TabsButton>
+          ))}
         </TabsBar>
       )}
-      {existing && history && <PriceHistory itemId={existing.id} />}
+      {existing && tab === "purchases" && <ItemPurchases itemId={existing.id} />}
+      {existing && tab === "history" && <PriceHistory itemId={existing.id} />}
       <form
         ref={form} onSubmit={onSubmit} className="ds-form ds-form--roomy"
-        hidden={history} aria-label={title}
+        hidden={tab !== "item"} aria-label={title}
       >
         <div className={styles.columns}>
           <div className={styles.cards}>
@@ -327,6 +334,7 @@ function ItemForm({ existing, arrived }: {
           </div>
           <aside className={styles.side} aria-label={t("item.summary")}>
             <ItemSummary d={d} />
+            {existing && <ItemStockCard itemId={existing.id} />}
           </aside>
         </div>
         {error && <Alert tone="error">{error}</Alert>}

@@ -36,6 +36,7 @@ export const SERVER_MESSAGES: Record<string, MessageKey> = {
   // Price book (Catalog)
   "An item cannot be linked to itself.": "srv.itemSelfLink",
   "Item name is required.": "srv.itemNameNeeded",
+  "Set your store's timezone first (Setup, Store settings).": "count.timezoneFirst",
   "Type a name.": "srv.nameNeeded",
   "A code this short is each store's own, so no product can have it.": "srv.productShort",
   "This is not a scan code.": "srv.productBadCode",

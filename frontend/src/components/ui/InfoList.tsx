@@ -22,7 +22,7 @@ export function InfoRow({
   value: ReactNode;
   /** Numbers, money, IDs and dates: JetBrains Mono. */
   mono?: boolean;
-  /** An amount: mono, on one line; a long label wraps beside it. */
+  /** An amount or a count: mono, on one line; a long label wraps beside it. */
   money?: boolean;
   /** The figure the list is about (a total): mono, bold, accent. */
   emphasis?: boolean;

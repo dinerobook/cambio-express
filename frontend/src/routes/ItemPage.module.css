@@ -29,6 +29,8 @@
 .side {
   position: sticky;
   top: 1rem;
+  display: grid;
+  gap: 1rem;
 }
 
 @media (max-width: 60rem) {

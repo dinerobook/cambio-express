@@ -189,8 +189,11 @@ def test_a_carton_takes_its_singles(client, h, test_store_id, vendor):
         row = _stock(client, h, item)
         assert (row["item_id"], row["received"], row["sold"], row["on_hand"]) == (
             pack["id"], 30, 13, 67)
-        assert row["packs"] == [{
-            "item_id": carton["id"], "pos_code": "2", "name": "Item 2", "units": 10}]
+        assert _call(client, h, "get", f"/items/{item['id']}/stock")["item"] == {
+            "item_id": pack["id"], "pos_code": "1", "name": "Item 1",
+            "case_size": None, "packs": [{
+                "item_id": carton["id"], "pos_code": "2", "name": "Item 2",
+                "units": 10}]}
     # One row for the two of them.
     assert _call(client, h, "get", "/stock")["total"] == 1
 
@@ -242,3 +245,19 @@ def test_counting_and_finding(client, h):
     assert _call(client, h, "get", "/stock?q=chi")["total"] == 0
     for bad in (-1, None):
         _call(client, h, "post", f"/items/{a['id']}/count", 422, quantity=bad)
+
+
+def test_the_timezone_comes_before_the_first_count(client, h, test_store_id):
+    """A brand-new store has none saved: an evening's count would land
+    on the next day, and the register's sales hours away from it."""
+    from api.Modules.Tenancy.Models import Store
+    a = _add(client, h, "90001")
+    assert _call(client, h, "get", f"/items/{a['id']}/stock")["needs_timezone"] is False
+    with db_session():
+        db.session.get(Store, test_store_id).timezone = ""
+        db.session.commit()
+    shelf = _call(client, h, "get", f"/items/{a['id']}/stock")
+    assert shelf["needs_timezone"] is True and shelf["stock"] is None
+    refused = _call(client, h, "post", f"/items/{a['id']}/count", 409, quantity=3)
+    assert "timezone" in refused
+    assert _call(client, h, "get", f"/items/{a['id']}/stock")["stock"] is None

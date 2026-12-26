@@ -1,0 +1,20 @@
+/* The boxes an item is counted in (CountBoxes.tsx). */
+
+.boxes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(9rem, 100%), 1fr));
+  gap: 1rem;
+  align-items: start;
+}
+
+.box {
+  min-height: 3.25rem;
+  font-family: var(--db-font-mono);
+  font-size: 1.25rem;
+}
+
+.total {
+  margin: 0.9rem 0 0;
+  font-size: 1.05rem;
+  font-weight: 600;
+}

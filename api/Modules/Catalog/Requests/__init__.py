@@ -286,6 +286,8 @@ class AtRegisterRow(BaseModel):
     item_id: int
     pos_code: str
     name: str
+    # How many items take the price (a price group's).
+    items: int
     price: float
     register_price: float
 
@@ -322,7 +324,6 @@ class StockRow(BaseModel):
     pos_code: str
     name: str
     department_name: str
-    case_size: int | None
     on_hand: float
     counted: float
     counted_at: str
@@ -333,7 +334,6 @@ class StockRow(BaseModel):
     is_low: bool
     # On hand x the cost of one.
     value: float
-    packs: list[PackRow]
 
 
 class StockListResponse(BaseModel):
@@ -350,12 +350,26 @@ class StockListResponse(BaseModel):
     sales_through: str | None
 
 
+class CountedItem(BaseModel):
+    """What is counted: the item, or the single a carton holds."""
+    model_config = ConfigDict(extra="forbid")
+
+    item_id: int
+    pos_code: str
+    name: str
+    case_size: int | None
+    packs: list[PackRow]
+
+
 class ItemStockResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    item: CountedItem
     # null = nobody counted it yet.
     stock: StockRow | None
     sales_through: str | None
+    # The store has no timezone saved: nothing can be counted yet.
+    needs_timezone: bool = False
 
 
 class CountRequest(BaseModel):

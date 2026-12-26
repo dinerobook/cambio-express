@@ -35,6 +35,7 @@ from api.Modules.Catalog.Models import (
     ItemCount, PriceBookItem, PurchaseInvoice, PurchaseInvoiceLine,
 )
 from api.Modules.Catalog.Services.barcodes import spellings
+from api.Modules.Catalog.Services.errors import CatalogConflictError
 from api.Modules.Catalog.Services.item_costs import family_root, pack_size
 from api.Modules.Tenancy.Models import Store
 
@@ -93,6 +94,16 @@ def counted_on_day(
             item = db.get(PriceBookItem, item_id)
             return str(item.name) if item is not None else ""
     return None
+
+
+def _zone_of(db: Session, store_id: int) -> str:
+    zone = db.query(Store.timezone).filter_by(id=store_id).scalar()
+    return str(zone or "").strip()
+
+
+def needs_timezone(db: Session, store_id: int) -> bool:
+    """No count yet: the store never said which timezone it is in."""
+    return not _zone_of(db, store_id)
 
 
 def sales_through(db: Session, store_id: int) -> date | None:
@@ -172,7 +183,7 @@ def _add_sold(db: Session, store_id: int, stocks: dict[int, Stock]) -> None:
         for member in (*stock.packs, stock.item):
             by_code[str(member.pos_code)] = (stock, pack_size(member))
 
-    zone = db.query(Store.timezone).filter_by(id=store_id).scalar()
+    zone = _zone_of(db, store_id)
     until: date | None = None
     for day in sorted({s.count.counted_on for s in stocks.values()}, reverse=True):
         # Every line around the day, by the minute.
@@ -246,6 +257,19 @@ def _stocks(db: Session, store_id: int, items: list[PriceBookItem]) -> list[Stoc
     return list(stocks.values())
 
 
+def packs_of(db: Session, single: PriceBookItem) -> list[PriceBookItem]:
+    """The cartons (and other packs) that hold it, smallest first."""
+    return (
+        db.query(PriceBookItem)
+          .filter_by(
+              store_id=single.store_id, pack_of_item_id=single.id,
+              is_active=True,
+          )
+          .order_by(PriceBookItem.pack_units, PriceBookItem.id)
+          .all()
+    )
+
+
 def stock_of(db: Session, store_id: int, item: PriceBookItem) -> Stock | None:
     """The shelf of an item, or of the single a carton holds. None while
     nobody counted it."""
@@ -287,11 +311,19 @@ def count_item(
     db: Session, item: PriceBookItem, quantity: float, *,
     by_name: str, at: datetime | None = None,
 ) -> Stock:
-    """What a person counted, in single items. The stock starts from it."""
+    """What a person counted, in single items. The stock starts from it.
+
+    The store's timezone comes first: a count made at 9 PM in Texas is
+    that day's, and the register's sales are matched to it by the
+    minute. Without one both would be hours off."""
     store_id = int(item.store_id)
     single = item if item.pack_of_item_id is None else item.pack_of
     when = at or utc_now()
-    zone = db.query(Store.timezone).filter_by(id=store_id).scalar()
+    zone = _zone_of(db, store_id)
+    if not zone:
+        raise CatalogConflictError(
+            "Set your store's timezone first (Setup, Store settings)."
+        )
     db.add(ItemCount(
         store_id=store_id, item_id=family_root(item), quantity=quantity,
         counted_at=when, counted_on=local_day_of(when, zone),
@@ -312,5 +344,5 @@ def forget_counts(db: Session, item: PriceBookItem) -> int:
 
 __all__ = [
     "Stock", "count_item", "counted_on_day", "forget_counts", "last_counts",
-    "list_stock", "sales_through", "stock_of",
+    "list_stock", "packs_of", "sales_through", "stock_of",
 ]

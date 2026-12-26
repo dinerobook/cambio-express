@@ -13,6 +13,9 @@ export const ITEM: PriceBookItem = {
   nacs_code: null, taxed: true, quantity_allowed: true,
   quantity_required: false, linked_item_id: null, linked_item_code: "",
   linked_item_name: "", is_for_sale: true, source: "manual", product_id: 3,
+  stock_min: null, pack_of_item_id: null, pack_of_code: "",
+  pack_of_name: "", pack_units: null, register_price: null,
+  price_to_check: false,
 };
 
 /** What a scan answers: by default a real barcode nobody has added. */

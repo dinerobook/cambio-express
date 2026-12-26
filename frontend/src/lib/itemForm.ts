@@ -37,6 +37,12 @@ export interface ItemDraft {
   linkedId: number | null;
   linkedName: string;
   forSale: boolean;
+  /** Warn when no more than this many are left; "" = never. */
+  stockMin: string;
+  /** The item this one is a pack of (a carton of single packs). */
+  packId: number | null;
+  packName: string;
+  packUnits: string;
 }
 
 /** What the page before the item page hands it (router state). */
@@ -60,6 +66,7 @@ export const EMPTY_ITEM: ItemDraft = {
   taxable: "", ebt: "", discountable: "", minAge: "", nacs: "",
   quantityAllowed: true, quantityRequired: false,
   linkedId: null, linkedName: "", forSale: true,
+  stockMin: "", packId: null, packName: "", packUnits: "",
 };
 
 const id = (n: number | null) => (n == null ? "" : String(n));
@@ -97,13 +104,20 @@ export function draftOf(item: PriceBookItem): ItemDraft {
     linkedId: item.linked_item_id,
     linkedName: item.linked_item_name,
     forSale: item.is_for_sale,
+    stockMin: id(item.stock_min),
+    packId: item.pack_of_item_id,
+    packName: item.pack_of_name,
+    packUnits: id(item.pack_units),
   };
 }
 
 /** The next item starting from the last one: everything but what is
  *  each item's own. */
 export function repeatOf(last: ItemDraft): ItemDraft {
-  return { ...last, code: "", name: "", receiptName: "", itemNumber: "" };
+  return {
+    ...last, code: "", name: "", receiptName: "", itemNumber: "",
+    packId: null, packName: "", packUnits: "",
+  };
 }
 
 const idOf = (s: string) => (s === "" ? null : Number(s));
@@ -147,5 +161,8 @@ export function bodyOf(d: ItemDraft, wholeGroup = false): ItemWrite {
     quantity_required: d.quantityAllowed && d.quantityRequired,
     linked_item_id: d.linkedId,
     is_for_sale: d.forSale,
+    stock_min: d.packId == null ? idOf(d.stockMin) : null,
+    pack_of_item_id: d.packId,
+    pack_units: d.packId == null ? null : some(Number(d.packUnits)),
   };
 }

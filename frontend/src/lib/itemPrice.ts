@@ -1,7 +1,7 @@
 // The arithmetic of an item's cost, price and margin (Price book →
 // item page). Dollars in, dollars out, rounded to the cent.
 
-function cents(n: number): number {
+export function cents(n: number): number {
   return Math.round((n + Number.EPSILON) * 100) / 100;
 }
 
@@ -32,4 +32,15 @@ export function suggestedPrice(cost: number, goal: number): number | null {
   if (!(cost > 0) || !(goal > 0) || !(goal < 100)) return null;
   const exact = (cost / (1 - goal / 100)) * 100;
   return (Math.ceil((exact - 9 - 1e-6) / 10) * 10 + 9) / 100;
+}
+
+/** The price to offer after an item's cost went up: the one that keeps
+ *  its margin goal, or else the margin it had before. Never less than
+ *  it sells for now; null when nothing says what it should earn. */
+export function priceAfterCost(item: {
+  price: number; cost: number; cost_was: number; margin_goal: number | null;
+}): number | null {
+  const goal = item.margin_goal ?? marginOf(item.price, item.cost_was) ?? 0;
+  const price = suggestedPrice(item.cost, goal);
+  return price == null ? null : Math.max(price, item.price);
 }

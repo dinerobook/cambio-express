@@ -12,7 +12,7 @@ from datetime import date, timedelta
 
 import pytest
 
-from api.Core.Clock import store_local_today
+from api.Core.Clock import store_local_today, utc_now
 from tests._app import db, db_session
 from tests._modules import give_admin_boxes
 from tests.conftest import login_admin, make_employee_client
@@ -288,12 +288,26 @@ def test_a_price_group_is_one_row_and_one_decision(client, h, day, vendor):
         _add(client, h, code, price=2, cost=1, price_group_id=group["id"])
         for code in "123"
     )
-    _buy(client, h, vendor, day(), _each(a, 1, 1.2), _each(b, 1, 1.3))
+    saved = _buy(client, h, vendor, day(), _each(a, 1, 1.2), _each(b, 1, 1.3))
+    assert saved["prices_to_check"] == 1  # the group, not each item
     [row] = _checks(client, h)["costs_up"]
     assert (row["item_id"], row["price_group_name"], row["items"]) == (b["id"], "Soda", 3)
     _call(client, h, "post", f"/items/{b['id']}/price", price=2.59)
     assert _checks(client, h)["costs_up"] == []
     assert [_item(client, h, i)["price"] for i in (a, b, c)] == [2.59] * 3
+
+
+def test_a_price_not_yet_at_the_register_is_listed(client, h):
+    from api.Modules.Catalog.Models import PriceBookItem
+    a = _add(client, h, "1", price=2.49, cost=1)
+    with db_session():
+        item = db.session.get(PriceBookItem, a["id"])
+        item.register_price_cents, item.register_price_at = 229, utc_now()
+        db.session.commit()
+    assert _checks(client, h)["at_register"] == [{
+        "item_id": a["id"], "pos_code": "1", "name": a["name"], "items": 1,
+        "price": 2.49, "register_price": 2.29,
+    }]
 
 
 # ── Who, and whose ─────────────────────────────────────────

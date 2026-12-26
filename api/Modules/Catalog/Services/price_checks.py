@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from sqlalchemy import func
 from sqlalchemy.orm import Session, selectinload
 
 from api.Modules.Catalog.Models import PriceBookItem
@@ -96,8 +97,12 @@ def count_costs_up(db: Session, store_id: int) -> int:
     return singles + len(groups)
 
 
-def at_the_register(db: Session, store_id: int) -> list[PriceBookItem]:
-    return (
+def at_the_register(
+    db: Session, store_id: int,
+) -> list[tuple[PriceBookItem, int]]:
+    """Items the register sells at another price, each with how many
+    items share its price here."""
+    rows = (
         db.query(PriceBookItem)
           .filter(
               PriceBookItem.store_id == store_id,
@@ -109,6 +114,18 @@ def at_the_register(db: Session, store_id: int) -> list[PriceBookItem]:
           .order_by(PriceBookItem.name, PriceBookItem.id)
           .all()
     )
+    groups = {row.price_group_id for row in rows} - {None}
+    sizes: dict[int, int] = {
+        int(group): int(size) for group, size in
+        db.query(PriceBookItem.price_group_id, func.count(PriceBookItem.id))
+          .filter(
+              PriceBookItem.store_id == store_id,
+              PriceBookItem.is_active.is_(True),
+              PriceBookItem.price_group_id.in_(groups),
+          )
+          .group_by(PriceBookItem.price_group_id)
+    } if groups else {}
+    return [(row, sizes.get(row.price_group_id, 1)) for row in rows]
 
 
 def decide_price(

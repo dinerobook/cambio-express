@@ -1,14 +1,15 @@
 import { useState, type ReactNode } from "react";
 
 import {
-  lookupScanCode, type Category, type PriceGroup, type Vendor,
+  lookupScanCode, type Category, type PriceBookItem, type PriceGroup,
+  type Vendor,
 } from "../api/catalog";
 import type { Department } from "../api/dayclose";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import { taxText } from "../lib/departmentTypes";
 import { goalOf, type Follows, type ItemDraft } from "../lib/itemForm";
 import {
-  costFromCase, marginOf, priceForMargin, suggestedPrice,
+  cents, costFromCase, marginOf, priceForMargin, suggestedPrice,
 } from "../lib/itemPrice";
 import {
   Alert, AppLink, Button, Card, Checkbox, Disclosure, Field, InfoList,
@@ -177,6 +178,15 @@ export function ItemDetailsCard({
                 onChange={(e) => set({ itemNumber: e.target.value })}
               />
             </Field>
+            <PackOf d={d} set={set} />
+            {d.packId == null && (
+              <Field label={t("item.stockMin")} hint={t("item.stockMinHint")}>
+                <Input
+                  type="text" inputMode="numeric" value={d.stockMin}
+                  onChange={(e) => set({ stockMin: digits(e.target.value) })}
+                />
+              </Field>
+            )}
           </div>
         </Disclosure>
       </Section>
@@ -438,8 +448,69 @@ export function PosDetailsCard({
 }
 
 /** The item the register sells together with this one (a bottle
- *  deposit), found by its scan code. */
+ *  deposit). */
 function LinkedItem({ d, set }: CardProps) {
+  return (
+    <ItemFinder
+      label={t("item.linked")} hint={t("item.linkedHint")} code={d.code}
+      picked={d.linkedId == null ? null : d.linkedName}
+      onPick={(item) => set({ linkedId: item.id, linkedName: item.name })}
+      onClear={() => set({ linkedId: null, linkedName: "" })}
+    />
+  );
+}
+
+/** A carton of single packs: which item, and how many of it. The two
+ *  share one stock; each has its own code, price and margin. */
+function PackOf({ d, set }: CardProps) {
+  // What one single costs, to fill the pack's cost from.
+  const [single, setSingle] = useState(0);
+  const costOf = (units: string) => cents(single * Number(units));
+  return (
+    <>
+      <ItemFinder
+        label={t("item.packOf")} hint={t("item.packOfHint")} code={d.code}
+        picked={d.packId == null ? null : d.packName}
+        onPick={(item) => {
+          setSingle(item.cost);
+          set({ packId: item.id, packName: item.name, stockMin: "" });
+        }}
+        onClear={() => {
+          setSingle(0);
+          set({ packId: null, packName: "", packUnits: "" });
+        }}
+      />
+      {d.packId != null && (
+        <Field label={t("item.packUnits")} required>
+          <Input
+            type="text" inputMode="numeric" value={d.packUnits} required
+            placeholder={t("item.packUnitsExample")}
+            onChange={(e) => {
+              const packUnits = digits(e.target.value);
+              const follows = d.cost === 0 || d.cost === costOf(d.packUnits);
+              set({
+                packUnits,
+                ...(single > 0 && follows ? { cost: costOf(packUnits) } : {}),
+              });
+            }}
+          />
+        </Field>
+      )}
+    </>
+  );
+}
+
+/** A box that finds another item by its scan code. */
+function ItemFinder({ label, hint, code: own, picked, onPick, onClear }: {
+  label: string;
+  hint: string;
+  /** This item's own code: it cannot be the other one. */
+  code: string;
+  /** The found item's name; null while none is picked. */
+  picked: string | null;
+  onPick: (item: PriceBookItem) => void;
+  onClear: () => void;
+}) {
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -452,9 +523,9 @@ function LinkedItem({ d, set }: CardProps) {
     try {
       const { item } = await lookupScanCode(typed);
       if (item == null) setError(t("item.linkedMissing"));
-      else if (item.pos_code === d.code.trim()) setError(t("item.linkedSelf"));
+      else if (item.pos_code === own.trim()) setError(t("item.linkedSelf"));
       else {
-        set({ linkedId: item.id, linkedName: item.name });
+        onPick(item);
         setCode("");
       }
     } catch {
@@ -465,17 +536,11 @@ function LinkedItem({ d, set }: CardProps) {
   }
 
   return (
-    <Field
-      label={t("item.linked")} error={error}
-      hint={d.linkedId == null ? t("item.linkedHint") : undefined}
-    >
-      {d.linkedId != null ? (
+    <Field label={label} error={error} hint={picked == null ? hint : undefined}>
+      {picked != null ? (
         <span className="ds-input-row">
-          <span>{d.linkedName}</span>
-          <Button
-            tone="secondary"
-            onClick={() => set({ linkedId: null, linkedName: "" })}
-          >
+          <span>{picked}</span>
+          <Button tone="secondary" onClick={onClear}>
             {t("item.linkedRemove")}
           </Button>
         </span>

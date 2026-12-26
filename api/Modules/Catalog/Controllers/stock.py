@@ -26,18 +26,22 @@ from api.Modules.Auth.Services.principal import (
 )
 from api.Modules.Catalog.Models import PriceBookItem
 from api.Modules.Catalog.Requests import (
-    AtRegisterRow, CostUpRow, CountRequest, DecidePriceRequest,
+    AtRegisterRow, CostUpRow, CountedItem, CountRequest, DecidePriceRequest,
     ItemStockResponse, PackRow, PriceChecksResponse, StockListResponse,
     StockRow,
 )
-from api.Modules.Catalog.Services.errors import CatalogNotFoundError
+from api.Modules.Catalog.Services.errors import (
+    CatalogConflictError, CatalogNotFoundError,
+)
+from api.Modules.Catalog.Services.item_costs import pack_size
 from api.Modules.Catalog.Services.items import live_item
 from api.Modules.Catalog.Services.price_checks import (
     CostUp, at_the_register, costs_up, decide_price,
 )
 from api.Modules.Catalog.Services.prices import By
 from api.Modules.Catalog.Services.stock import (
-    Stock, count_item, forget_counts, list_stock, sales_through, stock_of,
+    Stock, count_item, forget_counts, list_stock, needs_timezone, packs_of,
+    sales_through, stock_of,
 )
 
 router = APIRouter(prefix="/catalog", tags=["catalog"])
@@ -55,20 +59,35 @@ def _stock_row(stock: Stock) -> StockRow:
     return StockRow(
         item_id=int(item.id), pos_code=item.pos_code, name=item.name,
         department_name=item.department.name if item.department else "",
-        case_size=item.case_size,
         on_hand=stock.on_hand, counted=float(stock.count.quantity),
         counted_at=stock.count.counted_at.isoformat(),
         counted_by=stock.count.user_name or "",
         received=round(stock.received, 3), sold=round(stock.sold, 3),
         stock_min=item.stock_min, is_low=stock.is_low,
         value=to_dollars(stock.value_cents),
-        packs=[
-            PackRow(
-                item_id=int(pack.id), pos_code=pack.pos_code, name=pack.name,
-                units=int(pack.pack_units or 1),
-            )
-            for pack in stock.packs
-        ],
+    )
+
+
+def _shelf(
+    db: Session, store_id: int, item: PriceBookItem, stock: Stock | None,
+) -> ItemStockResponse:
+    """``item``'s shelf; ``stock`` = None while nobody counted it."""
+    single = item if item.pack_of_item_id is None else item.pack_of
+    return ItemStockResponse(
+        item=CountedItem(
+            item_id=int(single.id), pos_code=single.pos_code,
+            name=single.name, case_size=single.case_size,
+            packs=[
+                PackRow(
+                    item_id=int(pack.id), pos_code=pack.pos_code,
+                    name=pack.name, units=pack_size(pack),
+                )
+                for pack in packs_of(db, single)
+            ],
+        ),
+        stock=_stock_row(stock) if stock is not None else None,
+        sales_through=_through(db, store_id),
+        needs_timezone=needs_timezone(db, store_id),
     )
 
 
@@ -110,11 +129,8 @@ def item_stock_route(
 ) -> ItemStockResponse:
     sid = resolve_store_scope(claims)
     require_permission(claims, "catalog", "read")
-    stock = stock_of(db, sid, _item(db, sid, item_id))
-    return ItemStockResponse(
-        stock=_stock_row(stock) if stock is not None else None,
-        sales_through=_through(db, sid),
-    )
+    item = _item(db, sid, item_id)
+    return _shelf(db, sid, item, stock_of(db, sid, item))
 
 
 @router.post("/items/{item_id}/count", response_model=ItemStockResponse)
@@ -127,9 +143,12 @@ def count_item_route(
     sid = resolve_store_scope(claims)
     require_permission(claims, "catalog", "update")
     item = _item(db, sid, item_id)
-    stock = count_item(
-        db, item, body.quantity, by_name=operator_display_name(claims),
-    )
+    try:
+        stock = count_item(
+            db, item, body.quantity, by_name=operator_display_name(claims),
+        )
+    except CatalogConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
     audit_operator(
         db, claims, action="count_price_book_item",
         target_type="price_book_item", target_id=str(stock.item.id),
@@ -139,9 +158,7 @@ def count_item_route(
         ),
     )
     db.commit()
-    return ItemStockResponse(
-        stock=_stock_row(stock), sales_through=_through(db, sid),
-    )
+    return _shelf(db, sid, item, stock)
 
 
 @router.delete("/items/{item_id}/count", response_model=OkResponse)
@@ -187,10 +204,10 @@ def price_checks_route(
         at_register=[
             AtRegisterRow(
                 item_id=int(item.id), pos_code=item.pos_code, name=item.name,
-                price=item.price,
+                items=items, price=item.price,
                 register_price=to_dollars(item.register_price_cents),
             )
-            for item in at_the_register(db, sid)
+            for item, items in at_the_register(db, sid)
         ],
     )
 

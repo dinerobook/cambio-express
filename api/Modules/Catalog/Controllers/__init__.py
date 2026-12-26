@@ -927,7 +927,11 @@ def _saved_response(db: Session, saved: Saved) -> InvoiceResponse:
     return InvoiceResponse(
         invoice=_invoice_row(saved.invoice, with_lines=True),
         items_cost_updated=len(changed),
-        prices_to_check=sum(look_at(item) for item in changed),
+        # The items of a price group are one price.
+        prices_to_check=len({
+            (item.price_group_id is None, item.price_group_id or item.id)
+            for item in changed if look_at(item)
+        }),
     )
 
 
