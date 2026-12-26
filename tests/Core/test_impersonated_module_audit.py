@@ -3,7 +3,7 @@
 log — in every module, not only the ones that already called
 ``api.Core.Audit.audit_operator``.
 
-Lottery, DayClose, Catalog, StoreBook and PosImport used to carry a
+DayClose, Catalog, StoreBook and PosImport used to carry a
 private ``_audit`` that called ``record_operator_action`` with the
 plain claims, so support's writes there read as the customer's own.
 They now go through ``audit_operator`` like the rest of the app.
@@ -65,13 +65,6 @@ def _audit_row(store_id, action):
         return row.user_id, row.user_name
 
 
-def _create_lottery_game(client, h):
-    return client.post("/api/v2/lottery/games", headers=h, json={
-        "game_number": "9001", "name": "Audit Game",
-        "ticket_price": 5.0, "tickets_per_pack": 60,
-    })
-
-
 def _create_department(client, h):
     return client.post("/api/v2/dayclose/departments", headers=h, json={
         "name": "Audit Dept",
@@ -91,8 +84,6 @@ def _patch_storebook(client, h):
 
 
 _WRITES = [
-    pytest.param(_create_lottery_game, "create_lottery_game", 201,
-                 id="lottery"),
     pytest.param(_create_department, "create_department", 201,
                  id="dayclose"),
     pytest.param(_create_vendor, "create_vendor", 201, id="catalog"),
@@ -126,19 +117,19 @@ def test_plain_write_has_no_superadmin_suffix(
 
 
 def test_refused_write_records_nothing(client, test_store_id):
-    """A write the module refuses (here: a duplicate game number,
+    """A write the module refuses (here: a vendor name the store has,
     409) leaves no audit row behind."""
     from api.Modules.Audit.Models import OperatorAuditLog
     h = _h(login_admin(client, test_store_id))
-    assert _create_lottery_game(client, h).status_code == 201
+    assert _create_vendor(client, h).status_code == 201
     with db_session():
         before = db.session.query(OperatorAuditLog).filter_by(
-            store_id=test_store_id, action="create_lottery_game",
+            store_id=test_store_id, action="create_vendor",
         ).count()
-    assert _create_lottery_game(client, h).status_code == 409
+    assert _create_vendor(client, h).status_code == 409
     with db_session():
         after = db.session.query(OperatorAuditLog).filter_by(
-            store_id=test_store_id, action="create_lottery_game",
+            store_id=test_store_id, action="create_vendor",
         ).count()
     assert after == before
 

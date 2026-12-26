@@ -1,13 +1,15 @@
 """Catalog — Services.
 
-Store-scoped CRUD over the vendor + price-book catalogs. All
+Vendors and purchase invoices here; items in ``items.py``, their
+categories and price groups in ``item_lists.py``, prices over time in
+``prices.py`` and ``register_prices.py``, the shared products in
+``products.py`` and ``product_admin.py``. All store
 lookups pin to ``store_id`` — cross-store access is impossible by
 construction. Raise typed errors; the Controllers translate them
 to 404/422 so the service layer stays HTTP-free.
 """
 from __future__ import annotations
 
-import re
 from typing import Any
 
 from sqlalchemy import and_, func, or_
@@ -22,17 +24,13 @@ from api.Modules.Catalog.Models import (
     PurchaseInvoiceLine,
     Vendor,
 )
-from api.Modules.Catalog.Services.products import link_item
-from api.Modules.DayClose.Models import Department
-
-
-class CatalogNotFoundError(Exception):
-    pass
-
-
-class CatalogConflictError(Exception):
-    """Duplicate vendor name / item scan code within the store."""
-
+from api.Modules.Catalog.Services.errors import (
+    CatalogConflictError, CatalogNotFoundError,
+)
+from api.Modules.Catalog.Services.items import (
+    create_item, delete_item, items_query, live_item, live_vendor, update_item,
+)
+from api.Modules.Catalog.Services.prices import By, set_price_and_cost
 
 # An item or a vendor is deleted, never switched off (owner,
 # 2026-12-25). ``is_active`` False means deleted: the row stays, so past
@@ -83,17 +81,6 @@ def _vendor_named(db: Session, store_id: int, name: str) -> Vendor | None:
     )
 
 
-def _live_vendor(db: Session, store_id: int, vendor_id: int) -> Vendor:
-    vendor = (
-        db.query(Vendor)
-          .filter_by(id=vendor_id, store_id=store_id, is_active=True)
-          .first()
-    )
-    if vendor is None:
-        raise CatalogNotFoundError("Vendor not found.")
-    return vendor
-
-
 def create_vendor(db: Session, store_id: int, fields: dict[str, Any]) -> Vendor:
     name = str(fields["name"]).strip()
     if not name:
@@ -115,7 +102,7 @@ def create_vendor(db: Session, store_id: int, fields: dict[str, Any]) -> Vendor:
 def update_vendor(
     db: Session, store_id: int, vendor_id: int, changes: dict[str, Any],
 ) -> Vendor:
-    vendor = _live_vendor(db, store_id, vendor_id)
+    vendor = live_vendor(db, store_id, vendor_id)
     if "name" in changes and changes["name"] is not None:
         name = str(changes["name"]).strip()
         if not name:
@@ -138,244 +125,13 @@ def update_vendor(
 def delete_vendor(db: Session, store_id: int, vendor_id: int) -> Vendor:
     """Take a vendor off the list. Its invoices stay under its name;
     its items stay, with no vendor."""
-    vendor = _live_vendor(db, store_id, vendor_id)
+    vendor = live_vendor(db, store_id, vendor_id)
     db.query(PriceBookItem).filter_by(
         store_id=store_id, vendor_id=vendor.id,
     ).update({PriceBookItem.vendor_id: None}, synchronize_session=False)
     vendor.is_active = False
     db.flush()
     return vendor
-
-
-# ── Price-book items ───────────────────────────────────────
-
-# Column slugs the price book sorts by (``?sort=``); anything else =
-# name A→Z.
-ITEM_SORT_COLUMNS: dict[str, Any] = {
-    "name":  PriceBookItem.name,
-    "code":  PriceBookItem.pos_code,
-    "price": PriceBookItem.price_cents,
-    "cost":  PriceBookItem.cost_cents,
-}
-
-
-def items_query(
-    db: Session,
-    store_id: int,
-    *,
-    q: str = "",
-    department_id: int | None = None,
-    vendor_id: int | None = None,
-    sort: str = "",
-    direction: str = "asc",
-) -> Query:
-    """Filtered item query for the shared ``paginate()`` helper.
-    Search matches name substring OR scan-code prefix — the two
-    ways an operator actually looks an item up."""
-    query = (
-        db.query(PriceBookItem)
-          .filter(
-              PriceBookItem.store_id == store_id,
-              PriceBookItem.is_active.is_(True),
-          )
-    )
-    needle = q.strip()
-    if needle:
-        query = query.filter(
-            PriceBookItem.name.ilike(f"%{needle}%")
-            | PriceBookItem.pos_code.like(f"{needle}%")
-        )
-    if department_id is not None:
-        query = query.filter(PriceBookItem.department_id == department_id)
-    if vendor_id is not None:
-        query = query.filter(PriceBookItem.vendor_id == vendor_id)
-    return order_by_slug(
-        query, ITEM_SORT_COLUMNS, sort, direction,
-        default=(PriceBookItem.name, PriceBookItem.id),
-        tiebreak=(PriceBookItem.id,),
-    )
-
-
-def _item_with_code(
-    db: Session, store_id: int, pos_code: str,
-) -> PriceBookItem | None:
-    return (
-        db.query(PriceBookItem)
-          .filter_by(store_id=store_id, pos_code=pos_code)
-          .first()
-    )
-
-
-def _live_item(db: Session, store_id: int, item_id: int) -> PriceBookItem:
-    item = (
-        db.query(PriceBookItem)
-          .filter_by(id=item_id, store_id=store_id, is_active=True)
-          .first()
-    )
-    if item is None:
-        raise CatalogNotFoundError("Item not found.")
-    return item
-
-
-def _resolve_department(
-    db: Session, store_id: int, department_id: int | None,
-) -> int | None:
-    if department_id is None:
-        return None
-    dept = (
-        db.query(Department)
-          .filter_by(id=department_id, store_id=store_id)
-          .first()
-    )
-    if dept is None:
-        raise CatalogNotFoundError("Department not found.")
-    return dept.id
-
-
-def _resolve_vendor(
-    db: Session, store_id: int, vendor_id: int | None,
-) -> int | None:
-    if vendor_id is None:
-        return None
-    return int(_live_vendor(db, store_id, vendor_id).id)
-
-
-def create_item(
-    db: Session, store_id: int, fields: dict[str, Any], *,
-    source: str = "manual", share_name: bool = True,
-) -> PriceBookItem:
-    """``share_name=False`` when the name is a stand-in ("Item 0123"):
-    the item still links to a shared product that already exists, but
-    never creates one under that name (Services/products.py)."""
-    pos_code = str(fields["pos_code"]).strip()
-    if not pos_code:
-        raise CatalogConflictError("Scan code is required.")
-    item = _item_with_code(db, store_id, pos_code)
-    if item is not None and item.is_active:
-        raise CatalogConflictError(
-            f'An item with scan code "{pos_code}" already exists.'
-        )
-    values: dict[str, Any] = dict(
-        pos_code_format=str(fields.get("pos_code_format") or "upc"),
-        name=str(fields["name"]).strip(),
-        department_id=_resolve_department(
-            db, store_id, fields.get("department_id"),
-        ),
-        vendor_id=_resolve_vendor(db, store_id, fields.get("vendor_id")),
-        price_cents=to_cents(fields.get("price") or 0),
-        cost_cents=to_cents(fields.get("cost") or 0),
-        is_taxable=bool(fields.get("is_taxable", True)),
-        source=source,
-        item_number=str(fields.get("item_number") or "").strip(),
-        size=str(fields.get("size") or "").strip(),
-        case_size=(
-            int(fields["case_size"])
-            if fields.get("case_size") else None
-        ),
-        case_cost_cents=(
-            to_cents(fields["case_cost"])
-            if fields.get("case_cost") is not None else None
-        ),
-        case_discount_cents=(
-            to_cents(fields["case_discount"])
-            if fields.get("case_discount") is not None else None
-        ),
-        is_ebt=bool(fields.get("is_ebt", False)),
-        is_active=True,
-    )
-    if item is None:
-        item = PriceBookItem(store_id=store_id, pos_code=pos_code)
-        db.add(item)
-    # A deleted item of this code comes back with what was typed now.
-    for column, value in values.items():
-        setattr(item, column, value)
-    link_item(db, item, source=source, named=share_name)
-    db.flush()
-    return item
-
-
-def update_item(
-    db: Session, store_id: int, item_id: int, changes: dict[str, Any],
-) -> PriceBookItem:
-    item = _live_item(db, store_id, item_id)
-    # "Item 0123" is the stand-in for an item that came without a name.
-    code_was = str(item.pos_code or "")
-    named = not re.fullmatch(r"Item \d+", str(item.name or ""))
-    if changes.get("pos_code") is not None:
-        pos_code = str(changes["pos_code"]).strip()
-        if not pos_code:
-            raise CatalogConflictError("Scan code is required.")
-        same = _item_with_code(db, store_id, pos_code)
-        if same is not None and same.id != item.id:
-            raise CatalogConflictError(
-                f'An item with scan code "{pos_code}" already exists.'
-                if same.is_active
-                else f'A deleted item has the scan code "{pos_code}". Add '
-                     "it again to bring it back."
-            )
-        item.pos_code = pos_code
-    if changes.get("pos_code_format") is not None:
-        item.pos_code_format = str(changes["pos_code_format"])
-    renamed = False
-    if changes.get("name") is not None:
-        name = str(changes["name"]).strip()
-        renamed = name != str(item.name or "")
-        item.name = name
-    # 0 = explicit "clear the link" (None means leave unchanged —
-    # see ItemUpdateRequest).
-    if changes.get("department_id") is not None:
-        did = int(changes["department_id"])
-        item.department_id = (
-            None if did == 0 else _resolve_department(db, store_id, did)
-        )
-    if changes.get("vendor_id") is not None:
-        vid = int(changes["vendor_id"])
-        item.vendor_id = (
-            None if vid == 0 else _resolve_vendor(db, store_id, vid)
-        )
-    if changes.get("price") is not None:
-        item.price_cents = to_cents(changes["price"])
-    if changes.get("cost") is not None:
-        item.cost_cents = to_cents(changes["cost"])
-    if changes.get("is_taxable") is not None:
-        item.is_taxable = bool(changes["is_taxable"])
-    if changes.get("item_number") is not None:
-        item.item_number = str(changes["item_number"]).strip()
-    if changes.get("size") is not None:
-        item.size = str(changes["size"]).strip()
-    # 0 = explicit clear for the nullable case fields (None = leave
-    # unchanged) — same sentinel as the optional FKs above.
-    if changes.get("case_size") is not None:
-        cs = int(changes["case_size"])
-        item.case_size = None if cs == 0 else cs
-    if changes.get("case_cost") is not None:
-        cc = float(changes["case_cost"])
-        item.case_cost_cents = None if cc == 0 else to_cents(cc)
-    if changes.get("case_discount") is not None:
-        cd = float(changes["case_discount"])
-        item.case_discount_cents = None if cd == 0 else to_cents(cd)
-    if changes.get("is_ebt") is not None:
-        item.is_ebt = bool(changes["is_ebt"])
-    # A new code (or a first real name) may now match a shared
-    # product; an item saved before the catalog existed links here.
-    if changes.get("pos_code") is not None or changes.get("name") is not None:
-        # A name nobody changed is not a name somebody gave: it must not
-        # become the shared product's.
-        recoded = str(item.pos_code) != code_was
-        link_item(
-            db, item, source="manual", named=renamed or (recoded and named),
-        )
-    db.flush()
-    return item
-
-
-def delete_item(db: Session, store_id: int, item_id: int) -> PriceBookItem:
-    """Take an item off the price book. Past sales keep its cost and
-    past invoices its name."""
-    item = _live_item(db, store_id, item_id)
-    item.is_active = False
-    db.flush()
-    return item
 
 
 # ── Purchase invoices ──────────────────────────────────────
@@ -481,7 +237,7 @@ def _build_lines(
 
 
 def _apply_line_costs_to_items(
-    db: Session, store_id: int, lines: list[PurchaseInvoiceLine],
+    db: Session, store_id: int, lines: list[PurchaseInvoiceLine], by: By,
 ) -> int:
     """Push each linked line's unit cost onto its price-book item —
     the Modisoft-parity 'invoice updates my costs' feature. Last
@@ -493,21 +249,23 @@ def _apply_line_costs_to_items(
         item = db.get(PriceBookItem, line.item_id)
         if item is None or item.store_id != store_id:
             continue
-        if int(item.cost_cents or 0) != int(line.unit_cost_cents):
-            item.cost_cents = int(line.unit_cost_cents)
-            updated += 1
+        updated += set_price_and_cost(
+            db, item, price_cents=int(item.price_cents or 0),
+            cost_cents=int(line.unit_cost_cents), by=by,
+        )
     return updated
 
 
 def create_invoice(
     db: Session, store_id: int, fields: dict[str, Any], *,
-    created_by: int | None,
+    created_by: int | None, by_name: str = "",
 ) -> tuple[PurchaseInvoice, int]:
     """Create an invoice (+ lines). Returns (invoice,
     items_cost_updated) — the second element is 0 unless
     ``update_item_costs`` was set."""
-    vendor_id = _resolve_vendor(db, store_id, int(fields["vendor_id"]))
-    assert vendor_id is not None  # required field, resolver raises
+    vendor_id = int(
+        live_vendor(db, store_id, int(fields["vendor_id"])).id
+    )
     invoice_number = str(fields["invoice_number"]).strip()
     if not invoice_number:
         raise CatalogConflictError("Invoice number is required.")
@@ -541,13 +299,15 @@ def create_invoice(
     db.flush()
     updated = 0
     if fields.get("update_item_costs"):
-        updated = _apply_line_costs_to_items(db, store_id, invoice.lines)
+        updated = _apply_line_costs_to_items(
+            db, store_id, invoice.lines, By("invoice", by_name),
+        )
     return invoice, updated
 
 
 def update_invoice(
     db: Session, store_id: int, invoice_id: int,
-    changes: dict[str, Any],
+    changes: dict[str, Any], *, by_name: str = "",
 ) -> tuple[PurchaseInvoice, int]:
     """PATCH-style update. ``lines`` replaces the full set when
     present. Returns (invoice, items_cost_updated)."""
@@ -569,7 +329,7 @@ def update_invoice(
         # Its own vendor stays its vendor, deleted since or not.
         and int(changes["vendor_id"]) != vendor_id
     ):
-        vendor_id = int(_live_vendor(
+        vendor_id = int(live_vendor(
             db, store_id, int(changes["vendor_id"]),
         ).id)
     if changes.get("invoice_number") is not None:
@@ -620,7 +380,9 @@ def update_invoice(
     db.flush()
     updated = 0
     if changes.get("update_item_costs"):
-        updated = _apply_line_costs_to_items(db, store_id, invoice.lines)
+        updated = _apply_line_costs_to_items(
+            db, store_id, invoice.lines, By("invoice", by_name),
+        )
     return invoice, updated
 
 
@@ -651,6 +413,7 @@ __all__ = [
     "invoices_query",
     "items_query",
     "list_vendors",
+    "live_item",
     "update_invoice",
     "update_item",
     "update_vendor",

@@ -10,11 +10,23 @@ Mounts at `/api/v2/catalog/*`:
   DELETE /vendors/{id}           delete vendor (its invoices stay)
   GET  /items                    paginated + searchable item list
                                  (?q=&department_id=&vendor_id=
+                                  &category_id=&price_group_id=
                                   &page=&per_page=)
+  GET  /items/{id}               one item, for its page
+  GET  /items/{id}/changes       its price history, newest first
   POST /items                    create item (a deleted one of that
                                  scan code comes back)
   PUT  /items/{id}               update item
   DELETE /items/{id}             delete item (past figures stay)
+  GET / POST / PUT / DELETE      a store's own item categories
+       /categories
+  POST /categories/{id}/items    put items in it, take items out
+                                 ({add, remove})
+  GET / POST / PUT / DELETE      items that share one price; a price
+       /price-groups             on the PUT is every item's
+  POST /price-groups/{id}/items  the same for a group; an item that
+                                 joins takes its price ({price} when
+                                 the group has none yet)
   GET  /products/lookup?code=    what a scanned code is: this store's
                                  item and/or the shared product
                                  (fills the item form). Read-only.
@@ -39,7 +51,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from sqlalchemy.orm import Session
 
-from api.Core.Audit import audit_operator
+from api.Core.Audit import audit_operator, operator_display_name
 from api.Core.Responses import OkResponse
 from api.Core.Clock import parse_iso_day
 from api.Core.Database import get_db
@@ -53,12 +65,19 @@ from api.Modules.Auth.Services.principal import (
     resolve_store_scope,
 )
 from api.Modules.Catalog.Models import (
+    ItemCategory,
     PriceBookItem,
+    PriceBookItemChange,
+    PriceGroup,
     Product,
     PurchaseInvoice,
     Vendor,
 )
 from api.Modules.Catalog.Requests import (
+    CategoryListResponse,
+    CategoryResponse,
+    CategoryRow,
+    GroupItemsRequest,
     InvoiceDetail,
     InvoiceLineRow,
     InvoiceListResponse,
@@ -66,6 +85,8 @@ from api.Modules.Catalog.Requests import (
     InvoiceRow,
     InvoiceUpdateRequest,
     InvoiceWriteRequest,
+    ItemChangeListResponse,
+    ItemChangeRow,
     ItemListResponse,
     ItemResponse,
     ItemRow,
@@ -73,8 +94,14 @@ from api.Modules.Catalog.Requests import (
     ItemWriteRequest,
     ImportIssueExample,
     ImportIssueRow,
+    ListItemsRequest,
     ModisoftImportRequest,
     ModisoftImportResponse,
+    NameRequest,
+    PriceGroupListResponse,
+    PriceGroupResponse,
+    PriceGroupRow,
+    PriceGroupUpdateRequest,
     ScanLookupResponse,
     UniversalProductRow,
     VendorListResponse,
@@ -95,15 +122,32 @@ from api.Modules.Catalog.Services import (
     invoices_query,
     items_query,
     list_vendors,
+    live_item,
     update_invoice,
     update_item,
     update_vendor,
+)
+from api.Core.Money import to_cents
+from api.Modules.Catalog.Services.barcodes import shown_code
+from api.Modules.Catalog.Services.errors import GroupPriceQuestion
+from api.Modules.Catalog.Services.item_lists import (
+    add_row,
+    change_group_items,
+    change_items,
+    delete_row,
+    find_row,
+    group_price,
+    item_count,
+    list_rows,
+    price_group,
+    rename_row,
 )
 from api.Modules.Catalog.Services.modisoft_import import (
     ImportFileError,
     ImportReport,
     run_import,
 )
+from api.Modules.Catalog.Services.prices import By, changes_query
 from api.Modules.Catalog.Services.products import lookup_scan_code
 
 router = APIRouter(prefix="/catalog", tags=["catalog"])
@@ -127,43 +171,62 @@ def _vendor_row(v: Vendor, item_count: int) -> VendorRow:
     )
 
 
+def _dollars(cents: int | None) -> float | None:
+    return None if cents is None else cents / 100.0
+
+
 def _item_row(i: PriceBookItem) -> ItemRow:
     return ItemRow(
         id=i.id,
         pos_code=i.pos_code or "",
-        pos_code_format=i.pos_code_format or "upc",
         name=i.name or "",
+        receipt_name=i.receipt_name or "",
         department_id=i.department_id,
         department_name=(i.department.name or "") if i.department else "",
+        category_id=i.category_id,
+        category_name=i.category.name if i.category else "",
+        price_group_id=i.price_group_id,
+        price_group_name=i.price_group.name if i.price_group else "",
         vendor_id=i.vendor_id,
         vendor_name=(i.vendor.name or "") if i.vendor else "",
-        price=i.price,
-        cost=i.cost,
-        is_taxable=bool(i.is_taxable),
-        source=i.source or "manual",
         item_number=i.item_number or "",
         size=i.size or "",
+        unit_of_measure=i.unit_of_measure or "each",
+        price=i.price,
+        price_required=bool(i.price_required),
+        return_price=_dollars(i.return_price_cents),
+        cost=i.cost,
         case_size=i.case_size,
-        # Read the cents column directly: the DollarView maps NULL
-        # to 0.0, but the API contract wants null = "not tracked".
-        case_cost=(
-            None if i.case_cost_cents is None
-            else i.case_cost_cents / 100.0
+        # The cents columns directly: the DollarView maps NULL to 0.0,
+        # but null means "not tracked" here.
+        case_cost=_dollars(i.case_cost_cents),
+        case_discount=_dollars(i.case_discount_cents),
+        case_rebate=_dollars(i.case_rebate_cents),
+        margin_goal=i.margin_goal,
+        is_taxable=i.is_taxable,
+        is_ebt=i.is_ebt,
+        is_discountable=i.is_discountable,
+        min_age=i.min_age,
+        nacs_code=i.nacs_code,
+        taxed=(
+            i.is_taxable if i.is_taxable is not None
+            else bool(i.department.is_taxable) if i.department else None
         ),
-        case_discount=(
-            None if i.case_discount_cents is None
-            else i.case_discount_cents / 100.0
-        ),
-        is_ebt=bool(i.is_ebt),
+        quantity_allowed=bool(i.quantity_allowed),
+        quantity_required=bool(i.quantity_required),
+        linked_item_id=i.linked_item_id,
+        linked_item_code=i.linked_item.pos_code if i.linked_item else "",
+        linked_item_name=i.linked_item.name if i.linked_item else "",
+        is_for_sale=bool(i.is_for_sale),
+        source=i.source or "manual",
         product_id=i.product_id,
     )
 
 
-def _product_row(p: Product) -> UniversalProductRow:
+def product_row(p: Product) -> UniversalProductRow:
     return UniversalProductRow(
-        id=p.id, gtin=p.gtin, name=p.name or "", brand=p.brand or "",
-        size=p.size or "", nacs_code=p.nacs_code or "",
-        is_verified=bool(p.is_verified),
+        id=p.id, code=shown_code(p.gtin), name=p.name or "",
+        size=p.size or "", is_verified=bool(p.is_verified),
     )
 
 
@@ -292,6 +355,8 @@ def list_items_route(
     q: str = Query("", max_length=160),
     department_id: int | None = Query(None, ge=1),
     vendor_id: int | None = Query(None, ge=1),
+    category_id: int | None = Query(None, ge=1),
+    price_group_id: int | None = Query(None, ge=1),
     sort: str = Query("", description="name, code, price or cost; empty = name A→Z."),
     dir: str = Query("asc", pattern=SORT_DIR_PATTERN),
     pagination: PaginationParams = Depends(pagination_dep),
@@ -302,7 +367,8 @@ def list_items_route(
     require_permission(claims, "catalog", "read")
     query = items_query(
         db, sid, q=q, department_id=department_id,
-        vendor_id=vendor_id,
+        vendor_id=vendor_id, category_id=category_id,
+        price_group_id=price_group_id,
         sort=sort, direction=dir,
     )
     payload = paginate(query, pagination, adapter=_item_row)
@@ -314,6 +380,54 @@ def list_items_route(
     )
 
 
+@router.get("/items/{item_id}", response_model=ItemResponse)
+def get_item_route(
+    item_id: int = Path(..., ge=1),
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> ItemResponse:
+    sid = resolve_store_scope(claims)
+    require_permission(claims, "catalog", "read")
+    try:
+        return ItemResponse(item=_item_row(live_item(db, sid, item_id)))
+    except CatalogNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
+@router.get("/items/{item_id}/changes", response_model=ItemChangeListResponse)
+def item_changes_route(
+    item_id: int = Path(..., ge=1),
+    pagination: PaginationParams = Depends(pagination_dep),
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> ItemChangeListResponse:
+    sid = resolve_store_scope(claims)
+    require_permission(claims, "catalog", "read")
+
+    def row(c: PriceBookItemChange) -> ItemChangeRow:
+        return ItemChangeRow(
+            id=c.id, changed_at=c.changed_at.isoformat(),
+            price=c.price_cents / 100.0, cost=c.cost_cents / 100.0,
+            source=c.source, user_name=c.user_name,
+        )
+
+    payload = paginate(changes_query(db, sid, item_id), pagination, adapter=row)
+    return ItemChangeListResponse(
+        rows=payload["rows"], total=payload["total"],
+        page=payload["page"], total_pages=payload["total_pages"],
+    )
+
+
+def _item_conflict(exc: CatalogConflictError) -> HTTPException:
+    """A price group's question carries what the page asks with."""
+    if isinstance(exc, GroupPriceQuestion):
+        return HTTPException(status_code=409, detail={
+            "code": "price_group", "message": str(exc),
+            "group": exc.group, "count": exc.count,
+        })
+    return HTTPException(status_code=409, detail=str(exc))
+
+
 @router.post("/items", response_model=ItemResponse, status_code=201)
 def create_item_route(
     body: ItemWriteRequest,
@@ -323,11 +437,14 @@ def create_item_route(
     sid = resolve_store_scope(claims)
     require_permission(claims, "catalog", "update")
     try:
-        item = create_item(db, sid, body.model_dump())
+        item = create_item(
+            db, sid, body.model_dump(),
+            by=By(name=operator_display_name(claims)),
+        )
     except CatalogNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
     except CatalogConflictError as exc:
-        raise HTTPException(status_code=409, detail=str(exc))
+        raise _item_conflict(exc)
     audit_operator(
         db, claims, action="create_price_book_item",
         target_type="price_book_item", target_id=str(item.id),
@@ -347,11 +464,14 @@ def update_item_route(
     sid = resolve_store_scope(claims)
     require_permission(claims, "catalog", "update")
     try:
-        item = update_item(db, sid, item_id, body.model_dump())
+        item = update_item(
+            db, sid, item_id, body.model_dump(exclude_unset=True),
+            by=By(name=operator_display_name(claims)),
+        )
     except CatalogNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
     except CatalogConflictError as exc:
-        raise HTTPException(status_code=409, detail=str(exc))
+        raise _item_conflict(exc)
     audit_operator(
         db, claims, action="update_price_book_item",
         target_type="price_book_item", target_id=str(item.id),
@@ -382,6 +502,245 @@ def delete_item_route(
     return OkResponse(ok=True)
 
 
+# ── Categories and price groups ────────────────────────────
+
+
+def _category_row(db: Session, row: ItemCategory, count: int) -> CategoryRow:
+    return CategoryRow(id=row.id, name=row.name, item_count=count)
+
+
+def _group_row(db: Session, row: PriceGroup, count: int) -> PriceGroupRow:
+    return PriceGroupRow(
+        id=row.id, name=row.name, item_count=count,
+        price=_dollars(group_price(db, row.id)) if count else None,
+    )
+
+
+@router.get("/categories", response_model=CategoryListResponse)
+def list_categories_route(
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> CategoryListResponse:
+    sid = resolve_store_scope(claims)
+    require_permission(claims, "catalog", "read")
+    return CategoryListResponse(categories=[
+        _category_row(db, row, count) for row, count in list_rows(db, sid, ItemCategory)
+    ])
+
+
+@router.post("/categories", response_model=CategoryResponse, status_code=201)
+def create_category_route(
+    body: NameRequest,
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> CategoryResponse:
+    sid = resolve_store_scope(claims)
+    require_permission(claims, "catalog", "update")
+    try:
+        row = add_row(db, sid, ItemCategory, body.name)
+    except CatalogConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    audit_operator(
+        db, claims, action="create_item_category",
+        target_type="item_category", target_id=str(row.id),
+        summary=f"category {row.name}",
+    )
+    db.commit()
+    return CategoryResponse(category=_category_row(db, row, 0))
+
+
+@router.put("/categories/{row_id}", response_model=CategoryResponse)
+def update_category_route(
+    body: NameRequest,
+    row_id: int = Path(..., ge=1),
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> CategoryResponse:
+    sid = resolve_store_scope(claims)
+    require_permission(claims, "catalog", "update")
+    try:
+        row = rename_row(db, sid, ItemCategory, row_id, body.name)
+    except CatalogNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except CatalogConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    audit_operator(
+        db, claims, action="update_item_category",
+        target_type="item_category", target_id=str(row.id),
+        summary=f"category {row.name}",
+    )
+    db.commit()
+    return CategoryResponse(category=_category_row(db, row, item_count(db, row)))
+
+
+@router.post("/categories/{row_id}/items", response_model=CategoryResponse)
+def change_category_items_route(
+    body: ListItemsRequest,
+    row_id: int = Path(..., ge=1),
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> CategoryResponse:
+    """Put items in the category and take others out, in one go."""
+    sid = resolve_store_scope(claims)
+    require_permission(claims, "catalog", "update")
+    try:
+        row = find_row(db, sid, ItemCategory, row_id)
+        added, removed = change_items(
+            db, row, add=body.add, remove=body.remove,
+        )
+    except CatalogNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    audit_operator(
+        db, claims, action="change_category_items",
+        target_type="item_category", target_id=str(row.id),
+        summary=f"category {row.name}: {added} items in, {removed} out",
+    )
+    db.commit()
+    return CategoryResponse(category=_category_row(db, row, item_count(db, row)))
+
+
+@router.delete("/categories/{row_id}", response_model=OkResponse)
+def delete_category_route(
+    row_id: int = Path(..., ge=1),
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> OkResponse:
+    """Its items stay, with none."""
+    sid = resolve_store_scope(claims)
+    require_permission(claims, "catalog", "delete")
+    try:
+        row = delete_row(db, sid, ItemCategory, row_id)
+    except CatalogNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    audit_operator(
+        db, claims, action="delete_item_category",
+        target_type="item_category", target_id=str(row_id),
+        summary=f"category {row.name} deleted",
+    )
+    db.commit()
+    return OkResponse(ok=True)
+
+
+@router.get("/price-groups", response_model=PriceGroupListResponse)
+def list_price_groups_route(
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> PriceGroupListResponse:
+    sid = resolve_store_scope(claims)
+    require_permission(claims, "catalog", "read")
+    return PriceGroupListResponse(price_groups=[
+        _group_row(db, row, count) for row, count in list_rows(db, sid, PriceGroup)
+    ])
+
+
+@router.post("/price-groups", response_model=PriceGroupResponse, status_code=201)
+def create_price_group_route(
+    body: NameRequest,
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> PriceGroupResponse:
+    sid = resolve_store_scope(claims)
+    require_permission(claims, "catalog", "update")
+    try:
+        row = add_row(db, sid, PriceGroup, body.name)
+    except CatalogConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    audit_operator(
+        db, claims, action="create_price_group",
+        target_type="price_group", target_id=str(row.id),
+        summary=f"price group {row.name}",
+    )
+    db.commit()
+    return PriceGroupResponse(price_group=_group_row(db, row, 0))
+
+
+@router.put("/price-groups/{row_id}", response_model=PriceGroupResponse)
+def update_price_group_route(
+    body: PriceGroupUpdateRequest,
+    row_id: int = Path(..., ge=1),
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> PriceGroupResponse:
+    sid = resolve_store_scope(claims)
+    require_permission(claims, "catalog", "update")
+    try:
+        row = rename_row(db, sid, PriceGroup, row_id, body.name)
+    except CatalogNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except CatalogConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    summary = f"price group {row.name}"
+    if body.price is not None:
+        changed = price_group(
+            db, row, to_cents(body.price),
+            by=By(name=operator_display_name(claims)),
+        )
+        summary += f": ${body.price:,.2f} on {changed} items"
+    audit_operator(
+        db, claims, action="update_price_group",
+        target_type="price_group", target_id=str(row.id),
+        summary=summary,
+    )
+    db.commit()
+    return PriceGroupResponse(price_group=_group_row(db, row, item_count(db, row)))
+
+
+@router.post("/price-groups/{row_id}/items", response_model=PriceGroupResponse)
+def change_price_group_items_route(
+    body: GroupItemsRequest,
+    row_id: int = Path(..., ge=1),
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> PriceGroupResponse:
+    """Put items in the group, at its price, and take others out."""
+    sid = resolve_store_scope(claims)
+    require_permission(claims, "catalog", "update")
+    try:
+        row = find_row(db, sid, PriceGroup, row_id)
+        added, removed, priced = change_group_items(
+            db, row, add=body.add, remove=body.remove,
+            price_cents=None if body.price is None else to_cents(body.price),
+            by=By(name=operator_display_name(claims)),
+        )
+    except CatalogNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except CatalogConflictError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail=str(exc))
+    audit_operator(
+        db, claims, action="change_price_group_items",
+        target_type="price_group", target_id=str(row.id),
+        summary=(
+            f"price group {row.name}: {added} items in, {removed} out, "
+            f"{priced} at a new price"
+        ),
+    )
+    db.commit()
+    return PriceGroupResponse(price_group=_group_row(db, row, item_count(db, row)))
+
+
+@router.delete("/price-groups/{row_id}", response_model=OkResponse)
+def delete_price_group_route(
+    row_id: int = Path(..., ge=1),
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> OkResponse:
+    """Its items stay, with none."""
+    sid = resolve_store_scope(claims)
+    require_permission(claims, "catalog", "delete")
+    try:
+        row = delete_row(db, sid, PriceGroup, row_id)
+    except CatalogNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    audit_operator(
+        db, claims, action="delete_price_group",
+        target_type="price_group", target_id=str(row_id),
+        summary=f"price group {row.name} deleted",
+    )
+    db.commit()
+    return OkResponse(ok=True)
+
+
 # ── Universal products + import ────────────────────────────
 
 
@@ -395,11 +754,11 @@ def lookup_product_route(
     _require_picker(claims)
     found = lookup_scan_code(db, sid, code)
     return ScanLookupResponse(
-        code=found.code.raw, kind=found.code.kind, gtin=found.code.gtin,
+        code=found.code.raw, kind=found.code.kind,
         note=found.code.note,
         item=_item_row(found.item) if found.item is not None else None,
         product=(
-            _product_row(found.product) if found.product is not None else None
+            product_row(found.product) if found.product is not None else None
         ),
     )
 
@@ -419,6 +778,7 @@ def import_modisoft_route(
         report = run_import(
             db, sid, data, apply=body.apply,
             update_existing=body.update_existing,
+            by_name=operator_display_name(claims),
         )
     except ImportFileError as exc:
         db.rollback()
@@ -566,6 +926,7 @@ def create_invoice_route(
         invoice, updated = create_invoice(
             db, sid, _invoice_dates_or_422(body),
             created_by=int(claims["sub"]),
+            by_name=operator_display_name(claims),
         )
     except CatalogNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
@@ -599,6 +960,7 @@ def update_invoice_route(
     try:
         invoice, updated = update_invoice(
             db, sid, invoice_id, _invoice_dates_or_422(body),
+            by_name=operator_display_name(claims),
         )
     except CatalogNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc))

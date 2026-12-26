@@ -1,0 +1,342 @@
+"""Price-book items: find, add, change, delete.
+
+* **An item follows its department** for the sales tax, EBT, minimum
+  age, discount and product code until it is given its own (Passport's
+  "exception item"): NULL in the column = the department's.
+* **A new price on an item in a price group is the price of the whole
+  group.** The person says yes first (``price_whole_group``).
+* A deleted item (``is_active`` False) comes back when its scan code is
+  added again, with what was typed now.
+"""
+from __future__ import annotations
+
+import re
+from typing import Any
+
+from sqlalchemy.orm import Query, Session, selectinload
+
+from api.Core.Money import to_cents
+from api.Core.Sorting import order_by_slug
+from api.Modules.Catalog.Models import (
+    ItemCategory, PriceBookItem, PriceGroup, Vendor,
+)
+from api.Modules.Catalog.Services.barcodes import normalize_scan_code
+from api.Modules.Catalog.Services.errors import (
+    CatalogConflictError, CatalogNotFoundError, GroupPriceQuestion,
+)
+from api.Modules.Catalog.Services.item_lists import (
+    find_row, others_at_another_price, price_group,
+)
+from api.Modules.Catalog.Services.prices import By, set_price_and_cost
+from api.Modules.Catalog.Services.products import link_item
+from api.Modules.DayClose.Models import Department
+
+# Column slugs the price book sorts by (``?sort=``); anything else =
+# name A→Z.
+ITEM_SORT_COLUMNS: dict[str, Any] = {
+    "name":  PriceBookItem.name,
+    "code":  PriceBookItem.pos_code,
+    "price": PriceBookItem.price_cents,
+    "cost":  PriceBookItem.cost_cents,
+}
+
+
+def items_query(
+    db: Session,
+    store_id: int,
+    *,
+    q: str = "",
+    department_id: int | None = None,
+    vendor_id: int | None = None,
+    category_id: int | None = None,
+    price_group_id: int | None = None,
+    sort: str = "",
+    direction: str = "asc",
+) -> Query:
+    """Filtered item query for the shared ``paginate()`` helper.
+    Search matches name substring OR scan-code prefix — the two
+    ways an operator actually looks an item up."""
+    query = (
+        db.query(PriceBookItem)
+          .options(
+              selectinload(PriceBookItem.department),
+              selectinload(PriceBookItem.vendor),
+              selectinload(PriceBookItem.category),
+              selectinload(PriceBookItem.price_group),
+              selectinload(PriceBookItem.linked_item),
+          )
+          .filter(
+              PriceBookItem.store_id == store_id,
+              PriceBookItem.is_active.is_(True),
+          )
+    )
+    needle = q.strip()
+    if needle:
+        query = query.filter(
+            PriceBookItem.name.ilike(f"%{needle}%")
+            | PriceBookItem.pos_code.like(f"{needle}%")
+        )
+    for column, wanted in (
+        (PriceBookItem.department_id, department_id),
+        (PriceBookItem.vendor_id, vendor_id),
+        (PriceBookItem.category_id, category_id),
+        (PriceBookItem.price_group_id, price_group_id),
+    ):
+        if wanted is not None:
+            query = query.filter(column == wanted)
+    return order_by_slug(
+        query, ITEM_SORT_COLUMNS, sort, direction,
+        default=(PriceBookItem.name, PriceBookItem.id),
+        tiebreak=(PriceBookItem.id,),
+    )
+
+
+def live_item(db: Session, store_id: int, item_id: int) -> PriceBookItem:
+    item = (
+        db.query(PriceBookItem)
+          .filter_by(id=item_id, store_id=store_id, is_active=True)
+          .first()
+    )
+    if item is None:
+        raise CatalogNotFoundError("Item not found.")
+    return item
+
+
+def live_vendor(db: Session, store_id: int, vendor_id: int) -> Vendor:
+    vendor = (
+        db.query(Vendor)
+          .filter_by(id=vendor_id, store_id=store_id, is_active=True)
+          .first()
+    )
+    if vendor is None:
+        raise CatalogNotFoundError("Vendor not found.")
+    return vendor
+
+
+def _item_with_code(
+    db: Session, store_id: int, pos_code: str,
+) -> PriceBookItem | None:
+    return (
+        db.query(PriceBookItem)
+          .filter_by(store_id=store_id, pos_code=pos_code)
+          .first()
+    )
+
+
+def _check_links(
+    db: Session, store_id: int, fields: dict[str, Any], item_id: int | None,
+) -> None:
+    """Everything an item points at is the store's own."""
+    if fields.get("department_id") is not None:
+        found = db.query(Department.id).filter_by(
+            id=fields["department_id"], store_id=store_id,
+        ).first()
+        if found is None:
+            raise CatalogNotFoundError("Department not found.")
+    if fields.get("vendor_id") is not None:
+        live_vendor(db, store_id, int(fields["vendor_id"]))
+    if fields.get("category_id") is not None:
+        find_row(db, store_id, ItemCategory, int(fields["category_id"]))
+    if fields.get("price_group_id") is not None:
+        find_row(db, store_id, PriceGroup, int(fields["price_group_id"]))
+    if fields.get("linked_item_id") is not None:
+        linked = int(fields["linked_item_id"])
+        if linked == item_id:
+            raise CatalogConflictError("An item cannot be linked to itself.")
+        live_item(db, store_id, linked)
+
+
+# Fields stored as they are sent; None = follows the department, or
+# nothing there.
+_PLAIN = (
+    "department_id", "vendor_id", "category_id", "price_group_id",
+    "linked_item_id", "case_size", "margin_goal", "min_age",
+    "is_taxable", "is_ebt", "is_discountable", "unit_of_measure",
+    "price_required", "quantity_allowed", "quantity_required",
+    "is_for_sale",
+)
+_TEXT = ("item_number", "size")
+# Request field → cents column; None = not there.
+_MONEY = {
+    "case_cost": "case_cost_cents",
+    "case_discount": "case_discount_cents",
+    "case_rebate": "case_rebate_cents",
+    "return_price": "return_price_cents",
+}
+
+
+def _put(item: PriceBookItem, fields: dict[str, Any]) -> None:
+    """The fields that were sent, on the item."""
+    for key in _PLAIN:
+        if key in fields:
+            setattr(item, key, fields[key])
+    for key in _TEXT:
+        if key in fields:
+            setattr(item, key, str(fields[key]).strip())
+    for key, column in _MONEY.items():
+        if key in fields:
+            value = fields[key]
+            setattr(item, column, None if value is None else to_cents(value))
+    if "nacs_code" in fields:
+        item.nacs_code = str(fields["nacs_code"] or "").strip() or None
+    if "receipt_name" in fields:
+        item.receipt_name = str(fields["receipt_name"]).strip()
+    # The receipt says the name unless it was given its own words.
+    if item.receipt_name == item.name:
+        item.receipt_name = ""
+    # Passport: asked for only where more than one may be sold.
+    if not item.quantity_allowed:
+        item.quantity_required = False
+
+
+def _name(fields: dict[str, Any]) -> str:
+    name = str(fields["name"]).strip()
+    if not name:
+        raise CatalogConflictError("Item name is required.")
+    return name
+
+
+def _code(fields: dict[str, Any]) -> tuple[str, str]:
+    """The scan code and its format."""
+    code = normalize_scan_code(fields["pos_code"])
+    if not code.raw:
+        raise CatalogConflictError("Scan code is required.")
+    return code.raw, "plu" if code.kind == "store" else "upc"
+
+
+def _price_the_group(
+    db: Session, item: PriceBookItem, by: By, *, agreed: bool,
+) -> None:
+    if item.price_group_id is None:
+        return
+    group = find_row(
+        db, int(item.store_id), PriceGroup, int(item.price_group_id),
+    )
+    price = int(item.price_cents or 0)
+    others = others_at_another_price(
+        db, int(group.id), price, item_id=int(item.id),
+    )
+    if not others:
+        return
+    if not agreed:
+        raise GroupPriceQuestion(str(group.name), len(others))
+    price_group(db, group, price, by=by)
+
+
+def create_item(
+    db: Session, store_id: int, fields: dict[str, Any], *,
+    source: str = "manual", share_name: bool = True, by: By = By(),
+) -> PriceBookItem:
+    """``share_name=False`` when the name is a stand-in ("Item 0123"):
+    the item still links to a shared product that already exists, but
+    never creates one under that name (Services/products.py)."""
+    pos_code, code_format = _code(fields)
+    name = _name(fields)
+    item = _item_with_code(db, store_id, pos_code)
+    if item is not None and item.is_active:
+        raise CatalogConflictError(
+            f'An item with scan code "{pos_code}" already exists.'
+        )
+    _check_links(db, store_id, fields, int(item.id) if item is not None else None)
+    if item is None:
+        item = PriceBookItem(store_id=store_id, pos_code=pos_code)
+    else:
+        # A deleted item of this code comes back with what was typed
+        # now: nothing it had before stays behind.
+        blank = PriceBookItem.__table__.columns
+        for key in (*_PLAIN, *_TEXT, *_MONEY.values(), "nacs_code", "receipt_name"):
+            default = blank[key].default
+            setattr(item, key, None if default is None else default.arg)
+        item.is_active = True
+    item.pos_code_format = code_format
+    item.name = name
+    item.source = source
+    _put(item, {
+        "unit_of_measure": "each", "quantity_allowed": True, **fields,
+    })
+    db.add(item)
+    if not set_price_and_cost(
+        db, item, by=by,
+        price_cents=to_cents(fields.get("price") or 0),
+        cost_cents=to_cents(fields.get("cost") or 0),
+    ):
+        db.flush()
+    link_item(db, item, source=source, named=share_name)
+    _price_the_group(
+        db, item, by, agreed=bool(fields.get("price_whole_group")),
+    )
+    db.flush()
+    return item
+
+
+def update_item(
+    db: Session, store_id: int, item_id: int, changes: dict[str, Any], *,
+    by: By = By(),
+) -> PriceBookItem:
+    """Change what ``changes`` names and nothing else."""
+    item = live_item(db, store_id, item_id)
+    _check_links(db, store_id, changes, item_id)
+    # "Item 0123" is the stand-in for an item that came without a name.
+    code_was, name_was = str(item.pos_code), str(item.name)
+    named = not re.fullmatch(r"Item \d+", name_was)
+    if "pos_code" in changes:
+        pos_code, code_format = _code(changes)
+        same = _item_with_code(db, store_id, pos_code)
+        if same is not None and same.id != item.id:
+            raise CatalogConflictError(
+                f'An item with scan code "{pos_code}" already exists.'
+                if same.is_active
+                else f'A deleted item has the scan code "{pos_code}". Add '
+                     "it again to bring it back."
+            )
+        item.pos_code, item.pos_code_format = pos_code, code_format
+    if "name" in changes:
+        item.name = _name(changes)
+    group_was = item.price_group_id
+    _put(item, changes)
+    price_was = int(item.price_cents or 0)
+    set_price_and_cost(
+        db, item, by=by,
+        price_cents=(
+            to_cents(changes["price"]) if "price" in changes else price_was
+        ),
+        cost_cents=(
+            to_cents(changes["cost"]) if "cost" in changes
+            else int(item.cost_cents or 0)
+        ),
+    )
+    # A new code (or a first real name) may now match a shared
+    # product; an item saved before the catalog existed links here.
+    if "pos_code" in changes or "name" in changes:
+        # A name nobody changed is not a name somebody gave: it must not
+        # become the shared product's.
+        recoded = str(item.pos_code) != code_was
+        renamed = str(item.name) != name_was
+        link_item(
+            db, item, source="manual", named=renamed or (recoded and named),
+        )
+    if int(item.price_cents) != price_was or item.price_group_id != group_was:
+        _price_the_group(
+            db, item, by, agreed=bool(changes.get("price_whole_group")),
+        )
+    db.flush()
+    return item
+
+
+def delete_item(db: Session, store_id: int, item_id: int) -> PriceBookItem:
+    """Take an item off the price book. Past sales keep its cost and
+    past invoices its name; an item sold together with it is not any
+    more."""
+    item = live_item(db, store_id, item_id)
+    db.query(PriceBookItem).filter_by(
+        store_id=store_id, linked_item_id=item.id,
+    ).update({PriceBookItem.linked_item_id: None}, synchronize_session=False)
+    item.is_active = False
+    db.flush()
+    return item
+
+
+__all__ = [
+    "create_item", "delete_item", "items_query", "live_item", "live_vendor",
+    "update_item",
+]

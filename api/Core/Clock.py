@@ -89,8 +89,8 @@ def iso_or_none(dt: object) -> str | None:
 def parse_iso_day(raw: str, *, field: str) -> date:
     """A ``YYYY-MM-DD`` path/query/body value as a ``date``, or a 422
     naming the field. The one parser every store-day route uses —
-    DailyBook, Catalog, Lottery, DayClose and StoreBook each used to
-    carry a private copy with its own error text. The detail is the
+    DailyBook, Catalog, DayClose and StoreBook each used to carry a
+    private copy with its own error text. The detail is the
     ``{field, message}`` shape the SPA's ``apiErrorMessage`` reads."""
     try:
         return datetime.strptime(str(raw), "%Y-%m-%d").date()

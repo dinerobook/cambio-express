@@ -81,7 +81,7 @@ describe("ModisoftImportModal", () => {
     expect(screen.getByText("19,000 already up to date")).toBeInTheDocument();
     expect(screen.getByText("Departments to add: Beer, Soda.")).toBeInTheDocument();
     expect(screen.getByText(/7,864 barcodes are already in the shared/)).toBeInTheDocument();
-    expect(screen.getByText(/845 codes are your store's own/)).toBeInTheDocument();
+    expect(screen.getByText(/845 codes have 4 characters or fewer/)).toBeInTheDocument();
     expect(screen.getByText("Not imported: Margin.")).toBeInTheDocument();
     expect(screen.getByText(/2 rows repeat a scan code/)).toHaveTextContent("(lines 7, 9)");
     expect(screen.getByText(/1 negative amount/)).toHaveTextContent("(line 12)");

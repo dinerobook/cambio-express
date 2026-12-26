@@ -29,7 +29,7 @@ describe("StoreScene", () => {
   it("draws one zone for every name and lights the first", () => {
     render(<StoreScene />);
     expect(screen.getAllByRole("button").map((b) => b.textContent))
-      .toEqual(["Fuel", "Register", "Lottery", "Money services", "Office"]);
+      .toEqual(["Fuel", "Register", "Price book", "Money services", "Office"]);
     expect(document.querySelectorAll("[data-zone]")).toHaveLength(5);
     expect(lit()).toEqual(["fuel"]);
     expect(pressed()).toEqual(["Fuel"]);

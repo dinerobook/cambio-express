@@ -118,21 +118,6 @@ export async function revokeAgentKey(
 
 // ── Price-book warm start (P2-3) ─────────────────────────────
 
-export type PriceBookHarvest =
-  components["schemas"]["PriceBookHarvestResponse"];
-export type PriceBookSeedResult =
-  components["schemas"]["PriceBookSeedResponse"];
-
-export async function previewPriceBookSeed(): Promise<PriceBookHarvest> {
-  return api<PriceBookHarvest>("/api/v2/posimport/pricebook/preview");
-}
-
-export async function commitPriceBookSeed(): Promise<PriceBookSeedResult> {
-  return api<PriceBookSeedResult>("/api/v2/posimport/pricebook/commit", {
-    method: "POST",
-  });
-}
-
 // The longest ranges the register's lists read: Transactions and its
 // Items view (transactions.py MAX_RANGE_DAYS), Item movement (a
 // year). The pages check a range against them before asking.

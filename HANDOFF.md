@@ -22,7 +22,7 @@ changed since:
   Employee and Accountant are ordinary saved roles.
 - **Live since:** retail departments and the chart of accounts with
   formulas, the register feeding the Daily book (switch per store), the
-  fuel book with invoices and payments, the lottery sheet, bank Reconcile
+  fuel book with invoices and payments, bank Reconcile
   with ACH matching, P&L categories.
 - **Live too:** the Retail P&L (switch per store).
 - **Next on retail:** the Daily book built from the chart.
@@ -165,7 +165,7 @@ doubt, write it here rather than leaving it in chat.
 >   passkeys survive the move.
 > - **The operator owns every catalog** (owner-stated product
 >   principle, 2026-08-23): departments, vendors, sub-departments,
->   registers, MT companies, lottery games — anything that names
+>   registers, MT companies — anything that names
 >   the store's world is user-definable CRUD, never hardcoded.
 >   Never auto-seed a catalog; an empty one offers Add and Import
 >   (the starter departments list was removed, owner 2026-12-16).
@@ -177,13 +177,13 @@ doubt, write it here rather than leaving it in chat.
 >   2026-08-27). Sidebar IA: Dashboard is its own top entry;
 >   "MSB Daily book" is the MSB ledger's name; Returned checks
 >   lives under Money services; customer-facing screens group
->   under "Displays" (TV display now; Lottery / Restaurant
+>   under "Displays" (TV display now; Restaurant
 >   displays later); Reports is a fly-out with two SEPARATE
 >   centers — "MSB Reports" (`/reports`, collection=msb) and
 >   "Store Reports" (`/store-reports`, collection=store, gated on
 >   module_day_close). New reports must go into exactly one
 >   collection. Superadmin is the platform operator, not a store:
->   store-level modules (MSB Daily book / Day close / Lottery /
+>   store-level modules (MSB Daily book / Day close /
 >   Price book) carry roles admin+employee and never appear in
 >   superadmin nav (routes stay reachable for support).
 > - **Two-tier deployment: PARKED (owner decision, 2026-08-28)**
@@ -220,7 +220,8 @@ doubt, write it here rather than leaving it in chat.
    embedded in the YAML comments).
 
 **Phase 1 — The wedge (c-store back-office core):**
-6. ✅ SHIPPED (PRs #859 backend + #860 frontend) — Lottery
+6. Removed 2026-12-25 (owner: lottery is a department and a scan
+   code, no module for now). Was PRs #859 + #860 — Lottery
    management: game catalog, pack lifecycle
    (received→active→settled/returned, bins, opening tickets),
    day-close counts with sold/value math + uncounted-pack
@@ -267,8 +268,7 @@ doubt, write it here rather than leaving it in chat.
 **Post-Phase-1 modularization (owner-directed, 2026-08-23):**
 10. ✅ SHIPPED (PR #869) — module-driven dashboard: admin +
     employee dashboards render sections per enabled module
-    (day-close store sales / drawer O-S / department mix, lottery
-    counts) and skip money-services queries entirely when that
+    (day-close store sales / drawer O-S / department mix) and skip money-services queries entirely when that
     module is off; msb_hybrid stores see the pre-pivot layout
     unchanged.
 11. ✅ SHIPPED (PR #870) — module_check_cashing flag (bundle ON
@@ -295,7 +295,7 @@ in flight as the P2 series):**
   (retail types ON, msb_hybrid OFF).
 - ✅ P2-2 (PR #874) — Catalog SPA: /app/price-book with Items +
   Vendors tabs, nav entry gated on the flag + catalog.read.
-- ✅ P2-3 — Gilbarco warm start: "Seed from register" on the
+- P2-3 (removed 2026-12-25) — Gilbarco warm start: "Seed from register" on the
   price-book page harvests distinct items from staged journal
   files (POSCode + format + Description + RegularSellPrice,
   newest sale wins, departments via PosMerchandiseMap) and
@@ -405,7 +405,7 @@ to the register.
   parse, refunds net out, fuel/code-less excluded);
   `GET /posimport/item-movement` + Store Reports → Item Movement
   page with an `in_price_book` flag. Foundation for inventory.
-- ✅ G-4 (#892, BETA) — NAXML ItemMaintenance export
+- G-4 (#892, BETA; removed 2026-12-25) — NAXML ItemMaintenance export
   (`GET /posimport/naxml/pricebook-export`, price-book "Export
   for register" button; `changed_since` for deltas; merchandise
   code reverse-mapped from the operator's mapping). BETA: the

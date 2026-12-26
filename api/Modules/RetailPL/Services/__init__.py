@@ -15,10 +15,10 @@ month always add up to the month, and a past day never changes because
 another day did.
 
 **Reconciling is optional** (owner, 2026-12-22): with no bank, no cash
-count, no tank sticks and no lottery receipt the statement is still
-whole, because everything it needs can be typed on it (``entries.py``),
-and nothing uncounted ever reads as a loss. A figure that fills itself
-is never locked: a person changes it and theirs counts (``figures.py``).
+count and no tank sticks the statement is still whole, because
+everything it needs can be typed on it (``entries.py``), and nothing
+uncounted ever reads as a loss. A figure that fills itself is never
+locked: a person changes it and theirs counts (``figures.py``).
 
 Where each figure comes from, and why it is never counted twice: this
 module's ``CLAUDE.md``.
@@ -32,10 +32,10 @@ from sqlalchemy.orm import Session
 from api.Modules.Fuel.Services.cost import FuelCosts, fuel_costs
 from api.Modules.RetailPL.Services.book import (
     add_book, commission_plan, days_with_sales, line_months, modules_on,
-    pass_through_in_sales, register_days, sheet_commissions,
+    pass_through_in_sales, register_days,
 )
 from api.Modules.RetailPL.Services.commission import (
-    LOTTERY_ESTIMATE, Pair, Real, add_estimates, named, pairs_in,
+    LOTTERY_ESTIMATE, Pair, add_estimates, named, pairs_in,
 )
 from api.Modules.RetailPL.Services.figures import apply_figures
 from api.Modules.RetailPL.Services.fuel import add_card_fees, add_fuel
@@ -124,8 +124,7 @@ def automatic_pl(
             paid_months(money, held, slug),
         )
     add_estimates(
-        db, store_id, out, sold_for_commission, held_by_day,
-        Real(set(sheet_commissions(db, store_id, start, end)), real),
+        db, store_id, out, sold_for_commission, held_by_day, real,
     )
     if costs is None:
         costs = _fuel_costs(db, store_id, start, end)

@@ -39,12 +39,12 @@ afterEach(() => {
 const RESOURCES = [
   "transfers", "customers", "daily_book", "monthly", "batches",
   "bank_sync", "reports", "settings", "users", "time_clock",
-  "return_checks", "lottery", "day_close", "catalog", "roles",
+  "return_checks", "day_close", "catalog", "roles",
 ];
 const ACTIONS = ["create", "read", "update", "delete"];
 // A store's Admin holds no Retail delete until the platform gives it
 // (owner, 2026-12-10 and 2026-12-25).
-const OFF = ["lottery.delete", "day_close.delete", "catalog.delete"];
+const OFF = ["day_close.delete", "catalog.delete"];
 export const TEST_ADMIN = {
   user_id: 1, username: "admin@test", full_name: "Test Admin",
   role: "admin", store_id: 1,

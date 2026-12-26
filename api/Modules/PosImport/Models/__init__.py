@@ -220,7 +220,7 @@ class PosItemDaySale(Base):
     # Services/reporting_date.py), despite the column's old name:
     # rows are rebuilt per reporting date since 2026-12-16.
     business_date    = Column(Date, nullable=False, index=True)
-    pos_code         = Column(String(30), nullable=False)
+    pos_code         = Column(String(100), nullable=False)
     description      = Column(String(160), nullable=False, default="")
     merchandise_code = Column(String(20), nullable=False, default="")
     quantity         = Column(Float, nullable=False, default=0.0)
@@ -400,7 +400,7 @@ class PosTransactionLine(Base):
     reporting_date = Column(Date, nullable=True, default=_reporting_date_default)
     line_seq       = Column(Integer, nullable=False, default=0)
     status         = Column(String(10), nullable=False, default="normal")
-    pos_code       = Column(String(30), nullable=False, default="")
+    pos_code       = Column(String(100), nullable=False, default="")
     pos_code_format = Column(String(20), nullable=False, default="")
     description    = Column(String(160), nullable=False, default="")
     entry_method   = Column(String(20), nullable=False, default="")

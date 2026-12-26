@@ -273,43 +273,6 @@ def _recent_receipts(
     ]
 
 
-def _lottery_snapshot(
-    db: Session, store_id: int, today: date,
-) -> dict[str, Any] | None:
-    """Latest lottery day-close rollup. Prefers today; falls back
-    to the most recent counted day. None until the store has any
-    active packs or counts."""
-    from api.Modules.Lottery.Models import LotteryDayCount, LotteryPack
-    from api.Modules.Lottery.Services import day_summary as lottery_day
-
-    active_packs = (
-        db.query(LotteryPack)
-        .filter_by(store_id=store_id, status="active").count()
-    )
-    target = today
-    if not (
-        db.query(LotteryDayCount.id)
-        .filter_by(store_id=store_id, report_date=today).first()
-    ):
-        latest = (
-            db.query(LotteryDayCount.report_date)
-            .filter_by(store_id=store_id)
-            .order_by(LotteryDayCount.report_date.desc())
-            .first()
-        )
-        if latest is None and active_packs == 0:
-            return None
-        if latest is not None:
-            target = latest[0]
-    summary = lottery_day(db, store_id, target)
-    return {
-        "date": target.isoformat(),
-        "tickets_sold": summary.total_sold,
-        "value": summary.total_value_cents / 100.0,
-        "uncounted_active_packs": summary.uncounted_active_packs,
-    }
-
-
 def _sales_block(
     db: Session, store_id: int, today: date,
 ) -> dict[str, Any]:
@@ -686,11 +649,6 @@ def _admin_summary(
         if "module_day_close" in modules and _can("day_close")
         else None
     )
-    lottery = (
-        _lottery_snapshot(db, store_id, today)
-        if "module_lottery" in modules and _can("lottery")
-        else None
-    )
 
     # Generic store blocks (D-1): sales-first dashboard. Each block
     # renders only when its module is on AND the principal can read
@@ -756,7 +714,6 @@ def _admin_summary(
         "today": today.isoformat(),
         "modules": modules,
         "top_departments": top_departments,
-        "lottery": lottery,
         "sales": sales,
         "purchases": purchases,
         "clocked_in": clocked_in,
@@ -836,11 +793,6 @@ def _employee_summary(
         "store_sales": (
             _latest_day_sales(db, store_id, today)
             if "module_day_close" in modules and _can("day_close")
-            else None
-        ),
-        "lottery": (
-            _lottery_snapshot(db, store_id, today)
-            if "module_lottery" in modules and _can("lottery")
             else None
         ),
         # A cashier gets the register numbers too — the void count

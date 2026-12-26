@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import { ANNOUNCEMENT_LEVEL_TONES } from "./announcements";
 import { BATCH_STATUS_TONES } from "./batches";
 import { PLAN_TONES, planTone } from "./billing";
-import { PACK_STATUS_TONES } from "./lottery";
 import { ROLE_TONES, roleTone } from "./roles";
 import { EMAIL_EVENT_TONES } from "./superadmin";
 import { TIMECLOCK_STATUS_TONES } from "./timeclock";
@@ -80,15 +79,6 @@ describe("status tone maps", () => {
     });
   });
 
-  it("lottery pack: on sale is the live state", () => {
-    expect(PACK_STATUS_TONES).toEqual({
-      received: "neutral",
-      active: "accent",
-      settled: "success",
-      returned: "warning",
-    });
-  });
-
   it("announcement level: error is negative, the rest map by name", () => {
     expect(ANNOUNCEMENT_LEVEL_TONES).toEqual({
       info: "info",
@@ -122,7 +112,7 @@ describe("status tone maps", () => {
   it("accent only ever marks a live state", () => {
     // Maps that do use accent: only for a state that is on right now.
     const live = new Set(["admin", "basic", "pro", "active"]);
-    for (const map of [ROLE_TONES, PLAN_TONES, PACK_STATUS_TONES]) {
+    for (const map of [ROLE_TONES, PLAN_TONES]) {
       for (const [key, tone] of Object.entries(map)) {
         if (tone === "accent") expect(live).toContain(key);
       }

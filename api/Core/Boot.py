@@ -86,7 +86,7 @@ def warn_default_signing_secret(
 # policy exists). Append new resources here when they join
 # ``RBAC_RESOURCES``.
 LATER_RESOURCES: tuple[str, ...] = (
-    "lottery", "day_close", "catalog", "day_lock", "bank_dismiss",
+    "day_close", "catalog", "day_lock", "bank_dismiss",
     "check_cashing", "check_cashing_manage",
     "departments", "chart_of_accounts", "fuel_setup",
     "register_connection", "tv_display", "roles", "payroll",

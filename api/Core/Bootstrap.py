@@ -165,8 +165,6 @@ DEFAULT_FEATURE_FLAGS: list[tuple[str, str, str, bool]] = [
      "Money-transfer ledger, ACH batches and the sender directory. "
      "The business-type bundle turns this OFF for retail types; "
      "add a per-store override to turn it on for one store.", True),
-    ("module_lottery", "Module: Lottery",
-     "Games, packs and day-close counts.", True),
     ("module_day_close", "Module: Daily book",
      "The Retail daily book: register / shift close totals and "
      "department sales.", True),

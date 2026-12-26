@@ -23,8 +23,7 @@ import styles from "./StoreBookMonth.module.css";
 // number (owner, 2026-12-16, S4): do the day's transactions add up to
 // the register's sales? The over / short pill stays as it is.
 //
-// A day's over / short is the one its day page shows: the sheet's own
-// plus the Lottery day sheet's (`lottery_over_short_cents`, owner 8j).
+// A day's over / short is the one its day page shows.
 // Every day with a sheet shows it, green when over or even, red when
 // short, whatever is still missing on the day (owner, 2026-12-24).
 
@@ -61,11 +60,6 @@ export default function StoreBookMonth() {
   const checks = new Map(
     (data?.sales_checks ?? []).map((c) => [c.entry_date, c]),
   );
-
-  /** Dollars. */
-  function overShortFor(row: { over_short_cents: number; lottery_over_short_cents?: number | null }) {
-    return (row.over_short_cents + (row.lottery_over_short_cents ?? 0)) / 100;
-  }
 
   function checkFor(iso: string) {
     const c = checks.get(iso);
@@ -161,7 +155,7 @@ export default function StoreBookMonth() {
               const check = checkFor(iso);
               return [
                 t("sbMonth.openDay", { date: iso }),
-                row && `${t("sbMonth.overShortTitle")}: ${fmtMoney2(overShortFor(row))}`,
+                row && `${t("sbMonth.overShortTitle")}: ${fmtMoney2(row.over_short_cents / 100)}`,
                 check && `${check.word}: ${check.detail}`,
               ].filter(Boolean).join(". ");
             }}
@@ -173,7 +167,7 @@ export default function StoreBookMonth() {
                 hasData: true,
                 locked: row.is_locked,
                 primary: fmtMoney2(row.sales_cents / 100),
-                variance: overShortFor(row),
+                variance: row.over_short_cents / 100,
                 showZero: true,
                 varianceTitle: t("sbMonth.overShortTitle"),
                 check,

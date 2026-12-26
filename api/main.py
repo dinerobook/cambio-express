@@ -73,8 +73,6 @@ def _register_routers(app: FastAPI) -> None:
     from api.Modules.DailyBook.Controllers import router as dailybook_router
     app.include_router(dailybook_router, prefix="/daily", tags=["daily"])
 
-    from api.Modules.Lottery.Controllers import router as lottery_router
-    app.include_router(lottery_router)
 
     from api.Modules.DayClose.Controllers import router as dayclose_router
     app.include_router(dayclose_router)

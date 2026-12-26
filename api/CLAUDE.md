@@ -262,8 +262,10 @@ Every domain owns four layers: `Models`, `Repositories`, `Services`,
 | `TVDisplay` | Rate-board add-on, public display, Fire TV pairing |
 | `Webhooks` | Stripe + Resend ingest |
 
-Retail modules (`DayClose`, `StoreBook`, `Lottery`, `PosImport`,
-`Catalog`, `Fuel`, `RetailPL`) follow the same layout.
+Retail modules (`DayClose`, `StoreBook`, `PosImport`, `Catalog`,
+`Fuel`, `RetailPL`) follow the same layout. `Lottery` is only its
+models: the page was removed on 2026-12-25 and the tables wait for a
+migration that drops them (`BACKLOG.md`).
 
 ## Cross-cutting (`api/Core/`)
 

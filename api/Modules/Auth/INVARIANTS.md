@@ -112,7 +112,7 @@ Resolution order (R-1 added the per-USER layer on top):
    "resource didn't exist when this matrix was saved".
 3. Global rules (domain = "global") → fallback for resources the
    store overlay never mentions. **This is what lets a NEW
-   platform resource (lottery, day_close, catalog…) reach stores
+   platform resource (day_close, catalog…) reach stores
    whose matrix predates it** — the old wholesale-replacement
    semantics froze such stores out of every later resource (the
    "admin can't see new modules" bug). The global layer is itself
@@ -188,10 +188,10 @@ sake"). Two exceptions to the rule above, both in `admin_modules`:
   `chart_of_accounts` (a Daily book line, a payment type),
   `fuel_setup` (a grade), `fuel_invoices` (a fuel invoice, an own card
   fee), `purchases` (an invoice), `retail_pl` (a typed amount),
-  `catalog` (an item, a vendor), `lottery` (a game, a pack). A new
+  `catalog` (an item, a vendor). A new
   Retail delete gets its own box here, never Edit. Undoing a fuel
-  payment and the Lottery's "Clear this day" are corrections and stay
-  with Edit. `catalog`, `lottery` and `purchases` had a Delete before
+  payment is a correction and stays with Edit. `catalog` and
+  `purchases` had a Delete before
   2026-12-24 that did nothing: `CLEARED_ACTIONS` (`split_resources.py`)
   took those old ticks off once;
 - the store page's Roles tab → Admin (`GET` / `PUT
@@ -308,7 +308,7 @@ area or on the login's role:
 | `payroll` | update | payroll history, edits, planned shifts, paystubs, passkeys | Time clock Edit |
 | `billing` | update | subscription, add-ons, referral code | role admin |
 | `support_tickets` | create, read, update | file / follow / reply (create, read), status (update) | everyone; status was role admin |
-| `dashboard` | read | "my day" on the dashboard: today's register, lottery, transfers | every employee (role name) |
+| `dashboard` | read | "my day" on the dashboard: today's register, transfers | every employee (role name) |
 | `dashboard_overview` | read | the store's numbers on the dashboard: the month, bank, batches | role admin |
 | `purchases` | create, read, update, delete | purchase invoices (vendor costs) | Price book Add / Edit (View alone does not carry over: the owner closed vendor costs to cashiers, 2026-12-08) |
 

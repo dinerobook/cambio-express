@@ -2,12 +2,12 @@
 
 The Admin role follows the store's modules (api/Core/Permissions/
 admin_modules.py). The default test store is ``msb_hybrid``, whose
-Retail modules (lottery, day close, price book) are off, so a test
+Retail modules (day close, price book) are off, so a test
 that drives a Retail route as the store's Admin turns them on first.
 """
 from tests._app import db, db_session
 
-RETAIL_MODULES = ("module_lottery", "module_day_close", "module_price_book")
+RETAIL_MODULES = ("module_day_close", "module_price_book")
 
 
 def set_store_modules(store_id: int, *keys: str, enabled: bool = True) -> None:
@@ -32,7 +32,7 @@ def set_store_modules(store_id: int, *keys: str, enabled: bool = True) -> None:
 
 
 def turn_on_retail(store_id: int) -> None:
-    """Lottery, day close and the price book on for the store."""
+    """Day close and the price book on for the store."""
     set_store_modules(store_id, *RETAIL_MODULES)
 
 

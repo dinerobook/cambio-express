@@ -19,7 +19,7 @@ const employee = {
   permissions: [
     "transfers.read", "transfers.create", "customers.read",
     "daily_book.read", "time_clock.read", "time_clock.create",
-    "lottery.read", "day_close.read", "catalog.read",
+    "day_close.read", "catalog.read",
   ],
 };
 const admin = {

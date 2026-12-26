@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from datetime import date
 
-from api.Modules.DayClose.Models import Department, RegisterClose
+from api.Modules.DayClose.Models import RegisterClose
 from tests._app import db, db_session
 from tests.Modules.Developer.test_developer_files import _impersonate
 from tests.Modules.PosImport.test_agent import _admin, _agent_upload, _issue_key
@@ -326,14 +326,3 @@ def test_a_stuck_old_day_never_holds_back_the_others(client, test_store_id):
         _quiet(test_store_id)
         _agent_upload(client, key, f"n{i}.xml", _sale(business_date="2025-03-01"))
     assert [d for d in old if not _transactions(test_store_id, d)] == [old[-1]]
-
-
-def test_the_price_book_reads_booked_tickets_and_waiting_files(client, test_store_id):
-    from api.Modules.PosImport.Services import harvest_price_book
-    _h, key, _d = _setup(client, test_store_id)
-    _agent_upload(client, key, "D1-1.xml", _sale(business_date=D1))
-    _agent_upload(client, key, "D2-1.xml", _sale(business_date=D2))
-    with db_session():
-        items = harvest_price_book(db.session, test_store_id)
-        assert [(i.last_seen.isoformat(), i.seen_count) for i in items] == [(D2, 2)]
-        assert db.session.query(Department).count() >= 1

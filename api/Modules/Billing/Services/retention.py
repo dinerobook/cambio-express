@@ -66,7 +66,9 @@ STORE_OWNED_MODELS: list[str] = [
     "DepartmentSale", "HourlySale", "RegisterClose", "PosMerchandiseMap",
     "PurchaseInvoiceLine", "PurchaseInvoice",
     # The chart of accounts FKs departments: before Department.
-    "PriceBookItem", "Vendor", "StoreBookAccount", "DepartmentCommission",
+    # An item's price history FKs it; it FKs its category and group.
+    "PriceBookItemChange", "PriceBookItem", "ItemCategory", "PriceGroup",
+    "Vendor", "StoreBookAccount", "DepartmentCommission",
     "Department",
     # POS import: agent keys + staged journal files (store-scoped).
     # Store Daily Book: originals FK the entry — children first.
@@ -188,7 +190,8 @@ def _store_owned_models() -> list[tuple[type, str]]:
         PosTransaction, PosTransactionLine, PosTransactionTender,
     )
     from api.Modules.Catalog.Models import (
-        PriceBookItem, PurchaseInvoice, PurchaseInvoiceLine, Vendor,
+        ItemCategory, PriceBookItem, PriceBookItemChange, PriceGroup,
+        PurchaseInvoice, PurchaseInvoiceLine, Vendor,
     )
     from api.Modules.StoreBook.Models import (
         DepartmentPastLine, StoreBookAccount, StoreBookLine, StoreDailyEntry,
@@ -262,7 +265,10 @@ def _store_owned_models() -> list[tuple[type, str]]:
         # then departments (items FK departments too).
         (PurchaseInvoiceLine, "store_id"),
         (PurchaseInvoice, "store_id"),
+        (PriceBookItemChange, "store_id"),
         (PriceBookItem, "store_id"),
+        (ItemCategory, "store_id"),
+        (PriceGroup, "store_id"),
         (Vendor, "store_id"),
         # The chart of accounts FKs departments — before Department.
         (StoreBookAccount, "store_id"),

@@ -335,20 +335,9 @@ def _months_later(year: int, month: int, after: int) -> Month:
     return year + years, left + 1
 
 
-def lottery_sheet_months(db: Session, store_id: int) -> set[Month]:
-    from api.Modules.Lottery.Models import LotteryDaySheet
-    return {
-        month_of(day) for (day,) in db.query(LotteryDaySheet.day).filter(
-            LotteryDaySheet.store_id == store_id,
-            LotteryDaySheet.commissions_cents != 0,
-        ).distinct()
-    }
-
-
 @dataclass
 class Held:
     fuel_months: set[Month]
-    lottery_months: set[Month]
     # Months a Daily book line works out a lottery commission: one that
     # comes to nothing holds nothing.
     line_months: set[Month]
@@ -357,8 +346,6 @@ class Held:
         """Why money of ``kind`` paid on ``day`` is not counted again."""
         if kind == FUEL and month_of(day) in self.fuel_months:
             return "fuel_invoices"
-        if kind == LOTTERY and month_of(day) in self.lottery_months:
-            return "lottery_sheet"
         if kind == LOTTERY and month_of(day) in self.line_months:
             return "lottery_line"
         return None
@@ -367,10 +354,7 @@ class Held:
 def held_elsewhere(
     db: Session, store_id: int, *, line_months: set[Month],
 ) -> Held:
-    return Held(
-        fuel_invoice_months(db, store_id),
-        lottery_sheet_months(db, store_id), line_months,
-    )
+    return Held(fuel_invoice_months(db, store_id), line_months)
 
 
 def paid_months(money: Money, held: Held, kind: str) -> set[Month]:

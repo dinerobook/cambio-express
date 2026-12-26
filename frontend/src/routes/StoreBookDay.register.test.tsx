@@ -655,16 +655,6 @@ describe("Store daily book: department sums beside Taxable and Non tax", () => {
   });
 });
 
-describe("Store daily book: the lottery over / short joins it", () => {
-  it("adds the Lottery day sheet's over / short", async () => {
-    fetchDay.mockResolvedValue(sheet({ register_day: null, lottery_over_short_cents: 200 }));
-    renderPage();
-    await screen.findByLabelText("Cards");
-    // Nothing typed on the sheet itself: the header is the lottery's.
-    expect(screen.getAllByText("$2.00").length).toBeGreaterThan(0);
-  });
-});
-
 describe("Store daily book: two register closes on one day", () => {
   it("says the closes were added together", async () => {
     fetchDay.mockResolvedValue(sheet({

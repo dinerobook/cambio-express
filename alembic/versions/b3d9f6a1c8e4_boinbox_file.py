@@ -8,7 +8,7 @@ files (retail_pos_journal_file) make the books, these never do.
 Additive and idempotent.
 
 Revision ID: b3d9f6a1c8e4
-Revises: e2c7a4f9b6d1
+Revises: b7e4a2d9c6f3
 Create Date: 2026-12-25 23:30:00.000000
 
 """
@@ -21,7 +21,7 @@ from sqlalchemy import inspect
 
 # revision identifiers, used by Alembic.
 revision: str = 'b3d9f6a1c8e4'
-down_revision: Union[str, None] = 'e2c7a4f9b6d1'
+down_revision: Union[str, None] = 'b7e4a2d9c6f3'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

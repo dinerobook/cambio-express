@@ -20,6 +20,10 @@ from api.Modules.BankSync.Requests.banks import (
     BankCatalogListResponse, BankCatalogResponse, BankCatalogRow,
     BankCatalogWriteRequest, BuiltinRuleRow,
 )
+from api.Modules.Catalog.Requests import (
+    ProductListResponse, ProductResponse, ProductUpdateRequest,
+    ProductWriteRequest,
+)
 from api.Modules.Monthly.Requests.transactions import (
     CategoryTemplateListResponse, CategoryTemplateResponse, CategoryTemplateRow,
     CategoryTemplateWriteRequest,
@@ -2585,6 +2589,123 @@ def superadmin_delete_starter_line_route(
     db.delete(row)
     _audit_and_commit(
         db, sa, "delete_starter_line", target_id=str(line_id), details=name,
+    )
+    return OkResponse(ok=True)
+
+
+# ── Products (owner, 2026-12-25) ─────────────────────────────────
+#
+# The shared product names every store's scan fills in
+# (api/Modules/Catalog/Services/product_admin.py). No answer here says
+# which store sells what.
+
+
+@router.get("/products", response_model=ProductListResponse)
+def superadmin_products_route(
+    q: str = Query("", max_length=160),
+    checked: bool | None = Query(None),
+    sort: str = Query("", description="name, code or size; empty = name A→Z."),
+    dir: str = Query("asc", pattern=SORT_DIR_PATTERN),
+    pagination: PaginationParams = Depends(pagination_dep),
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> ProductListResponse:
+    from api.Modules.Catalog.Controllers import product_row
+    from api.Modules.Catalog.Services.product_admin import products_query
+    _gate(db, claims, "sa_products", "read")
+    payload = paginate(
+        products_query(db, q=q, checked=checked, sort=sort, direction=dir),
+        pagination, adapter=product_row,
+    )
+    return ProductListResponse(
+        rows=payload["rows"], total=payload["total"],
+        page=payload["page"], total_pages=payload["total_pages"],
+    )
+
+
+def _product_answer(product: Any, changed: int = 0) -> ProductResponse:
+    from api.Modules.Catalog.Controllers import product_row
+    return ProductResponse(product=product_row(product), items_changed=changed)
+
+
+@router.post("/products", response_model=ProductResponse, status_code=201)
+def superadmin_create_product_route(
+    body: ProductWriteRequest,
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> ProductResponse:
+    """Add one, or bring back a deleted one of that code."""
+    from api.Modules.Catalog.Services import CatalogConflictError
+    from api.Modules.Catalog.Services.product_admin import create_product
+    sa = _gate(db, claims, "sa_products", "create")
+    try:
+        product = create_product(
+            db, code=body.code, name=body.name, size=body.size,
+            checked=body.is_verified,
+        )
+    except CatalogConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    _audit_and_commit(
+        db, sa, "create_product", target_id=str(product.id),
+        details=f"{product.gtin} {product.name}",
+    )
+    return _product_answer(product)
+
+
+@router.put("/products/{product_id}", response_model=ProductResponse)
+def superadmin_update_product_route(
+    body: ProductUpdateRequest,
+    product_id: int = Path(..., ge=1),
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> ProductResponse:
+    """A corrected name or size, also on every store item that still had
+    the old one."""
+    from api.Modules.Catalog.Services import (
+        CatalogConflictError, CatalogNotFoundError,
+    )
+    from api.Modules.Catalog.Services.product_admin import (
+        find_product, update_product,
+    )
+    sa = _gate(db, claims, "sa_products", "update")
+    try:
+        was = find_product(db, product_id)
+        before = f"{was.name} ({was.size})"
+        product, changed = update_product(
+            db, product_id, name=body.name, size=body.size,
+            checked=body.is_verified,
+        )
+    except CatalogNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except CatalogConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    _audit_and_commit(
+        db, sa, "update_product", target_id=str(product.id),
+        details=(
+            f"{product.gtin}: {before} -> {product.name} ({product.size}), "
+            f"{changed} store items"
+        ),
+    )
+    return _product_answer(product, changed)
+
+
+@router.delete("/products/{product_id}", response_model=OkResponse)
+def superadmin_delete_product_route(
+    product_id: int = Path(..., ge=1),
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> OkResponse:
+    """Off the shared list. The stores' items stay."""
+    from api.Modules.Catalog.Services import CatalogNotFoundError
+    from api.Modules.Catalog.Services.product_admin import delete_product
+    sa = _gate(db, claims, "sa_products", "delete")
+    try:
+        product = delete_product(db, product_id)
+    except CatalogNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    _audit_and_commit(
+        db, sa, "delete_product", target_id=str(product_id),
+        details=f"{product.gtin} {product.name}",
     )
     return OkResponse(ok=True)
 

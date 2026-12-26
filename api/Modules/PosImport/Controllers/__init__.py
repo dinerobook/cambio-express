@@ -19,23 +19,22 @@ Mounts at `/api/v2/posimport/*`:
                         key): kept to be looked at, books nothing
                         (``boinbox.py``).
 
-Then the price book seed, item movement, transactions, item lines and
+Then item movement, transactions, item lines and
 cashier names, each with its own permission. There is no manual
 upload any more (owner, 2026-12-16: the Register import page went);
 every file arrives through DineroBook Manager. Every mutation records
 an operator-audit row (invariant #7).
 """
-from datetime import datetime
 from typing import Any
 
 from fastapi import (
     APIRouter, Depends, Header, HTTPException, Path, Query as FQuery,
     Request,
 )
-from fastapi.responses import JSONResponse, Response as PlainResponse
+from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
-from api.Core.Clock import parse_iso_day, utc_now
+from api.Core.Clock import parse_iso_day
 from api.Core.Sorting import SORT_DIR_PATTERN
 from api.Core.Audit import audit_operator, operator_display_name
 from api.Core.Database import get_db
@@ -63,9 +62,6 @@ from api.Modules.PosImport.Requests import (
     PosTransactionDetail,
     PosTransactionDetailResponse,
     PosTransactionListResponse,
-    PriceBookHarvestResponse,
-    PriceBookHarvestRow,
-    PriceBookSeedResponse,
 )
 from api.Modules.PosImport.Services.boinbox import stage_boinbox_file
 from api.Modules.PosImport.Services.pairing import (
@@ -89,10 +85,8 @@ from api.Modules.PosImport.Services import (
     authenticate_agent,
     book_after_upload,
     fill_daily_book,
-    harvest_price_book,
     list_agent_keys,
     revoke_agent_key,
-    seed_price_book,
     stage_journal_file,
 )
 
@@ -335,68 +329,6 @@ def agent_upload_boinbox_route(
     )
 
 
-# ── Price-book warm start (P2-3) ───────────────────────────
-
-
-@router.get(
-    "/pricebook/preview", response_model=PriceBookHarvestResponse,
-)
-def pricebook_preview_route(
-    db: Session = Depends(get_db),
-    claims: dict[str, Any] = Depends(get_principal),
-) -> PriceBookHarvestResponse:
-    """Distinct sellable items the store's register sold (its booked
-    days, and the newest week still waiting to be booked): what a seed
-    run would create. Writes the price
-    book, so it carries catalog.update rather than the day-close
-    permission the rest of this router uses."""
-    sid = resolve_store_scope(claims)
-    require_permission(claims, "catalog", "update")
-    items = harvest_price_book(db, sid)
-    return PriceBookHarvestResponse(
-        items=[
-            PriceBookHarvestRow(
-                pos_code=h.pos_code,
-                pos_code_format=h.pos_code_format,
-                description=h.description,
-                merchandise_code=h.merchandise_code,
-                department_id=h.department_id,
-                department_name=h.department_name,
-                price=h.price_cents / 100.0,
-                last_seen=h.last_seen.isoformat(),
-                seen_count=h.seen_count,
-                already_in_price_book=h.already_in_price_book,
-            )
-            for h in items
-        ],
-        new_count=sum(1 for h in items if not h.already_in_price_book),
-        existing_count=sum(1 for h in items if h.already_in_price_book),
-    )
-
-
-@router.post("/pricebook/commit", response_model=PriceBookSeedResponse)
-def pricebook_commit_route(
-    db: Session = Depends(get_db),
-    claims: dict[str, Any] = Depends(get_principal),
-) -> PriceBookSeedResponse:
-    sid = resolve_store_scope(claims)
-    require_permission(claims, "catalog", "update")
-    result = seed_price_book(db, sid)
-    audit_operator(
-        db, claims, action="seed_price_book",
-        target_type="price_book_item", target_id=str(sid),
-        summary=(
-            f"price book seeded from register data: {result.created} "
-            f"item(s) created, {result.skipped_existing} already present"
-        ),
-    )
-    db.commit()
-    return PriceBookSeedResponse(
-        created=result.created,
-        skipped_existing=result.skipped_existing,
-    )
-
-
 @router.get("/item-movement", response_model=ItemMovementResponse)
 def item_movement_route(
     start: str = FQuery(..., description="YYYY-MM-DD"),
@@ -493,51 +425,6 @@ def item_movement_route(
         end=end_d.isoformat(),
         total_quantity=total_qty,
         total_amount=total_amount,
-    )
-
-
-@router.get("/naxml/pricebook-export", response_class=PlainResponse)
-def pricebook_export_route(
-    changed_since: str = FQuery(
-        "", description="YYYY-MM-DD — only items updated on/after",
-    ),
-    db: Session = Depends(get_db),
-    claims: dict[str, Any] = Depends(get_principal),
-) -> "PlainResponse":
-    """Download the price book as a NAXML ItemMaintenance file
-    (G-4, BETA) for Gilbarco Passport's back-office import — the
-    write-back half of the loop. ``changed_since`` limits to
-    recent edits ("send today's price changes"); omitted exports
-    the full book. Read-only: no audit row (invariant #7 covers
-    mutations)."""
-    sid = resolve_store_scope(claims)
-    require_permission(claims, "catalog", "read")
-    since = None
-    if changed_since.strip():
-        since = datetime.combine(
-            parse_iso_day(changed_since.strip(), field="changed_since"),
-            datetime.min.time(),
-        )
-    from api.Modules.PosImport.Services.naxml_export import export_items
-    xml, count = export_items(db, sid, changed_since=since)
-    if count == 0:
-        raise HTTPException(
-            status_code=422,
-            detail=(
-                "No active items match — nothing to export."
-                if since else "The price book has no active items."
-            ),
-        )
-    stamp = utc_now().strftime("%Y%m%d")
-    return PlainResponse(
-        content=xml,
-        media_type="application/xml",
-        headers={
-            "Content-Disposition": (
-                f'attachment; filename="dinerobook-pricebook-{stamp}.xml"'
-            ),
-            "X-Item-Count": str(count),
-        },
     )
 
 

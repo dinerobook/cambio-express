@@ -12,10 +12,10 @@ const ACTIONS = ["create", "read", "update", "delete"];
 
 describe("PermissionMatrixTable grouped", () => {
   it("puts each part in its own card with its own count", () => {
-    const on = new Set(["transfers.read", "transfers.create", "lottery.read"]);
+    const on = new Set(["transfers.read", "transfers.create", "purchases.read"]);
     render(
       <PermissionMatrixTable
-        resources={["transfers", "customers", "lottery", "users"]}
+        resources={["transfers", "customers", "purchases", "users"]}
         actions={ACTIONS}
         checked={(r, a) => on.has(`${r}.${a}`)}
         onToggle={vi.fn()}
@@ -24,12 +24,12 @@ describe("PermissionMatrixTable grouped", () => {
     );
     const msb = screen.getByRole("region", { name: "MSB" });
     expect(within(msb).getByText("Money transfers")).toBeInTheDocument();
-    expect(within(msb).queryByText("Lottery")).not.toBeInTheDocument();
+    expect(within(msb).queryByText("Purchase invoices")).not.toBeInTheDocument();
     expect(within(msb).getByText("2 of 8 on")).toBeInTheDocument();
     expect(within(msb).getAllByRole("columnheader").length).toBe(5);
 
     const retail = screen.getByRole("region", { name: "Retail" });
-    expect(within(retail).getByText("Lottery")).toBeInTheDocument();
+    expect(within(retail).getByText("Purchase invoices")).toBeInTheDocument();
     expect(within(retail).getByText("1 of 4 on")).toBeInTheDocument();
 
     const store = screen.getByRole("region", { name: "Store" });
@@ -41,7 +41,7 @@ describe("PermissionMatrixTable grouped", () => {
   it("stays one plain table when not grouped", () => {
     render(
       <PermissionMatrixTable
-        resources={["transfers", "lottery"]}
+        resources={["transfers", "purchases"]}
         actions={ACTIONS}
         checked={() => false}
         onToggle={vi.fn()}

@@ -1,0 +1,42 @@
+/* The item page (ItemPage.tsx): the scan card and the two columns. */
+
+.scan :global([role="alert"]),
+.scan :global([role="status"]) {
+  margin-top: 1rem;
+}
+
+.note {
+  display: block;
+  color: var(--db-text-muted);
+  font-size: 0.85rem;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 18rem;
+  gap: 1.25rem;
+  align-items: start;
+}
+
+.cards {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  min-width: 0;
+}
+
+/* The figures stay in sight while the form scrolls. */
+.side {
+  position: sticky;
+  top: 1rem;
+}
+
+@media (max-width: 60rem) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .side {
+    position: static;
+  }
+}

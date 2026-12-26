@@ -119,7 +119,7 @@ def test_a_store_with_no_bank_and_no_counts_has_a_whole_statement():
     assert _amounts(pl.expenses) == {("typed", RENT): 20_000}
     assert pl.net_profit_cents == 45_000
     # Nobody counted the cash: no loss, and no list of days to do.
-    assert not pl.cash_counted and pl.over_short_cents == 0
+    assert not pl.cash_counted and pl.cash_over_short_cents == 0
     assert pl.checks.days_not_closed == []
 
 
@@ -587,28 +587,6 @@ def test_a_misread_stick_and_its_correction_cancel_out():
 # ── Lottery ──────────────────────────────────────────────────
 
 
-def test_the_lottery_pays_a_commission_not_its_sales():
-    from api.Modules.Lottery.Models import LotteryDaySheet
-    with db_session():
-        sid = _store("pl-lottery")
-        _bank(sid, RENT, -100)
-        db.session.add(RetailPLEntry(
-            store_id=sid, day=D, slug="lottery", amount_cents=4_000,
-        ))
-        db.session.add(LotteryDaySheet(
-            store_id=sid, day=D, online_sales_cents=90_000,
-            commissions_cents=4_500,
-        ))
-        db.session.commit()
-        pl = _pl(sid)
-        assert _amounts(pl.other_income) == {
-            ("lottery", "lottery_commission"): 4_500,
-        }
-        assert _why(pl) == {("lottery", "lottery_sheet"): 4_000}
-        _change(sid, "lottery_commission", 4_700)
-        assert _pl(sid).other_income_cents == 4_700
-
-
 def test_a_commission_line_that_gives_nothing_holds_nothing():
     from api.Modules.DayClose.Models import DepartmentType
     from api.Modules.StoreBook.Services.lines import add_line
@@ -627,31 +605,6 @@ def test_a_commission_line_that_gives_nothing_holds_nothing():
         _typed(sid, "lottery", 5_000)
         pl = _pl(sid)
     assert _amounts(pl.other_income) == {("typed", "lottery"): 5_000}
-
-
-def test_many_lottery_days_read_the_same_as_one_by_one():
-    from api.Modules.Lottery.Models import LotteryDaySheet
-    from api.Modules.Lottery.Services.day_sheet import (
-        lottery_over_short, lottery_over_shorts,
-    )
-    with db_session():
-        sid = _store("pl-lottery-days")
-        for n in range(3):
-            db.session.add(LotteryDaySheet(
-                store_id=sid, day=D + timedelta(days=n),
-                online_sales_cents=1_000 * n, commissions_cents=0,
-            ))
-        db.session.commit()
-        # No register report on any of them: nothing to compare.
-        assert lottery_over_shorts(db.session, sid, *NOV) == {}
-        for row in db.session.query(LotteryDaySheet).filter_by(store_id=sid):
-            row.settlements_register_cents = 700
-        db.session.commit()
-        many = lottery_over_shorts(db.session, sid, *NOV)
-        assert set(many.values()) == {700} and len(many) == 3
-        assert many == {
-            day: lottery_over_short(db.session, sid, day) for day in many
-        }
 
 
 # ── The store's own lines ────────────────────────────────────

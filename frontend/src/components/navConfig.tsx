@@ -147,7 +147,7 @@ export const NAV: NavGroup[] = [
   },
   {
     // Retail — the convenience store / gas station back office:
-    // register closes, tickets, lottery, the price book and vendor
+    // register closes, tickets, the price book and vendor
     // invoices, and the store reports. Every item rides a retail
     // module switch, so a pure money-services store never sees it.
     title: "Retail",
@@ -181,13 +181,6 @@ export const NAV: NavGroup[] = [
         flag: "module_day_close",
         icon: iconReceipt(),
         desc: "Every register ticket, item by item.",
-      },
-      {
-        to: "/lottery", label: "Lottery",
-        roles: STORE_LOGIN_ROLES,
-        flag: "module_lottery",
-        icon: iconLottery(),
-        desc: "Games, packs, and day-close counts.",
       },
       {
         to: "/price-book", label: "Price book",
@@ -442,6 +435,8 @@ export const NAV: NavGroup[] = [
       // The Daily book lines a store can start with, basic to advanced
       // (owner, 2026-12-22).
       { to: "/superadmin/starter-lines", label: "Starting lines", icon: iconRollup(), desc: "Ready-made Daily book lines for retail stores." },
+      // The products every store shares, by barcode (owner, 2026-12-25).
+      { to: "/superadmin/products", label: "Products", icon: iconPriceBook(), desc: "Names and sizes every store's scan fills in." },
       { to: "/superadmin/banks", label: "Banks", icon: iconBank(), desc: "Banks a store can pick, with their rules." },
       { to: "/account/sessions",         label: "Devices",       icon: iconDevice(),      desc: "Signed-in devices and sessions." },
     ],
@@ -987,18 +982,6 @@ function iconPriceBook() {
       strokeLinejoin="round">
       <path d="M20.6 13.4L11 3H4v7l9.6 10.4a2 2 0 0 0 2.8 0l4.2-4.2a2 2 0 0 0 0-2.8z" />
       <path d="M7.5 6.5h.01" />
-    </svg>
-  );
-}
-function iconLottery() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"
-      stroke="currentColor" strokeWidth="2" strokeLinecap="round"
-      strokeLinejoin="round">
-      <path d="M3 9V7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2a2 2 0 0 0 0 6v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-6z" />
-      <path d="M13 5v2" />
-      <path d="M13 11v2" />
-      <path d="M13 17v2" />
     </svg>
   );
 }

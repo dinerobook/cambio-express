@@ -3010,6 +3010,65 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/catalog/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Categories Route */
+        get: operations["list_categories_route_catalog_categories_get"];
+        put?: never;
+        /** Create Category Route */
+        post: operations["create_category_route_catalog_categories_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/catalog/categories/{row_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Category Route */
+        put: operations["update_category_route_catalog_categories__row_id__put"];
+        post?: never;
+        /**
+         * Delete Category Route
+         * @description Its items stay, with none.
+         */
+        delete: operations["delete_category_route_catalog_categories__row_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/catalog/categories/{row_id}/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change Category Items Route
+         * @description Put items in the category and take others out, in one go.
+         */
+        post: operations["change_category_items_route_catalog_categories__row_id__items_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/catalog/import/modisoft": {
         parameters: {
             query?: never;
@@ -3089,12 +3148,89 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Get Item Route */
+        get: operations["get_item_route_catalog_items__item_id__get"];
         /** Update Item Route */
         put: operations["update_item_route_catalog_items__item_id__put"];
         post?: never;
         /** Delete Item Route */
         delete: operations["delete_item_route_catalog_items__item_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/catalog/items/{item_id}/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Item Changes Route */
+        get: operations["item_changes_route_catalog_items__item_id__changes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/catalog/price-groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Price Groups Route */
+        get: operations["list_price_groups_route_catalog_price_groups_get"];
+        put?: never;
+        /** Create Price Group Route */
+        post: operations["create_price_group_route_catalog_price_groups_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/catalog/price-groups/{row_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Price Group Route */
+        put: operations["update_price_group_route_catalog_price_groups__row_id__put"];
+        post?: never;
+        /**
+         * Delete Price Group Route
+         * @description Its items stay, with none.
+         */
+        delete: operations["delete_price_group_route_catalog_price_groups__row_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/catalog/price-groups/{row_id}/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change Price Group Items Route
+         * @description Put items in the group, at its price, and take others out.
+         */
+        post: operations["change_price_group_items_route_catalog_price_groups__row_id__items_post"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -4764,210 +4900,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/lottery/day/{day}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Day Summary Route */
-        get: operations["day_summary_route_lottery_day__day__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/lottery/day/{day}/counts": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Record Count Route */
-        post: operations["record_count_route_lottery_day__day__counts_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/lottery/games": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List Games Route */
-        get: operations["list_games_route_lottery_games_get"];
-        put?: never;
-        /** Create Game Route */
-        post: operations["create_game_route_lottery_games_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/lottery/games/{game_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Update Game Route */
-        put: operations["update_game_route_lottery_games__game_id__put"];
-        post?: never;
-        /** Delete Game Route */
-        delete: operations["delete_game_route_lottery_games__game_id__delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/lottery/packs": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List Packs Route */
-        get: operations["list_packs_route_lottery_packs_get"];
-        put?: never;
-        /** Receive Pack Route */
-        post: operations["receive_pack_route_lottery_packs_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/lottery/packs/{pack_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Update Pack Route */
-        put: operations["update_pack_route_lottery_packs__pack_id__put"];
-        post?: never;
-        /** Delete Pack Route */
-        delete: operations["delete_pack_route_lottery_packs__pack_id__delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/lottery/packs/{pack_id}/activate": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Activate Pack Route */
-        post: operations["activate_pack_route_lottery_packs__pack_id__activate_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/lottery/packs/{pack_id}/reopen": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Reopen Pack Route */
-        post: operations["reopen_pack_route_lottery_packs__pack_id__reopen_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/lottery/packs/{pack_id}/return": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Return Pack Route */
-        post: operations["return_pack_route_lottery_packs__pack_id__return_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/lottery/packs/{pack_id}/settle": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Settle Pack Route */
-        post: operations["settle_pack_route_lottery_packs__pack_id__settle_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/lottery/sheet/{day}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Lottery Sheet Route
-         * @description The lottery terminal's receipt for one day against the
-         *     register's lottery departments (owner, 2026-12-15).
-         */
-        get: operations["lottery_sheet_route_lottery_sheet__day__get"];
-        /**
-         * Save Lottery Sheet Route
-         * @description Save the day's receipt. Cashiers hold lottery.create, like the
-         *     day-close counts.
-         */
-        put: operations["save_lottery_sheet_route_lottery_sheet__day__put"];
-        post?: never;
-        /**
-         * Clear Lottery Sheet Route
-         * @description Take a day's receipt off again, for one typed on the wrong day.
-         */
-        delete: operations["clear_lottery_sheet_route_lottery_sheet__day__delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/maintenance-status": {
         parameters: {
             query?: never;
@@ -5615,72 +5547,6 @@ export interface paths {
          *     search.
          */
         get: operations["item_movement_route_posimport_item_movement_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/posimport/naxml/pricebook-export": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Pricebook Export Route
-         * @description Download the price book as a NAXML ItemMaintenance file
-         *     (G-4, BETA) for Gilbarco Passport's back-office import — the
-         *     write-back half of the loop. ``changed_since`` limits to
-         *     recent edits ("send today's price changes"); omitted exports
-         *     the full book. Read-only: no audit row (invariant #7 covers
-         *     mutations).
-         */
-        get: operations["pricebook_export_route_posimport_naxml_pricebook_export_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/posimport/pricebook/commit": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Pricebook Commit Route */
-        post: operations["pricebook_commit_route_posimport_pricebook_commit_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/posimport/pricebook/preview": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Pricebook Preview Route
-         * @description Distinct sellable items the store's register sold (its booked
-         *     days, and the newest week still waiting to be booked): what a seed
-         *     run would create. Writes the price
-         *     book, so it carries catalog.update rather than the day-close
-         *     permission the rest of this router uses.
-         */
-        get: operations["pricebook_preview_route_posimport_pricebook_preview_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7099,6 +6965,52 @@ export interface paths {
         /** Set Maintenance Route */
         post: operations["set_maintenance_route_superadmin_maintenance_post"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/superadmin/products": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Superadmin Products Route */
+        get: operations["superadmin_products_route_superadmin_products_get"];
+        put?: never;
+        /**
+         * Superadmin Create Product Route
+         * @description Add one, or bring back a deleted one of that code.
+         */
+        post: operations["superadmin_create_product_route_superadmin_products_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/superadmin/products/{product_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Superadmin Update Product Route
+         * @description A corrected name or size, also on every store item that still had
+         *     the old one.
+         */
+        put: operations["superadmin_update_product_route_superadmin_products__product_id__put"];
+        post?: never;
+        /**
+         * Superadmin Delete Product Route
+         * @description Off the shared list. The stores' items stay.
+         */
+        delete: operations["superadmin_delete_product_route_superadmin_products__product_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -9417,7 +9329,6 @@ export interface components {
             /** Company Stats */
             company_stats: components["schemas"]["CompanyStat"][];
             kpis: components["schemas"]["AdminDashboardKpis"];
-            lottery: components["schemas"]["LotterySnapshot"] | null;
             /** Modules */
             modules: string[];
             pl_month: components["schemas"]["DashboardPLMonth"] | null;
@@ -11400,6 +11311,24 @@ export interface components {
         CategorizeResponse: {
             transaction: components["schemas"]["BankTransactionRow"];
         };
+        /** CategoryListResponse */
+        CategoryListResponse: {
+            /** Categories */
+            categories: components["schemas"]["CategoryRow"][];
+        };
+        /** CategoryResponse */
+        CategoryResponse: {
+            category: components["schemas"]["CategoryRow"];
+        };
+        /** CategoryRow */
+        CategoryRow: {
+            /** Id */
+            id: number;
+            /** Item Count */
+            item_count: number;
+            /** Name */
+            name: string;
+        };
         /** CategoryTemplateListResponse */
         CategoryTemplateListResponse: {
             /** Rows */
@@ -13229,59 +13158,12 @@ export interface components {
             /** Uncounted Drawers */
             uncounted_drawers: number;
         };
-        /** DayCountRow */
-        DayCountRow: {
-            /** Bin Number */
-            bin_number: string;
-            /** Closing Ticket */
-            closing_ticket: number | null;
-            /** Counted */
-            counted: boolean;
-            /** Game Name */
-            game_name: string;
-            /** Game Number */
-            game_number: string;
-            /** Open */
-            open: boolean;
-            /** Pack Id */
-            pack_id: number;
-            /** Pack Number */
-            pack_number: string;
-            /** Previous Reference */
-            previous_reference: number;
-            /** Sold */
-            sold: number;
-            /** Ticket Price */
-            ticket_price: number;
-            /** Value */
-            value: number;
-        };
-        /** DayCountWriteRequest */
-        DayCountWriteRequest: {
-            /** Closing Ticket */
-            closing_ticket: number;
-            /** Pack Id */
-            pack_id: number;
-        };
         /** DaySales */
         DaySales: {
             /** Amount */
             amount: number;
             /** Date */
             date: string;
-        };
-        /** DaySummaryResponse */
-        DaySummaryResponse: {
-            /** Date */
-            date: string;
-            /** Rows */
-            rows: components["schemas"]["DayCountRow"][];
-            /** Total Sold */
-            total_sold: number;
-            /** Total Value */
-            total_value: number;
-            /** Uncounted Active Packs */
-            uncounted_active_packs: number;
         };
         /** DepartmentImportCheckRequest */
         DepartmentImportCheckRequest: {
@@ -13961,7 +13843,6 @@ export interface components {
         };
         /** EmployeeDashboard */
         EmployeeDashboard: {
-            lottery: components["schemas"]["LotterySnapshot"] | null;
             /** Modules */
             modules: string[];
             register: components["schemas"]["RegisterActivityBlock"] | null;
@@ -14646,49 +14527,14 @@ export interface components {
             /** Gallons */
             gallons: number;
         };
-        /** GameListResponse */
-        GameListResponse: {
-            /** Games */
-            games: components["schemas"]["GameRow"][];
-        };
-        /** GameResponse */
-        GameResponse: {
-            game: components["schemas"]["GameRow"];
-        };
-        /** GameRow */
-        GameRow: {
-            /** Game Number */
-            game_number: string;
-            /** Has Counts */
-            has_counts: boolean;
-            /** Id */
-            id: number;
-            /** Name */
-            name: string;
-            /** Ticket Price */
-            ticket_price: number;
-            /** Tickets Per Pack */
-            tickets_per_pack: number;
-        };
-        /** GameUpdateRequest */
-        GameUpdateRequest: {
-            /** Name */
-            name?: string | null;
-            /** Ticket Price */
-            ticket_price?: number | null;
-            /** Tickets Per Pack */
-            tickets_per_pack?: number | null;
-        };
-        /** GameWriteRequest */
-        GameWriteRequest: {
-            /** Game Number */
-            game_number: string;
-            /** Name */
-            name: string;
-            /** Ticket Price */
-            ticket_price: number;
-            /** Tickets Per Pack */
-            tickets_per_pack: number;
+        /** GroupItemsRequest */
+        GroupItemsRequest: {
+            /** Add */
+            add?: number[];
+            /** Price */
+            price?: number | null;
+            /** Remove */
+            remove?: number[];
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -15228,6 +15074,38 @@ export interface components {
             /** Vendor Id */
             vendor_id: number;
         };
+        /** ItemChangeListResponse */
+        ItemChangeListResponse: {
+            /** Page */
+            page: number;
+            /** Rows */
+            rows: components["schemas"]["ItemChangeRow"][];
+            /** Total */
+            total: number;
+            /** Total Pages */
+            total_pages: number;
+        };
+        /**
+         * ItemChangeRow
+         * @description What an item's price and cost were from ``changed_at`` on.
+         */
+        ItemChangeRow: {
+            /** Changed At */
+            changed_at: string;
+            /** Cost */
+            cost: number;
+            /** Id */
+            id: number;
+            /** Price */
+            price: number;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "item" | "group" | "invoice" | "import" | "register" | "start";
+            /** User Name */
+            user_name: string;
+        };
         /** ItemListResponse */
         ItemListResponse: {
             /** Page */
@@ -15285,8 +15163,14 @@ export interface components {
             case_cost: number | null;
             /** Case Discount */
             case_discount: number | null;
+            /** Case Rebate */
+            case_rebate: number | null;
             /** Case Size */
             case_size: number | null;
+            /** Category Id */
+            category_id: number | null;
+            /** Category Name */
+            category_name: string;
             /** Cost */
             cost: number;
             /** Department Id */
@@ -15295,70 +15179,81 @@ export interface components {
             department_name: string;
             /** Id */
             id: number;
+            /** Is Discountable */
+            is_discountable: boolean | null;
             /** Is Ebt */
-            is_ebt: boolean;
+            is_ebt: boolean | null;
+            /** Is For Sale */
+            is_for_sale: boolean;
             /** Is Taxable */
-            is_taxable: boolean;
+            is_taxable: boolean | null;
             /** Item Number */
             item_number: string;
+            /** Linked Item Code */
+            linked_item_code: string;
+            /** Linked Item Id */
+            linked_item_id: number | null;
+            /** Linked Item Name */
+            linked_item_name: string;
+            /** Margin Goal */
+            margin_goal: number | null;
+            /** Min Age */
+            min_age: number | null;
+            /** Nacs Code */
+            nacs_code: string | null;
             /** Name */
             name: string;
             /** Pos Code */
             pos_code: string;
-            /** Pos Code Format */
-            pos_code_format: string;
             /** Price */
             price: number;
+            /** Price Group Id */
+            price_group_id: number | null;
+            /** Price Group Name */
+            price_group_name: string;
+            /** Price Required */
+            price_required: boolean;
             /** Product Id */
             product_id: number | null;
+            /** Quantity Allowed */
+            quantity_allowed: boolean;
+            /** Quantity Required */
+            quantity_required: boolean;
+            /** Receipt Name */
+            receipt_name: string;
+            /** Return Price */
+            return_price: number | null;
             /** Size */
             size: string;
             /** Source */
             source: string;
+            /** Taxed */
+            taxed: boolean | null;
+            /**
+             * Unit Of Measure
+             * @enum {string}
+             */
+            unit_of_measure: "each" | "pound" | "ounce" | "gallon" | "liter";
             /** Vendor Id */
             vendor_id: number | null;
             /** Vendor Name */
             vendor_name: string;
         };
-        /** ItemUpdateRequest */
+        /**
+         * ItemUpdateRequest
+         * @description Only what is sent changes; null takes a value off.
+         */
         ItemUpdateRequest: {
             /** Case Cost */
             case_cost?: number | null;
             /** Case Discount */
             case_discount?: number | null;
+            /** Case Rebate */
+            case_rebate?: number | null;
             /** Case Size */
             case_size?: number | null;
-            /** Cost */
-            cost?: number | null;
-            /** Department Id */
-            department_id?: number | null;
-            /** Is Ebt */
-            is_ebt?: boolean | null;
-            /** Is Taxable */
-            is_taxable?: boolean | null;
-            /** Item Number */
-            item_number?: string | null;
-            /** Name */
-            name?: string | null;
-            /** Pos Code */
-            pos_code?: string | null;
-            /** Pos Code Format */
-            pos_code_format?: string | null;
-            /** Price */
-            price?: number | null;
-            /** Size */
-            size?: string | null;
-            /** Vendor Id */
-            vendor_id?: number | null;
-        };
-        /** ItemWriteRequest */
-        ItemWriteRequest: {
-            /** Case Cost */
-            case_cost?: number | null;
-            /** Case Discount */
-            case_discount?: number | null;
-            /** Case Size */
-            case_size?: number | null;
+            /** Category Id */
+            category_id?: number | null;
             /**
              * Cost
              * @default 0
@@ -15366,40 +15261,184 @@ export interface components {
             cost: number;
             /** Department Id */
             department_id?: number | null;
+            /** Is Discountable */
+            is_discountable?: boolean | null;
+            /** Is Ebt */
+            is_ebt?: boolean | null;
             /**
-             * Is Ebt
-             * @default false
-             */
-            is_ebt: boolean;
-            /**
-             * Is Taxable
+             * Is For Sale
              * @default true
              */
-            is_taxable: boolean;
+            is_for_sale: boolean;
+            /** Is Taxable */
+            is_taxable?: boolean | null;
             /**
              * Item Number
              * @default
              */
             item_number: string;
-            /** Name */
-            name: string;
-            /** Pos Code */
-            pos_code: string;
+            /** Linked Item Id */
+            linked_item_id?: number | null;
+            /** Margin Goal */
+            margin_goal?: number | null;
+            /** Min Age */
+            min_age?: number | null;
+            /** Nacs Code */
+            nacs_code?: string | null;
             /**
-             * Pos Code Format
-             * @default upc
+             * Name
+             * @default
              */
-            pos_code_format: string;
+            name: string;
+            /**
+             * Pos Code
+             * @default
+             */
+            pos_code: string;
             /**
              * Price
              * @default 0
              */
             price: number;
+            /** Price Group Id */
+            price_group_id?: number | null;
+            /**
+             * Price Required
+             * @default false
+             */
+            price_required: boolean;
+            /**
+             * Price Whole Group
+             * @default false
+             */
+            price_whole_group: boolean;
+            /**
+             * Quantity Allowed
+             * @default true
+             */
+            quantity_allowed: boolean;
+            /**
+             * Quantity Required
+             * @default false
+             */
+            quantity_required: boolean;
+            /**
+             * Receipt Name
+             * @default
+             */
+            receipt_name: string;
+            /** Return Price */
+            return_price?: number | null;
             /**
              * Size
              * @default
              */
             size: string;
+            /**
+             * Unit Of Measure
+             * @default each
+             * @enum {string}
+             */
+            unit_of_measure: "each" | "pound" | "ounce" | "gallon" | "liter";
+            /** Vendor Id */
+            vendor_id?: number | null;
+        };
+        /**
+         * ItemWriteRequest
+         * @description An item, as Gilbarco's Item Maintenance asks it, plus what the
+         *     store buys it for. A field that follows the department is null.
+         */
+        ItemWriteRequest: {
+            /** Case Cost */
+            case_cost?: number | null;
+            /** Case Discount */
+            case_discount?: number | null;
+            /** Case Rebate */
+            case_rebate?: number | null;
+            /** Case Size */
+            case_size?: number | null;
+            /** Category Id */
+            category_id?: number | null;
+            /**
+             * Cost
+             * @default 0
+             */
+            cost: number;
+            /** Department Id */
+            department_id?: number | null;
+            /** Is Discountable */
+            is_discountable?: boolean | null;
+            /** Is Ebt */
+            is_ebt?: boolean | null;
+            /**
+             * Is For Sale
+             * @default true
+             */
+            is_for_sale: boolean;
+            /** Is Taxable */
+            is_taxable?: boolean | null;
+            /**
+             * Item Number
+             * @default
+             */
+            item_number: string;
+            /** Linked Item Id */
+            linked_item_id?: number | null;
+            /** Margin Goal */
+            margin_goal?: number | null;
+            /** Min Age */
+            min_age?: number | null;
+            /** Nacs Code */
+            nacs_code?: string | null;
+            /** Name */
+            name: string;
+            /** Pos Code */
+            pos_code: string;
+            /**
+             * Price
+             * @default 0
+             */
+            price: number;
+            /** Price Group Id */
+            price_group_id?: number | null;
+            /**
+             * Price Required
+             * @default false
+             */
+            price_required: boolean;
+            /**
+             * Price Whole Group
+             * @default false
+             */
+            price_whole_group: boolean;
+            /**
+             * Quantity Allowed
+             * @default true
+             */
+            quantity_allowed: boolean;
+            /**
+             * Quantity Required
+             * @default false
+             */
+            quantity_required: boolean;
+            /**
+             * Receipt Name
+             * @default
+             */
+            receipt_name: string;
+            /** Return Price */
+            return_price?: number | null;
+            /**
+             * Size
+             * @default
+             */
+            size: string;
+            /**
+             * Unit Of Measure
+             * @default each
+             * @enum {string}
+             */
+            unit_of_measure: "each" | "pound" | "ounce" | "gallon" | "liter";
             /** Vendor Id */
             vendor_id?: number | null;
         };
@@ -15508,6 +15547,16 @@ export interface components {
         LinkReturnChecksRequest: {
             /** Check Ids */
             check_ids: number[];
+        };
+        /**
+         * ListItemsRequest
+         * @description Items to put in a category and to take out of it.
+         */
+        ListItemsRequest: {
+            /** Add */
+            add?: number[];
+            /** Remove */
+            remove?: number[];
         };
         /**
          * LoginCrossStoreRequest
@@ -15633,85 +15682,6 @@ export interface components {
              * @default
              */
             username: string;
-        };
-        /** LotterySheetResponse */
-        LotterySheetResponse: {
-            /** Balance Cents */
-            balance_cents: number;
-            /** Date */
-            date: string;
-            /** Is Locked */
-            is_locked: boolean;
-            /** Over Short Cents */
-            over_short_cents: number | null;
-            /** Rows */
-            rows: components["schemas"]["LotterySheetRow"][];
-            /** Saved */
-            saved: boolean;
-            /** Settlements Register */
-            settlements_register: number | null;
-            /** Updated At */
-            updated_at: string | null;
-            /** Values */
-            values: {
-                [key: string]: number;
-            };
-        };
-        /**
-         * LotterySheetRow
-         * @description One comparison: the receipt's figure against the register's.
-         *     `key` is a receipt field, or "payouts" when the store rings both
-         *     kinds of prize under one department. `register_cents` and
-         *     `over_short_cents` are null when the register said nothing for the
-         *     day; `own_cents` is the register's own figure whatever is typed.
-         */
-        LotterySheetRow: {
-            /** Key */
-            key: string;
-            /** Over Short Cents */
-            over_short_cents: number | null;
-            /** Own Cents */
-            own_cents: number | null;
-            /** Receipt Cents */
-            receipt_cents: number;
-            /** Register Cents */
-            register_cents: number | null;
-            /** Typed */
-            typed: boolean;
-        };
-        /**
-         * LotterySheetWriteRequest
-         * @description The lottery terminal's receipt for one day, in cents.
-         *     Send only what changed: a figure left out stays as it is.
-         *     `settlements_register` null = take the register's scratch-off
-         *     sales; a number = what the store typed in its place.
-         */
-        LotterySheetWriteRequest: {
-            /** Adjustments */
-            adjustments?: number | null;
-            /** Commissions */
-            commissions?: number | null;
-            /** Inst Cashes */
-            inst_cashes?: number | null;
-            /** Net Cashes */
-            net_cashes?: number | null;
-            /** Online Sales */
-            online_sales?: number | null;
-            /** Settlements */
-            settlements?: number | null;
-            /** Settlements Register */
-            settlements_register?: number | null;
-        };
-        /** LotterySnapshot */
-        LotterySnapshot: {
-            /** Date */
-            date: string;
-            /** Tickets Sold */
-            tickets_sold: number;
-            /** Uncounted Active Packs */
-            uncounted_active_packs: number;
-            /** Value */
-            value: number;
         };
         /**
          * MTBreakdownResponse
@@ -16961,6 +16931,11 @@ export interface components {
             /** Stores */
             stores: components["schemas"]["SwitchableStoreRow"][];
         };
+        /** NameRequest */
+        NameRequest: {
+            /** Name */
+            name: string;
+        };
         /** NewVsReturningResponse */
         NewVsReturningResponse: {
             /** Rows */
@@ -17358,101 +17333,6 @@ export interface components {
             total_income: number;
             /** Total Pages */
             total_pages: number;
-        };
-        /** PackActivateRequest */
-        PackActivateRequest: {
-            /** Activated On */
-            activated_on: string;
-            /**
-             * Bin Number
-             * @default
-             */
-            bin_number: string;
-            /**
-             * Opening Ticket
-             * @default 0
-             */
-            opening_ticket: number;
-        };
-        /**
-         * PackDateRequest
-         * @description Settle / return — just the effective date.
-         */
-        PackDateRequest: {
-            /** On */
-            on: string;
-        };
-        /** PackListResponse */
-        PackListResponse: {
-            /** Packs */
-            packs: components["schemas"]["PackRow"][];
-        };
-        /** PackReceiveRequest */
-        PackReceiveRequest: {
-            activate?: components["schemas"]["PackActivateRequest"] | null;
-            /** Game Id */
-            game_id: number;
-            /** Pack Number */
-            pack_number: string;
-            /** Received On */
-            received_on: string;
-        };
-        /** PackResponse */
-        PackResponse: {
-            pack: components["schemas"]["PackRow"];
-        };
-        /**
-         * PackReturnRequest
-         * @description A pack that was on sale goes back with its last count: the next
-         *     ticket to sell. Not needed for one never put on sale, or already
-         *     counted that day.
-         */
-        PackReturnRequest: {
-            /** Next Ticket */
-            next_ticket?: number | null;
-            /** On */
-            on: string;
-        };
-        /** PackRow */
-        PackRow: {
-            /** Activated On */
-            activated_on: string | null;
-            /** Bin Number */
-            bin_number: string;
-            /** Counted */
-            counted: boolean;
-            /** Game Id */
-            game_id: number;
-            /** Game Name */
-            game_name: string;
-            /** Game Number */
-            game_number: string;
-            /** Id */
-            id: number;
-            /** Opening Ticket */
-            opening_ticket: number;
-            /** Pack Number */
-            pack_number: string;
-            /** Received On */
-            received_on: string | null;
-            /** Settled On */
-            settled_on: string | null;
-            /** Status */
-            status: string;
-            /** Ticket Price */
-            ticket_price: number;
-            /** Tickets Per Pack */
-            tickets_per_pack: number;
-        };
-        /**
-         * PackUpdateRequest
-         * @description Fix a pack's bin or opening ticket (only while it has no count).
-         */
-        PackUpdateRequest: {
-            /** Bin Number */
-            bin_number?: string | null;
-            /** Opening Ticket */
-            opening_ticket?: number | null;
         };
         /**
          * PasskeyRegisterBeginResponse
@@ -17911,44 +17791,81 @@ export interface components {
             candidate: components["schemas"]["ReturnCheckCandidateRow"];
             transaction: components["schemas"]["BankTransactionRow"];
         };
-        /** PriceBookHarvestResponse */
-        PriceBookHarvestResponse: {
-            /** Existing Count */
-            existing_count: number;
-            /** Items */
-            items: components["schemas"]["PriceBookHarvestRow"][];
-            /** New Count */
-            new_count: number;
+        /** PriceGroupListResponse */
+        PriceGroupListResponse: {
+            /** Price Groups */
+            price_groups: components["schemas"]["PriceGroupRow"][];
         };
-        /** PriceBookHarvestRow */
-        PriceBookHarvestRow: {
-            /** Already In Price Book */
-            already_in_price_book: boolean;
-            /** Department Id */
-            department_id: number | null;
-            /** Department Name */
-            department_name: string;
-            /** Description */
-            description: string;
-            /** Last Seen */
-            last_seen: string;
-            /** Merchandise Code */
-            merchandise_code: string;
-            /** Pos Code */
-            pos_code: string;
-            /** Pos Code Format */
-            pos_code_format: string;
+        /** PriceGroupResponse */
+        PriceGroupResponse: {
+            price_group: components["schemas"]["PriceGroupRow"];
+        };
+        /** PriceGroupRow */
+        PriceGroupRow: {
+            /** Id */
+            id: number;
+            /** Item Count */
+            item_count: number;
+            /** Name */
+            name: string;
             /** Price */
-            price: number;
-            /** Seen Count */
-            seen_count: number;
+            price: number | null;
         };
-        /** PriceBookSeedResponse */
-        PriceBookSeedResponse: {
-            /** Created */
-            created: number;
-            /** Skipped Existing */
-            skipped_existing: number;
+        /** PriceGroupUpdateRequest */
+        PriceGroupUpdateRequest: {
+            /** Name */
+            name: string;
+            /** Price */
+            price?: number | null;
+        };
+        /** ProductListResponse */
+        ProductListResponse: {
+            /** Page */
+            page: number;
+            /** Rows */
+            rows: components["schemas"]["UniversalProductRow"][];
+            /** Total */
+            total: number;
+            /** Total Pages */
+            total_pages: number;
+        };
+        /** ProductResponse */
+        ProductResponse: {
+            /** Items Changed */
+            items_changed: number;
+            product: components["schemas"]["UniversalProductRow"];
+        };
+        /** ProductUpdateRequest */
+        ProductUpdateRequest: {
+            /**
+             * Is Verified
+             * @default false
+             */
+            is_verified: boolean;
+            /** Name */
+            name: string;
+            /**
+             * Size
+             * @default
+             */
+            size: string;
+        };
+        /** ProductWriteRequest */
+        ProductWriteRequest: {
+            /** Code */
+            code: string;
+            /**
+             * Is Verified
+             * @default false
+             */
+            is_verified: boolean;
+            /** Name */
+            name: string;
+            /**
+             * Size
+             * @default
+             */
+            size: string;
         };
         /**
          * ProfileResponse
@@ -18678,7 +18595,7 @@ export interface components {
              * Reason
              * @enum {string}
              */
-            reason: "derived" | "commission" | "subtotal" | "carried" | "fuel_invoices" | "lottery_sheet" | "lottery_line" | "typed" | "choice" | "paid_from_register" | "changed" | "real_commission";
+            reason: "derived" | "subtotal" | "carried" | "fuel_invoices" | "lottery_line" | "typed" | "choice" | "paid_from_register" | "changed" | "real_commission";
         };
         /** RetailPLLine */
         RetailPLLine: {
@@ -18696,7 +18613,7 @@ export interface components {
              * Source
              * @enum {string}
              */
-            source: "book" | "invoices" | "bank" | "typed" | "lottery" | "fuel" | "estimate";
+            source: "book" | "invoices" | "bank" | "typed" | "fuel" | "estimate";
         };
         /** RetailPLNamedLine */
         RetailPLNamedLine: {
@@ -18747,16 +18664,12 @@ export interface components {
             gross_profit_cents: number;
             /** Left Out */
             left_out: components["schemas"]["RetailPLLeftOut"][];
-            /** Lottery Over Short Cents */
-            lottery_over_short_cents: number;
             /** Net Profit Cents */
             net_profit_cents: number;
             /** Other Income */
             other_income: components["schemas"]["RetailPLLine"][];
             /** Other Income Cents */
             other_income_cents: number;
-            /** Over Short Cents */
-            over_short_cents: number;
             /** Sales */
             sales: components["schemas"]["RetailPLLine"][];
             /** Sales Cents */
@@ -19433,14 +19346,12 @@ export interface components {
         ScanLookupResponse: {
             /** Code */
             code: string;
-            /** Gtin */
-            gtin: string | null;
             item: components["schemas"]["ItemRow"] | null;
             /**
              * Kind
              * @enum {string}
              */
-            kind: "gtin" | "store" | "invalid";
+            kind: "gtin" | "custom" | "store" | "invalid";
             /** Note */
             note: string;
             product: components["schemas"]["UniversalProductRow"] | null;
@@ -20234,8 +20145,6 @@ export interface components {
             layout: components["schemas"]["StoreBookColumnSpec"][];
             /** Locked At */
             locked_at: string | null;
-            /** Lottery Over Short Cents */
-            lottery_over_short_cents: number | null;
             /** Notes */
             notes: string;
             /** Originals */
@@ -20453,8 +20362,6 @@ export interface components {
             entry_date: string;
             /** Is Locked */
             is_locked: boolean;
-            /** Lottery Over Short Cents */
-            lottery_over_short_cents?: number | null;
             /** Over Short Cents */
             over_short_cents: number;
             /** Sales Cents */
@@ -23141,16 +23048,12 @@ export interface components {
          * @description A shared product: only facts true at every store.
          */
         UniversalProductRow: {
-            /** Brand */
-            brand: string;
-            /** Gtin */
-            gtin: string;
+            /** Code */
+            code: string;
             /** Id */
             id: number;
             /** Is Verified */
             is_verified: boolean;
-            /** Nacs Code */
-            nacs_code: string;
             /** Name */
             name: string;
             /** Size */
@@ -28805,6 +28708,189 @@ export interface operations {
             };
         };
     };
+    list_categories_route_catalog_categories_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_category_route_catalog_categories_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NameRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_category_route_catalog_categories__row_id__put: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                row_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NameRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_category_route_catalog_categories__row_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                row_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_category_items_route_catalog_categories__row_id__items_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                row_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ListItemsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     import_modisoft_route_catalog_import_modisoft_post: {
         parameters: {
             query?: never;
@@ -29038,6 +29124,8 @@ export interface operations {
                 q?: string;
                 department_id?: number | null;
                 vendor_id?: number | null;
+                category_id?: number | null;
+                price_group_id?: number | null;
                 /** @description name, code, price or cost; empty = name A→Z. */
                 sort?: string;
                 dir?: string;
@@ -29095,6 +29183,41 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_item_route_catalog_items__item_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                item_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -29174,6 +29297,229 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OkResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    item_changes_route_catalog_items__item_id__changes_get: {
+        parameters: {
+            query?: {
+                /** @description 1-based page number */
+                page?: number;
+                /** @description Rows per page (1 to 200) */
+                per_page?: number;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                item_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemChangeListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_price_groups_route_catalog_price_groups_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PriceGroupListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_price_group_route_catalog_price_groups_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NameRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PriceGroupResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_price_group_route_catalog_price_groups__row_id__put: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                row_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PriceGroupUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PriceGroupResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_price_group_route_catalog_price_groups__row_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                row_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_price_group_items_route_catalog_price_groups__row_id__items_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                row_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GroupItemsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PriceGroupResponse"];
                 };
             };
             /** @description Validation Error */
@@ -32940,631 +33286,6 @@ export interface operations {
             };
         };
     };
-    day_summary_route_lottery_day__day__get: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                day: string;
-            };
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DaySummaryResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    record_count_route_lottery_day__day__counts_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                day: string;
-            };
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DayCountWriteRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DaySummaryResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_games_route_lottery_games_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GameListResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    create_game_route_lottery_games_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["GameWriteRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GameResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    update_game_route_lottery_games__game_id__put: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                game_id: number;
-            };
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["GameUpdateRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GameResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    delete_game_route_lottery_games__game_id__delete: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                game_id: number;
-            };
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_packs_route_lottery_packs_get: {
-        parameters: {
-            query?: {
-                status?: string | null;
-            };
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PackListResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    receive_pack_route_lottery_packs_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PackReceiveRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PackResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    update_pack_route_lottery_packs__pack_id__put: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                pack_id: number;
-            };
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PackUpdateRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PackResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    delete_pack_route_lottery_packs__pack_id__delete: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                pack_id: number;
-            };
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    activate_pack_route_lottery_packs__pack_id__activate_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                pack_id: number;
-            };
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PackActivateRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PackResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    reopen_pack_route_lottery_packs__pack_id__reopen_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                pack_id: number;
-            };
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PackResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    return_pack_route_lottery_packs__pack_id__return_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                pack_id: number;
-            };
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PackReturnRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PackResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    settle_pack_route_lottery_packs__pack_id__settle_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                pack_id: number;
-            };
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PackDateRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PackResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    lottery_sheet_route_lottery_sheet__day__get: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                day: string;
-            };
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LotterySheetResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    save_lottery_sheet_route_lottery_sheet__day__put: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                day: string;
-            };
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["LotterySheetWriteRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LotterySheetResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    clear_lottery_sheet_route_lottery_sheet__day__delete: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                day: string;
-            };
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LotterySheetResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     maintenance_status_maintenance_status_get: {
         parameters: {
             query?: never;
@@ -34733,106 +34454,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ItemMovementResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    pricebook_export_route_posimport_naxml_pricebook_export_get: {
-        parameters: {
-            query?: {
-                /** @description YYYY-MM-DD — only items updated on/after */
-                changed_since?: string;
-            };
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    pricebook_commit_route_posimport_pricebook_commit_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PriceBookSeedResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    pricebook_preview_route_posimport_pricebook_preview_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PriceBookHarvestResponse"];
                 };
             };
             /** @description Validation Error */
@@ -38008,6 +37629,160 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MaintenanceState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    superadmin_products_route_superadmin_products_get: {
+        parameters: {
+            query?: {
+                q?: string;
+                checked?: boolean | null;
+                /** @description name, code or size; empty = name A→Z. */
+                sort?: string;
+                dir?: string;
+                /** @description 1-based page number */
+                page?: number;
+                /** @description Rows per page (1 to 200) */
+                per_page?: number;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    superadmin_create_product_route_superadmin_products_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductWriteRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    superadmin_update_product_route_superadmin_products__product_id__put: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                product_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    superadmin_delete_product_route_superadmin_products__product_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                product_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
                 };
             };
             /** @description Validation Error */

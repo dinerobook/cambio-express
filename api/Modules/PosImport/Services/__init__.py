@@ -15,10 +15,6 @@ from api.Modules.PosImport.Services.agent import (
     stage_journal_file,
     staged_events_for_day,
 )
-from api.Modules.PosImport.Services.pricebook import (
-    harvest_price_book,
-    seed_price_book,
-)
 from api.Modules.PosImport.Services.ingest import (
     PosImportError,
     commit_business_day,
@@ -43,8 +39,6 @@ __all__ = [
     "revoke_agent_key",
     "stage_journal_file",
     "staged_events_for_day",
-    "harvest_price_book",
-    "seed_price_book",
     "PosImportError",
     "PosJournalParseError",
     "LINE_STATUS_CANCEL",

@@ -352,7 +352,7 @@ def test_dashboard_hides_numbers_for_restricted_user(
     client, test_store_id,
 ):
     """The Amber scenario: HR-only access → the landing payload
-    itself carries no sales / lottery / transfer numbers."""
+    itself carries no sales / transfer numbers."""
     from api.Core.Permissions import clear_user_permissions, set_user_permissions
 
     uid = _mk_store_user(test_store_id, "r1_amber_dash")
@@ -368,7 +368,6 @@ def test_dashboard_hides_numbers_for_restricted_user(
         assert summary["view"] == "day"
         assert summary["store_sales"] is None
         assert summary["register"] is None
-        assert summary["lottery"] is None
         assert summary["today_transfers"] == []
         assert summary["totals"]["count"] == 0
         assert summary["totals"]["sent"] == 0
@@ -405,7 +404,6 @@ def test_dashboard_hides_numbers_for_restricted_admin(
         assert summary["top_departments"] is None
         assert summary["register"] is None
         assert summary["recent_receipts"] == []
-        assert summary["lottery"] is None
         assert summary["recent_transfers"] == []
         assert summary["company_stats"] == []
         assert summary["stripe_accounts"] == []

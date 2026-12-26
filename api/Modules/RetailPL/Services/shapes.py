@@ -31,7 +31,7 @@ class LeftOut:
     amount_cents: int
     # derived | commission | subtotal | carried: Daily book lines.
     # paid_from_register: a vendor invoice.
-    # fuel_invoices | lottery_sheet | lottery_line | typed | choice:
+    # fuel_invoices | lottery_line | typed | choice:
     # bank rows and typed money the books already hold.
     # real_commission: an estimate the real figure replaced.
     # changed: a figure a person changed whose automatic line is gone.
@@ -140,7 +140,6 @@ class RetailPL:
     # The cash was counted on at least one day.
     cash_counted: bool = False
     cash_over_short_cents: int = 0
-    lottery_over_short_cents: int = 0
     left_out: list[LeftOut] = field(default_factory=list)
     checks: Checks = field(default_factory=Checks)
     # Never shown: day → (the lottery's estimate, how much of it the
@@ -179,14 +178,10 @@ class RetailPL:
         return _total(self.expenses)
 
     @property
-    def over_short_cents(self) -> int:
-        return self.cash_over_short_cents + self.lottery_over_short_cents
-
-    @property
     def net_profit_cents(self) -> int:
         return (
             self.gross_profit_cents - self.expenses_cents
-            + self.over_short_cents
+            + self.cash_over_short_cents
         )
 
 

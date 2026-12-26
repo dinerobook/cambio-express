@@ -1,4 +1,4 @@
-"""RetailPL — what the Daily book and the Lottery page say.
+"""RetailPL — what the Daily book says.
 
 A day's over / short counts only when its closing cash was typed. A
 lock is not a count: a store that locks its days and never counts its
@@ -55,7 +55,7 @@ def book_plan(chart: Any) -> BookPlan:
     percent of sales) would count it twice, so it is left out; one made
     from lines that do not count (a commission on lottery sales, a fee
     on cards) or from the other half (a royalty on sales) counts."""
-    from api.Modules.Lottery.Services.day_sheet import LOTTERY_TYPES
+    from api.Modules.DayClose.Services.department_types import LOTTERY_TYPES
     from api.Modules.StoreBook.Models import BUILTIN_CATEGORY
     from api.Modules.StoreBook.Services.formulas import (
         codes_in, sections_in, types_in,
@@ -186,17 +186,15 @@ def add_book(
     db: Session, store_id: int, out: RetailPL, plan: BookPlan, chart: Any,
     *, counting: bool = True,
 ) -> tuple[dict[date, int], list[tuple[date, dict[str, int]]]]:
-    """The Daily book's lines, its over / short (``counting``) and the
-    lottery's. Returns day → its fuel sales, and each day with every
-    line's figure."""
+    """The Daily book's lines and its over / short (``counting``).
+    Returns day → its fuel sales, and each day with every line's
+    figure."""
     from api.Modules.StoreBook.Services import over_short_cents
 
     entries = _entries(db, store_id, out.d_from, out.d_to)
-    typed = sheet_commissions(db, store_id, out.d_from, out.d_to)
     sums: dict[str, int] = {}
     left: dict[tuple[str, str], int] = {}
     fuel: dict[date, int] = {}
-    lottery_over = _lottery_over_short(db, store_id, out) if counting else {}
     not_closed: list[date] = []
     days = _held_by_day(db, store_id, chart, entries)
     for entry, worked, held in days:
@@ -205,14 +203,7 @@ def add_book(
         if held["fuel_amount"]:
             fuel[entry.entry_date] = held["fuel_amount"]
         for key, (_group, sign) in plan.counted.items():
-            cents = held[key] * sign
-            if key in plan.commission and typed.get(entry.entry_date):
-                # The terminal's own figure for the day is typed.
-                left[(key, "commission")] = (
-                    left.get((key, "commission"), 0) + cents
-                )
-                continue
-            sums[key] = sums.get(key, 0) + cents
+            sums[key] = sums.get(key, 0) + held[key] * sign
         for key, reason in plan.left_out.items():
             left[(key, reason)] = left.get((key, reason), 0) + held[key]
         if not counting:
@@ -224,7 +215,6 @@ def add_book(
         ):
             out.cash_counted = True
             out.cash_over_short_cents += over_short_cents(entry, worked.totals)
-            out.lottery_over_short_cents += lottery_over.get(entry.entry_date, 0)
         elif any(
             held[k] for k in ("taxable_sales", "non_taxable_sales", "fuel_amount")
         ):
@@ -249,33 +239,7 @@ def add_book(
         LeftOut(key=key, name=names[key], amount_cents=cents, reason=reason)
         for (key, reason), cents in left.items() if cents
     ]
-    commission = sum(typed.values())
-    if commission:
-        out.other_income.insert(0, Line(
-            key="lottery_commission", name="", amount_cents=commission,
-            source="lottery", count=sum(1 for c in typed.values() if c),
-        ))
     return fuel, [(entry.entry_date, held) for entry, _worked, held in days]
-
-
-# ── The lottery ────────────────────────────────────────────────
-
-
-def sheet_commissions(
-    db: Session, store_id: int, start: date, end: date,
-) -> dict[date, int]:
-    """Day → the commission on the lottery terminal's receipt."""
-    from api.Modules.Lottery.Models import LotteryDaySheet
-    return {
-        day: int(cents)
-        for day, cents in db.query(
-            LotteryDaySheet.day, LotteryDaySheet.commissions_cents,
-        ).filter(
-            LotteryDaySheet.store_id == store_id,
-            LotteryDaySheet.day >= start, LotteryDaySheet.day <= end,
-        )
-        if cents
-    }
 
 
 def modules_on(db: Session, store_id: int) -> set[str]:
@@ -283,17 +247,6 @@ def modules_on(db: Session, store_id: int) -> set[str]:
     from api.Modules.Tenancy.Models import Store
     store = db.get(Store, store_id)
     return set(enabled_module_flags(db, store)) if store is not None else set()
-
-
-def _lottery_over_short(
-    db: Session, store_id: int, out: RetailPL,
-) -> dict[date, int]:
-    """The lottery over / short of each day, as the Daily book adds it to
-    its own: only with the Lottery module and a typed receipt."""
-    from api.Modules.Lottery.Services.day_sheet import lottery_over_shorts
-    if "module_lottery" not in modules_on(db, store_id):
-        return {}
-    return lottery_over_shorts(db, store_id, out.d_from, out.d_to)
 
 
 # ── Days nobody opened ─────────────────────────────────────────
@@ -390,5 +343,5 @@ def pass_through_in_sales(
 __all__ = [
     "BookPlan", "add_book", "book_plan", "commission_plan", "days_with_sales", "line_months",
     "modules_on",
-    "pass_through_in_sales", "register_days", "sheet_commissions",
+    "pass_through_in_sales", "register_days",
 ]

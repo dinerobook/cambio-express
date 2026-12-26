@@ -1,60 +1,50 @@
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 
 import {
-  deleteItem, deleteVendor, fetchItemsPage, useItems, useVendors,
+  deleteItem, deleteVendor, fetchItemsPage, useCategories, useItems,
+  useVendors,
   type PriceBookItem, type Vendor,
 } from "../api/catalog";
-import {
-  commitPriceBookSeed, previewPriceBookSeed,
-  type PriceBookHarvest,
-} from "../api/posimport";
 import { useDepartments } from "../api/dayclose";
-import { apiErrorMessage } from "../lib/api";
-import { fmtMoney2 } from "../lib/formatters";
+import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import { csvMoney } from "../lib/csv";
 import { hasPermission } from "../lib/permissions";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
 import { ModisoftImportModal } from "./ModisoftImportModal";
-import { ItemModal, VendorModal } from "../components/PriceBookForms";
+import { ItemListTab } from "../components/ItemLists";
+import { VendorModal } from "../components/PriceBookForms";
 import {
-  Alert, Button, ButtonLink, Card, ConfirmDelete, EmptyState, ErrorState,
-  DataTable, Field, InfoTip, Input, Loading, Modal, PageHeader, PageShell,
-  Pill, RowActions, Section, Select, TabsBar, TabsButton, Table,
-  tdStyle, thStyle, useToast, type DataColumn,
-  ModalActions,
+  AppLink, Button, ButtonLink, Card, ConfirmDelete, DataTable, Field, InfoTip,
+  Input, PageHeader, PageShell, RowActions, Section, Select, TabsBar,
+  TabsButton, type DataColumn,
 } from "../components/ui";
 import styles from "./PriceBook.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
-import { t, tn, tNodes, useT, type MessageKey } from "../i18n";
+import { t, useT, type MessageKey } from "../i18n";
 import { navWord } from "../i18n/navWords";
-
-const SEED_COLUMNS: MessageKey[] = ["posTx.colScanCode", "posTx.colItem", "dept.colDepartment", "posTx.colPrice"];
-// The code type's name: the same in every language.
-const PLU_PILL = "PLU";
-// The price book as a NAXML file for the register: a download from
-// the API (a full request), never an in-app page.
-const REGISTER_EXPORT_URL = "/api/v2/posimport/naxml/pricebook-export";
 
 // Off for every store until the platform turns it on.
 const DELETE_PERM = "catalog.delete";
 
-// /app/price-book — the item catalog + vendor directory (P2-2).
-// Two tabs on one page: Items (paginated live search over the
-// price book) and Vendors (the supplier directory items link to).
-// Departments are set up in one place only, Setup → Departments
-// (owner, 2026-11-19); an item just picks one. Everything here is an operator-owned catalog
-// (HANDOFF.md §2 product principle) — cashiers can look items up
-// (catalog.read), managing rows needs catalog.update.
+// /app/price-book — the store's items and the three lists they pick
+// from: categories, price groups, vendors. An item opens on its own
+// page (routes/ItemPage.tsx). Departments are set up in one place only,
+// Account → Departments (owner, 2026-11-19); an item just picks one.
+// catalog.read looks an item up; changing anything needs catalog.update.
+
+const TABS = ["items", "categories", "groups", "vendors"] as const;
+type Tab = (typeof TABS)[number];
+const TAB_WORDS: Record<Tab, MessageKey> = {
+  items: "pb.tabItems", categories: "pb.tabCategories",
+  groups: "pb.tabGroups", vendors: "pb.tabVendors",
+};
 
 export default function PriceBook() {
   useT(); // re-render on a language switch
   const [search, setSearch] = useSearchParams();
-  const tab = search.get("tab") === "vendors" ? "vendors" : "items";
-  function setTab(next: "items" | "vendors") {
-    setSearch(next === "vendors" ? { tab: "vendors" } : {}, { replace: true });
-  }
+  const tab = TABS.find((key) => key === search.get("tab")) ?? "items";
   return (
     <PageShell maxWidth="72rem">
       <PageCrumbs />
@@ -67,17 +57,20 @@ export default function PriceBook() {
         }
       />
       <TabsBar>
-        <TabsButton active={tab === "items"} onClick={() => setTab("items")}>
-          {t("pb.tabItems")}
-        </TabsButton>
-        <TabsButton
-          active={tab === "vendors"}
-          onClick={() => setTab("vendors")}
-        >
-          {t("pb.tabVendors")}
-        </TabsButton>
+        {TABS.map((key) => (
+          <TabsButton
+            key={key} active={tab === key}
+            onClick={() => setSearch(
+              key === "items" ? {} : { tab: key }, { replace: true },
+            )}
+          >
+            {t(TAB_WORDS[key])}
+          </TabsButton>
+        ))}
       </TabsBar>
       {tab === "items" && <ItemsTab />}
+      {tab === "categories" && <ItemListTab kind="category" />}
+      {tab === "groups" && <ItemListTab kind="group" />}
       {tab === "vendors" && <VendorsTab />}
     </PageShell>
   );
@@ -91,7 +84,7 @@ function ItemsTab() {
   // 300ms debounce + 2-char minimum via the shared URL-filter hook
   // (CLAUDE.md "Table search UX") — same wiring as Transfers.
   const filters = useUrlFilterState({
-    q: "", department_id: "", vendor_id: "",
+    q: "", department_id: "", vendor_id: "", category_id: "",
   }, {
     pageSizeKey: "price-book",
     defaultSort: { key: "name", direction: "asc" },
@@ -100,6 +93,7 @@ function ItemsTab() {
     q: filters.params.q,
     departmentId: filters.params.department_id,
     vendorId: filters.params.vendor_id,
+    categoryId: filters.params.category_id,
     sort: filters.sort?.key,
     dir: filters.sort?.direction,
   };
@@ -108,11 +102,10 @@ function ItemsTab() {
   });
   const departments = useDepartments();
   const vendors = useVendors();
+  const categories = useCategories();
   const qc = useQueryClient();
-  const [adding, setAdding] = useState(false);
-  const [editing, setEditing] = useState<PriceBookItem | null>(null);
+  const navigate = useNavigate();
   const [deleting, setDeleting] = useState<PriceBookItem | null>(null);
-  const [seeding, setSeeding] = useState(false);
   const [importing, setImporting] = useState(false);
 
   function refresh() {
@@ -123,22 +116,14 @@ function ItemsTab() {
   const columns: DataColumn<PriceBookItem>[] = [
     {
       key: "code", header: t("posTx.colScanCode"), sortKey: "code",
-      render: (i) => (
-        <>
-          <span className={styles.posCode}>{i.pos_code}</span>
-          {i.pos_code_format === "plu" && (
-            <>
-              {" "}
-              <Pill tone="neutral">{PLU_PILL}</Pill>
-            </>
-          )}
-        </>
-      ),
+      render: (i) => <span className={styles.posCode}>{i.pos_code}</span>,
       csv: (i) => i.pos_code,
     },
     { key: "name", header: t("posTx.colItem"), sortKey: "name", render: (i) => i.name, csv: (i) => i.name },
     { key: "department", header: t("dept.colDepartment"), render: (i) => i.department_name || "—",
       csv: (i) => i.department_name },
+    { key: "category", header: t("item.category"), render: (i) => i.category_name || "—",
+      csv: (i) => i.category_name },
     { key: "vendor", header: t("inv.colVendor"), render: (i) => i.vendor_name || "—", csv: (i) => i.vendor_name },
     {
       key: "price", header: t("posTx.colPrice"), align: "right", sortKey: "price", sortFirst: "desc",
@@ -150,8 +135,8 @@ function ItemsTab() {
       render: (i) => (i.cost > 0 ? fmtMoney2(i.cost) : "—"),
       csv: (i) => (i.cost > 0 ? csvMoney(i.cost) : ""),
     },
-    { key: "tax", header: t("posTx.colTax"), render: (i) => (i.is_taxable ? t("pb.taxable") : "—"),
-      csv: (i) => (i.is_taxable ? t("pb.taxable") : "") },
+    { key: "tax", header: t("posTx.colTax"), render: (i) => (i.taxed ? t("dept.taxable") : "—"),
+      csv: (i) => (i.taxed ? t("dept.taxable") : "") },
     {
       key: "actions", header: "", label: "", align: "right",
       render: (i) => (
@@ -173,25 +158,13 @@ function ItemsTab() {
           <div className={styles.toolbarActions}>
             <Button
               size="sm" tone="secondary"
-              onClick={() => setSeeding(true)}
-            >
-              {t("pb.seed")}
-            </Button>
-            <Button
-              size="sm" tone="secondary"
               onClick={() => setImporting(true)}
             >
               {t("pb.importModisoft")}
             </Button>
-            <ButtonLink
-              href={REGISTER_EXPORT_URL}
-              download size="sm" title={t("pb.exportTitle")}
-            >
-              {t("pb.export")}
-            </ButtonLink>
-            <Button size="sm" onClick={() => setAdding(true)}>
+            <ButtonLink to="/price-book/new" tone="primary" size="sm">
               {t("pb.addItem")}
-            </Button>
+            </ButtonLink>
           </div>
         ) : undefined
       }
@@ -221,6 +194,17 @@ function ItemsTab() {
                   ))}
                 </Select>
               </Field>
+              <Field label={t("item.category")}>
+                <Select
+                  value={filters.params.category_id}
+                  onChange={(e) => filters.setParam("category_id", e.target.value)}
+                >
+                  <option value="">{t("pb.all")}</option>
+                  {(categories.data?.categories ?? []).map((c) => (
+                    <option key={c.id} value={c.id}>{c.name}</option>
+                  ))}
+                </Select>
+              </Field>
               <Field label={t("inv.colVendor")}>
                 <Select
                   value={filters.params.vendor_id}
@@ -237,7 +221,8 @@ function ItemsTab() {
           columns={columns}
           rows={data?.rows}
           rowKey={(i) => i.id}
-          onRowClick={canManage ? setEditing : undefined}
+          onRowClick={canManage
+            ? (i) => navigate(`/price-book/${i.id}`) : undefined}
           rowLabel={(i) => t("pb.editRow", { name: i.name })}
           isLoading={items.isLoading}
           isError={items.isError}
@@ -246,7 +231,7 @@ function ItemsTab() {
           onRetry={() => { void items.refetch(); }}
           emptyTitle={
             filters.params.q || filters.params.department_id
-            || filters.params.vendor_id
+            || filters.params.vendor_id || filters.params.category_id
               ? t("pb.noMatch")
               : t("pb.none")
           }
@@ -267,15 +252,6 @@ function ItemsTab() {
           }}
         />
       </Card>
-      <ItemModal
-        open={adding || editing != null}
-        existing={editing}
-        departments={departments.data?.departments ?? []}
-        vendors={vendors.data?.vendors ?? []}
-        onClose={() => { setAdding(false); setEditing(null); }}
-        onDone={() => { setAdding(false); setEditing(null); refresh(); }}
-        onOpenExisting={(item) => { setAdding(false); setEditing(item); }}
-      />
       <ConfirmDelete
         item={deleting}
         title={(i) => t("dept.deleteTitle", { name: i.name })}
@@ -286,165 +262,12 @@ function ItemsTab() {
         onDone={refresh}
         onClose={() => setDeleting(null)}
       />
-      <SeedModal
-        open={seeding}
-        onClose={() => setSeeding(false)}
-        onDone={() => { setSeeding(false); refresh(); }}
-      />
       <ModisoftImportModal
         open={importing}
         onClose={() => setImporting(false)}
         onDone={() => { setImporting(false); refresh(); }}
       />
     </Section>
-  );
-}
-
-// ── Seed-from-register modal (P2-3 warm start) ───────────────
-
-function SeedModal({
-  open, onClose, onDone,
-}: {
-  open: boolean;
-  onClose: () => void;
-  onDone: () => void;
-}) {
-  useT(); // re-render on a language switch
-  return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      // lg: the five-column list of scan codes, names and the
-      // "already added" pill didn't fit a md popup and scrolled sideways.
-      size="lg"
-      title={
-        <>
-          {t("pb.seedTitle")}
-          <InfoTip text={t("pb.seedTip")} />
-        </>
-      }
-    >
-      {open && <SeedPreview onClose={onClose} onDone={onDone} />}
-    </Modal>
-  );
-}
-
-function SeedPreview({
-  onClose, onDone,
-}: {
-  onClose: () => void;
-  onDone: () => void;
-}) {
-  // Fresh fetch per open: the preview re-parses staged journals
-  // server-side, so never serve it from cache.
-  const previewQuery = useQuery<PriceBookHarvest>({
-    queryKey: ["posimport", "pricebook-preview"],
-    queryFn: previewPriceBookSeed,
-    gcTime: 0,
-    staleTime: 0,
-  });
-  useT(); // re-render on a language switch
-  const preview = previewQuery.data ?? null;
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const toast = useToast();
-
-  async function onCommit() {
-    setBusy(true);
-    setError(null);
-    try {
-      const result = await commitPriceBookSeed();
-      toast({
-        message: result.skipped_existing
-          ? tn("pb.seededSkipped", result.created, String, { skipped: result.skipped_existing })
-          : tn("pb.seeded", result.created),
-        tone: "success",
-      });
-      onDone();
-    } catch (err) {
-      setError(
-        apiErrorMessage(err, t("pb.seedFailed")),
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <div className={styles.modalForm}>
-      {error && <Alert tone="error">{error}</Alert>}
-      {previewQuery.isLoading && <Loading />}
-      {previewQuery.isError && (
-        <ErrorState
-          message={t("pb.readFailed")}
-          onRetry={() => { void previewQuery.refetch(); }}
-        />
-      )}
-      {preview != null && preview.items.length === 0 && (
-        <EmptyState
-          title={t("pb.noData")}
-          body={t("pb.noDataBody")}
-        />
-      )}
-      {preview != null && preview.items.length > 0 && (
-        <>
-          <p>
-            {tNodes("pb.found", {
-              found: <strong>{preview.items.length}</strong>,
-              new: <strong>{preview.new_count}</strong>,
-              existing: preview.existing_count,
-            })}
-            <InfoTip text={t("pb.foundTip")} />
-          </p>
-          <div style={{ maxHeight: "18rem", overflowY: "auto" }}>
-            <Table>
-              <thead>
-                <tr>
-                  {SEED_COLUMNS.map(
-                    (h) => <th key={h} style={thStyle}>{t(h)}</th>,
-                  )}
-                  <th style={thStyle} />
-                </tr>
-              </thead>
-              <tbody>
-                {preview.items.slice(0, 50).map((i) => (
-                  <tr key={i.pos_code}>
-                    <td style={tdStyle}>
-                      <span className={styles.posCode}>{i.pos_code}</span>
-                    </td>
-                    <td style={tdStyle}>{i.description || "—"}</td>
-                    <td style={tdStyle}>{i.department_name || "—"}</td>
-                    <td style={tdStyle}>{fmtMoney2(i.price)}</td>
-                    <td style={tdStyle}>
-                      {i.already_in_price_book && (
-                        <Pill tone="neutral">{t("pb.alreadyAdded")}</Pill>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </Table>
-          </div>
-          {preview.items.length > 50 && (
-            <p>{t("pb.more", { count: preview.items.length - 50 })}</p>
-          )}
-        </>
-      )}
-      <ModalActions>
-        <Button tone="secondary" type="button" onClick={onClose}>
-          {t("common.cancel")}
-        </Button>
-        <Button
-          type="button" busy={busy}
-          disabled={busy || preview == null || preview.new_count === 0}
-          onClick={() => { void onCommit(); }}
-        >
-          {preview != null && preview.new_count > 0
-            ? tn("pb.addN", preview.new_count)
-            : t("pb.nothing")}
-        </Button>
-      </ModalActions>
-    </div>
   );
 }
 
@@ -475,7 +298,15 @@ function VendorsTab() {
         ? <span className={styles.posCode}>{v.account_number}</span>
         : "—"),
     },
-    { key: "items", header: t("pb.tabItems"), align: "right", render: (v) => v.item_count },
+    { key: "items", header: t("pb.tabItems"), align: "right",
+      render: (v) => (v.item_count > 0 ? (
+        <AppLink
+          to={`/price-book?vendor_id=${v.id}`}
+          aria-label={t("pb.vendorItems", { name: v.name })}
+        >
+          {fmtNumber(v.item_count)}
+        </AppLink>
+      ) : "0") },
     {
       key: "actions", header: "", label: "", align: "right",
       render: (v) => (

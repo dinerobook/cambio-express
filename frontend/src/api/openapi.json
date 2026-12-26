@@ -1583,16 +1583,6 @@
           "kpis": {
             "$ref": "#/components/schemas/AdminDashboardKpis"
           },
-          "lottery": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/LotterySnapshot"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "modules": {
             "items": {
               "type": "string"
@@ -1703,7 +1693,6 @@
           "today",
           "modules",
           "top_departments",
-          "lottery",
           "sales",
           "purchases",
           "clocked_in",
@@ -5440,6 +5429,60 @@
           "transaction"
         ],
         "title": "CategorizeResponse",
+        "type": "object"
+      },
+      "CategoryListResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/CategoryRow"
+            },
+            "title": "Categories",
+            "type": "array"
+          }
+        },
+        "required": [
+          "categories"
+        ],
+        "title": "CategoryListResponse",
+        "type": "object"
+      },
+      "CategoryResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/CategoryRow"
+          }
+        },
+        "required": [
+          "category"
+        ],
+        "title": "CategoryResponse",
+        "type": "object"
+      },
+      "CategoryRow": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "item_count": {
+            "title": "Item Count",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "item_count"
+        ],
+        "title": "CategoryRow",
         "type": "object"
       },
       "CategoryTemplateListResponse": {
@@ -9651,103 +9694,6 @@
         "title": "DayCloseSummaryResponse",
         "type": "object"
       },
-      "DayCountRow": {
-        "additionalProperties": false,
-        "properties": {
-          "bin_number": {
-            "title": "Bin Number",
-            "type": "string"
-          },
-          "closing_ticket": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Closing Ticket"
-          },
-          "counted": {
-            "title": "Counted",
-            "type": "boolean"
-          },
-          "game_name": {
-            "title": "Game Name",
-            "type": "string"
-          },
-          "game_number": {
-            "title": "Game Number",
-            "type": "string"
-          },
-          "open": {
-            "title": "Open",
-            "type": "boolean"
-          },
-          "pack_id": {
-            "title": "Pack Id",
-            "type": "integer"
-          },
-          "pack_number": {
-            "title": "Pack Number",
-            "type": "string"
-          },
-          "previous_reference": {
-            "title": "Previous Reference",
-            "type": "integer"
-          },
-          "sold": {
-            "title": "Sold",
-            "type": "integer"
-          },
-          "ticket_price": {
-            "title": "Ticket Price",
-            "type": "number"
-          },
-          "value": {
-            "title": "Value",
-            "type": "number"
-          }
-        },
-        "required": [
-          "pack_id",
-          "pack_number",
-          "bin_number",
-          "game_number",
-          "game_name",
-          "ticket_price",
-          "counted",
-          "open",
-          "closing_ticket",
-          "previous_reference",
-          "sold",
-          "value"
-        ],
-        "title": "DayCountRow",
-        "type": "object"
-      },
-      "DayCountWriteRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "closing_ticket": {
-            "minimum": 0.0,
-            "title": "Closing Ticket",
-            "type": "integer"
-          },
-          "pack_id": {
-            "minimum": 1.0,
-            "title": "Pack Id",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "pack_id",
-          "closing_ticket"
-        ],
-        "title": "DayCountWriteRequest",
-        "type": "object"
-      },
       "DaySales": {
         "additionalProperties": false,
         "properties": {
@@ -9765,43 +9711,6 @@
           "amount"
         ],
         "title": "DaySales",
-        "type": "object"
-      },
-      "DaySummaryResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "date": {
-            "title": "Date",
-            "type": "string"
-          },
-          "rows": {
-            "items": {
-              "$ref": "#/components/schemas/DayCountRow"
-            },
-            "title": "Rows",
-            "type": "array"
-          },
-          "total_sold": {
-            "title": "Total Sold",
-            "type": "integer"
-          },
-          "total_value": {
-            "title": "Total Value",
-            "type": "number"
-          },
-          "uncounted_active_packs": {
-            "title": "Uncounted Active Packs",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "date",
-          "rows",
-          "total_sold",
-          "total_value",
-          "uncounted_active_packs"
-        ],
-        "title": "DaySummaryResponse",
         "type": "object"
       },
       "DepartmentImportCheckRequest": {
@@ -11992,16 +11901,6 @@
       "EmployeeDashboard": {
         "additionalProperties": false,
         "properties": {
-          "lottery": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/LotterySnapshot"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "modules": {
             "items": {
               "type": "string"
@@ -12054,7 +11953,6 @@
           "today",
           "modules",
           "store_sales",
-          "lottery",
           "register",
           "today_transfers",
           "totals"
@@ -14076,156 +13974,42 @@
         "title": "FuelUnsetGrade",
         "type": "object"
       },
-      "GameListResponse": {
+      "GroupItemsRequest": {
         "additionalProperties": false,
         "properties": {
-          "games": {
+          "add": {
             "items": {
-              "$ref": "#/components/schemas/GameRow"
+              "minimum": 1.0,
+              "type": "integer"
             },
-            "title": "Games",
+            "maxItems": 1000,
+            "title": "Add",
             "type": "array"
-          }
-        },
-        "required": [
-          "games"
-        ],
-        "title": "GameListResponse",
-        "type": "object"
-      },
-      "GameResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "game": {
-            "$ref": "#/components/schemas/GameRow"
-          }
-        },
-        "required": [
-          "game"
-        ],
-        "title": "GameResponse",
-        "type": "object"
-      },
-      "GameRow": {
-        "additionalProperties": false,
-        "properties": {
-          "game_number": {
-            "title": "Game Number",
-            "type": "string"
           },
-          "has_counts": {
-            "title": "Has Counts",
-            "type": "boolean"
-          },
-          "id": {
-            "title": "Id",
-            "type": "integer"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "ticket_price": {
-            "title": "Ticket Price",
-            "type": "number"
-          },
-          "tickets_per_pack": {
-            "title": "Tickets Per Pack",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "id",
-          "game_number",
-          "name",
-          "ticket_price",
-          "tickets_per_pack",
-          "has_counts"
-        ],
-        "title": "GameRow",
-        "type": "object"
-      },
-      "GameUpdateRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "name": {
-            "anyOf": [
-              {
-                "maxLength": 120,
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Name"
-          },
-          "ticket_price": {
+          "price": {
             "anyOf": [
               {
                 "exclusiveMinimum": 0.0,
-                "maximum": 10000.0,
+                "maximum": 10000000000.0,
                 "type": "number"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Ticket Price"
+            "title": "Price"
           },
-          "tickets_per_pack": {
-            "anyOf": [
-              {
-                "maximum": 10000.0,
-                "minimum": 1.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Tickets Per Pack"
+          "remove": {
+            "items": {
+              "minimum": 1.0,
+              "type": "integer"
+            },
+            "maxItems": 1000,
+            "title": "Remove",
+            "type": "array"
           }
         },
-        "title": "GameUpdateRequest",
-        "type": "object"
-      },
-      "GameWriteRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "game_number": {
-            "maxLength": 20,
-            "minLength": 1,
-            "title": "Game Number",
-            "type": "string"
-          },
-          "name": {
-            "maxLength": 120,
-            "minLength": 1,
-            "title": "Name",
-            "type": "string"
-          },
-          "ticket_price": {
-            "exclusiveMinimum": 0.0,
-            "maximum": 10000.0,
-            "title": "Ticket Price",
-            "type": "number"
-          },
-          "tickets_per_pack": {
-            "maximum": 10000.0,
-            "minimum": 1.0,
-            "title": "Tickets Per Pack",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "game_number",
-          "name",
-          "ticket_price",
-          "tickets_per_pack"
-        ],
-        "title": "GameWriteRequest",
+        "title": "GroupItemsRequest",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -15654,6 +15438,86 @@
         "title": "InvoiceWriteRequest",
         "type": "object"
       },
+      "ItemChangeListResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ItemChangeRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "total_pages": {
+            "title": "Total Pages",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rows",
+          "total",
+          "page",
+          "total_pages"
+        ],
+        "title": "ItemChangeListResponse",
+        "type": "object"
+      },
+      "ItemChangeRow": {
+        "additionalProperties": false,
+        "description": "What an item's price and cost were from ``changed_at`` on.",
+        "properties": {
+          "changed_at": {
+            "title": "Changed At",
+            "type": "string"
+          },
+          "cost": {
+            "title": "Cost",
+            "type": "number"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "price": {
+            "title": "Price",
+            "type": "number"
+          },
+          "source": {
+            "enum": [
+              "item",
+              "group",
+              "invoice",
+              "import",
+              "register",
+              "start"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "user_name": {
+            "title": "User Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "changed_at",
+          "price",
+          "cost",
+          "source",
+          "user_name"
+        ],
+        "title": "ItemChangeRow",
+        "type": "object"
+      },
       "ItemListResponse": {
         "additionalProperties": false,
         "properties": {
@@ -15820,6 +15684,17 @@
             ],
             "title": "Case Discount"
           },
+          "case_rebate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case Rebate"
+          },
           "case_size": {
             "anyOf": [
               {
@@ -15830,6 +15705,21 @@
               }
             ],
             "title": "Case Size"
+          },
+          "category_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Id"
+          },
+          "category_name": {
+            "title": "Category Name",
+            "type": "string"
           },
           "cost": {
             "title": "Cost",
@@ -15854,17 +15744,98 @@
             "title": "Id",
             "type": "integer"
           },
+          "is_discountable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Discountable"
+          },
           "is_ebt": {
-            "title": "Is Ebt",
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Ebt"
+          },
+          "is_for_sale": {
+            "title": "Is For Sale",
             "type": "boolean"
           },
           "is_taxable": {
-            "title": "Is Taxable",
-            "type": "boolean"
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Taxable"
           },
           "item_number": {
             "title": "Item Number",
             "type": "string"
+          },
+          "linked_item_code": {
+            "title": "Linked Item Code",
+            "type": "string"
+          },
+          "linked_item_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Linked Item Id"
+          },
+          "linked_item_name": {
+            "title": "Linked Item Name",
+            "type": "string"
+          },
+          "margin_goal": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Margin Goal"
+          },
+          "min_age": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Age"
+          },
+          "nacs_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nacs Code"
           },
           "name": {
             "title": "Name",
@@ -15874,13 +15845,28 @@
             "title": "Pos Code",
             "type": "string"
           },
-          "pos_code_format": {
-            "title": "Pos Code Format",
-            "type": "string"
-          },
           "price": {
             "title": "Price",
             "type": "number"
+          },
+          "price_group_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Group Id"
+          },
+          "price_group_name": {
+            "title": "Price Group Name",
+            "type": "string"
+          },
+          "price_required": {
+            "title": "Price Required",
+            "type": "boolean"
           },
           "product_id": {
             "anyOf": [
@@ -15893,12 +15879,57 @@
             ],
             "title": "Product Id"
           },
+          "quantity_allowed": {
+            "title": "Quantity Allowed",
+            "type": "boolean"
+          },
+          "quantity_required": {
+            "title": "Quantity Required",
+            "type": "boolean"
+          },
+          "receipt_name": {
+            "title": "Receipt Name",
+            "type": "string"
+          },
+          "return_price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Return Price"
+          },
           "size": {
             "title": "Size",
             "type": "string"
           },
           "source": {
             "title": "Source",
+            "type": "string"
+          },
+          "taxed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Taxed"
+          },
+          "unit_of_measure": {
+            "enum": [
+              "each",
+              "pound",
+              "ounce",
+              "gallon",
+              "liter"
+            ],
+            "title": "Unit Of Measure",
             "type": "string"
           },
           "vendor_id": {
@@ -15920,22 +15951,41 @@
         "required": [
           "id",
           "pos_code",
-          "pos_code_format",
           "name",
+          "receipt_name",
           "department_id",
           "department_name",
+          "category_id",
+          "category_name",
+          "price_group_id",
+          "price_group_name",
           "vendor_id",
           "vendor_name",
-          "price",
-          "cost",
-          "is_taxable",
-          "source",
           "item_number",
           "size",
+          "unit_of_measure",
+          "price",
+          "price_required",
+          "return_price",
+          "cost",
           "case_size",
           "case_cost",
           "case_discount",
+          "case_rebate",
+          "margin_goal",
+          "is_taxable",
           "is_ebt",
+          "is_discountable",
+          "min_age",
+          "nacs_code",
+          "taxed",
+          "quantity_allowed",
+          "quantity_required",
+          "linked_item_id",
+          "linked_item_code",
+          "linked_item_name",
+          "is_for_sale",
+          "source",
           "product_id"
         ],
         "title": "ItemRow",
@@ -15943,6 +15993,7 @@
       },
       "ItemUpdateRequest": {
         "additionalProperties": false,
+        "description": "Only what is sent changes; null takes a value off.",
         "properties": {
           "case_cost": {
             "anyOf": [
@@ -15970,20 +16021,7 @@
             ],
             "title": "Case Discount"
           },
-          "case_size": {
-            "anyOf": [
-              {
-                "maximum": 1000000.0,
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Case Size"
-          },
-          "cost": {
+          "case_rebate": {
             "anyOf": [
               {
                 "maximum": 10000000000.0,
@@ -15994,161 +16032,7 @@
                 "type": "null"
               }
             ],
-            "title": "Cost"
-          },
-          "department_id": {
-            "anyOf": [
-              {
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Department Id"
-          },
-          "is_ebt": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Is Ebt"
-          },
-          "is_taxable": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Is Taxable"
-          },
-          "item_number": {
-            "anyOf": [
-              {
-                "maxLength": 40,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Item Number"
-          },
-          "name": {
-            "anyOf": [
-              {
-                "maxLength": 160,
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Name"
-          },
-          "pos_code": {
-            "anyOf": [
-              {
-                "maxLength": 30,
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Pos Code"
-          },
-          "pos_code_format": {
-            "anyOf": [
-              {
-                "pattern": "^(upc|plu)$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Pos Code Format"
-          },
-          "price": {
-            "anyOf": [
-              {
-                "maximum": 10000000000.0,
-                "minimum": 0.0,
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Price"
-          },
-          "size": {
-            "anyOf": [
-              {
-                "maxLength": 40,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Size"
-          },
-          "vendor_id": {
-            "anyOf": [
-              {
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Vendor Id"
-          }
-        },
-        "title": "ItemUpdateRequest",
-        "type": "object"
-      },
-      "ItemWriteRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "case_cost": {
-            "anyOf": [
-              {
-                "maximum": 10000000000.0,
-                "minimum": 0.0,
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Case Cost"
-          },
-          "case_discount": {
-            "anyOf": [
-              {
-                "maximum": 10000000000.0,
-                "minimum": 0.0,
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Case Discount"
+            "title": "Case Rebate"
           },
           "case_size": {
             "anyOf": [
@@ -16162,6 +16046,18 @@
               }
             ],
             "title": "Case Size"
+          },
+          "category_id": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Id"
           },
           "cost": {
             "default": 0,
@@ -16182,15 +16078,43 @@
             ],
             "title": "Department Id"
           },
+          "is_discountable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Discountable"
+          },
           "is_ebt": {
-            "default": false,
-            "title": "Is Ebt",
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Ebt"
+          },
+          "is_for_sale": {
+            "default": true,
+            "title": "Is For Sale",
             "type": "boolean"
           },
           "is_taxable": {
-            "default": true,
-            "title": "Is Taxable",
-            "type": "boolean"
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Taxable"
           },
           "item_number": {
             "default": "",
@@ -16198,22 +16122,68 @@
             "title": "Item Number",
             "type": "string"
           },
+          "linked_item_id": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Linked Item Id"
+          },
+          "margin_goal": {
+            "anyOf": [
+              {
+                "exclusiveMaximum": 100.0,
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Margin Goal"
+          },
+          "min_age": {
+            "anyOf": [
+              {
+                "maximum": 99.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Age"
+          },
+          "nacs_code": {
+            "anyOf": [
+              {
+                "maxLength": 10,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nacs Code"
+          },
           "name": {
+            "default": "",
             "maxLength": 160,
             "minLength": 1,
             "title": "Name",
             "type": "string"
           },
           "pos_code": {
-            "maxLength": 30,
+            "default": "",
+            "maxLength": 100,
             "minLength": 1,
             "title": "Pos Code",
-            "type": "string"
-          },
-          "pos_code_format": {
-            "default": "upc",
-            "pattern": "^(upc|plu)$",
-            "title": "Pos Code Format",
             "type": "string"
           },
           "price": {
@@ -16223,10 +16193,358 @@
             "title": "Price",
             "type": "number"
           },
+          "price_group_id": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Group Id"
+          },
+          "price_required": {
+            "default": false,
+            "title": "Price Required",
+            "type": "boolean"
+          },
+          "price_whole_group": {
+            "default": false,
+            "title": "Price Whole Group",
+            "type": "boolean"
+          },
+          "quantity_allowed": {
+            "default": true,
+            "title": "Quantity Allowed",
+            "type": "boolean"
+          },
+          "quantity_required": {
+            "default": false,
+            "title": "Quantity Required",
+            "type": "boolean"
+          },
+          "receipt_name": {
+            "default": "",
+            "maxLength": 160,
+            "title": "Receipt Name",
+            "type": "string"
+          },
+          "return_price": {
+            "anyOf": [
+              {
+                "maximum": 10000000000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Return Price"
+          },
           "size": {
             "default": "",
             "maxLength": 40,
             "title": "Size",
+            "type": "string"
+          },
+          "unit_of_measure": {
+            "default": "each",
+            "enum": [
+              "each",
+              "pound",
+              "ounce",
+              "gallon",
+              "liter"
+            ],
+            "title": "Unit Of Measure",
+            "type": "string"
+          },
+          "vendor_id": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vendor Id"
+          }
+        },
+        "title": "ItemUpdateRequest",
+        "type": "object"
+      },
+      "ItemWriteRequest": {
+        "additionalProperties": false,
+        "description": "An item, as Gilbarco's Item Maintenance asks it, plus what the\nstore buys it for. A field that follows the department is null.",
+        "properties": {
+          "case_cost": {
+            "anyOf": [
+              {
+                "maximum": 10000000000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case Cost"
+          },
+          "case_discount": {
+            "anyOf": [
+              {
+                "maximum": 10000000000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case Discount"
+          },
+          "case_rebate": {
+            "anyOf": [
+              {
+                "maximum": 10000000000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case Rebate"
+          },
+          "case_size": {
+            "anyOf": [
+              {
+                "maximum": 1000000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case Size"
+          },
+          "category_id": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Id"
+          },
+          "cost": {
+            "default": 0,
+            "maximum": 10000000000.0,
+            "minimum": 0.0,
+            "title": "Cost",
+            "type": "number"
+          },
+          "department_id": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Department Id"
+          },
+          "is_discountable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Discountable"
+          },
+          "is_ebt": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Ebt"
+          },
+          "is_for_sale": {
+            "default": true,
+            "title": "Is For Sale",
+            "type": "boolean"
+          },
+          "is_taxable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Taxable"
+          },
+          "item_number": {
+            "default": "",
+            "maxLength": 40,
+            "title": "Item Number",
+            "type": "string"
+          },
+          "linked_item_id": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Linked Item Id"
+          },
+          "margin_goal": {
+            "anyOf": [
+              {
+                "exclusiveMaximum": 100.0,
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Margin Goal"
+          },
+          "min_age": {
+            "anyOf": [
+              {
+                "maximum": 99.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Age"
+          },
+          "nacs_code": {
+            "anyOf": [
+              {
+                "maxLength": 10,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nacs Code"
+          },
+          "name": {
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "pos_code": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Pos Code",
+            "type": "string"
+          },
+          "price": {
+            "default": 0,
+            "maximum": 10000000000.0,
+            "minimum": 0.0,
+            "title": "Price",
+            "type": "number"
+          },
+          "price_group_id": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Group Id"
+          },
+          "price_required": {
+            "default": false,
+            "title": "Price Required",
+            "type": "boolean"
+          },
+          "price_whole_group": {
+            "default": false,
+            "title": "Price Whole Group",
+            "type": "boolean"
+          },
+          "quantity_allowed": {
+            "default": true,
+            "title": "Quantity Allowed",
+            "type": "boolean"
+          },
+          "quantity_required": {
+            "default": false,
+            "title": "Quantity Required",
+            "type": "boolean"
+          },
+          "receipt_name": {
+            "default": "",
+            "maxLength": 160,
+            "title": "Receipt Name",
+            "type": "string"
+          },
+          "return_price": {
+            "anyOf": [
+              {
+                "maximum": 10000000000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Return Price"
+          },
+          "size": {
+            "default": "",
+            "maxLength": 40,
+            "title": "Size",
+            "type": "string"
+          },
+          "unit_of_measure": {
+            "default": "each",
+            "enum": [
+              "each",
+              "pound",
+              "ounce",
+              "gallon",
+              "liter"
+            ],
+            "title": "Unit Of Measure",
             "type": "string"
           },
           "vendor_id": {
@@ -16514,6 +16832,32 @@
         "title": "LinkReturnChecksRequest",
         "type": "object"
       },
+      "ListItemsRequest": {
+        "additionalProperties": false,
+        "description": "Items to put in a category and to take out of it.",
+        "properties": {
+          "add": {
+            "items": {
+              "minimum": 1.0,
+              "type": "integer"
+            },
+            "maxItems": 1000,
+            "title": "Add",
+            "type": "array"
+          },
+          "remove": {
+            "items": {
+              "minimum": 1.0,
+              "type": "integer"
+            },
+            "maxItems": 1000,
+            "title": "Remove",
+            "type": "array"
+          }
+        },
+        "title": "ListItemsRequest",
+        "type": "object"
+      },
       "LoginCrossStoreRequest": {
         "additionalProperties": false,
         "description": "POST body for /auth/login-cross-store. The SPA's generic\nlanding page doesn't know which store a user belongs to \u2014 this\nendpoint takes username + password only and looks up the\nuser's home store across all stores (first match wins).\nEmployees get rejected here because they're expected to use\ntheir store's slug-scoped sign-in URL.",
@@ -16710,276 +17054,6 @@
           "user_id"
         ],
         "title": "LoginResponse",
-        "type": "object"
-      },
-      "LotterySheetResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "balance_cents": {
-            "title": "Balance Cents",
-            "type": "integer"
-          },
-          "date": {
-            "title": "Date",
-            "type": "string"
-          },
-          "is_locked": {
-            "title": "Is Locked",
-            "type": "boolean"
-          },
-          "over_short_cents": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Over Short Cents"
-          },
-          "rows": {
-            "items": {
-              "$ref": "#/components/schemas/LotterySheetRow"
-            },
-            "title": "Rows",
-            "type": "array"
-          },
-          "saved": {
-            "title": "Saved",
-            "type": "boolean"
-          },
-          "settlements_register": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Settlements Register"
-          },
-          "updated_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Updated At"
-          },
-          "values": {
-            "additionalProperties": {
-              "type": "integer"
-            },
-            "title": "Values",
-            "type": "object"
-          }
-        },
-        "required": [
-          "date",
-          "saved",
-          "values",
-          "settlements_register",
-          "rows",
-          "balance_cents",
-          "over_short_cents",
-          "is_locked",
-          "updated_at"
-        ],
-        "title": "LotterySheetResponse",
-        "type": "object"
-      },
-      "LotterySheetRow": {
-        "additionalProperties": false,
-        "description": "One comparison: the receipt's figure against the register's.\n`key` is a receipt field, or \"payouts\" when the store rings both\nkinds of prize under one department. `register_cents` and\n`over_short_cents` are null when the register said nothing for the\nday; `own_cents` is the register's own figure whatever is typed.",
-        "properties": {
-          "key": {
-            "title": "Key",
-            "type": "string"
-          },
-          "over_short_cents": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Over Short Cents"
-          },
-          "own_cents": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Own Cents"
-          },
-          "receipt_cents": {
-            "title": "Receipt Cents",
-            "type": "integer"
-          },
-          "register_cents": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Register Cents"
-          },
-          "typed": {
-            "title": "Typed",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "key",
-          "receipt_cents",
-          "register_cents",
-          "over_short_cents",
-          "typed",
-          "own_cents"
-        ],
-        "title": "LotterySheetRow",
-        "type": "object"
-      },
-      "LotterySheetWriteRequest": {
-        "additionalProperties": false,
-        "description": "The lottery terminal's receipt for one day, in cents.\nSend only what changed: a figure left out stays as it is.\n`settlements_register` null = take the register's scratch-off\nsales; a number = what the store typed in its place.",
-        "properties": {
-          "adjustments": {
-            "anyOf": [
-              {
-                "maximum": 10000000000.0,
-                "minimum": -10000000000.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Adjustments"
-          },
-          "commissions": {
-            "anyOf": [
-              {
-                "maximum": 10000000000.0,
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Commissions"
-          },
-          "inst_cashes": {
-            "anyOf": [
-              {
-                "maximum": 10000000000.0,
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Inst Cashes"
-          },
-          "net_cashes": {
-            "anyOf": [
-              {
-                "maximum": 10000000000.0,
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Net Cashes"
-          },
-          "online_sales": {
-            "anyOf": [
-              {
-                "maximum": 10000000000.0,
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Online Sales"
-          },
-          "settlements": {
-            "anyOf": [
-              {
-                "maximum": 10000000000.0,
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Settlements"
-          },
-          "settlements_register": {
-            "anyOf": [
-              {
-                "maximum": 10000000000.0,
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Settlements Register"
-          }
-        },
-        "title": "LotterySheetWriteRequest",
-        "type": "object"
-      },
-      "LotterySnapshot": {
-        "additionalProperties": false,
-        "properties": {
-          "date": {
-            "title": "Date",
-            "type": "string"
-          },
-          "tickets_sold": {
-            "title": "Tickets Sold",
-            "type": "integer"
-          },
-          "uncounted_active_packs": {
-            "title": "Uncounted Active Packs",
-            "type": "integer"
-          },
-          "value": {
-            "title": "Value",
-            "type": "number"
-          }
-        },
-        "required": [
-          "date",
-          "tickets_sold",
-          "value",
-          "uncounted_active_packs"
-        ],
-        "title": "LotterySnapshot",
         "type": "object"
       },
       "MTBreakdownResponse": {
@@ -19422,6 +19496,22 @@
         "title": "MyStoresResponse",
         "type": "object"
       },
+      "NameRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "NameRequest",
+        "type": "object"
+      },
       "NewVsReturningResponse": {
         "additionalProperties": false,
         "properties": {
@@ -20417,282 +20507,6 @@
           "suggested"
         ],
         "title": "PLTransactionsResponse",
-        "type": "object"
-      },
-      "PackActivateRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "activated_on": {
-            "maxLength": 10,
-            "minLength": 10,
-            "title": "Activated On",
-            "type": "string"
-          },
-          "bin_number": {
-            "default": "",
-            "maxLength": 10,
-            "title": "Bin Number",
-            "type": "string"
-          },
-          "opening_ticket": {
-            "default": 0,
-            "minimum": 0.0,
-            "title": "Opening Ticket",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "activated_on"
-        ],
-        "title": "PackActivateRequest",
-        "type": "object"
-      },
-      "PackDateRequest": {
-        "additionalProperties": false,
-        "description": "Settle / return \u2014 just the effective date.",
-        "properties": {
-          "on": {
-            "maxLength": 10,
-            "minLength": 10,
-            "title": "On",
-            "type": "string"
-          }
-        },
-        "required": [
-          "on"
-        ],
-        "title": "PackDateRequest",
-        "type": "object"
-      },
-      "PackListResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "packs": {
-            "items": {
-              "$ref": "#/components/schemas/PackRow"
-            },
-            "title": "Packs",
-            "type": "array"
-          }
-        },
-        "required": [
-          "packs"
-        ],
-        "title": "PackListResponse",
-        "type": "object"
-      },
-      "PackReceiveRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "activate": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/PackActivateRequest"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "game_id": {
-            "minimum": 1.0,
-            "title": "Game Id",
-            "type": "integer"
-          },
-          "pack_number": {
-            "maxLength": 40,
-            "minLength": 1,
-            "title": "Pack Number",
-            "type": "string"
-          },
-          "received_on": {
-            "maxLength": 10,
-            "minLength": 10,
-            "title": "Received On",
-            "type": "string"
-          }
-        },
-        "required": [
-          "game_id",
-          "pack_number",
-          "received_on"
-        ],
-        "title": "PackReceiveRequest",
-        "type": "object"
-      },
-      "PackResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "pack": {
-            "$ref": "#/components/schemas/PackRow"
-          }
-        },
-        "required": [
-          "pack"
-        ],
-        "title": "PackResponse",
-        "type": "object"
-      },
-      "PackReturnRequest": {
-        "additionalProperties": false,
-        "description": "A pack that was on sale goes back with its last count: the next\nticket to sell. Not needed for one never put on sale, or already\ncounted that day.",
-        "properties": {
-          "next_ticket": {
-            "anyOf": [
-              {
-                "maximum": 10000.0,
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Next Ticket"
-          },
-          "on": {
-            "maxLength": 10,
-            "minLength": 10,
-            "title": "On",
-            "type": "string"
-          }
-        },
-        "required": [
-          "on"
-        ],
-        "title": "PackReturnRequest",
-        "type": "object"
-      },
-      "PackRow": {
-        "additionalProperties": false,
-        "properties": {
-          "activated_on": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Activated On"
-          },
-          "bin_number": {
-            "title": "Bin Number",
-            "type": "string"
-          },
-          "counted": {
-            "title": "Counted",
-            "type": "boolean"
-          },
-          "game_id": {
-            "title": "Game Id",
-            "type": "integer"
-          },
-          "game_name": {
-            "title": "Game Name",
-            "type": "string"
-          },
-          "game_number": {
-            "title": "Game Number",
-            "type": "string"
-          },
-          "id": {
-            "title": "Id",
-            "type": "integer"
-          },
-          "opening_ticket": {
-            "title": "Opening Ticket",
-            "type": "integer"
-          },
-          "pack_number": {
-            "title": "Pack Number",
-            "type": "string"
-          },
-          "received_on": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Received On"
-          },
-          "settled_on": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Settled On"
-          },
-          "status": {
-            "title": "Status",
-            "type": "string"
-          },
-          "ticket_price": {
-            "title": "Ticket Price",
-            "type": "number"
-          },
-          "tickets_per_pack": {
-            "title": "Tickets Per Pack",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "id",
-          "game_id",
-          "game_number",
-          "game_name",
-          "ticket_price",
-          "tickets_per_pack",
-          "pack_number",
-          "status",
-          "bin_number",
-          "received_on",
-          "activated_on",
-          "settled_on",
-          "opening_ticket",
-          "counted"
-        ],
-        "title": "PackRow",
-        "type": "object"
-      },
-      "PackUpdateRequest": {
-        "additionalProperties": false,
-        "description": "Fix a pack's bin or opening ticket (only while it has no count).",
-        "properties": {
-          "bin_number": {
-            "anyOf": [
-              {
-                "maxLength": 10,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Bin Number"
-          },
-          "opening_ticket": {
-            "anyOf": [
-              {
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Opening Ticket"
-          }
-        },
-        "title": "PackUpdateRequest",
         "type": "object"
       },
       "PasskeyRegisterBeginResponse": {
@@ -21939,116 +21753,210 @@
         "title": "PossibleReturnedDoubleRow",
         "type": "object"
       },
-      "PriceBookHarvestResponse": {
+      "PriceGroupListResponse": {
         "additionalProperties": false,
         "properties": {
-          "existing_count": {
-            "title": "Existing Count",
-            "type": "integer"
-          },
-          "items": {
+          "price_groups": {
             "items": {
-              "$ref": "#/components/schemas/PriceBookHarvestRow"
+              "$ref": "#/components/schemas/PriceGroupRow"
             },
-            "title": "Items",
+            "title": "Price Groups",
             "type": "array"
-          },
-          "new_count": {
-            "title": "New Count",
-            "type": "integer"
           }
         },
         "required": [
-          "items",
-          "new_count",
-          "existing_count"
+          "price_groups"
         ],
-        "title": "PriceBookHarvestResponse",
+        "title": "PriceGroupListResponse",
         "type": "object"
       },
-      "PriceBookHarvestRow": {
+      "PriceGroupResponse": {
         "additionalProperties": false,
         "properties": {
-          "already_in_price_book": {
-            "title": "Already In Price Book",
-            "type": "boolean"
+          "price_group": {
+            "$ref": "#/components/schemas/PriceGroupRow"
+          }
+        },
+        "required": [
+          "price_group"
+        ],
+        "title": "PriceGroupResponse",
+        "type": "object"
+      },
+      "PriceGroupRow": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
           },
-          "department_id": {
+          "item_count": {
+            "title": "Item Count",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "price": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "number"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Department Id"
-          },
-          "department_name": {
-            "title": "Department Name",
-            "type": "string"
-          },
-          "description": {
-            "title": "Description",
-            "type": "string"
-          },
-          "last_seen": {
-            "title": "Last Seen",
-            "type": "string"
-          },
-          "merchandise_code": {
-            "title": "Merchandise Code",
-            "type": "string"
-          },
-          "pos_code": {
-            "title": "Pos Code",
-            "type": "string"
-          },
-          "pos_code_format": {
-            "title": "Pos Code Format",
+            "title": "Price"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "item_count",
+          "price"
+        ],
+        "title": "PriceGroupRow",
+        "type": "object"
+      },
+      "PriceGroupUpdateRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Name",
             "type": "string"
           },
           "price": {
-            "title": "Price",
-            "type": "number"
-          },
-          "seen_count": {
-            "title": "Seen Count",
-            "type": "integer"
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 10000000000.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price"
           }
         },
         "required": [
-          "pos_code",
-          "pos_code_format",
-          "description",
-          "merchandise_code",
-          "department_id",
-          "department_name",
-          "price",
-          "last_seen",
-          "seen_count",
-          "already_in_price_book"
+          "name"
         ],
-        "title": "PriceBookHarvestRow",
+        "title": "PriceGroupUpdateRequest",
         "type": "object"
       },
-      "PriceBookSeedResponse": {
+      "ProductListResponse": {
         "additionalProperties": false,
         "properties": {
-          "created": {
-            "title": "Created",
+          "page": {
+            "title": "Page",
             "type": "integer"
           },
-          "skipped_existing": {
-            "title": "Skipped Existing",
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/UniversalProductRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "total_pages": {
+            "title": "Total Pages",
             "type": "integer"
           }
         },
         "required": [
-          "created",
-          "skipped_existing"
+          "rows",
+          "total",
+          "page",
+          "total_pages"
         ],
-        "title": "PriceBookSeedResponse",
+        "title": "ProductListResponse",
+        "type": "object"
+      },
+      "ProductResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "items_changed": {
+            "title": "Items Changed",
+            "type": "integer"
+          },
+          "product": {
+            "$ref": "#/components/schemas/UniversalProductRow"
+          }
+        },
+        "required": [
+          "product",
+          "items_changed"
+        ],
+        "title": "ProductResponse",
+        "type": "object"
+      },
+      "ProductUpdateRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "is_verified": {
+            "default": false,
+            "title": "Is Verified",
+            "type": "boolean"
+          },
+          "name": {
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "size": {
+            "default": "",
+            "maxLength": 40,
+            "title": "Size",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "ProductUpdateRequest",
+        "type": "object"
+      },
+      "ProductWriteRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          },
+          "is_verified": {
+            "default": false,
+            "title": "Is Verified",
+            "type": "boolean"
+          },
+          "name": {
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "size": {
+            "default": "",
+            "maxLength": 40,
+            "title": "Size",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "code"
+        ],
+        "title": "ProductWriteRequest",
         "type": "object"
       },
       "ProfileResponse": {
@@ -23719,11 +23627,9 @@
           "reason": {
             "enum": [
               "derived",
-              "commission",
               "subtotal",
               "carried",
               "fuel_invoices",
-              "lottery_sheet",
               "lottery_line",
               "typed",
               "choice",
@@ -23781,7 +23687,6 @@
               "invoices",
               "bank",
               "typed",
-              "lottery",
               "fuel",
               "estimate"
             ],
@@ -23926,10 +23831,6 @@
             "title": "Left Out",
             "type": "array"
           },
-          "lottery_over_short_cents": {
-            "title": "Lottery Over Short Cents",
-            "type": "integer"
-          },
           "net_profit_cents": {
             "title": "Net Profit Cents",
             "type": "integer"
@@ -23943,10 +23844,6 @@
           },
           "other_income_cents": {
             "title": "Other Income Cents",
-            "type": "integer"
-          },
-          "over_short_cents": {
-            "title": "Over Short Cents",
             "type": "integer"
           },
           "sales": {
@@ -23984,8 +23881,6 @@
           "expenses_cents",
           "cash_counted",
           "cash_over_short_cents",
-          "lottery_over_short_cents",
-          "over_short_cents",
           "net_profit_cents",
           "left_out",
           "checks"
@@ -25242,17 +25137,6 @@
             "title": "Code",
             "type": "string"
           },
-          "gtin": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Gtin"
-          },
           "item": {
             "anyOf": [
               {
@@ -25266,6 +25150,7 @@
           "kind": {
             "enum": [
               "gtin",
+              "custom",
               "store",
               "invalid"
             ],
@@ -25290,7 +25175,6 @@
         "required": [
           "code",
           "kind",
-          "gtin",
           "note",
           "item",
           "product"
@@ -27150,17 +27034,6 @@
             ],
             "title": "Locked At"
           },
-          "lottery_over_short_cents": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Lottery Over Short Cents"
-          },
           "notes": {
             "title": "Notes",
             "type": "string"
@@ -27227,7 +27100,6 @@
           "locked_at",
           "layout",
           "register_day",
-          "lottery_over_short_cents",
           "previous_closing"
         ],
         "title": "StoreBookDayResponse",
@@ -27762,17 +27634,6 @@
           "is_locked": {
             "title": "Is Locked",
             "type": "boolean"
-          },
-          "lottery_over_short_cents": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Lottery Over Short Cents"
           },
           "over_short_cents": {
             "title": "Over Short Cents",
@@ -33831,12 +33692,8 @@
         "additionalProperties": false,
         "description": "A shared product: only facts true at every store.",
         "properties": {
-          "brand": {
-            "title": "Brand",
-            "type": "string"
-          },
-          "gtin": {
-            "title": "Gtin",
+          "code": {
+            "title": "Code",
             "type": "string"
           },
           "id": {
@@ -33846,10 +33703,6 @@
           "is_verified": {
             "title": "Is Verified",
             "type": "boolean"
-          },
-          "nacs_code": {
-            "title": "Nacs Code",
-            "type": "string"
           },
           "name": {
             "title": "Name",
@@ -33862,11 +33715,9 @@
         },
         "required": [
           "id",
-          "gtin",
+          "code",
           "name",
-          "brand",
           "size",
-          "nacs_code",
           "is_verified"
         ],
         "title": "UniversalProductRow",
@@ -45626,6 +45477,389 @@
         ]
       }
     },
+    "/catalog/categories": {
+      "get": {
+        "operationId": "list_categories_route_catalog_categories_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Categories Route",
+        "tags": [
+          "catalog"
+        ]
+      },
+      "post": {
+        "operationId": "create_category_route_catalog_categories_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NameRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Category Route",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
+    "/catalog/categories/{row_id}": {
+      "delete": {
+        "description": "Its items stay, with none.",
+        "operationId": "delete_category_route_catalog_categories__row_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "row_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Row Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Category Route",
+        "tags": [
+          "catalog"
+        ]
+      },
+      "put": {
+        "operationId": "update_category_route_catalog_categories__row_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "row_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Row Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NameRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Category Route",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
+    "/catalog/categories/{row_id}/items": {
+      "post": {
+        "description": "Put items in the category and take others out, in one go.",
+        "operationId": "change_category_items_route_catalog_categories__row_id__items_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "row_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Row Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ListItemsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change Category Items Route",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
     "/catalog/import/modisoft": {
       "post": {
         "operationId": "import_modisoft_route_catalog_import_modisoft_post",
@@ -46215,6 +46449,40 @@
             }
           },
           {
+            "in": "query",
+            "name": "category_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "price_group_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Price Group Id"
+            }
+          },
+          {
             "description": "name, code, price or cost; empty = name A\u2192Z.",
             "in": "query",
             "name": "sort",
@@ -46472,6 +46740,79 @@
           "catalog"
         ]
       },
+      "get": {
+        "operationId": "get_item_route_catalog_items__item_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Item Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Item Route",
+        "tags": [
+          "catalog"
+        ]
+      },
       "put": {
         "operationId": "update_item_route_catalog_items__item_id__put",
         "parameters": [
@@ -46551,6 +46892,491 @@
           }
         },
         "summary": "Update Item Route",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
+    "/catalog/items/{item_id}/changes": {
+      "get": {
+        "operationId": "item_changes_route_catalog_items__item_id__changes_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Item Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "1-based page number",
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "description": "1-based page number",
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Rows per page (1 to 200)",
+            "in": "query",
+            "name": "per_page",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Rows per page (1 to 200)",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Per Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemChangeListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Item Changes Route",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
+    "/catalog/price-groups": {
+      "get": {
+        "operationId": "list_price_groups_route_catalog_price_groups_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceGroupListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Price Groups Route",
+        "tags": [
+          "catalog"
+        ]
+      },
+      "post": {
+        "operationId": "create_price_group_route_catalog_price_groups_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NameRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceGroupResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Price Group Route",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
+    "/catalog/price-groups/{row_id}": {
+      "delete": {
+        "description": "Its items stay, with none.",
+        "operationId": "delete_price_group_route_catalog_price_groups__row_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "row_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Row Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Price Group Route",
+        "tags": [
+          "catalog"
+        ]
+      },
+      "put": {
+        "operationId": "update_price_group_route_catalog_price_groups__row_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "row_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Row Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PriceGroupUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceGroupResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Price Group Route",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
+    "/catalog/price-groups/{row_id}/items": {
+      "post": {
+        "description": "Put items in the group, at its price, and take others out.",
+        "operationId": "change_price_group_items_route_catalog_price_groups__row_id__items_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "row_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Row Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GroupItemsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceGroupResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change Price Group Items Route",
         "tags": [
           "catalog"
         ]
@@ -55071,1344 +55897,6 @@
         ]
       }
     },
-    "/lottery/day/{day}": {
-      "get": {
-        "operationId": "day_summary_route_lottery_day__day__get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "day",
-            "required": true,
-            "schema": {
-              "maxLength": 10,
-              "minLength": 10,
-              "title": "Day",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DaySummaryResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Day Summary Route",
-        "tags": [
-          "lottery"
-        ]
-      }
-    },
-    "/lottery/day/{day}/counts": {
-      "post": {
-        "operationId": "record_count_route_lottery_day__day__counts_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "day",
-            "required": true,
-            "schema": {
-              "maxLength": 10,
-              "minLength": 10,
-              "title": "Day",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/DayCountWriteRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DaySummaryResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Record Count Route",
-        "tags": [
-          "lottery"
-        ]
-      }
-    },
-    "/lottery/games": {
-      "get": {
-        "operationId": "list_games_route_lottery_games_get",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GameListResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "List Games Route",
-        "tags": [
-          "lottery"
-        ]
-      },
-      "post": {
-        "operationId": "create_game_route_lottery_games_post",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/GameWriteRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GameResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Create Game Route",
-        "tags": [
-          "lottery"
-        ]
-      }
-    },
-    "/lottery/games/{game_id}": {
-      "delete": {
-        "operationId": "delete_game_route_lottery_games__game_id__delete",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "game_id",
-            "required": true,
-            "schema": {
-              "minimum": 1,
-              "title": "Game Id",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OkResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Delete Game Route",
-        "tags": [
-          "lottery"
-        ]
-      },
-      "put": {
-        "operationId": "update_game_route_lottery_games__game_id__put",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "game_id",
-            "required": true,
-            "schema": {
-              "minimum": 1,
-              "title": "Game Id",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/GameUpdateRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GameResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Update Game Route",
-        "tags": [
-          "lottery"
-        ]
-      }
-    },
-    "/lottery/packs": {
-      "get": {
-        "operationId": "list_packs_route_lottery_packs_get",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "status",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maxLength": 80,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Status"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PackListResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "List Packs Route",
-        "tags": [
-          "lottery"
-        ]
-      },
-      "post": {
-        "operationId": "receive_pack_route_lottery_packs_post",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PackReceiveRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PackResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Receive Pack Route",
-        "tags": [
-          "lottery"
-        ]
-      }
-    },
-    "/lottery/packs/{pack_id}": {
-      "delete": {
-        "operationId": "delete_pack_route_lottery_packs__pack_id__delete",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "pack_id",
-            "required": true,
-            "schema": {
-              "minimum": 1,
-              "title": "Pack Id",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OkResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Delete Pack Route",
-        "tags": [
-          "lottery"
-        ]
-      },
-      "put": {
-        "operationId": "update_pack_route_lottery_packs__pack_id__put",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "pack_id",
-            "required": true,
-            "schema": {
-              "minimum": 1,
-              "title": "Pack Id",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PackUpdateRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PackResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Update Pack Route",
-        "tags": [
-          "lottery"
-        ]
-      }
-    },
-    "/lottery/packs/{pack_id}/activate": {
-      "post": {
-        "operationId": "activate_pack_route_lottery_packs__pack_id__activate_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "pack_id",
-            "required": true,
-            "schema": {
-              "minimum": 1,
-              "title": "Pack Id",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PackActivateRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PackResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Activate Pack Route",
-        "tags": [
-          "lottery"
-        ]
-      }
-    },
-    "/lottery/packs/{pack_id}/reopen": {
-      "post": {
-        "operationId": "reopen_pack_route_lottery_packs__pack_id__reopen_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "pack_id",
-            "required": true,
-            "schema": {
-              "minimum": 1,
-              "title": "Pack Id",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PackResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Reopen Pack Route",
-        "tags": [
-          "lottery"
-        ]
-      }
-    },
-    "/lottery/packs/{pack_id}/return": {
-      "post": {
-        "operationId": "return_pack_route_lottery_packs__pack_id__return_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "pack_id",
-            "required": true,
-            "schema": {
-              "minimum": 1,
-              "title": "Pack Id",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PackReturnRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PackResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Return Pack Route",
-        "tags": [
-          "lottery"
-        ]
-      }
-    },
-    "/lottery/packs/{pack_id}/settle": {
-      "post": {
-        "operationId": "settle_pack_route_lottery_packs__pack_id__settle_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "pack_id",
-            "required": true,
-            "schema": {
-              "minimum": 1,
-              "title": "Pack Id",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PackDateRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PackResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Settle Pack Route",
-        "tags": [
-          "lottery"
-        ]
-      }
-    },
-    "/lottery/sheet/{day}": {
-      "delete": {
-        "description": "Take a day's receipt off again, for one typed on the wrong day.",
-        "operationId": "clear_lottery_sheet_route_lottery_sheet__day__delete",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "day",
-            "required": true,
-            "schema": {
-              "maxLength": 10,
-              "minLength": 10,
-              "title": "Day",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LotterySheetResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Clear Lottery Sheet Route",
-        "tags": [
-          "lottery"
-        ]
-      },
-      "get": {
-        "description": "The lottery terminal's receipt for one day against the\nregister's lottery departments (owner, 2026-12-15).",
-        "operationId": "lottery_sheet_route_lottery_sheet__day__get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "day",
-            "required": true,
-            "schema": {
-              "maxLength": 10,
-              "minLength": 10,
-              "title": "Day",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LotterySheetResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Lottery Sheet Route",
-        "tags": [
-          "lottery"
-        ]
-      },
-      "put": {
-        "description": "Save the day's receipt. Cashiers hold lottery.create, like the\nday-close counts.",
-        "operationId": "save_lottery_sheet_route_lottery_sheet__day__put",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "day",
-            "required": true,
-            "schema": {
-              "maxLength": 10,
-              "minLength": 10,
-              "title": "Day",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/LotterySheetWriteRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LotterySheetResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Save Lottery Sheet Route",
-        "tags": [
-          "lottery"
-        ]
-      }
-    },
     "/maintenance-status": {
       "get": {
         "description": "Public (no auth) \u2014 returns maintenance mode state so the\nSPA can show a banner without a separate superadmin call.\nRate limited per address (invariant 20): every open tab asks\nabout once a minute, so the limit only bites a flood.",
@@ -58959,208 +58447,6 @@
           }
         },
         "summary": "Item Movement Route",
-        "tags": [
-          "posimport"
-        ]
-      }
-    },
-    "/posimport/naxml/pricebook-export": {
-      "get": {
-        "description": "Download the price book as a NAXML ItemMaintenance file\n(G-4, BETA) for Gilbarco Passport's back-office import \u2014 the\nwrite-back half of the loop. ``changed_since`` limits to\nrecent edits (\"send today's price changes\"); omitted exports\nthe full book. Read-only: no audit row (invariant #7 covers\nmutations).",
-        "operationId": "pricebook_export_route_posimport_naxml_pricebook_export_get",
-        "parameters": [
-          {
-            "description": "YYYY-MM-DD \u2014 only items updated on/after",
-            "in": "query",
-            "name": "changed_since",
-            "required": false,
-            "schema": {
-              "default": "",
-              "description": "YYYY-MM-DD \u2014 only items updated on/after",
-              "title": "Changed Since",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Pricebook Export Route",
-        "tags": [
-          "posimport"
-        ]
-      }
-    },
-    "/posimport/pricebook/commit": {
-      "post": {
-        "operationId": "pricebook_commit_route_posimport_pricebook_commit_post",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PriceBookSeedResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Pricebook Commit Route",
-        "tags": [
-          "posimport"
-        ]
-      }
-    },
-    "/posimport/pricebook/preview": {
-      "get": {
-        "description": "Distinct sellable items the store's register sold (its booked\ndays, and the newest week still waiting to be booked): what a seed\nrun would create. Writes the price\nbook, so it carries catalog.update rather than the day-close\npermission the rest of this router uses.",
-        "operationId": "pricebook_preview_route_posimport_pricebook_preview_get",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PriceBookHarvestResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Pricebook Preview Route",
         "tags": [
           "posimport"
         ]
@@ -66958,6 +66244,382 @@
           }
         },
         "summary": "Set Maintenance Route",
+        "tags": [
+          "superadmin"
+        ]
+      }
+    },
+    "/superadmin/products": {
+      "get": {
+        "operationId": "superadmin_products_route_superadmin_products_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 160,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "checked",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Checked"
+            }
+          },
+          {
+            "description": "name, code or size; empty = name A\u2192Z.",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "name, code or size; empty = name A\u2192Z.",
+              "title": "Sort",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dir",
+            "required": false,
+            "schema": {
+              "default": "asc",
+              "pattern": "^(asc|desc)$",
+              "title": "Dir",
+              "type": "string"
+            }
+          },
+          {
+            "description": "1-based page number",
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "description": "1-based page number",
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Rows per page (1 to 200)",
+            "in": "query",
+            "name": "per_page",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Rows per page (1 to 200)",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Per Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Superadmin Products Route",
+        "tags": [
+          "superadmin"
+        ]
+      },
+      "post": {
+        "description": "Add one, or bring back a deleted one of that code.",
+        "operationId": "superadmin_create_product_route_superadmin_products_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductWriteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Superadmin Create Product Route",
+        "tags": [
+          "superadmin"
+        ]
+      }
+    },
+    "/superadmin/products/{product_id}": {
+      "delete": {
+        "description": "Off the shared list. The stores' items stay.",
+        "operationId": "superadmin_delete_product_route_superadmin_products__product_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "product_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Product Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Superadmin Delete Product Route",
+        "tags": [
+          "superadmin"
+        ]
+      },
+      "put": {
+        "description": "A corrected name or size, also on every store item that still had\nthe old one.",
+        "operationId": "superadmin_update_product_route_superadmin_products__product_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "product_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Product Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Superadmin Update Product Route",
         "tags": [
           "superadmin"
         ]

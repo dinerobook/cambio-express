@@ -35,7 +35,7 @@ const PL: RetailPLData = {
       cost_cents: 270_000, no_cost_gallons: 0,
     }],
   },
-  other_income: [line("lottery_commission", "", 5_000, "lottery")],
+  other_income: [line("lottery_estimate", "", 5_000, "estimate")],
   expenses: [
     line("pl_rent", "Rent", 200_000, "typed"),
     line("pl_power", "Power", 30_000, "bank", { auto_cents: 25_000 }),
@@ -43,7 +43,7 @@ const PL: RetailPLData = {
   sales_cents: 1_000_000, cost_cents: 600_000, store_profit_cents: 400_000,
   fuel_profit_cents: 30_000, other_income_cents: 5_000,
   gross_profit_cents: 435_000, expenses_cents: 230_000, cash_counted: false,
-  cash_over_short_cents: 0, lottery_over_short_cents: 0, over_short_cents: 0,
+  cash_over_short_cents: 0,
   net_profit_cents: 205_000,
   left_out: [
     { key: "pl_rent", name: "Rent", amount_cents: 200_000, reason: "typed", bank: false },
@@ -99,7 +99,7 @@ describe("Retail P&L", () => {
     expect(rowOf("Vendor invoices").getByText("-$6,000.00")).toBeInTheDocument();
     expect(rowOf("Vendor invoices").getByText("2 invoices")).toBeInTheDocument();
     expect(rowOf("Power").getByText("Bank")).toBeInTheDocument();
-    expect(rowOf("Lottery commission").getByText("Lottery page")).toBeInTheDocument();
+    expect(rowOf("Lottery commission").getByText("Estimate")).toBeInTheDocument();
     expect(screen.getAllByText("$4,350.00").length).toBeGreaterThan(0);
   });
 
@@ -126,7 +126,9 @@ describe("Retail P&L", () => {
     mockFetch(routes({
       "GET /api/v2/retail-pl": {
         body: {
-          ...PL, left_out: [{
+          ...PL,
+          other_income: [line("line:9", "Lottery commission", 5_000, "book")],
+          left_out: [{
             key: "lottery_estimate", name: "", amount_cents: 5_000,
             reason: "real_commission", bank: false,
           }],

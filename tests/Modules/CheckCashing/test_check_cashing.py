@@ -246,7 +246,7 @@ class TestOptIn:
             u = db.session.query(User).filter(
                 User.username.like("limited_%"),
             ).first()
-            u.module_access = "module_lottery"
+            u.module_access = "module_price_book"
             db.session.commit()
         after = client.get(url, headers=_h(jwt)).json()["features"]
         assert "check_desk" in after
