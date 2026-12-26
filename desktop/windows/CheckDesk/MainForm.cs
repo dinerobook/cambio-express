@@ -90,9 +90,15 @@ internal sealed class MainForm : Form
 
     protected override void WndProc(ref Message m)
     {
-        if (WindowMenu.IsScannerCheck(m))
+        if (WindowMenu.Is(m, WindowMenu.ScannerCheck))
         {
             _ = ShowScannerCheckAsync();
+            return;
+        }
+        if (WindowMenu.Is(m, WindowMenu.OldProgram))
+        {
+            using var form = new OldProgramForm(_log, Path.GetDirectoryName(_dataFolder)!);
+            form.ShowDialog(this);
             return;
         }
         base.WndProc(ref m);

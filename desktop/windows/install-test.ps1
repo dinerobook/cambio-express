@@ -73,6 +73,62 @@ Wait-For 'set up again over an open window' {
 }
 New-Log
 
+# "Old program layout…" on a real Access database, made here by Windows'
+# own (32-bit) Jet engine: the report tells the layout, holds no value,
+# and leaves the file as it was and no copy behind.
+$old = Join-Path ([IO.Path]::GetTempPath()) 'check-desk-old-program'
+New-Item -ItemType Directory -Force $old | Out-Null
+$make = Join-Path $old 'make.ps1'
+@'
+param([string] $File, [string] $Password)
+$ErrorActionPreference = 'Stop'
+$with = "Provider=Microsoft.Jet.OLEDB.4.0;Data Source=$File;"
+if ($Password) { $with += "Jet OLEDB:Database Password=$Password;" }
+(New-Object -ComObject ADOX.Catalog).Create($with) | Out-Null
+$db = New-Object System.Data.OleDb.OleDbConnection $with
+$db.Open()
+function Run([string] $sql, [byte[]] $picture) {
+  $command = $db.CreateCommand(); $command.CommandText = $sql
+  if ($picture) { $command.Parameters.AddWithValue('p', $picture) | Out-Null }
+  $command.ExecuteNonQuery() | Out-Null
+}
+Run 'CREATE TABLE Customer (ID INTEGER PRIMARY KEY, FullName TEXT(80), SSN TEXT(20), DOB DATETIME, Fee CURRENCY, Notes MEMO, Photo IMAGE)'
+Run 'CREATE TABLE [Cashed Check] (ID COUNTER PRIMARY KEY, CustomerID INTEGER REFERENCES Customer (ID), Amount CURRENCY, IsBad BIT)'
+Run "INSERT INTO Customer VALUES (41873, 'Marisol Quintanilla', '412-55-9083', #7/19/1983#, 1.75, 'owes a lot', ?)" ([byte[]](0xFF, 0xD8, 0xFF, 0xE0, 1, 2))
+Run "INSERT INTO Customer VALUES (41874, 'Ed Smith', NULL, #2/3/1990#, 0, NULL, ?)" ([byte[]](0x91, 0x02, 0xAB, 7))
+Run 'INSERT INTO [Cashed Check] (CustomerID, Amount, IsBad) VALUES (41873, 812.44, TRUE)'
+$db.Close()
+'@ | Set-Content $make
+$shell32 = Join-Path $env:WINDIR 'SysWOW64\WindowsPowerShell\v1.0\powershell.exe'
+function Get-Layout([string] $name, [string] $password) {
+  $folder = Join-Path $old $name
+  New-Item -ItemType Directory -Force $folder | Out-Null
+  $file = Join-Path $folder 'check.mdb'
+  & $shell32 -NoProfile -ExecutionPolicy Bypass -File $make -File $file -Password $password | Write-Host
+  if ($LASTEXITCODE) { throw 'The sample database was not made' }
+  $before = (Get-FileHash $file).Hash
+  $report = Join-Path $old "$name.txt"
+  Start-Process $exe -ArgumentList '--old-program', "`"$file`"", '--report', "`"$report`"" -Wait
+  if ((Get-FileHash $file).Hash -ne $before) { throw 'The old database was changed' }
+  if (Test-Path (Join-Path $env:LOCALAPPDATA 'DineroBook\CheckDesk\old-program-copy')) { throw 'A copy was left behind' }
+  $text = Get-Content $report -Raw
+  Write-Host $text
+  $text
+}
+$layout = Get-Layout 'open' ''
+foreach ($part in 'Tables: 2', '[Customer] 2 rows', '[Cashed Check] 1 rows', 'key: ID', '3 digits - 2 digits - 4 digits',
+  'years 1983 to 1990', 'JPEG picture (50%), unknown, may be encrypted (50%)', 'yes or no',
+  'Cashed Check.CustomerID -> Customer.ID') {
+  if (-not $layout.Contains($part)) { throw "The layout report misses: $part" }
+}
+foreach ($value in 'Marisol', 'Quintanilla', 'Smith', '412', '9083', '41873', '812', 'owes') {
+  if ($layout.Contains($value)) { throw "The layout report shows a value: $value" }
+}
+if (-not (Get-Layout 'locked' 'secret').Contains('locks its database with a password')) {
+  throw 'A database with a password was not refused'
+}
+Write-Host 'OK: old program layout'
+
 Open-App
 Wait-Log 'page: opened'
 Wait-Log 'update: 99.0.0 downloaded'
@@ -97,6 +153,12 @@ Save-Picture 'after-update'
 $keys = @(Select-String -Path $log -Pattern ' key: ([0-9A-F]{12}) ' | ForEach-Object { $_.Matches[0].Groups[1].Value })
 if ($keys.Count -ne 2 -or $keys[0] -ne $keys[1]) { throw "The computer's key did not stay: $keys" }
 Write-Host 'OK: same key after the update'
+
+# "Old program layout…" opens from the title bar's menu.
+Add-Type -Namespace Native -Name User32 -MemberDefinition '[DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint message, IntPtr w, IntPtr l);'
+[Native.User32]::PostMessage((Get-Process DineroBookCheckDesk).MainWindowHandle, 0x0112, [IntPtr] 0x20, [IntPtr]::Zero) | Out-Null
+Start-Sleep 3
+Save-Picture 'old-program'
 
 Get-Process DineroBookCheckDesk | Stop-Process
 Start-Process (Join-Path $app 'Update.exe') -ArgumentList 'uninstall', '--silent' -Wait

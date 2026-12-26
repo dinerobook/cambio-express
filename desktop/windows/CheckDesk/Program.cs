@@ -28,6 +28,24 @@ internal static class Program
         Directory.CreateDirectory(folder);
         var log = new AppLog(folder);
 
+        // For the install test: the same look as "Old program layout…",
+        // without a window.
+        if (Option(args, "--old-program") is { } old && Option(args, "--report") is { } report)
+        {
+            string text;
+            try
+            {
+                text = OldProgramForm.LookAsync(old, OldProgramForm.WorkFolder(folder), _ => { }, default)
+                    .GetAwaiter().GetResult();
+            }
+            catch (Exception e)
+            {
+                text = $"FAILED {e}";
+            }
+            File.WriteAllText(report, text);
+            return;
+        }
+
         using var single = new Mutex(false, "DineroBookCheckDesk");
         if (!OtherWindow.MakeWay(() => Take(single), log)) return;
 
