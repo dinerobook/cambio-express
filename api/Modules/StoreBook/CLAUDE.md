@@ -63,12 +63,12 @@ Modisoft; until then Sales and Tenders, and the code keeps the keys
 
 ## No Registers section on the day
 The day page used to end with a "Registers" section: one row per
-register (from booked tickets or keyed by hand), with the counted
+register (from booked transactions or keyed by hand), with the counted
 drawer cash and that drawer's over/short. The owner had it removed
 (2026-11-23), and the dashboard's "Drawer over / short" tile with it,
 since nobody can count a drawer any more.
 
-- Booking a day's tickets still writes `retail_register_close` rows
+- Booking a day's transactions still writes `retail_register_close` rows
   (`commit_business_day`): the dashboard's sales, the department
   reports and the accountant's journal export read them. Only the
   screen is gone.
@@ -234,9 +234,9 @@ again. A line the register fills asks before it is switched off.
 
 ## The chart of accounts
 `Services/accounts.py`, table `retail_store_book_account`, page
-`/account/chart-of-accounts` (sidebar: Account, beside Departments since
+`/account/chart-of-accounts` (sidebar: Setup, beside Departments since
 2026-12-01; the old `/store-book/accounts` redirects; only with `register_day_book`
-on and Edit on the daily book). The owner asked for it on 2026-11-28
+on and `chart_of_accounts.update`). The owner asked for it on 2026-11-28
 (Modisoft calls its own such page "COA"); its UI is ours, not a copy.
 
 - **One rule, the page's promise:** a line is the sum of everything

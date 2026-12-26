@@ -44,7 +44,7 @@ pytest tests/ --ignore=tests/smoke   # skip browser tests if no Chromium
 
 # 5. SPA build + lint
 cd frontend && npm run build   # writes to frontend/dist/
-cd frontend && npm run lint    # eslint --max-warnings 0
+cd frontend && npm run lint -- --max-warnings 0   # eslint; a warning fails, as in CI
 ```
 
 First boot on an empty database seeds one login, `superadmin /
@@ -157,16 +157,16 @@ seeding isn't required on every restart.
 |---|---|
 | **Add a new SPA page** | `frontend/src/routes/NewPage.tsx` (+ co-located `NewPage.module.css` for page-specific styles) + register in `frontend/src/App.tsx` + matching FastAPI module in `api/Modules/<Name>/` (Controllers + Services + Repositories) + TanStack Query hook in `frontend/src/api/<name>.ts`. |
 | **Add a new column to an existing table** | Update the SQLAlchemy model under `api/Modules/<Name>/Models/`, then `alembic revision --autogenerate -m "add foo.bar"`. Review the generated migration before committing — backfills + SQLite batch-mode quirks need a human read. |
-| **Add a whole new table** | New SQLAlchemy class in the appropriate module's `Models/`. Generate the migration the same way. If it's per-store, ALSO add it to `_STORE_OWNED_MODELS` (in `api/Modules/Billing/Services/retention.py`) or the data-retention purge will leak it. |
+| **Add a whole new table** | New SQLAlchemy class in the appropriate module's `Models/`. Generate the migration the same way. If it's per-store, ALSO add its name to `STORE_OWNED_MODELS` and its class to `_store_owned_models()` (both in `api/Modules/Billing/Services/retention.py`) or the data-retention purge will leak it. |
 | **Add a FastAPI endpoint** | Find or create the module under `api/Modules/<Name>/`. Controllers (FastAPI routers) in `Controllers/`, business logic in `Services/`, DB queries in `Repositories/`, Pydantic schemas in `Requests/`. Register the router in `api/main.py`. |
-| **Add a new BI report** | Append an entry to `_BI_REPORTS` in `api/Modules/Reports/Services/__init__.py` (or the equivalent superadmin registry) with the slug + Service function. The SPA's `SuperadminBIDrilldown.tsx` auto-renders any new slug. |
-| **Add a new bank-charge auto-rule** | Append to `BUILTIN_BANK_RULES` in `api/Modules/BankSync/Services/builtin_rules.py`. Read the "Bank-charge automation" section of `CLAUDE.md` first — accounts + descriptions are sensitive and a wrong slug misroutes money on live P&L. |
-| **Tighten password / 2FA / passkey behavior** | `api/Modules/Auth/Controllers/__init__.py` for the request layer; helpers (`_needs_totp`, etc.) are alongside. Read invariant #13 in `CLAUDE.md` before touching the login state machine. |
+| **Add a new report** | Add its entry, with the report's `endpoint`, to `REPORT_CATEGORIES` (the MSB Report Center) or `STORE_REPORT_CATEGORIES` (the Retail one) in `api/Modules/Reports/Services/categories.py`; the Report Center lists what the registry holds. The route and its figures go in `api/Modules/Reports/`. (The superadmin's platform reports were removed on 2026-12-04.) |
+| **Add a new bank-charge auto-rule** | Add a `BankRule` to its bank in `api/Modules/BankSync/Services/msb_banks.py` (`BUILTIN_BANK_RULES` in `api/Modules/BankSync/Services/builtin_rules.py` is only a view of the rules a store with no bank picked gets). Read `api/Modules/BankSync/CLAUDE.md` (built-in rules) and "Rules — the automation contract" in `api/Modules/BankSync/INVARIANTS.md` first — accounts + descriptions are sensitive and a wrong slug misroutes money on live P&L. |
+| **Tighten password / 2FA / passkey behavior** | `api/Modules/Auth/Controllers/__init__.py` for the request layer; the 2FA helpers (`needs_totp`, etc.) are in `api/Modules/Auth/Services/totp.py`. Read invariant #13 in `CLAUDE.md` before touching the login state machine. |
 | **Change a Stripe webhook reaction** | `api/Modules/Webhooks/Controllers/__init__.py` (ingest + signature verification) + `api/Modules/Billing/Services/webhook.py` (per-event handlers). Pairs with retention reset + referral credits. |
-| **Toggle a feature for a single store** | `store_feature_enabled(store, key)` in `api/Modules/FeatureFlags/`. Defaults in `_DEFAULT_FEATURE_FLAGS`. Superadmin UI: the store's page, Modules tab (one card per module). |
-| **Audit a superadmin mutation** | `record_audit(action, target_type, target_id, details)` in `api/Modules/Audit/Services/recorder.py` — every mutation route already calls this; new ones MUST. |
+| **Toggle a feature for a single store** | `store_feature_enabled(db, store, flag_key)` in `api/Modules/Billing/Services/feature_flags.py`. Defaults in `DEFAULT_FEATURE_FLAGS` (`api/Core/Bootstrap.py`). Superadmin UI: the store's page, Modules tab (one card per module). |
+| **Audit a superadmin mutation** | `audit_superadmin(db, user, action=..., target_type=..., target_id=..., details=...)` in `api/Core/Audit.py` (a store's own mutation: `audit_operator`, same file) — every mutation route already calls this; new ones MUST. |
 | **Move slow work off the request path** | Wrap the call in `api.Core.Jobs.enqueue(fn, *args)`. Sync mode is the default (= direct call); flipping `JOB_QUEUE_ENABLED=1` + setting `REDIS_URL` makes the call go to the RQ worker. See CLAUDE.md invariant #16. |
-| **Style something** | Read the "Design system" section of `CLAUDE.md`. Dark by default with a light theme per person, neon `#3fff00` the only accent, three fonts. SPA primitives in `frontend/src/components/ui/` (one file per component). Page-specific styles go in a co-located `<Route>.module.css`. |
+| **Style something** | Read invariant #1 in `CLAUDE.md`, then the "Design system" section of `frontend/CLAUDE.md` and `docs/design-system/UI-STANDARDS.md`. Dark by default with a light theme per person, neon `#3fff00` the only accent, three fonts. SPA primitives in `frontend/src/components/ui/` (one file per component). Page-specific styles go in a co-located `<Route>.module.css`. |
 | **Add a test** | Mirror the path: `api/Modules/X/Services/foo.py` → `tests/Modules/X/test_foo.py`. Browser smoke tests go in `tests/smoke/test_chrome_smoke.py`. Fixtures live in `tests/conftest.py` (+ `tests/smoke/conftest.py` for browser layer). |
 
 ## Common workflows
@@ -218,8 +218,10 @@ invariant #10).
 python -m scripts.purge_expired_stores
 ```
 
-Cascades through `_STORE_OWNED_MODELS` before deleting the `Store`
-row. Add any new per-store model to that list. `render.yaml`
+Cascades through `STORE_OWNED_MODELS`
+(`api/Modules/Billing/Services/retention.py`) before deleting the
+`Store` row. Add any new per-store model to that list and to
+`_store_owned_models()` beside it. `render.yaml`
 declares it as a daily cron (03:15 UTC), suspended by hand as of
 2026-12-21.
 

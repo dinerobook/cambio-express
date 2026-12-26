@@ -73,8 +73,9 @@ If gate passes:
 
 - Will not edit email templates, CSS, or anything visual.
 - Will not edit `requirements.txt`.
-- Will not edit `_STORE_OWNED_MODELS`, Alembic revisions, or any DB
-  schema.
+- Will not edit `STORE_OWNED_MODELS`
+  (`api/Modules/Billing/Services/retention.py`), Alembic revisions, or
+  any DB schema.
 - Will not delete routes, models, or pages.
 - Will not skip or delete tests to make a sweep pass.
 - Will not push to `main` directly, and will not merge.
