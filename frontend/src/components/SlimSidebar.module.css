@@ -84,6 +84,12 @@
   font-size: 1.2rem;
 }
 
+.deskMark {
+  display: block;
+  width: 2.25rem;
+  height: 2.25rem;
+}
+
 .groupBtn {
   appearance: none;
   border: 0;

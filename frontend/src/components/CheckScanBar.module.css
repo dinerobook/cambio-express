@@ -33,3 +33,7 @@
   color: var(--db-warning);
   font-size: 0.9rem;
 }
+
+.link {
+  font-size: 0.9rem;
+}

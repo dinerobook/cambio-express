@@ -144,6 +144,29 @@ describe("the activated computer", () => {
     expect(screen.getByRole("link", { name: "Download for Windows" })).toHaveAttribute(
       "href", expect.stringMatching(/releases\/download\/check-desk\/DineroBookCheckDesk-Setup\.exe$/));
     expect(screen.queryByRole("button", { name: /Activate/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Get the MagTek driver" }))
+      .toHaveAttribute("href", expect.stringContaining("magtek.com"));
+    // Only the app sees the devices.
+    expect(screen.queryByRole("link", { name: "Check the scanner and camera" })).not.toBeInTheDocument();
+  });
+
+  it("lets someone check the devices before the computer is activated", () => {
+    api.useCheckDevice.mockReturnValue(ok(device("none")));
+    renderRoute(<Page />);
+    expect(screen.getByRole("link", { name: "Check the scanner and camera" }))
+      .toHaveAttribute("href", "/check-cashing/settings/devices");
+  });
+
+  it("opens a page about the computer itself on any computer, in the app only", () => {
+    api.useCheckDevice.mockReturnValue(ok(device("other")));
+    const page = <DeskPage anyComputer><p>The devices</p></DeskPage>;
+    const inApp = renderRoute(page);
+    expect(screen.getByText("The devices")).toBeInTheDocument();
+    inApp.unmount();
+    leaveDeskApp();
+    renderRoute(page);
+    expect(screen.queryByText("The devices")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Download for Windows" })).toBeInTheDocument();
   });
 
   it("still opens in a browser that was activated before the app", () => {
@@ -217,7 +240,7 @@ describe("switching it off", () => {
 
 describe("no page scrolling", () => {
   const files = [
-    "CashCheck.tsx", "CheckCustomers.tsx", "CheckCustomerForm.tsx",
+    "CashCheck.tsx", "CheckCashingDevices.tsx", "CheckCustomers.tsx", "CheckCustomerForm.tsx",
     "CheckCompanies.tsx", "CheckCompanyForm.tsx", "CheckCashingSettings.tsx",
     "CheckChecks.tsx", "BadChecks.tsx", "CheckCompliance.tsx",
   ];

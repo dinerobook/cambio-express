@@ -86,6 +86,7 @@ const CheckCustomerForm = lazy(() => import("./routes/CheckCustomerForm"));
 const CheckCompanies = lazy(() => import("./routes/CheckCompanies"));
 const CheckCompanyForm = lazy(() => import("./routes/CheckCompanyForm"));
 const CheckCashingSettings = lazy(() => import("./routes/CheckCashingSettings"));
+const CheckCashingDevices = lazy(() => import("./routes/CheckCashingDevices"));
 const BadChecks = lazy(() => import("./routes/BadChecks"));
 const CheckCompliance = lazy(() => import("./routes/CheckCompliance"));
 const CheckChecks = lazy(() => import("./routes/CheckChecks"));
@@ -344,6 +345,7 @@ export default function App() {
           <Route path="check-cashing/bad-checks"    element={<Gate><BadChecks /></Gate>} />
           <Route path="check-cashing/compliance"    element={<Gate><CheckCompliance /></Gate>} />
           <Route path="check-cashing/settings"      element={<Gate><CheckCashingSettings /></Gate>} />
+          <Route path="check-cashing/settings/devices" element={<Gate><CheckCashingDevices /></Gate>} />
           {/* The owner overview is gone (owner, 2026-12-04: "owner over view
               chiya hi nahi"); old /owner links land on the dashboard. */}
           <Route path="owner/*"          element={<Navigate to="/dashboard" replace />} />

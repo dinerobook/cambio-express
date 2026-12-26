@@ -12,6 +12,8 @@ import {
   achStreamLabel, scheduleSummary, useAchSetup, type AchSchedule,
 } from "../api/batches";
 import { AchScheduleModal } from "../components/AchAutoReconcile";
+import { GetCheckDesk } from "../components/GetCheckDesk";
+import { CHECK_DESK_FLAG } from "../components/navConfig";
 import {
   Alert, AppLink, Button, Card, ConfirmDialog, DataTable, DateInput, EmptyState, ErrorState,
   Field, FormActions, InfoTip, Input, Loading, Modal, ModalActions,
@@ -113,6 +115,7 @@ export default function SettingsMoneyServices() {
     <div className={styles.page}>
       <CompaniesCard settings={data.settings} />
       <TransfersCard settings={data.settings} />
+      <CheckDeskCard />
       <ElsewhereCard />
     </div>
   );
@@ -915,6 +918,21 @@ function AddCountryRow({
 
 // ── Also set up elsewhere ───────────────────────────────────
 
+/** The check cashing app to download, where the store has check
+ *  cashing (owner, 2026-12-26: "download it from their login on
+ *  backoffice"). */
+function CheckDeskCard() {
+  const t = useT();
+  const features = useSessionStatus().data?.features ?? [];
+  if (!features.includes(CHECK_DESK_FLAG)) return null;
+  return (
+    <Card>
+      <SectionTitle>{t("desk.getTitle")}</SectionTitle>
+      <GetCheckDesk />
+    </Card>
+  );
+}
+
 /** MSB setup that has a page of its own. Links only, never a second
  *  copy; each shows only to someone who may open that page. */
 const ELSEWHERE: { to: string; label: MessageKey; desc: MessageKey }[] = [
@@ -930,7 +948,7 @@ function ElsewhereCard() {
   const features = useSessionStatus().data?.features ?? [];
   const links = ELSEWHERE.filter((l) => canAccess(l.to)
     // The check cashing app is opt-in per store.
-    && (l.to !== "/check-cashing/settings" || features.includes("check_desk")));
+    && (l.to !== "/check-cashing/settings" || features.includes(CHECK_DESK_FLAG)));
   if (links.length === 0) return null;
   return (
     <Card>

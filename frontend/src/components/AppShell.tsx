@@ -23,7 +23,7 @@ import { InstallAppButton } from "./InstallAppButton";
 import { NotificationBell } from "./NotificationBell";
 import { SearchButton } from "./SearchButton";
 import {
-  CHECK_HOME, filterNavForRole, SUPPORT_LINK, workspaceForPath, type Workspace,
+  CHECK_DESK_FLAG, CHECK_HOME, filterNavForRole, SUPPORT_LINK, workspaceForPath, type Workspace,
 } from "./navConfig";
 import {
   isAccountantSession, isMemberSession, useMyStores,
@@ -31,6 +31,7 @@ import {
 import { SlimSidebar } from "./SlimSidebar";
 import SwitchStoreModal from "./SwitchStoreModal";
 import ThemeToggle from "./ThemeToggle";
+import { Loading } from "./ui";
 import { UserMenu } from "./UserMenu";
 import { WorkspaceSwitch } from "./WorkspaceSwitch";
 import {
@@ -197,6 +198,22 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     );
   }
 
+  // Nothing of the back office shows inside the Check Desk app, not
+  // even while the answer is on its way.
+  if (deskApp && !gated
+    && (sessionStatus ? !checks : workspaceForPath(location.pathname) === "backoffice")) {
+    return (
+      <>
+        <ImpersonationBanner />
+        <CheckAppOnly
+          off={sessionStatus && !features?.includes(CHECK_DESK_FLAG)}
+          storeName={sessionStatus?.store_name ?? ""}
+          onSignOut={onSignOut}
+        />
+      </>
+    );
+  }
+
   const groups = filterNavForRole(
     role, perms, features, workspace, !!sessionStatus?.impersonation,
   );
@@ -225,8 +242,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               the new key mounts the page afresh so nothing from the
               old store stays on screen. */}
           <Fragment key={`${identity?.store_id ?? "-"}:${identity?.role ?? "-"}`}>
+            {/* The Check Desk app is on its way to Cash a check. */}
             {deskApp && !gated && workspaceForPath(location.pathname) === "backoffice"
-              ? <CheckAppOnly ready={sessionStatus !== undefined && !checks} onSignOut={onSignOut} />
+              ? <Loading />
               : children}
           </Fragment>
         </DisplayTimezone>

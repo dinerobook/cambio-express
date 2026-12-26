@@ -70,6 +70,18 @@ describe("picture slot", () => {
     await waitFor(() => expect(stop).toHaveBeenCalled());
   });
 
+  it("uses the camera picked for this computer", async () => {
+    window.localStorage.setItem("db.check_camera", "cam1");
+    stubCamera(() => Promise.resolve({ getTracks: () => [{ stop: vi.fn() }] }));
+    HTMLMediaElement.prototype.play = vi.fn(() => Promise.resolve());
+    renderRoute(<PictureSlot label="Customer photo" pictureId={null} save={vi.fn()} />);
+    await userEvent.click(screen.getByRole("button", { name: "Camera" }));
+    await waitFor(() => expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalledWith(
+      expect.objectContaining({ video: expect.objectContaining({ deviceId: { ideal: "cam1" } }) }),
+    ));
+    window.localStorage.removeItem("db.check_camera");
+  });
+
   it("sends a chosen file as base64", async () => {
     const save = vi.fn().mockResolvedValue(undefined);
     renderRoute(<PictureSlot label="Customer photo" pictureId={null} save={save} />);

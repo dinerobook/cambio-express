@@ -21,7 +21,7 @@
 > | [`api/Modules/PosImport/`](api/Modules/PosImport/CLAUDE.md) | the register's files: stored first, then booked; late, unreadable and training tickets |
 > | [`frontend/`](frontend/CLAUDE.md) | design system, UI standards, OpenAPI types, the SPA checks CI runs |
 > | [`alembic/`](alembic/CLAUDE.md) | migrations and table naming |
-> | [`desktop/windows/`](desktop/windows/README.md) | the Check Desk Windows app (check cashing window + Excella scanner) |
+> | [`desktop/windows/`](desktop/windows/README.md) | the Check Desk Windows app (check cashing window + Excella scanner): its own logo and sign-in, refused without check cashing; MagTek's library is only ever called on its own thread, and nothing waits for it without a limit |
 > | [`desktop/windows/Processor/`](desktop/windows/Processor/README.md) | DineroBook Processor (Windows service sending Passport's BOOutbox files and, with "Read BOInBox too" on, its BOInBox files, neither folder waiting on the other; replaces `agent/` for new installs) + DineroBook Manager: network share, NetworkService, connect code, never a typed name or password; copies each file to its own inbox the moment it is complete (Modisoft runs beside it) and deletes from BOOutbox only when the "Delete files from XMLGateway" switch is on; its server copy is `ServerContract.cs` |
 >
 > `tests/test_instruction_files.py` fails when a key rule disappears

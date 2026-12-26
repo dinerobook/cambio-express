@@ -132,8 +132,49 @@ describe("in the Check Desk app with the scanner", () => {
     expect(screen.queryByRole("button", { name: "Scan check" })).not.toBeInTheDocument();
     await userEvent.type(screen.getByRole("textbox", { name: "MICR line" }), "111000025 4400123456 232{Enter}");
     expect(onRead).toHaveBeenCalledWith(expect.objectContaining({ routing: "111000025" }));
-    await userEvent.click(screen.getByRole("button", { name: "Look for the scanner again" }));
-    expect(sent.filter((m) => m.type === "scanner.status")).toHaveLength(2);
+    expect(screen.getByRole("link", { name: "Check the scanner and camera" }))
+      .toHaveAttribute("href", "/check-cashing/settings/devices");
+    expect(sent.filter((m) => m.type === "scanner.status")).toHaveLength(1);
+  });
+
+  // Owner, 2026-12-26: the app "was not fetching the device". A scanner
+  // plugged in or turned on later is found with nothing to press.
+  describe("a scanner that turns up later", () => {
+    beforeEach(() => { vi.useFakeTimers({ shouldAdvanceTime: true }); });
+    afterEach(() => { vi.useRealTimers(); });
+    const later = () => {
+      let plugged = false;
+      fakeDeskApp(() => ({ ok: true, status: plugged ? "ready" : "not_connected" }));
+      return { plugIn: () => { plugged = true; } };
+    };
+    const wait = () => act(async () => { await vi.advanceTimersByTimeAsync(10_100); });
+
+    it("is ready by itself", async () => {
+      const scanner = later();
+      renderRoute(<CheckScanBar onRead={vi.fn()} onPictures={vi.fn()} />);
+      expect(await screen.findByText(/Scanner not connected/)).toBeInTheDocument();
+      await wait();
+      expect(screen.queryByRole("button", { name: "Scan check" })).not.toBeInTheDocument();
+      scanner.plugIn();
+      await wait();
+      expect(screen.getByRole("button", { name: "Scan check" })).toHaveFocus();
+      expect(screen.queryByText(/Scanner not connected/)).not.toBeInTheDocument();
+    });
+
+    it("never takes away a line the cashier is typing", async () => {
+      const scanner = later();
+      const onRead = vi.fn();
+      renderRoute(<CheckScanBar onRead={onRead} onPictures={vi.fn()} />);
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      const box = await screen.findByRole("textbox", { name: "MICR line" });
+      await user.type(box, "111000025 4400123456");
+      scanner.plugIn();
+      await wait();
+      expect(box).toHaveValue("111000025 4400123456");
+      await user.type(box, " 232{Enter}");
+      expect(onRead).toHaveBeenCalledWith(expect.objectContaining({ number: "232" }));
+      expect(await screen.findByRole("button", { name: "Scan check" })).toBeInTheDocument();
+    });
   });
 
   it("goes back to the MICR line when a scan finds the scanner gone", async () => {

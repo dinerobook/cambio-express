@@ -9,17 +9,15 @@ public class ScannerBridgeTests
 {
     private sealed class FakeScanner : IScanner
     {
-        public bool Ready { get; set; } = true;
+        public ScannerInfo Info { get; set; } = new(true, "", "MagTek Excella", "1234", "1.05");
         public Func<CancellationToken, Task<ScanResult>> Scan { get; set; } =
             _ => Task.FromResult(new ScanResult(
                 "T111000025T 4400123456U 0232", "111000025", "4400123456", "232", 175000,
                 new byte[] { 1, 2 }, null));
 
-        public Task<bool> IsReadyAsync() => Ready ? Task.FromResult(true) : throw new DllNotFoundException();
+        public Task<ScannerInfo> LookAsync() => Task.FromResult(Info);
 
         public Task<ScanResult> ScanAsync(CancellationToken cancel) => Scan(cancel);
-
-        public Task<string> DescribeAsync() => Task.FromResult("fake");
     }
 
     private static JsonObject Parse(string? json) => (JsonObject)JsonNode.Parse(json!)!;
@@ -35,11 +33,30 @@ public class ScannerBridgeTests
     }
 
     [Fact]
-    public async Task Status_says_not_connected_when_the_library_is_missing()
+    public async Task Info_says_which_scanner()
     {
-        var bridge = new ScannerBridge(new FakeScanner { Ready = false });
-        var reply = Parse(await bridge.HandleAsync("""{"type":"scanner.status","id":1}"""));
+        var reply = Parse(await new ScannerBridge(new FakeScanner()).HandleAsync("""{"type":"scanner.info","id":5}"""));
+        Assert.Equal(5, (long)reply["id"]!);
+        Assert.Equal("ready", (string)reply["status"]!);
+        Assert.Equal("MagTek Excella", (string)reply["model"]!);
+        Assert.Equal("1234", (string)reply["serial"]!);
+        Assert.Equal("1.05", (string)reply["firmware"]!);
+    }
+
+    [Theory]
+    [InlineData("scanner.status")]
+    [InlineData("scanner.info")]
+    public async Task It_says_not_connected_and_why(string type)
+    {
+        var bridge = new ScannerBridge(new FakeScanner
+        {
+            Info = new ScannerInfo(false, ScannerProblems.NoDriver, Detail: "for a person only"),
+        });
+        var answer = await bridge.HandleAsync($$"""{"type":"{{type}}","id":1}""");
+        var reply = Parse(answer);
         Assert.Equal("not_connected", (string)reply["status"]!);
+        Assert.Equal("no_driver", (string)reply["problem"]!);
+        Assert.DoesNotContain("for a person only", answer);
     }
 
     [Fact]

@@ -14,7 +14,30 @@
 export const CHECK_DESK_INSTALLER =
   "https://github.com/dinerobook/cambio-express/releases/download/check-desk/DineroBookCheckDesk-Setup.exe";
 
+/** MagTek's own page with the Excella's Windows driver. */
+export const SCANNER_DRIVER_PAGE = "https://www.magtek.com/support/excella-stx?tab=software";
+
 export type ScannerStatus = "ready" | "not_connected";
+
+/** Why the scanner is not ready (the app's ScannerProblems). */
+export type ScannerProblem =
+  | "looking" | "no_driver" | "bad_driver" | "not_found" | "no_answer";
+
+export interface ScannerInfo {
+  ready: boolean;
+  problem: ScannerProblem;
+  /** "MagTek Excella STX", with what it says about itself. */
+  model: string;
+  serial: string;
+  firmware: string;
+}
+
+/** The Windows app itself. */
+export interface DesktopAppInfo {
+  version: string;
+  /** A newer version, downloaded and waiting for a restart. */
+  update: string | null;
+}
 
 /** Why a scan gave nothing: the app's error codes. */
 export type ScanErrorCode =
@@ -58,12 +81,18 @@ export function inDesktopApp(): boolean {
 }
 
 interface Reply {
-  type: "scanner.reply" | "device.reply";
+  type: "scanner.reply" | "device.reply" | "app.reply";
   id: number;
   ok: boolean;
   public_key?: string;
   signature?: string;
   status?: ScannerStatus;
+  problem?: ScannerProblem;
+  model?: string;
+  serial?: string;
+  firmware?: string;
+  version?: string;
+  update?: string | null;
   error?: ScanErrorCode;
   message?: string;
   micr?: {
@@ -78,7 +107,10 @@ let nextId = 1;
 
 /** Send one request to the app and wait for its reply. */
 function ask(
-  type: "scanner.status" | "scanner.scan" | "device.sign", timeoutMs: number,
+  type:
+    | "scanner.status" | "scanner.info" | "scanner.scan" | "device.sign"
+    | "app.info" | "app.restart",
+  timeoutMs: number,
   extra: Record<string, string> = {},
 ): Promise<Reply> {
   const wv = bridge();
@@ -105,10 +137,48 @@ function ask(
 export async function scannerStatus(): Promise<ScannerStatus> {
   if (!bridge()) return "not_connected";
   try {
-    const reply = await ask("scanner.status", 5_000);
+    // The app answers within 4 seconds, also when the scanner does not.
+    const reply = await ask("scanner.status", 8_000);
     return reply.ok && reply.status === "ready" ? "ready" : "not_connected";
   } catch {
     return "not_connected";
+  }
+}
+
+/** Which scanner the app sees, or why none; null when the app is too
+ *  old to say (before 1.1.0). */
+export async function scannerInfo(): Promise<ScannerInfo | null> {
+  try {
+    const reply = await ask("scanner.info", 8_000);
+    return {
+      ready: reply.status === "ready",
+      problem: reply.problem || "not_found",
+      model: reply.model ?? "",
+      serial: reply.serial ?? "",
+      firmware: reply.firmware ?? "",
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** The app's version; null when it is too old to say (before 1.1.0). */
+export async function desktopAppInfo(): Promise<DesktopAppInfo | null> {
+  try {
+    const reply = await ask("app.info", 3_000);
+    return { version: reply.version ?? "", update: reply.update ?? null };
+  } catch {
+    return null;
+  }
+}
+
+/** Close the app, put the waiting version in and open it again. False
+ *  when it could not. */
+export async function restartDesktopApp(): Promise<boolean> {
+  try {
+    return (await ask("app.restart", 10_000)).ok;
+  } catch {
+    return false;
   }
 }
 

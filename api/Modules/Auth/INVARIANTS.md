@@ -956,6 +956,7 @@ AuthenticationError          # → 401, opaque "Invalid username or password"
 TotpEnrollmentRequired       # → 200 with enroll_required=True
                              #    (subtype of LoginPendingResult path —
                              #    superadmin with no totp_secret yet)
+CheckDeskRefused             # → 403 with the reason, Check Desk only
 ```
 
 ### Opaque-error-message rule (anti-enumeration)
@@ -975,6 +976,29 @@ already proved they hold the credentials.
 **Never split the message** to indicate which condition failed.
 Doing so leaks account existence + status, defeating the
 opacity. Pinned by `test_auth_errors_are_opaque`.
+
+### Signing in to Check Desk
+
+The Check Desk Windows app (check cashing only) signs in through the
+same two routes with `app: "check_desk"` (owner, 2026-12-26: "if check
+cashing module is off for a store login should not go through").
+`Services/desk_login.py` decides, **after the password checked out and
+before any token is made**:
+
+- the person needs an open store with check cashing on (`check_desk`)
+  where they hold `check_cashing.read`; they land there, their own
+  store first, then the stores they are a member of;
+- otherwise a 403 that says which it is: not available for this store,
+  or no access for this login. A platform login is refused too, before
+  its 2FA step. No token, no cookie, no `LoginEvent`;
+- one password that opens several logins: only those with check cashing
+  are offered (`store_ambiguous`), and one left is no question;
+- `GET /auth/my-stores?app=check_desk` lists only such stores.
+
+It spares people a window with nothing in it and is no lock: `app` is
+the page's own word, and what check cashing answers is decided on every
+request (CheckCashing INVARIANTS). Never read `app` to GIVE something.
+Pinned by `tests/Modules/Auth/test_check_desk_login.py`.
 
 ### The pending-token contract
 

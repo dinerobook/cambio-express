@@ -18,6 +18,10 @@ export const SERVER_MESSAGES: Record<string, MessageKey> = {
   "DineroBook is being updated. Saving is paused for a few minutes — your data is safe. Please try again shortly.": "saMaint.writeBlocked",
   "This store has been disabled. Contact support.": "login.storeDisabled",
   "This computer could not be checked. Try again.": "checkCashing.notChecked",
+  // Signing in to the Check Desk Windows app (Auth/Services/desk_login.py)
+  "Check cashing is not available for this store. Contact DineroBook to add it.": "desk.notOnForStore",
+  "Your login cannot use check cashing. Ask your store's Admin to give you access.": "desk.noAccessForLogin",
+  "Check Desk is for stores. Sign in with a store login.": "desk.storeLoginOnly",
   "Invalid verification code": "login.invalidVerificationCode",
   "Invalid recovery code": "login.invalidRecoveryCode",
   "Invalid or expired pending session": "login.sessionExpired",
