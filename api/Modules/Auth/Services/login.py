@@ -37,6 +37,11 @@ from api.Modules.Auth.Services.totp import (
 )
 from typing import Any
 from api.Core.Clock import utc_now
+from api.Modules.Auth.Services.desk_login import (
+    DeskApp,
+    desk_logins,
+    desk_store,
+)
 
 
 def permissions_for(
@@ -141,12 +146,17 @@ class AmbiguousLoginError(Exception):
         self.choices = choices
 
 
-def _issue_full_login(user: User, db: Session) -> LoginResult:
+def _issue_full_login(
+    user: User, db: Session, app: DeskApp | None = None,
+) -> LoginResult:
     _require_store_open(db, user)
     # The own store, or an open store the person is a member of when
-    # their own store is disabled (``members.sign_in_store``).
+    # their own store is disabled (``members.sign_in_store``). On
+    # Check Desk, a store with check cashing (``desk_login``).
     from api.Modules.Auth.Services.members import sign_in_store
-    store_id, role = sign_in_store(db, user)
+    store_id, role = (
+        sign_in_store(db, user) if app is None else desk_store(db, user)
+    )
     perms = permissions_for(
         role, db, store_id=store_id, user_id=user.id,
     )
@@ -212,6 +222,7 @@ def _maybe_pending_2fa(db: Session, user: User) -> LoginPendingResult | None:
 
 def authenticate_password(
     db: Session, *, store_id: int | None, username: str, password: str,
+    app: DeskApp | None = None,
 ) -> LoginResult | LoginPendingResult:
     """Verify `(store_id, username, password)`. Returns either:
       - `LoginResult` carrying a full access token (no 2FA needed), OR
@@ -224,17 +235,23 @@ def authenticate_password(
     user hasn't enrolled yet.
 
     `store_id=None` is the superadmin scope (`User.store_id IS NULL`).
+
+    `app="check_desk"` is the Check Desk Windows app: only someone
+    with check cashing gets in (`CheckDeskRefused`, `desk_login`).
     """
     user = find_user_by_username_in_store(db, store_id, username)
     if user is None or not user.check_password(password):
         raise AuthenticationError("Invalid username or password")
     if not user.is_active:
         raise AuthenticationError("Invalid username or password")
+    if app is not None:
+        _require_store_open(db, user)
+        desk_logins(db, [user])
 
     pending = _maybe_pending_2fa(db, user)
     if pending is not None:
         return pending
-    return _issue_full_login(user, db)
+    return _issue_full_login(user, db, app)
 
 
 def _store_name(db: Session, store_id: int | None) -> str:
@@ -271,6 +288,7 @@ def _authenticating_users(
 
 def authenticate_password_cross_store(
     db: Session, *, username: str, password: str,
+    app: DeskApp | None = None,
 ) -> LoginResult | LoginPendingResult:
     """Cross-store JWT login for the SPA. Same shape as
     `authenticate_password` but does NOT require `store_id` — the
@@ -283,7 +301,9 @@ def authenticate_password_cross_store(
     Raises `AuthenticationError` on bad credentials / disabled
     user, `TotpEnrollmentRequired` if 2FA is required but
     enrollment is incomplete, or `AmbiguousLoginError` when the
-    credentials are valid at more than one store.
+    credentials are valid at more than one store. With
+    `app="check_desk"` only the logins with check cashing count;
+    `CheckDeskRefused` when there is none (`desk_login`).
 
     **Every role signs in here, employees included.** This used to
     reject `role == "employee"` with "Please use your store's
@@ -315,11 +335,15 @@ def authenticate_password_cross_store(
     ]
     if not candidates:
         raise StoreDisabledError()
+    if app is not None:
+        candidates = desk_logins(db, candidates)
     if len(candidates) > 1:
         raise AmbiguousLoginError([
             {
                 "store_id": u.store_id,
-                "store_name": _store_name(db, u.store_id),
+                "store_name": _store_name(
+                    db, u.store_id if app is None else desk_store(db, u)[0],
+                ),
                 "role": u.role or "",
             }
             for u in candidates
@@ -329,7 +353,7 @@ def authenticate_password_cross_store(
     pending = _maybe_pending_2fa(db, user)
     if pending is not None:
         return pending
-    return _issue_full_login(user, db)
+    return _issue_full_login(user, db, app)
 
 
 def finalize_2fa_with_totp(

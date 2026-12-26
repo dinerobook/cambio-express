@@ -45,6 +45,8 @@ export const REGISTER_DAY_FLAG = "register_day_book";
 export const FUEL_FLAG = "fuel_book";
 // The check cashing app's home: every page under it is that app.
 export const CHECK_HOME = "/check-cashing";
+export const CHECK_SETTINGS = "/check-cashing/settings";
+export const CHECK_DEVICES = "/check-cashing/settings/devices";
 
 export const NAV: NavGroup[] = [
   {
@@ -517,7 +519,17 @@ export const CHECK_NAV: NavGroup[] = [
   {
     title: "Settings",
     icon: iconShield(),
-    to: "/check-cashing/settings",
+    to: CHECK_SETTINGS,
+    flag: CHECK_DESK_FLAG,
+    items: [],
+  },
+  {
+    // A tab of Settings; on the menu only for a cashier, who has no
+    // Settings but must see whether the scanner is connected.
+    title: "Devices",
+    icon: iconDevice(),
+    to: CHECK_DEVICES,
+    hiddenWith: "check_cashing_manage.update",
     flag: CHECK_DESK_FLAG,
     items: [],
   },

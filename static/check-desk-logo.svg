@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="DineroBook Check Desk">
+  <!-- The Check Desk app's own mark: the back office's green square
+       turned around, a green paper check on a black square. Rebuild
+       app.ico after a change (README "The logo"). -->
+  <rect x="1.25" y="1.25" width="61.5" height="61.5" rx="13" ry="13" fill="#0b0d12" stroke="#3fff00" stroke-width="2.5"/>
+  <rect x="9" y="17" width="46" height="30" rx="4" ry="4" fill="#3fff00"/>
+  <g stroke="#001a0f" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M14.5 24h11M14.5 30h7" stroke-width="2.6"/>
+    <path d="M14.5 41h3M21 41h3M27.5 41h3" stroke-width="2.6"/>
+    <path d="M29.5 31.5l6 6L48.5 24" stroke-width="5.2"/>
+  </g>
+</svg>

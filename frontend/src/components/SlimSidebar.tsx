@@ -6,6 +6,7 @@ import { sectionSlug } from "./navConfig";
 import { canAccess } from "../lib/access";
 import { useT } from "../i18n";
 import { navWord } from "../i18n/navWords";
+import { inDesktopApp } from "../lib/scanner";
 import styles from "./SlimSidebar.module.css";
 
 export interface NavItem {
@@ -65,6 +66,14 @@ export interface NavGroup {
   hiddenWith?: string;
 }
 
+
+/** The app's mark over the sidebar: the Check Desk Windows app has its
+ *  own (UI-STANDARDS §8). */
+function BrandMark() {
+  return inDesktopApp()
+    ? <img src="/static/check-desk-logo.svg" alt="" className={styles.deskMark} />
+    : <span className={styles.brandMark}>$</span>;
+}
 
 /** Slim icon-only sidebar + click-to-open fly-out panel.
  *
@@ -152,7 +161,7 @@ export function SlimSidebar({
           title={brandName}
           aria-label={brandName}
         >
-          <span className={styles.brandMark}>$</span>
+          <BrandMark />
         </div>
         {groups.map((group) => {
           // Direct-link group (e.g. Reports → Report Center): render a
@@ -289,7 +298,7 @@ export function SlimSidebar({
           fly-out and shows this drawer block instead. */}
       <div className={styles.drawer}>
         <div className={styles.drawerBrand}>
-          <span className={styles.brandMark}>$</span>
+          <BrandMark />
           <span className={styles.drawerBrandName}>{brandName}</span>
         </div>
         {drawerHeader}

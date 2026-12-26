@@ -7,6 +7,7 @@ import {
   saveCheckSettings, useCheckSettings, type CheckSettings, switchOffCheckDevice, useCheckDevice,
 } from "../api/checkCashing";
 import { FeeFields, type FeeKind } from "../components/CheckCashingFields";
+import { CheckSettingsTabs } from "../components/CheckSettingsTabs";
 import { DeskColumns, DeskForm, DeskPage, DeskPane } from "../components/DeskPage";
 import { PageCrumbs } from "../components/PageCrumbs";
 import {
@@ -118,6 +119,7 @@ export default function CheckCashingSettings() {
       <DeskPage>
         <PageCrumbs />
         <PageHeader title={title} />
+        <CheckSettingsTabs />
         <ErrorState
           message={apiErrorMessage(settings.error, t("checkCashing.loadFailed"))}
           onRetry={() => void settings.refetch()}
@@ -143,6 +145,7 @@ export default function CheckCashingSettings() {
     <DeskPage>
       <PageCrumbs />
       <PageHeader title={title} />
+      <CheckSettingsTabs />
 
       <DeskColumns>
         <DeskForm onSubmit={onSubmit}>

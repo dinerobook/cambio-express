@@ -1,5 +1,5 @@
 import { Button, ButtonLink } from "./ui";
-import styles from "./StoreGate.module.css";
+import { GateScreen } from "./GateScreen";
 import { canAccess } from "../lib/access";
 import { BRAND_NAME } from "../lib/brand";
 import { tNodes, useT } from "../i18n";
@@ -31,45 +31,27 @@ export default function StoreGate({ reason, storeName, onSignOut }: StoreGatePro
   // bounce them.
   const canPay = canAccess("/subscribe");
   return (
-    <div className={styles.wrap}>
-      <div className={styles.card}>
-        <div className={styles.mark} aria-hidden="true">
-          {frozen ? (
-            // lock
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="none"
-              stroke="currentColor" strokeWidth="2" strokeLinecap="round"
-              strokeLinejoin="round">
-              <rect x="3" y="11" width="18" height="11" rx="2" />
-              <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-            </svg>
-          ) : (
-            // credit card
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="none"
-              stroke="currentColor" strokeWidth="2" strokeLinecap="round"
-              strokeLinejoin="round">
-              <rect x="2" y="5" width="20" height="14" rx="2" />
-              <path d="M2 10h20" />
-            </svg>
-          )}
-        </div>
-
-        <h1 className={styles.title}>
-          {frozen ? t("gate.suspendedTitle") : t("gate.endedTitle")}
-        </h1>
-
-        <p className={styles.body}>
-          {frozen ? (
-            tNodes("gate.suspendedBody", { store, brand: BRAND_NAME })
-          ) : canPay ? (
-            storeName
-              ? tNodes("gate.resubscribeBodyStore", { store })
-              : t("gate.resubscribeBody")
-          ) : (
-            tNodes("gate.needsAdminBody", { store })
-          )}
-        </p>
-
-        <div className={styles.actions}>
+    <GateScreen
+      mark={frozen ? (
+        // lock
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none"
+          stroke="currentColor" strokeWidth="2" strokeLinecap="round"
+          strokeLinejoin="round">
+          <rect x="3" y="11" width="18" height="11" rx="2" />
+          <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+        </svg>
+      ) : (
+        // credit card
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none"
+          stroke="currentColor" strokeWidth="2" strokeLinecap="round"
+          strokeLinejoin="round">
+          <rect x="2" y="5" width="20" height="14" rx="2" />
+          <path d="M2 10h20" />
+        </svg>
+      )}
+      title={frozen ? t("gate.suspendedTitle") : t("gate.endedTitle")}
+      actions={(
+        <>
           {!frozen && canPay && (
             <ButtonLink to="/subscribe" tone="primary">
               {t("gate.resubscribe")}
@@ -78,8 +60,18 @@ export default function StoreGate({ reason, storeName, onSignOut }: StoreGatePro
           <Button tone="secondary" onClick={onSignOut}>
             {t("gate.signOut")}
           </Button>
-        </div>
-      </div>
-    </div>
+        </>
+      )}
+    >
+      {frozen ? (
+        tNodes("gate.suspendedBody", { store, brand: BRAND_NAME })
+      ) : canPay ? (
+        storeName
+          ? tNodes("gate.resubscribeBodyStore", { store })
+          : t("gate.resubscribeBody")
+      ) : (
+        tNodes("gate.needsAdminBody", { store })
+      )}
+    </GateScreen>
   );
 }

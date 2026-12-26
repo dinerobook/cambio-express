@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 
+import { inDesktopApp } from "../lib/scanner";
 import styles from "../routes/auth.module.css";
+import { DeskAuthChrome } from "./DeskAuthChrome";
 import { SiteNav } from "./SiteNav";
 
 /** Shared chrome for every logged-out page (Login, TwoFactor,
@@ -20,7 +22,11 @@ import { SiteNav } from "./SiteNav";
  *  price).
  *
  *  `document` is for long-form pages (the privacy policy): a wide,
- *  top-aligned card instead of the narrow centred form card. */
+ *  top-aligned card instead of the narrow centred form card.
+ *
+ *  Inside the Check Desk Windows app the same pages get that app's own
+ *  look (DeskAuthChrome): no product panel, nothing about the back
+ *  office. */
 export function AuthChrome({
   navLink,
   aside,
@@ -35,6 +41,7 @@ export function AuthChrome({
   document?: boolean;
   children: ReactNode;
 }) {
+  if (inDesktopApp()) return <DeskAuthChrome navLink={navLink}>{children}</DeskAuthChrome>;
   return (
     <>
       <SiteNav link={navLink} />

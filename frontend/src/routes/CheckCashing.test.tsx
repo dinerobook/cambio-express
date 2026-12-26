@@ -167,9 +167,9 @@ describe("check cashing sidebar and route rights", () => {
       .toEqual(["Cash a check", "Checks", "Customers", "Companies", "Bad checks", "Compliance", "Settings"]);
   });
 
-  it("gives a cashier everything but the settings", () => {
+  it("gives a cashier everything but the settings, and Devices to see the scanner", () => {
     expect(checkNav("employee", CASHIER, ["check_desk"]))
-      .toEqual(["Cash a check", "Checks", "Customers", "Companies", "Bad checks"]);
+      .toEqual(["Cash a check", "Checks", "Customers", "Companies", "Bad checks", "Devices"]);
     expect(checkNav("employee", [], ["check_desk"])).toEqual([]);
   });
 
@@ -193,9 +193,12 @@ describe("check cashing sidebar and route rights", () => {
     expect(canAccess("/check-cashing/companies/new")).toBe(true);
     expect(canAccess("/check-cashing/bad-checks")).toBe(true);
     expect(canAccess("/check-cashing/settings")).toBe(false);
+    expect(canAccess("/check-cashing/settings/devices")).toBe(true);
     signIn(MANAGER);
     expect(canAccess("/check-cashing/settings")).toBe(true);
+    expect(canAccess("/check-cashing/settings/devices")).toBe(true);
     signIn([]);
+    expect(canAccess("/check-cashing/settings/devices")).toBe(false);
     expect(canAccess("/check-cashing")).toBe(false);
     expect(canAccess("/check-cashing/customers")).toBe(false);
     expect(canAccess("/check-cashing/bad-checks")).toBe(false);

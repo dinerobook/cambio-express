@@ -1511,6 +1511,9 @@ export interface paths {
          *     accountants work). The current one is included; one row means
          *     there is nothing to switch to. Any other login (the platform's)
          *     has no stores to switch between: 403.
+         *
+         *     ``app=check_desk`` (the Check Desk Windows app): only the stores
+         *     where they can use check cashing.
          */
         get: operations["my_stores_route_auth_my_stores_get"];
         put?: never;
@@ -15840,11 +15843,12 @@ export interface components {
          * @description POST body for /auth/login-cross-store. The SPA's generic
          *     landing page doesn't know which store a user belongs to — this
          *     endpoint takes username + password only and looks up the
-         *     user's home store across all stores (first match wins).
-         *     Employees get rejected here because they're expected to use
-         *     their store's slug-scoped sign-in URL.
+         *     user's home store across all stores. ``app`` as in
+         *     ``LoginRequest``.
          */
         LoginCrossStoreRequest: {
+            /** App */
+            app?: "check_desk" | null;
             /** Password */
             password: string;
             /** Username */
@@ -15878,6 +15882,8 @@ export interface components {
          *     superadmin scope; positive integer otherwise.
          */
         LoginRequest: {
+            /** App */
+            app?: "check_desk" | null;
             /** Password */
             password: string;
             /** Store Id */
@@ -26511,7 +26517,9 @@ export interface operations {
     };
     my_stores_route_auth_my_stores_get: {
         parameters: {
-            query?: never;
+            query?: {
+                app?: "check_desk" | null;
+            };
             header?: {
                 authorization?: string | null;
             };

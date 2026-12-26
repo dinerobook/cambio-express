@@ -311,11 +311,30 @@ or typed, the pictures go through `POST /pictures`).
   `{raw, routing, account, number, amount_cents}` plus `front`/`back`
   base64 JPEGs, or `error` `not_connected`/`no_check`/`jam`/`busy`/
   `failed`. One scan at a time; cancel ends the waiting one with
-  `no_check`.
+  `no_check`. Since 1.1.0 the page may also ask `scanner.info`
+  (`problem` `looking`/`no_driver`/`bad_driver`/`not_found`/
+  `no_answer`, or `model`, `serial`, `firmware`), `app.info` (`version`
+  and the `update` that waits, answered with `app.reply`) and
+  `app.restart` (put that update in now). An older app answers none of
+  the three: the page treats silence as "too old to say", never as "no
+  scanner". Every status answer comes within 4 seconds, whatever the
+  scanner does.
 - **The app is check cashing only** (owner, 2026-12-23): inside it
   (`inDesktopApp()`) there is no "Back office" switch, a back office
   address goes to Cash a check, and the search and the bell list only
-  check cashing (`AppShell`, `CheckAppOnly`).
+  check cashing (`AppShell`).
+- **No check cashing, no way in** (owner, 2026-12-26): the app's
+  sign-in refuses a store without check cashing, or a login without
+  `check_cashing.read`, with the reason (Auth INVARIANTS "Signing in to
+  Check Desk"). Someone who loses it while signed in gets one screen
+  that says so, with "Switch store" (only stores that have it) and "Sign
+  out", never the back office's sidebar (`CheckAppOnly`).
+- **Devices** (owner, 2026-12-26; `CheckCashingDevices`, Settings →
+  Devices): the scanner's model or what is wrong and what to do, the
+  cameras with a test and which one takes the pictures (kept on the
+  computer, `lib/camera.ts`), the app's version. Nothing of the store is
+  on it, so in the app it opens before the computer is activated, and
+  for a cashier (`check_cashing.read`), who has it in the sidebar.
 - **The window opens only this site**: any other address goes to the
   normal browser, only this site's pages may send scanner messages, the
   webcam is allowed for this site alone, and `home` must be https.
@@ -326,13 +345,18 @@ or typed, the pictures go through `POST /pictures`).
   unplugged) the MICR line box has the focus and Enter fills the boxes
   through `parseMicrLine` (`frontend/src/lib/micr.ts`: the symbols ⑆ ⑈
   ⑇ typed as T, U, $; a business check's number in front; a routing
-  number failing its check digit is filled but flagged). After a check
+  number failing its check digit is filled but flagged). While the
+  scanner is missing the page looks for it again every 10 seconds, so
+  plugging it in is enough; a line being typed is never taken away.
+  After a check
   is saved or cleared the focus goes back, so the next check is one
   Enter away. The cashier always sees the numbers and can correct them.
 - The app is built, tested and released by
   `.github/workflows/check-desk.yml` as an installer at one fixed
   address (`CHECK_DESK_INSTALLER`) that keeps itself current
-  (`desktop/windows/README.md`). Signing and the Microsoft Store come
+  (`desktop/windows/README.md`). A store downloads it from Store
+  settings → Money services or from the lock screen in a browser, one
+  block for both (`GetCheckDesk`). Signing and the Microsoft Store come
   later.
 
 ## Audit

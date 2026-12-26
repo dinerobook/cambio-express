@@ -1,6 +1,8 @@
 """Pydantic schemas for the login endpoint."""
 from pydantic import BaseModel, ConfigDict, Field
 
+from api.Modules.Auth.Services.desk_login import DeskApp
+
 
 class LoginRequest(BaseModel):
     """POST body for /auth/login. `store_id` is None for the
@@ -11,21 +13,23 @@ class LoginRequest(BaseModel):
     username: str = Field(..., min_length=1, max_length=255)
     password: str = Field(..., min_length=1)
     store_id: int | None = None
+    # The Check Desk Windows app: only someone with check cashing
+    # signs in there (Services/desk_login.py).
+    app: DeskApp | None = None
 
 
 class LoginCrossStoreRequest(BaseModel):
     """POST body for /auth/login-cross-store. The SPA's generic
     landing page doesn't know which store a user belongs to — this
     endpoint takes username + password only and looks up the
-    user's home store across all stores (first match wins).
-    Employees get rejected here because they're expected to use
-    their store's slug-scoped sign-in URL.
-    """
+    user's home store across all stores. ``app`` as in
+    ``LoginRequest``."""
 
     model_config = ConfigDict(extra="forbid")
 
     username: str = Field(..., min_length=1, max_length=255)
     password: str = Field(..., min_length=1)
+    app: DeskApp | None = None
 
 
 class ChangePasswordRequest(BaseModel):

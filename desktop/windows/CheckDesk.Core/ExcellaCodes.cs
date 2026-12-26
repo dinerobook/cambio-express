@@ -15,8 +15,10 @@ public static class ExcellaCodes
     /// <summary>The page's error for a library call that failed.</summary>
     public static string FromCall(uint status) => status switch
     {
-        6 or 8 or 25 or 26 or 49 => ScanErrors.NotConnected, // not found, not answering, no connection
-        10 or 23 => ScanErrors.NoCheck, // hopper empty, timed out
+        // not found, not answering, no connection (24 on: the network
+        // calls the library makes to the scanner)
+        6 or 8 or 25 or 26 or 30 or 31 or 32 or 47 or 49 => ScanErrors.NotConnected,
+        10 or 15 or 23 => ScanErrors.NoCheck, // hopper empty, nothing to process, timed out
         _ => ScanErrors.Failed,
     };
 
@@ -32,4 +34,29 @@ public static class ExcellaCodes
             _ => ScanErrors.Failed,
         };
     }
+
+    /// <summary>True when the scanner is gone, not just unhappy with
+    /// one question.</summary>
+    public static bool IsLost(uint status) =>
+        status == 23 || FromCall(status) == ScanErrors.NotConnected;
+
+    /// <summary>The status in MagTek's words, for the scanner check and
+    /// the log.</summary>
+    public static string Describe(uint status) => status switch
+    {
+        0 => "0, success",
+        2 => "2, bad parameter",
+        6 => "6, device not found",
+        7 => "7, access denied",
+        8 => "8, device not responding",
+        9 => "9, device not ready",
+        10 => "10, hopper empty",
+        23 => "23, timed out",
+        25 => "25, could not connect to the device",
+        26 => "26, device is not open",
+        27 or 28 => $"{status}, MSXML problem",
+        30 => "30, no network connection",
+        49 => "49, bad connection",
+        _ => $"{status}",
+    };
 }

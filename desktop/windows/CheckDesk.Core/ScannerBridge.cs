@@ -6,7 +6,8 @@ namespace DineroBook.CheckDesk;
 /// <summary>
 /// The page's scanner messages (api/Modules/CheckCashing/INVARIANTS.md
 /// "Scanner"). The page posts <c>{"type":"scanner.status","id":n}</c>,
-/// <c>{"type":"scanner.scan","id":n}</c> or
+/// <c>{"type":"scanner.info","id":n}</c> (the same, with the model and
+/// what is wrong), <c>{"type":"scanner.scan","id":n}</c> or
 /// <c>{"type":"scanner.cancel"}</c>; every request with an id gets one
 /// <c>{"type":"scanner.reply","id":n,"ok":…}</c> back. One scan at a
 /// time: a second one while the first waits is refused as busy, and
@@ -46,7 +47,8 @@ public sealed class ScannerBridge
                 lock (_lock) _scan?.Cancel();
                 return null;
             case "scanner.status" when id is not null:
-                return await StatusAsync(id.Value);
+            case "scanner.info" when id is not null:
+                return await InfoAsync(id.Value);
             case "scanner.scan" when id is not null:
                 return await ScanAsync(id.Value);
             default:
@@ -54,21 +56,25 @@ public sealed class ScannerBridge
         }
     }
 
-    private async Task<string> StatusAsync(long id)
+    private async Task<string> InfoAsync(long id)
     {
-        bool ready;
+        ScannerInfo info;
         try
         {
-            ready = await _scanner.IsReadyAsync();
+            info = await _scanner.LookAsync();
         }
         catch (Exception)
         {
-            ready = false;
+            info = new ScannerInfo(false, ScannerProblems.NoAnswer);
         }
         return Reply(id, new JsonObject
         {
             ["ok"] = true,
-            ["status"] = ready ? "ready" : ScanErrors.NotConnected,
+            ["status"] = info.Ready ? "ready" : ScanErrors.NotConnected,
+            ["problem"] = info.Problem,
+            ["model"] = info.Model,
+            ["serial"] = info.Serial,
+            ["firmware"] = info.Firmware,
         });
     }
 

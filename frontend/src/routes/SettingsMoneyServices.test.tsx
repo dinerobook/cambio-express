@@ -415,6 +415,25 @@ describe("Money services → also set up elsewhere", () => {
   });
 });
 
+// Owner, 2026-12-26: "download it from their login on backoffice".
+describe("Money services → the check cashing app for Windows", () => {
+  it("is offered where the store has check cashing", () => {
+    features.current = ["module_money_services", "check_desk"];
+    serve(settings([{ name: "Intermex" }]));
+    renderTab();
+    expect(screen.getByText("Check cashing app for Windows")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Download for Windows" })).toHaveAttribute(
+      "href", expect.stringMatching(/DineroBookCheckDesk-Setup\.exe$/));
+  });
+
+  it("is not shown to a store without it", () => {
+    features.current = ["module_money_services"];
+    serve(settings([{ name: "Intermex" }]));
+    renderTab();
+    expect(screen.queryByText("Check cashing app for Windows")).toBeNull();
+  });
+});
+
 describe("Money services in Spanish", () => {
   it("reads in Spanish, popup included", async () => {
     setLanguage("es");

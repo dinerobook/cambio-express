@@ -7,7 +7,9 @@ import { Alert, Button, Checkbox, Field, Input, PasswordInput, Pill } from "../c
 import { api, apiErrorMessage } from "../lib/api";
 import { persistLoginResponse } from "../lib/auth";
 import { afterMemberLogin } from "../api/switchStore";
+import { CHECK_HOME } from "../components/navConfig";
 import { useT } from "../i18n";
+import { inDesktopApp } from "../lib/scanner";
 import styles from "./Login.module.css";
 import chrome from "./auth.module.css";
 import {
@@ -33,7 +35,12 @@ interface PendingState {
  *  more under it (`below`). Two-step when the role requires 2FA (superadmin):
  *  step 1 POSTs creds, step 2 verifies a 6-digit TOTP or recovery
  *  code. Admin/employee skip step 2 and get the token straight
- *  from /login-cross-store. */
+ *  from /login-cross-store.
+ *
+ *  Inside the Check Desk Windows app it is check cashing's own sign-in
+ *  (AuthChrome draws that one), and it tells the server so: someone
+ *  without check cashing is refused with the reason (Auth INVARIANTS
+ *  "Signing in to Check Desk"). */
 export default function Login({ below }: { below?: ReactNode }) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -52,6 +59,9 @@ export default function Login({ below }: { below?: ReactNode }) {
   const stateDest = (location.state as LocationState | null)?.from
     ?? inAppPath(params.get("next"));
   const sessionEnded = params.get("expired") === "1";
+  const desk = inDesktopApp();
+  const home = desk ? CHECK_HOME : "/dashboard";
+  const forApp = desk ? { app: "check_desk" as const } : {};
 
   async function finishLogin(result: LoginResponse) {
     persistLoginResponse({
@@ -66,10 +76,10 @@ export default function Login({ below }: { below?: ReactNode }) {
     // Someone who works at more than one store picks one (or goes
     // back to the store this device remembers).
     if (await afterMemberLogin() === "pick") {
-      navigate("/dashboard", { replace: true, state: { pickStore: true } });
+      navigate(home, { replace: true, state: { pickStore: true } });
       return;
     }
-    navigate(stateDest || "/dashboard", { replace: true });
+    navigate(stateDest || home, { replace: true });
   }
 
   async function handleResult(result: LoginResponse) {
@@ -97,7 +107,7 @@ export default function Login({ below }: { below?: ReactNode }) {
     try {
       const result = await api<LoginResponse>("/api/v2/auth/login-cross-store", {
         method: "POST",
-        json: { username: username.trim(), password },
+        json: { username: username.trim(), password, ...forApp },
       });
       await handleResult(result);
     } catch (err) {
@@ -123,7 +133,7 @@ export default function Login({ below }: { below?: ReactNode }) {
       const result = await api<LoginResponse>("/api/v2/auth/login", {
         method: "POST",
         json: {
-          username: username.trim(), password, store_id: storeId,
+          username: username.trim(), password, store_id: storeId, ...forApp,
         },
       });
       await handleResult(result);
@@ -137,7 +147,7 @@ export default function Login({ below }: { below?: ReactNode }) {
 
   return (
     <AuthChrome
-      navLink={{ to: "/signup", label: t("login.createAccountNav") }}
+      navLink={desk ? null : { to: "/signup", label: t("login.createAccountNav") }}
       aside={<LoginShowcase />}
       below={below}
     >
@@ -163,6 +173,7 @@ export default function Login({ below }: { below?: ReactNode }) {
           error={error}
           notice={sessionEnded && !error ? t("login.sessionEnded") : null}
           busy={busy}
+          desk={desk}
           onSubmit={onSubmit}
         />
       )}
@@ -182,7 +193,7 @@ function inAppPath(next: string | null): string | undefined {
 }
 
 function PrimaryForm({
-  username, setUsername, password, setPassword, error, notice, busy, onSubmit,
+  username, setUsername, password, setPassword, error, notice, busy, desk, onSubmit,
 }: {
   username: string;
   setUsername: (v: string) => void;
@@ -192,13 +203,15 @@ function PrimaryForm({
   /** Why the person is here ("your session has ended"). */
   notice: string | null;
   busy: boolean;
+  /** The Check Desk Windows app. */
+  desk: boolean;
   onSubmit: (e: FormEvent) => void;
 }) {
   const t = useT();
   return (
     <>
-      <h2 className={chrome.cardTitle} style={{ margin: 0 }}>{t("login.title")}</h2>
-      <p className={chrome.cardSub} style={{ margin: 0 }}>{t("login.subtitle")}</p>
+      <h2 className={chrome.cardTitle} style={{ margin: 0 }}>{t(desk ? "desk.signIn" : "login.title")}</h2>
+      <p className={chrome.cardSub} style={{ margin: 0 }}>{t(desk ? "desk.signInSub" : "login.subtitle")}</p>
 
       {notice && <Alert tone="info">{notice}</Alert>}
       {error && <Alert tone="error">{error}</Alert>}
@@ -255,18 +268,24 @@ function PrimaryForm({
           page was the last thing making a simple sign-in feel
           complicated. An old /login/:slug link now lands here too. */}
 
-      <div className={chrome.centerRow}>
-        {t("login.newHere")} <Link to="/signup">{t("login.createAccount")}</Link>
-      </div>
+      {desk ? (
+        <div className={chrome.centerRow}>{t("desk.backOfficeNote")}</div>
+      ) : (
+        <>
+          <div className={chrome.centerRow}>
+            {t("login.newHere")} <Link to="/signup">{t("login.createAccount")}</Link>
+          </div>
 
-      {/* No uptime or encryption badges here: a claim on a sign-in
-          page is either backed by a status page or it is decoration
-          pretending to be one. */}
-      <div className={chrome.footer}>
-        <div className={chrome.copyright}>
-          {t("login.copyright")} · <a href="/privacy">{t("common.privacy")}</a>
-        </div>
-      </div>
+          {/* No uptime or encryption badges here: a claim on a sign-in
+              page is either backed by a status page or it is decoration
+              pretending to be one. */}
+          <div className={chrome.footer}>
+            <div className={chrome.copyright}>
+              {t("login.copyright")} · <a href="/privacy">{t("common.privacy")}</a>
+            </div>
+          </div>
+        </>
+      )}
     </>
   );
 }

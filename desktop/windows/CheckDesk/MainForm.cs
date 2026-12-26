@@ -18,11 +18,13 @@ internal sealed class MainForm : Form
     private readonly IScanner _scanner;
     private readonly ScannerBridge _bridge;
     private readonly DeviceBridge _device;
+    private readonly AppBridge _app;
     private readonly Updater _updater;
     private readonly AppLog _log;
     private readonly string _dataFolder;
     private readonly CancellationTokenSource _closing = new();
     private readonly WebView2 _web = new() { Dock = DockStyle.Fill };
+    private int _pages;
 
     public MainForm(
         AppSettings settings, IScanner scanner, Updater updater, AppLog log, string dataFolder)
@@ -32,6 +34,9 @@ internal sealed class MainForm : Form
         _updater = updater;
         _log = log;
         _bridge = new ScannerBridge(scanner);
+        _app = new AppBridge(updater);
+        // After the page has its answer.
+        updater.CloseWindow = () => BeginInvoke(Close);
         var key = new Lazy<IMachineKey>(
             () => MachineKey.OpenOrCreate(log), LazyThreadSafetyMode.ExecutionAndPublication);
         _device = new DeviceBridge(() => key.Value);
@@ -53,13 +58,29 @@ internal sealed class MainForm : Form
         MinimumSize = new Size(1024, 700);
         WindowState = FormWindowState.Maximized;
         Controls.Add(_web);
+        Resize += (_, _) => FitPage();
+        DpiChanged += (_, _) => FitPage();
         Load += async (_, _) =>
         {
+            FitPage();
             await StartAsync();
             await _updater.RunAsync(_closing.Token);
         };
         FormClosed += (_, _) => _closing.Cancel();
     }
+
+    /// <summary>On a small screen the page is drawn smaller, so check
+    /// cashing never says the window is too narrow.</summary>
+    private void FitPage()
+    {
+        if (WindowState == FormWindowState.Minimized) return;
+        var zoom = PageZoom.For(ClientSize.Width, DeviceDpi / 96.0);
+        // A cashier's own zoom (Ctrl and the wheel) stays while it fits.
+        if (zoom < 1 || _fitted < 1) _web.ZoomFactor = zoom;
+        _fitted = zoom;
+    }
+
+    private double _fitted = 1;
 
     protected override void OnHandleCreated(EventArgs e)
     {
@@ -81,15 +102,7 @@ internal sealed class MainForm : Form
     /// the version, and how far the scanner gets.</summary>
     private async Task ShowScannerCheckAsync()
     {
-        string scanner;
-        try
-        {
-            scanner = await _scanner.DescribeAsync();
-        }
-        catch (Exception e)
-        {
-            scanner = $"The scanner check stopped: {e.Message}";
-        }
+        var scanner = (await _scanner.LookAsync()).Detail;
         var text = $"DineroBook Check Desk {_updater.Version}\n\n{scanner}";
         _log.Write($"scanner check: {text}");
         if (IsDisposed) return;
@@ -120,6 +133,18 @@ internal sealed class MainForm : Form
             Close();
             return;
         }
+        catch (Exception e) when (!IsDisposed)
+        {
+            // Its browser data in use by a Check Desk that is just
+            // ending, or damaged.
+            _log.Write($"page: no browser: {e.Message}");
+            MessageBox.Show(
+                $"Check Desk could not open its page. Close it and open it again.\n\n{e.Message}",
+                "DineroBook Check Desk", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            Close();
+            return;
+        }
+        if (IsDisposed) return;
 
         var core = _web.CoreWebView2;
         core.Settings.AreDevToolsEnabled = false;
@@ -130,10 +155,36 @@ internal sealed class MainForm : Form
         core.NewWindowRequested += OnNewWindowRequested;
         core.PermissionRequested += OnPermissionRequested;
         core.WebMessageReceived += OnWebMessageReceived;
+        core.ProcessFailed += OnProcessFailed;
         core.DocumentTitleChanged += (_, _) => Text = $"{core.DocumentTitle} · DineroBook Check Desk";
-        core.NavigationCompleted += (_, e) => _log.Write(
-            e.IsSuccess ? "page: opened" : $"page: did not open ({e.WebErrorStatus})");
+        core.NavigationCompleted += OnNavigationCompleted;
         core.Navigate(_settings.Home);
+    }
+
+    /// <summary>Without internet the page is Edge's "can't reach this
+    /// page". It is tried again by itself, so the counter is back the
+    /// moment the internet is.</summary>
+    private async void OnNavigationCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs e)
+    {
+        _log.Write(e.IsSuccess ? "page: opened" : $"page: did not open ({e.WebErrorStatus})");
+        var mine = ++_pages;
+        if (e.IsSuccess || e.WebErrorStatus is not (
+            CoreWebView2WebErrorStatus.CannotConnect or CoreWebView2WebErrorStatus.HostNameNotResolved
+            or CoreWebView2WebErrorStatus.ServerUnreachable or CoreWebView2WebErrorStatus.Disconnected
+            or CoreWebView2WebErrorStatus.Timeout or CoreWebView2WebErrorStatus.ConnectionReset))
+        {
+            return;
+        }
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(10), _closing.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        // Never over a page that opened meanwhile.
+        if (!IsDisposed && mine == _pages) _web.CoreWebView2?.Reload();
     }
 
     private void OnNavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs e)
@@ -162,11 +213,34 @@ internal sealed class MainForm : Form
         }
     }
 
+    /// <summary>The page crashed. The part that draws it comes back with
+    /// a reload; without the browser itself only a new start helps.</summary>
+    private void OnProcessFailed(object? sender, CoreWebView2ProcessFailedEventArgs e)
+    {
+        _log.Write($"page: {e.ProcessFailedKind} ({e.Reason})");
+        switch (e.ProcessFailedKind)
+        {
+            case CoreWebView2ProcessFailedKind.RenderProcessExited:
+                _web.CoreWebView2.Reload();
+                break;
+            case CoreWebView2ProcessFailedKind.BrowserProcessExited:
+                BeginInvoke(() =>
+                {
+                    MessageBox.Show(
+                        "Check Desk's page stopped. Open Check Desk again; saved checks are safe.",
+                        "DineroBook Check Desk", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    Close();
+                });
+                break;
+        }
+    }
+
     private async void OnWebMessageReceived(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
     {
         if (!NavigationPolicy.IsOwnPage(e.Source, _settings.HomeUri)) return;
         var message = e.WebMessageAsJson;
-        var reply = await _bridge.HandleAsync(message) ?? await _device.HandleAsync(message);
+        var reply = _app.Handle(message)
+            ?? await _bridge.HandleAsync(message) ?? await _device.HandleAsync(message);
         if (reply is not null && !IsDisposed) _web.CoreWebView2?.PostWebMessageAsJson(reply);
     }
 

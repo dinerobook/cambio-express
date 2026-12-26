@@ -1,5 +1,6 @@
 # Installs Check Desk on this Windows machine the way a store does,
-# lets it update itself to a pretend newer version, and removes it.
+# closes and opens it with a scanner that never answers, lets it update
+# itself to a pretend newer version, and removes it.
 # Run by .github/workflows/check-desk.yml; not for a store PC (it
 # removes the installed app at the end).
 param(
@@ -13,6 +14,8 @@ $app = Join-Path $env:LOCALAPPDATA 'DineroBookCheckDesk'
 $exe = Join-Path $app 'current\DineroBookCheckDesk.exe'
 $log = Join-Path $env:LOCALAPPDATA 'DineroBook\CheckDesk\app.log'
 $feed = (Resolve-Path $Newer).Path
+$noFeed = Join-Path ([IO.Path]::GetTempPath()) 'check-desk-no-updates'
+New-Item -ItemType Directory -Force $noFeed | Out-Null
 New-Item -ItemType Directory -Force $Pictures | Out-Null
 
 function Wait-For([string] $what, [scriptblock] $test, [int] $seconds = 90) {
@@ -31,6 +34,15 @@ function Wait-Log([string] $text) {
   Wait-For "log says '$text'" { (Test-Path $log) -and (Select-String -Path $log -SimpleMatch $text -Quiet) }
 }
 function Open-App { Start-Process $exe -ArgumentList '--demo-scanner', '--update-from', "`"$feed`"" }
+function Open-Stuck { Start-Process $exe -ArgumentList '--stuck-scanner', '--update-from', "`"$noFeed`"" }
+function Close-App([int] $seconds = 90) {
+  (Get-Process DineroBookCheckDesk).CloseMainWindow() | Out-Null
+  Wait-For 'closed' { -not (Get-Process DineroBookCheckDesk -ErrorAction SilentlyContinue) } $seconds
+}
+function New-Log {
+  Get-Content $log | Write-Host
+  Remove-Item $log
+}
 function Save-Picture([string] $name) {
   Add-Type -AssemblyName System.Windows.Forms, System.Drawing
   $area = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
@@ -42,6 +54,24 @@ function Save-Picture([string] $name) {
 Start-Process (Resolve-Path $Setup) -ArgumentList '--silent' -Wait
 Wait-For 'installed' { Test-Path $exe }
 Wait-For 'on the desktop' { Test-Path (Join-Path ([Environment]::GetFolderPath('Desktop')) 'DineroBook Check Desk.lnk') }
+
+# MagTek's library can wait for a scanner without an end. The window
+# must close all the same, and the icon must open it again.
+foreach ($time in 1..2) {
+  Open-Stuck
+  Wait-Log 'page: opened'
+  Close-App 15
+  New-Log
+}
+# Setup over a window that is open, as a store does that sets it up
+# once more.
+Open-Stuck
+Wait-Log 'page: opened'
+Start-Process (Resolve-Path $Setup) -ArgumentList '--silent' -Wait
+Wait-For 'set up again over an open window' {
+  (Test-Path $exe) -and -not (Get-Process DineroBookCheckDesk -ErrorAction SilentlyContinue)
+}
+New-Log
 
 Open-App
 Wait-Log 'page: opened'
@@ -57,8 +87,7 @@ Start-Sleep 5
 if ($window.HasExited) { throw 'The open window was closed by a second start' }
 if (Select-String -Path $log -SimpleMatch 'start: version 99.0.0' -Quiet) { throw 'Updated while in use' }
 
-$window.CloseMainWindow() | Out-Null
-Wait-For 'closed' { -not (Get-Process DineroBookCheckDesk -ErrorAction SilentlyContinue) }
+Close-App
 Open-App
 Wait-Log 'start: version 99.0.0'
 Start-Sleep 3
