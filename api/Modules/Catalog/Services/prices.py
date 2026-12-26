@@ -20,10 +20,11 @@ from datetime import date, datetime
 
 from sqlalchemy.orm import Query, Session
 
-from api.Core.Clock import store_local_today, utc_now
+from api.Core.Clock import local_day_of, utc_now
 from api.Modules.Catalog.Models import (
     ItemCost, PriceBookItem, PriceBookItemChange,
 )
+from api.Modules.Tenancy.Models import Store
 
 # The margin a cost may take before the price is worth a look, in points,
 # for an item with no goal of its own.
@@ -62,17 +63,24 @@ def needs_a_look(
     )
 
 
-def note_cost(
-    db: Session, item: PriceBookItem, cost_cents: int, *,
-    from_date: date | None = None, invoice_id: int | None = None,
-    set_at: datetime | None = None,
-) -> None:
-    """This is what the item costs from a day on (the store's today)."""
+def cost_zone(db: Session, store_id: int) -> str:
+    """The timezone costs are dated in. A new store that has not picked
+    one yet reads US Central, not UTC: a cost typed at 8 PM would begin
+    tomorrow, and win over tomorrow's invoice."""
+    zone = db.query(Store.timezone).filter_by(id=store_id).scalar()
+    return str(zone or "").strip() or "America/Chicago"
+
+
+def cost_today(db: Session, store_id: int) -> date:
+    return local_day_of(utc_now(), cost_zone(db, store_id))
+
+
+def note_cost(db: Session, item: PriceBookItem, cost_cents: int) -> None:
+    """This is what the item costs from the store's today on."""
     store_id = int(item.store_id)
     db.add(ItemCost(
         store_id=store_id, item_id=int(item.id), cost_cents=cost_cents,
-        from_date=from_date or store_local_today(db, store_id),
-        invoice_id=invoice_id, set_at=set_at or utc_now(),
+        from_date=cost_today(db, store_id), set_at=utc_now(),
     ))
 
 
@@ -137,6 +145,6 @@ def changes_query(db: Session, store_id: int, item_id: int) -> Query:
 
 
 __all__ = [
-    "By", "changes_query", "margin", "needs_a_look", "note_cost",
+    "By", "changes_query", "cost_today", "cost_zone", "margin", "needs_a_look", "note_cost",
     "set_price_and_cost",
 ]

@@ -138,7 +138,7 @@ from api.Modules.Catalog.Services import (
     items_query,
     list_vendors,
     live_item,
-    update_invoice,
+    live_invoice, update_invoice,
     update_item,
     update_vendor,
 )
@@ -872,6 +872,15 @@ def import_modisoft_route(
 # ── Purchase invoices ──────────────────────────────────────
 
 
+def _case_comes_to(item: PriceBookItem | None) -> float | None:
+    """A case of it, the vendor's discount taken off."""
+    if item is None or item.case_cost_cents is None:
+        return None
+    return _dollars(max(
+        0, int(item.case_cost_cents) - int(item.case_discount_cents or 0),
+    ))
+
+
 def _invoice_row(inv: PurchaseInvoice, *, with_lines: bool = False):
     base = dict(
         id=inv.id,
@@ -903,9 +912,7 @@ def _invoice_row(inv: PurchaseInvoice, *, with_lines: bool = False):
                     (line.item.pos_code or "") if line.item else ""
                 ),
                 item_case_size=line.item.case_size if line.item else None,
-                item_case_cost=(
-                    _dollars(line.item.case_cost_cents) if line.item else None
-                ),
+                item_case_cost=_case_comes_to(line.item),
                 description=line.description or "",
                 buy_unit=line.buy_unit,
                 units_per_case=line.units_per_case,
@@ -996,13 +1003,10 @@ def get_invoice_route(
 ) -> InvoiceResponse:
     sid = resolve_store_scope(claims)
     require_permission(claims, "purchases", "read")
-    invoice = (
-        db.query(PurchaseInvoice)
-          .filter_by(id=invoice_id, store_id=sid)
-          .first()
-    )
-    if invoice is None:
-        raise HTTPException(status_code=404, detail="Invoice not found")
+    try:
+        invoice = live_invoice(db, sid, invoice_id)
+    except CatalogNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
     return InvoiceResponse(
         invoice=_invoice_row(invoice, with_lines=True),
         items_cost_updated=0, prices_to_check=0,

@@ -11,7 +11,7 @@ import { countTotal, type Counts } from "../lib/stockCount";
 import { CountBoxes } from "./CountBoxes";
 import { TimezoneFirst } from "./TimezoneFirst";
 import {
-  Alert, AppLink, Button, Card, ConfirmDialog, InfoList, InfoRow, Modal,
+  Alert, AppLink, Button, Card, ConfirmDialog, ErrorState, InfoList, InfoRow, Modal,
   ModalActions, Section, useToast,
 } from "./ui";
 import styles from "./ItemStockCard.module.css";
@@ -38,9 +38,10 @@ export function ItemStockCard({ itemId }: { itemId: number }) {
       <Card>
         <Section title={t("pb.tabStock")}>
           {shelf.isError && (
-            <Alert tone="error">
-              {apiErrorMessage(shelf.error, t("stock.loadFailed"))}
-            </Alert>
+            <ErrorState
+              message={apiErrorMessage(shelf.error, t("stock.loadFailed"))}
+              onRetry={() => { void shelf.refetch(); }}
+            />
           )}
         </Section>
       </Card>
@@ -55,6 +56,7 @@ export function ItemStockCard({ itemId }: { itemId: number }) {
     try {
       await forgetCounts(itemId);
       setStopping(false);
+      toast({ message: t("stock.stopped", { name: item.name }), tone: "success" });
       await refresh();
     } catch (err) {
       setStopping(false);
@@ -124,7 +126,16 @@ export function ItemStockCard({ itemId }: { itemId: number }) {
       {counting && (
         <CountNow
           item={item} onClose={() => setCounting(false)}
-          onDone={() => { setCounting(false); void refresh(); }}
+          onDone={(count) => {
+            setCounting(false);
+            toast({
+              message: t("stock.countSaved", {
+                name: item.name, count: fmtQuantity(count),
+              }),
+              tone: "success",
+            });
+            void refresh();
+          }}
         />
       )}
       <ConfirmDialog
@@ -140,7 +151,7 @@ export function ItemStockCard({ itemId }: { itemId: number }) {
 function CountNow({ item, onClose, onDone }: {
   item: ItemStock["item"];
   onClose: () => void;
-  onDone: () => void;
+  onDone: (count: number) => void;
 }) {
   const [counts, setCounts] = useState<Counts>({});
   const [busy, setBusy] = useState(false);
@@ -156,7 +167,7 @@ function CountNow({ item, onClose, onDone }: {
     setBusy(true);
     try {
       await countItem(item.item_id, total);
-      onDone();
+      onDone(total);
     } catch (err) {
       setError(apiErrorMessage(err, t("pb.saveFailed")));
       setBusy(false);

@@ -6,7 +6,8 @@
 * Every item on it costs what the bill says from the bill's date on
   (``item_costs.py``).
 * An item counted on the bill's own date: were these goods on the shelf
-  by then? The person says it once (``CountQuestion``,
+  by then, or did they come (or go back) after it? The person says it
+  once (``CountQuestion``,
   ``came_after_count``), so stock never counts them twice. The answer
   is each line's own: an item added later is asked about alone.
 """
@@ -14,12 +15,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any
+from typing import Any, Iterable
 
 from sqlalchemy import func
-from sqlalchemy.orm import Query, Session
+from sqlalchemy.orm import Query, Session, selectinload
 
 from api.Core.Clock import utc_now
+from api.Core.Database.lock_store import lock_store
 from api.Core.Money import to_cents
 from api.Core.Sorting import order_by_slug
 from api.Modules.Catalog.Models import (
@@ -29,7 +31,7 @@ from api.Modules.Catalog.Services.errors import (
     CatalogConflictError, CatalogNotFoundError, CountQuestion,
 )
 from api.Modules.Catalog.Services.item_costs import (
-    apply_invoice_costs, drop_invoice_costs, family_root, lines_by_family,
+    drop_invoice_costs, lines_by_family, settle_costs,
 )
 from api.Modules.Catalog.Services.items import live_vendor
 from api.Modules.Catalog.Services.stock import counted_on_day
@@ -97,7 +99,14 @@ def _invoice_number_taken(
 
 def _build_lines(
     db: Session, store_id: int, lines: list[dict[str, Any]],
+    before: Iterable[PurchaseInvoiceLine] = (),
 ) -> list[PurchaseInvoiceLine]:
+    """``before``: the lines these replace. Goods that were on it stay on
+    the shelf they went on, also when the item became a carton since."""
+    shelf_was = {
+        int(line.item_id): (line.shelf_item_id, line.shelf_units)
+        for line in before if line.item_id is not None
+    }
     wanted = {int(line["item_id"]) for line in lines if line.get("item_id")}
     items = {
         int(item.id): item for item in db.query(PriceBookItem).filter(
@@ -115,6 +124,9 @@ def _build_lines(
             raise CatalogConflictError(
                 f'Type how many are in a case of "{item.name}".'
             )
+        shelf, holds = shelf_was.get(int(item.id), (
+            item.pack_of_item_id, item.pack_units,
+        )) if item is not None else (None, None)
         quantity = float(line.get("quantity") or 1.0)
         unit_cost_cents = to_cents(line.get("unit_cost") or 0)
         line_total = line.get("line_total")
@@ -122,6 +134,8 @@ def _build_lines(
             store_id=store_id,
             item_id=item.id if item is not None else None,
             item=item,
+            shelf_item_id=shelf,
+            shelf_units=holds if shelf is not None else None,
             description=str(line.get("description") or "").strip(),
             quantity=quantity,
             buy_unit="case" if by_case else "each",
@@ -139,9 +153,9 @@ def _build_lines(
 
 
 def _settled(invoice: PurchaseInvoice) -> dict[int, datetime | None]:
-    """Family → what an earlier save said about the count."""
+    """Shelf → what an earlier save said about the count."""
     return {
-        family_root(line.item): line.came_after_count_at
+        line.shelf: line.came_after_count_at
         for line in invoice.lines if line.item is not None
     }
 
@@ -156,7 +170,7 @@ def _ask_about_the_count(
     for line in invoice.lines:
         if line.item is None:
             continue
-        root = family_root(line.item)
+        root = line.shelf
         line.came_after_count_at = known.get(root)
         if root not in known:
             fresh.setdefault(root, []).append(line)
@@ -173,6 +187,23 @@ def _ask_about_the_count(
             line.came_after_count_at = now if answer else None
 
 
+def live_invoice(db: Session, store_id: int, invoice_id: int) -> PurchaseInvoice:
+    """One invoice with its lines and their items, read in one go."""
+    invoice = (
+        db.query(PurchaseInvoice)
+          .options(
+              selectinload(PurchaseInvoice.lines)
+              .selectinload(PurchaseInvoiceLine.item),
+          )
+          .filter_by(id=invoice_id, store_id=store_id)
+          .populate_existing()
+          .first()
+    )
+    if invoice is None:
+        raise CatalogNotFoundError("Invoice not found.")
+    return invoice
+
+
 @dataclass
 class Saved:
     """An invoice that was written, and the items that cost something
@@ -186,6 +217,7 @@ def create_invoice(
     db: Session, store_id: int, fields: dict[str, Any], *,
     created_by: int | None, by_name: str = "",
 ) -> Saved:
+    lock_store(db, store_id)
     vendor_id = int(
         live_vendor(db, store_id, int(fields["vendor_id"])).id
     )
@@ -221,8 +253,9 @@ def create_invoice(
     db.add(invoice)
     _ask_about_the_count(db, invoice, fields.get("came_after_count"), {})
     db.flush()
-    return Saved(invoice, apply_invoice_costs(
-        db, invoice, set(lines_by_family(invoice)), by_name,
+    return Saved(invoice, settle_costs(
+        db, store_id, set(lines_by_family(invoice)), by_name=by_name,
+        bill_id=int(invoice.id),
     ))
 
 
@@ -232,13 +265,8 @@ def update_invoice(
 ) -> Saved:
     """PATCH-style update. ``lines`` replaces the full set when
     present."""
-    invoice = (
-        db.query(PurchaseInvoice)
-          .filter_by(id=invoice_id, store_id=store_id)
-          .first()
-    )
-    if invoice is None:
-        raise CatalogNotFoundError("Invoice not found.")
+    lock_store(db, store_id)
+    invoice = live_invoice(db, store_id, invoice_id)
     # (vendor, number) is unique per store, so the duplicate check
     # runs on the pair the invoice ENDS UP with whenever either
     # side changes — moving an invoice to a vendor that already has
@@ -300,26 +328,23 @@ def update_invoice(
             invoice.status == "paid" and bool(changes["paid_from_register"])
         )
     if changes.get("lines") is not None:
-        invoice.lines = _build_lines(db, store_id, changes["lines"])
+        invoice.lines = _build_lines(
+            db, store_id, changes["lines"], before=invoice.lines,
+        )
     _ask_about_the_count(db, invoice, changes.get("came_after_count"), known)
     db.flush()
     # What this save changed nothing about is left alone.
     now = lines_by_family(invoice)
-    return Saved(invoice, apply_invoice_costs(db, invoice, {
+    return Saved(invoice, settle_costs(db, store_id, {
         root for root in {*was, *now} if moved or was.get(root) != now.get(root)
-    }, by_name))
+    }, by_name=by_name, bill_id=int(invoice.id)))
 
 
 def delete_invoice(
     db: Session, store_id: int, invoice_id: int, *, by_name: str = "",
 ) -> PurchaseInvoice:
-    invoice = (
-        db.query(PurchaseInvoice)
-          .filter_by(id=invoice_id, store_id=store_id)
-          .first()
-    )
-    if invoice is None:
-        raise CatalogNotFoundError("Invoice not found.")
+    lock_store(db, store_id)
+    invoice = live_invoice(db, store_id, invoice_id)
     drop_invoice_costs(db, invoice, by_name)
     db.delete(invoice)
     db.flush()
@@ -328,5 +353,5 @@ def delete_invoice(
 
 __all__ = [
     "Saved", "create_invoice", "delete_invoice", "invoices_query",
-    "update_invoice",
+    "live_invoice", "update_invoice",
 ]

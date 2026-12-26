@@ -483,7 +483,7 @@ function PackOf({ d, set }: CardProps) {
       {d.packId != null && (
         <Field label={t("item.packUnits")} required>
           <Input
-            type="text" inputMode="numeric" value={d.packUnits} required
+            type="text" inputMode="numeric" name="item-pack-units" value={d.packUnits}
             placeholder={t("item.packUnitsExample")}
             onChange={(e) => {
               const packUnits = digits(e.target.value);

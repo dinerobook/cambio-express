@@ -3,8 +3,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 
 import {
-  deleteInvoice, fetchInvoicesPage, updateInvoice, useInvoices, useVendors,
-  type InvoiceRow,
+  deleteInvoice, fetchInvoicesPage, purchasesChanged, updateInvoice,
+  useInvoices, useVendors, type InvoiceRow,
 } from "../api/catalog";
 import { useApiErrorToast } from "../lib/useApiErrorToast";
 import { fmtMoney2 } from "../lib/formatters";
@@ -61,10 +61,7 @@ export default function PurchaseInvoices() {
   const [paying, setPaying] = useState<InvoiceRow | null>(null);
 
   function refresh() {
-    void qc.invalidateQueries({ queryKey: ["catalog", "invoices"] });
-    void qc.invalidateQueries({ queryKey: ["catalog", "invoice"] });
-    // The Retail P&L counts the store's purchase invoices.
-    void qc.invalidateQueries({ queryKey: ["retail-pl"] });
+    purchasesChanged(qc);
   }
 
   async function reopen(inv: InvoiceRow) {

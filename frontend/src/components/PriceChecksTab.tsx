@@ -7,6 +7,7 @@ import {
 } from "../api/catalog";
 import { apiErrorMessage } from "../lib/api";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
+import type { ItemArrival } from "../lib/itemForm";
 import { marginOf, priceAfterCost } from "../lib/itemPrice";
 import { DEFAULT_PAGE_SIZE, pageOf } from "../lib/pagination";
 import {
@@ -19,6 +20,9 @@ import { t, tn, useT } from "../i18n";
 // Price book → Prices to check: the items whose cost went up, each with
 // a new price to take or change, and the prices that still have to be
 // changed at the register. Nothing changes until a person says so.
+
+/** An item opened from here comes back here. */
+const BACK = { back: "/price-book?tab=checks" } satisfies ItemArrival;
 
 const pct = (n: number | null) => (n == null ? "—" : `${n.toFixed(2)}%`);
 
@@ -70,7 +74,7 @@ export function PriceChecksTab() {
       key: "name", header: t("posTx.colItem"),
       render: (row) => (
         <>
-          <AppLink to={`/price-book/${row.item_id}`}>{nameOf(row)}</AppLink>
+          <AppLink to={`/price-book/${row.item_id}`} state={BACK}>{nameOf(row)}</AppLink>
           {row.items > 1 && (
             <span className={styles.note}>
               {tn("checks.inGroup", row.items, fmtNumber)}
@@ -151,7 +155,7 @@ export function PriceChecksTab() {
     {
       key: "name", header: t("posTx.colItem"),
       render: (row) => (
-        <AppLink to={`/price-book/${row.item_id}`}>{row.name}</AppLink>
+        <AppLink to={`/price-book/${row.item_id}`} state={BACK}>{row.name}</AppLink>
       ),
     },
     {

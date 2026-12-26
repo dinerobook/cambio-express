@@ -6,7 +6,7 @@ every cost with the day it began (``retail_item_cost``), so a past sale
 is costed at what the item cost then; every item with a cost starts with
 the one it has. It also remembers the cost its price was decided at, the
 register's own last price, the item it is a carton of, and when it is
-low. ``retail_item_count`` holds what a person counted on the shelf.
+low. A line of a carton says whose shelf its goods went on. ``retail_item_count`` holds what a person counted on the shelf.
 
 Additive and idempotent.
 
@@ -15,6 +15,7 @@ Revises: b7e4a2d9c6f3
 Create Date: 2026-12-25 21:00:00.000000
 
 """
+from datetime import datetime, timedelta, timezone
 from typing import Sequence, Union
 
 from alembic import op
@@ -61,6 +62,12 @@ def _new_columns() -> dict[str, list[sa.Column]]:
             sa.Column("units_per_case", sa.Integer(), nullable=True),
             sa.Column("is_return", sa.Boolean(), nullable=False, server_default=sa.false()),
             sa.Column("came_after_count_at", sa.DateTime(), nullable=True),
+            sa.Column(
+                "shelf_item_id", sa.Integer(),
+                sa.ForeignKey(f"{ITEM}.id", name=f"fk_{LINE}_shelf_item_id"),
+                nullable=True,
+            ),
+            sa.Column("shelf_units", sa.Integer(), nullable=True),
         ],
     }
 
@@ -87,6 +94,20 @@ def _make_costs() -> None:
         f"cost_cents, COALESCE(created_at, CURRENT_TIMESTAMP) FROM {ITEM} "
         "WHERE cost_cents > 0"
     )
+    # An item bought on an invoice: today's cost was set after those
+    # invoices, so none of them saved again brings its own back. (A US
+    # store's day: UTC is already tomorrow in the evening.)
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    op.get_bind().execute(
+        sa.text(
+            f"INSERT INTO {COST} (store_id, item_id, from_date, cost_cents, set_at) "
+            f"SELECT store_id, id, :day, cost_cents, :now FROM {ITEM} "
+            f"WHERE cost_cents > 0 AND id IN (SELECT item_id FROM {LINE})"
+        ).bindparams(
+            sa.bindparam("day", (now - timedelta(hours=6)).date(), sa.Date()),
+            sa.bindparam("now", now, sa.DateTime()),
+        )
+    )
 
 
 def _make_counts() -> None:
@@ -100,6 +121,7 @@ def _make_counts() -> None:
         sa.Column("quantity", sa.Float(), nullable=False),
         sa.Column("counted_at", sa.DateTime(), nullable=False),
         sa.Column("counted_on", sa.Date(), nullable=False),
+        sa.Column("sold_before", sa.Float(), nullable=False, server_default="0"),
         sa.Column("user_name", sa.String(120), nullable=False, server_default=""),
     )
     op.create_index(f"ix_{COUNT}_store_id", COUNT, ["store_id"])
@@ -137,7 +159,7 @@ def downgrade() -> None:
         if table == ITEM:
             op.drop_index(f"ix_{ITEM}_pack_of_item_id", table_name=ITEM)
         with op.batch_alter_table(table) as batch:
-            if table == ITEM:
-                batch.drop_constraint(f"fk_{ITEM}_pack_of_item_id", type_="foreignkey")
+            link = "pack_of_item_id" if table == ITEM else "shelf_item_id"
+            batch.drop_constraint(f"fk_{table}_{link}", type_="foreignkey")
             for name in reversed(names):
                 batch.drop_column(name)

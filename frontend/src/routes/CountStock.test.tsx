@@ -115,6 +115,45 @@ describe("CountStock", () => {
     expect(counted(calls)).toEqual([{ quantity: 12 }]);
   });
 
+  it("a scan right after Enter never lands in the count", async () => {
+    const calls = open();
+    await scan(ITEM.pos_code);
+    await waitFor(() => expect(screen.getByLabelText("Single items")).toHaveFocus());
+    // The scanner types into whatever has the cursor.
+    await userEvent.keyboard(`5{Enter}${CARTON.pos_code}{Enter}`);
+    await waitFor(() => expect(screen.getByLabelText(/^Carton/)).toHaveFocus());
+    expect(counted(calls)).toEqual([{ quantity: 5 }]);
+    // What was saved a moment ago is what the app has.
+    expect(screen.getByText(/The app has 5/)).toBeInTheDocument();
+  });
+
+  it("opening another row saves what was typed", async () => {
+    const OTHER = { ...ITEM, id: 11, pos_code: "777777", name: "Chips" };
+    const calls = open({
+      [`GET ${API}/products/lookup`]: ({ url }) => ({
+        body: scanOf({
+          item: [...url.searchParams.values()][0] === "777777" ? OTHER : ITEM,
+        }),
+      }),
+      [`GET ${API}/items/11/stock`]: {
+        body: { ...SHELF, item: { ...SHELF.item, item_id: 11, name: "Chips", packs: [] } },
+      },
+      [`POST ${API}/items/11/count`]: { body: SHELF },
+    });
+    await scan(ITEM.pos_code);
+    await waitFor(() => expect(screen.getByLabelText("Single items")).toHaveFocus());
+    await userEvent.keyboard("7{Enter}");
+    await screen.findByText(/7 saved/);
+    await scan("777777");
+    await screen.findByRole("heading", { name: "Chips" });
+    await waitFor(() => expect(screen.getByLabelText("How many you have")).toHaveFocus());
+    await userEvent.keyboard("4");
+    await userEvent.click(screen.getByRole("cell", { name: "Cola 12oz" }));
+    await screen.findByRole("heading", { name: "Cola 12oz" });
+    expect(callsTo(calls, `POST ${API}/items/11/count`).map((c) => c.body))
+      .toEqual([{ quantity: 4 }]);
+  });
+
   it("refuses a barcode in a count box", async () => {
     const calls = open();
     await scan(ITEM.pos_code);
@@ -131,6 +170,9 @@ describe("CountStock", () => {
     await userEvent.keyboard("5{Enter}");
     expect(await screen.findByText("Cola 12oz: No.")).toBeInTheDocument();
     expect(screen.getByLabelText("Single items")).toHaveValue("5");
+    // Nor is the next scan lost: it waits in the box.
+    await scan("777777");
+    await waitFor(() => expect(screen.getByLabelText("Scan an item")).toHaveValue("777777"));
   });
 
   it("reads in Spanish", async () => {

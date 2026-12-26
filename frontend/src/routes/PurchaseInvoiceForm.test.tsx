@@ -388,7 +388,7 @@ describe("PurchaseInvoiceForm", () => {
     expect(screen.getByText("Navigated to /price-book")).toBeInTheDocument();
   });
 
-  it("asks if goods counted that day were already on the shelf", async () => {
+  it("asks if goods counted that day came before the count", async () => {
     createInvoice.mockRejectedValueOnce(new ApiError(409, "Counted that day.", {
       detail: { code: "counted_same_day", message: "Counted that day.", item: "Coke 20oz", more: 2 },
     }));
@@ -397,11 +397,11 @@ describe("PurchaseInvoiceForm", () => {
     await fillHeader(user);
     await user.click(screen.getByRole("button", { name: "Add invoice" }));
     const dialog = await screen.findByRole("dialog", {
-      name: "Did you count these goods already?",
+      name: "Which came first, the goods or the count?",
     });
     expect(dialog).toHaveTextContent("You counted Coke 20oz and 2 more on");
     expect(createInvoice.mock.calls[0][0]).not.toHaveProperty("came_after_count");
-    await user.click(within(dialog).getByRole("button", { name: "No, they came later" }));
+    await user.click(within(dialog).getByRole("button", { name: "After I counted" }));
     await waitFor(() => expect(createInvoice).toHaveBeenCalledTimes(2));
     expect(createInvoice.mock.calls[1][0]).toMatchObject({ came_after_count: true });
     expect(await screen.findByText("invoice list")).toBeInTheDocument();
@@ -455,6 +455,75 @@ describe("PurchaseInvoiceForm", () => {
     expect(screen.getByLabelText("Description")).toHaveValue("049000006346");
   });
 
+  it("a scan that put nothing on it stays until it is dealt with", async () => {
+    lookupScanCode.mockImplementation(async (code: string) => (
+      code === ITEM.pos_code ? scan({ item: ITEM }) : scan({ code })
+    ));
+    const user = userEvent.setup();
+    renderAt("/purchase-invoices/new");
+    await scanItem(user, "111111");
+    await scanItem(user, "222222");
+    await scanItem(user, ITEM.pos_code);
+    expect(await screen.findByText("Coke 20oz")).toBeInTheDocument();
+    expect(screen.getByText(/^111111/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Leave 222222 out" }));
+    expect(screen.queryByText(/^222222/)).toBeNull();
+    await waitFor(() => expect(screen.getByLabelText("Scan an item")).toHaveFocus());
+    await user.click(screen.getByRole("button", { name: "Add a line without the item" }));
+    expect(screen.queryByText(/^111111/)).toBeNull();
+    await waitFor(() => expect(screen.getByLabelText("Description")).toHaveFocus());
+    expect(screen.getByLabelText("Description")).toHaveValue("111111");
+  });
+
+  it("is not saved while something scanned is not on it", async () => {
+    let answer: (found: ReturnType<typeof scan>) => void = () => undefined;
+    lookupScanCode.mockImplementation(() => new Promise((done) => { answer = done; }));
+    const user = userEvent.setup();
+    renderAt("/purchase-invoices/new");
+    await fillHeader(user);
+    const save = () => user.click(screen.getByRole("button", { name: "Add invoice" }));
+    await scanItem(user, "111111");
+    await save();
+    expect(await screen.findByText(/^A scanned code is not on the invoice yet/)).toBeInTheDocument();
+    answer(scan({ code: "111111" }));
+    await screen.findByRole("button", { name: "Leave 111111 out" });
+    await save();
+    expect(createInvoice).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Leave 111111 out" }));
+    await save();
+    await waitFor(() => expect(createInvoice).toHaveBeenCalledTimes(1));
+  });
+
+  it("an unknown code scanned twice is two of them", async () => {
+    lookupScanCode.mockImplementation(async (code: string) => scan({ code }));
+    const user = userEvent.setup();
+    renderAt("/purchase-invoices/new");
+    await scanItem(user, "111111");
+    await scanItem(user, "111111");
+    expect(await screen.findByText(/Scanned 2 times\./)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Add a line without the item" }));
+    expect(screen.getByLabelText("Qty")).toHaveValue(2);
+  });
+
+  it("a case comes at what the vendor asks after the discount", async () => {
+    lookupScanCode.mockResolvedValue(scan({
+      item: { ...ITEM, case_size: 24, case_cost: 26.4, case_discount: 2.4 },
+    }));
+    const user = userEvent.setup();
+    renderAt("/purchase-invoices/new");
+    await scanItem(user, ITEM.pos_code);
+    expect(await screen.findByLabelText("Line 1 cost")).toHaveValue("24.00");
+  });
+
+  it("saves no invoice with nothing on it", async () => {
+    const user = userEvent.setup();
+    renderAt("/purchase-invoices/new");
+    await user.selectOptions(screen.getByLabelText(/^Vendor/), "3");
+    await user.type(screen.getByLabelText(/^Invoice #/), "INV-1{Enter}");
+    expect(await screen.findByText("Scan what you bought, or type the invoice's total.")).toBeInTheDocument();
+    expect(createInvoice).not.toHaveBeenCalled();
+  });
+
   it("adds a new vendor from the vendor picker and picks it", async () => {
     createVendor.mockImplementation(async (body: { name: string }) => {
       const vendor = { id: 8, name: body.name };
@@ -473,6 +542,7 @@ describe("PurchaseInvoiceForm", () => {
     expect(createInvoice).not.toHaveBeenCalled();
 
     await user.type(screen.getByLabelText(/^Invoice #/), "FL-1");
+    await user.type(screen.getByLabelText(/^Merchandise subtotal/), "10");
     await user.click(screen.getByRole("button", { name: "Add invoice" }));
     await waitFor(() => expect(createInvoice).toHaveBeenCalledTimes(1));
     expect(createInvoice.mock.calls[0][0]).toMatchObject({ vendor_id: 8 });

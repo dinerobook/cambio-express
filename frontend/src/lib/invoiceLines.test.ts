@@ -16,6 +16,8 @@ describe("invoice lines", () => {
     expect(lineFor({ ...ITEM, case_size: null, case_cost: null })).toMatchObject({
       unit: "each", caseSize: "", unitCost: "0.85",
     });
+    // A discount with no price for the case takes nothing off.
+    expect(lineFor({ ...ITEM, case_cost: null, case_discount: 2 }).unitCost).toBe("20.4");
     // A new item has no cost: the box is empty, never $0.
     expect(lineFor({ ...ITEM, case_size: null, cost: 0 }).unitCost).toBe("");
   });
@@ -57,6 +59,10 @@ describe("invoice lines", () => {
     expect(lineProblem({ ...line, quantity: "049000006346" })).toBe("quantity");
     expect(lineProblem({ ...line, caseSize: "" })).toBe("caseSize");
     expect(lineProblem({ ...line, caseSize: "", unit: "each" })).toBeNull();
+    // A barcode in any other box.
+    expect(lineProblem({ ...line, caseSize: "049000006346" })).toBe("caseSize");
+    expect(lineProblem({ ...line, unitCost: "49000006346" })).toBe("cost");
+    expect(lineProblem({ ...line, lineTotal: "49000006346" })).toBe("total");
   });
 
   it("one more makes a typed total grow with it", () => {
@@ -73,5 +79,7 @@ describe("invoice lines", () => {
     const second = addItem(first.lines, ITEM);
     expect(second).toMatchObject({ at: 1, again: true });
     expect(second.lines.map((l) => l.quantity)).toEqual(["1", "2"]);
+    expect(addItem(second.lines, ITEM, 3).lines[1].quantity).toBe("5");
+    expect(addItem([], ITEM, 3).lines[0].quantity).toBe("3");
   });
 });

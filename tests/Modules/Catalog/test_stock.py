@@ -23,7 +23,7 @@ _file = iter(range(1, 10_000))
 @pytest.fixture
 def h(client, test_store_id):
     from api.Modules.Tenancy.Models import Store
-    give_admin_boxes(test_store_id, "catalog.delete")
+    give_admin_boxes(test_store_id, "catalog.delete", "purchases.delete")
     with db_session():
         db.session.get(Store, test_store_id).timezone = "America/Chicago"
         db.session.commit()
@@ -131,7 +131,7 @@ def test_every_sale_after_the_count_comes_off_once(client, h, test_store_id):
     row = _stock(client, h, item)
     assert (row["counted"], row["sold"], row["on_hand"]) == (20, 17, 3)
     assert row["counted_by"] == "Sam"
-    assert (row["is_low"], row["value"]) == (False, 4.5)
+    assert (row["is_low"], row["value"]) == (True, 4.5)
     # One comes back, one more is sold twice over.
     _sell(test_store_id, "1", _on(8), 1, amount=-200)
     _sell(test_store_id, "1", _on(9), 2)
@@ -267,21 +267,115 @@ def test_a_deleted_carton_keeps_what_it_sold(client, h, test_store_id, vendor):
     assert _stock(client, h, pack)["on_hand"] == 100
 
 
-def test_a_new_scan_code_keeps_the_stock(client, h, test_store_id, vendor):
+def test_low_is_at_the_number_not_under_it(client, h, test_store_id):
+    item, none_left = _add(client, h, "1", stock_min=10), _add(client, h, "2", stock_min=0)
+    _count(item, 11)
+    _count(none_left, 1)
+    low = lambda: _call(client, h, "get", "/stock")["low_count"]
+    assert low() == 0
+    _sell(test_store_id, "1", _on(0))
+    assert low() == 1
+    _sell(test_store_id, "2", _on(0))
+    assert low() == 2
+
+
+def _today(test_store_id, ahead=0):
+    from api.Core.Clock import store_local_today
+    with db_session():
+        return store_local_today(db.session, test_store_id) + timedelta(days=ahead)
+
+
+def test_an_invoice_dated_ahead_waits_for_its_day(client, h, test_store_id, vendor):
     item = _add(client, h, "1")
     _count(item, 50)
     line = {"item_id": item["id"], "quantity": 4, "unit_cost": 1}
-    _buy(client, h, vendor, "2026-12-02", "a", line)
-    # Dated ahead: on the figure already, and never twice.
-    _buy(client, h, vendor, "2027-06-01", "b", line)
-    _sell(test_store_id, "1", _on(5), 20)
-    assert _stock(client, h, item)["on_hand"] == 38
+    _buy(client, h, vendor, _today(test_store_id, 1).isoformat(), "a", line)
+    assert _stock(client, h, item)["on_hand"] == 50
+    _buy(client, h, vendor, _today(test_store_id).isoformat(), "b", line)
+    assert _stock(client, h, item)["on_hand"] == 54
+
+
+def test_a_new_scan_code_keeps_the_stock(client, h, test_store_id, vendor):
+    item, same = _add(client, h, "1"), _add(client, h, "9")
+    line = {"item_id": item["id"], "quantity": 4, "unit_cost": 1}
+    for one in (item, same):
+        _count(one, 50)
+        _buy(client, h, vendor, "2026-12-02", one["pos_code"],
+             {**line, "item_id": one["id"]})
+        _sell(test_store_id, one["pos_code"], _on(5), 20)
     url = f"/items/{item['id']}"
+    before = _stock(client, h, item)
+    assert before["on_hand"] == 34
     _call(client, h, "put", url, pos_code="77")
-    assert _stock(client, h, item)["on_hand"] == 38
-    # Back again: nothing sold under the other one, still the same.
+    # The same count, by the same person, at the same time.
+    assert _stock(client, h, item) == {**before, "pos_code": "77"}
+    # An older invoice typed since, and sales that come in since, count
+    # like they do for an item that kept its code.
+    for one, code in ((item, "77"), (same, "9")):
+        _buy(client, h, vendor, "2026-12-03", f"late {code}",
+             {**line, "item_id": one["id"], "quantity": 24})
+        _sell(test_store_id, code, _on(6), 2)
+    assert [_stock(client, h, one)["on_hand"] for one in (item, same)] == [56, 56]
+    # Back again: what sold under the first code is not taken twice.
     _call(client, h, "put", url, pos_code="1")
-    assert _stock(client, h, item)["on_hand"] == 38
+    assert _stock(client, h, item)["on_hand"] == 56
+
+
+def test_linking_a_carton_or_taking_it_off_keeps_the_stock(
+    client, h, test_store_id, vendor,
+):
+    pack = _add(client, h, "1")
+    carton = _add(client, h, "2", pack_of_item_id=pack["id"], pack_units=10)
+    _count(pack, 100)
+    _sell(test_store_id, "2", _on(5), 3)
+    _buy(client, h, vendor, "2026-12-03", "a",
+         {"item_id": carton["id"], "quantity": 2, "unit_cost": 10})
+    left = lambda: _stock(client, h, pack)["on_hand"]
+    url = f"/items/{carton['id']}"
+    assert left() == 90
+    _call(client, h, "put", url, pack_of_item_id=None)
+    assert left() == 90
+    # It sold and bought on its own before it is linked again.
+    _sell(test_store_id, "2", _on(6), 1)
+    _call(client, h, "put", url, pack_of_item_id=pack["id"], pack_units=10)
+    assert left() == 90
+    _sell(test_store_id, "2", _on(7), 1)
+    assert left() == 80
+    # How many it holds was typed wrong: 5 cartons sold and 2 bought are
+    # 5 singles less each.
+    # The page sends the code with it, as it was.
+    _call(client, h, "put", url, pack_units=5, pos_code="2")
+    assert left() == 95
+    # Deleted, and its code added as an item of its own.
+    _call(client, h, "delete", url)
+    assert left() == 95
+    assert _add(client, h, "2")["pack_of_item_id"] is None
+    assert left() == 95
+
+
+def test_an_invoice_deleted_after_its_carton_was_linked_or_taken_off(
+    client, h, vendor,
+):
+    """Its goods come off the shelf they went on, and no other."""
+    pack, carton = _add(client, h, "1"), _add(client, h, "2")
+    _count(pack, 100)
+    left = lambda: _stock(client, h, pack)["on_hand"]
+    link = {"pack_of_item_id": pack["id"], "pack_units": 10}
+    url = f"/items/{carton['id']}"
+    line = {"item_id": carton["id"], "quantity": 5, "unit_cost": 10}
+    alone = _buy(client, h, vendor, "2026-12-03", "a", line)["invoice"]
+    _call(client, h, "put", url, **link)
+    linked = _buy(client, h, vendor, "2026-12-04", "b", line)["invoice"]
+    assert left() == 150
+    # Saved again after the link: still not the single's.
+    _call(client, h, "put", f"/invoices/{alone['id']}", lines=[line])
+    assert left() == 150
+    _call(client, h, "delete", f"/invoices/{alone['id']}")
+    assert left() == 150
+    _call(client, h, "put", url, pack_of_item_id=None)
+    assert left() == 150
+    _call(client, h, "delete", f"/invoices/{linked['id']}")
+    assert left() == 100
 
 
 def test_a_carton_gets_a_new_scan_code(client, h, test_store_id):

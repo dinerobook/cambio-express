@@ -1,7 +1,8 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, type QueryClient } from "@tanstack/react-query";
 
 import { api, ApiError } from "../lib/api";
 import { fileToBase64 } from "../lib/files";
+import { BELL_QUERY_KEY } from "./bell";
 import type { components } from "./openapi";
 
 // Typed straight off the FastAPI OpenAPI spec (CLAUDE.md standard).
@@ -110,6 +111,14 @@ export function useItemPurchases(id: number, page: number) {
     ),
     placeholderData: (prev) => prev,
   });
+}
+
+/** A purchase invoice saved or deleted changes costs, stock, the
+ *  prices to check and their bell, the Retail P&L and what sales made. */
+export function purchasesChanged(qc: QueryClient) {
+  for (const queryKey of [["catalog"], ["retail-pl"], ["posimport"], BELL_QUERY_KEY]) {
+    void qc.invalidateQueries({ queryKey });
+  }
 }
 
 // ── Stock ────────────────────────────────────────────────────

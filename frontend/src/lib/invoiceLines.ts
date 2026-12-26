@@ -54,7 +54,9 @@ function bookCost(line: LineDraft, unit: BuyUnit): string {
 /** A scanned item's line: bought the way it was the last time. */
 export function lineFor(item: PriceBookItem): LineDraft {
   const book = {
-    caseSize: item.case_size ?? 0, caseCost: item.case_cost ?? 0,
+    caseSize: item.case_size ?? 0,
+    // What a case comes to: the vendor's discount is off it.
+    caseCost: Math.max(0, cents((item.case_cost ?? 0) - (item.case_discount ?? 0))),
     cost: item.cost,
   };
   const unit = book.caseSize > 1 ? "case" : "each";
@@ -126,15 +128,22 @@ export function isUsed(line: LineDraft): boolean {
     || num(line.unitCost) > 0 || num(line.lineTotal) > 0;
 }
 
-/** What still has to be typed before it can be saved. */
-export function lineProblem(line: LineDraft): "quantity" | "caseSize" | null {
+/** More than this is a barcode scanned into the box. */
+const MOST = 1_000_000;
+const MOST_IN_A_CASE = 10_000;
+
+export type LineProblem = "quantity" | "caseSize" | "cost" | "total";
+
+/** What has to be typed, or typed again, before it can be saved. */
+export function lineProblem(line: LineDraft): LineProblem | null {
   const quantity = num(line.quantity);
-  // A barcode scanned into the quantity box is no quantity.
-  if (!(quantity > 0) || quantity >= 1_000_000) return "quantity";
-  if (line.unit === "case" && line.itemId != null && !(num(line.caseSize) >= 1)) {
-    return "caseSize";
+  if (!(quantity > 0) || quantity >= MOST) return "quantity";
+  if (line.unit === "case") {
+    const size = num(line.caseSize);
+    if ((line.itemId != null && size < 1) || size >= MOST_IN_A_CASE) return "caseSize";
   }
-  return null;
+  if (num(line.unitCost) >= MOST) return "cost";
+  return num(line.lineTotal) >= MOST ? "total" : null;
 }
 
 export function lineBody(line: LineDraft): InvoiceLineWrite {
@@ -151,27 +160,30 @@ export function lineBody(line: LineDraft): InvoiceLineWrite {
   };
 }
 
-/** One more on the line. A total somebody typed grows with it. */
-function oneMore(line: LineDraft): LineDraft {
+/** So many more on the line. A total somebody typed grows with it. */
+function more(line: LineDraft, times: number): LineDraft {
   const had = num(line.quantity);
   const total = num(line.lineTotal);
   return {
-    ...line, quantity: String(had + 1),
+    ...line, quantity: String(had + times),
     lineTotal: had > 0 && total > 0
-      ? String(cents(total / had * (had + 1))) : line.lineTotal,
+      ? String(cents(total / had * (had + times))) : line.lineTotal,
   };
 }
 
-/** The item once more: one more of it on the line it has. */
-export function addItem(lines: LineDraft[], item: PriceBookItem): {
+/** The item scanned (`times`: that often): on the line it has already,
+ *  or on a new one. */
+export function addItem(
+  lines: LineDraft[], item: PriceBookItem, times = 1,
+): {
   lines: LineDraft[]; at: number; again: boolean;
 } {
   const at = lines.findIndex((l) => l.itemId === item.id && !l.sentBack);
   if (at < 0) {
-    return { lines: [...lines, lineFor(item)], at: lines.length, again: false };
+    return { lines: [...lines, more(lineFor(item), times - 1)], at: lines.length, again: false };
   }
   return {
-    lines: lines.map((l, i) => (i === at ? oneMore(l) : l)),
+    lines: lines.map((l, i) => (i === at ? more(l, times) : l)),
     at, again: true,
   };
 }

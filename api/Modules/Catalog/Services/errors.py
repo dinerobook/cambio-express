@@ -28,8 +28,8 @@ class CountQuestion(CatalogConflictError):
 
     def __init__(self, item: str, more: int) -> None:
         super().__init__(
-            f'"{item}" was counted on the date of this invoice. Were these '
-            "goods on the shelf by then?"
+            f'"{item}" was counted on the date of this invoice. Did these '
+            "goods come (or go back) before the count, or after?"
         )
         self.item = item
         # How many other items on it were counted that day too.

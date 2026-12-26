@@ -42,6 +42,11 @@ interface Entry {
   saved: number | null;
 }
 
+/** Something typed that is not what was saved. */
+const unsaved = (entry: Entry | undefined) => entry != null
+  && Object.values(entry.counts).some((text) => text !== "")
+  && countTotal(entry.item, entry.counts) !== entry.saved;
+
 interface Notice { tone: AlertTone; text: string; scan?: ScanLookup }
 
 export default function CountStock() {
@@ -61,26 +66,29 @@ export default function CountStock() {
   const scanRow = useRef<HTMLDivElement>(null);
   const boxes = useRef<HTMLDivElement>(null);
   const current = open ? entries[0] : undefined;
-  const total = current && countTotal(current.item, current.counts);
-  const typed = current != null
-    && Object.values(current.counts).some((text) => text !== "")
-    && total !== current.saved;
-  useUnsavedGuard(typed && !busy, { message: t("count.unsaved") });
+  useUnsavedGuard(unsaved(current) && !busy, { message: t("count.unsaved") });
 
   // What the scan queue reads: the page as it is, not as it was.
   const now = useRef(entries);
+  const opened = useRef(false);
   function put(next: Entry[]) {
     now.current = next;
     setEntries(next);
   }
 
-  function focusScan() {
-    scanRow.current?.querySelector("input")?.focus();
+  function show(on: boolean) {
+    opened.current = on;
+    setOpen(on);
   }
-  useEffect(focusScan, []);
+
+  const scanInput = () => scanRow.current?.querySelector("input");
+  const focusScan = () => scanInput()?.focus();
+  useEffect(() => scanRow.current?.querySelector("input")?.focus(), []);
   // The scanned thing's own box: a carton's, or how many loose ones.
+  // Not while the next code is being scanned: its last digits would
+  // land in the count.
   useEffect(() => {
-    if (box == null) return;
+    if (box == null || scanRow.current?.querySelector("input")?.value) return;
     const input = boxes.current?.querySelector<HTMLInputElement>(`[name="${box.key}"]`);
     input?.focus();
     input?.select();
@@ -90,10 +98,35 @@ export default function CountStock() {
     const wanted = code.trim();
     if (!wanted) return;
     setCode("");
+    focusScan(); // from the button too
     void inTurn(async () => {
-      // A number typed and not saved yet is saved first.
-      if (typed && !await save()) return;
-      await find(wanted);
+      if (await saveTyped()) await find(wanted);
+      // Not saved: the code waits in its box, it is not lost.
+      else setCode((cur) => cur || wanted);
+    });
+  }
+
+  /** A number typed and not saved yet is saved before another item
+   *  takes its place. */
+  const saveTyped = async () =>
+    !unsaved(opened.current ? now.current[0] : undefined) || save();
+
+  /** Enter in a count box, or the button. The scanner goes on at once:
+   *  the next code must not land in this count. */
+  function pressed() {
+    focusScan();
+    void inTurn(save);
+  }
+
+  function countAgain(itemId: number) {
+    void inTurn(async () => {
+      if (!await saveTyped()) return;
+      const entry = now.current.find((e) => e.item.item_id === itemId);
+      if (!entry) return;
+      put([entry, ...now.current.filter((e) => e !== entry)]);
+      setNotice(null);
+      show(true);
+      setBox({ key: ONE });
     });
   }
 
@@ -124,7 +157,7 @@ export default function CountStock() {
         ...now.current.filter((e) => e !== was),
       ]);
       setNotice(null);
-      setOpen(true);
+      show(true);
       setBox({
         key: found.item.pack_of_item_id != null ? packKey(found.item.id) : ONE,
       });
@@ -139,37 +172,44 @@ export default function CountStock() {
   }
 
   async function save(): Promise<boolean> {
-    if (!current || total == null) {
+    const entry = opened.current ? now.current[0] : undefined;
+    if (!entry) return true; // Enter pressed twice
+    const { item, counts } = entry;
+    const total = countTotal(item, counts);
+    if (total == null) {
       setNotice({ tone: "error", text: t("count.typeFirst") });
+      setBox({ key: ONE });
       return false;
     }
     setBusy(true);
     try {
-      await countItem(current.item.item_id, total);
+      await countItem(item.item_id, total);
+      // Typed on while it was on its way: that is not saved yet.
+      const more = now.current[0].counts !== counts;
       put(now.current.map((e) => (
-        e.item.item_id === current.item.item_id ? { ...e, saved: total } : e
+        e.item.item_id === item.item_id ? { ...e, saved: total } : e
       )));
-      setOpen(false);
+      if (!more) show(false);
       setNotice({
         tone: "success",
-        text: t("count.saved", {
-          name: current.item.name, count: fmtQuantity(total),
-        }),
+        text: t("count.saved", { name: item.name, count: fmtQuantity(total) }),
       });
       void qc.invalidateQueries({ queryKey: ["catalog"] });
-      focusScan();
-      return true;
+      return !more;
     } catch (err) {
       setNotice({
         tone: "error",
-        text: `${current.item.name}: ${apiErrorMessage(err, t("pb.saveFailed"))}`,
+        text: `${item.name}: ${apiErrorMessage(err, t("pb.saveFailed"))}`,
       });
+      setBox({ key: ONE });
       return false;
     } finally {
       setBusy(false);
     }
   }
 
+  // What the app has now: a count saved here a moment ago counts too.
+  const has = current?.saved ?? current?.before;
   const done = entries.filter((e) => e.saved != null);
   const columns: DataColumn<Entry>[] = [
     { key: "name", header: t("posTx.colItem"), render: (e) => e.item.name },
@@ -230,20 +270,18 @@ export default function CountStock() {
             <p className={styles.was}>
               <span className="ds-mono">{current.item.pos_code}</span>
               {" · "}
-              {current.before == null ? t("count.never")
-                : t("count.should", { count: fmtQuantity(current.before) })}
+              {has == null ? t("count.never")
+                : t("count.should", { count: fmtQuantity(has) })}
             </p>
             <CountBoxes
               item={current.item} counts={current.counts}
               onChange={(counts) => put(now.current.map((e, i) => (
                 i === 0 ? { ...e, counts } : e
               )))}
-              onEnter={() => { void inTurn(save); }}
+              onEnter={pressed}
             />
             <div className={styles.save}>
-              <Button
-                size="lg" busy={busy} onClick={() => { void inTurn(save); }}
-              >
+              <Button size="lg" busy={busy} onClick={pressed}>
                 {t("count.save")}
               </Button>
             </div>
@@ -257,12 +295,7 @@ export default function CountStock() {
               columns={columns} rows={done} rowKey={(e) => e.item.item_id}
               emptyTitle={t("count.never")}
               rowLabel={(e) => t("count.again", { name: e.item.name })}
-              onRowClick={(e) => {
-                put([e, ...now.current.filter((x) => x !== e)]);
-                setNotice(null);
-                setOpen(true);
-                setBox({ key: ONE });
-              }}
+              onRowClick={(e) => countAgain(e.item.item_id)}
             />
           </Section>
         </Card>

@@ -122,11 +122,11 @@ class ItemWriteRequest(BaseModel):
     linked_item_id:  int | None = Field(None, ge=1)
     is_for_sale:     bool = True
 
-    # Low when fewer than this many are left.
-    stock_min:       int | None = Field(None, ge=1, le=1_000_000)
+    # Low when this many are left, or fewer. 0 = when none is.
+    stock_min:       int | None = Field(None, ge=0, le=1_000_000)
     # A carton: it holds ``pack_units`` of that item.
     pack_of_item_id: int | None = Field(None, ge=1)
-    pack_units:      int | None = Field(None, ge=2, le=100_000)
+    pack_units:      int | None = Field(None, ge=1, le=100_000)
 
 
 class ItemUpdateRequest(ItemWriteRequest):

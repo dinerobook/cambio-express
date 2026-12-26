@@ -437,6 +437,22 @@ describe("ItemPage: an item the store has", () => {
     });
   });
 
+  it("a carton of one is refused before it is sent", async () => {
+    const calls = mockFetch(routes({
+      [`GET ${API}/items/9`]: {
+        body: { item: { ...ITEM, pack_of_item_id: 12, pack_of_code: "12", pack_of_name: "Pack", pack_units: 10 } },
+      },
+    }));
+    open("/price-book/9");
+    const holds = await screen.findByLabelText(/^How many it holds/);
+    await userEvent.clear(holds);
+    await userEvent.type(holds, "1");
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(await screen.findByText(/2 or more/)).toBeInTheDocument();
+    expect(holds).toHaveFocus();
+    expect(callsTo(calls, `PUT ${API}/items/9`)).toHaveLength(0);
+  });
+
   it("shows how many are left, and counts it there", async () => {
     let shelf: ItemStock = NOT_COUNTED;
     const calls = mockFetch({

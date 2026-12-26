@@ -22,7 +22,8 @@ from api.Modules.Catalog.Services.errors import (
     CatalogConflictError, CatalogNotFoundError,
 )
 from api.Modules.Catalog.Services.invoices import (
-    create_invoice, delete_invoice, invoices_query, update_invoice,
+    create_invoice, delete_invoice, invoices_query, live_invoice,
+    update_invoice,
 )
 from api.Modules.Catalog.Services.items import (
     create_item, delete_item, items_query, live_item, live_vendor, update_item,
@@ -143,7 +144,7 @@ __all__ = [
     "items_query",
     "list_vendors",
     "live_item",
-    "update_invoice",
+    "live_invoice", "update_invoice",
     "update_item",
     "update_vendor",
 ]

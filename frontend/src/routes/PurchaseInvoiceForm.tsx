@@ -4,7 +4,8 @@ import { useQueryClient } from "@tanstack/react-query";
 
 import { useSessionStatus } from "../api/account";
 import {
-  countQuestion, createInvoice, updateInvoice, useInvoice, useVendors,
+  countQuestion, createInvoice, purchasesChanged, updateInvoice,
+  useInvoice, useVendors,
   type InvoiceDetail, type InvoiceWrite, type Vendor,
 } from "../api/catalog";
 import { apiErrorMessage } from "../lib/api";
@@ -120,6 +121,8 @@ function InvoiceForm({
   const [error, setError] = useState<string | null>(null);
   // Save was pressed with something missing on a line.
   const [checked, setChecked] = useState(false);
+  // A scan is on its way, or put nothing on the invoice yet.
+  const [scanWaiting, setScanWaiting] = useState(false);
   // An item counted on the invoice's own date: asked before it saves.
   const [counted, setCounted] = useState<ReturnType<typeof countQuestion>>(null);
   const [addingVendor, setAddingVendor] = useState(false);
@@ -156,6 +159,15 @@ function InvoiceForm({
       setError(t("invForm.lineMissing"));
       return;
     }
+    if (scanWaiting) {
+      setError(t("invForm.scanWaiting"));
+      return;
+    }
+    // Enter in the number box, before anything of the paper was typed.
+    if (used.length === 0 && !effectiveSubtotal && !tax && !other) {
+      setError(t("invForm.nothingYet"));
+      return;
+    }
     void save();
   }
 
@@ -184,9 +196,7 @@ function InvoiceForm({
       const result = invoiceId == null
         ? await createInvoice(body)
         : await updateInvoice(invoiceId, body);
-      void qc.invalidateQueries({ queryKey: ["catalog"] });
-      // The invoice is a cost on the Retail P&L.
-      void qc.invalidateQueries({ queryKey: ["retail-pl"] });
+      purchasesChanged(qc);
       setCounted(null);
       const checks = hasPermission("catalog", "update")
         ? result.prices_to_check : 0;
@@ -279,6 +289,7 @@ function InvoiceForm({
           >
             <InvoiceLines
               lines={lines} setLines={setLines} checked={checked}
+              onWaiting={setScanWaiting}
               vendorId={vendorId ? Number(vendorId) : null}
             />
           </Section>
@@ -405,10 +416,10 @@ function InvoiceForm({
               tone="secondary" disabled={busy}
               onClick={() => { void save(false); }}
             >
-              {t("invForm.countedYes")}
+              {t("invForm.countedBefore")}
             </Button>
             <Button disabled={busy} onClick={() => { void save(true); }}>
-              {t("invForm.countedNo")}
+              {t("invForm.countedAfter")}
             </Button>
           </ModalActions>
         )}

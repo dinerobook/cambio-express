@@ -269,6 +269,9 @@ class ItemCount(Base):
     counted_at = Column(DateTime, nullable=False, default=utc_now)
     # The store's own day it was counted on.
     counted_on = Column(Date, nullable=False)
+    # Sold since the count under a scan code or a carton the item no
+    # longer has.
+    sold_before = Column(Float, nullable=False, default=0.0, server_default="0")
     user_name  = Column(String(120), nullable=False, default="", server_default="")
 
 
@@ -396,6 +399,13 @@ class PurchaseInvoiceLine(Base):
     # Set when these goods came after a count made on the same day: they
     # add to that count, never to one made later.
     came_after_count_at = Column(DateTime, nullable=True)
+    # A carton's goods went on the shelf of its single, this many of it
+    # in each. Written when the line is: a carton linked or taken off
+    # later moves no goods of the past. NULL = the item's own shelf.
+    shelf_item_id = Column(
+        Integer, ForeignKey("retail_price_book_item.id"), nullable=True,
+    )
+    shelf_units   = Column(Integer, nullable=True)
     unit_cost_cents = Column(BigInteger, nullable=False, default=0)
     unit_cost       = DollarView("unit_cost_cents")
     # Stored (not derived) so the operator can key the printed
@@ -404,7 +414,12 @@ class PurchaseInvoiceLine(Base):
     line_total_cents = Column(BigInteger, nullable=False, default=0)
     line_total       = DollarView("line_total_cents")
 
-    item = relationship("PriceBookItem")
+    item = relationship("PriceBookItem", foreign_keys=[item_id])
+
+    @property
+    def shelf(self) -> int:
+        """The item whose stock these goods are."""
+        return int(self.shelf_item_id or self.item_id)
 
     @property
     def units(self) -> float:

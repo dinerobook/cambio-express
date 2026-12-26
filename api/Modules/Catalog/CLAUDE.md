@@ -71,10 +71,17 @@ nobody leaves the page to fill one:
   credit memo's total may be minus.
 - **A cost has a date** (`Services/item_costs.py`, `ItemCost`). An
   invoice's cost begins on the invoice's date by itself, no box to tick;
-  a sale of March is costed at March's cost; an old bill typed late
-  never changes today's. A corrected invoice keeps its place in time: it
-  beats neither a later one nor a cost typed since, and a save that
-  changed nothing about an item leaves that item alone.
+  a sale of March is costed at March's cost. Today's cost is the newest
+  invoice's; a cost typed by hand since that one was saved wins. So an
+  older invoice typed late never changes today's. The invoice rows are
+  worked out from all of an item's invoices at each save
+  (`settle_costs`), never patched one by one: the order they were typed
+  in, a correction or a deletion cannot leave a wrong cost behind.
+- **Taking a carton off its single** (or deleting the single) leaves each
+  the costs it had, as its own (`part_ways`).
+- **Nothing scanned is lost**: the invoice is not saved while a scan is
+  on its way or stands under the lines unanswered; an unknown code
+  scanned twice is two.
 - **No price changes by itself.** A higher cost puts the item under
   Price book → Prices to check with a price ending in 9
   (`Services/price_checks.py`): the person takes it, types another or
@@ -86,9 +93,14 @@ nobody leaves the page to fill one:
   the counts are stored. Sales are matched to the count by the minute,
   so a store without a timezone is asked for it before its first count.
   Goods counted on the date of their invoice: the person says once
-  whether they were on the shelf (409 `counted_same_day`); the answer is
-  the line's own. A new scan code or a deleted carton never puts back
-  what was sold (`keep_over_new_code`).
+  whether they came (or went back) before the count or after it (409
+  `counted_same_day`); the answer is the line's own. An invoice dated
+  ahead adds on its day. **Setting an item up another way never changes
+  how many are left** (`keep_shelves`: a new scan code, a carton linked,
+  taken off or deleted); only the number a carton holds does, as a
+  correction. A line of an invoice says whose shelf its goods went on
+  (`shelf_item_id`, `shelf_units`), so one corrected or deleted later
+  takes them off that shelf and no other. Low = at the number or under it.
 - **A carton is its own item** with its own code and price
   (`pack_of_item_id`, `pack_units`); it shares the single's stock and
   cost, counted in singles, bought or typed by hand (`share_cost`).

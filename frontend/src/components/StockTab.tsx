@@ -98,7 +98,7 @@ export function StockTab() {
         <KpiGrid>
           <KpiCard
             label={t("stock.kpiValue")} value={fmtMoney2(data.total_value)}
-            sub={t("stock.kpiValueSub")}
+            sub={t(q || departmentId || low ? "stock.kpiValueShown" : "stock.kpiValueSub")}
           />
           <KpiCard
             label={t("stock.kpiLow")} value={fmtNumber(data.low_count)}

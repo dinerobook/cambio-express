@@ -40,13 +40,16 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from typing import Any
 
 from sqlalchemy import insert, update
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
-from api.Core.Clock import store_local_today, utc_now
+from api.Core.Clock import utc_now
+from api.Core.Database.lock_store import lock_store
 from api.Modules.Catalog.Models import (
     ItemCost, PriceBookItem, PriceBookItemChange,
 )
 from api.Modules.Catalog.Services.barcodes import ScanCode, normalize_scan_code
+from api.Modules.Catalog.Services.item_costs import share_cost
+from api.Modules.Catalog.Services.prices import By, cost_today
 from api.Modules.Catalog.Services.products import (
     NAME_MAX, ProductSeed, ensure_products, products_by_key,
 )
@@ -306,6 +309,7 @@ _EXISTING_COLUMNS = (
     PriceBookItem.cost_cents, PriceBookItem.case_size,
     PriceBookItem.case_cost_cents, PriceBookItem.case_discount_cents,
     PriceBookItem.product_id, PriceBookItem.is_active,
+    PriceBookItem.register_price_cents,
 )
 
 
@@ -353,7 +357,7 @@ def _changes(
 
 def _note_prices(
     db: Session, store_id: int, new_codes: list[str], repriced: list[int],
-    recosted: set[int], at: datetime, by_name: str,
+    recosted: set[int], stated: set[int], at: datetime, by_name: str,
 ) -> None:
     """One price history row for every item the file made or gave
     another price or cost, and one cost by date where the cost is new
@@ -383,7 +387,7 @@ def _note_prices(
     if not rows:
         return
     db.execute(insert(PriceBookItemChange), rows)
-    today = store_local_today(db, store_id)
+    today = cost_today(db, store_id)
     known = set(repriced)
     costs = [
         {
@@ -402,6 +406,27 @@ def _note_prices(
         {"id": row["item_id"], "price_cost_cents": row["cost_cents"]}
         for row in rows
     ])
+    _share_costs(db, store_id, recosted, stated, by_name)
+
+
+def _share_costs(
+    db: Session, store_id: int, recosted: set[int], stated: set[int],
+    by_name: str,
+) -> None:
+    """A new cost in the file is the carton's and the single's alike,
+    but the file's own word on each (``stated``) comes first."""
+    db.expire_all()
+    single = aliased(PriceBookItem)
+    links = db.query(PriceBookItem).join(
+        single, single.id == PriceBookItem.pack_of_item_id,
+    ).filter(PriceBookItem.store_id == store_id).all()
+    said = {int(pack.id) for pack in links} | {
+        int(pack.pack_of_item_id) for pack in links
+    }
+    for item_id in sorted(said & recosted):
+        item = db.get(PriceBookItem, item_id)
+        if item is not None:
+            share_cost(db, item, By("import", by_name), but=stated)
 
 
 def run_import(
@@ -412,6 +437,8 @@ def run_import(
     The caller commits."""
     rows, report = read_rows(data)
     report.applied = apply
+    if apply:
+        lock_store(db, store_id)
 
     # First row wins for a repeated scan code.
     seen: set[str] = set()
@@ -490,6 +517,8 @@ def run_import(
     updates: list[dict[str, Any]] = []
     repriced: list[int] = []
     recosted: set[int] = set()
+    # The items the file gives a cost, changed or not.
+    stated: set[int] = set()
     now = utc_now()
     for row in unique:
         product_id = product_ids.get(row.code.key) if row.code.key else None
@@ -512,11 +541,16 @@ def run_import(
             if not update_existing:
                 report.items_skipped += 1
                 continue
+            if row.cost_cents:
+                stated.add(int(match.id))
             changes = _changes(match, row, department_id, product_id, taxed)
             if changes:
                 report.items_updated += 1
                 if "price_cents" in changes:
                     changes["price_at"] = now
+                    if match.register_price_cents is None and match.price_cents:
+                        # What the register asks until a sale says else.
+                        changes["register_price_cents"] = match.price_cents
                 if "price_cents" in changes or "cost_cents" in changes:
                     repriced.append(int(match.id))
                 if "cost_cents" in changes:
@@ -557,7 +591,7 @@ def run_import(
         db.flush()
         _note_prices(
             db, store_id, [str(row["pos_code"]) for row in new_rows], repriced,
-            recosted, now, by_name,
+            recosted, stated, now, by_name,
         )
     return report
 

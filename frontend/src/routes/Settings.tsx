@@ -488,6 +488,8 @@ function StoreInfoCard() {
       await queryClient.invalidateQueries({
         queryKey: SESSION_STATUS_KEY,
       });
+      // Counting stock waits for the timezone.
+      void queryClient.invalidateQueries({ queryKey: ["catalog"] });
       // Edits are now the saved state — clear the dirty flag.
       setBaseline(snapshot(hours, enforceHours));
       toast({ message: t("store.saved"), tone: "success" });

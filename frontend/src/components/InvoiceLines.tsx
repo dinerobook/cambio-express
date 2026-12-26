@@ -28,19 +28,29 @@ import { t, useT } from "../i18n";
 // appears right above, already filled the way it was bought the last
 // time. By the case or by the piece, the line says what ONE comes to.
 
-/** What the last scan did; `scan` = a code nobody sells here yet. */
-interface Notice {
+/** A scan that put nothing on the invoice. It stays until it is dealt
+ *  with: the next good scan must not hide it. */
+interface Missed {
+  code: string;
   tone: AlertTone;
   text: string;
-  scan?: { code: string; found: ScanLookup };
+  /** A code nobody sells here yet; without it the lookup failed. */
+  found?: ScanLookup;
+  /** How often it was scanned: that many were bought. */
+  times: number;
 }
 
-export function InvoiceLines({ lines, setLines, vendorId, checked }: {
+export function InvoiceLines({
+  lines, setLines, vendorId, checked, onWaiting,
+}: {
   lines: LineDraft[];
   setLines: (next: LineDraft[]) => void;
   vendorId: number | null;
   /** Save was pressed: say what is still missing on each line. */
   checked: boolean;
+  /** Something scanned is not on the invoice yet: it must not be saved
+   *  without it. */
+  onWaiting: (waiting: boolean) => void;
 }) {
   useT(); // re-render on a language switch
   const qc = useQueryClient();
@@ -48,9 +58,27 @@ export function InvoiceLines({ lines, setLines, vendorId, checked }: {
   // Adding an item is the price book's Edit right, as on its own page.
   const canAddItem = hasPermission("catalog", "update");
   const [code, setCode] = useState("");
-  const [notice, setNotice] = useState<Notice | null>(null);
-  const [adding, setAdding] = useState<Notice["scan"] | null>(null);
+  const [again, setAgain] = useState<string | null>(null);
+  const [missed, setMissed] = useState<Missed[]>([]);
+  const [adding, setAdding] = useState<Missed | null>(null);
+  const [asking, setAsking] = useState(0);
+  const waiting = code.trim() !== "" || asking > 0 || missed.length > 0;
+  useEffect(() => onWaiting(waiting), [onWaiting, waiting]);
   const box = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLOListElement>(null);
+  // Where the cursor goes next; a new object goes there again. After a
+  // popup it waits for the popup to hand the cursor back.
+  const [goTo, setGoTo] = useState<{ box: "scan" | "newLine" } | null>(null);
+  useEffect(() => {
+    if (goTo == null) return;
+    const wait = setTimeout(() => {
+      (goTo.box === "scan" ? box : list).current
+        ?.querySelector<HTMLInputElement>(
+          goTo.box === "scan" ? "input" : "li:last-child input",
+        )?.focus();
+    });
+    return () => clearTimeout(wait);
+  }, [goTo]);
   // The lines as they are when a lookup comes back, not when it left.
   const now = useRef(lines);
   useEffect(() => { now.current = lines; }, [lines]);
@@ -62,15 +90,25 @@ export function InvoiceLines({ lines, setLines, vendorId, checked }: {
   const patch = (index: number, change: Partial<LineDraft>) =>
     put(now.current.map((l, i) => (i === index ? { ...l, ...change } : l)));
 
-  function putIn(item: PriceBookItem) {
-    const { lines: next, at, again } = addItem(now.current, item);
+  const drop = (gone: string) =>
+    setMissed((cur) => cur.filter((m) => m.code !== gone));
+  function miss(one: Omit<Missed, "times">) {
+    setAgain(null);
+    setMissed((cur) => {
+      const before = cur.find((m) => m.code === one.code);
+      return [...cur.filter((m) => m !== before), {
+        // Scanned again after a lookup that failed is the same one.
+        ...one, times: before?.found && one.found ? before.times + 1 : 1,
+      }];
+    });
+  }
+
+  function putIn(item: PriceBookItem, times = 1) {
+    const { lines: next, at, again: twice } = addItem(now.current, item, times);
     put(next);
-    setNotice(again ? {
-      tone: "info",
-      text: t("invForm.again", {
-        name: item.name, n: at + 1, quantity: next[at].quantity,
-      }),
-    } : null);
+    setAgain(twice ? t("invForm.again", {
+      name: item.name, n: at + 1, quantity: next[at].quantity,
+    }) : null);
   }
 
   /** The box empties at once, so the next one can be scanned while the
@@ -79,30 +117,37 @@ export function InvoiceLines({ lines, setLines, vendorId, checked }: {
     const wanted = code.trim();
     if (!wanted) return;
     setCode("");
+    setGoTo({ box: "scan" }); // from the button too
+    setAsking((n) => n + 1);
     void inTurn(async () => {
       try {
         const found = await lookupScanCode(wanted);
-        if (found.item) putIn(found.item);
-        else if (found.kind === "invalid") {
-          setNotice({ tone: "error", text: `${wanted}: ${t("item.scanBad")}` });
+        if (found.item) {
+          putIn(found.item);
+          drop(wanted);
+        } else if (found.kind === "invalid") {
+          miss({ code: wanted, tone: "error", text: `${wanted}: ${t("item.scanBad")}` });
         } else {
-          setNotice({
-            tone: "warning", scan: { code: wanted, found },
+          miss({
+            code: wanted, tone: "warning", found,
             text: t("itemList.notInBook", { code: wanted }),
           });
         }
       } catch (err) {
-        setNotice({
-          tone: "error",
+        miss({
+          code: wanted, tone: "error",
           text: `${wanted}: ${apiErrorMessage(err, t("item.findFailed"))}`,
         });
+      } finally {
+        setAsking((n) => n - 1);
       }
     });
   }
 
-  function addPlain(description = "") {
-    put([...now.current, { ...EMPTY_LINE, description }]);
-    setNotice(null);
+  function addPlain(description = "", times = 1) {
+    put([...now.current, { ...EMPTY_LINE, description, quantity: String(times) }]);
+    setAgain(null);
+    setGoTo({ box: "newLine" });
   }
 
   /** Enter goes on to the next box and from a line's last one to the
@@ -113,7 +158,9 @@ export function InvoiceLines({ lines, setLines, vendorId, checked }: {
     const boxes = [...e.currentTarget.querySelectorAll<HTMLInputElement>(
       "input:not([type=checkbox])",
     )];
-    const next = boxes[boxes.indexOf(e.target) + 1]
+    // The tick under a line is not one of them: on to the scan box.
+    const at = boxes.indexOf(e.target);
+    const next = (at < 0 ? undefined : boxes[at + 1])
       ?? box.current?.querySelector("input");
     next?.focus();
     next?.select();
@@ -131,7 +178,7 @@ export function InvoiceLines({ lines, setLines, vendorId, checked }: {
             <span>{t("invForm.unitCost")}</span>
             <span>{t("invForm.lineTotal")}</span>
           </div>
-          <ol className={styles.list}>
+          <ol ref={list} className={styles.list}>
             {lines.map((line, i) => (
               <li key={i} className={styles.line} onKeyDown={onEnter}>
                 <Line
@@ -157,37 +204,48 @@ export function InvoiceLines({ lines, setLines, vendorId, checked }: {
             {t("invForm.addPlain")}
           </Button>
         </ScanBox>
-        {notice && (
-          <Alert tone={notice.tone}>
-            {notice.text}
-            {notice.scan && (
-              <div className="ds-alert-actions">
-                {canAddItem && (
-                  <Button size="sm" onClick={() => setAdding(notice.scan)}>
-                    {t("invForm.addToPriceBook")}
-                  </Button>
-                )}
+        {again && <Alert tone="info">{again}</Alert>}
+        {missed.map((one) => (
+          <Alert key={one.code} tone={one.tone}>
+            {one.text}
+            {one.times > 1 && ` ${t("invForm.scannedTimes", { n: one.times })}`}
+            <div className="ds-alert-actions">
+              {one.found && canAddItem && (
+                <Button size="sm" onClick={() => setAdding(one)}>
+                  {t("invForm.addToPriceBook")}
+                </Button>
+              )}
+              {one.found && (
                 <Button
                   size="sm" tone="secondary"
-                  onClick={() => addPlain(
-                    notice.scan?.found.product?.name ?? notice.scan?.code,
-                  )}
+                  onClick={() => {
+                    addPlain(one.found?.product?.name ?? one.code, one.times);
+                    drop(one.code);
+                  }}
                 >
                   {t("invForm.addWithout")}
                 </Button>
-              </div>
-            )}
+              )}
+              <Button
+                size="sm" tone="secondary"
+                aria-label={t("invForm.leaveOutOf", { code: one.code })}
+                onClick={() => { drop(one.code); setGoTo({ box: "scan" }); }}
+              >
+                {t("invForm.leaveOut")}
+              </Button>
+            </div>
           </Alert>
-        )}
+        ))}
       </div>
-      {adding && (
+      {adding?.found && (
         <NewItem
-          scan={adding} vendorId={vendorId}
-          onClose={() => setAdding(null)}
+          scan={{ code: adding.code, found: adding.found }} vendorId={vendorId}
+          onClose={() => { setAdding(null); setGoTo({ box: "scan" }); }}
           onDone={(item) => {
-            putIn(item);
+            putIn(item, adding.times);
+            drop(adding.code);
             setAdding(null);
-            setNotice(null);
+            setGoTo({ box: "scan" });
             void qc.invalidateQueries({ queryKey: ["catalog", "items"] });
           }}
         />
@@ -253,7 +311,7 @@ function Line({ line, n, checked, set, onRemove }: {
             error={problem === "caseSize" ? t("invForm.caseNeeded") : undefined}
           >
             <Input
-              type="text" inputMode="numeric" value={line.caseSize} maxLength={6}
+              type="text" inputMode="numeric" value={line.caseSize} maxLength={20}
               onChange={(e) => set({ caseSize: e.target.value.replace(/\D/g, "") })}
             />
           </Field>
@@ -263,7 +321,8 @@ function Line({ line, n, checked, set, onRemove }: {
           aria-label={t("invForm.lineUnitCost", { n })}
           value={Number.parseFloat(line.unitCost) || 0}
           onChange={(value) => set({ unitCost: moneyDraft(value) })}
-          fullWidth
+          error={problem === "cost" ? t("invForm.tooMuch") : undefined}
+          fullWidth dense
         />
         <MoneyInput
           label={t("invForm.lineTotal")}
@@ -271,7 +330,8 @@ function Line({ line, n, checked, set, onRemove }: {
           value={Number.parseFloat(line.lineTotal) || 0}
           placeholder={workedOut(line).toFixed(2)}
           onChange={(value) => set({ lineTotal: moneyDraft(value) })}
-          fullWidth
+          error={problem === "total" ? t("invForm.tooMuch") : undefined}
+          fullWidth dense
         />
         <Button
           size="sm" tone="danger" className={styles.remove}
@@ -306,7 +366,7 @@ function Line({ line, n, checked, set, onRemove }: {
 /** The short new item popup for a code the price book does not have.
  *  Mounted only while open, so the departments are read only then. */
 function NewItem({ scan, vendorId, onClose, onDone }: {
-  scan: NonNullable<Notice["scan"]>;
+  scan: { code: string; found: ScanLookup };
   vendorId: number | null;
   onClose: () => void;
   onDone: (item: PriceBookItem) => void;

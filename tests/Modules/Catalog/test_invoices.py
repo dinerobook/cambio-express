@@ -6,8 +6,7 @@ The invariants under test:
   * total = subtotal + tax + other (derived, never stored),
   * line totals default to quantity × unit cost; a keyed printed
     amount wins,
-  * an invoice's lines set the cost of their items
-    (and only then),
+  * an invoice's lines set the cost of their items,
   * marking paid → un-paid clears paid_on; lines replace-all on
     update,
   * list filters by vendor / status / invoice-number search with

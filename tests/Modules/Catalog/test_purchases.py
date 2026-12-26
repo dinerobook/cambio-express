@@ -8,7 +8,7 @@ an item cost on which day, and the price to look at when a cost goes up.
 * a price changes only when a person says so, and the register still
   selling at the old one does not undo it.
 """
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 import pytest
 
@@ -22,7 +22,11 @@ API = "/api/v2/catalog"
 
 @pytest.fixture
 def h(client, test_store_id):
+    from api.Modules.Tenancy.Models import Store
     give_admin_boxes(test_store_id, "catalog.delete", "purchases.delete")
+    with db_session():
+        db.session.get(Store, test_store_id).timezone = "America/Chicago"
+        db.session.commit()
     return {"Authorization": f"Bearer {login_admin(client, test_store_id)}"}
 
 
@@ -220,7 +224,7 @@ def test_what_a_carton_may_hold(client, h):
     put = lambda item, status, **f: _call(client, h, "put", f"/items/{item['id']}", status, **f)
     assert "hold itself" in put(a, 409, pack_of_item_id=a["id"], pack_units=2)
     assert "2 or more" in put(a, 409, pack_of_item_id=b["id"])
-    put(a, 422, pack_of_item_id=b["id"], pack_units=1)
+    assert "2 or more" in put(a, 409, pack_of_item_id=b["id"], pack_units=1)
     put(a, 404, pack_of_item_id=999_999, pack_units=2)
     put(a, 200, pack_of_item_id=b["id"], pack_units=10)
     # One level only, from both sides.
@@ -419,6 +423,128 @@ def test_a_typed_cost_is_the_cartons_too(client, h):
     assert _item(client, h, carton)["cost"] == 84
 
 
+# ── Worked out from every invoice (review, 2026-12-25) ─────
+
+
+def _cost(client, h, item):
+    return _item(client, h, item)["cost"]
+
+
+def _put(client, h, saved, **fields):
+    return _call(client, h, "put", f"/invoices/{saved['invoice']['id']}", **fields)
+
+
+def test_the_newest_invoice_left_takes_over(client, h, vendor, day):
+    """Typed today at 1.00, then two bills of some days ago: the state
+    of every new store."""
+    def item_with(code, *bills):
+        item = _add(client, h, code, cost=1)
+        return item, [_buy(client, h, vendor, day(back), _case(item, 1, cost, 10))
+                      for back, cost in bills]
+    # The newer one deleted: the other one is the newest now.
+    a, (newer, _) = item_with("1", (3, 20), (5, 30))
+    assert _cost(client, h, a) == 2
+    _call(client, h, "delete", f"/invoices/{newer['invoice']['id']}")
+    now = _item(client, h, a)
+    assert (now["cost"], now["case_cost"]) == (3, 30)
+    # An older one moved past the other.
+    b, (first, _) = item_with("2", (5, 20), (3, 30))
+    assert _cost(client, h, b) == 3
+    _put(client, h, first, invoice_date=day(1))
+    assert _cost(client, h, b) == 2
+    # The newer one moved behind the other.
+    c, (first, _) = item_with("3", (3, 30), (5, 20))
+    assert _cost(client, h, c) == 3
+    _put(client, h, first, invoice_date=day(9))
+    assert _cost(client, h, c) == 2
+
+
+def test_an_invoice_dated_ahead_and_one_of_today(client, h, vendor, day):
+    item = _add(client, h, "1")
+    ahead = _buy(client, h, vendor, day(-10), _each(item, 1, 5))
+    _buy(client, h, vendor, day(), _each(item, 1, 3))
+    assert _cost(client, h, item) == 5
+    _again(client, h, ahead, _each(item, 1, 4))
+    assert _cost(client, h, item) == 4
+    _call(client, h, "delete", f"/invoices/{ahead['invoice']['id']}")
+    assert _cost(client, h, item) == 3
+
+
+def test_the_order_they_were_typed_in_never_matters(client, h, vendor, day):
+    from itertools import permutations
+    bills = [(9, 1.1), (6, 1.2), (6, 1.3), (2, 1.4)]
+    for n, order in enumerate(permutations(range(3))):
+        item = _add(client, h, f"5{n}")
+        for i in order:
+            _buy(client, h, vendor, day(bills[i][0]), _each(item, 1, bills[i][1]))
+        last = [i for i in order if i in (1, 2)][-1]
+        assert _cost(client, h, item) == bills[last][1]
+        assert _cost_on(item, day(7)) == 110
+        assert _cost_on(item, day(6)) == bills[last][1] * 100
+
+
+def test_a_price_kept_at_a_wrong_cost_is_not_decided(client, h, vendor, day):
+    item = _add(client, h, "1", price=1.49, cost=1)
+    bill = _buy(client, h, vendor, day(5), _each(item, 1, 10))
+    _call(client, h, "post", f"/items/{item['id']}/price", price=None)
+    assert _checks(client, h)["costs_up"] == []
+    _again(client, h, bill, _each(item, 1, 1.0))
+    assert _checks(client, h)["costs_up"] == []
+    _buy(client, h, vendor, day(1), _each(item, 1, 1.45))
+    [row] = _checks(client, h)["costs_up"]
+    assert (row["cost_was"], row["cost"]) == (1, 1.45)
+
+
+def test_how_many_a_carton_holds_was_typed_wrong(client, h, vendor, day):
+    single = _add(client, h, "1", cost=5)
+    carton = _add(client, h, "2")
+    _buy(client, h, vendor, day(1), _each(carton, 1, 60))
+    # Linked after it was bought: the invoice says what both cost.
+    url = f"/items/{carton['id']}"
+    _call(client, h, "put", url, pack_of_item_id=single["id"], pack_units=10)
+    assert (_cost(client, h, single), _cost(client, h, carton)) == (6, 60)
+    _call(client, h, "put", url, pack_units=12)
+    assert (_cost(client, h, single), _cost(client, h, carton)) == (5, 60)
+    assert _cost_on(single, day(1)) == 500
+    # Typed at the same time: what was typed counts.
+    _call(client, h, "put", url, pack_units=10, cost=70)
+    assert (_cost(client, h, single), _cost(client, h, carton)) == (7, 70)
+
+
+def test_a_carton_taken_off_leaves_the_single_its_cost(client, h, vendor, day):
+    single = _add(client, h, "1")
+    carton = _add(client, h, "2", pack_of_item_id=single["id"], pack_units=10)
+    bill = _buy(client, h, vendor, day(5), _each(carton, 1, 60))
+    _call(client, h, "put", f"/items/{carton['id']}", pack_of_item_id=None)
+    _again(client, h, bill, _each(carton, 1, 80))
+    assert (_cost(client, h, single), _cost(client, h, carton)) == (6, 80)
+    # Its own invoice, and gone again.
+    own = _buy(client, h, vendor, day(1), _each(single, 1, 6.5))
+    assert _cost(client, h, single) == 6.5
+    _call(client, h, "delete", f"/invoices/{own['invoice']['id']}")
+    assert _cost(client, h, single) == 6
+    _call(client, h, "delete", f"/invoices/{bill['invoice']['id']}")
+    assert (_cost(client, h, single), _cost(client, h, carton)) == (6, 0)
+
+
+def test_a_deleted_carton_whose_single_becomes_a_carton(client, h, vendor, day):
+    single, big = _add(client, h, "1"), _add(client, h, "3")
+    carton = _add(client, h, "2", pack_of_item_id=single["id"], pack_units=10)
+    bill = _buy(client, h, vendor, day(2), _each(carton, 1, 60))
+    _call(client, h, "delete", f"/items/{carton['id']}")
+    _call(client, h, "put", f"/items/{single['id']}",
+          pack_of_item_id=big["id"], pack_units=2)
+    _again(client, h, bill, _each(carton, 2, 60))
+    _put(client, h, bill, invoice_date=day(4))
+    assert (_cost(client, h, single), _cost(client, h, big)) == (6, 3)
+
+
+def test_a_case_of_a_line_that_is_opened_again(client, h, vendor, day):
+    item = _add(client, h, "1", case_size=24, case_cost=30, case_discount=6)
+    saved = _buy(client, h, vendor, day(), _each(item, 1, 0))
+    assert saved["invoice"]["lines"][0]["item_case_cost"] == 24
+
+
 # ── Who, and whose ─────────────────────────────────────────
 
 
@@ -451,3 +577,68 @@ def test_another_stores_item_does_not_exist_here(client, h, test_store_id):
     _call(client, h, "delete", f"/items/{item_id}/count", 404)
     _call(client, h, "post", f"/items/{item_id}/price", 404, price=1)
     assert _call(client, h, "get", f"/items/{item_id}/purchases")["total"] == 0
+
+
+# ── Found by a second reader (2026-12-26) ──────────────────
+
+
+def test_a_carton_taken_off_moves_nobodys_cost_later(client, h, day, vendor):
+    """One invoice had both: 10 singles at 6 and a carton of 10 at 80. An
+    older one typed after they went apart brought its own lines back."""
+    single = _add(client, h, "1")
+    carton = _add(client, h, "2", pack_of_item_id=single["id"], pack_units=10)
+    costs = lambda: (_item(client, h, single)["cost"], _item(client, h, carton)["cost"])
+    _buy(client, h, vendor, day(5), _each(single, 10, 6), _each(carton, 1, 80))
+    assert costs() == (7, 70)
+    _call(client, h, "put", f"/items/{carton['id']}", pack_of_item_id=None)
+    assert costs() == (7, 70)
+    _buy(client, h, vendor, day(30), _each(single, 1, 5))
+    assert costs() == (7, 70)
+    _buy(client, h, vendor, day(1), _each(single, 1, 8))
+    assert costs() == (8, 70)
+
+
+def test_an_invoice_dated_ahead_never_beats_a_later_typed_cost(
+    client, h, day, vendor, monkeypatch,
+):
+    from api.Modules.Catalog.Services import item_costs, prices
+    item = _add(client, h, "1")
+    _buy(client, h, vendor, day(-1), _each(item, 1, 1.3))
+    _call(client, h, "put", f"/items/{item['id']}", cost=1.4)
+    later = utc_now() + timedelta(days=2)
+    for module in (item_costs, prices):
+        monkeypatch.setattr(module, "utc_now", lambda: later)
+    _buy(client, h, vendor, day(9), _each(item, 1, 1))
+    assert _item(client, h, item)["cost"] == 1.4
+
+
+def test_an_older_invoice_saved_after_one_dated_ahead(client, h, day, vendor):
+    """Both begin today. The newest is the one dated ahead, and the cost
+    typed since that one stays."""
+    item = _add(client, h, "1")
+    _buy(client, h, vendor, day(-1), _each(item, 1, 1.3))
+    _call(client, h, "put", f"/items/{item['id']}", cost=1.4)
+    _buy(client, h, vendor, day(), _each(item, 1, 1.1))
+    assert _item(client, h, item)["cost"] == 1.4
+
+
+def test_a_cost_typed_in_the_evening_begins_that_day(
+    client, h, test_store_id, monkeypatch,
+):
+    """A new store has no timezone yet, and UTC is tomorrow by then."""
+    from api.Modules.Catalog.Services import prices
+    from api.Modules.Tenancy.Models import Store
+    with db_session():
+        db.session.get(Store, test_store_id).timezone = ""
+        db.session.commit()
+    monkeypatch.setattr(prices, "utc_now", lambda: datetime(2026, 12, 25, 2, 30))
+    item = _add(client, h, "1", cost=1)
+    assert _cost_on(item, "2026-12-23") is None
+    assert _cost_on(item, "2026-12-24") == 100
+
+
+def test_a_carton_never_holds_one(client, h):
+    single = _add(client, h, "1")
+    carton = _add(client, h, "2", pack_of_item_id=single["id"], pack_units=10)
+    assert "2 or more" in _call(
+        client, h, "put", f"/items/{carton['id']}", 409, pack_units=1)

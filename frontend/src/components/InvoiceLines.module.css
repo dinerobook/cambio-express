@@ -3,7 +3,7 @@
 .columns {
   display: grid;
   grid-template-columns:
-    minmax(9rem, 1fr) 5rem 6.5rem 5rem 7rem 7rem 5.25rem;
+    minmax(9rem, 1fr) 5rem 6.5rem 5rem 8.4rem 8.4rem 5.25rem;
   gap: 0.6rem;
   align-items: start;
 }

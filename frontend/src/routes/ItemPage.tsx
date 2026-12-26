@@ -62,7 +62,8 @@ export default function ItemPage() {
   if (itemId == null) {
     return <ItemForm key={key} existing={null} arrived={arrived} />;
   }
-  if (item.isError) {
+  if (!item.data) {
+    if (!item.isError) return <PageSkeleton />;
     return (
       <PageShell>
         <PageCrumbs current={t("item.title")} />
@@ -73,7 +74,7 @@ export default function ItemPage() {
       </PageShell>
     );
   }
-  if (!item.data) return <PageSkeleton />;
+  // A later refresh that failed takes no half-typed item away.
   return <ItemForm key={itemId} existing={item.data.item} arrived={arrived} />;
 }
 
@@ -258,6 +259,15 @@ function ItemForm({ existing, arrived }: {
       focusScan();
       return;
     }
+    const holds = form.current?.elements.namedItem("item-pack-units");
+    if (d.packId != null && Number(d.packUnits) < 2) {
+      setError(t("srv.packUnits"));
+      if (holds instanceof HTMLInputElement) {
+        holds.closest("details")?.setAttribute("open", "");
+        holds.focus();
+      }
+      return;
+    }
     const pressed = (e.nativeEvent as SubmitEvent).submitter;
     void save(pressed?.getAttribute("name") === "again");
   }
@@ -305,7 +315,8 @@ function ItemForm({ existing, arrived }: {
             <TabsButton
               key={name} active={tab === name}
               onClick={() => setSearch(
-                name === "item" ? {} : { tab: name }, { replace: true },
+                name === "item" ? {} : { tab: name },
+                { replace: true, state: arrived },
               )}
             >
               {t(TAB_WORDS[name])}
