@@ -126,6 +126,7 @@ internal static class ServiceControl
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
+                ManagerLog.Failed($"Could not copy {ManagerExe} to {InstallFolder}: {Faults.Describe(ex)}");
             }
         }
 
@@ -247,6 +248,7 @@ internal static class ServiceControl
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 Thread.Sleep(500);
+                if (i == 19) ManagerLog.Failed($"Could not delete {InstalledExe}: {Faults.Describe(ex)}");
             }
         }
     }
@@ -263,6 +265,7 @@ internal static class ServiceControl
         catch (Exception ex) when (ex is System.Security.SecurityException or InvalidOperationException or ArgumentException)
         {
             // Not fatal: the service then writes errors under ".NET Runtime".
+            ManagerLog.Failed("Could not register the Event Log source: " + Faults.Describe(ex));
         }
     }
 
@@ -288,7 +291,8 @@ internal static class ServiceControl
         p.WaitForExit();
         if (p.ExitCode != 0)
         {
-            throw new InvalidOperationException($"sc {args[0]} failed ({p.ExitCode}): {output.Trim()}");
+            // sc ends with Windows' own error number.
+            throw new Win32Exception(p.ExitCode, $"sc {args[0]} failed: {output.Trim()}");
         }
     }
 

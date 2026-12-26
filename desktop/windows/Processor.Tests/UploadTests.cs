@@ -53,7 +53,7 @@ public class UploadAnswersTests
     [Theory]
     [InlineData(402, """{"detail":"This store's subscription has lapsed.","reason":"subscription"}""", "This store's subscription has lapsed.")]
     [InlineData(403, """{"detail":"This store has been disabled. Contact support.","reason":"store_disabled"}""", "This store has been disabled. Contact support.")]
-    [InlineData(403, "<html>blocked</html>", "The server refused uploads (HTTP 403).")]
+    [InlineData(403, "<html>blocked</html>", "The server refused uploads.")]
     public void Store_closed(int status, string body, string detail)
     {
         var r = UploadAnswers.FromResponse(status, body);
@@ -222,6 +222,22 @@ public class AgentUploaderTests
         Assert.Equal(["filename", "content_base64"], doc.RootElement.EnumerateObject().Select(p => p.Name));
         Assert.Equal("PJR1.xml", doc.RootElement.GetProperty("filename").GetString());
         Assert.Equal(content, Convert.FromBase64String(doc.RootElement.GetProperty("content_base64").GetString()!));
+    }
+
+    /// <summary>DineroBook's own request number, so the server's log can be
+    /// searched for it.</summary>
+    [Fact]
+    public async Task A_server_error_carries_its_code_and_request_number()
+    {
+        var handler = new FakeHandler((_, _) =>
+        {
+            var r = FakeHandler.Json(500, "oops");
+            r.Headers.Add("X-Request-ID", "3f0c-1");
+            return r;
+        });
+        using var http = Http.Create("t/1", TimeSpan.FromSeconds(30), handler);
+        var r = await new AgentUploader(http, Api, "pak_TESTKEY_0123456789abcdef").UploadAsync("PJR1.xml", [1], CancellationToken.None);
+        Assert.Equal("DineroBook answered with an error [HTTP 500, request 3f0c-1]", r.DetailWithCode);
     }
 
     [Fact]

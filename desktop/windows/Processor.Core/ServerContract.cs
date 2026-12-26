@@ -18,6 +18,11 @@ public static class ServerContract
     /// <see cref="AgentKeyHeader"/>. Idempotent per filename.</summary>
     public const string UploadPath = "/api/v2/posimport/agent/upload";
 
+    /// <summary>The same call for the files of Passport's BOInBox folder,
+    /// which are only kept to be looked at (agent_upload_boinbox_route). A
+    /// route of its own, with a rate limit of its own.</summary>
+    public const string BoInBoxUploadPath = "/api/v2/posimport/agent/upload-boinbox";
+
     public const string AgentKeyHeader = "X-Agent-Key";
 
     /// <summary>api/Modules/PosImport/Services/agent.py :: MAX_AGENT_FILE_BYTES.</summary>

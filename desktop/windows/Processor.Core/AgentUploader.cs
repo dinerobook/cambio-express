@@ -34,7 +34,15 @@ public static class Http
 
     /// <summary>A redirect means the address is not the API itself.</summary>
     internal static string RedirectDetail(HttpResponseMessage resp) =>
-        $"HTTP {(int)resp.StatusCode}: the server sent us to {resp.Headers.Location?.ToString() ?? "another address"}; check the DineroBook address in settings";
+        $"The server sent us to {resp.Headers.Location?.ToString() ?? "another address"}; check the DineroBook address in settings";
+
+    /// <summary>"HTTP 503, request 3f0c…": with DineroBook's own number for
+    /// the request, which finds it in the server's log.</summary>
+    internal static string Code(HttpResponseMessage resp) =>
+        $"HTTP {(int)resp.StatusCode}"
+        + (resp.Headers.TryGetValues("X-Request-ID", out var ids) && ids.FirstOrDefault() is { Length: > 0 } id
+            ? ", request " + Faults.OneLine(id)
+            : "");
 
     internal static bool IsRedirect(HttpResponseMessage resp) => (int)resp.StatusCode is >= 300 and < 400;
 }
@@ -45,7 +53,8 @@ public interface IAgentUploader
 }
 
 /// <summary>
-/// <c>POST {api}/api/v2/posimport/agent/upload</c> with
+/// <c>POST {api}/api/v2/posimport/agent/upload</c> (or the BOInBox one,
+/// <see cref="ServerContract.BoInBoxUploadPath"/>) with
 /// <c>{filename, content_base64}</c> and the store's key in
 /// <c>X-Agent-Key</c>. The key never goes in a log line or an error message.
 /// </summary>
@@ -55,10 +64,10 @@ public sealed class AgentUploader : IAgentUploader
     private readonly Uri _endpoint;
     private readonly string _key;
 
-    public AgentUploader(HttpClient http, Uri apiBase, string agentKey)
+    public AgentUploader(HttpClient http, Uri apiBase, string agentKey, string path = ServerContract.UploadPath)
     {
         _http = http;
-        _endpoint = ApiAddress.Combine(apiBase, ServerContract.UploadPath);
+        _endpoint = ApiAddress.Combine(apiBase, path);
         _key = agentKey;
     }
 
@@ -96,7 +105,7 @@ public sealed class AgentUploader : IAgentUploader
                 return new UploadResult(UploadVerdict.TryAgain, (int)response.StatusCode, Http.RedirectDetail(response));
             }
             var body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-            return UploadAnswers.FromResponse((int)response.StatusCode, body);
+            return UploadAnswers.FromResponse((int)response.StatusCode, body) with { Code = Http.Code(response) };
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -122,9 +131,9 @@ public static class ConnectionCheck
         try
         {
             using var response = await http.GetAsync(ApiAddress.Combine(apiBase, ServerContract.HealthPath), ct).ConfigureAwait(false);
-            if (Http.IsRedirect(response)) return new Result(false, Http.RedirectDetail(response));
+            if (Http.IsRedirect(response)) return new Result(false, Faults.WithCode(Http.RedirectDetail(response), $"HTTP {(int)response.StatusCode}"));
             var body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-            if ((int)response.StatusCode != 200) return new Result(false, $"DineroBook answered HTTP {(int)response.StatusCode}.");
+            if ((int)response.StatusCode != 200) return new Result(false, Faults.WithCode("DineroBook answered with an error.", Http.Code(response)));
             try
             {
                 using var doc = JsonDocument.Parse(body);
@@ -145,7 +154,7 @@ public static class ConnectionCheck
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException)
         {
-            return new Result(false, "Could not reach DineroBook: " + UploadAnswers.Describe(ex));
+            return new Result(false, "Could not reach DineroBook: " + Faults.Describe(ex));
         }
     }
 
@@ -168,10 +177,10 @@ public static class ConnectionCheck
             UploadVerdict.RejectedForGood when r.Detail == ServerContract.NotBase64Detail =>
                 new Result(true, "The agent key works."),
             UploadVerdict.KeyRejected =>
-                new Result(false, "The agent key was refused. Choose Connect again to get a new one."),
-            UploadVerdict.StoreClosed => new Result(false, r.Detail),
-            UploadVerdict.RateLimited => new Result(false, "DineroBook is busy (too many uploads). Try again in a minute."),
-            _ => new Result(false, "Unexpected answer from DineroBook: " + r.Detail),
+                new Result(false, Faults.WithCode("The agent key was refused. Choose Connect again to get a new one.", r.Code)),
+            UploadVerdict.StoreClosed => new Result(false, r.DetailWithCode),
+            UploadVerdict.RateLimited => new Result(false, Faults.WithCode("DineroBook is busy (too many uploads). Try again in a minute.", r.Code)),
+            _ => new Result(false, "Unexpected answer from DineroBook: " + r.DetailWithCode),
         };
     }
 }

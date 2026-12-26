@@ -24,7 +24,12 @@ public sealed class RollingFileLoggerProvider : ILoggerProvider
     private readonly object _gate = new();
     private DateOnly _day;
     private FileStream? _stream;
-    private bool _broken;
+    /// <summary>The log itself could not be written: how many lines were
+    /// lost, why, and when it was last tried.</summary>
+    private int _lost;
+    private string _lostWhy = "";
+    private DateTimeOffset _failedAt;
+    private static readonly TimeSpan RetryAfter = TimeSpan.FromSeconds(30);
 
     public RollingFileLoggerProvider(string folder, string prefix = "processor",
         LogLevel minimum = LogLevel.Information, Func<DateTimeOffset>? now = null)
@@ -47,37 +52,45 @@ public sealed class RollingFileLoggerProvider : ILoggerProvider
         var line = new StringBuilder()
             .Append(now.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture))
             .Append(' ').Append(Label(level)).Append(' ')
-            .Append(message.Replace("\r", " ").Replace("\n", " "));
-        if (exception is not null) line.Append(" | ").Append(exception.GetType().Name).Append(": ").Append(exception.Message.Replace("\r", " ").Replace("\n", " "));
+            .Append(Faults.OneLine(message));
+        if (exception is not null) line.Append(" | ").Append(Faults.Unexpected(exception));
         line.Append("\r\n");
         var bytes = Encoding.UTF8.GetBytes(line.ToString());
 
         lock (_gate)
         {
+            // A log that cannot be written must never stop the uploads: the
+            // line is counted, and said once the log can be written again.
+            if (_lost > 0 && (now - _failedAt).Duration() < RetryAfter)
+            {
+                _lost++;
+                return;
+            }
             try
             {
                 var stream = StreamFor(DateOnly.FromDateTime(now.LocalDateTime));
-                if (stream is null) return;
+                if (_lost > 0)
+                {
+                    stream.Write(Encoding.UTF8.GetBytes(
+                        $"{now.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture)} WARN  {_lost} line(s) before this one are missing: the log could not be written. {_lostWhy}\r\n"));
+                    _lost = 0;
+                }
                 if (stream.Length > MaxBytesPerDay && level < LogLevel.Warning) return;
                 stream.Write(bytes, 0, bytes.Length);
                 stream.Flush();
             }
-            catch (IOException)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                // A log that cannot be written must never stop the uploads.
-                CloseStream();
-            }
-            catch (UnauthorizedAccessException)
-            {
-                _broken = true;
+                _lost++;
+                _lostWhy = Faults.Describe(ex);
+                _failedAt = now;
                 CloseStream();
             }
         }
     }
 
-    private FileStream? StreamFor(DateOnly day)
+    private FileStream StreamFor(DateOnly day)
     {
-        if (_broken) return null;
         if (_stream is not null && _day == day) return _stream;
         CloseStream();
         Directory.CreateDirectory(_folder);

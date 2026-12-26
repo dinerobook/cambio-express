@@ -103,6 +103,7 @@ internal sealed class ConnectForm : Form
             }
             _progress.ForeColor = Color.Firebrick;
             _progress.Text = Result.Message;
+            ManagerLog.Failed("Connect: " + Result.Message);
             _code.SelectAll();
         }
         catch (OperationCanceledException)

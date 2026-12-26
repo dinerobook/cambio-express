@@ -206,9 +206,11 @@ files = [
     "api/Modules/Developer/Controllers/__init__.py",
     "api/Modules/Developer/Requests/__init__.py",
     "api/Modules/Developer/Services/__init__.py",
+    "api/Modules/Developer/Services/boinbox.py",
     # ── api/Modules/PosImport ────────────────────────────────
     # The movement-report parser (G-7). Its ingest sibling reads
     # Column-typed models (api/CLAUDE.md "Known traps") and stays out.
+    "api/Modules/PosImport/Services/boinbox.py",
     "api/Modules/PosImport/Services/movement.py",
     "api/Modules/PosImport/Services/pairing.py",
     "api/Modules/PosImport/Services/reporting_date.py",

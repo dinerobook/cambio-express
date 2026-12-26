@@ -198,6 +198,9 @@ export const COVERED_FILES = [
   "routes/DeveloperFiles.tsx",
   "components/DeleteFilesDialog.tsx",
   "routes/DeveloperFile.tsx",
+  "routes/DeveloperBoInBox.tsx",
+  "routes/DeveloperBoInBoxFile.tsx",
+  "components/DeveloperTabs.tsx",
   "api/developer.ts",
   "routes/ItemMovement.tsx",
   // Back office

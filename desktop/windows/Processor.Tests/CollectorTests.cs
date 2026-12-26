@@ -1,4 +1,5 @@
 using DineroBook.Processor;
+using Microsoft.Extensions.Logging;
 using Xunit;
 
 namespace Processor.Tests;
@@ -8,6 +9,7 @@ internal sealed class FakeWatcher : IOutboxWatcher
 {
     public readonly List<string> Names = new();
     public bool Alive { get; set; } = true;
+    public string Failure { get; set; } = "";
     public Task Noticed => Task.CompletedTask;
 
     public IReadOnlyList<string> TakeNames()
@@ -64,7 +66,7 @@ public class CollectorTests
         private FakeWatcher? NewWatcher()
         {
             WatchersMade++;
-            if (WatcherFails) return null;
+            if (WatcherFails) throw new FileNotFoundException("The directory name is invalid.");
             Watcher = new FakeWatcher();
             return Watcher;
         }
@@ -244,12 +246,145 @@ public class CollectorTests
         Assert.Contains("left the Passport folder before it could be copied", rig.Log.All);
     }
 
+    /// <summary>The network dropping is not "another program took it":
+    /// nothing is lost, and the file comes once the folder is back.</summary>
+    [Fact]
+    public void A_folder_that_goes_away_never_counts_its_files_as_missed()
+    {
+        using var rig = new Rig(watch: true);
+        rig.Pass();
+        rig.Put("PJR006.xml");
+        rig.Watcher!.Names.Add("PJR006.xml");
+        for (var i = 0; i < 30; i++) rig.Watcher.Names.Add($"PJR1{i:D2}.xml"); // waiting too
+        var away = rig.Share.Path + "-away";
+        Directory.Move(rig.Share.Path, away);
+
+        rig.Pass();
+
+        Assert.Equal(0, rig.Collector.MissedCount);
+        for (var i = 0; i < 20; i++)
+        {
+            rig.Clock.Advance(TimeSpan.FromSeconds(5));
+            rig.Pass();
+        }
+        Assert.StartsWith("Cannot open the Passport folder", rig.Collector.Problem);
+        // One line for the folder, not one for each of the 31 files.
+        var line = Assert.Single(rig.Log.Lines, l => l.Level == LogLevel.Error);
+        Assert.EndsWith("[Windows 3]", line.Message);
+
+        Directory.Move(away, rig.Share.Path);
+        rig.Clock.Advance(TimeSpan.FromSeconds(5));
+        rig.Pass();
+        Assert.True(File.Exists(rig.InInbox("PJR006.xml")));
+        Assert.Equal("", rig.Collector.Problem);
+    }
+
+    [Fact]
+    public void A_copy_that_keeps_failing_is_shown_and_logged_once()
+    {
+        using var rig = new Rig();
+        rig.Put("PJR008.xml");
+        rig.Pass(); // makes the folders
+        rig.Put("PJR009.xml");
+        Directory.CreateDirectory(Path.Combine(rig.Paths.Incoming, "PJR009.xml")); // in the copy's way
+
+        for (var i = 0; i < 20; i++)
+        {
+            rig.Clock.Advance(TimeSpan.FromSeconds(5));
+            rig.Pass();
+        }
+
+        Assert.StartsWith("Could not copy PJR009.xml", rig.Collector.Problem);
+        var line = Assert.Single(rig.Log.Lines, l => l.Message.Contains("PJR009.xml"));
+        Assert.Contains("[Windows 5]", line.Message);
+
+        Directory.Delete(Path.Combine(rig.Paths.Incoming, "PJR009.xml"));
+        rig.Clock.Advance(TimeSpan.FromSeconds(5));
+        rig.Pass();
+        Assert.Equal("", rig.Collector.Problem);
+        Assert.True(File.Exists(rig.InInbox("PJR009.xml")));
+    }
+
+    /// <summary>One file answers with a network error while the folder itself
+    /// can be listed: it is about the file, said once.</summary>
+    [Fact]
+    public void A_file_that_alone_cannot_be_reached_is_not_the_folder_being_down()
+    {
+        using var rig = new Rig(watch: true);
+        rig.Pass();
+        // A name the watcher gave whose own folder is not there: Windows 3.
+        rig.Watcher!.Names.Add(@"gone\PJR007.xml");
+        for (var i = 0; i < 20; i++)
+        {
+            rig.Clock.Advance(TimeSpan.FromSeconds(5));
+            rig.Pass();
+        }
+        var line = Assert.Single(rig.Log.Lines, l => l.Level == LogLevel.Error);
+        Assert.StartsWith("Could not copy", line.Message);
+        Assert.Equal(1, rig.WatchersMade);
+    }
+
+    [Fact]
+    public void Unticking_delete_takes_its_warning_away()
+    {
+        using var rig = new Rig(delete: true);
+        File.SetAttributes(rig.Put("PJR008.xml"), FileAttributes.ReadOnly);
+        rig.Pass();
+        Assert.StartsWith("Could not delete", rig.Collector.Problem);
+
+        rig.Config.Set(Rig.Settings(rig.Share.Path, delete: false));
+        rig.Pass();
+
+        Assert.Equal("", rig.Collector.Problem);
+    }
+
+    [Fact]
+    public void A_full_disk_does_not_write_a_line_for_every_file()
+    {
+        using var rig = new Rig();
+        rig.Pass(); // makes the folders
+        for (var i = 0; i < 50; i++)
+        {
+            rig.Put($"PJR2{i:D2}.xml");
+            Directory.CreateDirectory(Path.Combine(rig.Paths.Incoming, $"PJR2{i:D2}.xml"));
+        }
+        for (var i = 0; i < 20; i++)
+        {
+            rig.Clock.Advance(TimeSpan.FromSeconds(5));
+            rig.Pass();
+        }
+        var lines = rig.Log.Lines.Where(l => l.Level == LogLevel.Error).ToList();
+        Assert.Equal(OutboxCollector.FailingFilesNamed + 1, lines.Count);
+        Assert.EndsWith("they are not listed one by one.", lines[^1].Message);
+    }
+
+    [Fact]
+    public void A_file_held_open_for_minutes_is_said_once_with_its_code()
+    {
+        using var rig = new Rig();
+        rig.Put("PJR010.xml");
+        using (new FileStream(rig.Share.File("PJR010.xml"), FileMode.Open, FileAccess.Write, FileShare.ReadWrite))
+        {
+            for (var i = 0; i < 60; i++)
+            {
+                rig.Pass();
+                rig.Clock.Advance(TimeSpan.FromSeconds(10));
+            }
+        }
+        var line = Assert.Single(rig.Log.Lines, l => l.Message.Contains("PJR010.xml"));
+        Assert.EndsWith("[Windows 32]", line.Message);
+        rig.Pass();
+        rig.Pass();
+        Assert.True(File.Exists(rig.InInbox("PJR010.xml")));
+    }
+
     [Fact]
     public void A_watcher_that_died_is_replaced_and_the_folder_listed_again()
     {
         using var rig = new Rig(watch: true);
         rig.Pass();
-        rig.Watcher!.Alive = false;
+        rig.Watcher!.Failure = "The network name is no longer available. [Windows 64]";
+        rig.Watcher.Alive = false;
         rig.Put("PJR007.xml");
         rig.Clock.Advance(TimeSpan.FromSeconds(1));
 
@@ -257,6 +392,7 @@ public class CollectorTests
 
         Assert.True(File.Exists(rig.InInbox("PJR007.xml")), "the listing after the watcher died picks it up");
         Assert.Contains("stopped; making a new one", rig.Log.All);
+        Assert.Contains("[Windows 64]", rig.Log.All);
     }
 
     [Fact]
@@ -348,6 +484,7 @@ public class CollectorTests
     {
         using var rig = new Rig(watch: true) { WatcherFails = true };
         rig.Pass();
+        Assert.Contains("The directory name is invalid. [Windows 2]", rig.Log.All);
         rig.Clock.Advance(TimeSpan.FromSeconds(29));
         rig.Pass();
         Assert.Equal(1, rig.WatchersMade);

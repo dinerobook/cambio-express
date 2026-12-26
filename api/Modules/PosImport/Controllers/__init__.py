@@ -14,6 +14,10 @@ Mounts at `/api/v2/posimport/*`:
   POST /agent/upload    one register file per call (own key): staged,
                         and a business day books itself once the
                         register's day rolls (``agent.py``).
+  POST /agent/upload-boinbox
+                        one file of Passport's BOInBox per call (same
+                        key): kept to be looked at, books nothing
+                        (``boinbox.py``).
 
 Then the price book seed, item movement, transactions, item lines and
 cashier names, each with its own permission. There is no manual
@@ -63,6 +67,7 @@ from api.Modules.PosImport.Requests import (
     PriceBookHarvestRow,
     PriceBookSeedResponse,
 )
+from api.Modules.PosImport.Services.boinbox import stage_boinbox_file
 from api.Modules.PosImport.Services.pairing import (
     PAIRING_TTL,
     issue_pairing_code,
@@ -231,6 +236,30 @@ def agent_pair_route(
     )
 
 
+def _uploading_store(db: Session, key: str) -> int | JSONResponse:
+    """The store an agent key uploads for, or the answer that refuses
+    it. The key carries no JWT, so the store's gates are asked here
+    (``agent_store_block``): a disabled store is 403, a frozen or
+    lapsed one 402 with the subscription gate's ``reason``. Checked
+    after the key, so a stranger never learns a store's state.
+
+    Commits the key's heartbeat: left open, it would hold the key's
+    row until this upload is done, and the other Passport folder
+    sends with the same key."""
+    cred = authenticate_agent(db, key)
+    if cred is None:
+        raise HTTPException(status_code=401, detail="Invalid agent key.")
+    blocked = agent_store_block(db, int(cred.store_id))
+    if blocked is not None:
+        return JSONResponse(
+            status_code=blocked.status_code,
+            content={"detail": blocked.detail, "reason": blocked.reason},
+        )
+    store_id = int(cred.store_id)
+    db.commit()
+    return store_id
+
+
 @router.post("/agent/upload", response_model=AgentUploadResponse)
 @_rate_limiter.limit("120/minute;6000/hour")
 def agent_upload_route(
@@ -245,34 +274,23 @@ def agent_upload_route(
     free. Commits its own transactions: the file first, so it is kept
     whatever happens next, then what it makes due
     (``book_after_upload``). Staging isn't an operator mutation, so
-    there's no audit row to co-commit.
-
-    The key carries no JWT, so the store's gates are asked here
-    (``agent_store_block``): a disabled store is 403, a frozen or
-    lapsed one 402 with the subscription gate's ``reason``, and
-    nothing is staged or booked. Checked after the key, so a
-    stranger never learns a store's state."""
-    cred = authenticate_agent(db, x_agent_key)
-    if cred is None:
-        raise HTTPException(status_code=401, detail="Invalid agent key.")
-    blocked = agent_store_block(db, int(cred.store_id))
-    if blocked is not None:
-        return JSONResponse(
-            status_code=blocked.status_code,
-            content={"detail": blocked.detail, "reason": blocked.reason},
-        )
+    there's no audit row to co-commit. A store closed to uploads
+    (``_uploading_store``) stages and books nothing."""
+    store_id = _uploading_store(db, x_agent_key)
+    if isinstance(store_id, JSONResponse):
+        return store_id
     try:
         result = stage_journal_file(
-            db, int(cred.store_id),
+            db, store_id,
             filename=body.filename,
             content=_decode_payload(body.content_base64),
         )
     except PosImportError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
     db.commit()
-    book_after_upload(db, int(cred.store_id), result)
+    book_after_upload(db, store_id, result)
     db.commit()
-    fill_daily_book(db, int(cred.store_id), result)
+    fill_daily_book(db, store_id, result)
     db.commit()
     return AgentUploadResponse(
         staged=not result.duplicate,
@@ -282,6 +300,38 @@ def agent_upload_route(
             if result.file.business_date else None
         ),
         parse_error=result.file.parse_error or "",
+    )
+
+
+@router.post("/agent/upload-boinbox", response_model=AgentUploadResponse)
+@_rate_limiter.limit("120/minute;6000/hour")
+def agent_upload_boinbox_route(
+    request: Request,
+    body: AgentUploadRequest,
+    x_agent_key: str = Header(""),
+    db: Session = Depends(get_db),
+) -> AgentUploadResponse | JSONResponse:
+    """One file of Passport's BOInBox folder, with the same key, gates
+    and answer as ``/agent/upload``. It is only kept, for Developer →
+    Files (``stage_boinbox_file``): it books nothing and has no
+    business day. A route of its own so the two folders never share a
+    rate limit: a busy one cannot hold up the other (owner,
+    2026-12-25)."""
+    store_id = _uploading_store(db, x_agent_key)
+    if isinstance(store_id, JSONResponse):
+        return store_id
+    try:
+        result = stage_boinbox_file(
+            db, store_id,
+            filename=body.filename,
+            content=_decode_payload(body.content_base64),
+        )
+    except PosImportError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    db.commit()
+    return AgentUploadResponse(
+        staged=not result.duplicate, duplicate=result.duplicate,
+        business_date=None, parse_error="",
     )
 
 

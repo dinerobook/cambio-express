@@ -4,7 +4,9 @@ The store PC side of Gilbarco imports, replacing the Python site agent
 (`agent/`) for new installs (owner, 2026-11-18). **DineroBook
 Processor** is a Windows service (`DineroBookProcessor`) that sends
 every file Passport writes to its BOOutbox folder to DineroBook.
-**DineroBook Manager** is its window: connect, choose the folder,
+It can read Passport's second folder, BOInBox, at the same time (see
+"Two folders side by side").
+**DineroBook Manager** is its window: connect, choose the folders,
 install and watch the service.
 
 It works the way the owner's LdPosService does (owner, 2026-11-19):
@@ -140,7 +142,7 @@ field there no longer matches the server.
   first and holds later days while an earlier one is on its way, for a
   server that booked day D as soon as a later day's file arrived. The
   service never runs that way any more.
-- **Two loops side by side** (`Worker`): collecting and sending each
+- **Two loops side by side** (`FolderLane`): collecting and sending each
   run on their own, so a share that hangs never holds up files already
   copied, and a slow upload never holds up copying.
 - **Never hangs on a dead share.** A call to a network share that went
@@ -150,14 +152,47 @@ field there no longer matches the server.
   60 s, the Manager's **Check** 10 s. When one runs out the status says
   "Cannot open the Passport folder … did not answer within N seconds",
   nothing is lost, and the next poll tries again. A listing still out
-  when the next one is due is waited on again, never started twice, so
-  a dead share does not pile up stuck threads.
+  when the next one is due is waited on again, never started twice, and
+  no file is copied until the folder can be listed again, so a dead
+  share does not pile up stuck threads. Stopping the service never
+  waits for such a call.
 - **Paced under the server's limit** (`120/minute;6000/hour`): up to 8
   uploads at once, refilled at 5,000 an hour, never more than 100 in a
   minute. A first run in a folder with years of files takes a day or
   so, a day at a time; new sales show up once it has caught up.
 
-Each answer of `POST /api/v2/posimport/agent/upload`:
+### Two folders side by side: BOOutBox and BOInBox
+
+BOInBox is what a back office (Modisoft, for example) writes for
+Passport to take in: item changes, fuel prices, report requests. With
+**Read BOInBox too** on (Setup → 2, `readBoInBox`, `boInBoxFolder`; off
+by default; owner, 2026-12-25) those files go to DineroBook as well.
+They are shown in Developer → Files → BOInBox and book nothing.
+
+- **One service, two `FolderLane`s, nothing shared that can be waited
+  on** (owner: "neither may hold up the other"). Each has its own copy
+  loop, send loop, watcher, temp folder, lists, retries, pauses and
+  status file (`state\boinbox\`, `DataPaths.ForBoInBox`), and its own
+  upload address, `POST /posimport/agent/upload-boinbox`, which the
+  server counts against its own `120/minute;6000/hour`. Files of both go
+  at the same moment. `FolderLaneTests` stops one folder (dead share,
+  uploads that never end, a 429) and checks the other keeps going.
+- **BOInBox is only read.** Nothing is ever written or deleted there;
+  "Delete files from XMLGateway" is about BOOutBox alone.
+- The same folder given for both is refused by Save, and the service
+  does not read BOInBox while that is so.
+- A file another program takes away before it could be copied counts as
+  **Missed**, as in BOOutBox.
+- **A name is remembered for good.** A back office that used one file
+  name again and again in BOInBox would have only the first one sent
+  (Modisoft's names do not repeat).
+- Turned on or off, or given another folder, it takes effect within a
+  few seconds, with no restart.
+- In the log each line starts with `[BOOutBox]` or `[BOInBox]`
+  ([Reading the log](#reading-the-log)).
+
+Each answer of `POST /api/v2/posimport/agent/upload` (and
+`upload-boinbox`, the same answers):
 
 | Answer | What happens |
 |---|---|
@@ -198,8 +233,10 @@ BOOutbox share, `\\10.5.48.2\XMLGateway\BOOutBox` at Gilbarco sites
    The Manager gets the store's upload key and keeps only that key. No
    username, no password. Connecting again revokes the computer's
    previous key.
-5. **Setup → 2. Passport folder**: the share is filled in; **Check**,
-   then **Save settings**. Browsing to a mapped drive (`Z:\BOOutBox`)
+5. **Setup → 2. Passport folders**: both shares are filled in;
+   **Check**, turn on **Read BOInBox too** if wanted, then **Save
+   settings**. A PC that already had the service needs **Install /
+   Update** once before it can read BOInBox. Browsing to a mapped drive (`Z:\BOOutBox`)
    saves its network path (`\\10.5.48.2\XMLGateway\BOOutBox`): the
    service never sees the person's drive letters. Leave the DineroBook
    address at `https://dinerobook.com`.
@@ -227,8 +264,8 @@ BOOutbox share, `\\10.5.48.2\XMLGateway\BOOutBox` at Gilbarco sites
    Files. Every user may add files to ProgramData, and a file planted
    beside a program that starts with administrator rights would run
    with them too. Uninstall removes the task and the shortcut.
-7. **Status** shows the store, the last upload, today's count and what
-   is waiting. **Test connection** checks the address and the key
+7. **Status** shows the store and, a column for each folder, the last
+   upload, today's count and what is waiting. **Test connection** checks the address and the key
    without sending a file.
 
 ### The account the service runs as
@@ -259,7 +296,7 @@ All under `%ProgramData%\DineroBook\Processor\`, set up by Install:
 
 | File | What | Who may write |
 |---|---|---|
-| `settings.json` | Passport folder, DineroBook address, which store and key (not the key itself) | Administrators |
+| `settings.json` | Passport folders, DineroBook address, which store and key (not the key itself) | Administrators |
 | `agent-key.bin` | The store's upload key, DPAPI-encrypted for this PC; readable only by SYSTEM, Administrators and the service | Administrators |
 | `state\inbox\` | Each Passport file, copied the moment it is complete; deleted once DineroBook has it. A copy waiting here is sent after a restart | the service |
 | `state\collected\YYYY-MM-DD.txt` | Files copied from BOOutbox that day (name, time), one file a day. A name in any of them is never copied again. Old days may be deleted by hand: a file named there and still in BOOutbox would be copied again and come back "duplicate" | the service |
@@ -267,9 +304,12 @@ All under `%ProgramData%\DineroBook\Processor\`, set up by Install:
 | `state\sent.txt` | Files DineroBook accepted (name, time, outcome). Safe to delete: the server keeps one copy per file name, so a resend comes back `duplicate` | the service |
 | `state\skipped.txt` | Files refused for good, with why | the service |
 | `state\status.json` | What the service is doing, for the Manager | the service |
+| `state\boinbox\` | The same again for BOInBox: `inbox`, `collected`, `archive`, `sent.txt`, `skipped.txt`, `status.json` | the service |
 | `state\logs\processor-YYYYMMDD.log` | Today's log only: the first line of a new day deletes the older files (owner, 2026-11-21). Errors also go to the Windows Event Log | the service |
+| `state\logs\manager-YYYYMMDD.log` | What was done in DineroBook Manager that day and what failed (install, connect, save), kept the same way | the Manager, as administrator |
+| `state\running.txt` | There while the service runs; deleted by a normal stop, so a run that ended any other way is reported at the next start | the service |
 
-The three settings in Setup → 2 (Send, and the two deletes) are on/off switches (`ToggleSwitch`, a
+The four settings in Setup → 2 (Read BOInBox too, Send, and the two deletes) are on/off switches (`ToggleSwitch`, a
 `CheckBox` drawn as a switch, owner 2026-11-20).
 
 **Clear cache** (Setup → 3, `StateCache`). The three lists —
@@ -280,11 +320,46 @@ day adds about 120 KB a day to each list: about 44 MB a year, and about
 440 MB in ten years. With `sent.txt` and `collected` together that is
 about 880 MB on disk, and the service would hold about 1.6 GB in memory.
 
-The button stops the service, deletes those lists and starts it again.
+The button stops the service, deletes those lists (both folders') and
+starts it again.
 Settings, the key, the logs, the inbox (files still to send) and the
 archive stay. A file still in BOOutbox or the inbox goes once more, and
 DineroBook answers `duplicate` for the ones it already has, so nothing
 is counted twice. "Sent today" on the Status tab starts again from 0.
+
+### Reading the log
+
+One problem is one line, with its code in square brackets behind the
+words (owner, 2026-12-25). The Log tab shows it; **Open log folder**
+finds the file to send us.
+
+```
+2026-12-25 09:14:02.118 ERROR [BOInBox] Cannot open the Passport folder \\10.5.48.2\XMLGateway\BOInBox: Access to the path is denied. [Windows 5]
+2026-12-25 09:15:40.310 WARN  [BOOutBox] Could not send PJR001.XML: DineroBook answered with an error [HTTP 500, request 3f0c…] Trying it again in 5 second(s); the other files go on.
+```
+
+| Code | What it means |
+|---|---|
+| `Windows 2`, `3` | The file, or the folder, is not there |
+| `Windows 5` | Access denied: the share does not let this computer in |
+| `Windows 32` | Another program holds the file open |
+| `Windows 53`, `64`, `67` | The Passport computer, its connection or the shared folder cannot be reached |
+| `Windows 112` | This computer's disk is full |
+| `Windows 1326` | The Passport computer refused the sign-in |
+| `Windows 10060`, `10061`, `11001` | The internet: no answer, refused, or the address was not found |
+| `HTTP 401` | The key was refused: Connect again |
+| `HTTP 402`, `403` | The store is closed to uploads |
+| `HTTP 429` | Too many uploads; it carries on by itself |
+| `HTTP 500` and up, `request …` | DineroBook's own problem; the request number finds it in the server's log |
+| `timeout` | No answer within the time limit |
+
+A line that says "Unexpected error" also ends with where in the code it
+happened (`at OutboxCollector.Collect:312 < …`), which is why the two
+programs are published with their line numbers inside
+(`DebugType=embedded`). "The last run ended without closing" comes right
+after "started" at the next start, after a power cut, a crash or a service that was ended.
+In the code every message goes through `Faults` (`Faults.cs`), and
+`FaultTests` fails on a bare `ex.Message`.
 
 Errors also go to the Windows Event Log (Application, source
 "DineroBook Processor"). No password and no sign-in token is ever kept,
@@ -327,6 +402,8 @@ dotnet publish desktop/windows/Manager/Manager.csproj -c Release -r win-x64 --se
   store turned on **Delete files from XMLGateway**; then only the
   collector deletes, and only after the copy is in the inbox and in
   the day's collected ledger. The engine never touches BOOutbox.
+- BOInBox is never written to and never deleted from, and the two
+  folders share nothing one could wait on (`FolderLane`).
 - Copy a file the moment it is complete (watcher + listing): another
   back office may take it away within seconds.
 - Never drop a file; the only "never again" is a 422 with a message from

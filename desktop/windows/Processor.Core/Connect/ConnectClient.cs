@@ -82,7 +82,7 @@ public sealed class ConnectClient(HttpClient http, Uri apiBase, RateWindow guard
         guard.Record(now);
 
         int status;
-        string text;
+        string text, answered;
         try
         {
             using var request = new HttpRequestMessage(HttpMethod.Post, ApiAddress.Combine(apiBase, ServerContract.PairPath));
@@ -92,8 +92,9 @@ public sealed class ConnectClient(HttpClient http, Uri apiBase, RateWindow guard
             }
             request.Content = Body(code, label.Length <= ServerContract.MaxKeyLabelLength ? label : label[..ServerContract.MaxKeyLabelLength]);
             using var response = await http.SendAsync(request, ct).ConfigureAwait(false);
-            if (Http.IsRedirect(response)) return ConnectResult.Fail(Http.RedirectDetail(response));
+            if (Http.IsRedirect(response)) return ConnectResult.Fail(Faults.WithCode(Http.RedirectDetail(response), $"HTTP {(int)response.StatusCode}"));
             status = (int)response.StatusCode;
+            answered = Http.Code(response);
             text = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -102,18 +103,18 @@ public sealed class ConnectClient(HttpClient http, Uri apiBase, RateWindow guard
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException)
         {
-            return ConnectResult.Fail("Could not reach DineroBook: " + UploadAnswers.Describe(ex));
+            return ConnectResult.Fail("Could not reach DineroBook: " + Faults.Describe(ex));
         }
 
-        if (status != 200) return ConnectResult.Fail(Refusal(status, text));
-        if (Parse(text) is not { } answer) return ConnectResult.Fail("Unexpected answer from DineroBook. Try again, or update DineroBook Manager.");
+        if (status != 200) return ConnectResult.Fail(Faults.WithCode(Refusal(status, text), answered));
+        if (Parse(text) is not { } answer) return ConnectResult.Fail(Faults.WithCode("Unexpected answer from DineroBook. Try again, or update DineroBook Manager.", answered));
         try
         {
             sink.Save(answer.Key, answer.Store);
         }
         catch (Exception ex)
         {
-            return ConnectResult.Fail("The key could not be saved on this computer: " + ex.Message +
+            return ConnectResult.Fail("The key could not be saved on this computer: " + Faults.Describe(ex) +
                                       " Revoke it in DineroBook (Account → Devices → Register computers) and connect again.");
         }
         return new ConnectResult(true, $"This computer now sends {answer.Store.StoreName}'s register files.", answer.Store);
@@ -152,8 +153,8 @@ public sealed class ConnectClient(HttpClient http, Uri apiBase, RateWindow guard
             402 or 403 => detail.Length > 0 ? detail : "DineroBook is not taking uploads for this store.",
             422 => "DineroBook refused the request; this DineroBook Manager needs an update.",
             429 => "Too many tries from this network. Wait a minute and try again.",
-            >= 500 => $"DineroBook had a problem (HTTP {status}). Try again in a minute.",
-            _ => $"Could not connect (HTTP {status})" + (detail.Length > 0 ? ": " + detail : "."),
+            >= 500 => "DineroBook had a problem. Try again in a minute.",
+            _ => "Could not connect" + (detail.Length > 0 ? ": " + detail : "."),
         };
     }
 

@@ -19,10 +19,21 @@ public sealed class ProcessorSettings
     /// Passport server, which sits at this address at Gilbarco sites (the
     /// owner's LdPosService install guide uses the same path).</summary>
     public const string DefaultWatchFolder = @"\\10.5.48.2\XMLGateway\BOOutBox";
+    /// <summary>The folder beside it: what a back office writes for
+    /// Passport to take in (item changes, fuel prices, report requests).</summary>
+    public const string DefaultBoInBoxFolder = @"\\10.5.48.2\XMLGateway\BOInBox";
     public const int DefaultPollSeconds = 5;
 
     public string ApiUrl { get; set; } = ServerContract.DefaultApiUrl;
     public string WatchFolder { get; set; } = DefaultWatchFolder;
+
+    /// <summary>"Read BOInBox too" in DineroBook Manager (owner,
+    /// 2026-12-25): the files a back office writes for the register go to
+    /// DineroBook as well, beside the BOOutbox ones. Off by default. Only
+    /// ever read: DineroBook writes nothing there and deletes nothing
+    /// there, whatever <see cref="DeleteFromOutbox"/> says.</summary>
+    public bool ReadBoInBox { get; set; }
+    public string BoInBoxFolder { get; set; } = DefaultBoInBoxFolder;
 
     public int PollSeconds { get; set; } = DefaultPollSeconds;
 
@@ -80,10 +91,25 @@ public sealed class ProcessorSettings
         }
         catch (JsonException ex)
         {
-            problem = "settings.json could not be read (" + ex.Message + "); using the defaults.";
+            problem = "settings.json could not be read (" + Faults.Message(ex) + "); using the defaults.";
             return new ProcessorSettings();
         }
     }
+
+    /// <summary>The same settings as the BOInBox lane reads them: its own
+    /// folder, and never a delete there.</summary>
+    internal ProcessorSettings ForBoInBox()
+    {
+        var copy = (ProcessorSettings)MemberwiseClone();
+        copy.WatchFolder = BoInBoxFolder;
+        copy.DeleteFromOutbox = false;
+        return copy;
+    }
+
+    /// <summary>Two ways of writing one folder (capitals, a last
+    /// backslash)?</summary>
+    public static bool SameFolder(string a, string b) =>
+        string.Equals(a.Trim().TrimEnd('\\'), b.Trim().TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
 
     public static ProcessorSettings Load(DataPaths paths, out string problem) =>
         Parse(AtomicFile.TryReadShared(paths.Settings), out problem);

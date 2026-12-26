@@ -11,6 +11,14 @@ stored, nothing is lost whatever comes next), then
 (`lock_store`) while it books, so two uploads at once cannot leave a
 ticket behind.
 
+- **BOInBox files are only kept** (owner, 2026-12-25): what a back
+  office writes for the register (item changes, fuel prices, report
+  requests) comes in on its own route, `POST
+  /posimport/agent/upload-boinbox`, into its own table
+  `retail_pos_boinbox_file` (`Services/boinbox.py`), and is shown on
+  Developer → Files → BOInBox. Nothing reads it into the books, and it
+  never takes the store's lock: its own route also has its own rate
+  limit, so neither Passport folder can hold up the other.
 - **Whether a day is booked is asked after the lock, never decided at
   staging**: another upload may be booking it that very moment. Staging
   only notes which days a file touches (`rebook_days`, `redate_day`,

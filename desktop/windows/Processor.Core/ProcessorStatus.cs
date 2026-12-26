@@ -19,6 +19,7 @@ public static class ProcessorState
     public const string FolderUnavailable = "folder_unavailable";
     public const string RetryLater = "retry_later";        // 5xx / network / 429
     public const string CollectOnly = "collect_only";      // "Send to DineroBook" off: files only collected
+    public const string Off = "off";                       // this folder is not read (BOInBox switched off)
     public const string Stopped = "stopped";
 }
 

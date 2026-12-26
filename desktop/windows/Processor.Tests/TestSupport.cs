@@ -117,3 +117,15 @@ internal sealed class FakeHandler(Func<HttpRequestMessage, string, HttpResponseM
         Content = new StringContent(json, Encoding.UTF8, "application/json"),
     };
 }
+
+/// <summary>Keeps nothing: safe from several threads at once.</summary>
+internal sealed class QuietLogger : ILogger
+{
+    public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+    public bool IsEnabled(LogLevel logLevel) => false;
+
+    public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+        Func<TState, Exception?, string> formatter)
+    {
+    }
+}

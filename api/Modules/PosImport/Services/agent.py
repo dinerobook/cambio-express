@@ -505,6 +505,17 @@ def _bump_hourly(
 COMBINED_KIND = "combined"
 
 
+def clean_upload_name(filename: str, content: bytes) -> str:
+    """An upload's bare file name (no folder). Raises
+    ``PosImportError`` when there is none or the file is too large."""
+    filename = filename.strip().rsplit("/", 1)[-1].rsplit("\\", 1)[-1]
+    if not filename:
+        raise PosImportError("Filename is required.")
+    if len(content) > MAX_AGENT_FILE_BYTES:
+        raise PosImportError("File too large.")
+    return filename
+
+
 def stage_journal_file(
     db: Session, store_id: int, *, filename: str, content: bytes,
 ) -> StageResult:
@@ -545,11 +556,7 @@ def stage_journal_file(
     ``event_kind="movement"``, and its rows replace that report's
     rows in the movement tables at once — a re-sent report under a
     new filename never doubles them. It never feeds a day total."""
-    filename = filename.strip().rsplit("/", 1)[-1].rsplit("\\", 1)[-1]
-    if not filename:
-        raise PosImportError("Filename is required.")
-    if len(content) > MAX_AGENT_FILE_BYTES:
-        raise PosImportError("File too large.")
+    filename = clean_upload_name(filename, content)
 
     existing = (
         db.query(PosJournalFile)

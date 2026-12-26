@@ -363,7 +363,8 @@ public class EngineTests
         rig.Folder.Put("PJR-R1.xml", Naxml.Sale(D, "1"), W0);
         rig.Folder.Put("PJR-R2.xml", Naxml.Sale(D, "2"), W0.AddSeconds(1));
         rig.Folder.Put("PJR-next.xml", Naxml.Sale(D1, "2"), W0.AddSeconds(2));
-        rig.Server.Answer = name => name == "PJR-R1.xml" ? FakeServer.Status(500, "boom") : FakeServer.Ok();
+        rig.Server.Answer = name => name == "PJR-R1.xml"
+            ? FakeServer.Status(500, "boom") with { Code = $"HTTP 500, request {rig.Server.Uploads.Count}" } : FakeServer.Ok();
         await rig.Cycle();
         await rig.Cycle();
         for (var i = 0; i < 30; i++) await rig.Cycle();
@@ -371,8 +372,10 @@ public class EngineTests
         Assert.Contains("PJR-R2.xml", rig.Server.Uploads);
         Assert.DoesNotContain("PJR-next.xml", rig.Server.Uploads);
         Assert.True(rig.Server.Uploads.Count(n => n == "PJR-R1.xml") >= 3);
-        Assert.StartsWith("PJR-R1.xml (business day 2026-11-17): retrying: HTTP 500", rig.Engine.Status.WaitingOn);
-        Assert.Contains(rig.Log.Lines, l => l.Level == LogLevel.Error && l.Message.Contains("Stuck on PJR-R1.xml"));
+        Assert.StartsWith("PJR-R1.xml (business day 2026-11-17): retrying: DineroBook answered with an error [HTTP 500, request ", rig.Engine.Status.WaitingOn);
+        // Written when it starts and when it counts as stuck, not at every try.
+        Assert.Single(rig.Log.Lines, l => l.Message.StartsWith("Could not send PJR-R1.xml"));
+        Assert.Single(rig.Log.Lines, l => l.Level == LogLevel.Error && l.Message.Contains("Stuck on PJR-R1.xml"));
 
         rig.Server.Answer = _ => FakeServer.Ok();
         await rig.Until(() => rig.Engine.Status.SentTotal == 3);
@@ -469,12 +472,15 @@ public class EngineTests
         rig.Server.Answer = _ =>
         {
             times.Add(rig.Clock.GetUtcNow());
-            return FakeServer.Status(401, "{}");
+            // The same refusal under a new request number each time.
+            return FakeServer.Status(401, "{}") with { Code = $"HTTP 401, request {times.Count}" };
         };
         await rig.Until(() => times.Count >= 3);
         Assert.Equal(TimeSpan.FromMinutes(5), times[1] - times[0]);
         Assert.Equal(TimeSpan.FromMinutes(5), times[2] - times[1]);
-        Assert.Single(rig.Log.Lines, l => l.Level == LogLevel.Error);
+        var line = Assert.Single(rig.Log.Lines, l => l.Level == LogLevel.Error);
+        Assert.EndsWith("[HTTP 401, request 1]", line.Message);
+        Assert.EndsWith("[HTTP 401, request 3]", rig.Engine.Status.Message);
     }
 
     [Theory]

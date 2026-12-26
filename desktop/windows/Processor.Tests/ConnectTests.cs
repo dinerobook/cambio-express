@@ -98,7 +98,7 @@ public class ConnectTests
         var sink = new Sink();
         var r = await client.ConnectAsync("K7M4Q2XP9HD3", "x", null, sink, CancellationToken.None);
         Assert.False(r.Ok);
-        Assert.Equal(detail, r.Message);
+        Assert.Equal(detail + " [HTTP 401]", r.Message);
         Assert.Null(sink.Saved);
     }
 

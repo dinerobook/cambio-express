@@ -25,11 +25,15 @@ internal sealed class MainForm : Form
 
     // Status
     private readonly Dictionary<string, Label> _values = new();
-    private static readonly string[] StatusRows =
+    /// <summary>About the computer as a whole.</summary>
+    private static readonly string[] ServiceRows = ["Service", "Store", "DineroBook"];
+    /// <summary>One line per Passport folder, each with its own figure.</summary>
+    private static readonly string[] FolderRows =
     [
-        "Service", "Store", "Now", "Last upload", "Sent today", "Waiting", "Waiting on", "Skipped", "Missed", "Last problem",
-        "Passport folder", "DineroBook", "Updated",
+        "Folder", "Now", "Last upload", "Sent today", "Waiting", "Skipped", "Missed", "Last problem", "Updated",
     ];
+    private const string OutBox = "BOOutBox";
+    private const string InBox = "BOInBox";
 
     // Setup
     private readonly Label _account = new() { AutoSize = true, MaximumSize = new Size(620, 0) };
@@ -39,12 +43,28 @@ internal sealed class MainForm : Form
     private readonly TextBox _folder = new()
     {
         Width = 430,
-        AccessibleName = "Passport folder",
+        AccessibleName = "BOOutBox folder",
         PlaceholderText = ProcessorSettings.DefaultWatchFolder,
     };
-    private readonly Button _browse = new() { Text = "Browse…", AutoSize = true };
-    private readonly Button _check = new() { Text = "Check", AutoSize = true };
+    private readonly Button _browse = new() { Text = "Browse…", AutoSize = true, AccessibleName = "Browse for the BOOutBox folder" };
+    private readonly Button _check = new() { Text = "Check", AutoSize = true, AccessibleName = "Check the BOOutBox folder" };
     private readonly Label _folderResult = new() { AutoSize = true, MaximumSize = new Size(620, 0) };
+    private readonly TextBox _boInBoxFolder = new()
+    {
+        Width = 430,
+        AccessibleName = "BOInBox folder",
+        PlaceholderText = ProcessorSettings.DefaultBoInBoxFolder,
+    };
+    private readonly Button _browseBoInBox = new() { Text = "Browse…", AutoSize = true, AccessibleName = "Browse for the BOInBox folder" };
+    private readonly Button _checkBoInBox = new() { Text = "Check", AutoSize = true, AccessibleName = "Check the BOInBox folder" };
+    private readonly Label _boInBoxResult = new() { AutoSize = true, MaximumSize = new Size(620, 0) };
+    /// <summary>The second folder (owner, 2026-12-25). Off by default.</summary>
+    private readonly ToggleSwitch _readBoInBox = new()
+    {
+        AutoSize = true,
+        Text = "Read BOInBox too",
+        Margin = new Padding(3, 4, 3, 0),
+    };
     private readonly TextBox _api = new() { Width = 300, AccessibleName = "DineroBook address" };
     /// <summary>"Send to DineroBook": off, files are only collected in the
     /// temp folder (owner, 2026-11-20).</summary>
@@ -67,7 +87,7 @@ internal sealed class MainForm : Form
     private readonly ToggleSwitch _deleteFromOutbox = new()
     {
         AutoSize = true,
-        Text = "Delete files from XMLGateway once copied",
+        Text = "Delete files from XMLGateway once copied (BOOutBox only)",
         Margin = new Padding(3, 8, 3, 0),
     };
     private readonly ToggleSwitch _deleteFromInbox = new()
@@ -172,20 +192,42 @@ internal sealed class MainForm : Form
 
     private TabPage BuildStatus()
     {
-        var page = new TabPage("Status") { Padding = new Padding(12) };
-        var grid = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2 };
-        grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 140));
-        grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        foreach (var row in StatusRows)
+        // The computer first, then one column per Passport folder.
+        var page = new TabPage("Status") { Padding = new Padding(12), AutoScroll = true };
+        var grid = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 3 };
+        grid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        var line = 0;
+        foreach (var row in ServiceRows)
         {
-            grid.Controls.Add(new Label { Text = row, AutoSize = true, Font = new Font(Font, FontStyle.Bold), Margin = new Padding(3, 6, 3, 6) });
-            var value = new Label { AutoSize = true, MaximumSize = new Size(520, 0), Margin = new Padding(3, 6, 3, 6), Text = "—" };
-            _values[row] = value;
-            grid.Controls.Add(value);
+            grid.Controls.Add(Heading(row), 0, line);
+            var value = Value(row, 520);
+            grid.Controls.Add(value, 1, line);
+            grid.SetColumnSpan(value, 2);
+            line++;
+        }
+        grid.Controls.Add(Heading(OutBox, 14), 1, line);
+        grid.Controls.Add(Heading(InBox, 14), 2, line);
+        line++;
+        foreach (var row in FolderRows)
+        {
+            grid.Controls.Add(Heading(row), 0, line);
+            grid.Controls.Add(Value(Key(OutBox, row), 260), 1, line);
+            grid.Controls.Add(Value(Key(InBox, row), 260), 2, line);
+            line++;
         }
         page.Controls.Add(grid);
         return page;
+
+        Label Heading(string text, int top = 6) =>
+            new() { Text = text, AutoSize = true, Font = new Font(Font, FontStyle.Bold), Margin = new Padding(3, top, 3, 6) };
+
+        Label Value(string key, int width) =>
+            _values[key] = new Label { AutoSize = true, MaximumSize = new Size(width, 0), Margin = new Padding(3, 6, 3, 6), Text = "—" };
     }
+
+    private static string Key(string folder, string row) => folder + "/" + row;
 
     private static GroupBox Group(string title, Control content) =>
         new()
@@ -245,9 +287,14 @@ internal sealed class MainForm : Form
         // One short line under each setting; the details are in its tooltip
         // (owner, 2026-11-20: no walls of text, no empty space).
         var folder = Column();
-        folder.Controls.Add(new Label { AutoSize = true, Text = "Passport folder (network share, usually BOOutbox):" });
+        folder.Controls.Add(new Label { AutoSize = true, Text = "BOOutBox: what the register writes" });
         folder.Controls.Add(Row(_folder, _browse, _check));
         folder.Controls.Add(_folderResult);
+        folder.Controls.Add(new Label { AutoSize = true, Text = "BOInBox: what a back office writes for the register", Margin = new Padding(3, 8, 3, 0) });
+        folder.Controls.Add(Row(_boInBoxFolder, _browseBoInBox, _checkBoInBox));
+        folder.Controls.Add(_boInBoxResult);
+        folder.Controls.Add(_readBoInBox);
+        folder.Controls.Add(Hint("Only read: nothing is ever written or deleted in BOInBox."));
         folder.Controls.Add(Row(new Label { AutoSize = true, Text = "DineroBook address:", Margin = new Padding(3, 7, 3, 0) }, _api, _send));
         folder.Controls.Add(_sendOffHint);
         folder.Controls.Add(_deleteFromOutbox);
@@ -256,9 +303,15 @@ internal sealed class MainForm : Form
         folder.Controls.Add(Hint("Off: sent files are kept in the archive folder."));
         folder.Controls.Add(Row(_save, _openTemp));
         _tips.SetToolTip(_folder, "A mapped drive letter is saved as its network path: the service does not see drive letters.");
+        _tips.SetToolTip(_boInBoxFolder, "A mapped drive letter is saved as its network path: the service does not see drive letters.");
+        _tips.SetToolTip(_readBoInBox,
+            "On: item changes, fuel prices and report requests are copied and sent to DineroBook too,\n"
+            + "at the same time as the BOOutBox files. Neither folder waits for the other.\n"
+            + "Off: BOInBox is left alone.");
         _tips.SetToolTip(_send,
             "On: every file is sent to DineroBook.\n"
-            + "Off: files are only collected in the temp folder (" + _paths.Inbox + ").\n"
+            + "Off: files are only collected in the temp folder (" + _paths.Inbox + ",\n"
+            + "BOInBox files in " + _paths.ForBoInBox().Inbox + ").\n"
             + "Nothing is sent and no connection is needed. Turned on again, the files waiting there are sent.");
         _tips.SetToolTip(_openTemp, _paths.Inbox);
         _send.CheckedChanged += (_, _) => ShowSendState();
@@ -271,7 +324,7 @@ internal sealed class MainForm : Form
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Win32Exception)
             {
-                MessageBox.Show(this, "Cannot open " + _paths.Inbox + ": " + ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show(this, "Cannot open " + _paths.Inbox + ": " + Faults.Describe(ex), Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
         };
         _tips.SetToolTip(_deleteFromOutbox,
@@ -289,16 +342,16 @@ internal sealed class MainForm : Form
         service.Controls.Add(_serviceResult);
         service.Controls.Add(Row(_clearCache, _cacheSize));
         service.Controls.Add(_cacheResult);
-        _tips.SetToolTip(_install, "Runs as NetworkService and reads the BOOutbox share as this computer: no Windows password to type.");
+        _tips.SetToolTip(_install, "Runs as NetworkService and reads the Passport shares as this computer: no Windows password to type.");
         _tips.SetToolTip(_clearCache,
-            "Deletes the lists of files already copied and sent (sent.txt, skipped.txt, collected\\*.txt).\n"
+            "Deletes the lists of files already copied and sent, of both folders (sent.txt, skipped.txt, collected\\*.txt).\n"
             + "The service is stopped meanwhile and started again.\n"
             + "Settings, the key, the logs, files still to send and the archive stay.");
-        HideWhenEmpty(_testResult, _folderResult, _serviceResult, _cacheResult);
+        HideWhenEmpty(_testResult, _folderResult, _boInBoxResult, _serviceResult, _cacheResult);
 
         // Added bottom-up: Dock=Top stacks the last one added on top.
         page.Controls.Add(Group("3. Windows service", service));
-        page.Controls.Add(Group("2. Passport folder", folder));
+        page.Controls.Add(Group("2. Passport folders", folder));
         page.Controls.Add(Group("1. Connect to DineroBook", account));
 
         _connect.Click += async (_, _) => await ConnectAsync();
@@ -306,9 +359,15 @@ internal sealed class MainForm : Form
         _browse.Click += async (_, _) =>
         {
             await Task.Yield();
-            Browse();
+            Browse(_folder, _folderResult, ProcessorSettings.DefaultWatchFolder);
         };
-        _check.Click += async (_, _) => await CheckFolderAsync();
+        _check.Click += async (_, _) => await CheckOutBoxAsync();
+        _browseBoInBox.Click += async (_, _) =>
+        {
+            await Task.Yield();
+            Browse(_boInBoxFolder, _boInBoxResult, ProcessorSettings.DefaultBoInBoxFolder);
+        };
+        _checkBoInBox.Click += async (_, _) => await CheckBoInBoxAsync();
         _save.Click += async (_, _) => await SaveSettingsAsync();
         _install.Click += async (_, _) => await InstallAsync();
         _start.Click += async (_, _) => await ServiceActionAsync("Starting…", ServiceControl.Start, "Started.");
@@ -347,6 +406,10 @@ internal sealed class MainForm : Form
         _folder.Text = string.IsNullOrWhiteSpace(settings.WatchFolder)
             ? ProcessorSettings.DefaultWatchFolder
             : settings.WatchFolder;
+        _boInBoxFolder.Text = string.IsNullOrWhiteSpace(settings.BoInBoxFolder)
+            ? ProcessorSettings.DefaultBoInBoxFolder
+            : settings.BoInBoxFolder;
+        _readBoInBox.Checked = settings.ReadBoInBox;
         _api.Text = settings.ApiUrl;
         _deleteFromOutbox.Checked = settings.DeleteFromOutbox;
         _deleteFromInbox.Checked = settings.DeleteFromInbox;
@@ -366,7 +429,6 @@ internal sealed class MainForm : Form
     private void RefreshStatus()
     {
         var settings = _setup.LoadSettings();
-        var status = ProcessorStatus.TryRead(_paths.Status);
         ServiceControl.Info service;
         try
         {
@@ -377,7 +439,6 @@ internal sealed class MainForm : Form
             service = new ServiceControl.Info(false, null, "", "");
         }
 
-        var running = service.Status == ServiceControllerStatus.Running;
         Set("Service", service.Installed
             ? service.Describe() + (service.Account.Length > 0 ? $" (runs as {service.Account})" : "")
             : "Not installed — Setup → Install / Update");
@@ -386,43 +447,19 @@ internal sealed class MainForm : Form
                 ? $" — connected with a code from {settings.ConnectedBy}" + (settings.ConnectedAt is { } at ? $" on {at.LocalDateTime:d}" : "")
                 : "")
             : "Not connected — Setup → Connect");
-        Set("Passport folder", settings.WatchFolder + (settings.DeleteFromOutbox
-            ? " — each file is deleted there once it is copied"
-            : " — files are copied, never changed there"));
         Set("DineroBook", settings.ApiUrl);
-
-        if (status is null)
+        ShowFolder(OutBox, settings.WatchFolder + (settings.DeleteFromOutbox
+            ? " — each file is deleted there once it is copied"
+            : " — files are copied, never changed there"), ProcessorStatus.TryRead(_paths.Status), service);
+        if (settings.ReadBoInBox)
         {
-            Set("Now", running ? "Starting…" : "—");
-            foreach (var k in new[] { "Last upload", "Sent today", "Waiting", "Waiting on", "Skipped", "Missed", "Last problem", "Updated" }) Set(k, "—");
+            ShowFolder(InBox, settings.BoInBoxFolder + " — files are copied, never changed there",
+                ProcessorStatus.TryRead(_paths.ForBoInBox().Status), service);
         }
         else
         {
-            var stale = running && DateTimeOffset.UtcNow - status.UpdatedAt > TimeSpan.FromMinutes(2);
-            Set("Now", (!running && service.Installed ? "The service is not running. " : "")
-                       + (stale ? "(not updated for a while) " : "") + status.Message);
-            Set("Last upload", status.LastUploadAt is { } lu
-                ? $"{status.LastUploadFile} at {lu.LocalDateTime:g} ({status.LastUploadResult})"
-                : "None yet");
-            Set("Sent today", status.TodayCount.ToString("N0", CultureInfo.CurrentCulture));
-            Set("Waiting", status.Waiting.ToString("N0", CultureInfo.CurrentCulture)
-                           + (status.Uploading > 0 ? $" ({status.Uploading} being sent now)" : ""));
-            // Files of later business days wait for this one (the server
-            // books a day as soon as a later day's file arrives).
-            Set("Waiting on", status.WaitingOn.Length > 0
-                ? status.WaitingOn + " — files of later business days wait for it"
-                : "Nothing");
-            Set("Skipped", status.SkippedTotal == 0
-                ? "0"
-                : $"{status.SkippedTotal:N0} refused for good by DineroBook (see the Log)");
-            Set("Missed", status.MissedTotal == 0
-                ? "0"
-                : $"{status.MissedTotal:N0} left the Passport folder before they could be copied (another program took them first)");
-            Set("Last problem", status.LastError.Length > 0
-                ? $"{status.LastError} ({status.LastErrorAt?.LocalDateTime:g})"
-                : "None");
-            Set("Updated", status.UpdatedAt.LocalDateTime.ToString("G", CultureInfo.CurrentCulture)
-                           + (status.Version.Length > 0 ? $" · Processor {status.Version}" : ""));
+            foreach (var row in FolderRows) Set(Key(InBox, row), "—");
+            Set(Key(InBox, "Now"), "Off — Setup → Read BOInBox too");
         }
 
         _account.Text = settings.StoreName.Length > 0
@@ -437,6 +474,43 @@ internal sealed class MainForm : Form
         UpdateEnabled(service);
     }
 
+    /// <summary>One folder's column on the Status tab, from the status file
+    /// its own half of the service writes.</summary>
+    private void ShowFolder(string folder, string where, ProcessorStatus? status, ServiceControl.Info service)
+    {
+        var running = service.Status == ServiceControllerStatus.Running;
+        void Show(string row, string text) => Set(Key(folder, row), text);
+
+        Show("Folder", where);
+        if (status is null)
+        {
+            foreach (var row in FolderRows.Where(r => r != "Folder")) Show(row, "—");
+            // A service from before BOInBox writes no status for it.
+            if (running) Show("Now", folder == InBox ? "Not read yet. If this stays: Setup → Install / Update." : "Starting…");
+            return;
+        }
+        var stale = running && DateTimeOffset.UtcNow - status.UpdatedAt > TimeSpan.FromMinutes(2);
+        Show("Now", (!running && service.Installed ? "The service is not running. " : "")
+                    + (stale ? "(not updated for a while) " : "") + status.Message);
+        Show("Last upload", status.LastUploadAt is { } lu
+            ? $"{status.LastUploadFile} at {lu.LocalDateTime:g} ({status.LastUploadResult})"
+            : "None yet");
+        Show("Sent today", status.TodayCount.ToString("N0", CultureInfo.CurrentCulture));
+        Show("Waiting", status.Waiting.ToString("N0", CultureInfo.CurrentCulture)
+                        + (status.Uploading > 0 ? $" ({status.Uploading} being sent now)" : ""));
+        Show("Skipped", status.SkippedTotal == 0
+            ? "0"
+            : $"{status.SkippedTotal:N0} refused for good by DineroBook (see the Log)");
+        Show("Missed", status.MissedTotal == 0
+            ? "0"
+            : $"{status.MissedTotal:N0} left the folder before they could be copied (another program took them first)");
+        Show("Last problem", status.LastError.Length > 0
+            ? $"{status.LastError} ({status.LastErrorAt?.LocalDateTime:g})"
+            : "None");
+        Show("Updated", status.UpdatedAt.LocalDateTime.ToString("G", CultureInfo.CurrentCulture)
+                        + (status.Version.Length > 0 ? $" · Processor {status.Version}" : ""));
+    }
+
     private void Set(string row, string text) => _values[row].Text = text;
 
     private void UpdateEnabled(ServiceControl.Info? info = null)
@@ -446,6 +520,7 @@ internal sealed class MainForm : Form
         var canWrite = _setup.CanWrite;
         _connect.Enabled = canWrite && !_busy;
         _save.Enabled = canWrite && !_busy;
+        _readBoInBox.Enabled = canWrite && !_busy;
         _deleteFromOutbox.Enabled = canWrite && !_busy;
         _deleteFromInbox.Enabled = canWrite && !_busy;
         _send.Enabled = canWrite && !_busy;
@@ -530,6 +605,7 @@ internal sealed class MainForm : Form
                     ? "\n\nThe service picks up the new key within a few seconds."
                     : "\n\nNext: Install / Update the service below.";
                 _testResult.Text = "";
+                ManagerLog.Did("Connect: " + result.Message);
                 MessageBox.Show(this, result.Message + next, Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
             await Task.CompletedTask;
@@ -565,7 +641,7 @@ internal sealed class MainForm : Form
                     }
                     catch (Exception ex)
                     {
-                        lines.Add("✖ The saved key cannot be read: " + ex.Message + " Connect again.");
+                        lines.Add("✖ The saved key cannot be read: " + Faults.Describe(ex) + " Connect again.");
                     }
                     if (key is null && lines.Count == 1)
                     {
@@ -579,36 +655,45 @@ internal sealed class MainForm : Form
                 }
             }
             _testResult.Text = string.Join("\n", lines);
+            var tested = "Test connection: " + string.Join(" ", lines);
+            if (lines.Any(l => l.StartsWith('✖'))) ManagerLog.Failed(tested);
+            else ManagerLog.Did(tested);
         });
     }
 
-    private void Browse()
+    private void Browse(TextBox box, Label into, string usual)
     {
         using var dialog = new FolderBrowserDialog
         {
-            Description = "The folder Passport writes its XML files to (BOOutbox)",
+            Description = "Passport's folder, normally " + usual,
             UseDescriptionForTitle = true,
             ShowNewFolderButton = false,
         };
-        if (Directory.Exists(_folder.Text)) dialog.InitialDirectory = _folder.Text;
+        if (Directory.Exists(box.Text)) dialog.InitialDirectory = box.Text;
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
-        var chosen = ServiceFolder.Resolve(dialog.SelectedPath, new WindowsDriveMap());
-        _folder.Text = chosen.Path;
-        _folderResult.Text = chosen.Ok ? chosen.Note : "✖ " + chosen.Problem;
+        var chosen = ServiceFolder.Resolve(dialog.SelectedPath, new WindowsDriveMap(), usual);
+        box.Text = chosen.Path;
+        into.Text = chosen.Ok ? chosen.Note : "✖ " + chosen.Problem;
     }
 
-    private async Task<FolderCheck.Result> CheckFolderAsync()
+    private Task<FolderCheck.Result> CheckOutBoxAsync() =>
+        CheckFolderAsync(_folder, _folderResult, ProcessorSettings.DefaultWatchFolder);
+
+    private Task<FolderCheck.Result> CheckBoInBoxAsync() =>
+        CheckFolderAsync(_boInBoxFolder, _boInBoxResult, ProcessorSettings.DefaultBoInBoxFolder);
+
+    private static async Task<FolderCheck.Result> CheckFolderAsync(TextBox box, Label into, string usual)
     {
-        var chosen = ServiceFolder.Resolve(_folder.Text, new WindowsDriveMap());
+        var chosen = ServiceFolder.Resolve(box.Text, new WindowsDriveMap(), usual);
         if (!chosen.Ok)
         {
-            _folderResult.Text = "✖ " + chosen.Problem;
+            into.Text = "✖ " + chosen.Problem;
             return new FolderCheck.Result(false, chosen.Problem, 0);
         }
-        _folder.Text = chosen.Path;
-        _folderResult.Text = "Checking…";
-        var result = await Task.Run(() => FolderCheck.Check(chosen.Path));
-        _folderResult.Text = (result.Ok ? "✔ " : "✖ ") + result.Message +
+        box.Text = chosen.Path;
+        into.Text = "Checking…";
+        var result = await Task.Run(() => FolderCheck.Check(chosen.Path, usual: usual));
+        into.Text = (result.Ok ? "✔ " : "✖ ") + result.Message +
                              (chosen.Note.Length > 0 ? "\n" + chosen.Note : "") +
                              (ServiceFolder.IsShare(chosen.Path)
                                  ? "\nThis checks with your Windows login; the service reads the share as this computer (NetworkService)."
@@ -626,14 +711,27 @@ internal sealed class MainForm : Form
         }
         await Busy(async () =>
         {
-            var chosen = ServiceFolder.Resolve(_folder.Text, new WindowsDriveMap());
-            if (!chosen.Ok)
+            var drives = new WindowsDriveMap();
+            var chosen = ServiceFolder.Resolve(_folder.Text, drives);
+            var chosenBoInBox = ServiceFolder.Resolve(_boInBoxFolder.Text, drives, ProcessorSettings.DefaultBoInBoxFolder);
+            var problem = !chosen.Ok ? chosen.Problem
+                : !_readBoInBox.Checked ? ""
+                : !chosenBoInBox.Ok ? chosenBoInBox.Problem
+                : ProcessorSettings.SameFolder(chosen.Path, chosenBoInBox.Path)
+                    ? "BOOutBox and BOInBox are the same folder. Choose a folder of its own for each, or turn off \"Read BOInBox too\"."
+                    : "";
+            if (problem.Length > 0)
             {
-                MessageBox.Show(this, chosen.Problem, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show(this, problem, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
-            var check = await CheckFolderAsync();
-            if (!check.Ok && MessageBox.Show(this, check.Message + "\n\nSave this folder anyway?", Text,
+            // Both at once: a share that does not answer takes its full time.
+            var checks = _readBoInBox.Checked
+                ? await Task.WhenAll(CheckOutBoxAsync(), CheckBoInBoxAsync())
+                : [await CheckOutBoxAsync()];
+            var failed = checks.Where(c => !c.Ok).Select(c => c.Message).ToList();
+            if (failed.Count > 0 && MessageBox.Show(this,
+                    string.Join("\n\n", failed) + "\n\nSave " + (failed.Count == 1 ? "this folder" : "these folders") + " anyway?", Text,
                     MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
             {
                 return;
@@ -652,6 +750,9 @@ internal sealed class MainForm : Form
                 return;
             }
             settings.WatchFolder = _folder.Text.Trim();
+            // Off, the folder is kept as typed: nothing reads it.
+            settings.BoInBoxFolder = chosenBoInBox.Path.Length > 0 ? chosenBoInBox.Path : ProcessorSettings.DefaultBoInBoxFolder;
+            settings.ReadBoInBox = _readBoInBox.Checked;
             settings.ApiUrl = apiText;
             settings.DeleteFromOutbox = _deleteFromOutbox.Checked;
             settings.DeleteFromInbox = _deleteFromInbox.Checked;
@@ -663,6 +764,7 @@ internal sealed class MainForm : Form
             try
             {
                 _setup.SaveSettings(settings);
+                ManagerLog.Did($"Settings saved: BOOutBox {settings.WatchFolder}; BOInBox {settings.BoInBoxFolder}, read {settings.ReadBoInBox}; send {settings.SendToDineroBook} to {settings.ApiUrl}; delete in XMLGateway {settings.DeleteFromOutbox}, in the temp folder {settings.DeleteFromInbox}.");
                 _api.Text = apiText;
                 MessageBox.Show(this,
                     "Saved. The service uses the new settings within a few seconds." +
@@ -671,7 +773,8 @@ internal sealed class MainForm : Form
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
             {
-                MessageBox.Show(this, "Could not save: " + ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                ManagerLog.Failed("Could not save the settings: " + Faults.Describe(ex));
+                MessageBox.Show(this, "Could not save: " + Faults.Describe(ex), Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         });
     }
@@ -692,10 +795,12 @@ internal sealed class MainForm : Form
                     return RegisterNoPrompt();
                 });
                 _serviceResult.Text = $"Installed and started as {ServiceControl.Account}. It starts by itself with Windows. " + shortcut;
+                ManagerLog.Did(_serviceResult.Text);
             }
             catch (Exception ex)
             {
                 _serviceResult.Text = "✖ " + Explain(ex);
+                ManagerLog.Failed(_serviceResult.Text);
             }
         });
     }
@@ -715,7 +820,7 @@ internal sealed class MainForm : Form
         catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or IOException
                                        or UnauthorizedAccessException or System.Runtime.InteropServices.COMException)
         {
-            return "(The no-prompt desktop shortcut could not be made: " + ex.Message + ")";
+            return "(The no-prompt desktop shortcut could not be made: " + Faults.Describe(ex) + ")";
         }
     }
 
@@ -728,10 +833,12 @@ internal sealed class MainForm : Form
             {
                 await Task.Run(action);
                 _serviceResult.Text = done;
+                ManagerLog.Did(done);
             }
             catch (Exception ex)
             {
                 _serviceResult.Text = "✖ " + Explain(ex);
+                ManagerLog.Failed(_serviceResult.Text);
             }
         });
     }
@@ -759,10 +866,12 @@ internal sealed class MainForm : Form
                 });
                 if (forgetKey) _setup.ForgetKey();
                 _serviceResult.Text = "Removed. The data folder (" + _paths.Root + ") was left in place.";
+                ManagerLog.Did(_serviceResult.Text);
             }
             catch (Exception ex)
             {
                 _serviceResult.Text = "✖ " + Explain(ex);
+                ManagerLog.Failed(_serviceResult.Text);
             }
         });
     }
@@ -786,7 +895,7 @@ internal sealed class MainForm : Form
                 "Clear the cache?\n\n"
                 + "The lists of files already copied and sent are deleted"
                 + (_paths.IsCustom ? "" : " (the service is stopped meanwhile and started again)") + ". "
-                + "A file still in the Passport folder or the temp folder is sent once more; "
+                + "A file still in a Passport folder or the temp folder is sent once more; "
                 + "DineroBook answers \"duplicate\" for the ones it already has, so nothing is counted twice.",
                 Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
         {
@@ -815,10 +924,12 @@ internal sealed class MainForm : Form
                 _cacheResult.Text = cleared.Files == 0
                     ? "The cache was already empty."
                     : $"Cleared {cleared.Describe()}.";
+                ManagerLog.Did("Clear cache: " + _cacheResult.Text);
             }
             catch (Exception ex)
             {
                 _cacheResult.Text = "✖ " + Explain(ex);
+                ManagerLog.Failed("Clear cache: " + _cacheResult.Text);
             }
             ShowCacheSize();
         });
@@ -828,10 +939,10 @@ internal sealed class MainForm : Form
     {
         // ERROR_SERVICE_LOGON_FAILED
         InvalidOperationException { InnerException: Win32Exception { NativeErrorCode: 1069 } } =>
-            $"Windows could not start the service as {ServiceControl.Account}.",
+            $"Windows could not start the service as {ServiceControl.Account}. [{Faults.Code(ex)}]",
         System.ServiceProcess.TimeoutException =>
-            "The service did not answer in time. Look at the Log tab and the Windows Event Log (Application).",
-        _ => ex.Message + (ex.InnerException is { } inner ? " " + inner.Message : ""),
+            "The service did not answer in time. Look at the Log tab and the Windows Event Log (Application). [timeout]",
+        _ => Faults.Describe(ex),
     };
 
     // ── Log ──
@@ -844,7 +955,8 @@ internal sealed class MainForm : Form
         {
             if (Directory.Exists(_paths.Logs))
             {
-                foreach (var f in Directory.GetFiles(_paths.Logs, "processor-*.log").Select(f => Path.GetFileName(f)).OrderDescending())
+                // The service's (processor-…) first, then this window's (manager-…).
+                foreach (var f in Directory.GetFiles(_paths.Logs, "*.log").Select(f => Path.GetFileName(f)).OrderDescending())
                 {
                     _logFiles.Items.Add(f);
                 }
@@ -852,7 +964,7 @@ internal sealed class MainForm : Form
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            _logText.Text = "Cannot list the logs: " + ex.Message;
+            _logText.Text = "Cannot list the logs: " + Faults.Describe(ex);
             return;
         }
         if (_logFiles.Items.Count == 0)
@@ -877,7 +989,7 @@ internal sealed class MainForm : Form
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            _logText.Text = "Cannot read the log: " + ex.Message;
+            _logText.Text = "Cannot read the log: " + Faults.Describe(ex);
         }
     }
 

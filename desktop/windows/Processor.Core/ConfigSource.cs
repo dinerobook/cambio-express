@@ -19,7 +19,7 @@ public sealed class EngineConfig(ProcessorSettings settings, Uri? apiBase, strin
     /// <summary>Whether files are copied out of Passport's folder: when the
     /// service can send them, or when "Send to DineroBook" is off and they
     /// are only being collected (no key or address needed for that).</summary>
-    public bool CanCollect => CanRun || !Settings.SendToDineroBook;
+    public bool CanCollect => State != ProcessorState.Off && (CanRun || !Settings.SendToDineroBook);
 
     public override string ToString() => $"EngineConfig({State}, {ApiBase}, key {(AgentKey is null ? "missing" : "present")})";
 }
@@ -36,8 +36,15 @@ public interface IConfigSource
 /// so "Connect again" or a new Passport folder takes effect within one poll
 /// without restarting the service.
 /// </summary>
-public sealed class FileConfigSource(DataPaths paths) : IConfigSource
+public sealed class FileConfigSource(DataPaths paths, TimeProvider? time = null) : IConfigSource
 {
+    /// <summary>A file another program holds for a moment (the Manager saving,
+    /// a virus scanner) is no reason to stop: the last settings are used this
+    /// long before the failure counts.</summary>
+    public static readonly TimeSpan Patience = TimeSpan.FromMinutes(1);
+
+    private readonly TimeProvider _time = time ?? TimeProvider.System;
+    private DateTimeOffset? _unreadableSince;
     private (Stamp Settings, Stamp Key)? _stamps;
     private EngineConfig? _current;
 
@@ -64,20 +71,44 @@ public sealed class FileConfigSource(DataPaths paths) : IConfigSource
             changed = false;
             return _current;
         }
-        var next = Load();
-        changed = true;
+        var next = Load(out var passing);
+        if (!passing)
+        {
+            _unreadableSince = null;
+            _stamps = stamps;
+            _current = next;
+            changed = true;
+            return next;
+        }
+        // Tried again on the next call.
+        _stamps = null;
+        _unreadableSince ??= _time.GetUtcNow();
+        if (_current is not null && (_current.Problem == next.Problem || _time.GetUtcNow() - _unreadableSince < Patience))
+        {
+            changed = false;
+            return _current;
+        }
         _current = next;
-        // A read that failed for a passing reason (the Manager replacing the
-        // file at that moment) is tried again on the next call.
-        _stamps = next.State == ProcessorState.KeyUnreadable && next.Problem.StartsWith("Busy", StringComparison.Ordinal)
-            ? null
-            : stamps;
+        changed = true;
         return next;
     }
 
-    private EngineConfig Load()
+    /// <param name="passing">A file could not be read just now.</param>
+    private EngineConfig Load(out bool passing)
     {
-        var settings = ProcessorSettings.Load(paths, out var settingsProblem);
+        passing = false;
+        ProcessorSettings settings;
+        string settingsProblem;
+        try
+        {
+            settings = ProcessorSettings.Load(paths, out settingsProblem);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            passing = true;
+            return new EngineConfig(_current?.Settings ?? new ProcessorSettings(), null, null, ProcessorState.SettingsInvalid,
+                $"Cannot read {paths.Settings}: {Faults.Describe(ex)} Trying again.");
+        }
         if (!ApiAddress.TryParse(settings.ApiUrl, out var apiBase, out var addressError))
         {
             return new EngineConfig(settings, null, null, ProcessorState.SettingsInvalid,
@@ -88,19 +119,21 @@ public sealed class FileConfigSource(DataPaths paths) : IConfigSource
         {
             key = AgentKeyStore.Load(paths.AgentKey);
         }
-        catch (CryptographicException)
+        catch (CryptographicException ex)
         {
             return new EngineConfig(settings, apiBase, null, ProcessorState.KeyUnreadable,
-                "The saved agent key cannot be read on this computer. Open DineroBook Manager and choose Connect again.");
+                Faults.WithCode("The saved agent key cannot be read on this computer. Open DineroBook Manager and choose Connect again.", Faults.Code(ex)));
         }
-        catch (UnauthorizedAccessException)
+        catch (UnauthorizedAccessException ex)
         {
             return new EngineConfig(settings, apiBase, null, ProcessorState.KeyUnreadable,
-                "The service may not read the saved agent key. Open DineroBook Manager and choose Install / Update to fix the permissions.");
+                Faults.WithCode("The service may not read the saved agent key. Open DineroBook Manager and choose Install / Update to fix the permissions.", Faults.Code(ex)));
         }
         catch (IOException ex)
         {
-            return new EngineConfig(settings, apiBase, null, ProcessorState.KeyUnreadable, "Busy: " + ex.Message);
+            passing = true;
+            return new EngineConfig(settings, apiBase, null, ProcessorState.KeyUnreadable,
+                $"Cannot read the saved agent key just now: {Faults.Describe(ex)} Trying again.");
         }
         if (key is null)
         {
@@ -109,4 +142,42 @@ public sealed class FileConfigSource(DataPaths paths) : IConfigSource
         }
         return new EngineConfig(settings, apiBase, key, "", settingsProblem);
     }
+}
+
+/// <summary>
+/// The settings as the BOInBox lane sees them
+/// (<see cref="ProcessorSettings.ForBoInBox"/>), and
+/// <see cref="ProcessorState.Off"/> while "Read BOInBox too" is off, or
+/// while it names the BOOutbox folder (its files would go twice).
+/// </summary>
+public sealed class BoInBoxConfigSource(IConfigSource machine) : IConfigSource
+{
+    private EngineConfig? _current;
+
+    public EngineConfig Current(out bool changed)
+    {
+        var cfg = machine.Current(out changed);
+        if (_current is null || changed)
+        {
+            _current = For(cfg);
+            changed = true;
+        }
+        return _current;
+    }
+
+    private static EngineConfig For(EngineConfig cfg)
+    {
+        var settings = cfg.Settings.ForBoInBox();
+        if (!cfg.Settings.ReadBoInBox) return Off(settings, "BOInBox is off.");
+        if (ProcessorSettings.SameFolder(settings.WatchFolder, cfg.Settings.WatchFolder))
+        {
+            return Off(settings, "BOInBox is set to the same folder as BOOutBox, so it is not read. Choose its own folder in DineroBook Manager → Setup.");
+        }
+        return new EngineConfig(settings, cfg.ApiBase, cfg.AgentKey, cfg.State, cfg.Problem);
+    }
+
+    // No key while off: turned on again, the engine sees a new key and
+    // starts sending with it.
+    private static EngineConfig Off(ProcessorSettings settings, string why) =>
+        new(settings, null, null, ProcessorState.Off, why);
 }

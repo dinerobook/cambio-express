@@ -55,7 +55,11 @@ public sealed class OutboxCollector : IDisposable
     /// word.</summary>
     public static readonly TimeSpan WatcherGrace = TimeSpan.FromSeconds(2);
     public static readonly TimeSpan RecheckEvery = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan RetryDownEvery = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan RepeatProblemLogEvery = TimeSpan.FromMinutes(30);
+    /// <summary>With this many files failing at once (a full disk), the rest
+    /// are not named one by one.</summary>
+    public const int FailingFilesNamed = 20;
 
     private readonly DataPaths _paths;
     private readonly IConfigSource _config;
@@ -84,12 +88,24 @@ public sealed class OutboxCollector : IDisposable
     private DateTimeOffset _nextScanAt = DateTimeOffset.MinValue;
     private string _source = "";
     private bool _delete;
-    private (string Message, DateTimeOffset At)? _lastLogged;
+    /// <summary>Problems in the log since things last worked, and when: the
+    /// same one is written again only now and then, whichever file it is met
+    /// on (a share that is down fails for every waiting file).</summary>
+    private readonly Dictionary<string, DateTimeOffset> _logged = new();
+    private (string Message, DateTimeOffset At)? _lastWatchProblem;
+    /// <summary>What listing the folder said in this pass (null: not asked).</summary>
+    private bool? _folderAnswers;
+    private bool _askedAgain;
+    /// <summary>Files given up on as busy, said once each.</summary>
+    private readonly HashSet<string> _toldBusy = new(StringComparer.OrdinalIgnoreCase);
 
     private sealed class Candidate(DateTimeOffset firstSeen)
     {
         public DateTimeOffset FirstSeen { get; } = firstSeen;
         public DateTimeOffset NextTry { get; set; } = firstSeen;
+        /// <summary>Why it cannot be copied ("" while nothing failed).</summary>
+        public string Error { get; set; } = "";
+        public DateTimeOffset LoggedAt { get; set; }
     }
 
     private enum Outcome { Copied, Busy, Gone, Skip, Failed }
@@ -143,7 +159,13 @@ public sealed class OutboxCollector : IDisposable
     public TimeSpan RunOnce()
     {
         var cfg = _config.Current(out _);
-        if (!cfg.CanCollect) return RecheckEvery;
+        if (!cfg.CanCollect)
+        {
+            StandDown();
+            return cfg.State == ProcessorState.Off
+                ? TimeSpan.FromSeconds(cfg.Settings.EffectivePollSeconds)
+                : RecheckEvery;
+        }
         if (!OpenLedger()) return RecheckEvery;
 
         var settings = cfg.Settings;
@@ -152,10 +174,17 @@ public sealed class OutboxCollector : IDisposable
             _source = settings.WatchFolder;
             _candidates.Clear();
             _listedBefore.Clear();
+            _toldBusy.Clear();
             _nextScanAt = DateTimeOffset.MinValue;
             StopWatcher();
         }
         _delete = settings.DeleteFromOutbox;
+        if (!_delete && Problem.StartsWith("Could not delete", StringComparison.Ordinal))
+        {
+            Clear("Files are no longer deleted from the Passport folder.");
+        }
+        _folderAnswers = null;
+        _askedAgain = false;
         var poll = TimeSpan.FromSeconds(settings.EffectivePollSeconds);
         var now = Now;
 
@@ -178,9 +207,21 @@ public sealed class OutboxCollector : IDisposable
 
         foreach (var name in _candidates.Where(kv => kv.Value.NextTry <= now).Select(kv => kv.Key).ToList())
         {
+            // Down: every other file would only wait for its time limit too.
+            if (_folderAnswers == false) break;
             Collect(name);
         }
 
+        if (Problem.StartsWith("Could not copy", StringComparison.Ordinal) && _candidates.Values.All(c => c.Error.Length == 0))
+        {
+            Clear("Files are being copied again.");
+        }
+
+        if (_folderAnswers == false)
+        {
+            var until = _nextScanAt - Now;
+            return until < TimeSpan.FromSeconds(1) ? TimeSpan.FromSeconds(1) : until > RetryDownEvery ? RetryDownEvery : until;
+        }
         var next = _nextScanAt;
         foreach (var c in _candidates.Values)
         {
@@ -216,9 +257,11 @@ public sealed class OutboxCollector : IDisposable
             var hint = ProcessorEngine.MissingDrive(_source)
                 ? " The service does not see mapped drive letters: choose the folder again in DineroBook Manager, which saves its network path."
                 : "";
-            Report($"Cannot open the Passport folder {_source}: {ex.Message}" + hint, LogLevel.Error);
+            FolderDown(ex, hint);
+            _folderAnswers = false;
             return;
         }
+        _folderAnswers = true;
         if (Problem.StartsWith("Cannot open the Passport folder", StringComparison.Ordinal))
         {
             Clear($"The Passport folder {_source} can be read again.");
@@ -270,24 +313,36 @@ public sealed class OutboxCollector : IDisposable
             Directory.CreateDirectory(_paths.Incoming);
             outcome = PassportFolder.Wait(Task.Run(() => CopyWhole(source, incoming)), _copyTimeout, name);
         }
-        catch (FolderTimeoutException ex)
-        {
-            Report($"Cannot open the Passport folder {_source}: {ex.Message}", LogLevel.Error);
-            candidate.NextTry = Now + TimeSpan.FromSeconds(5);
-            return;
-        }
-        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        catch (FileNotFoundException)
         {
             outcome = Outcome.Gone;
+        }
+        catch (IOException ex) when (Faults.IsFolderGone(ex))
+        {
+            // The folder, or only this file? Listing it tells.
+            if (!_askedAgain)
+            {
+                _askedAgain = true;
+                Scan(Now);
+            }
+            if (_folderAnswers == false)
+            {
+                // Copied once the folder is back.
+                candidate.NextTry = Now + RetryDownEvery;
+                return;
+            }
+            outcome = Outcome.Failed;
+            error = Faults.Describe(ex);
         }
         catch (IOException ex) when (ProcessorEngine.IsSharingViolation(ex))
         {
             outcome = Outcome.Busy;
+            error = Faults.Code(ex);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             outcome = Outcome.Failed;
-            error = ex.Message;
+            error = Faults.Describe(ex);
         }
 
         var now = Now;
@@ -299,6 +354,12 @@ public sealed class OutboxCollector : IDisposable
                     // Still written to, or still empty: the next listing
                     // picks it up again.
                     _candidates.Remove(name);
+                    if (_toldBusy.Add(name))
+                    {
+                        _log.LogWarning("{Problem}", error.Length > 0
+                            ? Faults.WithCode($"{name}: another program has held it open for {BusyGiveUpAfter.TotalMinutes:N0} minutes; it is tried again at every look.", error)
+                            : $"{name}: still empty after {BusyGiveUpAfter.TotalMinutes:N0} minutes; it is copied once it has something in it.");
+                    }
                 }
                 else
                 {
@@ -314,8 +375,7 @@ public sealed class OutboxCollector : IDisposable
                 _candidates.Remove(name);
                 return;
             case Outcome.Failed:
-                candidate.NextTry = now + TimeSpan.FromSeconds(5);
-                _log.LogWarning("Could not copy {File} from the Passport folder: {Error}. Trying again.", name, error);
+                CannotCopy(name, candidate, $"Could not copy {name} from the Passport folder: {error} Trying again.");
                 return;
         }
 
@@ -327,14 +387,30 @@ public sealed class OutboxCollector : IDisposable
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            candidate.NextTry = now + TimeSpan.FromSeconds(5);
-            _log.LogError("Could not put {File} in {Inbox}: {Error}. Trying again.", name, _paths.Inbox, ex.Message);
+            CannotCopy(name, candidate, $"Could not copy {name} into {_paths.Inbox}: {Faults.Describe(ex)} Trying again.");
             return;
         }
         _candidates.Remove(name);
+        _toldBusy.Remove(name);
         CopiedCount++;
         _onCopied?.Invoke();
         if (_delete) DeleteOriginal(name, source);
+    }
+
+    /// <summary>A file that cannot be copied: tried again in 5 seconds, shown
+    /// on the status page, and logged when it starts, when the reason changes
+    /// and now and then.</summary>
+    private void CannotCopy(string name, Candidate candidate, string message)
+    {
+        var now = Now;
+        candidate.NextTry = now + TimeSpan.FromSeconds(5);
+        Problem = message;
+        if (candidate.Error == message && now - candidate.LoggedAt < RepeatProblemLogEvery) return;
+        var others = _candidates.Values.Count(c => c != candidate && c.Error.Length > 0);
+        candidate.Error = message;
+        candidate.LoggedAt = now;
+        if (others < FailingFilesNamed) _log.LogError("{Message}", message);
+        else if (others == FailingFilesNamed) _log.LogError("{Message}", message + " More files fail too; they are not listed one by one.");
     }
 
     /// <summary>Copies the source to <paramref name="target"/> once nobody
@@ -344,10 +420,11 @@ public sealed class OutboxCollector : IDisposable
     /// are not in the way.</summary>
     private static Outcome CopyWhole(string source, string target)
     {
-        var info = new FileInfo(source);
-        if (!info.Exists) throw new FileNotFoundException("Not in the folder any more.", source);
+        // Throws Windows' own error: "the file is gone" and "the network is
+        // down" are two different things (File.Exists says "no" to both).
+        var attributes = File.GetAttributes(source);
         // Hidden / system files are usually half-written temp files.
-        if ((info.Attributes & (FileAttributes.Hidden | FileAttributes.System | FileAttributes.Directory)) != 0)
+        if ((attributes & (FileAttributes.Hidden | FileAttributes.System | FileAttributes.Directory)) != 0)
         {
             return Outcome.Skip;
         }
@@ -389,9 +466,9 @@ public sealed class OutboxCollector : IDisposable
         {
             // The copy is safe and goes to DineroBook either way; only the
             // tidy-up failed. Not tried again: the original stays.
-            Report($"Could not delete {name} from the Passport folder ({ex.Message}). It was copied and will be sent; "
+            Report($"Could not delete {name} from the Passport folder: {Faults.Describe(ex)} It was copied and will be sent; "
                    + $"check that this computer may change files in {_source}, or untick \"Delete files from XMLGateway\".",
-                LogLevel.Warning);
+                LogLevel.Warning, "delete " + Faults.Code(ex));
         }
     }
 
@@ -401,14 +478,24 @@ public sealed class OutboxCollector : IDisposable
         if (_watcher is { Alive: true } && string.Equals(_watching, _source, StringComparison.OrdinalIgnoreCase)) return;
         if (_watcher is not null)
         {
-            _log.LogWarning("The watcher on {Folder} stopped; making a new one (the folder is listed every poll meanwhile).", _watching);
+            _log.LogWarning("The watcher on {Folder} stopped; making a new one (the folder is listed every poll meanwhile).{Why}", _watching,
+                _watcher.Failure.Length > 0 ? " " + _watcher.Failure : "");
             StopWatcher();
             // Whatever arrived while it was down is found by a listing now.
             _nextScanAt = DateTimeOffset.MinValue;
         }
         if (now < _nextWatcherTry) return;
         _nextWatcherTry = now + WatcherRetryEvery;
-        _watcher = _watcherFor(_source);
+        var why = "";
+        try
+        {
+            _watcher = _watcherFor(_source);
+        }
+        catch (Exception ex)
+        {
+            // Never fatal, whatever Windows says: the folder is still listed.
+            why = " " + Faults.Describe(ex);
+        }
         _watching = _source;
         _watcherSaw.Clear();
         _unreported.Clear();
@@ -417,13 +504,29 @@ public sealed class OutboxCollector : IDisposable
         _nextScanAt = DateTimeOffset.MinValue;
         if (_watcher is null)
         {
-            _log.LogWarning("Could not watch {Folder} just now; listing it every poll and trying the watcher again in {Seconds} seconds.",
-                _source, WatcherRetryEvery.TotalSeconds);
+            var message = $"Could not watch {_source} just now; listing it every poll and trying the watcher again in {WatcherRetryEvery.TotalSeconds:N0} seconds.{why}";
+            if (_lastWatchProblem is { } last && last.Message == message && now - last.At < RepeatProblemLogEvery) return;
+            _lastWatchProblem = (message, now);
+            _log.LogWarning("{Message}", message);
         }
         else
         {
+            _lastWatchProblem = null;
             _log.LogInformation("Watching {Folder}: each file is copied to {Inbox} the moment it is complete.", _source, _paths.Inbox);
         }
+    }
+
+    /// <summary>Not collecting now (this folder switched off, no key yet):
+    /// nothing watches or complains about the folder meanwhile, and it is
+    /// listed afresh when collecting starts again.</summary>
+    private void StandDown()
+    {
+        StopWatcher();
+        _source = "";
+        _nextWatcherTry = DateTimeOffset.MinValue;
+        Problem = "";
+        _logged.Clear();
+        _lastWatchProblem = null;
     }
 
     private void StopWatcher()
@@ -444,26 +547,30 @@ public sealed class OutboxCollector : IDisposable
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Report($"Cannot use the data folder {_paths.State}: {ex.Message}. Open DineroBook Manager and choose Install / Update.",
-                LogLevel.Error);
+            Report($"Cannot use the data folder {_paths.State}: {Faults.Describe(ex)} Open DineroBook Manager and choose Install / Update.",
+                LogLevel.Error, "data folder " + Faults.Code(ex));
             return false;
         }
     }
 
-    private void Report(string message, LogLevel level)
+    private void FolderDown(Exception ex, string hint) =>
+        Report($"Cannot open the Passport folder {_source}: {Faults.Describe(ex)}" + hint, LogLevel.Error, "folder " + Faults.Code(ex));
+
+    /// <param name="what">The problem without the file it was met on.</param>
+    private void Report(string message, LogLevel level, string what)
     {
         Problem = message;
         var now = Now;
         // Log a problem when it starts or changes, then only now and then.
-        if (_lastLogged is { } last && last.Message == message && now - last.At < RepeatProblemLogEvery) return;
-        _lastLogged = (message, now);
+        if (_logged.TryGetValue(what, out var at) && now - at < RepeatProblemLogEvery) return;
+        _logged[what] = now;
         _log.Log(level, "{Message}", message);
     }
 
     private void Clear(string message)
     {
         Problem = "";
-        _lastLogged = null;
+        _logged.Clear();
         _log.LogInformation("{Message}", message);
     }
 

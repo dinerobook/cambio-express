@@ -11,6 +11,52 @@ namespace Processor.Tests;
 public class RollingFileLoggerTests
 {
     [Fact]
+    public void One_problem_is_one_line_with_where_it_happened()
+    {
+        using var dir = new TempDir();
+        using (var provider = new RollingFileLoggerProvider(dir.Path))
+        {
+            try
+            {
+                new RunMarker(null!).End();
+            }
+            catch (NullReferenceException ex)
+            {
+                provider.CreateLogger("test").LogError(ex, "Unexpected\r\nerror");
+            }
+        }
+        var line = Assert.Single(File.ReadAllLines(Assert.Single(Directory.GetFiles(dir.Path))));
+        Assert.Contains("ERROR Unexpected error | NullReferenceException: ", line);
+        Assert.Contains(" at RunMarker.", line);
+    }
+
+    /// <summary>A log that could not be written says so afterwards: a gap is
+    /// never silent.</summary>
+    [Fact]
+    public void Lines_lost_while_the_log_could_not_be_written_are_counted()
+    {
+        using var dir = new TempDir();
+        var now = new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero);
+        var file = Path.Combine(dir.Path, RollingFileLoggerProvider.FileNameFor("processor", DateOnly.FromDateTime(now.LocalDateTime)));
+        using (var provider = new RollingFileLoggerProvider(dir.Path, now: () => now))
+        {
+            var log = provider.CreateLogger("test");
+            using (new FileStream(file, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                log.LogInformation("lost one");
+                log.LogInformation("lost two");
+            }
+            now += TimeSpan.FromSeconds(31);
+            log.LogInformation("written");
+        }
+        var lines = File.ReadAllLines(file);
+        Assert.Equal(2, lines.Length);
+        Assert.Contains("2 line(s) before this one are missing", lines[0]);
+        Assert.EndsWith("[Windows 32]", lines[0]);
+        Assert.EndsWith("INFO  written", lines[1]);
+    }
+
+    [Fact]
     public void Only_todays_log_is_kept()
     {
         using var dir = new TempDir();

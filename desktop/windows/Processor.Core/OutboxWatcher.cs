@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Runtime.ExceptionServices;
 
 namespace DineroBook.Processor;
 
@@ -9,6 +10,9 @@ public interface IOutboxWatcher : IDisposable
     /// <summary>False once the watcher failed (the share dropped, its buffer
     /// overflowed): the collector makes a new one.</summary>
     bool Alive { get; }
+
+    /// <summary>Why it failed, with the code ("" when it did not say).</summary>
+    string Failure => "";
 
     /// <summary>The names noticed since the last call.</summary>
     IReadOnlyList<string> TakeNames();
@@ -45,14 +49,17 @@ public sealed class OutboxWatcher : IOutboxWatcher
         _watcher.Created += (_, e) => Add(e.Name);
         _watcher.Renamed += (_, e) => Add(e.Name);
         _watcher.Changed += (_, e) => Add(e.Name);
-        _watcher.Error += (_, _) =>
+        _watcher.Error += (_, e) =>
         {
+            Failure = Faults.Describe(e.GetException());
             _alive = false;
             Wake();
         };
     }
 
     public bool Alive => _alive;
+
+    public string Failure { get; private set; } = "";
 
     public Task Noticed
     {
@@ -62,9 +69,9 @@ public sealed class OutboxWatcher : IOutboxWatcher
         }
     }
 
-    /// <summary>A running watcher on <paramref name="folder"/>, or null when
-    /// it cannot be made in time (the caller tries again later).</summary>
-    public static OutboxWatcher? TryStart(string folder, TimeSpan? timeout = null)
+    /// <summary>A running watcher on <paramref name="folder"/>. Throws when it
+    /// cannot be made, or not in time (the caller tries again later).</summary>
+    public static OutboxWatcher Start(string folder, TimeSpan? timeout = null)
     {
         var start = Task.Run(() =>
         {
@@ -96,14 +103,16 @@ public sealed class OutboxWatcher : IOutboxWatcher
                 _ = start.ContinueWith(t =>
                 {
                     if (t.Status == TaskStatus.RanToCompletion) t.Result.Dispose();
+                    else _ = t.Exception; // already said: it did not answer
                 }, TaskScheduler.Default);
-                return null;
+                throw new FolderTimeoutException($"The folder {folder} did not answer within {(timeout ?? StartTimeout).TotalSeconds:N0} seconds.");
             }
             return new OutboxWatcher(start.Result);
         }
-        catch (AggregateException)
+        catch (AggregateException ex) when (ex.InnerException is { } inner)
         {
-            return null;
+            ExceptionDispatchInfo.Capture(inner).Throw();
+            throw;
         }
     }
 

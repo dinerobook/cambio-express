@@ -119,6 +119,34 @@ class PosJournalFile(Base):
     )
 
 
+class PosBoInBoxFile(Base):
+    """One file of Passport's BOInBox folder: what a back office wrote
+    FOR Passport (item changes, fuel prices, report requests), kept
+    only to be looked at in Developer → Files. A table of its own so
+    nothing that books a day can read it (``Services/boinbox.py``).
+    The same name with other content is another file."""
+
+    __tablename__ = "retail_pos_boinbox_file"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    store_id: Mapped[int] = mapped_column(Integer, ForeignKey("tenancy_store.id"), nullable=False)
+    filename: Mapped[str] = mapped_column(String(120), nullable=False)
+    # item, fuel_price, report_request or other; ``document`` is the
+    # name of the file's first element ("" when it is not XML).
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    document: Mapped[str] = mapped_column(String(80), nullable=False, default="")
+    size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    content_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    content_gz: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    received_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utc_now)
+    __table_args__ = (
+        UniqueConstraint(
+            "store_id", "filename", "content_sha256",
+            name="uq_retail_pos_boinbox_file_store_name_content",
+        ),
+        Index("ix_retail_pos_boinbox_file_store_received", "store_id", "received_at"),
+    )
+
+
 class PosJournalEvent(Base):
     """One register event of a staged journal file, as staging read it
     — the index the stagers look things up by without re-parsing.
@@ -679,7 +707,7 @@ class PosTaxLevelMovement(_MovementReportRow, Base):
 
 
 __all__ = [
-    "PosAgentCredential", "PosFuelGradeMovement", "PosItemDaySale",
+    "PosAgentCredential", "PosBoInBoxFile", "PosFuelGradeMovement", "PosItemDaySale",
     "PosItemSalesMovement", "PosJournalEvent", "PosJournalFile",
     "PosMerchandiseCodeMovement",
     "PosMerchandiseMap", "PosMiscSummaryMovement", "PosTaxLevelMovement",

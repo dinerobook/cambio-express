@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { api } from "../lib/api";
+import { fmtNumber } from "../lib/formatters";
 import { t, type MessageKey } from "../i18n";
 import type { components } from "./openapi";
 
@@ -83,6 +84,51 @@ export function devFileTypeLabel(row: Pick<DevFileRow, "kind" | "event_kind">): 
  *  download. A plain link — the sign-in cookie goes with it. */
 export function devFileRawUrl(id: number, download = false): string {
   return `/api/v2/developer/files/${id}/raw${download ? "?download=1" : ""}`;
+}
+
+/** "5,123 bytes (5.0 KB)". Call during render (language switch). */
+export function devFileSize(bytes: number): string {
+  return t("dev.sizeValue", {
+    bytes: fmtNumber(bytes),
+    kb: (bytes / 1024).toFixed(1),
+  });
+}
+
+// ── BOInBox: what a back office wrote for the register ───────
+// Kept to be looked at; nothing here is imported or booked.
+
+export type DevBoInBoxRow = components["schemas"]["DevBoInBoxRow"];
+export type DevBoInBoxListResponse = components["schemas"]["DevBoInBoxListResponse"];
+export type DevBoInBoxDetailResponse = components["schemas"]["DevBoInBoxDetailResponse"];
+
+export const BOINBOX_KINDS = ["item", "fuel_price", "report_request", "other"] as const;
+
+/** What a BOInBox file is, in words. Call during render. */
+export function boInBoxKindLabel(kind: string): string {
+  const known = BOINBOX_KINDS.find((k) => k === kind) ?? "other";
+  return t(`dev.in.kind.${known}`);
+}
+
+export function useDevBoInBoxFiles(p: Omit<DevFilesQuery, "status">, enabled = true) {
+  const qs = devFilesQs({ ...p, status: "" });
+  return useQuery<DevBoInBoxListResponse>({
+    enabled,
+    queryKey: ["developer", "boinbox-files", qs],
+    queryFn: () => api<DevBoInBoxListResponse>(`/api/v2/developer/boinbox-files?${qs}`),
+    placeholderData: (prev) => prev,
+  });
+}
+
+export function useDevBoInBoxFile(id: number | null, enabled = true) {
+  return useQuery<DevBoInBoxDetailResponse>({
+    enabled: enabled && id != null && id > 0,
+    queryKey: ["developer", "boinbox-file", id],
+    queryFn: () => api<DevBoInBoxDetailResponse>(`/api/v2/developer/boinbox-files/${id}`),
+  });
+}
+
+export function devBoInBoxRawUrl(id: number, download = false): string {
+  return `/api/v2/developer/boinbox-files/${id}/raw${download ? "?download=1" : ""}`;
 }
 
 // ── Delete files (a range of booked days) ────────────────────

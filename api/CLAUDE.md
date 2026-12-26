@@ -246,7 +246,7 @@ Every domain owns four layers: `Models`, `Repositories`, `Services`,
 | `Billing` | Stripe checkout, subscriptions, add-ons, referrals, data retention |
 | `Customers` | `find_or_upsert_customer`, autocomplete search, `PHONE_COUNTRY_CODES` |
 | `DailyBook` | Daily report, line items, drops, deposits |
-| `Developer` | The store's Developer tab: its register's import files and raw XML, for the superadmin, or a staff role with the Developer box, on an impersonation token; GET only but one audited delete (a range of booked days' files, superadmin only) |
+| `Developer` | The store's Developer tab: its register's import files (BOOutBox) and what a back office wrote for the register (BOInBox), with their raw XML, for the superadmin, or a staff role with the Developer box, on an impersonation token; GET only but one audited delete (a range of booked days' files, superadmin only) |
 | `Dashboard` | Per-role landing data |
 | `FeatureFlags` | A store's override of a module / add-on / flag, from the superadmin store page (defaults live in code, `DEFAULT_FEATURE_FLAGS`) |
 | `Monthly` | P&L with the bank-fed lines + the store's own names for its P&L lines |

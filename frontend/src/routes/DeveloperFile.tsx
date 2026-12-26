@@ -1,7 +1,9 @@
 import { Navigate, useParams } from "react-router-dom";
 
 import { useSessionStatus } from "../api/account";
-import { devFileRawUrl, devFileTypeLabel, useDevFile } from "../api/developer";
+import {
+  devFileRawUrl, devFileSize, devFileTypeLabel, useDevFile,
+} from "../api/developer";
 import {
   Alert, AppLink, ButtonLink, Card, CopyButton, ErrorState, KpiCard, KpiGrid,
   Loading, PageHeader, PageShell, Pill, Section, tokens,
@@ -9,6 +11,7 @@ import {
 import { DevImportPill } from "../components/DevImportPill";
 import { DevRepeatPill } from "../components/DevRepeatPill";
 import { PageCrumbs } from "../components/PageCrumbs";
+import { XmlLines } from "../components/XmlLines";
 import { homePathFor } from "../lib/access";
 import { getCurrentIdentity } from "../lib/auth";
 import { formatDate, formatTimestamp } from "../lib/datetime";
@@ -22,26 +25,6 @@ import styles from "./DeveloperFile.module.css";
 // route, which the server answers as text/plain, never as XML.
 
 const MONO = { fontFamily: tokens.fontMono };
-
-function sizeText(bytes: number): string {
-  return t("dev.sizeValue", {
-    bytes: fmtNumber(bytes),
-    kb: (bytes / 1024).toFixed(1),
-  });
-}
-
-/** The file with a line number in front of every line (CSS draws the
- *  numbers, so copying the text never picks them up). */
-function XmlLines({ text }: { text: string }) {
-  const lines = text.split(/\r?\n/);
-  return (
-    <pre className={styles.xml} data-testid="developer-xml">
-      {lines.map((line, i) => (
-        <span key={i} className={styles.line}>{line}{"\n"}</span>
-      ))}
-    </pre>
-  );
-}
 
 export default function DeveloperFile() {
   useT(); // re-render on a language switch
@@ -135,7 +118,7 @@ export default function DeveloperFile() {
           value={file.business_date ? formatDate(file.business_date) : "—"}
         />
         <KpiCard label={t("dev.fileReceived")} value={formatTimestamp(file.received_at)} />
-        <KpiCard label={t("dev.fileSize")} value={sizeText(detail.size_bytes)} />
+        <KpiCard label={t("dev.fileSize")} value={devFileSize(detail.size_bytes)} />
         <KpiCard
           label={t("dev.fileLines")}
           value={fmtNumber(detail.line_count)}

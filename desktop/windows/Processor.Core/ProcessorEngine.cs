@@ -105,6 +105,8 @@ public sealed class ProcessorEngine
     private DateTimeOffset _lastProgressLog;
     private int _sentSinceProgress;
     private (string State, string Message, DateTimeOffset At)? _lastLoggedProblem;
+    /// <summary>What was written about one file, and when (<see cref="SayNow"/>).</summary>
+    private readonly Dictionary<string, DateTimeOffset> _said = new();
     private bool _statusWriteFailed;
 
     private sealed record InFlight(TrackedFile File, BusinessDay Day, int Generation, Task<Attempt> Task);
@@ -212,6 +214,15 @@ public sealed class ProcessorEngine
         if (changed || _cfg is null) Apply(cfg);
         var poll = TimeSpan.FromSeconds(cfg.Settings.EffectivePollSeconds);
 
+        if (cfg.State == ProcessorState.Off)
+        {
+            _lastLoggedProblem = null;
+            _status.Uploading = _inFlight.Count;
+            _status.NextTryAt = null;
+            SetState(ProcessorState.Off, cfg.Problem);
+            FlushStatus(force: true);
+            return poll;
+        }
         if (!cfg.Settings.SendToDineroBook)
         {
             CollectOnly();
@@ -300,7 +311,7 @@ public sealed class ProcessorEngine
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
                                        or System.Security.SecurityException or ArgumentException)
         {
-            FolderDown(ex.Message);
+            FolderDown(Faults.Describe(ex));
             _nextSweepAt = now + poll;
             return;
         }
@@ -349,14 +360,14 @@ public sealed class ProcessorEngine
             catch (FolderTimeoutException ex)
             {
                 // The share stopped answering: no more reads until a listing works.
-                _schedule.DayUnreadable(f.Name, ex.Message);
-                FolderDown(ex.Message);
+                _schedule.DayUnreadable(f.Name, Faults.Describe(ex));
+                FolderDown(Faults.Describe(ex));
                 return false;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 // Locked for a moment, or not readable: tried again next pass.
-                _schedule.DayUnreadable(f.Name, ex.Message);
+                _schedule.DayUnreadable(f.Name, Faults.Describe(ex));
             }
         }
         return batch.Count >= DayReadsPerCycle;
@@ -419,7 +430,7 @@ public sealed class ProcessorEngine
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                return new Attempt(AttemptKind.ReadFailed, Error: "cannot read the file: " + ex.Message);
+                return new Attempt(AttemptKind.ReadFailed, Error: "cannot read the file: " + Faults.Describe(ex));
             }
             if (content is null) return new Attempt(AttemptKind.NotReady);
 
@@ -480,7 +491,7 @@ public sealed class ProcessorEngine
                 _schedule.Requeue(name);
                 return;
             case AttemptKind.ReadFailed:
-                Failed(name, attempt.Error);
+                Failed(name, attempt.Error, "");
                 return;
         }
 
@@ -494,7 +505,7 @@ public sealed class ProcessorEngine
                 Accepted(name, x.Day, result.Accepted!);
                 break;
             case UploadVerdict.RejectedForGood:
-                Skip(name, "rejected", $"HTTP {result.Status}: {result.Detail}");
+                Skip(name, "rejected", result.DetailWithCode);
                 _failureStreak = 0;
                 break;
             case UploadVerdict.KeyRejected:
@@ -502,7 +513,7 @@ public sealed class ProcessorEngine
                 if (current)
                 {
                     Pause(RetryPolicy.BlockedPause, ProcessorState.KeyRejected,
-                        "DineroBook refused the agent key. Open DineroBook Manager and choose Connect again.");
+                        "DineroBook refused the agent key. Open DineroBook Manager and choose Connect again.", code: result.Code);
                 }
                 break;
             case UploadVerdict.StoreClosed:
@@ -510,7 +521,7 @@ public sealed class ProcessorEngine
                 if (current)
                 {
                     Pause(RetryPolicy.BlockedPause, ProcessorState.StoreClosed,
-                        "DineroBook is not taking uploads for this store: " + result.Detail);
+                        "DineroBook is not taking uploads for this store: " + result.Detail, code: result.Code);
                 }
                 break;
             case UploadVerdict.ContractMismatch:
@@ -518,7 +529,7 @@ public sealed class ProcessorEngine
                 if (current)
                 {
                     Pause(RetryPolicy.BlockedPause, ProcessorState.UpdateNeeded,
-                        "DineroBook refused the upload format; this DineroBook Processor needs an update. " + result.Detail);
+                        "DineroBook refused the upload format; this DineroBook Processor needs an update. " + result.Detail, code: result.Code);
                 }
                 break;
             case UploadVerdict.RateLimited:
@@ -526,13 +537,13 @@ public sealed class ProcessorEngine
                 if (current)
                 {
                     Pause(RetryPolicy.RateLimitedPause, ProcessorState.RetryLater,
-                        "DineroBook asked us to slow down (too many uploads). Carrying on in a minute.", LogLevel.Warning);
+                        "DineroBook asked us to slow down (too many uploads). Carrying on in a minute.", LogLevel.Warning, result.Code);
                 }
                 break;
             default:
                 // 5xx (two uploads colliding on the server end up here too),
                 // network, odd answers: this file waits, the others go on.
-                Failed(name, result.Detail);
+                Failed(name, result.Detail, result.Code);
                 break;
         }
     }
@@ -548,7 +559,7 @@ public sealed class ProcessorEngine
         {
             // Still remembered for this run; after a restart the server
             // would answer "duplicate".
-            _log.LogError("Could not write {Ledger}: {Error}", _paths.SentLedger, ex.Message);
+            if (SayNow("sent list")) _log.LogError("Could not write {Ledger}: {Error}", _paths.SentLedger, Faults.Describe(ex));
         }
         _schedule.Done(name);
         _failureStreak = 0;
@@ -583,7 +594,9 @@ public sealed class ProcessorEngine
                 _log.LogWarning("{File}: sent; the server could not read it (parse_error: {Error}).", name, answer.ParseError);
                 break;
             default:
-                _log.LogInformation("{File}: staged (business day {Day}).", name, answer.BusinessDate ?? day.ToString());
+                // A BOInBox file has no business day.
+                var on = answer.BusinessDate ?? (day.Kind == DayKind.Dated ? day.ToString() : "");
+                _log.LogInformation("{File}: staged{Day}.", name, on.Length > 0 ? $" (business day {on})" : "");
                 break;
         }
         LogProgress();
@@ -597,7 +610,7 @@ public sealed class ProcessorEngine
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            _log.LogError("Could not write {Ledger}: {Error}", _paths.SkippedLedger, ex.Message);
+            if (SayNow("skipped list")) _log.LogError("Could not write {Ledger}: {Error}", _paths.SkippedLedger, Faults.Describe(ex));
         }
         _schedule.Done(name);
         Finished(name);
@@ -619,25 +632,33 @@ public sealed class ProcessorEngine
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            _log.LogWarning("Could not delete the inbox copy of {File}: {Error}", name, ex.Message);
+            if (SayNow("inbox|" + name)) _log.LogWarning("Could not delete the inbox copy of {File}: {Error}", name, Faults.Describe(ex));
         }
     }
 
     /// <summary>A try that did not work (5xx, network, odd answer, a read
     /// error). That file is retried on the ladder; files of its own day go
     /// on, later days wait for it.</summary>
-    private void Failed(string name, string detail)
+    private void Failed(string name, string detail, string code)
     {
         var now = Now;
         _failureStreak++;
         var tries = (_schedule.Get(name)?.Failures ?? 0) + 1;
-        var wait = RetryPolicy.AfterFailures(tries);
-        _schedule.Failed(name, detail, now + wait);
         var stuck = tries >= RetryPolicy.StuckAfter;
+        var wait = RetryPolicy.AfterFailures(tries);
+        var shown = Faults.WithCode(detail, code);
+        _schedule.Failed(name, shown, now + wait);
+        // Written when it starts, when the reason changes, when the file
+        // counts as stuck, and now and then; the request number in the code
+        // is new each time and changes nothing. While everything fails, the
+        // reason is written once, not once per file.
+        var say = SayNow((_failureStreak > OutageStreak ? "" : name) + "|" + detail);
+        if (stuck) say |= SayNow("stuck|" + name);
         Problem(ProcessorState.RetryLater,
             (stuck ? $"Stuck on {name} ({tries} tries): " : $"Could not send {name}: ")
-            + detail + $". Trying it again in {Describe(wait)}; files of later business days wait for it.",
-            stuck ? LogLevel.Error : LogLevel.Warning);
+            + shown + $" Trying it again in {Describe(wait)}; "
+            + (_schedule.InOrder ? "files of later business days wait for it." : "the other files go on."),
+            stuck ? LogLevel.Error : LogLevel.Warning, log: say);
         if (_failureStreak >= OutageStreak)
         {
             // Everything is failing: DineroBook or the network is down.
@@ -649,6 +670,20 @@ public sealed class ProcessorEngine
     }
 
     // ── State, status, logging ──
+
+    /// <summary>Whether to write this now: not when the same thing was
+    /// written a short while ago.</summary>
+    private bool SayNow(string what)
+    {
+        var now = Now;
+        if (_said.TryGetValue(what, out var at) && now - at < RepeatProblemLogEvery) return false;
+        foreach (var old in _said.Where(kv => now - kv.Value >= RepeatProblemLogEvery).Select(kv => kv.Key).ToList())
+        {
+            _said.Remove(old);
+        }
+        _said[what] = now;
+        return true;
+    }
 
     private bool OpenLedgers()
     {
@@ -672,7 +707,7 @@ public sealed class ProcessorEngine
             _sent = null;
             _skipped = null;
             Problem(ProcessorState.SettingsInvalid,
-                $"Cannot use the data folder {_paths.State}: {ex.Message}. Open DineroBook Manager and choose Install / Update.",
+                $"Cannot use the data folder {_paths.State}: {Faults.Describe(ex)} Open DineroBook Manager and choose Install / Update.",
                 LogLevel.Error);
             return false;
         }
@@ -688,6 +723,17 @@ public sealed class ProcessorEngine
         _status.ApiUrl = cfg.ApiBase?.ToString().TrimEnd('/') ?? cfg.Settings.ApiUrl;
         _status.WatchFolder = cfg.Settings.WatchFolder;
         _status.StoreName = cfg.Settings.StoreName;
+        if (cfg.State == ProcessorState.Off)
+        {
+            // Off by its switch, or switched on and set up wrong.
+            _log.Log(cfg.Settings.ReadBoInBox ? LogLevel.Warning : LogLevel.Information, "{Problem}", cfg.Problem);
+        }
+        else
+        {
+            _log.LogInformation("Settings: folder {Folder}; delete there {DeleteThere}; send {Send} to {Api}; delete temp copies {DeleteTemp}; key {Key}.",
+                cfg.Settings.WatchFolder, OnOff(cfg.Settings.DeleteFromOutbox), OnOff(cfg.Settings.SendToDineroBook), _status.ApiUrl,
+                OnOff(cfg.Settings.DeleteFromInbox), cfg.AgentKey is null ? "missing" : "saved");
+        }
         if (cfg.Problem.Length > 0 && cfg.CanRun) _log.LogWarning("{Problem}", cfg.Problem);
         if (keyChanged)
         {
@@ -713,19 +759,26 @@ public sealed class ProcessorEngine
         }
     }
 
-    private void Pause(TimeSpan pause, string state, string message, LogLevel level = LogLevel.Error)
+    private static string OnOff(bool on) => on ? "on" : "off";
+
+    private void Pause(TimeSpan pause, string state, string message, LogLevel level = LogLevel.Error, string code = "")
     {
         _pausedUntil = Now + pause;
         _status.NextTryAt = _pausedUntil;
-        Problem(state, message, level);
+        Problem(state, message, level, code);
     }
 
-    private void Problem(string state, string message, LogLevel level)
+    /// <param name="code">Shown in brackets behind the message. Apart from
+    /// it, because the same problem comes with a new request number each time
+    /// and is still the same problem.</param>
+    private void Problem(string state, string message, LogLevel level, string code = "", bool log = true)
     {
         var now = Now;
-        SetState(state, message);
-        _status.LastError = message;
+        var shown = Faults.WithCode(message, code);
+        SetState(state, shown);
+        _status.LastError = shown;
         _status.LastErrorAt = now;
+        if (!log) return;
         // Log a problem when it starts or changes, then only now and then:
         // a key refused for a week must not write a week of identical lines
         // into the Event Log.
@@ -735,7 +788,7 @@ public sealed class ProcessorEngine
             return;
         }
         _lastLoggedProblem = (state, message, now);
-        _log.Log(level, "{Message}", message);
+        _log.Log(level, "{Message}", shown);
     }
 
     private void ClearProblem(string message)
@@ -762,10 +815,16 @@ public sealed class ProcessorEngine
             try
             {
                 collected = _folder.List(_inbox).Count;
+                if (!_folderOk)
+                {
+                    _folderOk = true;
+                    ClearProblem("");
+                }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
             {
-                // Shown again on the next pass.
+                FolderDown(Faults.Describe(ex));
+                return;
             }
         }
         var source = _source?.Invoke() ?? default;
@@ -797,8 +856,8 @@ public sealed class ProcessorEngine
         {
             // Passport's folder cannot be read (or a delete failed): say so,
             // and keep sending what is already in the inbox.
+            if (_status.LastError != source.Problem) _status.LastErrorAt = now;
             _status.LastError = source.Problem;
-            _status.LastErrorAt ??= now;
             SetState(ProcessorState.FolderUnavailable, source.Problem
                 + (_status.Waiting > 0 ? $" {_status.Waiting:N0} file(s) already copied are still being sent." : ""));
             return;
@@ -875,7 +934,7 @@ public sealed class ProcessorEngine
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            if (!_statusWriteFailed) _log.LogWarning("Could not write {Status}: {Error}", _paths.Status, ex.Message);
+            if (!_statusWriteFailed) _log.LogWarning("Could not write {Status}: {Error}", _paths.Status, Faults.Describe(ex));
             _statusWriteFailed = true;
         }
     }

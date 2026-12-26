@@ -3,7 +3,8 @@ namespace DineroBook.Processor;
 /// <summary>
 /// The "Clear cache" button (DineroBook Manager → Setup → 3): the lists of
 /// files already copied, sent or refused — <c>state\sent.txt</c>,
-/// <c>state\skipped.txt</c> and every <c>state\collected\*.txt</c>.
+/// <c>state\skipped.txt</c> and every <c>state\collected\*.txt</c>, and the
+/// same three for BOInBox under <c>state\boinbox</c>.
 /// <list type="bullet">
 /// <item>They only grow (a busy store writes about 2,000 files a day), and
 /// the service reads them all into memory at start.</item>
@@ -34,8 +35,11 @@ public static class StateCache
         };
     }
 
-    /// <summary>The list files that exist now.</summary>
-    public static IReadOnlyList<string> Files(DataPaths paths)
+    /// <summary>The list files that exist now, both folders'.</summary>
+    public static IReadOnlyList<string> Files(DataPaths paths) =>
+        [.. FilesOf(paths), .. FilesOf(paths.ForBoInBox())];
+
+    private static List<string> FilesOf(DataPaths paths)
     {
         var files = new List<string>();
         foreach (var single in new[] { paths.SentLedger, paths.SkippedLedger, LegacyCollected(paths) })

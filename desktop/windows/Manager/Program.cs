@@ -21,8 +21,22 @@ internal static class Program
         {
             return;
         }
+        var paths = DataPaths.FromArgs(args);
+        ManagerLog.Open(paths);
         ApplicationConfiguration.Initialize();
-        Application.Run(new MainForm(DataPaths.FromArgs(args), args));
+        // An error nobody expected is logged and shown, and the window stays.
+        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+        Application.ThreadException += (_, e) =>
+        {
+            ManagerLog.Crashed(e.Exception);
+            MessageBox.Show("Something went wrong in this window. The service is not affected.\n\n" + Faults.Unexpected(e.Exception),
+                "DineroBook Manager", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        };
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+        {
+            if (e.ExceptionObject is Exception ex) ManagerLog.Crashed(ex);
+        };
+        Application.Run(new MainForm(paths, args));
     }
 
     /// <summary>This is the Manager's copy in Program Files, the one the
