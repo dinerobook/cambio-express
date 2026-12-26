@@ -21,7 +21,7 @@ columns in this module, ever.
 from __future__ import annotations
 
 from sqlalchemy import (
-    BigInteger, Boolean, Column, Date, DateTime, Float, ForeignKey,
+    BigInteger, Boolean, Column, Date, DateTime, Float, ForeignKey, Index,
     Integer, String, UniqueConstraint, false, true,
 )
 from sqlalchemy.orm import relationship
@@ -177,6 +177,21 @@ class PriceBookItem(Base):
     quantity_required = Column(Boolean, nullable=False, default=False, server_default=false())
     # Off = the register does not sell it (recalled, out of season).
     is_for_sale     = Column(Boolean, nullable=False, default=True, server_default=true())
+    # The cost its price was last decided at (Services/price_checks.py).
+    price_cost_cents = Column(BigInteger, nullable=False, default=0, server_default="0")
+    # The register's own last price, and since when it sells at it. A
+    # price with no time is what the register had before a person
+    # changed ours, until a sale says it (Services/register_prices.py).
+    register_price_cents = Column(BigInteger, nullable=True)
+    register_price_at    = Column(DateTime, nullable=True)
+    # Low when fewer than this many are left (Services/stock.py).
+    stock_min       = Column(Integer, nullable=True)
+    # A carton: it holds ``pack_units`` of that item. Its stock and its
+    # cost are the single's; price and margin stay its own.
+    pack_of_item_id = Column(
+        Integer, ForeignKey("retail_price_book_item.id"), nullable=True, index=True,
+    )
+    pack_units      = Column(Integer, nullable=True)
     __table_args__ = (UniqueConstraint("store_id", "pos_code"),)
 
     department  = relationship("Department")
@@ -184,7 +199,12 @@ class PriceBookItem(Base):
     product     = relationship("Product")
     category    = relationship("ItemCategory")
     price_group = relationship("PriceGroup")
-    linked_item = relationship("PriceBookItem", remote_side=[id])
+    linked_item = relationship(
+        "PriceBookItem", remote_side=[id], foreign_keys=[linked_item_id],
+    )
+    pack_of     = relationship(
+        "PriceBookItem", remote_side=[id], foreign_keys=[pack_of_item_id],
+    )
 
 
 class PriceBookItemChange(Base):
@@ -206,9 +226,50 @@ class PriceBookItemChange(Base):
 
 
 # Where a price or a cost changed: the item page, a price group, a
-# purchase invoice, the import file, the register's own sale, or the
-# price an item had when its history began.
-CHANGE_SOURCES = ("item", "group", "invoice", "import", "register", "start")
+# purchase invoice, Prices to check, the import file, the register's own
+# sale, or the price an item had when its history began.
+CHANGE_SOURCES = (
+    "item", "group", "invoice", "check", "import", "register", "start",
+)
+
+
+class ItemCost(Base):
+    """What an item cost from a day on. The one in force on a day is the
+    last by (from_date, set_at, id) that began by then
+    (Services/item_costs.py)."""
+
+    __tablename__ = "retail_item_cost"
+    id         = Column(Integer, primary_key=True)
+    store_id   = Column(Integer, ForeignKey("tenancy_store.id"), nullable=False, index=True)
+    item_id    = Column(Integer, ForeignKey("retail_price_book_item.id"), nullable=False)
+    from_date  = Column(Date, nullable=False)
+    cost_cents = Column(BigInteger, nullable=False)
+    # The purchase invoice it came from; NULL = typed or imported.
+    invoice_id = Column(
+        Integer, ForeignKey("retail_purchase_invoice.id"), nullable=True, index=True,
+    )
+    set_at     = Column(DateTime, nullable=False, default=utc_now)
+    __table_args__ = (
+        Index("ix_retail_item_cost_item_id_from_date", "item_id", "from_date"),
+    )
+
+
+class ItemCount(Base):
+    """How many of an item a person counted on the shelf. The newest one
+    is where its stock starts; an item never counted has no stock figure
+    (Services/stock.py)."""
+
+    __tablename__ = "retail_item_count"
+    id         = Column(Integer, primary_key=True)
+    store_id   = Column(Integer, ForeignKey("tenancy_store.id"), nullable=False, index=True)
+    item_id    = Column(
+        Integer, ForeignKey("retail_price_book_item.id"), nullable=False, index=True,
+    )
+    quantity   = Column(Float, nullable=False)
+    counted_at = Column(DateTime, nullable=False, default=utc_now)
+    # The store's own day it was counted on.
+    counted_on = Column(Date, nullable=False)
+    user_name  = Column(String(120), nullable=False, default="", server_default="")
 
 
 class Product(Base):
@@ -249,6 +310,7 @@ class Product(Base):
 # Invoice lifecycle. Not a DB enum so a future state ("disputed",
 # "credited") lands without a migration.
 INVOICE_STATUSES = ("open", "paid")
+BUY_UNITS = ("each", "case")
 
 
 class PurchaseInvoice(Base):
@@ -280,6 +342,9 @@ class PurchaseInvoice(Base):
         Boolean, nullable=False, default=False, server_default=false(),
     )
     notes      = Column(String(500), nullable=False, default="")
+    # Set when its goods came after a count made on the same day: they
+    # add to that count, never to one made later.
+    came_after_count_at = Column(DateTime, nullable=True)
     created_by = Column(Integer, ForeignKey("tenancy_user.id"), nullable=True)
     created_at = Column(DateTime, default=utc_now)
     updated_at = Column(
@@ -323,7 +388,14 @@ class PurchaseInvoiceLine(Base):
     description = Column(String(160), nullable=False, default="")
     # Quantity can be fractional (weighted goods, split cases) —
     # Float like gallons/hourly_rate: a measure, not money.
+    # Always plus, also for goods sent back (``is_return``).
     quantity        = Column(Float, nullable=False, default=1.0)
+    # What was bought: one of BUY_UNITS. ``quantity`` and ``unit_cost``
+    # count that; ``units_per_case`` is how many a case holds.
+    buy_unit        = Column(String(8), nullable=False, default="each", server_default="each")
+    units_per_case  = Column(Integer, nullable=True)
+    # Goods that went back to the vendor.
+    is_return       = Column(Boolean, nullable=False, default=False, server_default=false())
     unit_cost_cents = Column(BigInteger, nullable=False, default=0)
     unit_cost       = DollarView("unit_cost_cents")
     # Stored (not derived) so the operator can key the printed
@@ -334,8 +406,15 @@ class PurchaseInvoiceLine(Base):
 
     item = relationship("PriceBookItem")
 
+    @property
+    def units(self) -> float:
+        """How many single items it is: 2 cases of 24 = 48."""
+        each = int(self.units_per_case or 1) if self.buy_unit == "case" else 1
+        return float(self.quantity or 0) * each
+
 
 __all__ = [
-    "INVOICE_STATUSES", "PriceBookItem", "Product",
+    "BUY_UNITS", "INVOICE_STATUSES", "ItemCost", "ItemCount",
+    "PriceBookItem", "Product",
     "PurchaseInvoice", "PurchaseInvoiceLine", "Vendor",
 ]

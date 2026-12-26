@@ -42,8 +42,10 @@ from typing import Any
 from sqlalchemy import insert, update
 from sqlalchemy.orm import Session
 
-from api.Core.Clock import utc_now
-from api.Modules.Catalog.Models import PriceBookItem, PriceBookItemChange
+from api.Core.Clock import store_local_today, utc_now
+from api.Modules.Catalog.Models import (
+    ItemCost, PriceBookItem, PriceBookItemChange,
+)
 from api.Modules.Catalog.Services.barcodes import ScanCode, normalize_scan_code
 from api.Modules.Catalog.Services.products import (
     NAME_MAX, ProductSeed, ensure_products, products_by_key,
@@ -351,10 +353,11 @@ def _changes(
 
 def _note_prices(
     db: Session, store_id: int, new_codes: list[str], repriced: list[int],
-    at: datetime, by_name: str,
+    recosted: set[int], at: datetime, by_name: str,
 ) -> None:
     """One price history row for every item the file made or gave
-    another price or cost."""
+    another price or cost, and one cost by date where the cost is new
+    (what ``prices.set_price_and_cost`` does for one item)."""
     parts: list[tuple[Any, list[Any]]] = [
         (PriceBookItem.pos_code, list(new_codes)),
         (PriceBookItem.id, list(repriced)),
@@ -377,8 +380,28 @@ def _note_prices(
                     column.in_(wanted[i:i + 500]),
                 )
             )
-    if rows:
-        db.execute(insert(PriceBookItemChange), rows)
+    if not rows:
+        return
+    db.execute(insert(PriceBookItemChange), rows)
+    today = store_local_today(db, store_id)
+    known = set(repriced)
+    costs = [
+        {
+            "store_id": store_id, "item_id": row["item_id"],
+            "from_date": today, "cost_cents": row["cost_cents"],
+            "set_at": at,
+        }
+        for row in rows
+        if (row["item_id"] in recosted if row["item_id"] in known
+            else row["cost_cents"] > 0)
+    ]
+    if costs:
+        db.execute(insert(ItemCost), costs)
+    # The file's price was decided at the file's cost.
+    db.execute(update(PriceBookItem), [
+        {"id": row["item_id"], "price_cost_cents": row["cost_cents"]}
+        for row in rows
+    ])
 
 
 def run_import(
@@ -466,6 +489,7 @@ def run_import(
     new_rows: list[dict[str, Any]] = []
     updates: list[dict[str, Any]] = []
     repriced: list[int] = []
+    recosted: set[int] = set()
     now = utc_now()
     for row in unique:
         product_id = product_ids.get(row.code.key) if row.code.key else None
@@ -495,6 +519,8 @@ def run_import(
                     changes["price_at"] = now
                 if "price_cents" in changes or "cost_cents" in changes:
                     repriced.append(int(match.id))
+                if "cost_cents" in changes:
+                    recosted.add(int(match.id))
                 updates.append({"id": int(match.id), **changes, "updated_at": now})
             else:
                 report.items_unchanged += 1
@@ -531,7 +557,7 @@ def run_import(
         db.flush()
         _note_prices(
             db, store_id, [str(row["pos_code"]) for row in new_rows], repriced,
-            now, by_name,
+            recosted, now, by_name,
         )
     return report
 

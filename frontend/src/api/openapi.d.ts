@@ -3177,6 +3177,92 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/catalog/items/{item_id}/count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Count Item Route */
+        post: operations["count_item_route_catalog_items__item_id__count_post"];
+        /** Forget Counts Route */
+        delete: operations["forget_counts_route_catalog_items__item_id__count_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/catalog/items/{item_id}/price": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Decide Price Route */
+        post: operations["decide_price_route_catalog_items__item_id__price_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/catalog/items/{item_id}/purchases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Item Purchases Route */
+        get: operations["item_purchases_route_catalog_items__item_id__purchases_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/catalog/items/{item_id}/stock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Item Stock Route */
+        get: operations["item_stock_route_catalog_items__item_id__stock_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/catalog/price-checks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Price Checks Route */
+        get: operations["price_checks_route_catalog_price_checks_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/catalog/price-groups": {
         parameters: {
             query?: never;
@@ -3245,6 +3331,23 @@ export interface paths {
         };
         /** Lookup Product Route */
         get: operations["lookup_product_route_catalog_products_lookup_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/catalog/stock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Stock Route */
+        get: operations["list_stock_route_catalog_stock_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -9709,6 +9812,22 @@ export interface components {
             role_id?: number | null;
         };
         /**
+         * AtRegisterRow
+         * @description An item the register sells at another price than the price book.
+         */
+        AtRegisterRow: {
+            /** Item Id */
+            item_id: number;
+            /** Name */
+            name: string;
+            /** Pos Code */
+            pos_code: string;
+            /** Price */
+            price: number;
+            /** Register Price */
+            register_price: number;
+        };
+        /**
          * BadCheckBrief
          * @description A cashed check's bad check, on its row.
          */
@@ -10850,7 +10969,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "daily_book.unlocked" | "daily_book.due_back" | "bank.to_check" | "batches.ach_review" | "return_checks.pending" | "check_cashing.ctr_due" | "departments.missing" | "payment_types.unplaced" | "store_invite.pending";
+            kind: "daily_book.unlocked" | "daily_book.due_back" | "bank.to_check" | "batches.ach_review" | "return_checks.pending" | "check_cashing.ctr_due" | "departments.missing" | "payment_types.unplaced" | "price_book.cost_up" | "store_invite.pending";
             /**
              * Urgency
              * @enum {string}
@@ -12421,12 +12540,43 @@ export interface components {
             /** Total */
             total: number;
         };
+        /**
+         * CostUpRow
+         * @description An item whose cost went up since its price was decided.
+         */
+        CostUpRow: {
+            /** Cost */
+            cost: number;
+            /** Cost Was */
+            cost_was: number;
+            /** Item Id */
+            item_id: number;
+            /** Items */
+            items: number;
+            /** Margin Goal */
+            margin_goal: number | null;
+            /** Name */
+            name: string;
+            /** Pos Code */
+            pos_code: string;
+            /** Price */
+            price: number;
+            /** Price Group Id */
+            price_group_id: number | null;
+            /** Price Group Name */
+            price_group_name: string;
+        };
         /** CountAmountTotals */
         CountAmountTotals: {
             /** Amount */
             amount: number;
             /** Count */
             count: number;
+        };
+        /** CountRequest */
+        CountRequest: {
+            /** Quantity */
+            quantity: number;
         };
         /** CountryRow */
         CountryRow: {
@@ -13088,6 +13238,11 @@ export interface components {
             amount: number;
             /** Date */
             date: string;
+        };
+        /** DecidePriceRequest */
+        DecidePriceRequest: {
+            /** Price */
+            price: number | null;
         };
         /** DepartmentImportCheckRequest */
         DepartmentImportCheckRequest: {
@@ -14757,10 +14912,21 @@ export interface components {
         };
         /** InvoiceLineRow */
         InvoiceLineRow: {
+            /**
+             * Buy Unit
+             * @enum {string}
+             */
+            buy_unit: "each" | "case";
             /** Description */
             description: string;
             /** Id */
             id: number;
+            /** Is Return */
+            is_return: boolean;
+            /** Item Case Cost */
+            item_case_cost: number | null;
+            /** Item Case Size */
+            item_case_size: number | null;
             /** Item Id */
             item_id: number | null;
             /** Item Name */
@@ -14773,14 +14939,27 @@ export interface components {
             quantity: number;
             /** Unit Cost */
             unit_cost: number;
+            /** Units Per Case */
+            units_per_case: number | null;
         };
         /** InvoiceLineWrite */
         InvoiceLineWrite: {
+            /**
+             * Buy Unit
+             * @default each
+             * @enum {string}
+             */
+            buy_unit: "each" | "case";
             /**
              * Description
              * @default
              */
             description: string;
+            /**
+             * Is Return
+             * @default false
+             */
+            is_return: boolean;
             /** Item Id */
             item_id?: number | null;
             /** Line Total */
@@ -14795,6 +14974,8 @@ export interface components {
              * @default 0
              */
             unit_cost: number;
+            /** Units Per Case */
+            units_per_case?: number | null;
         };
         /** InvoiceListResponse */
         InvoiceListResponse: {
@@ -14812,6 +14993,8 @@ export interface components {
             invoice: components["schemas"]["InvoiceDetail"];
             /** Items Cost Updated */
             items_cost_updated: number;
+            /** Prices To Check */
+            prices_to_check: number;
         };
         /** InvoiceRow */
         InvoiceRow: {
@@ -14848,6 +15031,8 @@ export interface components {
         };
         /** InvoiceUpdateRequest */
         InvoiceUpdateRequest: {
+            /** Came After Count */
+            came_after_count?: boolean | null;
             /**
              * Clear Due Date
              * @default false
@@ -14875,16 +15060,13 @@ export interface components {
             subtotal?: number | null;
             /** Tax */
             tax?: number | null;
-            /**
-             * Update Item Costs
-             * @default false
-             */
-            update_item_costs: boolean;
             /** Vendor Id */
             vendor_id?: number | null;
         };
         /** InvoiceWriteRequest */
         InvoiceWriteRequest: {
+            /** Came After Count */
+            came_after_count?: boolean | null;
             /** Due Date */
             due_date?: string | null;
             /** Invoice Date */
@@ -14925,11 +15107,6 @@ export interface components {
              * @default 0
              */
             tax: number;
-            /**
-             * Update Item Costs
-             * @default false
-             */
-            update_item_costs: boolean;
             /** Vendor Id */
             vendor_id: number;
         };
@@ -14961,7 +15138,7 @@ export interface components {
              * Source
              * @enum {string}
              */
-            source: "item" | "group" | "invoice" | "import" | "register" | "start";
+            source: "item" | "group" | "invoice" | "check" | "import" | "register" | "start";
             /** User Name */
             user_name: string;
         };
@@ -15011,6 +15188,50 @@ export interface components {
             pos_code: string;
             /** Quantity */
             quantity: number;
+        };
+        /** ItemPurchaseListResponse */
+        ItemPurchaseListResponse: {
+            /** Page */
+            page: number;
+            /** Rows */
+            rows: components["schemas"]["ItemPurchaseRow"][];
+            /** Total */
+            total: number;
+            /** Total Pages */
+            total_pages: number;
+        };
+        /**
+         * ItemPurchaseRow
+         * @description One time the store bought an item (or sent it back).
+         */
+        ItemPurchaseRow: {
+            /**
+             * Buy Unit
+             * @enum {string}
+             */
+            buy_unit: "each" | "case";
+            /** Cost Of One */
+            cost_of_one: number;
+            /** Id */
+            id: number;
+            /** Invoice Date */
+            invoice_date: string;
+            /** Invoice Id */
+            invoice_id: number;
+            /** Invoice Number */
+            invoice_number: string;
+            /** Is Return */
+            is_return: boolean;
+            /** Line Total */
+            line_total: number;
+            /** Quantity */
+            quantity: number;
+            /** Unit Cost */
+            unit_cost: number;
+            /** Units Per Case */
+            units_per_case: number | null;
+            /** Vendor Name */
+            vendor_name: string;
         };
         /** ItemResponse */
         ItemResponse: {
@@ -15062,6 +15283,14 @@ export interface components {
             nacs_code: string | null;
             /** Name */
             name: string;
+            /** Pack Of Code */
+            pack_of_code: string;
+            /** Pack Of Item Id */
+            pack_of_item_id: number | null;
+            /** Pack Of Name */
+            pack_of_name: string;
+            /** Pack Units */
+            pack_units: number | null;
             /** Pos Code */
             pos_code: string;
             /** Price */
@@ -15072,6 +15301,8 @@ export interface components {
             price_group_name: string;
             /** Price Required */
             price_required: boolean;
+            /** Price To Check */
+            price_to_check: boolean;
             /** Product Id */
             product_id: number | null;
             /** Quantity Allowed */
@@ -15080,12 +15311,16 @@ export interface components {
             quantity_required: boolean;
             /** Receipt Name */
             receipt_name: string;
+            /** Register Price */
+            register_price: number | null;
             /** Return Price */
             return_price: number | null;
             /** Size */
             size: string;
             /** Source */
             source: string;
+            /** Stock Min */
+            stock_min: number | null;
             /** Taxed */
             taxed: boolean | null;
             /**
@@ -15097,6 +15332,12 @@ export interface components {
             vendor_id: number | null;
             /** Vendor Name */
             vendor_name: string;
+        };
+        /** ItemStockResponse */
+        ItemStockResponse: {
+            /** Sales Through */
+            sales_through: string | null;
+            stock: components["schemas"]["StockRow"] | null;
         };
         /**
          * ItemUpdateRequest
@@ -15149,6 +15390,10 @@ export interface components {
              * @default
              */
             name: string;
+            /** Pack Of Item Id */
+            pack_of_item_id?: number | null;
+            /** Pack Units */
+            pack_units?: number | null;
             /**
              * Pos Code
              * @default
@@ -15193,6 +15438,8 @@ export interface components {
              * @default
              */
             size: string;
+            /** Stock Min */
+            stock_min?: number | null;
             /**
              * Unit Of Measure
              * @default each
@@ -15251,6 +15498,10 @@ export interface components {
             nacs_code?: string | null;
             /** Name */
             name: string;
+            /** Pack Of Item Id */
+            pack_of_item_id?: number | null;
+            /** Pack Units */
+            pack_units?: number | null;
             /** Pos Code */
             pos_code: string;
             /**
@@ -15292,6 +15543,8 @@ export interface components {
              * @default
              */
             size: string;
+            /** Stock Min */
+            stock_min?: number | null;
             /**
              * Unit Of Measure
              * @default each
@@ -17194,6 +17447,20 @@ export interface components {
             total_pages: number;
         };
         /**
+         * PackRow
+         * @description A carton that holds an item.
+         */
+        PackRow: {
+            /** Item Id */
+            item_id: number;
+            /** Name */
+            name: string;
+            /** Pos Code */
+            pos_code: string;
+            /** Units */
+            units: number;
+        };
+        /**
          * PasskeyRegisterBeginResponse
          * @description Step one of a WebAuthn registration: the browser options (a
          *     JSON string for ``navigator.credentials.create()``) and the
@@ -17649,6 +17916,13 @@ export interface components {
         PossibleReturnedDoubleRow: {
             candidate: components["schemas"]["ReturnCheckCandidateRow"];
             transaction: components["schemas"]["BankTransactionRow"];
+        };
+        /** PriceChecksResponse */
+        PriceChecksResponse: {
+            /** At Register */
+            at_register: components["schemas"]["AtRegisterRow"][];
+            /** Costs Up */
+            costs_up: components["schemas"]["CostUpRow"][];
         };
         /** PriceGroupListResponse */
         PriceGroupListResponse: {
@@ -19789,6 +20063,59 @@ export interface components {
         StatusOkResponse: {
             /** Status */
             status: string;
+        };
+        /** StockListResponse */
+        StockListResponse: {
+            /** Low Count */
+            low_count: number;
+            /** Page */
+            page: number;
+            /** Rows */
+            rows: components["schemas"]["StockRow"][];
+            /** Sales Through */
+            sales_through: string | null;
+            /** Total */
+            total: number;
+            /** Total Pages */
+            total_pages: number;
+            /** Total Value */
+            total_value: number;
+        };
+        /**
+         * StockRow
+         * @description One counted item, in single items.
+         */
+        StockRow: {
+            /** Case Size */
+            case_size: number | null;
+            /** Counted */
+            counted: number;
+            /** Counted At */
+            counted_at: string;
+            /** Counted By */
+            counted_by: string;
+            /** Department Name */
+            department_name: string;
+            /** Is Low */
+            is_low: boolean;
+            /** Item Id */
+            item_id: number;
+            /** Name */
+            name: string;
+            /** On Hand */
+            on_hand: number;
+            /** Packs */
+            packs: components["schemas"]["PackRow"][];
+            /** Pos Code */
+            pos_code: string;
+            /** Received */
+            received: number;
+            /** Sold */
+            sold: number;
+            /** Stock Min */
+            stock_min: number | null;
+            /** Value */
+            value: number;
         };
         /**
          * StoreBookAccountChange
@@ -29209,6 +29536,227 @@ export interface operations {
             };
         };
     };
+    count_item_route_catalog_items__item_id__count_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                item_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CountRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemStockResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    forget_counts_route_catalog_items__item_id__count_delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                item_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    decide_price_route_catalog_items__item_id__price_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                item_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecidePriceRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    item_purchases_route_catalog_items__item_id__purchases_get: {
+        parameters: {
+            query?: {
+                /** @description 1-based page number */
+                page?: number;
+                /** @description Rows per page (1 to 200) */
+                per_page?: number;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                item_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemPurchaseListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    item_stock_route_catalog_items__item_id__stock_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                item_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemStockResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    price_checks_route_catalog_price_checks_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PriceChecksResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_price_groups_route_catalog_price_groups_get: {
         parameters: {
             query?: never;
@@ -29414,6 +29962,47 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ScanLookupResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_stock_route_catalog_stock_get: {
+        parameters: {
+            query?: {
+                q?: string;
+                department_id?: number | null;
+                low?: boolean;
+                /** @description 1-based page number */
+                page?: number;
+                /** @description Rows per page (1 to 200) */
+                per_page?: number;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockListResponse"];
                 };
             };
             /** @description Validation Error */

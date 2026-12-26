@@ -204,6 +204,14 @@ def local_to_utc(value: datetime | None, timezone: str | None) -> datetime | Non
     return local.astimezone(ZoneInfo("UTC")).replace(tzinfo=None)
 
 
+def utc_to_local(value: datetime, timezone: str | None) -> datetime:
+    """The other way round: a stored naive-UTC moment as the wall clock
+    of ``timezone``, to compare with a time a device wrote."""
+    return value.replace(tzinfo=ZoneInfo("UTC")).astimezone(
+        _zone(timezone),
+    ).replace(tzinfo=None)
+
+
 def display_timezone(store: Any, user: Any) -> str:
     """The zone the SPA renders every date and time in: the store's
     (Settings → General), else the person's own (store-less

@@ -6,7 +6,7 @@ The invariants under test:
   * total = subtotal + tax + other (derived, never stored),
   * line totals default to quantity × unit cost; a keyed printed
     amount wins,
-  * update_item_costs pushes linked line costs onto the price book
+  * an invoice's lines set the cost of their items
     (and only then),
   * marking paid → un-paid clears paid_on; lines replace-all on
     update,
@@ -76,11 +76,11 @@ def test_invoice_create_totals_and_line_math(client, test_store_id):
     assert lines[(item["id"], "")]["line_total"] == 26.40
     assert lines[(None, "CO2 tank refill")]["line_total"] == 19.75
     assert lines[(item["id"], "")]["item_name"] == "Cola 20oz"
-    # No cost feedback unless asked for.
-    assert body["items_cost_updated"] == 0
+    # The item costs what the bill says.
+    assert body["items_cost_updated"] == 1
     assert client.get(
         f"/api/v2/catalog/items?q=111", headers=h,
-    ).json()["rows"][0]["cost"] == 0.0
+    ).json()["rows"][0]["cost"] == 1.10
 
 
 def test_invoice_number_unique_per_vendor(client, test_store_id):
@@ -101,7 +101,7 @@ def test_invoice_number_unique_per_vendor(client, test_store_id):
     }).status_code == 201
 
 
-def test_update_item_costs_feedback(client, test_store_id):
+def test_an_invoice_changes_the_cost_of_its_items(client, test_store_id):
     h = _admin(client, test_store_id)
     vendor = _mk_vendor(client, h)
     item = _mk_item(client, h, "222", "Chips", cost=0.80)
@@ -112,7 +112,6 @@ def test_update_item_costs_feedback(client, test_store_id):
         "lines": [
             {"item_id": item["id"], "quantity": 12, "unit_cost": 0.95},
         ],
-        "update_item_costs": True,
     })
     assert resp.status_code == 201, resp.text
     assert resp.json()["items_cost_updated"] == 1
@@ -293,11 +292,11 @@ def test_invoice_create_validation_errors(client, test_store_id):
                            json={**base, field: value})
         assert resp.status_code == 422
         assert resp.json()["detail"]["field"] == field
-    # Schema-level: unknown status, negative money.
+    # Schema-level: unknown status, more money than fits.
     assert client.post("/api/v2/catalog/invoices", headers=h,
                        json={**base, "status": "void"}).status_code == 422
     assert client.post("/api/v2/catalog/invoices", headers=h,
-                       json={**base, "tax": -1}).status_code == 422
+                       json={**base, "tax": 1e12}).status_code == 422
 
 
 def test_invoice_get_detail_and_404s(client, test_store_id):
@@ -396,7 +395,7 @@ def test_invoice_update_fields_dates_and_money(client, test_store_id):
     assert resp.json()["invoice"]["due_date"] is None
 
 
-def test_invoice_update_item_costs_applies_and_validates_lines(
+def test_changed_lines_change_the_cost_and_are_validated(
     client, test_store_id,
 ):
     h = _admin(client, test_store_id)
@@ -407,7 +406,6 @@ def test_invoice_update_item_costs_applies_and_validates_lines(
     resp = client.put(url, headers=h, json={
         "lines": [{"item_id": item["id"], "quantity": 2,
                    "unit_cost": 1.5}],
-        "update_item_costs": True,
     })
     assert resp.status_code == 200, resp.text
     assert resp.json()["items_cost_updated"] == 1
@@ -425,14 +423,13 @@ def test_invoice_update_item_costs_applies_and_validates_lines(
 def test_invoice_line_total_keyed_amount_wins_and_unlinked_cost_skipped(
     client, test_store_id,
 ):
-    """update_item_costs ignores free-text lines and zero-cost lines;
-    a keyed line_total beats quantity x unit cost."""
+    """A free-text line and an all-free line change no cost; a keyed line_total beats quantity x unit cost."""
     h = _admin(client, test_store_id)
     vendor = _mk_vendor(client, h)
     item = _mk_item(client, h, "50", "Gum", cost=0.5)
     resp = client.post("/api/v2/catalog/invoices", headers=h, json={
         "vendor_id": vendor["id"], "invoice_number": "INV-K",
-        "invoice_date": "2026-08-20", "update_item_costs": True,
+        "invoice_date": "2026-08-20",
         "lines": [
             {"description": "Freight", "quantity": 1, "unit_cost": 9.0,
              "line_total": 9.5},

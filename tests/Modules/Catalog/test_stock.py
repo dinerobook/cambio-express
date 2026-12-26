@@ -1,0 +1,244 @@
+"""How many are left (owner, 2026-12-25): the last count, plus what was
+bought since, minus what the register sold since.
+
+Register rows are written the way a booked day writes them: every line
+in ``PosTransactionLine`` and the day's sum in ``PosItemDaySale``, so a
+sale read twice would show.
+"""
+from datetime import date, datetime, timedelta
+
+import pytest
+
+from tests._app import db, db_session
+from tests._modules import give_admin_boxes
+from tests.conftest import login_admin
+
+API = "/api/v2/catalog"
+# Counted at noon in Austin (18:00 UTC).
+NOON = datetime(2026, 12, 1, 18)
+DAY = date(2026, 12, 1)
+_file = iter(range(1, 10_000))
+
+
+@pytest.fixture
+def h(client, test_store_id):
+    from api.Modules.Tenancy.Models import Store
+    give_admin_boxes(test_store_id, "catalog.delete")
+    with db_session():
+        db.session.get(Store, test_store_id).timezone = "America/Chicago"
+        db.session.commit()
+    return {"Authorization": f"Bearer {login_admin(client, test_store_id)}"}
+
+
+def _call(client, h, method, path, status=200, **body):
+    kwargs = {"json": body} if method in ("post", "put") else {}
+    resp = getattr(client, method)(f"{API}{path}", headers=h, **kwargs)
+    assert resp.status_code == status, resp.text
+    return resp.json() if status < 400 else resp.json()["detail"]
+
+
+def _add(client, h, code, **fields):
+    return _call(client, h, "post", "/items", 201, pos_code=code,
+                 **{"name": f"Item {code}", "price": 2, "cost": 1, **fields})["item"]
+
+
+def _count(item, quantity, at=NOON):
+    from api.Modules.Catalog.Models import PriceBookItem
+    from api.Modules.Catalog.Services.stock import count_item
+    with db_session():
+        count_item(
+            db.session, db.session.get(PriceBookItem, item["id"]), quantity,
+            by_name="Sam", at=at,
+        )
+        db.session.commit()
+
+
+def _sell(store_id, code, at, quantity=1, *, day=None, amount=None, **line):
+    """One ticket at the register's own clock time, booked."""
+    from api.Modules.PosImport.Models import (
+        PosItemDaySale, PosTransaction, PosTransactionLine,
+    )
+    day = day or at.date()
+    amount = quantity * 200 if amount is None else amount
+    superseded = line.pop("superseded", False)
+    with db_session():
+        txn = PosTransaction(
+            store_id=store_id, business_date=day, reporting_date=day,
+            source_file=f"PJR{next(_file)}.xml", kind="sale", ended_at=at,
+            superseded=superseded,
+        )
+        db.session.add(txn)
+        db.session.flush()
+        db.session.add(PosTransactionLine(
+            transaction_id=txn.id, store_id=store_id, business_date=day,
+            reporting_date=day, pos_code=code, quantity=quantity,
+            amount_cents=amount, **line,
+        ))
+        if not line and not superseded:
+            total = db.session.query(PosItemDaySale).filter_by(
+                store_id=store_id, business_date=day, pos_code=code,
+            ).first()
+            if total is None:
+                total = PosItemDaySale(
+                    store_id=store_id, business_date=day, pos_code=code, quantity=0,
+                )
+                db.session.add(total)
+            total.quantity += quantity if amount >= 0 else -quantity
+        db.session.commit()
+
+
+def _stock(client, h, item):
+    return _call(client, h, "get", f"/items/{item['id']}/stock")["stock"]
+
+
+def _on(day, hour=15):
+    return datetime(2026, 12, 1, hour) + timedelta(days=day)
+
+
+@pytest.fixture
+def vendor(client, h):
+    return _call(client, h, "post", "/vendors", 201, name="Frio")["vendor"]
+
+
+def _buy(client, h, vendor, on, number, *lines, status=201, **fields):
+    return _call(client, h, "post", "/invoices", status, vendor_id=vendor["id"],
+                 invoice_number=number, invoice_date=on, lines=list(lines), **fields)
+
+
+def test_a_new_store_has_no_stock_until_somebody_counts(client, h, test_store_id):
+    empty = _call(client, h, "get", "/stock")
+    assert empty == {
+        "rows": [], "total": 0, "page": 1, "total_pages": 1, "low_count": 0,
+        "total_value": 0, "sales_through": None,
+    }
+    item = _add(client, h, "1")
+    _sell(test_store_id, "1", _on(0))
+    assert _stock(client, h, item) is None
+    assert _call(client, h, "get", "/stock")["rows"] == []
+
+
+def test_every_sale_after_the_count_comes_off_once(client, h, test_store_id):
+    item = _add(client, h, "1", cost=1.5, stock_min=3)
+    _count(item, 20)
+    # Before the count, the same morning and the day before: on the shelf
+    # figure already.
+    _sell(test_store_id, "1", _on(0, 11), 5)
+    _sell(test_store_id, "1", _on(-1), 5)
+    # A register day that began before the count and ended after it.
+    _sell(test_store_id, "1", _on(0, 13), 1, day=DAY - timedelta(days=1))
+    for back in range(0, 8):
+        _sell(test_store_id, "1", _on(back), 2)
+    row = _stock(client, h, item)
+    assert (row["counted"], row["sold"], row["on_hand"]) == (20, 17, 3)
+    assert row["counted_by"] == "Sam"
+    assert (row["is_low"], row["value"]) == (False, 4.5)
+    # One comes back, one more is sold twice over.
+    _sell(test_store_id, "1", _on(8), 1, amount=-200)
+    _sell(test_store_id, "1", _on(9), 2)
+    row = _stock(client, h, item)
+    assert (row["on_hand"], row["is_low"]) == (2, True)
+    body = _call(client, h, "get", "/stock?low=1")
+    assert (body["total"], body["low_count"], body["sales_through"]) == (
+        1, 1, "2026-12-10")
+
+
+def test_what_is_not_a_sale(client, h, test_store_id):
+    item = _add(client, h, "1")
+    _count(item, 5)
+    _sell(test_store_id, "1", _on(0), status="cancel")
+    _sell(test_store_id, "1", _on(0), is_fuel=True)
+    _sell(test_store_id, "1", _on(0), superseded=True)
+    assert _stock(client, h, item)["on_hand"] == 5
+
+
+def test_counted_again_starts_again(client, h, test_store_id):
+    a, b = _add(client, h, "1"), _add(client, h, "2")
+    _count(a, 20)
+    _count(b, 20)
+    for back in range(0, 10):
+        _sell(test_store_id, "1", _on(back), 1)
+        _sell(test_store_id, "2", _on(back), 1)
+    _count(b, 7, at=NOON + timedelta(days=5))
+    rows = {r["pos_code"]: r for r in _call(client, h, "get", "/stock")["rows"]}
+    assert (rows["1"]["on_hand"], rows["2"]["on_hand"]) == (10, 2)
+    # Not followed any more.
+    _call(client, h, "delete", f"/items/{a['id']}/count")
+    assert _stock(client, h, a) is None
+    # A deleted item that comes back was not counted.
+    _call(client, h, "delete", f"/items/{b['id']}")
+    assert _stock(client, h, _add(client, h, "2")) is None
+
+
+def test_the_register_spells_the_barcode_its_own_way(client, h, test_store_id):
+    item = _add(client, h, "049000006346")
+    _count(item, 10)
+    for at, code in enumerate(("049000006346", "04900000634", "0049000006346", "49000006346")):
+        _sell(test_store_id, code, _on(at * 2))
+    assert _stock(client, h, item)["sold"] == 4
+
+
+def test_a_carton_takes_its_singles(client, h, test_store_id, vendor):
+    pack = _add(client, h, "1", stock_min=30)
+    carton = _add(client, h, "2", pack_of_item_id=pack["id"], pack_units=10)
+    _count(carton, 50)
+    _sell(test_store_id, "2", _on(0))
+    _sell(test_store_id, "1", _on(5), 3)
+    _buy(client, h, vendor, "2026-12-03", "1",
+         {"item_id": carton["id"], "buy_unit": "case", "units_per_case": 3, "unit_cost": 210})
+    for item in (pack, carton):
+        row = _stock(client, h, item)
+        assert (row["item_id"], row["received"], row["sold"], row["on_hand"]) == (
+            pack["id"], 30, 13, 67)
+        assert row["packs"] == [{
+            "item_id": carton["id"], "pos_code": "2", "name": "Item 2", "units": 10}]
+    # One row for the two of them.
+    assert _call(client, h, "get", "/stock")["total"] == 1
+
+
+def test_bought_since_the_count(client, h, vendor):
+    item = _add(client, h, "1")
+    _count(item, 10)
+    line = {"item_id": item["id"], "quantity": 4, "unit_cost": 1}
+    _buy(client, h, vendor, "2026-11-30", "a", line)
+    _buy(client, h, vendor, "2026-12-02", "b", {**line, "buy_unit": "case", "units_per_case": 6})
+    _buy(client, h, vendor, "2026-12-03", "c", {**line, "is_return": True})
+    row = _stock(client, h, item)
+    assert (row["received"], row["on_hand"]) == (20, 30)
+
+
+def test_an_invoice_of_the_day_of_the_count_asks_once(client, h, vendor):
+    item, other = _add(client, h, "1"), _add(client, h, "2")
+    _count(item, 10)
+    line = {"item_id": item["id"], "quantity": 4, "unit_cost": 1}
+    asked = _buy(client, h, vendor, "2026-12-01", "a", line, status=409)
+    assert (asked["code"], asked["item"]) == ("counted_same_day", "Item 1")
+    # Nothing was saved, and an item nobody counted asks nothing.
+    assert _call(client, h, "get", "/invoices")["total"] == 0
+    _buy(client, h, vendor, "2026-12-01", "b", {**line, "item_id": other["id"]})
+    # On the shelf when counted: in the count already.
+    before = _buy(client, h, vendor, "2026-12-01", "a", line, came_after_count=False)
+    assert _stock(client, h, item)["on_hand"] == 10
+    after = _buy(client, h, vendor, "2026-12-01", "c", line, came_after_count=True)
+    assert _stock(client, h, item)["on_hand"] == 14
+    # Saved again: it was answered.
+    url = f"/invoices/{after['invoice']['id']}"
+    _call(client, h, "put", url, lines=[{**line, "quantity": 5}])
+    assert _stock(client, h, item)["on_hand"] == 15
+    # A new date is a new question; another day needs none.
+    _call(client, h, "put", url, invoice_date="2026-12-02")
+    assert _stock(client, h, item)["on_hand"] == 15
+    assert _call(client, h, "put", url, 409, invoice_date="2026-12-01")["code"] == (
+        "counted_same_day")
+    assert before["invoice"]["line_count"] == 1
+
+
+def test_counting_and_finding(client, h):
+    a = _add(client, h, "111", name="Cola", stock_min=5)
+    _add(client, h, "222", name="Chips")
+    got = _call(client, h, "post", f"/items/{a['id']}/count", quantity=4)["stock"]
+    assert (got["on_hand"], got["is_low"], got["value"]) == (4, True, 4)
+    assert got["counted_by"]
+    assert _call(client, h, "get", "/stock?q=col")["total"] == 1
+    assert _call(client, h, "get", "/stock?q=chi")["total"] == 0
+    for bad in (-1, None):
+        _call(client, h, "post", f"/items/{a['id']}/count", 422, quantity=bad)

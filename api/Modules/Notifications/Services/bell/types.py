@@ -25,6 +25,7 @@ BellKind = Literal[
     "check_cashing.ctr_due",
     "departments.missing",
     "payment_types.unplaced",
+    "price_book.cost_up",
     "store_invite.pending",
 ]
 

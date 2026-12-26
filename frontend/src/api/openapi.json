@@ -2663,6 +2663,41 @@
         "title": "AssignRoleRequest",
         "type": "object"
       },
+      "AtRegisterRow": {
+        "additionalProperties": false,
+        "description": "An item the register sells at another price than the price book.",
+        "properties": {
+          "item_id": {
+            "title": "Item Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "pos_code": {
+            "title": "Pos Code",
+            "type": "string"
+          },
+          "price": {
+            "title": "Price",
+            "type": "number"
+          },
+          "register_price": {
+            "title": "Register Price",
+            "type": "number"
+          }
+        },
+        "required": [
+          "item_id",
+          "pos_code",
+          "name",
+          "price",
+          "register_price"
+        ],
+        "title": "AtRegisterRow",
+        "type": "object"
+      },
       "BadCheckBrief": {
         "additionalProperties": false,
         "description": "A cashed check's bad check, on its row.",
@@ -4658,6 +4693,7 @@
               "check_cashing.ctr_due",
               "departments.missing",
               "payment_types.unplaced",
+              "price_book.cost_up",
               "store_invite.pending"
             ],
             "title": "Kind",
@@ -8410,6 +8446,80 @@
         "title": "CompanyStat",
         "type": "object"
       },
+      "CostUpRow": {
+        "additionalProperties": false,
+        "description": "An item whose cost went up since its price was decided.",
+        "properties": {
+          "cost": {
+            "title": "Cost",
+            "type": "number"
+          },
+          "cost_was": {
+            "title": "Cost Was",
+            "type": "number"
+          },
+          "item_id": {
+            "title": "Item Id",
+            "type": "integer"
+          },
+          "items": {
+            "title": "Items",
+            "type": "integer"
+          },
+          "margin_goal": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Margin Goal"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "pos_code": {
+            "title": "Pos Code",
+            "type": "string"
+          },
+          "price": {
+            "title": "Price",
+            "type": "number"
+          },
+          "price_group_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Group Id"
+          },
+          "price_group_name": {
+            "title": "Price Group Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "item_id",
+          "pos_code",
+          "name",
+          "price_group_id",
+          "price_group_name",
+          "items",
+          "price",
+          "cost",
+          "cost_was",
+          "margin_goal"
+        ],
+        "title": "CostUpRow",
+        "type": "object"
+      },
       "CountAmountTotals": {
         "additionalProperties": false,
         "properties": {
@@ -8427,6 +8537,22 @@
           "amount"
         ],
         "title": "CountAmountTotals",
+        "type": "object"
+      },
+      "CountRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "quantity": {
+            "maximum": 10000000.0,
+            "minimum": 0.0,
+            "title": "Quantity",
+            "type": "number"
+          }
+        },
+        "required": [
+          "quantity"
+        ],
+        "title": "CountRequest",
         "type": "object"
       },
       "CountryRow": {
@@ -9711,6 +9837,29 @@
           "amount"
         ],
         "title": "DaySales",
+        "type": "object"
+      },
+      "DecidePriceRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "price": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 10000000000.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price"
+          }
+        },
+        "required": [
+          "price"
+        ],
+        "title": "DecidePriceRequest",
         "type": "object"
       },
       "DepartmentImportCheckRequest": {
@@ -14731,6 +14880,14 @@
       "InvoiceLineRow": {
         "additionalProperties": false,
         "properties": {
+          "buy_unit": {
+            "enum": [
+              "each",
+              "case"
+            ],
+            "title": "Buy Unit",
+            "type": "string"
+          },
           "description": {
             "title": "Description",
             "type": "string"
@@ -14738,6 +14895,32 @@
           "id": {
             "title": "Id",
             "type": "integer"
+          },
+          "is_return": {
+            "title": "Is Return",
+            "type": "boolean"
+          },
+          "item_case_cost": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Case Cost"
+          },
+          "item_case_size": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Case Size"
           },
           "item_id": {
             "anyOf": [
@@ -14769,6 +14952,17 @@
           "unit_cost": {
             "title": "Unit Cost",
             "type": "number"
+          },
+          "units_per_case": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Units Per Case"
           }
         },
         "required": [
@@ -14776,7 +14970,12 @@
           "item_id",
           "item_name",
           "item_pos_code",
+          "item_case_size",
+          "item_case_cost",
           "description",
+          "buy_unit",
+          "units_per_case",
+          "is_return",
           "quantity",
           "unit_cost",
           "line_total"
@@ -14787,11 +14986,25 @@
       "InvoiceLineWrite": {
         "additionalProperties": false,
         "properties": {
+          "buy_unit": {
+            "default": "each",
+            "enum": [
+              "each",
+              "case"
+            ],
+            "title": "Buy Unit",
+            "type": "string"
+          },
           "description": {
             "default": "",
             "maxLength": 160,
             "title": "Description",
             "type": "string"
+          },
+          "is_return": {
+            "default": false,
+            "title": "Is Return",
+            "type": "boolean"
           },
           "item_id": {
             "anyOf": [
@@ -14831,6 +15044,19 @@
             "minimum": 0.0,
             "title": "Unit Cost",
             "type": "number"
+          },
+          "units_per_case": {
+            "anyOf": [
+              {
+                "maximum": 1000000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Units Per Case"
           }
         },
         "title": "InvoiceLineWrite",
@@ -14877,11 +15103,16 @@
           "items_cost_updated": {
             "title": "Items Cost Updated",
             "type": "integer"
+          },
+          "prices_to_check": {
+            "title": "Prices To Check",
+            "type": "integer"
           }
         },
         "required": [
           "invoice",
-          "items_cost_updated"
+          "items_cost_updated",
+          "prices_to_check"
         ],
         "title": "InvoiceResponse",
         "type": "object"
@@ -14987,6 +15218,17 @@
       "InvoiceUpdateRequest": {
         "additionalProperties": false,
         "properties": {
+          "came_after_count": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Came After Count"
+          },
           "clear_due_date": {
             "default": false,
             "title": "Clear Due Date",
@@ -15062,7 +15304,7 @@
             "anyOf": [
               {
                 "maximum": 10000000000.0,
-                "minimum": 0.0,
+                "minimum": -10000000000.0,
                 "type": "number"
               },
               {
@@ -15111,7 +15353,7 @@
             "anyOf": [
               {
                 "maximum": 10000000000.0,
-                "minimum": 0.0,
+                "minimum": -10000000000.0,
                 "type": "number"
               },
               {
@@ -15124,7 +15366,7 @@
             "anyOf": [
               {
                 "maximum": 10000000000.0,
-                "minimum": 0.0,
+                "minimum": -10000000000.0,
                 "type": "number"
               },
               {
@@ -15132,11 +15374,6 @@
               }
             ],
             "title": "Tax"
-          },
-          "update_item_costs": {
-            "default": false,
-            "title": "Update Item Costs",
-            "type": "boolean"
           },
           "vendor_id": {
             "anyOf": [
@@ -15157,6 +15394,17 @@
       "InvoiceWriteRequest": {
         "additionalProperties": false,
         "properties": {
+          "came_after_count": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Came After Count"
+          },
           "due_date": {
             "anyOf": [
               {
@@ -15199,7 +15447,7 @@
           "other": {
             "default": 0,
             "maximum": 10000000000.0,
-            "minimum": 0.0,
+            "minimum": -10000000000.0,
             "title": "Other",
             "type": "number"
           },
@@ -15230,21 +15478,16 @@
           "subtotal": {
             "default": 0,
             "maximum": 10000000000.0,
-            "minimum": 0.0,
+            "minimum": -10000000000.0,
             "title": "Subtotal",
             "type": "number"
           },
           "tax": {
             "default": 0,
             "maximum": 10000000000.0,
-            "minimum": 0.0,
+            "minimum": -10000000000.0,
             "title": "Tax",
             "type": "number"
-          },
-          "update_item_costs": {
-            "default": false,
-            "title": "Update Item Costs",
-            "type": "boolean"
           },
           "vendor_id": {
             "minimum": 1.0,
@@ -15317,6 +15560,7 @@
               "item",
               "group",
               "invoice",
+              "check",
               "import",
               "register",
               "start"
@@ -15466,6 +15710,119 @@
           "in_price_book"
         ],
         "title": "ItemMovementRow",
+        "type": "object"
+      },
+      "ItemPurchaseListResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ItemPurchaseRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "total_pages": {
+            "title": "Total Pages",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rows",
+          "total",
+          "page",
+          "total_pages"
+        ],
+        "title": "ItemPurchaseListResponse",
+        "type": "object"
+      },
+      "ItemPurchaseRow": {
+        "additionalProperties": false,
+        "description": "One time the store bought an item (or sent it back).",
+        "properties": {
+          "buy_unit": {
+            "enum": [
+              "each",
+              "case"
+            ],
+            "title": "Buy Unit",
+            "type": "string"
+          },
+          "cost_of_one": {
+            "title": "Cost Of One",
+            "type": "number"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "invoice_date": {
+            "title": "Invoice Date",
+            "type": "string"
+          },
+          "invoice_id": {
+            "title": "Invoice Id",
+            "type": "integer"
+          },
+          "invoice_number": {
+            "title": "Invoice Number",
+            "type": "string"
+          },
+          "is_return": {
+            "title": "Is Return",
+            "type": "boolean"
+          },
+          "line_total": {
+            "title": "Line Total",
+            "type": "number"
+          },
+          "quantity": {
+            "title": "Quantity",
+            "type": "number"
+          },
+          "unit_cost": {
+            "title": "Unit Cost",
+            "type": "number"
+          },
+          "units_per_case": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Units Per Case"
+          },
+          "vendor_name": {
+            "title": "Vendor Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "invoice_id",
+          "invoice_number",
+          "invoice_date",
+          "vendor_name",
+          "quantity",
+          "buy_unit",
+          "units_per_case",
+          "is_return",
+          "unit_cost",
+          "line_total",
+          "cost_of_one"
+        ],
+        "title": "ItemPurchaseRow",
         "type": "object"
       },
       "ItemResponse": {
@@ -15663,6 +16020,36 @@
             "title": "Name",
             "type": "string"
           },
+          "pack_of_code": {
+            "title": "Pack Of Code",
+            "type": "string"
+          },
+          "pack_of_item_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pack Of Item Id"
+          },
+          "pack_of_name": {
+            "title": "Pack Of Name",
+            "type": "string"
+          },
+          "pack_units": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pack Units"
+          },
           "pos_code": {
             "title": "Pos Code",
             "type": "string"
@@ -15690,6 +16077,10 @@
             "title": "Price Required",
             "type": "boolean"
           },
+          "price_to_check": {
+            "title": "Price To Check",
+            "type": "boolean"
+          },
           "product_id": {
             "anyOf": [
               {
@@ -15713,6 +16104,17 @@
             "title": "Receipt Name",
             "type": "string"
           },
+          "register_price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Register Price"
+          },
           "return_price": {
             "anyOf": [
               {
@@ -15731,6 +16133,17 @@
           "source": {
             "title": "Source",
             "type": "string"
+          },
+          "stock_min": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stock Min"
           },
           "taxed": {
             "anyOf": [
@@ -15807,10 +16220,49 @@
           "linked_item_code",
           "linked_item_name",
           "is_for_sale",
+          "stock_min",
+          "pack_of_item_id",
+          "pack_of_code",
+          "pack_of_name",
+          "pack_units",
+          "register_price",
+          "price_to_check",
           "source",
           "product_id"
         ],
         "title": "ItemRow",
+        "type": "object"
+      },
+      "ItemStockResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "sales_through": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sales Through"
+          },
+          "stock": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StockRow"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "stock",
+          "sales_through"
+        ],
+        "title": "ItemStockResponse",
         "type": "object"
       },
       "ItemUpdateRequest": {
@@ -16001,6 +16453,31 @@
             "title": "Name",
             "type": "string"
           },
+          "pack_of_item_id": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pack Of Item Id"
+          },
+          "pack_units": {
+            "anyOf": [
+              {
+                "maximum": 100000.0,
+                "minimum": 2.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pack Units"
+          },
           "pos_code": {
             "default": "",
             "maxLength": 100,
@@ -16071,6 +16548,19 @@
             "maxLength": 40,
             "title": "Size",
             "type": "string"
+          },
+          "stock_min": {
+            "anyOf": [
+              {
+                "maximum": 1000000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stock Min"
           },
           "unit_of_measure": {
             "default": "each",
@@ -16287,6 +16777,31 @@
             "title": "Name",
             "type": "string"
           },
+          "pack_of_item_id": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pack Of Item Id"
+          },
+          "pack_units": {
+            "anyOf": [
+              {
+                "maximum": 100000.0,
+                "minimum": 2.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pack Units"
+          },
           "pos_code": {
             "maxLength": 100,
             "minLength": 1,
@@ -16356,6 +16871,19 @@
             "maxLength": 40,
             "title": "Size",
             "type": "string"
+          },
+          "stock_min": {
+            "anyOf": [
+              {
+                "maximum": 1000000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stock Min"
           },
           "unit_of_measure": {
             "default": "each",
@@ -20331,6 +20859,36 @@
         "title": "PLTransactionsResponse",
         "type": "object"
       },
+      "PackRow": {
+        "additionalProperties": false,
+        "description": "A carton that holds an item.",
+        "properties": {
+          "item_id": {
+            "title": "Item Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "pos_code": {
+            "title": "Pos Code",
+            "type": "string"
+          },
+          "units": {
+            "title": "Units",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "item_id",
+          "pos_code",
+          "name",
+          "units"
+        ],
+        "title": "PackRow",
+        "type": "object"
+      },
       "PasskeyRegisterBeginResponse": {
         "additionalProperties": false,
         "description": "Step one of a WebAuthn registration: the browser options (a\nJSON string for ``navigator.credentials.create()``) and the\nsigned token the client echoes back on ``/register/finish``.",
@@ -21573,6 +22131,31 @@
           "candidate"
         ],
         "title": "PossibleReturnedDoubleRow",
+        "type": "object"
+      },
+      "PriceChecksResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "at_register": {
+            "items": {
+              "$ref": "#/components/schemas/AtRegisterRow"
+            },
+            "title": "At Register",
+            "type": "array"
+          },
+          "costs_up": {
+            "items": {
+              "$ref": "#/components/schemas/CostUpRow"
+            },
+            "title": "Costs Up",
+            "type": "array"
+          }
+        },
+        "required": [
+          "costs_up",
+          "at_register"
+        ],
+        "title": "PriceChecksResponse",
         "type": "object"
       },
       "PriceGroupListResponse": {
@@ -26339,6 +26922,162 @@
           "status"
         ],
         "title": "StatusOkResponse",
+        "type": "object"
+      },
+      "StockListResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "low_count": {
+            "title": "Low Count",
+            "type": "integer"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/StockRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "sales_through": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sales Through"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "total_pages": {
+            "title": "Total Pages",
+            "type": "integer"
+          },
+          "total_value": {
+            "title": "Total Value",
+            "type": "number"
+          }
+        },
+        "required": [
+          "rows",
+          "total",
+          "page",
+          "total_pages",
+          "low_count",
+          "total_value",
+          "sales_through"
+        ],
+        "title": "StockListResponse",
+        "type": "object"
+      },
+      "StockRow": {
+        "additionalProperties": false,
+        "description": "One counted item, in single items.",
+        "properties": {
+          "case_size": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case Size"
+          },
+          "counted": {
+            "title": "Counted",
+            "type": "number"
+          },
+          "counted_at": {
+            "title": "Counted At",
+            "type": "string"
+          },
+          "counted_by": {
+            "title": "Counted By",
+            "type": "string"
+          },
+          "department_name": {
+            "title": "Department Name",
+            "type": "string"
+          },
+          "is_low": {
+            "title": "Is Low",
+            "type": "boolean"
+          },
+          "item_id": {
+            "title": "Item Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "on_hand": {
+            "title": "On Hand",
+            "type": "number"
+          },
+          "packs": {
+            "items": {
+              "$ref": "#/components/schemas/PackRow"
+            },
+            "title": "Packs",
+            "type": "array"
+          },
+          "pos_code": {
+            "title": "Pos Code",
+            "type": "string"
+          },
+          "received": {
+            "title": "Received",
+            "type": "number"
+          },
+          "sold": {
+            "title": "Sold",
+            "type": "number"
+          },
+          "stock_min": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stock Min"
+          },
+          "value": {
+            "title": "Value",
+            "type": "number"
+          }
+        },
+        "required": [
+          "item_id",
+          "pos_code",
+          "name",
+          "department_name",
+          "case_size",
+          "on_hand",
+          "counted",
+          "counted_at",
+          "counted_by",
+          "received",
+          "sold",
+          "stock_min",
+          "is_low",
+          "value",
+          "packs"
+        ],
+        "title": "StockRow",
         "type": "object"
       },
       "StoreBookAccountChange": {
@@ -46821,6 +47560,491 @@
         ]
       }
     },
+    "/catalog/items/{item_id}/count": {
+      "delete": {
+        "operationId": "forget_counts_route_catalog_items__item_id__count_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Item Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Forget Counts Route",
+        "tags": [
+          "catalog"
+        ]
+      },
+      "post": {
+        "operationId": "count_item_route_catalog_items__item_id__count_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Item Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CountRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemStockResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Count Item Route",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
+    "/catalog/items/{item_id}/price": {
+      "post": {
+        "operationId": "decide_price_route_catalog_items__item_id__price_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Item Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecidePriceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Decide Price Route",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
+    "/catalog/items/{item_id}/purchases": {
+      "get": {
+        "operationId": "item_purchases_route_catalog_items__item_id__purchases_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Item Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "1-based page number",
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "description": "1-based page number",
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Rows per page (1 to 200)",
+            "in": "query",
+            "name": "per_page",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Rows per page (1 to 200)",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Per Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemPurchaseListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Item Purchases Route",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
+    "/catalog/items/{item_id}/stock": {
+      "get": {
+        "operationId": "item_stock_route_catalog_items__item_id__stock_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Item Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemStockResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Item Stock Route",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
+    "/catalog/price-checks": {
+      "get": {
+        "operationId": "price_checks_route_catalog_price_checks_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceChecksResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Price Checks Route",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
     "/catalog/price-groups": {
       "get": {
         "operationId": "list_price_groups_route_catalog_price_groups_get",
@@ -47275,6 +48499,136 @@
           }
         },
         "summary": "Lookup Product Route",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
+    "/catalog/stock": {
+      "get": {
+        "operationId": "list_stock_route_catalog_stock_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 160,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "department_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Department Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "low",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Low",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "1-based page number",
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "description": "1-based page number",
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Rows per page (1 to 200)",
+            "in": "query",
+            "name": "per_page",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Rows per page (1 to 200)",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Per Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Stock Route",
         "tags": [
           "catalog"
         ]

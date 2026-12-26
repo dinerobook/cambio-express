@@ -123,3 +123,54 @@ def test_the_register_adds_no_item(test_store_id):
     _send(test_store_id, _file("2026-12-02", "10:00:00"))
     with db_session():
         assert db.session.query(PriceBookItem).count() == 0
+
+
+# ── A price changed here, not at the register yet ──────────
+
+
+def _set_price(item_id, dollars, when):
+    from datetime import datetime
+    from api.Modules.Catalog.Models import PriceBookItem
+    from api.Modules.Catalog.Services.prices import By, set_price_and_cost
+    with db_session():
+        row = db.session.get(PriceBookItem, item_id)
+        set_price_and_cost(
+            db.session, row, price_cents=round(dollars * 100), cost_cents=100,
+            by=By("check", "Sam"), at=datetime.fromisoformat(when),
+        )
+        db.session.commit()
+
+
+def _at_register(store_id):
+    from api.Modules.Catalog.Services.price_checks import at_the_register
+    with db_session():
+        return [
+            (i.price_cents, i.register_price_cents)
+            for i in at_the_register(db.session, store_id)
+        ]
+
+
+def test_the_old_price_at_the_register_does_not_undo_a_new_one(test_store_id, item):
+    _send(test_store_id, _file("2026-12-02", "10:00:00", price="2.49"))
+    assert _at_register(test_store_id) == []
+    _set_price(item, 2.69, "2026-12-02T18:00")
+    # Known at once, and still so after more sales at the old price.
+    assert _at_register(test_store_id) == [(269, 249)]
+    _send(test_store_id, _file("2026-12-03", "10:00:00", price="2.49"))
+    assert _price(item)[0] == 269
+    assert _at_register(test_store_id) == [(269, 249)]
+    # Changed at the register too: nothing left to do.
+    _send(test_store_id, _file("2026-12-04", "10:00:00", price="2.69"))
+    assert _at_register(test_store_id) == []
+    # From then on a price changed at the register changes ours.
+    _send(test_store_id, _file("2026-12-05", "10:00:00", price="2.79"))
+    assert _price(item)[0] == 279
+
+
+def test_an_item_the_register_has_not_sold_yet(test_store_id, item):
+    _set_price(item, 2.69, "2026-12-02T18:00")
+    # Nobody knows what the register asks before it sells one.
+    assert _at_register(test_store_id) == []
+    _send(test_store_id, _file("2026-12-03", "10:00:00", price="2.49"))
+    assert _price(item)[0] == 269
+    assert _at_register(test_store_id) == [(269, 249)]

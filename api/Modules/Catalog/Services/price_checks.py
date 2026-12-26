@@ -1,0 +1,135 @@
+"""Prices to check: what a person should look at, never changed by itself.
+
+Two lists:
+
+* **The cost went up** (``costs_up``). A purchase invoice raised what an
+  item costs, and its price no longer reaches the goal, or its margin
+  slipped (``prices.needs_a_look``). The person takes a new price or
+  keeps the one there; either way the price is decided at today's cost
+  and the row goes. The items of a price group are one row: they share
+  the price.
+* **The register asks another price** (``at_the_register``). A price was
+  changed here and the register still sells at its own. It goes by
+  itself with the first sale at the new price.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from sqlalchemy.orm import Session, selectinload
+
+from api.Modules.Catalog.Models import PriceBookItem
+from api.Modules.Catalog.Services.prices import By, needs_a_look, set_price_and_cost
+
+
+@dataclass(frozen=True)
+class CostUp:
+    # The item whose price does worst; it speaks for its price group.
+    item: PriceBookItem
+    # How many items take the price.
+    items: int
+
+
+def _checked(db: Session, store_id: int) -> list[PriceBookItem]:
+    return (
+        db.query(PriceBookItem)
+          .options(selectinload(PriceBookItem.price_group))
+          .filter(
+              PriceBookItem.store_id == store_id,
+              PriceBookItem.is_active.is_(True),
+              PriceBookItem.price_required.is_(False),
+              PriceBookItem.price_cents > 0,
+              PriceBookItem.cost_cents > PriceBookItem.price_cost_cents,
+          )
+          .order_by(PriceBookItem.name, PriceBookItem.id)
+          .all()
+    )
+
+
+def look_at(item: PriceBookItem) -> bool:
+    return not item.price_required and needs_a_look(
+        int(item.price_cents or 0), int(item.cost_cents or 0),
+        int(item.price_cost_cents or 0), item.margin_goal,
+    )
+
+
+def _group(db: Session, item: PriceBookItem) -> list[PriceBookItem]:
+    """The items whose price is this one's."""
+    if item.price_group_id is None:
+        return [item]
+    return (
+        db.query(PriceBookItem)
+          .filter_by(
+              store_id=item.store_id, price_group_id=item.price_group_id,
+              is_active=True,
+          )
+          .all()
+    )
+
+
+def costs_up(db: Session, store_id: int) -> list[CostUp]:
+    out: list[CostUp] = []
+    of_group: dict[int, PriceBookItem] = {}
+    for item in _checked(db, store_id):
+        if not look_at(item):
+            continue
+        if item.price_group_id is None:
+            out.append(CostUp(item, 1))
+            continue
+        worst = of_group.get(int(item.price_group_id))
+        if worst is None or int(item.cost_cents) > int(worst.cost_cents):
+            of_group[int(item.price_group_id)] = item
+    out += [CostUp(item, len(_group(db, item))) for item in of_group.values()]
+    return sorted(out, key=lambda row: (str(row.item.name).lower(), row.item.id))
+
+
+def count_costs_up(db: Session, store_id: int) -> int:
+    """How many rows the list has: a price group is one."""
+    singles, groups = 0, set()
+    for item in _checked(db, store_id):
+        if not look_at(item):
+            continue
+        if item.price_group_id is None:
+            singles += 1
+        else:
+            groups.add(int(item.price_group_id))
+    return singles + len(groups)
+
+
+def at_the_register(db: Session, store_id: int) -> list[PriceBookItem]:
+    return (
+        db.query(PriceBookItem)
+          .filter(
+              PriceBookItem.store_id == store_id,
+              PriceBookItem.is_active.is_(True),
+              PriceBookItem.price_required.is_(False),
+              PriceBookItem.register_price_at.isnot(None),
+              PriceBookItem.register_price_cents != PriceBookItem.price_cents,
+          )
+          .order_by(PriceBookItem.name, PriceBookItem.id)
+          .all()
+    )
+
+
+def decide_price(
+    db: Session, item: PriceBookItem, price_cents: int | None, by: By,
+) -> int:
+    """A new price for the item and its price group, or (None) the one
+    it has. How many prices changed."""
+    changed = 0
+    price = int(item.price_cents) if price_cents is None else price_cents
+    for one in _group(db, item):
+        if price_cents is not None:
+            changed += set_price_and_cost(
+                db, one, price_cents=price,
+                cost_cents=int(one.cost_cents or 0), by=by,
+            )
+        one.price_cost_cents = one.cost_cents
+    db.flush()
+    return changed
+
+
+__all__ = [
+    "CostUp", "at_the_register", "costs_up", "count_costs_up",
+    "decide_price", "look_at",
+]

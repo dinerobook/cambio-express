@@ -918,3 +918,44 @@ class TestAchPulls:
         _override(on, "reconcile_one_place", False)
         assert "batches.ach_review" not in _kinds(client, admin)
         assert _item(client, admin, "bank.to_check")["count"] >= 1
+
+
+class TestPricesToCheck:
+    """Owner, 2026-12-25: a purchase raised a cost, so somebody should
+    look at the price."""
+
+    @pytest.fixture
+    def on(self, on):
+        _override(on, "module_price_book", True)
+        return on
+
+    def _cost_up(self, store_id):
+        from api.Modules.Catalog.Models import PriceBookItem
+        with db_session():
+            item = PriceBookItem(
+                store_id=store_id, pos_code="1", name="Cola",
+                price_cents=149, cost_cents=120, price_cost_cents=100,
+            )
+            db.session.add(item)
+            db.session.commit()
+            return item.id
+
+    def test_shows_until_the_price_is_decided(self, client, admin, on):
+        assert "price_book.cost_up" not in _kinds(client, admin)
+        item_id = self._cost_up(on)
+        item = _item(client, admin, "price_book.cost_up")
+        assert (item["count"], item["urgency"], item["day"]) == (1, "due", None)
+        assert client.post(
+            f"/api/v2/catalog/items/{item_id}/price", headers=admin,
+            json={"price": None},
+        ).status_code == 200
+        assert "price_book.cost_up" not in _kinds(client, admin)
+
+    def test_not_without_the_box_or_the_module(self, client, admin, on):
+        from tests._modules import set_store_modules
+        self._cost_up(on)
+        emp, token = make_employee_client(on)
+        assert "price_book.cost_up" not in _kinds(
+            emp, {"Authorization": f"Bearer {token}"})
+        set_store_modules(on, "module_price_book", enabled=False)
+        assert "price_book.cost_up" not in _kinds(client, admin)

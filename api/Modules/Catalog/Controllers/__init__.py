@@ -30,15 +30,27 @@ Mounts at `/api/v2/catalog/*`:
   GET  /products/lookup?code=    what a scanned code is: this store's
                                  item and/or the shared product
                                  (fills the item form). Read-only.
+  GET  /items/{id}/purchases     every time it was bought
+  POST /items/{id}/price         a price decided on Prices to check
+                                 ({price}; null = the one it has stays)
+  GET  /items/{id}/stock         how many are left
+  POST /items/{id}/count         how many are on the shelf now
+  DELETE /items/{id}/count       stop following its stock
+  GET  /price-checks             costs that went up, and prices to
+                                 change at the register
+  GET  /stock                    every counted item
+                                 (?q=&department_id=&low=1)
   POST /import/modisoft          check (apply=false) or import a
                                  Modisoft price book export (.xlsx)
   GET  /invoices                 paginated invoice list
                                  (?q=&vendor_id=&status=)
   GET  /invoices/{id}            invoice detail with lines
-  POST /invoices                 create invoice (+ optional
-                                 update_item_costs feedback)
+  POST /invoices                 create invoice; its items cost what
+                                 it says from its date on
   PUT  /invoices/{id}            update invoice / replace lines
   DELETE /invoices/{id}          delete invoice
+
+The stock and Prices to check routes are in ``stock.py``.
 
 Cashiers (employees) hold catalog.read so they can look items up;
 catalog management (create/update) needs admin rights, and deleting
@@ -71,6 +83,7 @@ from api.Modules.Catalog.Models import (
     PriceGroup,
     Product,
     PurchaseInvoice,
+    PurchaseInvoiceLine,
     Vendor,
 )
 from api.Modules.Catalog.Requests import (
@@ -88,6 +101,8 @@ from api.Modules.Catalog.Requests import (
     ItemChangeListResponse,
     ItemChangeRow,
     ItemListResponse,
+    ItemPurchaseListResponse,
+    ItemPurchaseRow,
     ItemResponse,
     ItemRow,
     ItemUpdateRequest,
@@ -129,7 +144,11 @@ from api.Modules.Catalog.Services import (
 )
 from api.Core.Money import to_cents
 from api.Modules.Catalog.Services.barcodes import shown_code
-from api.Modules.Catalog.Services.errors import GroupPriceQuestion
+from api.Modules.Catalog.Services.errors import (
+    CountQuestion, GroupPriceQuestion,
+)
+from api.Modules.Catalog.Services.invoices import Saved
+from api.Modules.Catalog.Services.item_costs import purchases_query
 from api.Modules.Catalog.Services.item_lists import (
     add_row,
     change_group_items,
@@ -147,6 +166,7 @@ from api.Modules.Catalog.Services.modisoft_import import (
     ImportReport,
     run_import,
 )
+from api.Modules.Catalog.Services.price_checks import look_at
 from api.Modules.Catalog.Services.prices import By, changes_query
 from api.Modules.Catalog.Services.products import lookup_scan_code
 
@@ -218,6 +238,17 @@ def _item_row(i: PriceBookItem) -> ItemRow:
         linked_item_code=i.linked_item.pos_code if i.linked_item else "",
         linked_item_name=i.linked_item.name if i.linked_item else "",
         is_for_sale=bool(i.is_for_sale),
+        stock_min=i.stock_min,
+        pack_of_item_id=i.pack_of_item_id,
+        pack_of_code=i.pack_of.pos_code if i.pack_of else "",
+        pack_of_name=i.pack_of.name if i.pack_of else "",
+        pack_units=i.pack_units,
+        register_price=(
+            _dollars(i.register_price_cents)
+            if i.register_price_at is not None and not i.price_required
+            and i.register_price_cents != i.price_cents else None
+        ),
+        price_to_check=look_at(i),
         source=i.source or "manual",
         product_id=i.product_id,
     )
@@ -418,8 +449,45 @@ def item_changes_route(
     )
 
 
+@router.get("/items/{item_id}/purchases", response_model=ItemPurchaseListResponse)
+def item_purchases_route(
+    item_id: int = Path(..., ge=1),
+    pagination: PaginationParams = Depends(pagination_dep),
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> ItemPurchaseListResponse:
+    sid = resolve_store_scope(claims)
+    require_permission(claims, "catalog", "read")
+
+    def row(line: PurchaseInvoiceLine) -> ItemPurchaseRow:
+        bill = line.invoice
+        return ItemPurchaseRow(
+            id=line.id, invoice_id=bill.id,
+            invoice_number=bill.invoice_number,
+            invoice_date=bill.invoice_date.isoformat(),
+            vendor_name=bill.vendor.name if bill.vendor else "",
+            quantity=float(line.quantity or 0), buy_unit=line.buy_unit,
+            units_per_case=line.units_per_case,
+            is_return=bool(line.is_return), unit_cost=line.unit_cost,
+            line_total=line.line_total,
+            cost_of_one=(
+                round(line.line_total / line.units, 2) if line.units else 0.0
+            ),
+        )
+
+    payload = paginate(purchases_query(db, sid, item_id), pagination, adapter=row)
+    return ItemPurchaseListResponse(
+        rows=payload["rows"], total=payload["total"],
+        page=payload["page"], total_pages=payload["total_pages"],
+    )
+
+
 def _item_conflict(exc: CatalogConflictError) -> HTTPException:
-    """A price group's question carries what the page asks with."""
+    """A question to the person carries what the page asks with."""
+    if isinstance(exc, CountQuestion):
+        return HTTPException(status_code=409, detail={
+            "code": "counted_same_day", "message": str(exc), "item": exc.item,
+        })
     if isinstance(exc, GroupPriceQuestion):
         return HTTPException(status_code=409, detail={
             "code": "price_group", "message": str(exc),
@@ -832,13 +900,34 @@ def _invoice_row(inv: PurchaseInvoice, *, with_lines: bool = False):
                 item_pos_code=(
                     (line.item.pos_code or "") if line.item else ""
                 ),
+                item_case_size=line.item.case_size if line.item else None,
+                item_case_cost=(
+                    _dollars(line.item.case_cost_cents) if line.item else None
+                ),
                 description=line.description or "",
+                buy_unit=line.buy_unit,
+                units_per_case=line.units_per_case,
+                is_return=bool(line.is_return),
                 quantity=float(line.quantity or 0),
                 unit_cost=line.unit_cost,
                 line_total=line.line_total,
             )
             for line in inv.lines
         ],
+    )
+
+
+def _saved_response(db: Session, saved: Saved) -> InvoiceResponse:
+    changed = (
+        db.query(PriceBookItem).filter(
+            PriceBookItem.id.in_(saved.cost_changed),
+            PriceBookItem.is_active.is_(True),
+        ).all() if saved.cost_changed else []
+    )
+    return InvoiceResponse(
+        invoice=_invoice_row(saved.invoice, with_lines=True),
+        items_cost_updated=len(changed),
+        prices_to_check=sum(look_at(item) for item in changed),
     )
 
 
@@ -910,7 +999,7 @@ def get_invoice_route(
         raise HTTPException(status_code=404, detail="Invoice not found")
     return InvoiceResponse(
         invoice=_invoice_row(invoice, with_lines=True),
-        items_cost_updated=0,
+        items_cost_updated=0, prices_to_check=0,
     )
 
 
@@ -923,7 +1012,7 @@ def create_invoice_route(
     sid = resolve_store_scope(claims)
     require_permission(claims, "purchases", "create")
     try:
-        invoice, updated = create_invoice(
+        saved = create_invoice(
             db, sid, _invoice_dates_or_422(body),
             created_by=int(claims["sub"]),
             by_name=operator_display_name(claims),
@@ -931,7 +1020,8 @@ def create_invoice_route(
     except CatalogNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
     except CatalogConflictError as exc:
-        raise HTTPException(status_code=409, detail=str(exc))
+        raise _item_conflict(exc)
+    invoice = saved.invoice
     audit_operator(
         db, claims, action="create_purchase_invoice",
         target_type="purchase_invoice", target_id=str(invoice.id),
@@ -942,10 +1032,7 @@ def create_invoice_route(
         ),
     )
     db.commit()
-    return InvoiceResponse(
-        invoice=_invoice_row(invoice, with_lines=True),
-        items_cost_updated=updated,
-    )
+    return _saved_response(db, saved)
 
 
 @router.put("/invoices/{invoice_id}", response_model=InvoiceResponse)
@@ -958,24 +1045,22 @@ def update_invoice_route(
     sid = resolve_store_scope(claims)
     require_permission(claims, "purchases", "update")
     try:
-        invoice, updated = update_invoice(
+        saved = update_invoice(
             db, sid, invoice_id, _invoice_dates_or_422(body),
             by_name=operator_display_name(claims),
         )
     except CatalogNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
     except CatalogConflictError as exc:
-        raise HTTPException(status_code=409, detail=str(exc))
+        raise _item_conflict(exc)
+    invoice = saved.invoice
     audit_operator(
         db, claims, action="update_purchase_invoice",
         target_type="purchase_invoice", target_id=str(invoice.id),
         summary=f"invoice {invoice.invoice_number} updated",
     )
     db.commit()
-    return InvoiceResponse(
-        invoice=_invoice_row(invoice, with_lines=True),
-        items_cost_updated=updated,
-    )
+    return _saved_response(db, saved)
 
 
 @router.delete(
@@ -990,7 +1075,9 @@ def delete_invoice_route(
     sid = resolve_store_scope(claims)
     require_permission(claims, "purchases", "delete")
     try:
-        invoice = delete_invoice(db, sid, invoice_id)
+        invoice = delete_invoice(
+            db, sid, invoice_id, by_name=operator_display_name(claims),
+        )
     except CatalogNotFoundError:
         raise HTTPException(status_code=404, detail="Invoice not found")
     audit_operator(

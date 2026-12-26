@@ -7,7 +7,12 @@ price book and the sale is newer than the price there, the item takes
 it, with "Register" in its price history.
 
 * Only items the store already has: nothing is added by the register.
-* An older sale that arrives late changes nothing (``price_at``).
+* Only when the REGISTER's price changes (``register_price_cents`` is
+  the last one it sold at). A price a person set here stays while the
+  register still sells at the old one; Prices to check lists it as one
+  to change at the register.
+* An older sale that arrives late changes nothing (``price_at``,
+  ``register_price_at``).
 * Sales only: a refund, a voided line, training, a line whose price the
   cashier typed, fuel, or no price at all says nothing about the shelf.
 * An item whose price is typed at the register keeps what it has.
@@ -20,7 +25,7 @@ Measured on two real stores' journals (2026-12-25): of 8,111 codes sold,
 from __future__ import annotations
 
 from datetime import datetime
-from typing import TYPE_CHECKING, Iterable
+from typing import TYPE_CHECKING, Any, Iterable
 
 from sqlalchemy.orm import Session
 
@@ -109,10 +114,18 @@ def take_register_prices(
         return 0
     zone = db.query(Store.timezone).filter_by(id=store_id).scalar()
     changed = 0
+    item: Any
     for code, item in items.items():
         sold_at, price_cents = newest[code]
         at = local_to_utc(sold_at, zone)
         assert at is not None
+        if item.register_price_at is not None and item.register_price_at > at:
+            continue
+        said = item.register_price_cents
+        if said == price_cents:
+            item.register_price_at = item.register_price_at or at
+            continue
+        item.register_price_cents, item.register_price_at = price_cents, at
         if item.price_required or (
             item.price_at is not None and item.price_at >= at
         ):

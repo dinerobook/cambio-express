@@ -102,7 +102,25 @@ def shown_code(key: str) -> str:
     return key
 
 
+def spellings(raw: object) -> list[str]:
+    """Every way a register may write this code: as it is, padded to 13
+    or 14, and a UPC-A without its first zeros or its check digit."""
+    code = normalize_scan_code(raw)
+    out = [code.raw]
+    if code.kind == "gtin" and code.key is not None:
+        out += [code.key, code.key.lstrip("0")]
+        out += [
+            code.key[zeros:] for zeros in (1, 2, 6)
+            if code.key.startswith("0" * zeros)
+        ]
+        if code.key.startswith("00"):
+            body = code.key[2:-1]
+            out += [body] + ([body[1:]] if body.startswith("0") else [])
+    return list(dict.fromkeys(c for c in out if c))
+
+
 __all__ = [
     "MAX_CODE_LENGTH", "SHARED_FROM", "ScanCode", "ScanKind", "check_digit",
     "has_valid_check_digit", "normalize_scan_code", "shown_code",
+    "spellings",
 ]

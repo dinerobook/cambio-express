@@ -320,3 +320,42 @@ def test_without_day_close_read_the_items_are_refused(client, test_store_id, day
 
 def test_anonymous_is_rejected(client):
     assert _get(client, {}).status_code == 401
+
+
+def test_a_past_sale_keeps_the_cost_of_its_day(client, test_store_id):
+    """Bought at $2 from 1 December and at $3 from the 9th: a sale of
+    the 8th is costed at $2, whatever the item costs now."""
+    from api.Modules.Catalog.Models import ItemCost
+    with db_session():
+        item = PriceBookItem(
+            store_id=test_store_id, pos_code="611269001303", name="Red Bull",
+            price_cents=500, cost_cents=300,
+        )
+        db.session.add(item)
+        db.session.flush()
+        for day, cents in ((1, 200), (9, 300)):
+            db.session.add(ItemCost(
+                store_id=test_store_id, item_id=item.id,
+                from_date=date(2025, 12, day), cost_cents=cents,
+            ))
+        item_id = item.id
+        _ticket(test_store_id, no="300", hour=9, lines=[
+            {"pos_code": "611269001303", "description": "RED BULL", "qty": 2,
+             "amount": 1000, "regular": 500},
+        ])
+        db.session.commit()
+    url = f"{URL}?start={DAY}&end={DAY}"
+    h = _admin(client, test_store_id)
+    body = client.get(url, headers=h).json()
+    assert (body["total"], body["total_cost"], body["rows"][0]["cost"]) == (1, 4.0, 4.0)
+    # A sale before the first cost we know takes that one; two costs of
+    # one day are one row, the last.
+    with db_session():
+        db.session.query(ItemCost).filter_by(cost_cents=200).delete()
+        db.session.add(ItemCost(
+            store_id=test_store_id, item_id=item_id,
+            from_date=date(2025, 12, 9), cost_cents=350,
+        ))
+        db.session.commit()
+    body = client.get(url, headers=h).json()
+    assert (body["total"], body["total_cost"]) == (1, 6.0)

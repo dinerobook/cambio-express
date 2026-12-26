@@ -5,6 +5,8 @@
   "exception item"): NULL in the column = the department's.
 * **A new price on an item in a price group is the price of the whole
   group.** The person says yes first (``price_whole_group``).
+* **A carton holds N of another item** (``pack_of_item_id``,
+  ``pack_units``): one level only. Its stock is kept on that item.
 * A deleted item (``is_active`` False) comes back when its scan code is
   added again, with what was typed now.
 """
@@ -29,6 +31,7 @@ from api.Modules.Catalog.Services.item_lists import (
 )
 from api.Modules.Catalog.Services.prices import By, set_price_and_cost
 from api.Modules.Catalog.Services.products import link_item
+from api.Modules.Catalog.Services.stock import forget_counts
 from api.Modules.DayClose.Models import Department
 
 # Column slugs the price book sorts by (``?sort=``); anything else =
@@ -64,6 +67,7 @@ def items_query(
               selectinload(PriceBookItem.category),
               selectinload(PriceBookItem.price_group),
               selectinload(PriceBookItem.linked_item),
+              selectinload(PriceBookItem.pack_of),
           )
           .filter(
               PriceBookItem.store_id == store_id,
@@ -144,6 +148,22 @@ def _check_links(
         if linked == item_id:
             raise CatalogConflictError("An item cannot be linked to itself.")
         live_item(db, store_id, linked)
+    if fields.get("pack_of_item_id") is not None:
+        single = live_item(db, store_id, int(fields["pack_of_item_id"]))
+        if single.id == item_id:
+            raise CatalogConflictError("An item cannot hold itself.")
+        if single.pack_of_item_id is not None:
+            raise CatalogConflictError(
+                f'"{single.name}" is itself a carton. Pick the single item.'
+            )
+        if item_id is not None and db.query(PriceBookItem.id).filter_by(
+            store_id=store_id, pack_of_item_id=item_id, is_active=True,
+        ).first():
+            raise CatalogConflictError(
+                "Another item holds this one, so it cannot be a carton."
+            )
+        if (fields.get("pack_units") or 0) < 2:
+            raise CatalogConflictError("Type how many it holds: 2 or more.")
 
 
 # Fields stored as they are sent; None = follows the department, or
@@ -153,7 +173,7 @@ _PLAIN = (
     "linked_item_id", "case_size", "margin_goal", "min_age",
     "is_taxable", "is_ebt", "is_discountable", "unit_of_measure",
     "price_required", "quantity_allowed", "quantity_required",
-    "is_for_sale",
+    "is_for_sale", "stock_min", "pack_of_item_id", "pack_units",
 )
 _TEXT = ("item_number", "size")
 # Request field → cents column; None = not there.
@@ -187,6 +207,11 @@ def _put(item: PriceBookItem, fields: dict[str, Any]) -> None:
     # Passport: asked for only where more than one may be sold.
     if not item.quantity_allowed:
         item.quantity_required = False
+    # A carton's stock is the single's.
+    if item.pack_of_item_id is None:
+        item.pack_units = None
+    else:
+        item.stock_min = None
 
 
 def _name(fields: dict[str, Any]) -> str:
@@ -293,6 +318,8 @@ def update_item(
     if "name" in changes:
         item.name = _name(changes)
     group_was = item.price_group_id
+    if changes.get("pack_of_item_id") is not None and item.pack_of_item_id is None:
+        forget_counts(db, item)
     _put(item, changes)
     price_was = int(item.price_cents or 0)
     set_price_and_cost(
@@ -325,12 +352,19 @@ def update_item(
 
 def delete_item(db: Session, store_id: int, item_id: int) -> PriceBookItem:
     """Take an item off the price book. Past sales keep its cost and
-    past invoices its name; an item sold together with it is not any
-    more."""
+    past invoices its name; an item sold together with it, or a carton
+    that holds it, stands alone. Nobody follows its stock any more."""
     item = live_item(db, store_id, item_id)
+    if item.pack_of_item_id is None:
+        forget_counts(db, item)
     db.query(PriceBookItem).filter_by(
         store_id=store_id, linked_item_id=item.id,
     ).update({PriceBookItem.linked_item_id: None}, synchronize_session=False)
+    db.query(PriceBookItem).filter_by(
+        store_id=store_id, pack_of_item_id=item.id,
+    ).update({
+        PriceBookItem.pack_of_item_id: None, PriceBookItem.pack_units: None,
+    }, synchronize_session=False)
     item.is_active = False
     db.flush()
     return item
