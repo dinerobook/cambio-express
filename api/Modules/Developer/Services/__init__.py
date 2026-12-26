@@ -412,12 +412,18 @@ def file_detail(
     f = _get(db, store_id, file_id)
     if f is None:
         return None
-    raw = gzip.decompress(f.content_gz)
-    encoding = declared_encoding(raw)
-    shown = raw[:SHOW_LIMIT_BYTES]
     return {
         "file": mark_repeats(db, store_id, [file_row(f)])[0],
         "same_transaction": same_transaction_files(db, store_id, f),
+        **xml_text(gzip.decompress(f.content_gz)),
+    }
+
+
+def xml_text(raw: bytes) -> dict[str, Any]:
+    """A kept file as text for its page, cut at ``SHOW_LIMIT_BYTES``."""
+    encoding = declared_encoding(raw)
+    shown = raw[:SHOW_LIMIT_BYTES]
+    return {
         "size_bytes": len(raw),
         "xml": shown.decode(encoding, errors="replace"),
         "encoding": encoding,
@@ -623,5 +629,5 @@ __all__ = [
     "delete_files", "delete_locks", "delete_plan", "file_detail",
     "file_row", "is_developer", "list_files", "mark_repeats", "raw_file",
     "safe_filename", "same_transaction_files",
-    "store_name", "summary", "superadmin_developer",
+    "store_name", "summary", "superadmin_developer", "xml_text",
 ]

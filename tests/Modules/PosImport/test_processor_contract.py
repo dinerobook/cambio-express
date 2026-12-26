@@ -99,6 +99,10 @@ def test_mirrored_rate_limits_match_the_routes():
     assert upload == (
         f"{_int('UploadLimitPerMinute')}/minute;{_int('UploadLimitPerHour')}/hour"
     )
+    # Each folder's route has the limit to itself (slowapi counts per
+    # route), so the Processor paces them apart.
+    boinbox = _limit_on("api/Modules/PosImport/Controllers/__init__.py", "agent_upload_boinbox_route")
+    assert boinbox == upload
     pair = _limit_on("api/Modules/PosImport/Controllers/__init__.py", "agent_pair_route")
     assert pair.startswith(f"{_int('PairLimitPerMinute')}/minute")
 
@@ -110,7 +114,8 @@ def test_every_path_the_windows_app_calls_is_a_live_route():
         (m, r.path) for r in api_app.routes if isinstance(r, APIRoute)
         for m in r.methods or ()
     }
-    calls = {"UploadPath": "POST", "PairPath": "POST", "HealthPath": "GET"}
+    calls = {"UploadPath": "POST", "BoInBoxUploadPath": "POST",
+             "PairPath": "POST", "HealthPath": "GET"}
     for name, method in calls.items():
         path = _str(name)
         assert path.startswith(PREFIX), name

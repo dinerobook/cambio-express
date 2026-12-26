@@ -188,6 +188,8 @@ export const ROUTE_ACCESS: RouteAccess[] = [
   // the page sends anyone else home, and the server refuses its
   // routes to everyone but that superadmin (api/Modules/Developer).
   { path: "/developer/files", roles: ["admin", "employee"] },
+  { path: "/developer/files/boinbox", roles: ["admin", "employee"] },
+  { path: "/developer/files/boinbox/:id", roles: ["admin", "employee"] },
   { path: "/developer/files/:id", roles: ["admin", "employee"] },
   // Purchase invoices are their own box (vendor costs), not the
   // price book's.

@@ -3,7 +3,9 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.ComTypes;
 using System.Runtime.Versioning;
+using System.Security.Principal;
 using System.Text;
+using System.Xml.Linq;
 
 namespace DineroBook.Processor;
 
@@ -41,16 +43,38 @@ public static class NoPromptLaunch
     public static string DesktopShortcut => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory), ShortcutName);
 
-    /// <summary><c>schtasks</c> arguments that (re)create the task. ONCE at a
-    /// time already past: it never starts by itself, only from the shortcut.
-    /// /RL HIGHEST: with administrator rights. /IT: only while the person is
-    /// signed in (it is a window).</summary>
-    public static IReadOnlyList<string> CreateArguments(string managerExe) =>
-    [
-        "/Create", "/F", "/TN", TaskName,
-        "/TR", "\"" + managerExe + "\" " + FromTaskOption,
-        "/SC", "ONCE", "/ST", "00:00", "/RL", "HIGHEST", "/IT",
-    ];
+    /// <summary><c>schtasks</c> arguments that (re)create the task from
+    /// <see cref="TaskXml"/>.</summary>
+    public static IReadOnlyList<string> CreateArguments(string xmlFile) => ["/Create", "/F", "/TN", TaskName, "/XML", xmlFile];
+
+    /// <summary>The task. It has no trigger: it never starts by itself, only
+    /// from the shortcut. HighestAvailable: with administrator rights.
+    /// InteractiveToken: only while the person is signed in (it is a window).
+    /// As XML, because only there can Windows be told not to end it after
+    /// three days, and to start it on battery too.</summary>
+    /// <param name="user">Whose it is, as a SID.</param>
+    public static string TaskXml(string managerExe, string user)
+    {
+        XNamespace ns = "http://schemas.microsoft.com/windows/2004/02/mit/task";
+        return "<?xml version=\"1.0\" encoding=\"UTF-16\"?>\r\n" + new XElement(ns + "Task", new XAttribute("version", "1.2"),
+            new XElement(ns + "Triggers"),
+            new XElement(ns + "Principals", new XElement(ns + "Principal", new XAttribute("id", "Author"),
+                new XElement(ns + "UserId", user),
+                new XElement(ns + "LogonType", "InteractiveToken"),
+                new XElement(ns + "RunLevel", "HighestAvailable"))),
+            new XElement(ns + "Settings",
+                // A second one only brings the open window to the front.
+                new XElement(ns + "MultipleInstancesPolicy", "Parallel"),
+                new XElement(ns + "DisallowStartIfOnBatteries", "false"),
+                new XElement(ns + "StopIfGoingOnBatteries", "false"),
+                new XElement(ns + "AllowStartOnDemand", "true"),
+                new XElement(ns + "Enabled", "true"),
+                new XElement(ns + "ExecutionTimeLimit", "PT0S")),
+            new XElement(ns + "Actions", new XAttribute("Context", "Author"),
+                new XElement(ns + "Exec",
+                    new XElement(ns + "Command", managerExe),
+                    new XElement(ns + "Arguments", FromTaskOption))));
+    }
 
     public static IReadOnlyList<string> RunArguments => ["/Run", "/TN", TaskName];
 
@@ -65,7 +89,21 @@ public static class NoPromptLaunch
     /// <exception cref="InvalidOperationException">schtasks refused.</exception>
     public static void Register(string managerExe)
     {
-        Execute(CreateArguments(managerExe), "register the no-prompt start");
+        using (var me = WindowsIdentity.GetCurrent())
+        {
+            // Beside the program, never in the person's own temp folder: what
+            // this file says runs with administrator rights.
+            var xml = Path.Combine(Path.GetDirectoryName(managerExe)!, "manager-task.xml");
+            File.WriteAllText(xml, TaskXml(managerExe, me.User!.Value), Encoding.Unicode);
+            try
+            {
+                Execute(CreateArguments(xml), "register the no-prompt start");
+            }
+            finally
+            {
+                File.Delete(xml);
+            }
+        }
         WriteShortcut(DesktopShortcut, Schtasks, ShortcutArguments, managerExe,
             Path.GetDirectoryName(managerExe) ?? "",
             "Opens DineroBook Manager with administrator rights, without the Windows prompt");

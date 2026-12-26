@@ -15,7 +15,14 @@ Mounts at ``/api/v2/developer/*`` (module docstring: who may call):
                                      range of booked days (superadmin
                                      only, audited)
 
-The raw route never answers as XML: a file from a register is
+  GET  /developer/boinbox-files      the files of Passport's BOInBox
+                                     folder (paged), what a back
+                                     office wrote for Passport
+  GET  /developer/boinbox-files/{id} one of them, with its XML
+  GET  /developer/boinbox-files/{id}/raw
+                                     as the raw route above
+
+The raw routes never answer as XML: a file from a register is
 untrusted input, and served as XML a browser would render (and
 could run) it. As ``text/plain`` with ``nosniff`` (on every
 response, invariant 22) it is only ever text.
@@ -30,17 +37,21 @@ from sqlalchemy.orm import Session
 from api.Core.Audit import audit_operator, audit_superadmin
 from api.Core.Clock import parse_iso_day
 from api.Core.Database import get_db
-from api.Core.Pagination import PaginationParams
+from api.Core.Pagination import PaginationParams, pagination_dep
 from api.Modules.Auth.Controllers import get_principal
 from api.Modules.Auth.Services.principal import resolve_store_scope
 from api.Modules.Developer.Requests import (
-    DevDeleteFilesRequest, DevDeleteFilesResponse, DevDeletePreviewResponse,
+    DevBoInBoxDetailResponse, DevBoInBoxListResponse, DevDeleteFilesRequest,
+    DevDeleteFilesResponse, DevDeletePreviewResponse,
     DevFileDetailResponse, DevFileListResponse,
 )
 from api.Modules.Developer.Services import (
     DeleteRangeError, DeveloperQueryError, delete_files, delete_locks,
     delete_plan, file_detail, is_developer, list_files, raw_file,
     safe_filename, store_name, superadmin_developer,
+)
+from api.Modules.Developer.Services.boinbox import (
+    boinbox_detail, boinbox_raw, list_boinbox_files,
 )
 
 router = APIRouter(prefix="/developer", tags=["developer"])
@@ -212,7 +223,13 @@ def raw_file_route(
     found = raw_file(db, sid, file_id)
     if found is None:
         raise HTTPException(status_code=404, detail="File not found")
-    name, raw, encoding = found
+    return _raw_answer(*found, download=download)
+
+
+def _raw_answer(
+    name: str, raw: bytes, encoding: str, *, download: bool,
+) -> Response:
+    """A kept file as plain text, or its exact bytes as an attachment."""
     filename = safe_filename(name)
     if download:
         return Response(
@@ -232,3 +249,67 @@ def raw_file_route(
             "Cache-Control": "no-store",
         },
     )
+
+
+# ── BOInBox ────────────────────────────────────────────────
+
+
+@router.get("/boinbox-files", response_model=DevBoInBoxListResponse)
+def list_boinbox_files_route(
+    q: str = Query("", max_length=120),
+    kind: str = Query("", max_length=20),
+    start: str = Query("", max_length=10, description="YYYY-MM-DD"),
+    end: str = Query("", max_length=10, description="YYYY-MM-DD"),
+    sort: str = Query("received", max_length=20),
+    direction: str = Query("desc", max_length=4),
+    pagination: PaginationParams = Depends(pagination_dep),
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> DevBoInBoxListResponse:
+    """The files a back office wrote for the store's Passport, newest
+    first. ``kind`` is ``item`` / ``fuel_price`` / ``report_request`` /
+    ``other`` / "" (all); the dates are the days they were received."""
+    sid = _developer_store(db, claims)
+    start_d = parse_iso_day(start, field="start") if start else None
+    end_d = parse_iso_day(end, field="end") if end else None
+    try:
+        result = list_boinbox_files(
+            db, sid, pagination, q=q, kind=kind,
+            start=start_d, end=end_d, sort=sort, direction=direction,
+        )
+    except DeveloperQueryError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    return DevBoInBoxListResponse(
+        **result, store_id=sid, store_name=store_name(db, sid),
+    )
+
+
+@router.get(
+    "/boinbox-files/{file_id}", response_model=DevBoInBoxDetailResponse,
+)
+def boinbox_detail_route(
+    file_id: int = Path(..., ge=1),
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> DevBoInBoxDetailResponse:
+    sid = _developer_store(db, claims)
+    detail = boinbox_detail(db, sid, file_id)
+    if detail is None:
+        raise HTTPException(status_code=404, detail="File not found")
+    return DevBoInBoxDetailResponse(
+        **detail, store_id=sid, store_name=store_name(db, sid),
+    )
+
+
+@router.get("/boinbox-files/{file_id}/raw", response_class=Response)
+def boinbox_raw_route(
+    file_id: int = Path(..., ge=1),
+    download: bool = Query(False),
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> Response:
+    sid = _developer_store(db, claims)
+    found = boinbox_raw(db, sid, file_id)
+    if found is None:
+        raise HTTPException(status_code=404, detail="File not found")
+    return _raw_answer(*found, download=download)

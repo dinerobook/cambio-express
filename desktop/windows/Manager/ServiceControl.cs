@@ -28,7 +28,8 @@ internal static class ServiceControl
     public const string Name = DataPaths.ServiceName;
     public const string DisplayName = "DineroBook Processor";
     public const string Description =
-        "Sends Gilbarco Passport's register files (BOOutbox) to DineroBook. Read only: it never moves, changes or deletes Passport's files.";
+        "Sends Gilbarco Passport's files (BOOutBox, and BOInBox when turned on) to DineroBook. "
+        + "It deletes a file from BOOutBox only when \"Delete files from XMLGateway\" is on in DineroBook Manager.";
     public const string ProcessorExe = "DineroBookProcessor.exe";
     public const string ManagerExe = "DineroBookManager.exe";
 
@@ -103,29 +104,49 @@ internal static class ServiceControl
     }
 
     /// <summary>Copies the program to Program Files, creates the service or
-    /// points it at the new copy (as NetworkService either way), and leaves
-    /// it stopped.</summary>
-    public static void InstallOrUpdate(string sourceExe)
+    /// points it at the new copy (as NetworkService either way), and starts
+    /// it. When that fails, a service that was running runs again.</summary>
+    /// <param name="beforeStart">What must be ready before it runs.</param>
+    /// <returns>What went wrong beside it, or "".</returns>
+    public static string InstallOrUpdate(string sourceExe, Action beforeStart)
     {
         if (!File.Exists(sourceExe))
         {
             throw new FileNotFoundException($"Put {ProcessorExe} in the same folder as {ManagerExe}, then try again.", sourceExe);
         }
         var before = Query();
-        if (before.Installed) Stop();
+        try
+        {
+            if (before.Installed) Stop();
+            var note = Install(sourceExe, before);
+            beforeStart();
+            Start();
+            return note;
+        }
+        catch
+        {
+            if (IsUp(before)) StartAgain();
+            throw;
+        }
+    }
 
+    private static string Install(string sourceExe, Info before)
+    {
+        var note = "";
         Directory.CreateDirectory(InstallFolder);
-        CopyIfDifferent(sourceExe, InstalledExe);
+        CopyIfDifferent(sourceExe, InstalledExe, FileCopy.Patience);
         if (Environment.ProcessPath is { } me && File.Exists(me))
         {
             // A handy copy next to the service; another Manager running
             // from there must not stop the install.
             try
             {
-                CopyIfDifferent(me, Path.Combine(InstallFolder, ManagerExe));
+                CopyIfDifferent(me, InstalledManagerExe, TimeSpan.FromSeconds(2));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
+                note = "The desktop shortcut still opens the older DineroBook Manager: close every other DineroBook Manager window, "
+                       + $"then choose Install / Update again. ({Faults.Describe(ex)})";
             }
         }
 
@@ -183,6 +204,46 @@ internal static class ServiceControl
         {
             throw new InvalidOperationException($"The service runs as {after.Account}, not {Account}.");
         }
+        return note;
+    }
+
+    private static bool IsUp(Info info) =>
+        info.Installed && info.Status is ServiceControllerStatus.Running or ServiceControllerStatus.StartPending;
+
+    /// <summary>After something failed: the files must go on. The first
+    /// error is the one to show, so this one is only logged.</summary>
+    private static void StartAgain()
+    {
+        try
+        {
+            using var sc = new ServiceController(Name);
+            if (sc.Status == ServiceControllerStatus.StopPending) sc.WaitForStatus(ServiceControllerStatus.Stopped, WaitFor);
+            Start();
+        }
+        catch (Exception ex)
+        {
+            ManagerLog.Failed("The service could not be started again: " + Faults.Describe(ex));
+        }
+    }
+
+    /// <summary>Does <paramref name="work"/> with the service stopped. One
+    /// that was running runs again afterwards, whatever happened.</summary>
+    public static T WhileStopped<T>(Func<T> work)
+    {
+        var before = Query();
+        T result;
+        try
+        {
+            if (before.Installed) Stop();
+            result = work();
+        }
+        catch
+        {
+            if (IsUp(before)) StartAgain();
+            throw;
+        }
+        if (IsUp(before)) Start();
+        return result;
     }
 
     public static void Start()
@@ -203,7 +264,15 @@ internal static class ServiceControl
 
     public static void Restart()
     {
-        Stop();
+        try
+        {
+            Stop();
+        }
+        catch
+        {
+            StartAgain();
+            throw;
+        }
         Start();
     }
 
@@ -247,6 +316,7 @@ internal static class ServiceControl
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 Thread.Sleep(500);
+                if (i == 19) ManagerLog.Failed($"Could not delete {InstalledExe}: {Faults.Describe(ex)}");
             }
         }
     }
@@ -263,13 +333,14 @@ internal static class ServiceControl
         catch (Exception ex) when (ex is System.Security.SecurityException or InvalidOperationException or ArgumentException)
         {
             // Not fatal: the service then writes errors under ".NET Runtime".
+            ManagerLog.Failed("Could not register the Event Log source: " + Faults.Describe(ex));
         }
     }
 
-    private static void CopyIfDifferent(string from, string to)
+    private static void CopyIfDifferent(string from, string to, TimeSpan patience)
     {
         if (string.Equals(Path.GetFullPath(from), Path.GetFullPath(to), StringComparison.OrdinalIgnoreCase)) return;
-        File.Copy(from, to, overwrite: true);
+        FileCopy.Over(from, to, patience);
     }
 
     /// <summary>sc.exe from System32 (never from PATH).</summary>
@@ -288,7 +359,8 @@ internal static class ServiceControl
         p.WaitForExit();
         if (p.ExitCode != 0)
         {
-            throw new InvalidOperationException($"sc {args[0]} failed ({p.ExitCode}): {output.Trim()}");
+            // sc ends with Windows' own error number.
+            throw new Win32Exception(p.ExitCode, $"sc {args[0]} failed: {output.Trim()}");
         }
     }
 

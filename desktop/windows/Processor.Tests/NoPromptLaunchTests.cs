@@ -1,3 +1,4 @@
+using System.Xml.Linq;
 using DineroBook.Processor;
 using Xunit;
 
@@ -17,16 +18,28 @@ public class NoPromptLaunchTests
     [Fact]
     public void The_task_starts_the_Program_Files_copy_with_highest_privileges_and_never_by_itself()
     {
-        var args = NoPromptLaunch.CreateArguments(Installed);
+        Assert.Equal(["/Create", "/F", "/TN", NoPromptLaunch.TaskName, "/XML", @"C:\x\task.xml"], NoPromptLaunch.CreateArguments(@"C:\x\task.xml"));
 
-        Assert.Equal("/Create", args[0]);
-        Assert.Equal(NoPromptLaunch.TaskName, args[args.ToList().IndexOf("/TN") + 1]);
-        // The program, quoted, plus the flag that stops it sending itself round again.
-        Assert.Equal("\"" + Installed + "\" --from-task", args[args.ToList().IndexOf("/TR") + 1]);
-        Assert.Equal("HIGHEST", args[args.ToList().IndexOf("/RL") + 1]);
-        Assert.Equal("ONCE", args[args.ToList().IndexOf("/SC") + 1]);
-        Assert.Contains("/IT", args);
-        Assert.Contains("/F", args);
+        var task = XDocument.Parse(NoPromptLaunch.TaskXml(Installed, "S-1-5-21-1").Replace("UTF-16", "utf-8")).Root!;
+        string Value(string name) => task.Descendants().Single(e => e.Name.LocalName == name).Value;
+        Assert.Equal(Installed, Value("Command"));
+        // The flag that stops it sending itself round again.
+        Assert.Equal("--from-task", Value("Arguments"));
+        Assert.Equal("HighestAvailable", Value("RunLevel"));
+        Assert.Equal("InteractiveToken", Value("LogonType"));
+        Assert.Equal("S-1-5-21-1", Value("UserId"));
+        Assert.Empty(task.Descendants().Single(e => e.Name.LocalName == "Triggers").Elements());
+    }
+
+    /// <summary>Windows ends a task after three days, and starts none on
+    /// battery, unless told otherwise.</summary>
+    [Fact]
+    public void The_window_is_never_ended_by_Windows_and_opens_on_battery_too()
+    {
+        var xml = NoPromptLaunch.TaskXml(Installed, "S-1-5-21-1");
+        Assert.Contains("<ExecutionTimeLimit>PT0S</ExecutionTimeLimit>", xml);
+        Assert.Contains("<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>", xml);
+        Assert.Contains("<StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>", xml);
     }
 
     [Fact]

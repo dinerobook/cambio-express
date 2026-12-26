@@ -4473,6 +4473,62 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/developer/boinbox-files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Boinbox Files Route
+         * @description The files a back office wrote for the store's Passport, newest
+         *     first. ``kind`` is ``item`` / ``fuel_price`` / ``report_request`` /
+         *     ``other`` / "" (all); the dates are the days they were received.
+         */
+        get: operations["list_boinbox_files_route_developer_boinbox_files_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/developer/boinbox-files/{file_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Boinbox Detail Route */
+        get: operations["boinbox_detail_route_developer_boinbox_files__file_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/developer/boinbox-files/{file_id}/raw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Boinbox Raw Route */
+        get: operations["boinbox_raw_route_developer_boinbox_files__file_id__raw_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/developer/files": {
         parameters: {
             query?: never;
@@ -5414,15 +5470,35 @@ export interface paths {
          *     free. Commits its own transactions: the file first, so it is kept
          *     whatever happens next, then what it makes due
          *     (``book_after_upload``). Staging isn't an operator mutation, so
-         *     there's no audit row to co-commit.
-         *
-         *     The key carries no JWT, so the store's gates are asked here
-         *     (``agent_store_block``): a disabled store is 403, a frozen or
-         *     lapsed one 402 with the subscription gate's ``reason``, and
-         *     nothing is staged or booked. Checked after the key, so a
-         *     stranger never learns a store's state.
+         *     there's no audit row to co-commit. A store closed to uploads
+         *     (``_uploading_store``) stages and books nothing.
          */
         post: operations["agent_upload_route_posimport_agent_upload_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/posimport/agent/upload-boinbox": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Agent Upload Boinbox Route
+         * @description One file of Passport's BOInBox folder, with the same key, gates
+         *     and answer as ``/agent/upload``. It is only kept, for Developer →
+         *     Files (``stage_boinbox_file``): it books nothing and has no
+         *     business day. A route of its own so the two folders never share a
+         *     rate limit: a busy one cannot hold up the other (owner,
+         *     2026-12-25).
+         */
+        post: operations["agent_upload_boinbox_route_posimport_agent_upload_boinbox_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -13413,6 +13489,71 @@ export interface components {
             tax_rate?: number | null;
             /** Type Group */
             type_group?: string | null;
+        };
+        /** DevBoInBoxDetailResponse */
+        DevBoInBoxDetailResponse: {
+            /** Encoding */
+            encoding: string;
+            file: components["schemas"]["DevBoInBoxRow"];
+            /** Line Count */
+            line_count: number;
+            /** Size Bytes */
+            size_bytes: number;
+            /** Store Id */
+            store_id: number;
+            /** Store Name */
+            store_name: string;
+            /** Truncated */
+            truncated: boolean;
+            /** Xml */
+            xml: string;
+        };
+        /** DevBoInBoxListResponse */
+        DevBoInBoxListResponse: {
+            /** Page */
+            page: number;
+            /** Rows */
+            rows: components["schemas"]["DevBoInBoxRow"][];
+            /** Store Id */
+            store_id: number;
+            /** Store Name */
+            store_name: string;
+            summary: components["schemas"]["DevBoInBoxSummary"];
+            /** Total */
+            total: number;
+            /** Total Pages */
+            total_pages: number;
+        };
+        /** DevBoInBoxRow */
+        DevBoInBoxRow: {
+            /** Document */
+            document: string;
+            /** Filename */
+            filename: string;
+            /** Id */
+            id: number;
+            /** Kind */
+            kind: string;
+            /** Received At */
+            received_at: string | null;
+            /** Size Bytes */
+            size_bytes: number;
+        };
+        /**
+         * DevBoInBoxSummary
+         * @description The store's BOInBox files as a whole, whatever the filters.
+         */
+        DevBoInBoxSummary: {
+            /** Files */
+            files: number;
+            /** Fuel Price */
+            fuel_price: number;
+            /** Item */
+            item: number;
+            /** Last Received At */
+            last_received_at: string | null;
+            /** Report Request */
+            report_request: number;
         };
         /** DevDeleteFilesRequest */
         DevDeleteFilesRequest: {
@@ -32131,6 +32272,122 @@ export interface operations {
             };
         };
     };
+    list_boinbox_files_route_developer_boinbox_files_get: {
+        parameters: {
+            query?: {
+                q?: string;
+                kind?: string;
+                /** @description YYYY-MM-DD */
+                start?: string;
+                /** @description YYYY-MM-DD */
+                end?: string;
+                sort?: string;
+                direction?: string;
+                /** @description 1-based page number */
+                page?: number;
+                /** @description Rows per page (1 to 200) */
+                per_page?: number;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DevBoInBoxListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    boinbox_detail_route_developer_boinbox_files__file_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                file_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DevBoInBoxDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    boinbox_raw_route_developer_boinbox_files__file_id__raw_get: {
+        parameters: {
+            query?: {
+                download?: boolean;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                file_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_files_route_developer_files_get: {
         parameters: {
             query?: {
@@ -34032,6 +34289,41 @@ export interface operations {
         };
     };
     agent_upload_route_posimport_agent_upload_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-agent-key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentUploadRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentUploadResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    agent_upload_boinbox_route_posimport_agent_upload_boinbox_post: {
         parameters: {
             query?: never;
             header?: {

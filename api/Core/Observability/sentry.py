@@ -18,6 +18,8 @@ Integrations enabled:
 """
 from __future__ import annotations
 
+from typing import Any
+
 import sentry_sdk
 from sentry_sdk.integrations.fastapi import FastApiIntegration
 from sentry_sdk.integrations.logging import LoggingIntegration
@@ -28,6 +30,25 @@ from api.Core.Config import settings
 
 
 _INITIALISED = False
+
+
+# A store computer's uploads: a register's file can hold what no error
+# report may carry (cashiers' security codes, a connect code).
+_AGENT_PATH = "/posimport/agent/"
+
+
+def drop_agent_payload(event: Any, hint: Any) -> Any:
+    """Takes the body off an event of a store computer's request, and
+    the frames' variables, which hold the same bytes."""
+    request = event.get("request") or {}
+    if _AGENT_PATH not in str(request.get("url") or ""):
+        return event
+    request.pop("data", None)
+    for part in ("exception", "threads"):
+        for value in (event.get(part) or {}).get("values") or []:
+            for frame in (value.get("stacktrace") or {}).get("frames") or []:
+                frame.pop("vars", None)
+    return event
 
 
 def init_sentry() -> bool:
@@ -74,6 +95,8 @@ def init_sentry() -> bool:
         # Tighten the breadcrumb cap so a single request can't blow
         # the event size limit.
         max_breadcrumbs=50,
+        before_send=drop_agent_payload,
+        before_send_transaction=drop_agent_payload,
     )
     _INITIALISED = True
     return True

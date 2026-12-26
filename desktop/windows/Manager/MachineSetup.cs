@@ -83,7 +83,26 @@ internal sealed class MachineSetup(DataPaths paths)
         DataFolderSecurity.Apply(paths, ServiceIdentities(), ownedByAdministrators: true);
     }
 
-    public ProcessorSettings LoadSettings() => ProcessorSettings.Load(paths, out _);
+    private ProcessorSettings? _last;
+
+    /// <summary>What is wrong with settings.json, or "".</summary>
+    public string SettingsProblem { get; private set; } = "";
+
+    /// <summary>The settings to show. While another program holds the file
+    /// (a backup, a virus scanner), the ones read last.</summary>
+    public ProcessorSettings LoadSettings()
+    {
+        try
+        {
+            _last = ProcessorSettings.Load(paths, out var problem);
+            SettingsProblem = problem;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            if (_last is null) SettingsProblem = "settings.json cannot be read: " + Faults.Describe(ex);
+        }
+        return _last ?? new ProcessorSettings();
+    }
 
     public void SaveSettings(ProcessorSettings settings)
     {
@@ -92,15 +111,41 @@ internal sealed class MachineSetup(DataPaths paths)
         settings.Save(paths);
     }
 
-    /// <summary>Saves a newly issued key, then records which store it is.</summary>
+    /// <summary>Said after connecting to another store than before.</summary>
+    public string OtherStoreNote { get; private set; } = "";
+
+    /// <summary>Saves a newly issued key, then records which store it is.
+    /// Another store than before: with the service stopped, and what waited
+    /// for the old one put aside first (<see cref="OtherStore"/>).</summary>
     public void SaveKey(IssuedKey key, ConnectedStore store)
     {
         RequireWrite();
         SecureFolder();
+        OtherStoreNote = "";
+        var before = ProcessorSettings.Load(paths, out _);
+        if (!OtherStore.Is(before, store.StoreId))
+        {
+            Record(key, store);
+            return;
+        }
+        var aside = paths.IsCustom ? Switch() : ServiceControl.WhileStopped(Switch);
+        OtherStoreNote = "This computer sent another store's files before. Its lists were cleared"
+                         + (aside.Files == 0 ? "." : $", and {aside.Files:N0} file(s) still waiting for that store were not sent. They are kept in {aside.Folder}.");
+
+        OtherStore.Aside Switch()
+        {
+            var moved = OtherStore.SetAside(paths, before.FilesOfStoreId!.Value, DateTimeOffset.Now);
+            Record(key, store);
+            return moved;
+        }
+    }
+
+    private void Record(IssuedKey key, ConnectedStore store)
+    {
         AgentKeyStore.Save(paths.AgentKey, key.Key,
             DataFolderSecurity.ForKeyFile(ServiceIdentities(), ownedByAdministrators: !paths.IsCustom));
-        var settings = LoadSettings();
-        settings.StoreId = store.StoreId;
+        var settings = ProcessorSettings.Load(paths, out _);
+        settings.StoreId = settings.FilesOfStoreId = store.StoreId;
         settings.StoreName = store.StoreName;
         settings.KeyId = key.Id;
         settings.KeyLabel = key.Label;
@@ -120,7 +165,7 @@ internal sealed class MachineSetup(DataPaths paths)
     {
         RequireWrite();
         AgentKeyStore.Delete(paths.AgentKey);
-        var settings = LoadSettings();
+        var settings = ProcessorSettings.Load(paths, out _);
         settings.StoreId = null;
         settings.StoreName = "";
         settings.KeyId = null;

@@ -66,7 +66,9 @@ public sealed class PassportFolder : IPassportFolder
     private static readonly EnumerationOptions ListOptions = new()
     {
         RecurseSubdirectories = false,
-        IgnoreInaccessible = true,
+        // False: true hides a refusal to open the folder itself (Windows 5),
+        // and a folder the service may not read would look like an empty one.
+        IgnoreInaccessible = false,
         ReturnSpecialDirectories = false,
         // Hidden / system files are usually half-written temp files.
         AttributesToSkip = FileAttributes.Hidden | FileAttributes.System,

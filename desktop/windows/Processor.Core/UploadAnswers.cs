@@ -42,7 +42,16 @@ public sealed record AcceptedFile(bool Staged, bool Duplicate, string? BusinessD
     public string Outcome => Duplicate ? "duplicate" : ParseError.Length > 0 ? "parse_error" : "staged";
 }
 
-public sealed record UploadResult(UploadVerdict Verdict, int? Status, string Detail, AcceptedFile? Accepted = null);
+/// <param name="Detail">What happened, in words.</param>
+public sealed record UploadResult(UploadVerdict Verdict, int? Status, string Detail, AcceptedFile? Accepted = null)
+{
+    /// <summary>The code that goes in brackets behind the words
+    /// (<see cref="Faults"/>): "HTTP 503, request 3f0c…", "Windows 10061
+    /// ConnectionRefused", "timeout".</summary>
+    public string Code { get; init; } = Status is { } s ? $"HTTP {s}" : "";
+
+    public string DetailWithCode => Faults.WithCode(Detail, Code);
+}
 
 /// <summary>
 /// Turns the upload route's answer into a verdict. Mirrors the Python agent:
@@ -67,7 +76,7 @@ public static class UploadAnswers
             case 403:
                 var why = ErrorDetail.Text(body);
                 return new UploadResult(UploadVerdict.StoreClosed, status,
-                    why.Length > 0 ? why : $"The server refused uploads (HTTP {status}).");
+                    why.Length > 0 ? why : "The server refused uploads.");
             case 422:
                 // The route's own refusals carry a sentence; FastAPI's request
                 // check carries a list of field errors.
@@ -82,22 +91,12 @@ public static class UploadAnswers
             default:
                 var detail = ErrorDetail.Text(body);
                 return new UploadResult(UploadVerdict.TryAgain, status,
-                    $"HTTP {status}" + (detail.Length > 0 ? ": " + detail : ""));
+                    "DineroBook answered with an error" + (detail.Length > 0 ? ": " + detail : ""));
         }
     }
 
     public static UploadResult FromException(Exception ex) =>
-        new(UploadVerdict.TryAgain, null, Describe(ex));
-
-    internal static string Describe(Exception ex)
-    {
-        var inner = ex;
-        while (inner.InnerException is not null) inner = inner.InnerException;
-        // HttpClient often repeats the socket's message in its own.
-        return ReferenceEquals(inner, ex) || ex.Message.Contains(inner.Message, StringComparison.Ordinal)
-            ? ex.Message
-            : ex.Message + " (" + inner.Message + ")";
-    }
+        new(UploadVerdict.TryAgain, null, Faults.Message(ex)) { Code = Faults.Code(ex) };
 
     internal static AcceptedFile? ParseAccepted(string? body)
     {

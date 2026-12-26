@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Runtime.ExceptionServices;
 
 namespace DineroBook.Processor;
 
@@ -9,6 +10,9 @@ public interface IOutboxWatcher : IDisposable
     /// <summary>False once the watcher failed (the share dropped, its buffer
     /// overflowed): the collector makes a new one.</summary>
     bool Alive { get; }
+
+    /// <summary>Why it failed, with the code ("" when it did not say).</summary>
+    string Failure => "";
 
     /// <summary>The names noticed since the last call.</summary>
     IReadOnlyList<string> TakeNames();
@@ -31,6 +35,10 @@ public sealed class OutboxWatcher : IOutboxWatcher
     /// one, so it gets a time limit (LdPosService: 30 s).</summary>
     public static readonly TimeSpan StartTimeout = TimeSpan.FromSeconds(30);
 
+    /// <summary>Starts a share has not answered yet, by folder: the next try
+    /// waits for the same one, so a dead share never piles up threads.</summary>
+    private static readonly ConcurrentDictionary<string, Task<FileSystemWatcher>> Starting = new(StringComparer.OrdinalIgnoreCase);
+
     private readonly FileSystemWatcher _watcher;
     private readonly ConcurrentQueue<string> _names = new();
     private readonly object _gate = new();
@@ -45,14 +53,17 @@ public sealed class OutboxWatcher : IOutboxWatcher
         _watcher.Created += (_, e) => Add(e.Name);
         _watcher.Renamed += (_, e) => Add(e.Name);
         _watcher.Changed += (_, e) => Add(e.Name);
-        _watcher.Error += (_, _) =>
+        _watcher.Error += (_, e) =>
         {
+            Failure = Faults.Describe(e.GetException());
             _alive = false;
             Wake();
         };
     }
 
     public bool Alive => _alive;
+
+    public string Failure { get; private set; } = "";
 
     public Task Noticed
     {
@@ -62,11 +73,11 @@ public sealed class OutboxWatcher : IOutboxWatcher
         }
     }
 
-    /// <summary>A running watcher on <paramref name="folder"/>, or null when
-    /// it cannot be made in time (the caller tries again later).</summary>
-    public static OutboxWatcher? TryStart(string folder, TimeSpan? timeout = null)
+    /// <summary>A running watcher on <paramref name="folder"/>. Throws when it
+    /// cannot be made, or not in time (the caller tries again later).</summary>
+    public static OutboxWatcher Start(string folder, TimeSpan? timeout = null)
     {
-        var start = Task.Run(() =>
+        var start = Starting.GetOrAdd(folder, _ => Task.Run(() =>
         {
             var w = new FileSystemWatcher(folder)
             {
@@ -87,23 +98,22 @@ public sealed class OutboxWatcher : IOutboxWatcher
                 w.Dispose();
                 throw;
             }
-        });
+        }));
         try
         {
             if (!start.Wait(timeout ?? StartTimeout))
             {
-                // Throw away a watcher that comes up after we gave up on it.
-                _ = start.ContinueWith(t =>
-                {
-                    if (t.Status == TaskStatus.RanToCompletion) t.Result.Dispose();
-                }, TaskScheduler.Default);
-                return null;
+                Faults.Observe(start);
+                throw new FolderTimeoutException($"The folder {folder} did not answer within {(timeout ?? StartTimeout).TotalSeconds:N0} seconds.");
             }
+            Starting.TryRemove(folder, out _);
             return new OutboxWatcher(start.Result);
         }
-        catch (AggregateException)
+        catch (AggregateException ex) when (ex.InnerException is { } inner)
         {
-            return null;
+            Starting.TryRemove(folder, out _);
+            ExceptionDispatchInfo.Capture(inner).Throw();
+            throw;
         }
     }
 

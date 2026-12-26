@@ -57,7 +57,9 @@ public sealed class FileLedger
     /// <summary>How many entries were added on this local day.</summary>
     public int CountOn(DateOnly localDay) => _perDay.GetValueOrDefault(localDay);
 
-    /// <summary>Appends one entry and flushes it to disk before returning.</summary>
+    /// <summary>Remembers one entry and flushes it to disk before returning.
+    /// When the disk refuses, it is still remembered until the service stops:
+    /// a file already sent must not go again at every look.</summary>
     public void Add(string name, DateTimeOffset at, string outcome)
     {
         if (name.Length == 0 || name.Any(char.IsControl))
@@ -68,6 +70,7 @@ public sealed class FileLedger
         var line = name + "\t"
             + at.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture)
             + "\t" + safeOutcome + "\r\n";
+        if (_names.Add(name)) CountDay(at);
         Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
         using (var fs = new FileStream(_path, FileMode.Append, FileAccess.Write,
                    FileShare.ReadWrite | FileShare.Delete))
@@ -76,8 +79,6 @@ public sealed class FileLedger
             fs.Write(bytes, 0, bytes.Length);
             fs.Flush(flushToDisk: true);
         }
-        _names.Add(name);
-        CountDay(at);
     }
 
     private void CountDay(DateTimeOffset at)

@@ -363,7 +363,8 @@ public class EngineTests
         rig.Folder.Put("PJR-R1.xml", Naxml.Sale(D, "1"), W0);
         rig.Folder.Put("PJR-R2.xml", Naxml.Sale(D, "2"), W0.AddSeconds(1));
         rig.Folder.Put("PJR-next.xml", Naxml.Sale(D1, "2"), W0.AddSeconds(2));
-        rig.Server.Answer = name => name == "PJR-R1.xml" ? FakeServer.Status(500, "boom") : FakeServer.Ok();
+        rig.Server.Answer = name => name == "PJR-R1.xml"
+            ? FakeServer.Status(500, "boom") with { Code = $"HTTP 500, request {rig.Server.Uploads.Count}" } : FakeServer.Ok();
         await rig.Cycle();
         await rig.Cycle();
         for (var i = 0; i < 30; i++) await rig.Cycle();
@@ -371,8 +372,10 @@ public class EngineTests
         Assert.Contains("PJR-R2.xml", rig.Server.Uploads);
         Assert.DoesNotContain("PJR-next.xml", rig.Server.Uploads);
         Assert.True(rig.Server.Uploads.Count(n => n == "PJR-R1.xml") >= 3);
-        Assert.StartsWith("PJR-R1.xml (business day 2026-11-17): retrying: HTTP 500", rig.Engine.Status.WaitingOn);
-        Assert.Contains(rig.Log.Lines, l => l.Level == LogLevel.Error && l.Message.Contains("Stuck on PJR-R1.xml"));
+        Assert.StartsWith("PJR-R1.xml (business day 2026-11-17): retrying: DineroBook answered with an error [HTTP 500, request ", rig.Engine.Status.WaitingOn);
+        // Written when it starts and when it counts as stuck, not at every try.
+        Assert.Single(rig.Log.Lines, l => l.Message.StartsWith("Could not send PJR-R1.xml"));
+        Assert.Single(rig.Log.Lines, l => l.Level == LogLevel.Error && l.Message.Contains("Stuck on PJR-R1.xml"));
 
         rig.Server.Answer = _ => FakeServer.Ok();
         await rig.Until(() => rig.Engine.Status.SentTotal == 3);
@@ -469,12 +472,15 @@ public class EngineTests
         rig.Server.Answer = _ =>
         {
             times.Add(rig.Clock.GetUtcNow());
-            return FakeServer.Status(401, "{}");
+            // The same refusal under a new request number each time.
+            return FakeServer.Status(401, "{}") with { Code = $"HTTP 401, request {times.Count}" };
         };
         await rig.Until(() => times.Count >= 3);
         Assert.Equal(TimeSpan.FromMinutes(5), times[1] - times[0]);
         Assert.Equal(TimeSpan.FromMinutes(5), times[2] - times[1]);
-        Assert.Single(rig.Log.Lines, l => l.Level == LogLevel.Error);
+        var line = Assert.Single(rig.Log.Lines, l => l.Level == LogLevel.Error);
+        Assert.EndsWith("[HTTP 401, request 1]", line.Message);
+        Assert.EndsWith("[HTTP 401, request 3]", rig.Engine.Status.Message);
     }
 
     [Theory]
@@ -575,6 +581,131 @@ public class EngineTests
         rig.Server.Answer = _ => FakeServer.Ok();
         await rig.Until(() => rig.Engine.Status.SentTotal == 12);
         Assert.Contains("going through again", rig.Log.All);
+    }
+
+    /// <summary>One bad file, tried first because it is the oldest, must not
+    /// look like "DineroBook is down" and hold the good ones back.</summary>
+    [Fact]
+    public async Task One_bad_file_never_slows_the_good_ones()
+    {
+        using var rig = new Rig();
+        rig.Server.Answer = name => name == "PJR00.xml" ? FakeServer.Status(500, "boom") : FakeServer.Ok();
+        rig.Folder.Put("PJR00.xml", Naxml.Sale(D), W0);
+        await rig.Until(() => rig.Server.Uploads.Count >= ProcessorEngine.OutageStreak + 2);
+
+        for (var i = 1; i <= 8; i++)
+        {
+            rig.Folder.Put($"PJR{i:D2}.xml", Naxml.Sale(D), W0.AddSeconds(i));
+            rig.Server.Hold($"PJR{i:D2}.xml");
+        }
+        for (var i = 0; i < 6; i++) await rig.Cycle();
+
+        Assert.Equal(8, rig.Server.Open);
+    }
+
+    /// <summary>In an outage the files take turns as the one that is tried:
+    /// a bad one among them must not be the only one.</summary>
+    [Fact]
+    public async Task After_an_outage_a_bad_file_does_not_keep_the_others_waiting()
+    {
+        using var rig = new Rig();
+        for (var i = 0; i < 10; i++) rig.Folder.Put($"PJR{i:D2}.xml", Naxml.Sale(D), W0.AddSeconds(i));
+        rig.Server.Answer = _ => UploadAnswers.FromException(new HttpRequestException("No such host is known."));
+        for (var i = 0; i < 25; i++) await rig.Cycle();
+        Assert.Equal(0, rig.Engine.Status.SentTotal);
+
+        rig.Server.Answer = name => name == "PJR00.xml" ? FakeServer.Status(500, "boom") : FakeServer.Ok();
+        var back = rig.Clock.GetUtcNow();
+        await rig.Until(() => rig.Engine.Status.SentTotal == 9);
+
+        // The next try of the ladder (or the one after, when it met the bad
+        // file), and then all of them, not each after its own wait.
+        Assert.True(rig.Clock.GetUtcNow() - back <= TimeSpan.FromMinutes(6), $"{rig.Clock.GetUtcNow() - back}");
+    }
+
+    [Fact]
+    public async Task Uploads_that_fail_together_are_one_step_of_the_ladder()
+    {
+        using var rig = new Rig();
+        for (var i = 0; i < 12; i++) rig.Folder.Put($"PJR{i:D2}.xml", Naxml.Sale(D), W0.AddSeconds(i));
+        rig.Server.Answer = _ => FakeServer.Status(503, "down");
+        while (rig.Server.Uploads.Count == 0) await rig.Cycle();
+        if (rig.Engine.Status.NextTryAt is null) await rig.Engine.RunCycleAsync(CancellationToken.None);
+
+        Assert.NotNull(rig.Engine.Status.NextTryAt);
+        Assert.InRange(rig.Engine.Status.NextTryAt!.Value - rig.Clock.GetUtcNow(), TimeSpan.Zero, TimeSpan.FromSeconds(5));
+    }
+
+    /// <summary>The status must not turn green at every try.</summary>
+    [Fact]
+    public async Task While_nothing_goes_through_the_status_keeps_saying_so()
+    {
+        using var rig = new Rig();
+        for (var i = 0; i < 6; i++) rig.Folder.Put($"PJR{i:D2}.xml", Naxml.Sale(D), W0.AddSeconds(i));
+        rig.Server.Answer = _ => UploadAnswers.FromException(new HttpRequestException("No such host is known."));
+        await rig.Until(() => rig.Engine.Status.State == ProcessorState.RetryLater);
+
+        for (var i = 0; i < 20; i++)
+        {
+            await rig.Cycle();
+            Assert.Equal(ProcessorState.RetryLater, rig.Engine.Status.State);
+            Assert.Contains("No such host is known", rig.Engine.Status.Message);
+        }
+
+        rig.Server.Answer = _ => FakeServer.Ok();
+        await rig.Until(() => rig.Engine.Status.SentTotal == 6);
+        await rig.Cycle();
+        Assert.Equal(ProcessorState.Idle, rig.Engine.Status.State);
+    }
+
+    [Fact]
+    public async Task A_file_that_cannot_be_sent_is_shown_though_the_others_go()
+    {
+        using var rig = new Rig();
+        rig.Server.Answer = name => name == "PJR00.xml" ? FakeServer.Status(500, "boom") : FakeServer.Ok();
+        rig.Folder.Put("PJR00.xml", Naxml.Sale(D), W0);
+        rig.Folder.Put("PJR01.xml", Naxml.Sale(D), W0.AddSeconds(1));
+        await rig.Until(() => rig.Server.Uploads.Count(u => u == "PJR00.xml") >= RetryPolicy.StuckAfter);
+        rig.Folder.Put("PJR02.xml", Naxml.Sale(D), W0.AddSeconds(2));
+        await rig.Until(() => rig.Engine.Status.SentTotal == 2);
+        await rig.Cycle();
+
+        Assert.Equal(ProcessorState.FileStuck, rig.Engine.Status.State);
+        Assert.StartsWith("1 file cannot be sent; the others go on. PJR00.xml", rig.Engine.Status.Message);
+    }
+
+    [Fact]
+    public async Task A_retry_that_is_due_does_not_spin_while_there_is_no_room_for_it()
+    {
+        using var rig = new Rig(maxInFlight: 1);
+        rig.Server.Answer = name => name == "PJR00.xml" ? FakeServer.Status(500, "boom") : FakeServer.Ok();
+        rig.Folder.Put("PJR00.xml", Naxml.Sale(D), W0);
+        await rig.Until(() => rig.Server.Uploads.Count == 1);
+        rig.Folder.Put("PJR01.xml", Naxml.Sale(D), W0.AddSeconds(-1)); // older: goes before the retry
+        rig.Server.Hold("PJR01.xml");
+        await rig.Until(() => rig.Server.Open == 1);
+        rig.Clock.Advance(TimeSpan.FromMinutes(2)); // now the retry is due too
+        await rig.Engine.RunCycleAsync(CancellationToken.None);
+
+        Assert.True(await rig.Engine.RunCycleAsync(CancellationToken.None) > TimeSpan.Zero);
+    }
+
+    [Fact]
+    public async Task The_clock_set_back_an_hour_holds_nothing_up()
+    {
+        using var rig = new Rig();
+        rig.Server.Answer = _ => FakeServer.Status(500, "boom");
+        rig.Folder.Put("PJR00.xml", Naxml.Sale(D), W0);
+        await rig.Until(() => rig.Server.Uploads.Count == 1);
+        rig.Server.Answer = _ => FakeServer.Ok();
+
+        rig.Clock.Set(TimeSpan.FromHours(-1));
+        var set = rig.Clock.GetUtcNow();
+        await rig.Until(() => rig.Engine.Status.SentTotal == 1);
+
+        Assert.True(rig.Clock.GetUtcNow() - set < TimeSpan.FromSeconds(30));
+        // What is shown is the computer's own clock.
+        Assert.True(rig.Engine.Status.LastUploadAt >= set && rig.Engine.Status.LastUploadAt <= rig.Clock.GetUtcNow());
     }
 
     [Fact]

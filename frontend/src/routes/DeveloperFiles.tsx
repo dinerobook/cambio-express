@@ -6,6 +6,7 @@ import {
   devFileTypeLabel, useDevDeletePreview, useDevFiles, type DevFileRow,
 } from "../api/developer";
 import { DeleteFilesDialog } from "../components/DeleteFilesDialog";
+import { DeveloperTabs } from "../components/DeveloperTabs";
 import { DevImportPill } from "../components/DevImportPill";
 import { DevRepeatPill } from "../components/DevRepeatPill";
 import {
@@ -27,7 +28,8 @@ import styles from "./DeveloperFiles.module.css";
 // the sidebar shows it only then (navConfig `impersonation`), anyone
 // else is sent home, and the server refuses its routes to them.
 //
-// Every Passport file the register sent, newest first, starting on
+// The BOOutBox tab (BOInBox is DeveloperBoInBox.tsx). Every Passport
+// file the register sent, newest first, starting on
 // the ones that did NOT import (the readers could not read them, so
 // nothing from them reached any tab). The filters live in the URL,
 // so a link opens the exact list. It only reads, but for "Delete
@@ -144,6 +146,7 @@ export default function DeveloperFiles() {
           </Button>
         ) : undefined}
       />
+      <DeveloperTabs />
       {locks.data?.can_delete && (
         <DeleteFilesDialog
           open={deleting}

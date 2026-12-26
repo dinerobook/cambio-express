@@ -166,7 +166,7 @@ public class SchedulerTests
         s.Started(s.Get("PJR-R2.xml")!);
         s.Done("PJR-R2.xml");
         Assert.Empty(s.NextToStart(Now, 4)); // R3 (D+1) waits for R1
-        Assert.Equal(Now.AddMinutes(1), s.NextRetryAt);
+        Assert.Equal(Now.AddMinutes(1), s.NextRetryAfter(Now));
         Assert.Equal("PJR-R1.xml", s.HeldBy(Now)!.Value.File.Name);
     }
 

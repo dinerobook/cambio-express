@@ -137,6 +137,8 @@ const Transactions = lazy(() => import("./routes/Transactions"));
 const TransactionItems = lazy(() => import("./routes/TransactionItems"));
 const DeveloperFiles = lazy(() => import("./routes/DeveloperFiles"));
 const DeveloperFile = lazy(() => import("./routes/DeveloperFile"));
+const DeveloperBoInBox = lazy(() => import("./routes/DeveloperBoInBox"));
+const DeveloperBoInBoxFile = lazy(() => import("./routes/DeveloperBoInBoxFile"));
 const TransactionDetail = lazy(
   () => import("./routes/TransactionDetail"),
 );
@@ -409,6 +411,8 @@ export default function App() {
           <Route path="account/departments"   element={<Gate><Departments /></Gate>} />
           <Route path="developer/files"       element={<Gate><DeveloperFiles /></Gate>} />
           <Route path="developer/files/:id"   element={<Gate><DeveloperFile /></Gate>} />
+          <Route path="developer/files/boinbox" element={<Gate><DeveloperBoInBox /></Gate>} />
+          <Route path="developer/files/boinbox/:id" element={<Gate><DeveloperBoInBoxFile /></Gate>} />
           <Route path="tv-display" element={<Gate><TVDisplayAdmin /></Gate>}>
             <Route index element={<Navigate to="overview" replace />} />
             <Route path="overview" element={<Gate><TVDisplayOverview /></Gate>} />

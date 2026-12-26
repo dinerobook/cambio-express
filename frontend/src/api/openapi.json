@@ -10869,6 +10869,184 @@
         "title": "DepartmentWriteRequest",
         "type": "object"
       },
+      "DevBoInBoxDetailResponse": {
+        "properties": {
+          "encoding": {
+            "title": "Encoding",
+            "type": "string"
+          },
+          "file": {
+            "$ref": "#/components/schemas/DevBoInBoxRow"
+          },
+          "line_count": {
+            "title": "Line Count",
+            "type": "integer"
+          },
+          "size_bytes": {
+            "title": "Size Bytes",
+            "type": "integer"
+          },
+          "store_id": {
+            "title": "Store Id",
+            "type": "integer"
+          },
+          "store_name": {
+            "title": "Store Name",
+            "type": "string"
+          },
+          "truncated": {
+            "title": "Truncated",
+            "type": "boolean"
+          },
+          "xml": {
+            "title": "Xml",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file",
+          "store_id",
+          "store_name",
+          "size_bytes",
+          "xml",
+          "encoding",
+          "truncated",
+          "line_count"
+        ],
+        "title": "DevBoInBoxDetailResponse",
+        "type": "object"
+      },
+      "DevBoInBoxListResponse": {
+        "properties": {
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/DevBoInBoxRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "store_id": {
+            "title": "Store Id",
+            "type": "integer"
+          },
+          "store_name": {
+            "title": "Store Name",
+            "type": "string"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/DevBoInBoxSummary"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "total_pages": {
+            "title": "Total Pages",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rows",
+          "total",
+          "page",
+          "total_pages",
+          "summary",
+          "store_id",
+          "store_name"
+        ],
+        "title": "DevBoInBoxListResponse",
+        "type": "object"
+      },
+      "DevBoInBoxRow": {
+        "properties": {
+          "document": {
+            "title": "Document",
+            "type": "string"
+          },
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "received_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Received At"
+          },
+          "size_bytes": {
+            "title": "Size Bytes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "filename",
+          "kind",
+          "document",
+          "size_bytes",
+          "received_at"
+        ],
+        "title": "DevBoInBoxRow",
+        "type": "object"
+      },
+      "DevBoInBoxSummary": {
+        "description": "The store's BOInBox files as a whole, whatever the filters.",
+        "properties": {
+          "files": {
+            "title": "Files",
+            "type": "integer"
+          },
+          "fuel_price": {
+            "title": "Fuel Price",
+            "type": "integer"
+          },
+          "item": {
+            "title": "Item",
+            "type": "integer"
+          },
+          "last_received_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Received At"
+          },
+          "report_request": {
+            "title": "Report Request",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "files",
+          "item",
+          "fuel_price",
+          "report_request",
+          "last_received_at"
+        ],
+        "title": "DevBoInBoxSummary",
+        "type": "object"
+      },
       "DevDeleteFilesRequest": {
         "additionalProperties": false,
         "properties": {
@@ -53417,6 +53595,322 @@
         ]
       }
     },
+    "/developer/boinbox-files": {
+      "get": {
+        "description": "The files a back office wrote for the store's Passport, newest\nfirst. ``kind`` is ``item`` / ``fuel_price`` / ``report_request`` /\n``other`` / \"\" (all); the dates are the days they were received.",
+        "operationId": "list_boinbox_files_route_developer_boinbox_files_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 120,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 20,
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "description": "YYYY-MM-DD",
+            "in": "query",
+            "name": "start",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "YYYY-MM-DD",
+              "maxLength": 10,
+              "title": "Start",
+              "type": "string"
+            }
+          },
+          {
+            "description": "YYYY-MM-DD",
+            "in": "query",
+            "name": "end",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "YYYY-MM-DD",
+              "maxLength": 10,
+              "title": "End",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "received",
+              "maxLength": 20,
+              "title": "Sort",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "direction",
+            "required": false,
+            "schema": {
+              "default": "desc",
+              "maxLength": 4,
+              "title": "Direction",
+              "type": "string"
+            }
+          },
+          {
+            "description": "1-based page number",
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "description": "1-based page number",
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Rows per page (1 to 200)",
+            "in": "query",
+            "name": "per_page",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Rows per page (1 to 200)",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Per Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DevBoInBoxListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Boinbox Files Route",
+        "tags": [
+          "developer"
+        ]
+      }
+    },
+    "/developer/boinbox-files/{file_id}": {
+      "get": {
+        "operationId": "boinbox_detail_route_developer_boinbox_files__file_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "file_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "File Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DevBoInBoxDetailResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Boinbox Detail Route",
+        "tags": [
+          "developer"
+        ]
+      }
+    },
+    "/developer/boinbox-files/{file_id}/raw": {
+      "get": {
+        "operationId": "boinbox_raw_route_developer_boinbox_files__file_id__raw_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "file_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "File Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "download",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Download",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Boinbox Raw Route",
+        "tags": [
+          "developer"
+        ]
+      }
+    },
     "/developer/files": {
       "get": {
         "description": "Every Passport file the store's register sent, newest first,\nwith why one did not import. ``status`` is ``not_imported`` /\n``imported`` / \"\" (all); ``kind`` is ``journal`` / ``movement``\n/ ``unknown`` / \"\" (all); the dates filter on business date.",
@@ -57597,7 +58091,7 @@
     },
     "/posimport/agent/upload": {
       "post": {
-        "description": "Site-agent push: one journal file per call, authenticated by\nthe per-store agent key (opaque 401 on any failure \u2014 no\nenumeration hints). Idempotent per filename so retries are\nfree. Commits its own transactions: the file first, so it is kept\nwhatever happens next, then what it makes due\n(``book_after_upload``). Staging isn't an operator mutation, so\nthere's no audit row to co-commit.\n\nThe key carries no JWT, so the store's gates are asked here\n(``agent_store_block``): a disabled store is 403, a frozen or\nlapsed one 402 with the subscription gate's ``reason``, and\nnothing is staged or booked. Checked after the key, so a\nstranger never learns a store's state.",
+        "description": "Site-agent push: one journal file per call, authenticated by\nthe per-store agent key (opaque 401 on any failure \u2014 no\nenumeration hints). Idempotent per filename so retries are\nfree. Commits its own transactions: the file first, so it is kept\nwhatever happens next, then what it makes due\n(``book_after_upload``). Staging isn't an operator mutation, so\nthere's no audit row to co-commit. A store closed to uploads\n(``_uploading_store``) stages and books nothing.",
         "operationId": "agent_upload_route_posimport_agent_upload_post",
         "parameters": [
           {
@@ -57644,6 +58138,60 @@
           }
         },
         "summary": "Agent Upload Route",
+        "tags": [
+          "posimport"
+        ]
+      }
+    },
+    "/posimport/agent/upload-boinbox": {
+      "post": {
+        "description": "One file of Passport's BOInBox folder, with the same key, gates\nand answer as ``/agent/upload``. It is only kept, for Developer \u2192\nFiles (``stage_boinbox_file``): it books nothing and has no\nbusiness day. A route of its own so the two folders never share a\nrate limit: a busy one cannot hold up the other (owner,\n2026-12-25).",
+        "operationId": "agent_upload_boinbox_route_posimport_agent_upload_boinbox_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-agent-key",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Agent-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentUploadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentUploadResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Agent Upload Boinbox Route",
         "tags": [
           "posimport"
         ]
