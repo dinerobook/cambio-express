@@ -123,6 +123,7 @@ draws the rest, the same on every screen:
 | Save succeeded, navigating away | toast FIRST, then navigate (see `StoreFormModal`: it closes, then opens the new store) |
 | Fetch failed (page/table data) | `<ErrorState message onRetry>` — always with retry; never `EmptyState` |
 | Mutation/form failed | `<Alert tone="error">` (root) + `<Field error>` (per-field) |
+| Something the person can do about a notice | the button(s) under the words in the `<Alert>`, inside `<div className="ds-alert-actions">` — never a page's own spacing class |
 | Data loading | list/table routes: `<TableStates>` (skeleton→error→empty); a whole page waiting for its data: `<PageSkeleton header={false} />` under its own title (a grey outline of figure cards and a table); a page's code loading: the shell's `<PageSkeleton />` (App.tsx, the sidebar and top bar stay); a small wait inside a card: `<Loading />`. Never bare "Loading…" text, never an info Alert, never a lone spinner for a whole page (owner, 2026-12-09, after the PaceUI study) |
 | Zero rows (whole region: table, tab pane, page section) | `<EmptyState title body>` — never an ad-hoc muted `<p>` |
 | Zero rows (small in-card sub-list) or permission/scope gate | `<Empty>` |
@@ -156,8 +157,8 @@ The only Adds that keep a page are forms that need the room:
 |---|---|
 | Transfer (`/transfers/new`, and its edit) | running money entry with the customer lookup |
 | ACH batch (`/batches/new`) | the batch picks its transfers from a list |
-| Purchase invoice (`/purchase-invoices/new`) | line items |
-| Price book item (`/price-book/new`, and its edit) | scan, then what it is, what it costs and what the register does, with the profit beside it; a code an invoice does not know keeps a three-box popup |
+| Purchase invoice (`/purchase-invoices/new`) | in the order of the paper: who, what (one scan box under the lines), how much |
+| Price book item (`/price-book/new`, and its edit) | scan, then what it is, what it costs and what the register does, with the profit beside it; a code an invoice does not know keeps a four-box popup |
 | Returned-check batch (`/return-checks/batches/new`) | one row per check the bank sent back |
 | Role and staff role (`/team/roles/new`, `/superadmin/staff/roles/new`) | a whole permission grid, one card per part |
 | Login (`/admin/users/new`) | the custom-access permission grid |
@@ -1011,7 +1012,8 @@ needed if the kit had been checked first.
     the window is too narrow, the search takes the spare room up to
     a readable 26rem, every other control keeps a compact 10rem,
     `ds-filter-bar__end` sits on the right (a count, Export CSV) and
-    `ds-filter-bar__note` is a short status ("Updating…"); on a
+    `ds-filter-bar__note` is a short status ("Updating…"), a tick
+    (`<Checkbox>`) is as wide as its words, on one line; on a
     phone the search takes the row and the filters pair up. A list
     with a `<DataTable>` passes its controls as `toolbar` — the
     table renders them in that row beside Export CSV and keeps them

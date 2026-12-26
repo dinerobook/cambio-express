@@ -97,6 +97,8 @@ def _register_routers(app: FastAPI) -> None:
 
     from api.Modules.Catalog.Controllers import router as catalog_router
     app.include_router(catalog_router)
+    from api.Modules.Catalog.Controllers.stock import router as stock_router
+    app.include_router(stock_router)
 
     from api.Modules.CheckCashing.Controllers import router as check_cashing_router
     app.include_router(check_cashing_router)

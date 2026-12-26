@@ -1,0 +1,128 @@
+/* The lines of a purchase invoice (InvoiceLines.tsx). */
+
+.columns {
+  display: grid;
+  grid-template-columns:
+    minmax(9rem, 1fr) 5rem 6.5rem 5rem 8.4rem 8.4rem 5.25rem;
+  gap: 0.6rem;
+  align-items: start;
+}
+
+.head {
+  padding-bottom: 0.4rem;
+  color: var(--db-text-muted);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.line {
+  padding: 0.9rem 0 0.7rem;
+  border-top: 1px solid var(--db-border);
+}
+
+.item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.name {
+  font-weight: 600;
+}
+
+.code {
+  color: var(--db-text-muted);
+  font-family: var(--db-font-mono);
+  font-size: 0.85rem;
+}
+
+/* As tall as the boxes beside it. */
+.remove {
+  min-height: 2.6rem !important;
+}
+
+.under {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 1.5rem;
+  margin-top: 0.45rem;
+  font-size: 0.9rem;
+}
+
+.one {
+  font-weight: 600;
+}
+
+.up,
+.down {
+  margin-left: 0.5rem;
+}
+
+.up {
+  color: var(--db-warning);
+}
+
+.down {
+  color: var(--db-text-muted);
+}
+
+.lines + .add {
+  padding-top: 1rem;
+  border-top: 1px solid var(--db-border);
+}
+
+.add [role="alert"],
+.add [role="status"] {
+  margin-top: 1rem;
+}
+
+.plain {
+  justify-self: end;
+  min-height: 3.25rem !important; /* as tall as the scan box */
+}
+
+/* On a wide screen one row of names heads the columns and each line
+   keeps its own for screen readers only. */
+@media (min-width: 60.0625rem) {
+  .line .columns :global(.ds-field__label) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/* Narrower, a line is a small card with a name on every box. */
+@media (max-width: 60rem) {
+  .head,
+  .none {
+    display: none;
+  }
+
+  .columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .item {
+    grid-column: 1 / -1;
+  }
+
+  .remove {
+    align-self: end;
+  }
+
+  .plain {
+    justify-self: stretch;
+  }
+}

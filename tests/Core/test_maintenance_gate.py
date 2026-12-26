@@ -10,11 +10,11 @@ from starlette.requests import Request
 from api.Core.Maintenance import (
     MAINTENANCE_EXEMPT_PREFIXES, MAINTENANCE_MESSAGE, caller_is_platform_staff,
 )
-from api.Core.Clock import utc_now
 from api.Modules.Auth.Services.jwt_issuer import JWTIssuer, issue_access_token
 from api.Modules.Superadmin.Models import set_setting
 from tests._app import db, db_session
 from tests.conftest import login_admin, login_superadmin
+from tests._unique import unique
 
 
 def _headers(token):
@@ -30,7 +30,7 @@ def _write(client, token):
     """Any store write: a role is a plain POST with no money in it."""
     return client.post(
         "/api/v2/admin/roles", headers=_headers(token),
-        json={"name": f"probe-{utc_now().timestamp()}", "matrix": {}},
+        json={"name": f"probe-{unique()}", "matrix": {}},
     )
 
 

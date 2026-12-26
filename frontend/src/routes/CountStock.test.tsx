@@ -1,0 +1,185 @@
+import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import CountStock from "./CountStock";
+import type { ItemStock } from "../api/catalog";
+import { callsTo, mockFetch, type MockHandler } from "../test/fetchMock";
+import { englishLeftovers } from "../test/i18n";
+import { ITEM, scanOf } from "../test/priceBookItem";
+import { renderRouteWithGuard, signInAs } from "../test/renderRoute";
+import { setLanguage } from "../i18n";
+
+// Count stock (owner, 2026-12-25). Pinned here:
+//   - Scan, type, Enter: each count is saved by itself, in singles.
+//   - A carton opens the single it holds; what was counted of it in
+//     this visit is added to, never written over.
+//   - A barcode scanned into a count box is no count.
+
+const API = "/api/v2/catalog";
+const CARTON = {
+  ...ITEM, id: 10, pos_code: "012345678912", name: "Carton",
+  pack_of_item_id: 9, pack_of_name: ITEM.name, pack_units: 10,
+};
+const SHELF: ItemStock = {
+  item: {
+    item_id: 9, pos_code: ITEM.pos_code, name: ITEM.name, case_size: null,
+    packs: [{ item_id: 10, pos_code: CARTON.pos_code, name: "Carton", units: 10 }],
+  },
+  stock: {
+    item_id: 9, pos_code: ITEM.pos_code, name: ITEM.name,
+    department_name: "Drinks", stock_min: null, is_low: false, on_hand: 40,
+    counted: 40, counted_at: "2026-12-20T18:00:00", counted_by: "Sara",
+    received: 0, sold: 0, value: 34,
+  },
+  sales_through: "2026-12-24",
+  needs_timezone: false,
+};
+
+function open(over: Record<string, MockHandler> = {}) {
+  const calls = mockFetch({
+    [`GET ${API}/products/lookup`]: ({ url }) => {
+      const code = [...url.searchParams.values()][0];
+      return {
+        body: scanOf(code === CARTON.pos_code ? { item: CARTON }
+          : code === ITEM.pos_code ? { item: ITEM } : { code }),
+      };
+    },
+    [`GET ${API}/items/9/stock`]: { body: SHELF },
+    [`GET ${API}/items/10/stock`]: { body: SHELF },
+    [`POST ${API}/items/9/count`]: { body: SHELF },
+    ...over,
+  });
+  renderRouteWithGuard(<CountStock />, { path: "/price-book/count" });
+  return calls;
+}
+const scan = (code: string) =>
+  userEvent.type(screen.getByLabelText(/^(Scan an item|Escanee un artículo)/), `${code}{Enter}`);
+const counted = (calls: ReturnType<typeof open>) =>
+  callsTo(calls, `POST ${API}/items/9/count`).map((c) => c.body);
+
+beforeEach(() => signInAs());
+afterEach(() => { vi.unstubAllGlobals(); setLanguage("en"); });
+
+describe("CountStock", () => {
+  it("asks a new store for its timezone first", async () => {
+    open({
+      [`GET ${API}/items/9/stock`]: {
+        body: { ...SHELF, stock: null, needs_timezone: true },
+      },
+    });
+    await scan(ITEM.pos_code);
+    expect(await screen.findByRole("link", { name: "Pick the timezone" }))
+      .toHaveAttribute("href", "/settings/general");
+    expect(screen.queryByRole("button", { name: "Save count" })).toBeNull();
+  });
+
+  it("scan, type, Enter, and on to the next scan", async () => {
+    const calls = open();
+    expect(screen.getByLabelText("Scan an item")).toHaveFocus();
+    await scan(ITEM.pos_code);
+    expect(await screen.findByText(/The app has 40/)).toBeInTheDocument();
+    const loose = screen.getByLabelText("Single items");
+    await waitFor(() => expect(loose).toHaveFocus());
+    await userEvent.keyboard("37{Enter}");
+    expect(await screen.findByText(/37 saved\. Scan the next one/)).toBeInTheDocument();
+    expect(counted(calls)).toEqual([{ quantity: 37 }]);
+    expect(screen.getByLabelText("Scan an item")).toHaveFocus();
+    const row = screen.getByRole("cell", { name: "Cola 12oz" }).closest("tr")!;
+    expect(row).toHaveTextContent("−3");
+  });
+
+  it("a carton's count joins the singles already counted", async () => {
+    const calls = open();
+    await scan(ITEM.pos_code);
+    await waitFor(() => expect(screen.getByLabelText("Single items")).toHaveFocus());
+    await userEvent.keyboard("7{Enter}");
+    await screen.findByText(/7 saved/);
+    await scan(CARTON.pos_code);
+    await waitFor(() => expect(screen.getByLabelText(/^Carton/)).toHaveFocus());
+    expect(screen.getByLabelText("Single items")).toHaveValue("7");
+    await userEvent.keyboard("3");
+    expect(screen.getByText("37 in all")).toBeInTheDocument();
+    await userEvent.keyboard("{Enter}");
+    await screen.findByText(/37 saved/);
+    expect(counted(calls)).toEqual([{ quantity: 7 }, { quantity: 37 }]);
+  });
+
+  it("saves what was typed when the next item is scanned", async () => {
+    const calls = open();
+    await scan(ITEM.pos_code);
+    await waitFor(() => expect(screen.getByLabelText("Single items")).toHaveFocus());
+    await userEvent.keyboard("12");
+    await scan("999999");
+    expect(await screen.findByRole("button", { name: "Add it as a new item" })).toBeInTheDocument();
+    expect(counted(calls)).toEqual([{ quantity: 12 }]);
+  });
+
+  it("a scan right after Enter never lands in the count", async () => {
+    const calls = open();
+    await scan(ITEM.pos_code);
+    await waitFor(() => expect(screen.getByLabelText("Single items")).toHaveFocus());
+    // The scanner types into whatever has the cursor.
+    await userEvent.keyboard(`5{Enter}${CARTON.pos_code}{Enter}`);
+    await waitFor(() => expect(screen.getByLabelText(/^Carton/)).toHaveFocus());
+    expect(counted(calls)).toEqual([{ quantity: 5 }]);
+    // What was saved a moment ago is what the app has.
+    expect(screen.getByText(/The app has 5/)).toBeInTheDocument();
+  });
+
+  it("opening another row saves what was typed", async () => {
+    const OTHER = { ...ITEM, id: 11, pos_code: "777777", name: "Chips" };
+    const calls = open({
+      [`GET ${API}/products/lookup`]: ({ url }) => ({
+        body: scanOf({
+          item: [...url.searchParams.values()][0] === "777777" ? OTHER : ITEM,
+        }),
+      }),
+      [`GET ${API}/items/11/stock`]: {
+        body: { ...SHELF, item: { ...SHELF.item, item_id: 11, name: "Chips", packs: [] } },
+      },
+      [`POST ${API}/items/11/count`]: { body: SHELF },
+    });
+    await scan(ITEM.pos_code);
+    await waitFor(() => expect(screen.getByLabelText("Single items")).toHaveFocus());
+    await userEvent.keyboard("7{Enter}");
+    await screen.findByText(/7 saved/);
+    await scan("777777");
+    await screen.findByRole("heading", { name: "Chips" });
+    await waitFor(() => expect(screen.getByLabelText("How many you have")).toHaveFocus());
+    await userEvent.keyboard("4");
+    await userEvent.click(screen.getByRole("cell", { name: "Cola 12oz" }));
+    await screen.findByRole("heading", { name: "Cola 12oz" });
+    expect(callsTo(calls, `POST ${API}/items/11/count`).map((c) => c.body))
+      .toEqual([{ quantity: 4 }]);
+  });
+
+  it("refuses a barcode in a count box", async () => {
+    const calls = open();
+    await scan(ITEM.pos_code);
+    await waitFor(() => expect(screen.getByLabelText("Single items")).toHaveFocus());
+    await userEvent.keyboard("012345678905{Enter}");
+    expect(screen.getByText(/looks like a scan code/)).toBeInTheDocument();
+    expect(counted(calls)).toEqual([]);
+  });
+
+  it("keeps the number when the save is refused", async () => {
+    open({ [`POST ${API}/items/9/count`]: { status: 422, body: { detail: "No." } } });
+    await scan(ITEM.pos_code);
+    await waitFor(() => expect(screen.getByLabelText("Single items")).toHaveFocus());
+    await userEvent.keyboard("5{Enter}");
+    expect(await screen.findByText("Cola 12oz: No.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Single items")).toHaveValue("5");
+    // Nor is the next scan lost: it waits in the box.
+    await scan("777777");
+    await waitFor(() => expect(screen.getByLabelText("Scan an item")).toHaveValue("777777"));
+  });
+
+  it("reads in Spanish", async () => {
+    setLanguage("es");
+    open();
+    await scan(ITEM.pos_code);
+    await screen.findByText(/La app tiene 40/);
+    expect(englishLeftovers(document.body, ["count.", "item."])).toEqual([]);
+  });
+});

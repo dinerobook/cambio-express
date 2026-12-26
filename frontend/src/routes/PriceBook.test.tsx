@@ -36,6 +36,11 @@ vi.mock("../api/catalog", async (importOriginal) => {
     ...real,
     useItems: (...a: unknown[]) => useItems(...a),
     useVendors: (...a: unknown[]) => useVendors(...a),
+    usePriceChecks: () => idle({ costs_up: [], at_register: [] }),
+    useStock: () => idle({
+      rows: [], total: 0, page: 1, total_pages: 1, low_count: 0,
+      total_value: 0, sales_through: null,
+    }),
     useCategories: () => idle({ categories: [CATEGORY] }),
     usePriceGroups: () => idle({ price_groups: [GROUP] }),
     updateVendor: (...a: unknown[]) => updateVendor(...a),
@@ -177,12 +182,21 @@ describe("PriceBook", () => {
     expect(screen.getByRole("tab", { name: "Vendors" })).toHaveAttribute("aria-selected", "true");
   });
 
+  it("someone who cannot change a price sees no prices to check", () => {
+    signInAs({ without: ["catalog.update"] });
+    renderPage("/price-book?tab=checks");
+    expect(screen.queryByRole("tab", { name: "Prices to check" })).toBeNull();
+    expect(screen.getByRole("tab", { name: "Items" })).toHaveAttribute("aria-selected", "true");
+  });
+
   it("has no Departments tab: departments live in Setup", () => {
     // Owner, 2026-11-19: departments are set up in one place,
     // Setup → Departments; the Price book only picks one per item.
     renderPage();
     const tabs = screen.getAllByRole("tab").map((tab) => tab.textContent);
-    expect(tabs).toEqual(["Items", "Categories", "Price groups", "Vendors"]);
+    expect(tabs).toEqual([
+      "Items", "Stock", "Prices to check", "Categories", "Price groups", "Vendors",
+    ]);
   });
 
   it("lists items with their price and cost", () => {
@@ -303,9 +317,9 @@ describe("PriceBook", () => {
     renderPage();
     expect(screen.getByRole("heading", { name: /Lista de precios/ })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: /^Código de barras/ })).toBeInTheDocument();
-    for (const tab of ["Artículos", "Categorías", "Grupos de precio", "Proveedores"]) {
+    for (const tab of ["Artículos", "Existencias", "Precios por revisar", "Categorías", "Grupos de precio", "Proveedores"]) {
       await userEvent.click(screen.getByRole("tab", { name: tab }));
-      expect(englishLeftovers(document.body, ["pb.", "itemList.", "item."])).toEqual([]);
+      expect(englishLeftovers(document.body, ["pb.", "itemList.", "item.", "stock.", "checks."])).toEqual([]);
     }
   });
 });

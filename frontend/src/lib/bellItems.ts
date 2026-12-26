@@ -121,6 +121,13 @@ export const BELL_ITEMS: Record<BellKind, BellItemSpec> = {
     detail: (i, c) => t("bell.payUnplacedSince", { day: dayWords(i.day, c.storeDay) }),
     to: () => "/account/chart-of-accounts?tab=payments",
   },
+  // A purchase raised what items cost: look at their prices.
+  "price_book.cost_up": {
+    icon: "cash",
+    title: (i) => counted(i.count, "bell.costUpOne", "bell.costUpMany"),
+    detail: () => t("bell.costUpDetail"),
+    to: () => "/price-book?tab=checks",
+  },
   "store_invite.pending": {
     icon: "invite",
     title: (i) => counted(i.count, "bell.inviteOne", "bell.inviteMany"),

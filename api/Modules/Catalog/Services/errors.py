@@ -22,4 +22,21 @@ class GroupPriceQuestion(CatalogConflictError):
         self.count = count
 
 
-__all__ = ["CatalogConflictError", "CatalogNotFoundError", "GroupPriceQuestion"]
+class CountQuestion(CatalogConflictError):
+    """Goods on this invoice were counted on its own date: the person
+    says whether they came after the count (``came_after_count``)."""
+
+    def __init__(self, item: str, more: int) -> None:
+        super().__init__(
+            f'"{item}" was counted on the date of this invoice. Did these '
+            "goods come (or go back) before the count, or after?"
+        )
+        self.item = item
+        # How many other items on it were counted that day too.
+        self.more = more
+
+
+__all__ = [
+    "CatalogConflictError", "CatalogNotFoundError", "CountQuestion",
+    "GroupPriceQuestion",
+]

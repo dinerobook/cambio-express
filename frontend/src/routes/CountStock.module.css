@@ -1,0 +1,31 @@
+/* Count stock (CountStock.tsx). */
+
+.scan [role="alert"],
+.scan [role="status"] {
+  margin-top: 1rem;
+}
+
+.current {
+  margin-top: 1.25rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--db-border);
+}
+
+.was {
+  margin: 0.25rem 0 1rem;
+  color: var(--db-text-muted);
+}
+
+.save {
+  margin-top: 1.25rem;
+}
+
+.short {
+  color: var(--db-negative);
+  font-weight: 600;
+}
+
+.over {
+  color: var(--db-accent);
+  font-weight: 600;
+}

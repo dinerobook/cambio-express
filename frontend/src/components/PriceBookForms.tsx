@@ -29,14 +29,14 @@ export interface ItemPrefill {
 
 // ── New item popup (the purchase invoice's unknown code) ─────
 
-/** The few answers an invoice line needs to go on. Everything else
- *  about the item waits for its own page (routes/ItemPage.tsx). */
+/** The few answers an invoice line needs to go on: the vendor and the
+ *  cost are on the invoice already, everything else waits for the
+ *  item's own page (routes/ItemPage.tsx). */
 export function NewItemModal({
-  prefill, departments, vendors, onClose, onDone,
+  prefill, departments, onClose, onDone,
 }: {
   prefill: ItemPrefill;
   departments: Department[];
-  vendors: Vendor[];
   onClose: () => void;
   /** The item the line is for: the new one, or one the store already
    *  had under the code. */
@@ -130,24 +130,9 @@ export function NewItemModal({
               ))}
             </Select>
           </Field>
-          <Field label={t("inv.colVendor")}>
-            <Select
-              value={d.vendorId}
-              onChange={(e) => set({ vendorId: e.target.value })}
-            >
-              <option value="">{t("pb.noneOption")}</option>
-              {vendors.map((v) => (
-                <option key={v.id} value={v.id}>{v.name}</option>
-              ))}
-            </Select>
-          </Field>
           <MoneyInput
             label={t("posTx.colPrice")} required fullWidth
             value={d.price} onChange={(price) => set({ price })}
-          />
-          <MoneyInput
-            label={t("item.costOfOne")} fullWidth
-            value={d.cost} onChange={(cost) => set({ cost })}
           />
         </div>
         <ModalActions>

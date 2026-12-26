@@ -122,6 +122,12 @@ class ItemWriteRequest(BaseModel):
     linked_item_id:  int | None = Field(None, ge=1)
     is_for_sale:     bool = True
 
+    # Low when this many are left, or fewer. 0 = when none is.
+    stock_min:       int | None = Field(None, ge=0, le=1_000_000)
+    # A carton: it holds ``pack_units`` of that item.
+    pack_of_item_id: int | None = Field(None, ge=1)
+    pack_units:      int | None = Field(None, ge=1, le=100_000)
+
 
 class ItemUpdateRequest(ItemWriteRequest):
     """Only what is sent changes; null takes a value off."""
@@ -171,6 +177,15 @@ class ItemRow(BaseModel):
     linked_item_code: str
     linked_item_name: str
     is_for_sale: bool
+    stock_min: int | None
+    pack_of_item_id: int | None
+    pack_of_code: str
+    pack_of_name: str
+    pack_units: int | None
+    # What the register last sold it at, when that is not the price.
+    register_price: float | None
+    # Its cost went up and nobody looked at the price yet.
+    price_to_check: bool
     source: str
     # The shared product (universal catalog) this item is, when its
     # scan code is a shared one.
@@ -200,7 +215,9 @@ class ItemChangeRow(BaseModel):
     changed_at: str
     price: float
     cost: float
-    source: Literal["item", "group", "invoice", "import", "register", "start"]
+    source: Literal[
+        "item", "group", "invoice", "check", "import", "register", "start",
+    ]
     user_name: str
 
 
@@ -211,6 +228,155 @@ class ItemChangeListResponse(BaseModel):
     total: int
     page: int
     total_pages: int
+
+
+# ── Purchases of one item, prices to check, stock ──────────
+
+
+class ItemPurchaseRow(BaseModel):
+    """One time the store bought an item (or sent it back)."""
+    model_config = ConfigDict(extra="forbid")
+
+    id: int
+    invoice_id: int
+    invoice_number: str
+    invoice_date: str
+    vendor_name: str
+    quantity: float
+    buy_unit: Literal["each", "case"]
+    units_per_case: int | None
+    is_return: bool
+    unit_cost: float
+    line_total: float
+    # What one came to on this line.
+    cost_of_one: float
+
+
+class ItemPurchaseListResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    rows: list[ItemPurchaseRow]
+    total: int
+    page: int
+    total_pages: int
+
+
+class CostUpRow(BaseModel):
+    """An item whose cost went up since its price was decided."""
+    model_config = ConfigDict(extra="forbid")
+
+    item_id: int
+    pos_code: str
+    name: str
+    price_group_id: int | None
+    price_group_name: str
+    # How many items take the price (a price group's).
+    items: int
+    price: float
+    cost: float
+    # The cost its price was decided at. 0 = it had none.
+    cost_was: float
+    margin_goal: float | None
+
+
+class AtRegisterRow(BaseModel):
+    """An item the register sells at another price than the price book."""
+    model_config = ConfigDict(extra="forbid")
+
+    item_id: int
+    pos_code: str
+    name: str
+    # How many items take the price (a price group's).
+    items: int
+    price: float
+    register_price: float
+
+
+class PriceChecksResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    costs_up: list[CostUpRow]
+    at_register: list[AtRegisterRow]
+
+
+class DecidePriceRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
+    # null = the price it has stays.
+    price: float | None = Field(..., gt=0, le=MAX_MONEY)
+
+
+class PackRow(BaseModel):
+    """A carton that holds an item."""
+    model_config = ConfigDict(extra="forbid")
+
+    item_id: int
+    pos_code: str
+    name: str
+    units: int
+
+
+class StockRow(BaseModel):
+    """One counted item, in single items."""
+    model_config = ConfigDict(extra="forbid")
+
+    item_id: int
+    pos_code: str
+    name: str
+    department_name: str
+    on_hand: float
+    counted: float
+    counted_at: str
+    counted_by: str
+    received: float
+    sold: float
+    stock_min: int | None
+    is_low: bool
+    # On hand x the cost of one.
+    value: float
+
+
+class StockListResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    rows: list[StockRow]
+    total: int
+    page: int
+    total_pages: int
+    # Of the whole search, low or not.
+    low_count: int
+    total_value: float
+    # The last day whose sales the register sent.
+    sales_through: str | None
+
+
+class CountedItem(BaseModel):
+    """What is counted: the item, or the single a carton holds."""
+    model_config = ConfigDict(extra="forbid")
+
+    item_id: int
+    pos_code: str
+    name: str
+    case_size: int | None
+    packs: list[PackRow]
+
+
+class ItemStockResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    item: CountedItem
+    # null = nobody counted it yet.
+    stock: StockRow | None
+    sales_through: str | None
+    # The store has no timezone saved: nothing can be counted yet.
+    needs_timezone: bool = False
+
+
+class CountRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
+    # How many are on the shelf, in single items.
+    quantity: float = Field(..., ge=0, le=10_000_000)
 
 
 # ── Categories and price groups ────────────────────────────
@@ -405,6 +571,11 @@ class InvoiceLineWrite(BaseModel):
 
     item_id:     int | None = Field(None, ge=1)
     description: str = Field("", max_length=160)
+    # What was bought: quantity and unit cost count that.
+    buy_unit:    Literal["each", "case"] = "each"
+    units_per_case: int | None = Field(None, ge=1, le=1_000_000)
+    # Sent back to the vendor; the figures stay plus.
+    is_return:   bool = False
     # Capped apart: their product has to fit the line's money column.
     quantity:    float = Field(1, gt=0, le=1_000_000)
     unit_cost:   float = Field(0, ge=0, le=10_000_000)
@@ -419,9 +590,10 @@ class InvoiceWriteRequest(BaseModel):
     invoice_number: str = Field(..., min_length=1, max_length=60)
     invoice_date:   str = Field(..., min_length=10, max_length=10)
     due_date:       str | None = Field(None, min_length=10, max_length=10)
-    subtotal:       float = Field(0, ge=0, le=MAX_MONEY)
-    tax:            float = Field(0, ge=0, le=MAX_MONEY)
-    other:          float = Field(0, ge=0, le=MAX_MONEY)
+    # Minus on a credit memo, or for empties taken back.
+    subtotal:       float = Field(0, ge=-MAX_MONEY, le=MAX_MONEY)
+    tax:            float = Field(0, ge=-MAX_MONEY, le=MAX_MONEY)
+    other:          float = Field(0, ge=-MAX_MONEY, le=MAX_MONEY)
     status:         str = Field("open", pattern="^(open|paid)$")
     paid_on:        str | None = Field(None, min_length=10, max_length=10)
     notes:          str = Field("", max_length=500)
@@ -430,8 +602,9 @@ class InvoiceWriteRequest(BaseModel):
     lines:          list[InvoiceLineWrite] = Field(
         default_factory=list, max_length=200,
     )
-    # Push each linked line's unit cost onto its price-book item.
-    update_item_costs: bool = False
+    # Goods of it were counted on its date: did they come after the
+    # count? Asked (409 ``counted_same_day``) while it is not said.
+    came_after_count: bool | None = None
 
 
 class InvoiceUpdateRequest(BaseModel):
@@ -442,9 +615,9 @@ class InvoiceUpdateRequest(BaseModel):
     invoice_date:   str | None = Field(None, min_length=10, max_length=10)
     due_date:       str | None = Field(None, min_length=10, max_length=10)
     clear_due_date: bool = False
-    subtotal:       float | None = Field(None, ge=0, le=MAX_MONEY)
-    tax:            float | None = Field(None, ge=0, le=MAX_MONEY)
-    other:          float | None = Field(None, ge=0, le=MAX_MONEY)
+    subtotal:       float | None = Field(None, ge=-MAX_MONEY, le=MAX_MONEY)
+    tax:            float | None = Field(None, ge=-MAX_MONEY, le=MAX_MONEY)
+    other:          float | None = Field(None, ge=-MAX_MONEY, le=MAX_MONEY)
     status:         str | None = Field(None, pattern="^(open|paid)$")
     paid_on:        str | None = Field(None, min_length=10, max_length=10)
     notes:          str | None = Field(None, max_length=500)
@@ -453,7 +626,7 @@ class InvoiceUpdateRequest(BaseModel):
     lines:          list[InvoiceLineWrite] | None = Field(
         None, max_length=200,
     )
-    update_item_costs: bool = False
+    came_after_count: bool | None = None
 
 
 class InvoiceLineRow(BaseModel):
@@ -465,7 +638,13 @@ class InvoiceLineRow(BaseModel):
     # The linked item's scan code, so an edited line shows it and a
     # blur on the code box keeps the link ("" when unlinked).
     item_pos_code: str
+    # The item's own case, for a line changed to the case.
+    item_case_size: int | None
+    item_case_cost: float | None
     description: str
+    buy_unit: Literal["each", "case"]
+    units_per_case: int | None
+    is_return: bool
     quantity: float
     unit_cost: float
     line_total: float
@@ -499,9 +678,10 @@ class InvoiceResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     invoice: InvoiceDetail
-    # How many price-book items had their cost updated by this
-    # write (0 unless update_item_costs was set).
+    # How many price-book items cost something else since this write,
+    # and how many of them have a price to check now.
     items_cost_updated: int
+    prices_to_check: int
 
 
 class InvoiceListResponse(BaseModel):

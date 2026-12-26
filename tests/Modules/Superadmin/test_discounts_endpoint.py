@@ -6,6 +6,7 @@ the tests don't need to monkeypatch the SDK.
 """
 from datetime import timedelta
 from tests._app import db, db_session
+from tests._unique import unique
 from api.Core.Clock import utc_now
 
 
@@ -36,7 +37,7 @@ def _seed_code(**overrides):
     from tests._app import db
     with db_session():
         d = DiscountCode(
-            code=overrides.pop("code", f"TEST{utc_now().timestamp()}"),
+            code=overrides.pop("code", f"TEST{unique()}"),
             label=overrides.pop("label", "Test promo"),
             percent_off=overrides.pop("percent_off", 20),
             amount_off_cents=overrides.pop("amount_off_cents", None),

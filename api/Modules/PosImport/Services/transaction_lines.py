@@ -4,8 +4,8 @@ Transactions page's Items view).
 Modisoft's item-level transaction report, built on the register's own
 lines: when each item sold, on which ticket, its scan code and
 department, the quantity, what it sold at against its regular price,
-and — when the store's price book holds a cost for that scan code —
-the cost and the margin.
+and, when the price book knows what the item cost on that day
+(``Catalog/Services/item_costs.py``), the cost and the margin.
 
 Read-only, and the same money rules as the ticket list
 (``transactions.py``):
@@ -35,6 +35,7 @@ from sqlalchemy.orm import Session
 from api.Core.Money import to_dollars
 from api.Core.Sorting import order_by_slug
 from api.Modules.Catalog.Models import PriceBookItem
+from api.Modules.Catalog.Services.item_costs import costs_by_day, held_on
 from api.Modules.PosImport.Models import PosTransaction, PosTransactionLine
 from api.Modules.PosImport.Services.ingest import signed_quantity
 from api.Modules.PosImport.Services.naxml import (
@@ -130,7 +131,9 @@ def list_transaction_lines(
     per_page = max(1, min(int(per_page or 50), MAX_PER_PAGE))
     page = max(1, int(page or 1))
 
-    cost = PriceBookItem.cost_cents
+    costs = costs_by_day(db, store_id)
+    # An item saved without its first dated cost has the one it has.
+    cost = func.coalesce(costs.c.cost_cents, PriceBookItem.cost_cents)
     query = (
         db.query(PosTransactionLine, PosTransaction, cost)
         .join(PosTransaction, PosTransaction.id == PosTransactionLine.transaction_id)
@@ -138,6 +141,9 @@ def list_transaction_lines(
             PriceBookItem.store_id == PosTransactionLine.store_id,
             PriceBookItem.pos_code == PosTransactionLine.pos_code,
             PosTransactionLine.pos_code != "",
+        ))
+        .outerjoin(costs, held_on(
+            costs, PriceBookItem.id, PosTransactionLine.reporting_date,
         ))
         .filter(
             PosTransactionLine.store_id == store_id,

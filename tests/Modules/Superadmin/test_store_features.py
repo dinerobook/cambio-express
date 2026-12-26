@@ -12,7 +12,7 @@ import pytest
 
 from tests._app import db, db_session
 from tests.conftest import login_superadmin
-from api.Core.Clock import utc_now
+from tests._unique import unique
 
 
 @pytest.fixture
@@ -34,7 +34,7 @@ def _flags_seeded():
 
 def _mk_store(business_type="cstore"):
     from api.Modules.Tenancy.Models import Store
-    stamp = utc_now().timestamp()
+    stamp = unique()
     with db_session():
         s = Store(name="Features Store", slug=f"feat-{stamp}",
                   plan="trial", business_type=business_type)

@@ -172,6 +172,8 @@ Library-owned, not renamed: `alembic_version`, `casbin_rule`.
 | `retail_fuel_payment_item` | `FuelPaymentItem` | `Fuel` | store | `retail_fuel_card_fee.id`, `retail_fuel_invoice.id`, `retail_fuel_payment.id`, `tenancy_store.id` | — |
 | `retail_hourly_sale` | `HourlySale` | `DayClose` | store | `tenancy_store.id` | — |
 | `retail_item_category` | `ItemCategory` | `Catalog` | store | `tenancy_store.id` | — |
+| `retail_item_cost` | `ItemCost` | `Catalog` | store | `retail_price_book_item.id`, `retail_purchase_invoice.id`, `tenancy_store.id` | — |
+| `retail_item_count` | `ItemCount` | `Catalog` | store | `retail_price_book_item.id`, `tenancy_store.id` | — |
 | `retail_lottery_day_count` | `LotteryDayCount` | `Lottery` | store | `retail_lottery_pack.id`, `tenancy_store.id`, `tenancy_user.id` | — |
 | `retail_lottery_day_sheet` | `LotteryDaySheet` | `Lottery` | store | `tenancy_store.id`, `tenancy_user.id` | — |
 | `retail_lottery_game` | `LotteryGame` | `Lottery` | store | `tenancy_store.id` | — |

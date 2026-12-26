@@ -61,10 +61,11 @@ STORE_OWNED_MODELS: list[str] = [
     "LotteryDaySheet", "LotteryDayCount", "LotteryPack", "LotteryGame",
     # Day close: sale lines FK closes + departments — lines first;
     # the POS merchandise mapping FKs departments too.
-    # Catalog: invoice lines FK invoices + items; invoices FK
-    # vendors; items FK departments + vendors — purge in that order.
+    # Catalog: invoice lines and an item's costs FK invoices + items;
+    # invoices FK vendors; items FK departments + vendors — purge in
+    # that order.
     "DepartmentSale", "HourlySale", "RegisterClose", "PosMerchandiseMap",
-    "PurchaseInvoiceLine", "PurchaseInvoice",
+    "ItemCost", "ItemCount", "PurchaseInvoiceLine", "PurchaseInvoice",
     # The chart of accounts FKs departments: before Department.
     # An item's price history FKs it; it FKs its category and group.
     "PriceBookItemChange", "PriceBookItem", "ItemCategory", "PriceGroup",
@@ -190,7 +191,8 @@ def _store_owned_models() -> list[tuple[type, str]]:
         PosTransaction, PosTransactionLine, PosTransactionTender,
     )
     from api.Modules.Catalog.Models import (
-        ItemCategory, PriceBookItem, PriceBookItemChange, PriceGroup,
+        ItemCategory, ItemCost, ItemCount, PriceBookItem,
+        PriceBookItemChange, PriceGroup,
         PurchaseInvoice, PurchaseInvoiceLine, Vendor,
     )
     from api.Modules.StoreBook.Models import (
@@ -263,6 +265,8 @@ def _store_owned_models() -> list[tuple[type, str]]:
         (PosMerchandiseMap, "store_id"),
         # Catalog: invoice lines → invoices → items → vendors,
         # then departments (items FK departments too).
+        (ItemCost, "store_id"),
+        (ItemCount, "store_id"),
         (PurchaseInvoiceLine, "store_id"),
         (PurchaseInvoice, "store_id"),
         (PriceBookItemChange, "store_id"),

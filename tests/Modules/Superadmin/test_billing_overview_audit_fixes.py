@@ -16,7 +16,6 @@ Pinned here:
 * B1 a discount code's Stripe promotion code is switched first, and
   a Stripe refusal changes nothing.
 """
-import itertools
 from datetime import date, datetime, timedelta
 from unittest.mock import MagicMock
 
@@ -24,6 +23,7 @@ import pytest
 
 from tests._app import db, db_session
 from tests.conftest import login_superadmin
+from tests._unique import unique
 from api.Core.Clock import utc_now
 
 
@@ -32,12 +32,11 @@ def sa(client):
     return {"Authorization": f"Bearer {login_superadmin(client)}"}
 
 
-_SEQ = itertools.count(1)
 
 
 def _mk_store(**overrides):
     from api.Modules.Tenancy.Models import Store
-    stamp = f"{utc_now().timestamp()}".replace(".", "") + f"-{next(_SEQ)}"
+    stamp = unique()
     fields = dict(
         name=f"Audit Store {stamp}", slug=f"audit-{stamp}", plan="trial",
         trial_ends_at=utc_now() + timedelta(days=10),
@@ -345,7 +344,7 @@ def test_over_short_is_measured_from_the_stores_own_day(monkeypatch):
 def _code(**overrides):
     from api.Modules.Billing.Models import DiscountCode
     fields = dict(
-        code=f"AUD{next(_SEQ)}", percent_off=20,
+        code=f"AUD{unique()}", percent_off=20,
         duration="once", is_active=True, stripe_promotion_code_id="promo_123",
     )
     fields.update(overrides)

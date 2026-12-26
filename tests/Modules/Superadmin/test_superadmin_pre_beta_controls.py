@@ -14,6 +14,7 @@ import pytest
 
 from tests._app import db, db_session
 from tests.conftest import login_superadmin
+from tests._unique import unique
 from api.Core.Clock import utc_now
 
 
@@ -37,7 +38,7 @@ class TestRevokeUserSessions:
         from api.Modules.Auth.Models import RefreshToken
         from api.Modules.Tenancy.Models import User
         u = User(
-            username=f"revoke-target-{store_id}-{utc_now().timestamp()}@test.com",
+            username=f"revoke-target-{store_id}-{unique()}@test.com",
             password_hash="x", role="admin",
             full_name="x",
             email=f"revoke-target-{store_id}@test.com",

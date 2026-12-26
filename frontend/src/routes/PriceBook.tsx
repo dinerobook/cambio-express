@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 
 import {
   deleteItem, deleteVendor, fetchItemsPage, useCategories, useItems,
-  useVendors,
+  usePriceChecks, useVendors,
   type PriceBookItem, type Vendor,
 } from "../api/catalog";
 import { useDepartments } from "../api/dayclose";
@@ -14,6 +14,8 @@ import { hasPermission } from "../lib/permissions";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
 import { ModisoftImportModal } from "./ModisoftImportModal";
 import { ItemListTab } from "../components/ItemLists";
+import { PriceChecksTab } from "../components/PriceChecksTab";
+import { StockTab } from "../components/StockTab";
 import { VendorModal } from "../components/PriceBookForms";
 import {
   AppLink, Button, ButtonLink, Card, ConfirmDelete, DataTable, Field, InfoTip,
@@ -28,23 +30,33 @@ import { navWord } from "../i18n/navWords";
 // Off for every store until the platform turns it on.
 const DELETE_PERM = "catalog.delete";
 
-// /app/price-book — the store's items and the three lists they pick
+// /app/price-book — the store's items, how many are left (Stock), the
+// prices waiting for a decision, and the three lists an item picks
 // from: categories, price groups, vendors. An item opens on its own
 // page (routes/ItemPage.tsx). Departments are set up in one place only,
 // Account → Departments (owner, 2026-11-19); an item just picks one.
 // catalog.read looks an item up; changing anything needs catalog.update.
 
-const TABS = ["items", "categories", "groups", "vendors"] as const;
+const TABS = [
+  "items", "stock", "checks", "categories", "groups", "vendors",
+] as const;
 type Tab = (typeof TABS)[number];
 const TAB_WORDS: Record<Tab, MessageKey> = {
-  items: "pb.tabItems", categories: "pb.tabCategories",
+  items: "pb.tabItems", stock: "pb.tabStock", checks: "pb.tabChecks",
+  categories: "pb.tabCategories",
   groups: "pb.tabGroups", vendors: "pb.tabVendors",
 };
 
 export default function PriceBook() {
   useT(); // re-render on a language switch
   const [search, setSearch] = useSearchParams();
-  const tab = TABS.find((key) => key === search.get("tab")) ?? "items";
+  // Deciding a price is the price book's Edit right.
+  const canManage = hasPermission("catalog", "update");
+  const tabs = TABS.filter((key) => key !== "checks" || canManage);
+  const tab = tabs.find((key) => key === search.get("tab")) ?? "items";
+  const checks = usePriceChecks(canManage).data;
+  const waiting = checks
+    ? checks.costs_up.length + checks.at_register.length : 0;
   return (
     <PageShell maxWidth="72rem">
       <PageCrumbs />
@@ -57,7 +69,7 @@ export default function PriceBook() {
         }
       />
       <TabsBar>
-        {TABS.map((key) => (
+        {tabs.map((key) => (
           <TabsButton
             key={key} active={tab === key}
             onClick={() => setSearch(
@@ -65,10 +77,13 @@ export default function PriceBook() {
             )}
           >
             {t(TAB_WORDS[key])}
+            {key === "checks" && waiting > 0 && ` (${fmtNumber(waiting)})`}
           </TabsButton>
         ))}
       </TabsBar>
       {tab === "items" && <ItemsTab />}
+      {tab === "stock" && <StockTab />}
+      {tab === "checks" && <PriceChecksTab />}
       {tab === "categories" && <ItemListTab kind="category" />}
       {tab === "groups" && <ItemListTab kind="group" />}
       {tab === "vendors" && <VendorsTab />}

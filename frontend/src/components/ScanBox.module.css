@@ -8,7 +8,9 @@
   align-items: end;
 }
 
-.input {
+/* `.row` too: inside a roomy form (.ds-form--roomy .ds-input) it
+   still stands as tall as its button. */
+.row .input.input {
   min-height: 3.25rem;
   font-family: var(--db-font-mono);
   font-size: 1.15rem;

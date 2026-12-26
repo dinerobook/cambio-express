@@ -1,0 +1,19 @@
+/* The stock of one item, on its page (ItemStockCard.tsx). */
+
+/* Less than nothing on the shelf: never in the good colour. */
+.below {
+  color: var(--db-negative);
+}
+
+.text {
+  margin: 0;
+  color: var(--db-text-muted);
+  font-size: 0.9rem;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}

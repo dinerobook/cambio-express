@@ -84,6 +84,13 @@ numbers; needs `chart_of_accounts.update`, the day close module and the
 `register_day_book` flag (nothing else reads the numbers). The rule
 lives once in `StoreBook/Services/payment_types.py` (`unplaced_summary`).
 
+**Prices to check** (`price_book.cost_up`, owner 2026-12-25): a
+purchase invoice raised what items cost and their price no longer
+reaches the goal, or its margin slipped. One item for all of them (a
+price group counts once); needs `catalog.update` and the price book
+module; links to the Price book's Prices to check tab. The rule lives
+once in `Catalog/Services/price_checks.py`.
+
 **ACH pulls to check** (`batches.ach_review`, owner 2026-12-14):
 the store's ACH pulls a person must decide on, `review` (two bank
 rows fit, or the amount is off) and `not_seen` (the pull day has

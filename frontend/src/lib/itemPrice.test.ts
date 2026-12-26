@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  costFromCase, marginOf, priceForMargin, suggestedPrice,
+  costFromCase, marginOf, priceAfterCost, priceForMargin, suggestedPrice,
 } from "./itemPrice";
 
 describe("item prices", () => {
@@ -36,5 +36,15 @@ describe("item prices", () => {
       expect(marginOf(price, cost)!).toBeGreaterThanOrEqual(33 - 1e-6);
       expect(marginOf(price - 0.1, cost) ?? -1).toBeLessThan(33);
     }
+  });
+
+  it("offers the price that keeps the goal, or the margin it had", () => {
+    const item = { price: 1.99, cost: 1.5, cost_was: 1.2, margin_goal: null };
+    // 1.20 of 1.99 was 39.7%: with 1.50 that takes 2.49.
+    expect(priceAfterCost(item)).toBe(2.49);
+    expect(priceAfterCost({ ...item, margin_goal: 30 })).toBe(2.19);
+    // Never a lower price than now, and none out of thin air.
+    expect(priceAfterCost({ ...item, margin_goal: 5 })).toBe(1.99);
+    expect(priceAfterCost({ ...item, cost_was: 0 })).toBeNull();
   });
 });

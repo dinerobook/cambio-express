@@ -394,6 +394,39 @@ def test_update_rules_zero_never_overwrites(client, test_store_id):
     assert row["product_id"] == item["product_id"]
 
 
+def test_a_file_changes_cartons_and_the_register_price_too(client, test_store_id):
+    """What typing it by hand does (``set_price_and_cost``, ``share_cost``)."""
+    from api.Modules.Catalog.Models import PriceBookItem
+    h = _admin(client, test_store_id)
+
+    def add(code, **fields):
+        return client.post("/api/v2/catalog/items", headers=h, json={
+            "pos_code": code, "name": code, "price": 2, "cost": 5, **fields,
+        }).json()["item"]["id"]
+    single = add("100001")
+    carton = add("100002", pack_of_item_id=single, pack_units=10)
+    other = add("100003")
+    other_carton = add("100004", pack_of_item_id=other, pack_units=10)
+    data = make_xlsx([
+        HEADER, _row("100001", "a", unit_cost=7, retail=2.5),
+        _row("100003", "b", unit_cost=6, retail=2),
+        _row("100004", "c", unit_cost=50, retail=2),
+    ])
+    assert _post_import(client, h, data, apply=True).status_code == 200
+    # The same file again finds nothing to do, for the pair it says both of.
+    data = make_xlsx([
+        HEADER, _row("100003", "b", unit_cost=6, retail=2),
+        _row("100004", "c", unit_cost=50, retail=2),
+    ])
+    for _ in range(2):
+        assert _post_import(client, h, data, apply=True).status_code == 200
+    with db_session():
+        got = {i: db.session.get(PriceBookItem, i) for i in (single, carton, other, other_carton)}
+        assert [row.cost_cents for row in got.values()] == [700, 7000, 600, 5000]
+        # The register still asks 2.00: that is no news.
+        assert [got[i].register_price_cents for i in (single, other)] == [200, None]
+
+
 def test_update_existing_off_leaves_items_alone(client, test_store_id):
     h = _admin(client, test_store_id)
     client.post("/api/v2/catalog/items", headers=h, json={

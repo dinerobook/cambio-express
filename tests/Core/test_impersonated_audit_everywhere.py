@@ -16,7 +16,7 @@ import pytest
 from tests._app import db, db_session
 from tests.conftest import login_admin, login_superadmin
 from tests.Modules.Transfers.test_transfers_controllers import _seed_transfer
-from api.Core.Clock import utc_now
+from tests._unique import unique
 
 
 def _h(token):
@@ -25,7 +25,7 @@ def _h(token):
 
 def _mk_user(store_id, role="admin"):
     from api.Modules.Tenancy.Models import User
-    stamp = utc_now().timestamp()
+    stamp = unique()
     with db_session():
         u = User(
             username=f"imp-every-{stamp}@test.com", role=role,

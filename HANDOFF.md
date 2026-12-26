@@ -312,8 +312,8 @@ in flight as the P2 series):**
 **Phase 3 — purchase invoices (owner-approved, in flight):**
 - ✅ P3-1 (PR #878) — PurchaseInvoice + PurchaseInvoiceLine in the
   Catalog module: per-vendor invoice numbers, derived totals,
-  optional price-book line links, opt-in `update_item_costs`
-  feedback into `PriceBookItem.cost`.
+  optional price-book line links. (Since 2026-12-25 an invoice always
+  sets the cost, by date: `api/Modules/Catalog/CLAUDE.md`.)
 - ✅ P3-2 — SPA: /purchase-invoices list (filters + mark-paid /
   reopen / delete) and a full-page entry form whose line editor
   resolves items by scan code; "Purchases" nav item in Daily

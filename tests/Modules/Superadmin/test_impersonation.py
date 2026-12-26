@@ -14,7 +14,7 @@ import pytest
 
 from tests._app import db, db_session
 from tests.conftest import login_superadmin
-from api.Core.Clock import utc_now
+from tests._unique import unique
 
 
 @pytest.fixture
@@ -29,7 +29,7 @@ def sa_headers(sa_token):
 
 def _mk_user(store_id, *, role="admin", active=True):
     from api.Modules.Tenancy.Models import User
-    stamp = utc_now().timestamp()
+    stamp = unique()
     with db_session():
         u = User(
             username=f"imp-{role}-{store_id}-{stamp}@test.com",

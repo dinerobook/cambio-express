@@ -182,7 +182,7 @@ def test_a_purchase_invoice_writes_the_history(client, h):
     ).json()["vendor"]
     resp = client.post("/api/v2/catalog/invoices", headers=h, json={
         "vendor_id": vendor["id"], "invoice_number": "1",
-        "invoice_date": "2026-12-20", "update_item_costs": True,
+        "invoice_date": "2026-12-20",
         "lines": [{"item_id": item["id"], "quantity": 2, "unit_cost": 1.1}],
     })
     assert resp.status_code == 201 and resp.json()["items_cost_updated"] == 1

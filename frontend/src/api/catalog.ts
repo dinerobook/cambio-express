@@ -1,7 +1,8 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, type QueryClient } from "@tanstack/react-query";
 
 import { api, ApiError } from "../lib/api";
 import { fileToBase64 } from "../lib/files";
+import { BELL_QUERY_KEY } from "./bell";
 import type { components } from "./openapi";
 
 // Typed straight off the FastAPI OpenAPI spec (CLAUDE.md standard).
@@ -17,6 +18,16 @@ export type Category = components["schemas"]["CategoryRow"];
 export type PriceGroup = components["schemas"]["PriceGroupRow"];
 export type ItemChange = components["schemas"]["ItemChangeRow"];
 
+export type ItemPurchase = components["schemas"]["ItemPurchaseRow"];
+export type StockRow = components["schemas"]["StockRow"];
+export type StockList = components["schemas"]["StockListResponse"];
+export type ItemStock = components["schemas"]["ItemStockResponse"];
+export type CountedItem = components["schemas"]["CountedItem"];
+export type CostUp = components["schemas"]["CostUpRow"];
+export type AtRegister = components["schemas"]["AtRegisterRow"];
+
+type ItemPurchaseList = components["schemas"]["ItemPurchaseListResponse"];
+type PriceChecks = components["schemas"]["PriceChecksResponse"];
 type ItemChangeList = components["schemas"]["ItemChangeListResponse"];
 type CategoryList = components["schemas"]["CategoryListResponse"];
 type PriceGroupList = components["schemas"]["PriceGroupListResponse"];
@@ -91,6 +102,99 @@ export function useItemChanges(id: number, page: number) {
   });
 }
 
+/** Every time the store bought an item, newest first. */
+export function useItemPurchases(id: number, page: number) {
+  return useQuery<ItemPurchaseList>({
+    queryKey: ["catalog", "item", id, "purchases", page],
+    queryFn: () => api<ItemPurchaseList>(
+      `/api/v2/catalog/items/${id}/purchases?page=${page}`,
+    ),
+    placeholderData: (prev) => prev,
+  });
+}
+
+/** A purchase invoice saved or deleted changes costs, stock, the
+ *  prices to check and their bell, the Retail P&L and what sales made. */
+export function purchasesChanged(qc: QueryClient) {
+  for (const queryKey of [["catalog"], ["retail-pl"], ["posimport"], BELL_QUERY_KEY]) {
+    void qc.invalidateQueries({ queryKey });
+  }
+}
+
+// ── Stock ────────────────────────────────────────────────────
+
+/** An item's shelf, or the single's when it is a carton. */
+export function fetchItemStock(id: number): Promise<ItemStock> {
+  return api<ItemStock>(`/api/v2/catalog/items/${id}/stock`);
+}
+
+export function useItemStock(id: number) {
+  return useQuery<ItemStock>({
+    queryKey: ["catalog", "item", id, "stock"],
+    queryFn: () => fetchItemStock(id),
+  });
+}
+
+export interface StockListQuery {
+  q: string;
+  page: number;
+  departmentId: string;
+  low: boolean;
+  perPage?: number;
+}
+
+/** One page of the counted items: the Stock tab and its CSV export. */
+export function fetchStockPage(params: StockListQuery): Promise<StockList> {
+  const qs = new URLSearchParams({ page: String(params.page) });
+  if (params.perPage) qs.set("per_page", String(params.perPage));
+  if (params.q) qs.set("q", params.q);
+  if (params.departmentId) qs.set("department_id", params.departmentId);
+  if (params.low) qs.set("low", "1");
+  return api<StockList>(`/api/v2/catalog/stock?${qs}`);
+}
+
+export function useStock(params: StockListQuery) {
+  return useQuery<StockList>({
+    queryKey: ["catalog", "stock", params],
+    queryFn: () => fetchStockPage(params),
+    placeholderData: (prev) => prev,
+  });
+}
+
+/** How many are on the shelf now, in single items. */
+export function countItem(id: number, quantity: number): Promise<ItemStock> {
+  return api<ItemStock>(`/api/v2/catalog/items/${id}/count`, {
+    method: "POST", json: { quantity },
+  });
+}
+
+/** Stop counting it: it leaves the Stock tab. */
+export function forgetCounts(id: number): Promise<{ ok: boolean }> {
+  return api<{ ok: boolean }>(`/api/v2/catalog/items/${id}/count`, {
+    method: "DELETE",
+  });
+}
+
+// ── Prices to check ──────────────────────────────────────────
+
+export function usePriceChecks(enabled = true) {
+  return useQuery<PriceChecks>({
+    queryKey: ["catalog", "price-checks"],
+    queryFn: () => api<PriceChecks>("/api/v2/catalog/price-checks"),
+    enabled,
+  });
+}
+
+/** The price a person decided on for the item and its price group;
+ *  null keeps the one it has. */
+export function decidePrice(
+  id: number, price: number | null,
+): Promise<{ ok: boolean }> {
+  return api<{ ok: boolean }>(`/api/v2/catalog/items/${id}/price`, {
+    method: "POST", json: { price },
+  });
+}
+
 export function useCategories(enabled = true) {
   return useQuery<CategoryList>({
     queryKey: ["catalog", "categories"],
@@ -162,16 +266,33 @@ export async function changeListItems(
   return res.price_group;
 }
 
+/** What a 409 asks the person before it saves, or null. */
+function questionOf<T extends object>(
+  err: unknown, code: string,
+): Partial<T> | null {
+  if (!(err instanceof ApiError) || err.status !== 409) return null;
+  const detail = (err.body as { detail?: unknown } | null)?.detail as
+    (Partial<T> & { code?: string }) | undefined;
+  return detail?.code === code ? detail : null;
+}
+
 /** Saving a price that other items of its price group share asks first
  *  (409 `price_group`): how many more change, and the group's name. */
 export function groupPriceQuestion(
   err: unknown,
 ): { group: string; count: number } | null {
-  if (!(err instanceof ApiError) || err.status !== 409) return null;
-  const detail = (err.body as { detail?: unknown } | null)?.detail as
-    { code?: string; group?: string; count?: number } | undefined;
-  return detail?.code === "price_group"
-    ? { group: detail.group ?? "", count: detail.count ?? 0 } : null;
+  const asked = questionOf<{ group: string; count: number }>(err, "price_group");
+  return asked && { group: asked.group ?? "", count: asked.count ?? 0 };
+}
+
+/** Saving an invoice whose goods were counted on its own date asks if
+ *  they came after the count (409 `counted_same_day`): the item, and
+ *  how many more there are. */
+export function countQuestion(
+  err: unknown,
+): { item: string; more: number } | null {
+  const asked = questionOf<{ item: string; more: number }>(err, "counted_same_day");
+  return asked && { item: asked.item ?? "", more: asked.more ?? 0 };
 }
 
 export async function createVendor(body: VendorWrite): Promise<VendorResponse> {
@@ -307,8 +428,8 @@ export async function createInvoice(
 
 export async function updateInvoice(
   // Partial: openapi-typescript marks server-defaulted fields
-  // (clear_due_date, update_item_costs) required; the API treats
-  // absent fields as "leave unchanged".
+  // (clear_due_date) required; the API treats absent fields as
+  // "leave unchanged".
   id: number, body: Partial<InvoiceUpdate>,
 ): Promise<InvoiceResponse> {
   return api<InvoiceResponse>(`/api/v2/catalog/invoices/${id}`, {

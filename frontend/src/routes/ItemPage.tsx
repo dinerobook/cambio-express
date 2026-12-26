@@ -10,6 +10,7 @@ import {
   type ItemChange, type PriceBookItem, type ScanLookup,
 } from "../api/catalog";
 import { useDepartments } from "../api/dayclose";
+import { hasPermission } from "../lib/permissions";
 import { apiErrorMessage } from "../lib/api";
 import { formatTimestamp } from "../lib/datetime";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
@@ -23,6 +24,8 @@ import {
   type AddingList,
 } from "../components/ItemFormCards";
 import { ItemListModal } from "../components/ItemLists";
+import { ItemPurchases } from "../components/ItemPurchases";
+import { ItemStockCard } from "../components/ItemStockCard";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { VendorModal } from "../components/PriceBookForms";
 import { ScanBox } from "../components/ScanBox";
@@ -32,7 +35,7 @@ import {
   TabsButton, useToast, type AlertTone, type DataColumn,
 } from "../components/ui";
 import styles from "./ItemPage.module.css";
-import { t, tn, useT } from "../i18n";
+import { t, tn, useT, type MessageKey } from "../i18n";
 
 // /app/price-book/new and /price-book/:id — one item of the price
 // book (owner, 2026-12-25). Scan a code on top: an item the store has
@@ -42,6 +45,11 @@ import { t, tn, useT } from "../i18n";
 // asked.
 
 const LIST = "/price-book";
+const TABS = ["item", "purchases", "history"] as const;
+type Tab = (typeof TABS)[number];
+const TAB_WORDS = {
+  item: "item.title", purchases: "bought.tab", history: "item.history",
+} as const satisfies Record<Tab, MessageKey>;
 
 export default function ItemPage() {
   useT(); // re-render on a language switch
@@ -54,7 +62,8 @@ export default function ItemPage() {
   if (itemId == null) {
     return <ItemForm key={key} existing={null} arrived={arrived} />;
   }
-  if (item.isError) {
+  if (!item.data) {
+    if (!item.isError) return <PageSkeleton />;
     return (
       <PageShell>
         <PageCrumbs current={t("item.title")} />
@@ -65,7 +74,7 @@ export default function ItemPage() {
       </PageShell>
     );
   }
-  if (!item.data) return <PageSkeleton />;
+  // A later refresh that failed takes no half-typed item away.
   return <ItemForm key={itemId} existing={item.data.item} arrived={arrived} />;
 }
 
@@ -102,7 +111,12 @@ function ItemForm({ existing, arrived }: {
   // Back to the category or price group it was opened from.
   const { back = LIST, start } = arrived;
   const keep = { back: arrived.back, start } satisfies ItemArrival;
-  const history = existing != null && search.get("tab") === "history";
+  // What the store pays its vendors is behind the Purchases box.
+  const tabs = TABS.filter(
+    (name) => name !== "purchases" || hasPermission("purchases", "read"),
+  );
+  const tab: Tab = existing == null ? "item"
+    : tabs.find((name) => name === search.get("tab")) ?? "item";
 
   const departments = useDepartments();
   const categories = useCategories();
@@ -245,6 +259,15 @@ function ItemForm({ existing, arrived }: {
       focusScan();
       return;
     }
+    const holds = form.current?.elements.namedItem("item-pack-units");
+    if (d.packId != null && Number(d.packUnits) < 2) {
+      setError(t("srv.packUnits"));
+      if (holds instanceof HTMLInputElement) {
+        holds.closest("details")?.setAttribute("open", "");
+        holds.focus();
+      }
+      return;
+    }
     const pressed = (e.nativeEvent as SubmitEvent).submitter;
     void save(pressed?.getAttribute("name") === "again");
   }
@@ -288,23 +311,24 @@ function ItemForm({ existing, arrived }: {
       </Card>
       {existing && (
         <TabsBar>
-          <TabsButton
-            active={!history} onClick={() => setSearch({}, { replace: true })}
-          >
-            {t("item.title")}
-          </TabsButton>
-          <TabsButton
-            active={history}
-            onClick={() => setSearch({ tab: "history" }, { replace: true })}
-          >
-            {t("item.history")}
-          </TabsButton>
+          {tabs.map((name) => (
+            <TabsButton
+              key={name} active={tab === name}
+              onClick={() => setSearch(
+                name === "item" ? {} : { tab: name },
+                { replace: true, state: arrived },
+              )}
+            >
+              {t(TAB_WORDS[name])}
+            </TabsButton>
+          ))}
         </TabsBar>
       )}
-      {existing && history && <PriceHistory itemId={existing.id} />}
+      {existing && tab === "purchases" && <ItemPurchases itemId={existing.id} />}
+      {existing && tab === "history" && <PriceHistory itemId={existing.id} />}
       <form
         ref={form} onSubmit={onSubmit} className="ds-form ds-form--roomy"
-        hidden={history} aria-label={title}
+        hidden={tab !== "item"} aria-label={title}
       >
         <div className={styles.columns}>
           <div className={styles.cards}>
@@ -327,6 +351,7 @@ function ItemForm({ existing, arrived }: {
           </div>
           <aside className={styles.side} aria-label={t("item.summary")}>
             <ItemSummary d={d} />
+            {existing && <ItemStockCard itemId={existing.id} />}
           </aside>
         </div>
         {error && <Alert tone="error">{error}</Alert>}
