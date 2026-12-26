@@ -32,8 +32,8 @@ public static partial class Advice
         if (code == "timeout") return Unreachable;
         return Number(code) switch
         {
-            2 or 3 => "Check the folder's name, or choose it with Browse.",
-            67 => "Check the name of the computer and of the shared folder, or choose it with Browse. If the name is right, check that the Passport computer is on.",
+            2 or 3 => "Check the folder's name in Setup, or choose it with Browse.",
+            67 => "Check the name of the computer and of the shared folder in Setup, or choose it with Browse. If the name is right, check that the Passport computer is on.",
             5 or 65 => "The Passport computer does not let this computer into the folder. If Check works in Setup and the service still says this, the folder lets you in but not this computer. "
                        + "Ask whoever looks after the Passport computer to let this computer read it.",
             1326 or 1327 or 1311 or 1331 or 1385 or 1907 =>

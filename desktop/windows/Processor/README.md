@@ -93,7 +93,7 @@ field there no longer matches the server.
     Status tab.
 - **BOOutbox is not changed unless the store says so.** With
   **Delete files from XMLGateway** off (the default), Passport's
-  files are only read. On (Setup → 2, after a warning), each
+  files are only read. On (Setup → 4, after a warning), each
   original is deleted once its copy is safe — the way Modisoft's
   service works — for a store where DineroBook is the only program
   reading the folder. A delete that fails (the share does not let this
@@ -108,7 +108,7 @@ field there no longer matches the server.
   10 files reaches the server within about 3 seconds.
   Once DineroBook accepted it (or refused it for good), its inbox copy
   is dealt with as **Delete files from the temp folder** says (Setup →
-  2, `deleteFromInbox`, `InboxFiles`): on (the default) it is
+  4, `deleteFromInbox`, `InboxFiles`): on (the default) it is
   deleted; off, it is moved to `state\archive\YYYY-MM-DD\` (the
   PC's local day) and kept there as a backup. Moved, not left in the
   inbox, so the inbox only holds files still to send. The sent ledger,
@@ -121,7 +121,7 @@ field there no longer matches the server.
   (`patterns` and `maxConcurrentUploads` left in an older settings.json
   are ignored.)
 - **Send to DineroBook can be off: collect only** (owner, 2026-11-20).
-  The **Send** switch beside the DineroBook address (`sendToDineroBook`,
+  The **Send to DineroBook** switch in Setup → 4 (`sendToDineroBook`,
   on by default). Off, files are still copied into the temp folder
   (`state\inbox`) the moment they are complete, but nothing goes to the
   server and no connection is needed. The Status tab says how many files
@@ -238,8 +238,10 @@ BOOutbox share, `\\10.5.48.2\XMLGateway\BOOutBox` at Gilbarco sites
    settings**. A PC that already had the service needs **Install /
    Update** once before it can read BOInBox. Browsing to a mapped drive (`Z:\BOOutBox`)
    saves its network path (`\\10.5.48.2\XMLGateway\BOOutBox`): the
-   service never sees the person's drive letters. Leave the DineroBook
-   address at `https://dinerobook.com`.
+   service never sees the person's drive letters. The rest is under
+   **4. More settings** and is rarely changed: leave the DineroBook
+   address at `https://dinerobook.com`. **Save settings** is always at
+   the bottom of Setup, and green while something is not saved.
 6. **Setup → 3. Windows service**: **Install / Update**. It installs as
    NetworkService, starts, and starts with Windows from then on
    (delayed start; Windows restarts it after 1 minute, again after 1,
@@ -264,8 +266,9 @@ BOOutbox share, `\\10.5.48.2\XMLGateway\BOOutBox` at Gilbarco sites
    Files. Every user may add files to ProgramData, and a file planted
    beside a program that starts with administrator rights would run
    with them too. Uninstall removes the task and the shortcut.
-7. **Status** shows the store and, a column for each folder, the last
-   upload, today's count and what is waiting. **Test connection** checks the address and the key
+7. **Status** says in one line whether everything is working and has a
+   card for each folder: its state in a word, today's count, what is
+   waiting and the last upload. **Test connection** checks the address and the key
    without sending a file.
 
 ### The account the service runs as
@@ -309,10 +312,23 @@ All under `%ProgramData%\DineroBook\Processor\`, set up by Install:
 | `state\logs\manager-YYYYMMDD.log` | What was done in DineroBook Manager that day and what failed (install, connect, save), kept the same way | the Manager, as administrator |
 | `state\running.txt` | There while the service runs; deleted by a normal stop, so a run that ended any other way is reported at the next start | the service |
 
-The four settings in Setup → 2 (Read BOInBox too, Send, and the two deletes) are on/off switches (`ToggleSwitch`, a
-`CheckBox` drawn as a switch, owner 2026-11-20).
+The four on/off settings (Read BOInBox too, Send to DineroBook and the
+two deletes) are switches (`ToggleSwitch`, a `CheckBox` drawn as a
+switch, owner 2026-11-20).
 
-**Clear cache** (Setup → 3, `StateCache`). The three lists —
+**The window's look** (owner, 2026-12-25: "user friendly", industry
+standard) is in one file, `Manager/Theme.cs`, after Microsoft's design
+rules for Windows apps:
+- every size goes through `Theme.Px`, so nothing is cut off on a screen
+  set to 125% or 150%; text is 13 px or more, buttons and boxes 40 px
+  high;
+- a state is always a word on its colour, never the colour alone; only
+  the next step on a page is green;
+- wrapped text stands in a `Stack` or `Card`, which measures it at its
+  real width; show or hide a part with `.Show(bool)`, not `Visible`;
+- with Windows' high contrast on, Windows' own colours are used.
+
+**Clear cache** (Setup → 4, `StateCache`). The three lists —
 `sent.txt`, `skipped.txt` and `collected\*.txt` — only grow, and the
 service reads them all into memory when it starts. A line is about 60
 bytes (Passport names are 29 characters). A store writing 2,000 files a
@@ -331,7 +347,7 @@ is counted twice. "Sent today" on the Status tab starts again from 0.
 
 One problem is one line, with its code in square brackets behind the
 words (owner, 2026-12-25). The Log tab shows it; **Open log folder**
-finds the file to send us.
+finds the file to send us, and **Only problems** leaves out the rest.
 
 ```
 2026-12-25 09:14:02.118 ERROR [BOInBox] Cannot open the Passport folder \\10.5.48.2\XMLGateway\BOInBox: Access to the path is denied. [Windows 5]
@@ -356,7 +372,7 @@ finds the file to send us.
 | `timeout` | No answer within the time limit |
 
 The Manager says under a problem what to do about it (`Advice.cs`): on
-the Status tab in the row **What to do**, and below **Check**, **Test
+the Status tab in a yellow box, **What to do**, and below **Check**, **Test
 connection** and **Connect**. The log keeps to the one line.
 
 A line that says "Unexpected error" also ends with where in the code it

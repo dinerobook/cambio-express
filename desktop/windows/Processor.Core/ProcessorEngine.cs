@@ -866,11 +866,11 @@ public sealed class ProcessorEngine
         if (_inFlight.Count > 0 || _schedule.Files.Any(f => f.Stage == FileStage.Ready))
         {
             _status.NextTryAt = null;
-            SetState(ProcessorState.Sending, $"Sending {_status.Waiting:N0} file(s), {_inFlight.Count} at a time now." + heldNote);
+            SetState(ProcessorState.Sending, $"Sending {_status.Waiting:N0} {(_status.Waiting == 1 ? "file" : "files")} now." + heldNote);
         }
         else if (_status.Waiting > 0)
         {
-            SetState(ProcessorState.Waiting, $"{_status.Waiting:N0} file(s) not ready yet." + heldNote);
+            SetState(ProcessorState.Waiting, $"{_status.Waiting:N0} {(_status.Waiting == 1 ? "file is" : "files are")} waiting." + heldNote);
         }
         else
         {

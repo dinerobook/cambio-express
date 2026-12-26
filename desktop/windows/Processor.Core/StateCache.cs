@@ -1,7 +1,7 @@
 namespace DineroBook.Processor;
 
 /// <summary>
-/// The "Clear cache" button (DineroBook Manager → Setup → 3): the lists of
+/// The "Clear cache" button (DineroBook Manager → Setup → 4): the lists of
 /// files already copied, sent or refused — <c>state\sent.txt</c>,
 /// <c>state\skipped.txt</c> and every <c>state\collected\*.txt</c>, and the
 /// same three for BOInBox under <c>state\boinbox</c>.
