@@ -171,7 +171,7 @@ STORE_REPORT_CATEGORIES: list[dict[str, Any]] = [
              "url": "/store-reports/item-movement"},
             {"key": "transactions",
              "label": "Transactions",
-             "description": "Every ticket the register rang, and every item sold — refunds and voids too.",
+             "description": "Every transaction the register rang, and every item sold — refunds and voids too.",
              "url": "/transactions"},
         ],
     },

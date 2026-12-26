@@ -356,11 +356,8 @@ class PjrEvent:
 
     @property
     def identity_key(self) -> str:
-        """This event under the four keys a completion names its
-        original by (``prepay_link_key``)."""
-        return prepay_link_key(
-            self.register_id, self.transaction_id, self.started_at,
-        )
+        """This event's own name (``transaction_key``)."""
+        return transaction_key(self.transaction_id, self.started_at)
 
     @property
     def prepay_key(self) -> str:
@@ -368,14 +365,11 @@ class PjrEvent:
         completion, the identity of the event it restates. The two
         halves of one prepaid ticket share this key; "" otherwise."""
         if self.link_reason == LINK_REASON_FUEL_PREPAY:
-            return prepay_link_key(
-                self.linked_register_id, self.linked_transaction_id,
-                self.linked_started_at,
+            return transaction_key(
+                self.linked_transaction_id, self.linked_started_at,
             )
         if self.has_fuel_prepay:
-            return prepay_link_key(
-                self.register_id, self.transaction_id, self.started_at,
-            )
+            return transaction_key(self.transaction_id, self.started_at)
         return ""
 
     @property
@@ -450,16 +444,19 @@ class PjrEvent:
         )
 
 
-def prepay_link_key(
-    register_id: str, transaction_id: str, started_at: datetime | None,
+def transaction_key(
+    transaction_id: str, started_at: datetime | None,
 ) -> str:
-    """Register + transaction number + start time: the four keys
-    Passport links a completion to its deposit by (date and time are
-    one datetime here). "" when any part is missing — an event the
-    key cannot name is never matched to anything."""
-    if not register_id or not transaction_id or started_at is None:
+    """What names one transaction: its number, its date and its time
+    to the second (owner, 2026-12-26: "register number se farak nahi
+    pharta"). The number alone is used again (it starts over after
+    9999) and two transactions can begin in one second, but in the
+    105,153 real files no two share both, on any register. "" when a
+    part is missing — an event the key cannot name is never matched to
+    anything."""
+    if not transaction_id or started_at is None:
         return ""
-    return f"{register_id}|{transaction_id}|{started_at:%Y-%m-%dT%H:%M:%S}"
+    return f"{transaction_id}|{started_at:%Y-%m-%dT%H:%M:%S}"
 
 
 def _text(el, tag: str) -> str:
@@ -1147,5 +1144,5 @@ __all__ = [
     "PosJournalParseError", "RegisterDayAggregate",
     "UNLINKED_RESTATE_WINDOW", "aggregate_events", "event_source_name",
     "file_of_source", "name_events", "parse_pjr", "parse_pjr_events",
-    "prepay_link_key", "supersede_prepaid_deposits",
+    "transaction_key", "supersede_prepaid_deposits",
 ]

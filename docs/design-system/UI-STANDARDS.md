@@ -1048,11 +1048,11 @@ needed if the kit had been checked first.
     form or a report layout (daily book boxes, P&L lines, the
     permission grid, receipts) keeps the bare `<Table>`.
   - **Register receipts — one renderer, beside the list.** A register
-    ticket is drawn by ONE component, `components/Receipt.tsx`
+    transaction is drawn by ONE component, `components/Receipt.tsx`
     (researched 2026-11-20 against the owner's other back offices,
     Cronysoft's receipts and Modisoft's item report): ink on white
     in both themes (`--db-paper-*`), like the till slip — the store,
-    the time, ticket, register and cashier (by the name the store
+    the time, transaction number, register and cashier (by the name the store
     gave the number, `cashierLabel`), every line with its scan code
     and department, the regular price in `--db-paper-flag` when the
     register sold below it, voided lines struck through in
@@ -1068,17 +1068,17 @@ needed if the kit had been checked first.
     Both Transactions views (Receipts, and Items — every line sold,
     Modisoft's item report) open it BESIDE the list: `<ReceiptSplit>`
     with `useOpenReceipt()` (`lib/useOpenReceipt.ts`) — the chosen
-    ticket's rows marked, its id in the URL as `ticket` so the list
+    transaction's rows marked, its id in the URL as `transaction` so the list
     keeps its page and a link reopens it; on a window narrower than
-    1100px a row opens the ticket's own page, which draws the same
-    receipt with its register facts beside it. The ticket number in
+    1100px a row opens the transaction's own page, which draws the same
+    receipt with its register facts beside it. The transaction number in
     a row is plain text (the row opens it). A booked day the register
-    re-sends is booked again with new ticket ids, so a ticket link
-    that finds nothing (404) says the ticket was re-read and leads
+    re-sends is booked again with new ids, so a link
+    that finds nothing (404) says the transaction was re-read and leads
     back to the list (`isGone`), never a Retry; the page's "Back to
     transactions" returns to the list as it was left
     (`useBackToTransactions`).
-    The kinds a manager hunts for (refunds, voided tickets, tickets
+    The kinds a manager hunts for (refunds, voided transactions, transactions
     with a voided item, drawer opens with no sale) are tabs with
     their counts over the list, the bank page's pattern. Never a
     second receipt layout or a page's own receipt table.
@@ -1671,7 +1671,8 @@ always the same Spanish word):
 | Processed by | Atendido por |
 | Batch (ACH) | Lote |
 | Receipt (transfer) | Recibo |
-| Receipt (register / POS) | Ticket |
+| Receipt (register / POS) | Recibo |
+| Transaction / Transaction number (register), never "ticket" | Transacción / Número de transacción |
 | Dashboard | Panel |
 | Returned check | Cheque devuelto |
 | Batch (returned checks the bank sent back together) | Lote |
@@ -1735,11 +1736,11 @@ signup, the payment-received page, billing and subscription with its
 cancel popup, support tickets and their conversation, and the TV
 display console and country editor; the store daily book (month
 calendar and day sheet),
-register transactions, one ticket, and item movement. The day sheet's
+register transactions, one transaction, and item movement. The day sheet's
 layout comes from the server in English: a column, section or field
 we ship words for (`sb.col.<column>`, `sb.<key>`) shows through
 `storeBookLabel()` (`api/storebook.ts`), and one the server adds or
-renames shows as sent. A ticket kind shows through `ticketKindLabel()`
+renames shows as sent. A transaction's kind shows through `ticketKindLabel()`
 (`api/posimport.ts`); one it does not know shows as sent. The rest of
 the back office too: purchase invoices and their form, the
 price book (items, vendors and their popups) and departments. The first platform pages: permissions, platform

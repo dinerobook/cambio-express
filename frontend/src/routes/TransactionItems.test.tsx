@@ -139,7 +139,7 @@ describe("Transactions — Items", () => {
     const user = userEvent.setup();
     renderRoute(<TransactionItems />, { path: "/transactions/items" });
     await screen.findByText("ALANI WATERMELON WAVE");
-    await user.click(screen.getByRole("button", { name: "Open ticket 5885" }));
+    await user.click(screen.getByRole("button", { name: "Open transaction 5885" }));
     const receipt = await screen.findByRole("article", { name: "Receipt" });
     expect(within(receipt).getByText("Regular $3.79")).toBeInTheDocument();
     expect(within(receipt).getByText("Savings")).toBeInTheDocument();

@@ -160,8 +160,9 @@ class PosJournalEvent(Base):
       event, ``<name>#<n>`` after it), with its own business date and
       prepay key.
     * **The same transaction twice (P11).** A transaction is named by
-      its register + transaction number + event start (the event's own
-      fields, never the JournalHeader: ``PjrEvent.identity_key``). When
+      its number, date and time to the second, on any register (the
+      event's own fields, never the JournalHeader:
+      ``PjrEvent.identity_key``). When
       a second file brings a transaction already staged, its row keeps
       ``repeat_of`` = the first copy's ``source_file`` and never counts
       (``staged_events_for_day`` leaves it out); ``repeat_differs``

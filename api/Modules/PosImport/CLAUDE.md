@@ -5,12 +5,24 @@
 > close does to the books is `api/Modules/StoreBook/CLAUDE.md`.
 
 An upload is two steps, each its own commit, in
-`Controllers/__init__.py`: **stage** (the file and its tickets are
+`Controllers/__init__.py`: **stage** (the file and its transactions are
 stored, nothing is lost whatever comes next), then
 `book_after_upload` (`Services/agent.py`), which holds the store's row
 (`lock_store`) while it books, so two uploads at once cannot leave a
-ticket behind.
+transaction behind.
 
+- **It is a transaction, never a "ticket"** (owner, 2026-12-16 and again
+  2026-12-26): Passport's name is TransactionID, the page is
+  Retail → Transactions, the figure is its "Transaction number".
+  "Ticket" is only a request to Support (UI-STANDARDS §10;
+  `consistencyGuards.test.ts` fails on it anywhere else).
+- **A transaction is known by its number, date and time to the second**
+  (`transaction_key` in `Services/naxml.py`), on any register (owner,
+  2026-12-26). The number alone comes again (it starts over after 9999)
+  and two can begin in one second. A second file with the same key never
+  counts; with other content it is shown on Developer → Files. The
+  Windows program knows only file names and sends every new one: the
+  server decides.
 - **BOInBox files are only kept** (owner, 2026-12-25): what a back
   office writes for the register (item changes, fuel prices, report
   requests) comes in on its own route, `POST
@@ -23,26 +35,26 @@ ticket behind.
   (`without_secrets`), and never reaches Sentry.
 - **One store's register uploads are staged one after another**
   (`wait_for_staging`, a Postgres lock of its own, not the store's row):
-  two uploads at once must not both miss the other's ticket.
+  two uploads at once must not both miss the other's transaction.
 - **Whether a day is booked is asked after the lock, never decided at
   staging**: another upload may be booking it that very moment. Staging
   only notes which days a file touches (`rebook_days`, `redate_day`,
   `days`).
-- **A ticket that comes after its day was booked re-books that day**
+- **A transaction that comes after its day was booked re-books that day**
   (`mark_late_day` at staging). One whose department number was not set
   up yet is booked when the number is added (`book_late_after_mapping`,
   called by DayClose).
 - **A day books with what can be read.** A file that cannot be read is
   kept and shown on Developer → Files; it stops no day. Sent again, a
-  copy with more readable tickets replaces it. One bad ticket in a combined file does not
+  copy with more readable transactions replaces it. One bad transaction in a combined file does not
   drop the others.
 - Only the dates a day was or is shown on are rebuilt. The drawer count
   and its note stay on the date they were typed on.
 - **Training mode is no sale** (`counts_toward_sales`, and its SQL twin
-  in `Services/transactions.py`): the ticket is listed, no total counts
+  in `Services/transactions.py`): the transaction is listed, no total counts
   it. Change both together.
 - Deleting old files (Developer → Files) leaves out what still holds
-  tickets of a day not booked, or of an open day.
+  transactions of a day not booked, or of an open day.
 - An event's date and time are EventStartDate / EventStartTime (or
   EventEnd), never the journal header's.
 

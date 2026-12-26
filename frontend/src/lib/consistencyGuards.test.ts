@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { en } from "../i18n/en";
+import { es } from "../i18n/es";
 import { CHECK_NAV, NAV } from "../components/navConfig";
 import { RESOURCE_LABELS } from "../components/PermissionMatrixTable";
 import matrixCss from "../components/PermissionMatrixTable.module.css?raw";
@@ -131,6 +132,18 @@ describe("one name per page", () => {
       for (const t of titles) expect(t).toBe(item);
     },
   );
+});
+
+describe("a register transaction is a transaction", () => {
+  // Owner, 2026-12-16 and 2026-12-26. "Ticket" is only a request to Support.
+  const SUPPORT = /^(saTix|ticket|support|notify\.ticket|audit\.(saTicket|targetTicket)|perm\.(sa_ticket|resSupport)|status\.serverFailed)/;
+
+  it.each([["English", en], ["Spanish", es]])("never says ticket for one (%s)", (_name, words) => {
+    const wrong = Object.entries(words)
+      .filter(([key, value]) => !SUPPORT.test(key) && /ticket/i.test(value.replace(/\{\w+\}/g, "")))
+      .map(([key, value]) => `${key}: ${value}`);
+    expect(wrong).toEqual([]);
+  });
 });
 
 describe("page trail", () => {

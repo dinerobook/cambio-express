@@ -94,7 +94,7 @@ describe("POS transactions", () => {
     renderRoute(<Transactions />);
     await screen.findByText("T-1001");
     for (const label of [
-      "All (80)", "Sales (70)", "Refunds (4)", "Voided tickets (2)",
+      "All (80)", "Sales (70)", "Refunds (4)", "Voided transactions (2)",
       "Voided items (3)", "No sales (5)",
     ]) {
       expect(screen.getByRole("tab", { name: label })).toBeInTheDocument();
@@ -170,7 +170,7 @@ describe("POS transactions", () => {
     const user = userEvent.setup();
     renderRoute(<Transactions />, { path: "/transactions" });
     await screen.findByText("T-1001");
-    screen.getByRole("button", { name: "Open ticket T-1001" }).focus();
+    screen.getByRole("button", { name: "Open transaction T-1001" }).focus();
     await user.keyboard("{Enter}");
     const receipt = await screen.findByRole("article", { name: "Receipt" });
     expect(within(receipt).getByText("COFFEE LARGE")).toBeInTheDocument();
@@ -189,7 +189,7 @@ describe("POS transactions", () => {
     mockFetch({ "GET /api/v2/posimport/transactions": { body: list() } });
     renderRoute(<Transactions />, { path: "/transactions" });
     await screen.findByText("T-1001");
-    screen.getByRole("button", { name: "Open ticket T-1001" }).focus();
+    screen.getByRole("button", { name: "Open transaction T-1001" }).focus();
     await userEvent.setup().keyboard("{Enter}");
     expect(await screen.findByText(/Navigated to \/transactions\/9/)).toBeInTheDocument();
   });
@@ -265,7 +265,7 @@ describe("POS transactions", () => {
     renderRoute(<Transactions />);
     await screen.findByText("T-1001");
     expect(screen.getByText("Total rung")).toBeInTheDocument();
-    await user.click(screen.getByRole("tab", { name: "Voided tickets (2)" }));
+    await user.click(screen.getByRole("tab", { name: "Voided transactions (2)" }));
     await waitFor(() => expect(screen.queryByText("Total rung")).not.toBeInTheDocument());
     await user.click(screen.getByRole("tab", { name: "No sales (5)" }));
     expect(screen.queryByText("Total rung")).not.toBeInTheDocument();
@@ -278,7 +278,7 @@ describe("POS transactions", () => {
     renderRoute(<Transactions />);
     await screen.findByText("T-1001");
     expect(screen.queryByRole("link", { name: "T-1001" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Open ticket T-1001" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Open transaction T-1001" })).toBeInTheDocument();
   });
 
   it("says a re-read ticket is gone and closes the receipt, with no Retry", async () => {
@@ -289,8 +289,8 @@ describe("POS transactions", () => {
     const user = userEvent.setup();
     renderRoute(<Transactions />, { path: "/transactions" });
     await screen.findByText("T-1001");
-    await user.click(screen.getByRole("button", { name: "Open ticket T-1001" }));
-    expect(await screen.findByText(/This ticket was re-read from the register/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Open transaction T-1001" }));
+    expect(await screen.findByText(/This transaction was re-read from the register/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Back to transactions" }));
     await waitFor(() => expect(screen.queryByText(/re-read from the register/)).not.toBeInTheDocument());

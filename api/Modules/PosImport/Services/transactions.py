@@ -355,7 +355,6 @@ def transaction_detail(
             db.query(PosTransaction.id)
             .filter(
                 PosTransaction.store_id == store_id,
-                PosTransaction.register_id == txn.linked_register_id,
                 PosTransaction.transaction_no == txn.linked_transaction_no,
                 PosTransaction.started_at == txn.linked_started_at,
                 PosTransaction.id != txn.id,

@@ -185,7 +185,7 @@ describe("Transactions (register journal)", () => {
   it("lists tickets with their flags, the row opening the ticket", async () => {
     mockFetch({ "GET /api/v2/posimport/transactions": { body: LIST } });
     renderRoute(<Transactions />, { path: "/transactions" });
-    expect(await screen.findByRole("button", { name: "Open ticket T-1001" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Open transaction T-1001" })).toBeInTheDocument();
     // The number is plain text: the row opens it, not a second link.
     expect(screen.queryByRole("link", { name: "T-1001" })).not.toBeInTheDocument();
     expect(screen.getByText("voided item")).toBeInTheDocument();

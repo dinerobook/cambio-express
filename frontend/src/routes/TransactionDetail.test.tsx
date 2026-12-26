@@ -153,7 +153,7 @@ describe("TransactionDetail — leaving and a re-read ticket", () => {
       error: new ApiError(404, "Transaction not found", {}), refetch: vi.fn(),
     };
     renderDetail(["/transactions?q=coffee", "/transactions/42"]);
-    expect(screen.getByText(/This ticket was re-read from the register/)).toBeInTheDocument();
+    expect(screen.getByText(/This transaction was re-read from the register/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Back to transactions" }));
     expect(await screen.findByText("At /transactions?q=coffee")).toBeInTheDocument();
@@ -213,7 +213,7 @@ describe("TransactionDetail", () => {
   it("says a whole voided ticket is not counted", () => {
     detailOverride = { kind: "void", has_voided_line: false };
     renderDetail();
-    expect(screen.getByText(/The whole ticket was voided/)).toBeInTheDocument();
+    expect(screen.getByText(/The whole transaction was voided/)).toBeInTheDocument();
     detailOverride = {};
   });
 
@@ -229,7 +229,7 @@ describe("TransactionDetail", () => {
   it("says plainly that a void is excluded", () => {
     renderDetail();
     expect(
-      screen.getByText(/One item was voided on this ticket/),
+      screen.getByText(/One item was voided on this transaction/),
     ).toBeInTheDocument();
   });
 
@@ -246,11 +246,11 @@ describe("TransactionDetail", () => {
     detailOverride = { kind: "refund", outside: true };
     setLanguage("es");
     renderDetail();
-    expect(screen.getByRole("heading", { name: "Ticket 8946" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Transacción 8946" })).toBeInTheDocument();
     // The pill in the header and the stamp on the receipt.
     expect(screen.getAllByText("devolución")).toHaveLength(2);
     expect(screen.getByText("pago en la bomba")).toBeInTheDocument();
-    expect(screen.getByText(/Se anuló un artículo en este ticket/)).toBeInTheDocument();
+    expect(screen.getByText(/Se anuló un artículo en esta transacción/)).toBeInTheDocument();
     expect(screen.getByText("Efectivo")).toBeInTheDocument();
     expect(screen.getByText("Cant. vendida")).toBeInTheDocument();
     expect(screen.getByText("Anulado")).toBeInTheDocument();
@@ -273,7 +273,7 @@ describe("TransactionDetail", () => {
       linked_reason: "fuelPrepay", linked_transaction_no: "1475", linked_id: 41,
     };
     renderDetail();
-    expect(screen.getByText(/Completes the fuel prepay rung on ticket/)).toBeInTheDocument();
+    expect(screen.getByText(/Completes the fuel prepay rung on transaction/)).toBeInTheDocument();
     expect(screen.getByText("1475")).toBeInTheDocument();
     expect(screen.queryByText("superseded")).not.toBeInTheDocument();
     detailOverride = {};
@@ -357,8 +357,8 @@ describe("TransactionDetail", () => {
     renderDetail();
     expect(screen.getAllByText("Prepay voided — money returned").length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText(/got all the money back/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Open the prepay ticket" })).toBeInTheDocument();
-    expect(screen.queryByText(/The whole ticket was voided/)).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open the prepay transaction" })).toBeInTheDocument();
+    expect(screen.queryByText(/The whole transaction was voided/)).not.toBeInTheDocument();
     detailOverride = {};
   });
 
