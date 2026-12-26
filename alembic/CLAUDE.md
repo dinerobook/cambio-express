@@ -53,13 +53,14 @@ already on the row as `store_id`.
 | `tenancy_` | Tenancy |
 | `auth_` | Auth |
 | `billing_` | Billing, FeatureFlags |
-| `platform_` | Superadmin, Webhooks, Announcements |
+| `platform_` | Superadmin, Staff, Webhooks, Announcements |
 | `support_` | Support |
 | `audit_` | Audit |
 | `bank_` | BankSync |
 | `hr_` | TimeClock |
-| `msb_` | Transfers, Customers, Batches, DailyBook, Monthly, ReturnChecks, TVDisplay |
-| `retail_` | DayClose, StoreBook, Lottery, PosImport, Catalog |
+| `msb_` | Transfers, Customers, Batches, DailyBook, Monthly, ReturnChecks, CheckCashing, TVDisplay |
+| `retail_` | DayClose, StoreBook, Fuel, Lottery, PosImport, RetailPL, Catalog |
+| `notify_` | Notifications |
 
 The map is `MODULE_PREFIX` in `api/Core/Schema.py`; the generated map of
 every table (module, scope, foreign keys, which INVARIANTS to read) is

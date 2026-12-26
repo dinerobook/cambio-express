@@ -6,8 +6,9 @@
 
 Opt-in per store: flag `fuel_book` (off by default, in
 `OPT_IN_NAV_FLAG_KEYS`), every route a 404 while it is off. Rights are
-the daily book's: `day_close.read` to see, `day_close.update` to type
-or set up grades. The owner asked for it on 2026-11-28, modelled on
+the daily book's, `day_close.read` to see and `day_close.update` to
+type; a grade is added or changed with `fuel_setup.update` and deleted
+with `fuel_setup.delete`. The owner asked for it on 2026-11-28, modelled on
 the fuel pages of the back office the stores use today; the formula
 below reproduced 17 real days of it (11/11 – 11/27/2026).
 

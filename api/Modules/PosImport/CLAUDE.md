@@ -15,7 +15,8 @@ transaction behind.
   2026-12-26): Passport's name is TransactionID, the page is
   Retail → Transactions, the figure is its "Transaction number".
   "Ticket" is only a request to Support (UI-STANDARDS §10;
-  `consistencyGuards.test.ts` fails on it anywhere else).
+  `consistencyGuards.test.ts` fails on it in any other English or
+  Spanish string of the SPA's word tables).
 - **A transaction is known by its number, date and time to the second**
   (`transaction_key` in `Services/naxml.py`), on any register (owner,
   2026-12-26). The number alone comes again (it starts over after 9999)

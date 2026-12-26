@@ -8,9 +8,10 @@ live in the `CLAUDE.md` files and drift when copied. Before any edit:
 2. Read the `CLAUDE.md` of the folder you are editing: `api/CLAUDE.md`
    for backend code, `frontend/CLAUDE.md` for the SPA,
    `alembic/CLAUDE.md` for schema, and `api/Modules/<X>/CLAUDE.md` +
-   `INVARIANTS.md` for Auth, BankSync, DailyBook, Monthly, Transfers and
-   Customers. Interactive sessions load these automatically; a subagent
-   should read them explicitly.
+   `INVARIANTS.md` for Auth, BankSync, CheckCashing, DailyBook, Monthly
+   and Transfers (Customers has a `CLAUDE.md` only). Interactive
+   sessions load these automatically; a subagent should read them
+   explicitly.
 
 Where the code lives: routes in `api/Modules/<X>/Controllers/`,
 business logic in `Services/`, queries in `Repositories/`, shared

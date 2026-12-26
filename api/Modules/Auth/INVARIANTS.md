@@ -296,7 +296,7 @@ area or on the login's role:
 
 | Box | Actions | Gates | Came from |
 |---|---|---|---|
-| `departments` | update | add, edit, import departments | Day close Edit |
+| `departments` | create, update, delete | add and import (create), edit (update), delete departments | Day close Edit |
 | `chart_of_accounts` | update, delete | Chart of accounts page and its lines | Day close Edit |
 | `fuel_setup` | update, delete | fuel grades | Day close Edit |
 | `fuel_invoices` | delete | delete a fuel invoice or an own card fee (adding and changing them is the Daily book's) | Day close Edit (nobody keeps it) |

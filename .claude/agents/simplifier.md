@@ -42,7 +42,7 @@ clearer without changing behavior.
    code (the code is right; delete the comment).
 
 7. **`Model.query.get(id)` calls** that should be
-   `db.session.get(Model, id)` (CLAUDE.md invariant 11), and raw
+   `db.get(Model, id)` (CLAUDE.md invariant 11), and raw
    `datetime.utcnow()` that should be `api.Core.Clock.utc_now()`.
    Same behaviour, no deprecation warning.
 
@@ -57,7 +57,7 @@ clearer without changing behavior.
 - **Stripe checkout flags** — especially `allow_promotion_codes`.
 - **Tests.** Don't simplify away test assertions. Tests look
   redundant on purpose.
-- **`_STORE_OWNED_MODELS`, `_TRIAL_EXEMPT`, `MODULE_PREFIX`, the
+- **`STORE_OWNED_MODELS`, `WRITE_EXEMPT_PREFIXES`, `MODULE_PREFIX`, the
   `PUBLIC` route list and Alembic revisions.** They look hand-rolled
   but they're load-bearing.
 - **Defensive code at system boundaries** — request parsing,
