@@ -183,6 +183,7 @@ Library-owned, not renamed: `alembic_version`, `casbin_rule`.
 | `retail_pl_figure` | `RetailPLFigure` | `RetailPL` | store | `tenancy_store.id`, `tenancy_user.id` | — |
 | `retail_pos_agent_credential` | `PosAgentCredential` | `PosImport` | store | `tenancy_store.id` | — |
 | `retail_pos_agent_pairing` | `PosAgentPairing` | `PosImport` | store | `retail_pos_agent_credential.id`, `tenancy_store.id` | — |
+| `retail_pos_boinbox_file` | `PosBoInBoxFile` | `PosImport` | store | `tenancy_store.id` | — |
 | `retail_pos_cashier` | `PosCashier` | `PosImport` | store | `tenancy_store.id` | — |
 | `retail_pos_fuel_grade_movement` | `PosFuelGradeMovement` | `PosImport` | store | `tenancy_store.id` | — |
 | `retail_pos_item_day_sale` | `PosItemDaySale` | `PosImport` | store | `tenancy_store.id` | — |

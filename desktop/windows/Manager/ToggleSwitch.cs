@@ -6,34 +6,38 @@ namespace DineroBook.Manager;
 /// An on/off switch (owner, 2026-11-20: switches, not checkboxes). It is a
 /// <see cref="CheckBox"/> underneath, so <c>Checked</c>, the space bar, focus
 /// and screen readers work exactly as before; only the drawing changes.
-/// The track uses the Windows accent colour when on, and scales with the
-/// font (and so with the screen's DPI).
+/// It says On or Off beside the track, so the state is never only a colour;
+/// the setting's name stands on its left (<see cref="Theme.Setting"/>).
 /// </summary>
 internal sealed class ToggleSwitch : CheckBox
 {
-    private const int Gap = 8;
+    private static readonly int Gap = Theme.Px(8);
 
     public ToggleSwitch()
     {
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint
                  | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
         Cursor = Cursors.Hand;
+        AutoSize = true;
+        Anchor = AnchorStyles.Right;
+        Margin = Theme.Pad(16, 0, 0, 0);
+        MinimumSize = new Size(0, Theme.Px(40));
     }
 
     private Size Track
     {
         get
         {
-            var h = Math.Max(16, Font.Height + 2);
-            return new Size(h * 2 - 2, h);
+            var h = Theme.Px(24);
+            return new Size(h * 2 - Theme.Px(4), h);
         }
     }
 
     public override Size GetPreferredSize(Size proposedSize)
     {
         var track = Track;
-        var text = TextRenderer.MeasureText(Text, Font);
-        return new Size(track.Width + Gap + text.Width + 2, Math.Max(track.Height, text.Height) + 2);
+        var word = TextRenderer.MeasureText("Off", Font);
+        return new Size(word.Width + Gap + track.Width + Theme.Px(6), Math.Max(track.Height, word.Height) + 2);
     }
 
     protected override void OnPaint(PaintEventArgs e)
@@ -44,41 +48,43 @@ internal sealed class ToggleSwitch : CheckBox
 
         var track = Track;
         var top = (Height - track.Height) / 2;
-        var bounds = new Rectangle(1, top, track.Width - 1, track.Height - 1);
+        var bounds = new Rectangle(Width - track.Width - Theme.Px(5), top, track.Width - 1, track.Height - 1);
         var on = Checked;
         var fill = !Enabled
             ? SystemColors.ControlLight
-            : on ? SystemColors.Highlight : SystemColors.Window;
+            : on ? Theme.Bar : Theme.Surface;
         var edge = !Enabled
             ? SystemColors.ControlDark
-            : on ? SystemColors.Highlight : SystemColors.ControlDarkDark;
+            : on ? Theme.Bar : Theme.Edge;
 
         using (var path = Pill(bounds))
         using (var brush = new SolidBrush(fill))
-        using (var pen = new Pen(edge, 1.5f))
+        using (var pen = new Pen(edge, Theme.Px(2)))
         {
             g.FillPath(brush, path);
             g.DrawPath(pen, path);
         }
 
-        var knob = bounds.Height - 6;
-        var knobX = on ? bounds.Right - knob - 3 : bounds.Left + 3;
+        var gap = Theme.Px(4);
+        var knob = bounds.Height - gap * 2;
+        var knobX = on ? bounds.Right - knob - gap : bounds.Left + gap;
         var knobColor = !Enabled
             ? SystemColors.ControlDark
-            : on ? SystemColors.HighlightText : SystemColors.ControlDarkDark;
+            : on ? Theme.Neon : Theme.Edge;
         using (var brush = new SolidBrush(knobColor))
         {
-            g.FillEllipse(brush, knobX, bounds.Top + 3, knob, knob);
+            g.FillEllipse(brush, knobX, bounds.Top + gap, knob, knob);
         }
 
-        var textBounds = new Rectangle(track.Width + Gap, 0, Width - track.Width - Gap, Height);
-        TextRenderer.DrawText(g, Text, Font, textBounds,
+        TextRenderer.DrawText(g, on ? "On" : "Off", Font, new Rectangle(0, 0, bounds.Left - Gap, Height),
             Enabled ? ForeColor : SystemColors.GrayText,
-            TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
+            TextFormatFlags.VerticalCenter | TextFormatFlags.Right);
 
         if (Focused && ShowFocusCues)
         {
-            ControlPaint.DrawFocusRectangle(g, new Rectangle(textBounds.Left - 2, 1, textBounds.Width, Height - 2));
+            using var focus = Pill(Rectangle.Inflate(bounds, Theme.Px(3), Theme.Px(3)));
+            using var pen = new Pen(Theme.Text, Theme.Px(2));
+            g.DrawPath(pen, focus);
         }
     }
 

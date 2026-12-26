@@ -6,7 +6,8 @@ namespace DineroBook.Processor;
 
 /// <summary>The HTTP client both programs use: no cookies kept, redirects
 /// not followed (a redirect is reported, never silently followed to another
-/// address), the computer's proxy settings, normal certificate checks.</summary>
+/// address; only <see cref="SameSite"/> goes between dinerobook.com and
+/// www.dinerobook.com), the computer's proxy settings, normal certificate checks.</summary>
 public static class Http
 {
     public static HttpClient Create(string userAgent, TimeSpan timeout, HttpMessageHandler? handler = null)
@@ -19,7 +20,7 @@ public static class Http
             ConnectTimeout = TimeSpan.FromSeconds(20),
             PooledConnectionLifetime = TimeSpan.FromMinutes(5),
         };
-        var client = new HttpClient(handler, disposeHandler: true) { Timeout = timeout };
+        var client = new HttpClient(new SameSite(handler), disposeHandler: true) { Timeout = timeout };
         client.DefaultRequestHeaders.UserAgent.ParseAdd(userAgent);
         client.DefaultRequestHeaders.Accept.ParseAdd("application/json");
         return client;
@@ -34,9 +35,55 @@ public static class Http
 
     /// <summary>A redirect means the address is not the API itself.</summary>
     internal static string RedirectDetail(HttpResponseMessage resp) =>
-        $"HTTP {(int)resp.StatusCode}: the server sent us to {resp.Headers.Location?.ToString() ?? "another address"}; check the DineroBook address in settings";
+        $"The server sent us to {resp.Headers.Location?.ToString() ?? "another address"}; check the DineroBook address in settings";
+
+    /// <summary>"HTTP 503, request 3f0c…": with DineroBook's own number for
+    /// the request, which finds it in the server's log.</summary>
+    internal static string Code(HttpResponseMessage resp) =>
+        $"HTTP {(int)resp.StatusCode}"
+        + (resp.Headers.TryGetValues("X-Request-ID", out var ids) && ids.FirstOrDefault() is { Length: > 0 } id
+            ? ", request " + Faults.OneLine(id)
+            : "");
 
     internal static bool IsRedirect(HttpResponseMessage resp) => (int)resp.StatusCode is >= 300 and < 400;
+}
+
+/// <summary>
+/// The one redirect that is followed: the same https address with or without
+/// "www." in front. The live site sends dinerobook.com to www (seen
+/// 2026-12-25), and without this no computer could connect or upload. The
+/// key goes nowhere else: another name, port or path, or plain http, is
+/// reported as before. The answer is remembered, so the next files go
+/// straight there instead of twice.
+/// </summary>
+internal sealed class SameSite(HttpMessageHandler inner) : DelegatingHandler(inner)
+{
+    private sealed record Move(string From, string To);
+
+    private volatile Move? _move;
+
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    {
+        var asked = request.RequestUri!;
+        if (_move is { } known && asked.Host == known.From) request.RequestUri = WithHost(asked, known.To);
+        var response = await base.SendAsync(request, ct).ConfigureAwait(false);
+        if (!Http.IsRedirect(response) || !IsSameSite(request.RequestUri!, response.Headers.Location)) return response;
+        var to = response.Headers.Location!.Host;
+        response.Dispose();
+        _move = to == asked.Host ? null : new Move(asked.Host, to);
+        request.RequestUri = WithHost(asked, to);
+        // Once only: a second redirect is given back and reported.
+        return await base.SendAsync(request, ct).ConfigureAwait(false);
+    }
+
+    private static Uri WithHost(Uri uri, string host) => new UriBuilder(uri) { Host = host }.Uri;
+
+    internal static bool IsSameSite(Uri from, Uri? to) =>
+        to is { IsAbsoluteUri: true }
+        && from.Scheme == Uri.UriSchemeHttps && to.Scheme == Uri.UriSchemeHttps
+        && from.Port == to.Port && to.UserInfo.Length == 0
+        && from.PathAndQuery == to.PathAndQuery
+        && (to.Host == "www." + from.Host || from.Host == "www." + to.Host);
 }
 
 public interface IAgentUploader
@@ -45,7 +92,8 @@ public interface IAgentUploader
 }
 
 /// <summary>
-/// <c>POST {api}/api/v2/posimport/agent/upload</c> with
+/// <c>POST {api}/api/v2/posimport/agent/upload</c> (or the BOInBox one,
+/// <see cref="ServerContract.BoInBoxUploadPath"/>) with
 /// <c>{filename, content_base64}</c> and the store's key in
 /// <c>X-Agent-Key</c>. The key never goes in a log line or an error message.
 /// </summary>
@@ -55,10 +103,10 @@ public sealed class AgentUploader : IAgentUploader
     private readonly Uri _endpoint;
     private readonly string _key;
 
-    public AgentUploader(HttpClient http, Uri apiBase, string agentKey)
+    public AgentUploader(HttpClient http, Uri apiBase, string agentKey, string path = ServerContract.UploadPath)
     {
         _http = http;
-        _endpoint = ApiAddress.Combine(apiBase, ServerContract.UploadPath);
+        _endpoint = ApiAddress.Combine(apiBase, path);
         _key = agentKey;
     }
 
@@ -96,7 +144,7 @@ public sealed class AgentUploader : IAgentUploader
                 return new UploadResult(UploadVerdict.TryAgain, (int)response.StatusCode, Http.RedirectDetail(response));
             }
             var body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-            return UploadAnswers.FromResponse((int)response.StatusCode, body);
+            return UploadAnswers.FromResponse((int)response.StatusCode, body) with { Code = Http.Code(response) };
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -122,9 +170,9 @@ public static class ConnectionCheck
         try
         {
             using var response = await http.GetAsync(ApiAddress.Combine(apiBase, ServerContract.HealthPath), ct).ConfigureAwait(false);
-            if (Http.IsRedirect(response)) return new Result(false, Http.RedirectDetail(response));
+            if (Http.IsRedirect(response)) return new Result(false, Faults.WithCode(Http.RedirectDetail(response), $"HTTP {(int)response.StatusCode}"));
             var body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-            if ((int)response.StatusCode != 200) return new Result(false, $"DineroBook answered HTTP {(int)response.StatusCode}.");
+            if ((int)response.StatusCode != 200) return new Result(false, Faults.WithCode("DineroBook answered with an error.", Http.Code(response)));
             try
             {
                 using var doc = JsonDocument.Parse(body);
@@ -145,7 +193,7 @@ public static class ConnectionCheck
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException)
         {
-            return new Result(false, "Could not reach DineroBook: " + UploadAnswers.Describe(ex));
+            return new Result(false, "Could not reach DineroBook: " + Faults.Describe(ex));
         }
     }
 
@@ -168,10 +216,10 @@ public static class ConnectionCheck
             UploadVerdict.RejectedForGood when r.Detail == ServerContract.NotBase64Detail =>
                 new Result(true, "The agent key works."),
             UploadVerdict.KeyRejected =>
-                new Result(false, "The agent key was refused. Choose Connect again to get a new one."),
-            UploadVerdict.StoreClosed => new Result(false, r.Detail),
-            UploadVerdict.RateLimited => new Result(false, "DineroBook is busy (too many uploads). Try again in a minute."),
-            _ => new Result(false, "Unexpected answer from DineroBook: " + r.Detail),
+                new Result(false, Faults.WithCode("The agent key was refused. Choose Connect again to get a new one.", r.Code)),
+            UploadVerdict.StoreClosed => new Result(false, r.DetailWithCode),
+            UploadVerdict.RateLimited => new Result(false, Faults.WithCode("DineroBook is busy (too many uploads). Try again in a minute.", r.Code)),
+            _ => new Result(false, "Unexpected answer from DineroBook: " + r.DetailWithCode),
         };
     }
 }

@@ -232,6 +232,33 @@ public class ProcessorSettingsTests
 
 public class FileConfigSourceTests
 {
+    [Fact]
+    public void Settings_held_by_another_program_for_a_moment_change_nothing()
+    {
+        using var dir = new TempDir();
+        var paths = new DataPaths(dir.Path, isCustom: true);
+        new ProcessorSettings { WatchFolder = @"\\server\one" }.Save(paths);
+        var clock = new ManualClock(new DateTimeOffset(2026, 12, 25, 12, 0, 0, TimeSpan.Zero));
+        var source = new FileConfigSource(paths, clock);
+        var good = source.Current(out _);
+        new ProcessorSettings { WatchFolder = @"\\server\second" }.Save(paths);
+        using (new FileStream(paths.Settings, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            Assert.Same(good, source.Current(out var changed));
+            Assert.False(changed);
+
+            clock.Advance(FileConfigSource.Patience);
+            var held = source.Current(out changed);
+            Assert.True(changed); // said once
+            Assert.Equal(ProcessorState.SettingsInvalid, held.State);
+            Assert.Contains("[Windows 32]", held.Problem);
+            Assert.Same(held, source.Current(out changed));
+            Assert.False(changed);
+        }
+        Assert.Equal(@"\\server\second", source.Current(out var back).Settings.WatchFolder);
+        Assert.True(back);
+    }
+
     private const string Key = "pak_0123456789abcdefghijklmnopqrstuvwxyzABCDEFG";
 
     [Fact]

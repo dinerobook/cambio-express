@@ -20,7 +20,18 @@ internal sealed class ManualClock : TimeProvider
 
     public override TimeZoneInfo LocalTimeZone { get; }
 
-    public void Advance(TimeSpan by) => _now += by;
+    public void Advance(TimeSpan by)
+    {
+        _now += by;
+        _passed += by;
+    }
+
+    /// <summary>Someone sets the computer's clock: no time has passed.</summary>
+    public void Set(TimeSpan by) => _now += by;
+
+    private TimeSpan _passed;
+    public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+    public override long GetTimestamp() => _passed.Ticks;
 
     /// <summary>A delay that just moves the clock.</summary>
     public Task Delay(TimeSpan by, CancellationToken _)
@@ -116,4 +127,16 @@ internal sealed class FakeHandler(Func<HttpRequestMessage, string, HttpResponseM
     {
         Content = new StringContent(json, Encoding.UTF8, "application/json"),
     };
+}
+
+/// <summary>Keeps nothing: safe from several threads at once.</summary>
+internal sealed class QuietLogger : ILogger
+{
+    public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+    public bool IsEnabled(LogLevel logLevel) => false;
+
+    public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+        Func<TState, Exception?, string> formatter)
+    {
+    }
 }

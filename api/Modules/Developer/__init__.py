@@ -7,6 +7,11 @@ DineroBook Processor or the site agent uploaded — with why one did
 not import, and opens any of them as raw XML. A superadmin debugs a
 store from inside it, in the browser, without signing in twice.
 
+Files has a tab for each of Passport's folders (owner, 2026-12-25):
+BOOutBox, those files, and BOInBox (``Services/boinbox.py``), what a
+back office wrote for the register. BOInBox files book nothing, and
+the delete below never touches them.
+
 Who may call it: only an impersonation token (``impersonated_by``)
 whose impersonator is still an active superadmin. Never the store's
 own people, its owner or an accountant, whatever their permissions.

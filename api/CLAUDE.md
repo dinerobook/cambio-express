@@ -246,7 +246,7 @@ Every domain owns four layers: `Models`, `Repositories`, `Services`,
 | `Billing` | Stripe checkout, subscriptions, add-ons, referrals, data retention |
 | `Customers` | `find_or_upsert_customer`, autocomplete search, `PHONE_COUNTRY_CODES` |
 | `DailyBook` | Daily report, line items, drops, deposits |
-| `Developer` | The store's Developer tab: its register's import files and raw XML, for the superadmin, or a staff role with the Developer box, on an impersonation token; GET only but one audited delete (a range of booked days' files, superadmin only) |
+| `Developer` | The store's Developer tab: its register's import files (BOOutBox) and what a back office wrote for the register (BOInBox), with their raw XML, for the superadmin, or a staff role with the Developer box, on an impersonation token; GET only but one audited delete (a range of booked days' files, superadmin only) |
 | `Dashboard` | Per-role landing data |
 | `FeatureFlags` | A store's override of a module / add-on / flag, from the superadmin store page (defaults live in code, `DEFAULT_FEATURE_FLAGS`) |
 | `Monthly` | P&L with the bank-fed lines + the store's own names for its P&L lines |
@@ -277,7 +277,7 @@ migration that drops them (`BACKLOG.md`).
 | `Clock` | `utc_now()` (the one UTC timestamp — never call `datetime.utcnow()`, model column defaults included; Alembic revisions are the exception); `utc_timestamp` (Unix seconds for a stored naive-UTC datetime — never call `.timestamp()`, which reads naive as the computer's local time); `store_local_today`; `local_to_utc` (a store device's wall clock, e.g. the register's journal times, as naive UTC for the API); `parse_iso_day` (a `YYYY-MM-DD` value or a 422 naming the field — never hand-write `strptime` in a controller); `resolve_period` (a report's `from`/`to`). `tests/Core/test_one_copy_helpers.py` holds the line |
 | `Config` | Pydantic-settings env loader |
 | `Csv` | `build_csv(headers, rows)` |
-| `Database` | SQLAlchemy engine + `SessionLocal` + `get_db` dependency; `one_row` (the row with this unique key, made once even when two people save it at the same moment); `lock_store` (hold a store's row so two people doing the same work wait for each other) |
+| `Database` | SQLAlchemy engine + `SessionLocal` + `get_db` dependency; `one_row` (the row with this unique key, made once even when two people save it at the same moment; `one_row_made` also says whether this call made it); `lock_store` (hold a store's row so two people doing the same work wait for each other) |
 | `Jobs` | RQ-backed `enqueue(fn, *args)` with sync fallback |
 | `Maintenance` | `MaintenanceWriteGate`: while the superadmin's Maintenance switch is on, every write from a store login gets a 503 with the maintenance sentence (owner, 2026-12-18). Reads, `/auth/`, `/superadmin/`, `/webhooks/`, the register computer's `/posimport/agent/` and platform staff (also while "Signed in as") still go through. Fails open |
 | `Observability` | structlog, Sentry, `RequestIDMiddleware`, `SecurityHeadersMiddleware`, `with_page_security_headers` |

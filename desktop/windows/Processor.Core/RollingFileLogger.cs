@@ -5,8 +5,9 @@ using Microsoft.Extensions.Logging;
 namespace DineroBook.Processor;
 
 /// <summary>
-/// One log file per day (<c>processor-yyyyMMdd.log</c>). Only today's is
-/// kept (owner, 2026-11-21): the day's first line deletes every older file.
+/// One log file per day (<c>processor-yyyyMMdd.log</c>). The last
+/// <see cref="DaysKept"/> days are kept, today included (owner, 2026-12-25;
+/// before that only today's): the day's first line deletes the older files.
 /// Errors also go to the Windows Event Log, which keeps its own history.
 /// A day's file stops taking routine lines at
 /// <see cref="MaxBytesPerDay"/> (warnings and errors still go in), so a
@@ -17,6 +18,9 @@ public sealed class RollingFileLoggerProvider : ILoggerProvider
 {
     public const long MaxBytesPerDay = 50L * 1024 * 1024;
 
+    /// <summary>A log sent some days after a problem still holds it.</summary>
+    public const int DaysKept = 7;
+
     private readonly string _folder;
     private readonly string _prefix;
     private readonly LogLevel _minimum;
@@ -24,7 +28,12 @@ public sealed class RollingFileLoggerProvider : ILoggerProvider
     private readonly object _gate = new();
     private DateOnly _day;
     private FileStream? _stream;
-    private bool _broken;
+    /// <summary>The log itself could not be written: how many lines were
+    /// lost, why, and when it was last tried.</summary>
+    private int _lost;
+    private string _lostWhy = "";
+    private DateTimeOffset _failedAt;
+    private static readonly TimeSpan RetryAfter = TimeSpan.FromSeconds(30);
 
     public RollingFileLoggerProvider(string folder, string prefix = "processor",
         LogLevel minimum = LogLevel.Information, Func<DateTimeOffset>? now = null)
@@ -47,37 +56,45 @@ public sealed class RollingFileLoggerProvider : ILoggerProvider
         var line = new StringBuilder()
             .Append(now.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture))
             .Append(' ').Append(Label(level)).Append(' ')
-            .Append(message.Replace("\r", " ").Replace("\n", " "));
-        if (exception is not null) line.Append(" | ").Append(exception.GetType().Name).Append(": ").Append(exception.Message.Replace("\r", " ").Replace("\n", " "));
+            .Append(Faults.OneLine(message));
+        if (exception is not null) line.Append(" | ").Append(Faults.Unexpected(exception));
         line.Append("\r\n");
         var bytes = Encoding.UTF8.GetBytes(line.ToString());
 
         lock (_gate)
         {
+            // A log that cannot be written must never stop the uploads: the
+            // line is counted, and said once the log can be written again.
+            if (_lost > 0 && (now - _failedAt).Duration() < RetryAfter)
+            {
+                _lost++;
+                return;
+            }
             try
             {
                 var stream = StreamFor(DateOnly.FromDateTime(now.LocalDateTime));
-                if (stream is null) return;
+                if (_lost > 0)
+                {
+                    stream.Write(Encoding.UTF8.GetBytes(
+                        $"{now.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture)} WARN  {_lost} line(s) before this one are missing: the log could not be written. {_lostWhy}\r\n"));
+                    _lost = 0;
+                }
                 if (stream.Length > MaxBytesPerDay && level < LogLevel.Warning) return;
                 stream.Write(bytes, 0, bytes.Length);
                 stream.Flush();
             }
-            catch (IOException)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                // A log that cannot be written must never stop the uploads.
-                CloseStream();
-            }
-            catch (UnauthorizedAccessException)
-            {
-                _broken = true;
+                _lost++;
+                _lostWhy = Faults.Describe(ex);
+                _failedAt = now;
                 CloseStream();
             }
         }
     }
 
-    private FileStream? StreamFor(DateOnly day)
+    private FileStream StreamFor(DateOnly day)
     {
-        if (_broken) return null;
         if (_stream is not null && _day == day) return _stream;
         CloseStream();
         Directory.CreateDirectory(_folder);
@@ -96,9 +113,16 @@ public sealed class RollingFileLoggerProvider : ILoggerProvider
             {
                 var stamp = Path.GetFileNameWithoutExtension(file)[(_prefix.Length + 1)..];
                 if (DateOnly.TryParseExact(stamp, "yyyyMMdd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d)
-                    && d < today)
+                    && d <= today.AddDays(-DaysKept))
                 {
-                    File.Delete(file);
+                    try
+                    {
+                        File.Delete(file);
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        // Open somewhere: tomorrow, and the others go now.
+                    }
                 }
             }
         }

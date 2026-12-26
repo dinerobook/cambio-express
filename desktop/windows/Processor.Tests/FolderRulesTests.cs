@@ -143,7 +143,7 @@ public class FolderCheckTests
     {
         var r = FolderCheck.Check(@"C:\no\such\folder\" + Guid.NewGuid());
         Assert.False(r.Ok);
-        Assert.Contains("does not exist", r.Message);
+        Assert.Contains("[Windows 3]\nWhat to do: Check the folder's name", r.Message);
     }
 }
 

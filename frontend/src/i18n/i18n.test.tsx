@@ -63,6 +63,8 @@ const SAME_IN_BOTH: MessageKey[] = [
   "checkCashing.bsaId", "checkCashing.ein", "checkCashing.tinSsn", "checkCashing.tinItin",
   // One-letter chips: C, V and E start the same word in both.
   "perm.actCreateShort", "perm.actReadShort", "perm.actUpdateShort",
+  // Passport's own folder names.
+  "dev.tab.outbox", "dev.tab.inbox",
   // Only placeholders and symbols: "{count} {label}", "{label} (USD)".
   "daily.countOpen", "transfer.inUsd", "transfer.outOfHoursOpen",
 ];

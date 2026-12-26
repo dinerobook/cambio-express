@@ -48,7 +48,10 @@ PUBLIC: dict[str, set[str]] = {
 # Signed in by something other than a person's session: the POS
 # site agent sends its own key. Its body is checked before the key,
 # so it gets its own test with a well-formed body below.
-OWN_KEY = {"/posimport/agent/upload": {"POST"}}
+OWN_KEY = {
+    "/posimport/agent/upload": {"POST"},
+    "/posimport/agent/upload-boinbox": {"POST"},
+}
 
 
 def _routes():

@@ -53,7 +53,7 @@ jobs:
           dotnet publish desktop/windows/Processor/Processor.csproj -c Release
           -r win-x64 --self-contained true
           -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
-          -p:EnableCompressionInSingleFile=true -p:DebugType=none
+          -p:EnableCompressionInSingleFile=true -p:DebugType=embedded
           -o publish
 
       - name: Publish the Manager (one .exe, 64-bit)
@@ -61,7 +61,7 @@ jobs:
           dotnet publish desktop/windows/Manager/Manager.csproj -c Release
           -r win-x64 --self-contained true
           -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
-          -p:EnableCompressionInSingleFile=true -p:DebugType=none
+          -p:EnableCompressionInSingleFile=true -p:DebugType=embedded
           -o publish
 
       - name: Keep the two .exe files

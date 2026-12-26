@@ -76,6 +76,52 @@ class DevFileDetailResponse(BaseModel):
     line_count: int
 
 
+# ── BOInBox: what a back office wrote for Passport ─────────
+
+
+class DevBoInBoxRow(BaseModel):
+    id: int
+    filename: str
+    # "item", "fuel_price", "report_request" or "other".
+    kind: str
+    # The name of the file's first element ("" when it is not XML).
+    document: str
+    size_bytes: int
+    received_at: str | None
+
+
+class DevBoInBoxSummary(BaseModel):
+    """The store's BOInBox files as a whole, whatever the filters."""
+
+    files: int
+    item: int
+    fuel_price: int
+    report_request: int
+    last_received_at: str | None
+
+
+class DevBoInBoxListResponse(BaseModel):
+    rows: list[DevBoInBoxRow]
+    total: int
+    page: int
+    total_pages: int
+    summary: DevBoInBoxSummary
+    store_id: int
+    store_name: str
+
+
+class DevBoInBoxDetailResponse(BaseModel):
+    file: DevBoInBoxRow
+    store_id: int
+    store_name: str
+    size_bytes: int
+    # As ``DevFileDetailResponse``: cut at ``SHOW_LIMIT_BYTES``.
+    xml: str
+    encoding: str
+    truncated: bool
+    line_count: int
+
+
 # ── Deleting files by date range ───────────────────────────
 
 

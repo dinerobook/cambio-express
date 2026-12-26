@@ -38,7 +38,7 @@ from datetime import date, timedelta
 
 from typing import Any
 
-from sqlalchemy import func, or_
+from sqlalchemy import func, or_, text
 from sqlalchemy.orm import Session
 
 from api.Core.Clock import utc_now
@@ -505,6 +505,32 @@ def _bump_hourly(
 COMBINED_KIND = "combined"
 
 
+def clean_upload_name(filename: str, content: bytes) -> str:
+    """An upload's bare file name (no folder). Raises
+    ``PosImportError`` when there is none or the file is too large."""
+    filename = filename.strip().rsplit("/", 1)[-1].rsplit("\\", 1)[-1]
+    if not filename:
+        raise PosImportError("Filename is required.")
+    if len(content) > MAX_AGENT_FILE_BYTES:
+        raise PosImportError("File too large.")
+    return filename
+
+
+def wait_for_staging(db: Session, store_id: int) -> None:
+    """One store's register files are staged one after another; call
+    right before ``stage_journal_file``, held until the caller's commit.
+    A ticket can come in two files at the same moment (its own, and the
+    combined or Repoll copy): staged side by side neither sees the
+    other, and both are counted. Not ``lock_store``: a file would wait
+    for a whole booking. SQLite has one writer anyway."""
+    if db.get_bind().dialect.name != "postgresql":
+        return
+    db.execute(
+        text("SELECT pg_advisory_xact_lock(hashtext(:key))"),
+        {"key": f"pos-stage-{store_id}"},
+    )
+
+
 def stage_journal_file(
     db: Session, store_id: int, *, filename: str, content: bytes,
 ) -> StageResult:
@@ -545,11 +571,7 @@ def stage_journal_file(
     ``event_kind="movement"``, and its rows replace that report's
     rows in the movement tables at once — a re-sent report under a
     new filename never doubles them. It never feeds a day total."""
-    filename = filename.strip().rsplit("/", 1)[-1].rsplit("\\", 1)[-1]
-    if not filename:
-        raise PosImportError("Filename is required.")
-    if len(content) > MAX_AGENT_FILE_BYTES:
-        raise PosImportError("File too large.")
+    filename = clean_upload_name(filename, content)
 
     existing = (
         db.query(PosJournalFile)
@@ -1087,8 +1109,6 @@ def redate_one_old_day(db: Session, store_id: int) -> date | None:
     its dates and is marked done. Under a per-store lock on Postgres,
     so parallel uploads never re-book one day twice at once. Caller
     commits. Returns the day handled."""
-    from sqlalchemy import text
-
     from api.Modules.PosImport.Models import PosTransaction
 
     if db.get_bind().dialect.name == "postgresql":
@@ -1298,5 +1318,5 @@ __all__ = [
     "redate_one_old_day", "revoke_agent_key", "COMBINED_KIND",
     "file_events", "journal_dates", "repeat_names",
     "stage_journal_file", "staged_events_for_day",
-    "staged_events_with_prepay_keys",
+    "staged_events_with_prepay_keys", "wait_for_staging",
 ]

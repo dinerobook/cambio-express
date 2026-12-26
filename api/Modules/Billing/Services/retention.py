@@ -91,7 +91,7 @@ STORE_OWNED_MODELS: list[str] = [
     "PosAgentPairing",
     # A staged file's events FK the file: purge them first.
     "PosAgentCredential", "PosItemDaySale", "PosJournalEvent",
-    "PosJournalFile",
+    "PosJournalFile", "PosBoInBoxFile",
     # Cashier names the store typed (no FKs).
     "PosCashier",
     # POS movement reports (G-7): no FKs between them.
@@ -183,7 +183,8 @@ def _store_owned_models() -> list[tuple[type, str]]:
         RegisterClose,
     )
     from api.Modules.PosImport.Models import (
-        PosAgentCredential, PosAgentPairing, PosCashier, PosFuelGradeMovement,
+        PosAgentCredential, PosAgentPairing, PosBoInBoxFile, PosCashier,
+        PosFuelGradeMovement,
         PosItemDaySale, PosItemSalesMovement, PosJournalEvent, PosJournalFile,
         PosMerchandiseCodeMovement,
         PosMerchandiseMap, PosMiscSummaryMovement, PosTaxLevelMovement,
@@ -283,6 +284,7 @@ def _store_owned_models() -> list[tuple[type, str]]:
         # A staged file's events FK the file — before it.
         (PosJournalEvent, "store_id"),
         (PosJournalFile, "store_id"),
+        (PosBoInBoxFile, "store_id"),
         (PosCashier, "store_id"),
         (PosFuelGradeMovement, "store_id"),
         (PosItemSalesMovement, "store_id"),

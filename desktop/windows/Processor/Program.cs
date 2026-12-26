@@ -32,7 +32,32 @@ internal static class Program
 
         var paths = DataPaths.FromArgs(args);
         using var fileLog = new RollingFileLoggerProvider(paths.Logs);
-        var host = Host.CreateDefaultBuilder() // no args: our flags are not configuration
+        // Whatever ends the program goes in the log first, on one line.
+        var crash = fileLog.CreateLogger("crash");
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+            crash.LogCritical(e.ExceptionObject as Exception, "DineroBook Processor crashed; Windows starts it again.");
+        TaskScheduler.UnobservedTaskException += (_, e) =>
+        {
+            crash.LogWarning(e.Exception, "An error in the background nobody was waiting for; carrying on.");
+            e.SetObserved();
+        };
+        try
+        {
+            using var host = Build(paths, fileLog, console, asService);
+            await host.RunAsync();
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            // Non-zero so Windows' recovery settings restart the service.
+            crash.LogCritical(ex, "DineroBook Processor could not start or had to stop; Windows starts it again.");
+            Console.Error.WriteLine("DineroBook Processor stopped: " + Faults.Unexpected(ex));
+            return 1;
+        }
+    }
+
+    private static IHost Build(DataPaths paths, RollingFileLoggerProvider fileLog, bool console, bool asService) =>
+        Host.CreateDefaultBuilder() // no args: our flags are not configuration
             .UseContentRoot(AppContext.BaseDirectory)
             .UseWindowsService(o => o.ServiceName = DataPaths.ServiceName)
             .ConfigureLogging(logging =>
@@ -66,17 +91,4 @@ internal static class Program
                 services.Configure<HostOptions>(o => o.ShutdownTimeout = TimeSpan.FromSeconds(20));
             })
             .Build();
-
-        try
-        {
-            await host.RunAsync();
-            return 0;
-        }
-        catch (Exception ex)
-        {
-            // Non-zero so Windows' recovery settings restart the service.
-            Console.Error.WriteLine("DineroBook Processor stopped: " + ex.Message);
-            return 1;
-        }
-    }
 }

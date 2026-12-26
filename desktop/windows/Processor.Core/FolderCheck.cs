@@ -15,13 +15,14 @@ public static class FolderCheck
 
     public sealed record Result(bool Ok, string Message, int Files);
 
-    public static Result Check(string? folder, TimeSpan? timeout = null)
+    /// <param name="usual">Where the folder normally is, for the message.</param>
+    public static Result Check(string? folder, TimeSpan? timeout = null, string usual = ProcessorSettings.DefaultWatchFolder)
     {
         var path = (folder ?? "").Trim();
-        if (path.Length == 0) return new Result(false, "Choose the folder Passport writes its files to (BOOutbox).", 0);
+        if (path.Length == 0) return new Result(false, $"Choose the Passport folder, normally {usual}.", 0);
         if (!Path.IsPathFullyQualified(path))
         {
-            return new Result(false, $@"Use the full network path, like {ProcessorSettings.DefaultWatchFolder}.", 0);
+            return new Result(false, $"Use the full network path, like {usual}.", 0);
         }
         try
         {
@@ -29,13 +30,14 @@ public static class FolderCheck
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {
-            return new Result(false, $"Cannot read {path}: {ex.Message}", 0);
+            return new Result(false, Advice.Under($"Cannot read the folder {path}: {Faults.Describe(ex, path)}"), 0);
         }
     }
 
     private static Result CheckNow(string path)
     {
-        if (!Directory.Exists(path)) return new Result(false, $"{path} does not exist (or this Windows login cannot see it).", 0);
+        // No Directory.Exists first: it answers "no" to a wrong name, a
+        // computer that is off and a refused sign-in alike.
         var listed = PassportFolder.ListNow(path).Where(f => FileNames.Sendable(f.Name)).ToList();
         if (listed.Count == 0) return new Result(true, "The folder can be read, but it has no files yet.", 0);
         var newest = listed.MaxBy(f => f.LastWriteUtc)!;
@@ -77,7 +79,7 @@ public static class ServiceFolder
 
     public static bool IsShare(string path) => path.StartsWith(@"\\", StringComparison.Ordinal);
 
-    public static Result Resolve(string? input, IDriveMap drives)
+    public static Result Resolve(string? input, IDriveMap drives, string usual = ProcessorSettings.DefaultWatchFolder)
     {
         var path = (input ?? "").Trim();
         if (path.Length < 2 || IsShare(path) || path[1] != ':' || !char.IsAsciiLetter(path[0]))
@@ -87,13 +89,13 @@ public static class ServiceFolder
         var drive = char.ToUpperInvariant(path[0]) + ":";
         if (!drives.IsNetworkDrive(drive))
         {
-            return new Result(path, $@"This folder is on this computer. Passport's BOOutbox is normally the network share {ProcessorSettings.DefaultWatchFolder}.", "");
+            return new Result(path, $"This folder is on this computer. Passport's folder is normally the network share {usual}.", "");
         }
         var share = drives.ShareOf(drive);
         if (share is null || !IsShare(share))
         {
             return new Result(path, "",
-                $@"{drive} is a network drive, and the service cannot use a drive letter. Choose the network path instead, like {ProcessorSettings.DefaultWatchFolder}.");
+                $@"{drive} is a network drive, and the service cannot use a drive letter. Choose the network path instead, like {usual}.");
         }
         var rest = path[2..].TrimStart('\\');
         var unc = rest.Length > 0 ? share.TrimEnd('\\') + @"\" + rest : share.TrimEnd('\\');
