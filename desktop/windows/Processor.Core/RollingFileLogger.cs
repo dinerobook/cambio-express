@@ -5,8 +5,9 @@ using Microsoft.Extensions.Logging;
 namespace DineroBook.Processor;
 
 /// <summary>
-/// One log file per day (<c>processor-yyyyMMdd.log</c>). Only today's is
-/// kept (owner, 2026-11-21): the day's first line deletes every older file.
+/// One log file per day (<c>processor-yyyyMMdd.log</c>). The last
+/// <see cref="DaysKept"/> days are kept, today included (owner, 2026-12-25;
+/// before that only today's): the day's first line deletes the older files.
 /// Errors also go to the Windows Event Log, which keeps its own history.
 /// A day's file stops taking routine lines at
 /// <see cref="MaxBytesPerDay"/> (warnings and errors still go in), so a
@@ -16,6 +17,9 @@ namespace DineroBook.Processor;
 public sealed class RollingFileLoggerProvider : ILoggerProvider
 {
     public const long MaxBytesPerDay = 50L * 1024 * 1024;
+
+    /// <summary>A log sent some days after a problem still holds it.</summary>
+    public const int DaysKept = 7;
 
     private readonly string _folder;
     private readonly string _prefix;
@@ -109,7 +113,7 @@ public sealed class RollingFileLoggerProvider : ILoggerProvider
             {
                 var stamp = Path.GetFileNameWithoutExtension(file)[(_prefix.Length + 1)..];
                 if (DateOnly.TryParseExact(stamp, "yyyyMMdd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d)
-                    && d < today)
+                    && d <= today.AddDays(-DaysKept))
                 {
                     File.Delete(file);
                 }

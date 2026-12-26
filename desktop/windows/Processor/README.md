@@ -305,7 +305,7 @@ All under `%ProgramData%\DineroBook\Processor\`, set up by Install:
 | `state\skipped.txt` | Files refused for good, with why | the service |
 | `state\status.json` | What the service is doing, for the Manager | the service |
 | `state\boinbox\` | The same again for BOInBox: `inbox`, `collected`, `archive`, `sent.txt`, `skipped.txt`, `status.json` | the service |
-| `state\logs\processor-YYYYMMDD.log` | Today's log only: the first line of a new day deletes the older files (owner, 2026-11-21). Errors also go to the Windows Event Log | the service |
+| `state\logs\processor-YYYYMMDD.log` | One log a day, seven days kept, today included (owner, 2026-12-25): the first line of a new day deletes the older files. Errors also go to the Windows Event Log | the service |
 | `state\logs\manager-YYYYMMDD.log` | What was done in DineroBook Manager that day and what failed (install, connect, save), kept the same way | the Manager, as administrator |
 | `state\running.txt` | There while the service runs; deleted by a normal stop, so a run that ended any other way is reported at the next start | the service |
 

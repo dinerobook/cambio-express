@@ -5,8 +5,8 @@ using Xunit;
 namespace Processor.Tests;
 
 /// <summary>
-/// The service's log files: one a day, and only today's is kept (owner,
-/// 2026-11-21).
+/// The service's log files: one a day, and seven days are kept (owner,
+/// 2026-12-25).
 /// </summary>
 public class RollingFileLoggerTests
 {
@@ -57,11 +57,11 @@ public class RollingFileLoggerTests
     }
 
     [Fact]
-    public void Only_todays_log_is_kept()
+    public void Seven_days_of_logs_are_kept_today_included()
     {
         using var dir = new TempDir();
         var today = new DateOnly(2026, 11, 21);
-        foreach (var old in new[] { today.AddDays(-1), today.AddDays(-14) })
+        foreach (var old in new[] { today.AddDays(-1), today.AddDays(-6), today.AddDays(-7), today.AddDays(-14) })
         {
             File.WriteAllText(Path.Combine(dir.Path, RollingFileLoggerProvider.FileNameFor("processor", old)), "old\r\n");
         }
@@ -73,14 +73,14 @@ public class RollingFileLoggerTests
             provider.CreateLogger("test").LogInformation("first line of the day");
         }
 
-        var logs = Directory.GetFiles(dir.Path, "processor-*.log").Select(Path.GetFileName).ToList();
-        Assert.Equal([RollingFileLoggerProvider.FileNameFor("processor", today)], logs);
-        Assert.Contains("first line of the day", File.ReadAllText(Path.Combine(dir.Path, logs[0]!)));
+        var logs = Directory.GetFiles(dir.Path, "processor-*.log").Select(Path.GetFileName).Order().ToList();
+        Assert.Equal(["processor-20261115.log", "processor-20261120.log", "processor-20261121.log"], logs);
+        Assert.Contains("first line of the day", File.ReadAllText(Path.Combine(dir.Path, logs[^1]!)));
         Assert.True(File.Exists(Path.Combine(dir.Path, "notes.txt")));
     }
 
     [Fact]
-    public void A_new_day_deletes_yesterdays_log()
+    public void A_new_day_starts_its_own_file_and_the_eighth_deletes_the_first()
     {
         using var dir = new TempDir();
         var now = new DateTimeOffset(2026, 11, 20, 23, 59, 0, TimeZoneInfo.Local.GetUtcOffset(new DateTime(2026, 11, 20, 23, 59, 0)));
@@ -92,7 +92,13 @@ public class RollingFileLoggerTests
         now = now.AddMinutes(2); // past midnight
         log.LogInformation("a new day");
 
-        var logs = Directory.GetFiles(dir.Path, "processor-*.log").Select(Path.GetFileName).ToList();
-        Assert.Equal([RollingFileLoggerProvider.FileNameFor("processor", new DateOnly(2026, 11, 21))], logs);
+        Assert.Equal(["processor-20261120.log", "processor-20261121.log"], Names());
+
+        now = now.AddDays(6); // the service ran on: the 27th
+        log.LogInformation("a week later");
+
+        Assert.Equal(["processor-20261121.log", "processor-20261127.log"], Names());
+
+        List<string?> Names() => Directory.GetFiles(dir.Path, "processor-*.log").Select(Path.GetFileName).Order().ToList();
     }
 }
