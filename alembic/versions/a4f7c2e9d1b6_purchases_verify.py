@@ -87,8 +87,10 @@ def _new_columns() -> dict[str, list[sa.Column]]:
     }
 
 
-def _fill() -> None:
-    """The invoices there were before this."""
+def _fill(now: datetime) -> None:
+    """The invoices there were before this. ``now`` is sent as a value:
+    ``CURRENT_TIMESTAMP`` beside ``created_at`` would have Postgres read
+    that one in the server's own time zone."""
     op.execute(
         f"INSERT INTO {LINE} (store_id, invoice_id, description, quantity, "
         "buy_unit, is_return, unit_cost_cents, line_total_cents) "
@@ -99,15 +101,15 @@ def _fill() -> None:
         f"UPDATE {INVOICE} SET subtotal_cents = subtotal_cents + other_cents, "
         "other_cents = 0 WHERE other_cents <> 0"
     )
-    op.execute(
+    op.get_bind().execute(sa.text(
         f"UPDATE {INVOICE} SET total_typed = (subtotal_cents <> COALESCE((SELECT "
         "SUM(CASE WHEN line.is_return THEN -line.line_total_cents "
         f"ELSE line.line_total_cents END) FROM {LINE} AS line "
         f"WHERE line.invoice_id = {INVOICE}.id), 0)), "
         "paid_how = CASE WHEN paid_from_register THEN 'cash' ELSE '' END, "
-        "verified_at = COALESCE(created_at, CURRENT_TIMESTAMP), "
+        "verified_at = COALESCE(created_at, :now), "
         "first_verified_at = created_at"
-    )
+    ), {"now": now})
     op.execute(
         f"UPDATE {LINE} SET shelf_item_id = item_id, shelf_units = 1 "
         "WHERE item_id IS NOT NULL AND shelf_item_id IS NULL"
@@ -121,6 +123,7 @@ def _fill() -> None:
 
 
 def upgrade() -> None:
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
     added = False
     for table, columns in _new_columns().items():
         have = _columns(table)
@@ -137,9 +140,9 @@ def upgrade() -> None:
                 "typed_case_cost_cents = case_cost_cents, "
                 "typed_case_discount_cents = case_discount_cents, "
                 "typed_case_at = :now"
-            ), {"now": datetime.now(timezone.utc).replace(tzinfo=None)})
+            ), {"now": now})
     if added and _columns(LINE):
-        _fill()
+        _fill(now)
 
 
 def downgrade() -> None:
