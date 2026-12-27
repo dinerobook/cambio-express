@@ -23,8 +23,10 @@ from api.Modules.DayClose.Models import Department
 
 # An older sale says too little about today's price.
 _DAYS = 90
-# How many codes one IN (...) query carries.
+# How many codes one IN (...) query carries, and from how many on the
+# whole price book is read once instead.
 _CHUNK = 500
+_MANY = 5000
 
 
 @dataclass(frozen=True)
@@ -63,14 +65,17 @@ def items_sold(
     deleted one where no live one has it."""
     codes = {code for code in codes if code}
     ways = sorted({way for code in codes for way in spellings(code)})
+    items = db.query(PriceBookItem).filter(
+        PriceBookItem.store_id == store_id, PriceBookItem.is_active.is_(live),
+    )
     there: dict[str, PriceBookItem] = {}
-    for i in range(0, len(ways), _CHUNK):
-        for item in db.query(PriceBookItem).filter(
-            PriceBookItem.store_id == store_id,
-            PriceBookItem.is_active.is_(live),
-            PriceBookItem.pos_code.in_(ways[i:i + _CHUNK]),
-        ):
-            there[str(item.pos_code)] = item
+    for part in (
+        [items] if len(ways) > _MANY else [
+            items.filter(PriceBookItem.pos_code.in_(ways[i:i + _CHUNK]))
+            for i in range(0, len(ways), _CHUNK)
+        ]
+    ):
+        there.update((str(item.pos_code), item) for item in part)
     whose = whose_sales(sorted(there, key=lambda code: int(there[code].id)))
     found = {code: there[whose[code]] for code in codes if code in whose}
     if live:

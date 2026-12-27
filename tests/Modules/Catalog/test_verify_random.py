@@ -674,11 +674,11 @@ class Shop:
         code = self.dice.choice(self.codes)
         if (item := self.any_item()) is not None:
             before, item_id = self.seen(), int(item.id)
-            # Another live one's, or a deleted one's own very code, unless
-            # this is the live one of that barcode.
-            here, gone = self.item(code), self.items().get(code)
+            # Another live one's, or a deleted one's, unless this is the
+            # live one of that barcode.
+            here = self.item(code)
             taken = here is not item if here is not None else (
-                gone is not None and not gone.is_active)
+                self.item(code, live=False) is not None)
             try:
                 self.update(item, pos_code=code)
             except CatalogConflictError:
@@ -765,6 +765,8 @@ class Shop:
                for c in self.items()):
             code = str(item.pos_code)
         before, at = self.seen(), self.clock.now + timedelta(days=1)
+        # What it asked already is nothing new: ours, typed since, stays.
+        asked = item.register_price_cents
         rung = SimpleNamespace(
             pos_code=code, is_fuel=False, status="normal", quantity=1,
             regular_price_cents=price, price_override_cents=None)
@@ -772,7 +774,8 @@ class Shop:
             kind="sale", training_mode=False, suspended=False, started_at=at,
             ended_at=at, items=[rung])])
         db.session.commit()
-        assert self.seen()[int(item.id)]["price"] == price
+        assert self.seen()[int(item.id)]["price"] == (
+            price if price != asked else before[int(item.id)]["price"])
         self.others_stay(before, but=int(item.id))
 
     def do_file(self) -> None:
@@ -911,13 +914,18 @@ def shop(clock):
         yield Shop(1, clock)
 
 
-def _bill(shop, back, item, cost, *, verify=True):
+def _line(item, cost, quantity=1):
+    return {"item_id": int(item.id), "quantity": quantity, "unit_cost": cost}
+
+
+def _bill(shop, back, item, cost, *more, verify=True):
+    """An invoice of so many days back; ``more`` = its other lines."""
     from api.Modules.Catalog.Services.invoices import create_invoice
     shop.number += 1
     saved = create_invoice(db.session, shop.sid, {
         "vendor_id": shop.vendor, "invoice_number": str(shop.number),
         "invoice_date": shop.clock.today - timedelta(days=back), "verify": verify,
-        "lines": [{"item_id": item.id, "quantity": 1, "unit_cost": cost}],
+        "lines": [_line(item, cost), *more],
     }, created_by=None)
     db.session.commit()
     return int(saved.invoice.id)
@@ -979,3 +987,88 @@ def test_an_invoice_verified_late_leaves_no_day_without_a_cost(shop, how):
     shop.change(bill, verify=True)
     # Its own date was five days ago.
     assert _by_day(shop, item)[-6:] == [150] * 6
+
+
+def _pack(shop):
+    one = _made(shop, "1")
+    return one, _made(shop, "2", pack_of_item_id=one.id, pack_units=10)
+
+
+@pytest.mark.parametrize("then", ["corrected", "undone", "deleted", "left alone"])
+@pytest.mark.parametrize("how", ["taken off", "single deleted", "put back"])
+def test_an_invoice_that_was_wrong_leaves_no_cost_of_it_behind(shop, how, then):
+    """Both are on it, the single at ten times what it cost. That is
+    noticed only after they shared that cost and no longer do."""
+    from api.Modules.Catalog.Services.invoices import delete_invoice
+    from api.Modules.Catalog.Services.items import delete_item
+    one, ten = _pack(shop)
+    # 10 at $70.00 and 5 cartons at $70.00: $17.50 each of 60.
+    bill = _bill(shop, 4, one, 700.0, _line(ten, 70.0, 5))
+    shop.change(bill, lines=[_line(one, 70.0, 10), _line(ten, 70.0, 5)], verify=True)
+    assert (_by_day(shop, one)[-5:], _by_day(shop, ten)[-5:]) == ([1750] * 5, [17500] * 5)
+    shop.clock.now += timedelta(days=1)
+    if how == "single deleted":
+        delete_item(db.session, shop.sid, int(one.id))
+        db.session.commit()
+    else:
+        shop.update(ten, pack_of_item_id=None)
+    if how == "put back":
+        shop.update(ten, pack_of_item_id=one.id, pack_units=10)
+    # Parted or not, they cost what they did.
+    assert (_by_day(shop, one)[-6:], _by_day(shop, ten)[-6:]) == ([1750] * 6, [17500] * 6)
+    shop.clock.now += timedelta(hours=1)
+    if then == "corrected":
+        shop.change(bill, lines=[_line(one, 7.0, 10), _line(ten, 70.0, 5)], verify=True)
+        want = [700] * 6, [7000] * 6
+    elif then == "undone":
+        shop.change(bill, verify=False)
+        want = [None] * 6, [None] * 6
+    elif then == "deleted":
+        delete_invoice(db.session, shop.sid, bill)
+        db.session.commit()
+        want = [None] * 6, [None] * 6
+    else:       # something else on it is changed
+        other = _made(shop, "3")
+        shop.change(bill, verify=True, lines=[
+            _line(one, 70.0, 10), _line(ten, 70.0, 5), _line(other, 3.0)])
+        want = [1750] * 6, [17500] * 6
+    assert (_by_day(shop, one)[-6:], _by_day(shop, ten)[-6:]) == want
+    for item, cents in ((one, want[0][-1]), (ten, want[1][-1])):
+        assert int(item.cost_cents or 0) == (cents or 0)
+
+
+@pytest.mark.parametrize("parted", [False, True])
+def test_an_older_invoice_verified_late_does_not_change_today(shop, parted):
+    """The single's waits; the carton's of later on is verified. Parted
+    or not, today's cost is the later one's."""
+    one, ten = _pack(shop)
+    old = _bill(shop, 7, one, 1.0, verify=False)
+    new = _bill(shop, 2, ten, 20.0)
+    if parted:
+        shop.update(ten, pack_of_item_id=None)
+    shop.change(old, verify=True)
+    assert _by_day(shop, one)[-8:] == [100] * 5 + [200] * 3
+    assert one.cost_cents == 200
+    # The carton's corrected is the carton's: what the single cost stays.
+    shop.change(new, lines=[_line(ten, 30.0)], verify=True)
+    assert _by_day(shop, ten)[-3:] == [3000] * 3
+    assert _by_day(shop, one)[-3:] == ([200] * 3 if parted else [300] * 3)
+
+
+def test_a_carton_moved_to_another_single_costs_what_that_one_does(shop):
+    """Linking says what it always was, and nothing it kept from the
+    first one hides what an invoice of the second one says later."""
+    one, ten = _pack(shop)
+    other = _made(shop, "3")
+    _bill(shop, 2, ten, 20.0)
+    bill = _bill(shop, 5, other, 4.0)
+    shop.update(ten, pack_of_item_id=None)
+    shop.update(ten, pack_of_item_id=other.id, pack_units=10)
+    before = _by_day(shop, one)
+    assert (ten.cost_cents, other.cost_cents) == (2000, 200)
+    shop.clock.now += timedelta(days=1)
+    _bill(shop, 0, other, 5.0)
+    assert (ten.cost_cents, other.cost_cents, one.cost_cents) == (5000, 500, 200)
+    shop.change(bill, lines=[_line(other, 6.0)], verify=True)
+    assert _by_day(shop, ten)[-7:] == [6000] * 3 + [2000] * 3 + [5000]
+    assert _by_day(shop, one)[:-1] == before[1:]

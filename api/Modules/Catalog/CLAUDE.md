@@ -136,9 +136,17 @@ Two steps, like the paper: somebody enters it, somebody compares it.
   every change, so an invoice taken back or corrected leaves nothing
   behind. Whatever else writes a case (the Modisoft file) writes both.
 - **Taking a carton off its single** (or deleting the single) leaves each
-  the costs it had, today and on every day before (`_keep_the_past`), and
-  the case its own lines say (`part_ways`). A carton linked with its own
-  cost taken off costs what the singles in it do.
+  the costs it had, today and on every day before (`part_ways`,
+  `_keep_costs`), and the case its own lines say. Such a cost is marked
+  `ItemCost.kept`: it is not worked out anew, and it remembers its
+  invoice, so when that one had both and is corrected or taken back the
+  wrong figure goes with it on every day, the other one's too
+  (`shared_on`). One the item is not on itself stays as it was: from the
+  parting on it is the other one's.
+- **Linking a carton says what it always was** (`join_cost`): its past
+  costs go by the invoices of its single, nothing it kept from another
+  one stays. With its own cost taken off it costs what the singles in it
+  do.
 - **Nothing scanned is lost**: the invoice is not saved while a scan is
   on its way or could not be looked up; an unknown code scanned twice is
   two, and a scan counts wherever the cursor is, changes no box it was
@@ -201,14 +209,16 @@ Two steps, like the paper: somebody enters it, somebody compares it.
   verified later too, from its date (`_goes_on`).
 - **One barcode is one item**, however it is written: first zeros, check
   digit, the short 8 digits or the 12 they stand for (`keys_of`, the one
-  rule). Add, a new scan code, an invoice, a lookup and the price file of
-  another program all find the item that has it (`items_by_barcode`), a
-  live one before a deleted one. Two would share out its stock and its
-  sales. Only a short code the register sells as it is stands for itself:
+  rule; `spellings` is its other side, and each must be found from the
+  other). On one invoice the codes that read one way go first, whichever
+  was scanned first. Add, a new scan code, an invoice, a lookup and the
+  price file of another program all find the item that has it
+  (`items_by_barcode`), a live one before a deleted one. Two would share
+  out its stock and its sales. Only a short code the register sells as it is stands for itself:
   the store made it up (`sold_as_they_are`). A new scan code is refused
-  where another live item has the barcode, or a deleted one that very
-  code, unless this is the live one of that barcode: then the deleted row
-  takes its old code (`_take_code`).
+  where another item has the barcode, a deleted one too, unless this is
+  the live one of that barcode: then a deleted row with that very code
+  takes its old one (`_take_code`).
 - **Whose sale a register code is has one answer** (`whose_sales`): the
   item whose own code it is, else the one written another way, else the
   one whose short 8 digits or 12 it is, the older item first. Stock, the

@@ -190,12 +190,19 @@ def _add_sold(db: Session, store_id: int, stocks: dict[int, Stock]) -> None:
         for stock in stocks.values() for member in (*stock.packs, stock.item)
     }
     near = {way for code in mine for way in spellings(code)}
+    # Two barcodes may both be written as the same 10 or 11 digits.
+    near |= {
+        way for code in near if len(code) in (10, 11) for way in spellings(code)
+    }
     live = db.query(PriceBookItem.pos_code).filter(
         PriceBookItem.store_id == store_id, PriceBookItem.is_active.is_(True),
     ).order_by(PriceBookItem.id)
     if len(near) <= _CHUNK:
         live = live.filter(PriceBookItem.pos_code.in_(list(near)))
-    whose = whose_sales([*(str(code) for (code,) in live if code in near), *mine])
+    # A deleted carton's only where no live item has it.
+    whose = whose_sales(mine) | whose_sales(
+        str(code) for (code,) in live if code in near
+    )
     by_code = {way: mine[code] for way, code in whose.items() if code in mine}
 
     zone = _zone_of(db, store_id)

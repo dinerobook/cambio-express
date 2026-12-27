@@ -239,6 +239,58 @@ def test_two_items_of_one_barcode_each_keep_their_own_sales(
     assert [_stock(client, h, one)["on_hand"] for one in (first, second)] == [45, 13]
 
 
+@pytest.mark.parametrize("carton", [False, True])
+def test_a_deleted_double_takes_no_sales_from_the_live_one(
+    client, h, test_store_id, carton,
+):
+    """The deleted one has the very code the register sends, the live one
+    writes it another way: stock and cost are the live one's."""
+    from api.Modules.Catalog.Models import PriceBookItem
+    from api.Modules.PosImport.Services.transaction_lines import (
+        list_transaction_lines,
+    )
+    single = _add(client, h, "111", cost=0.1)
+    with db_session():
+        rows = [
+            PriceBookItem(
+                store_id=test_store_id, pos_code="049000006346", name="Old",
+                cost_cents=100, is_active=False,
+                pack_of_item_id=single["id"] if carton else None, pack_units=10,
+            ),
+            PriceBookItem(
+                store_id=test_store_id, pos_code="0049000006346", name="Cola",
+                cost_cents=300,
+            ),
+        ]
+        db.session.add_all(rows)
+        db.session.commit()
+        live = {"id": rows[1].id}
+    _count(single, 200)
+    _count(live, 50)
+    _sell(test_store_id, "049000006346", _on(5), 3)
+    assert [_stock(client, h, one)["on_hand"] for one in (single, live)] == [200, 47]
+    assert {r["pos_code"]: r["on_hand"] for r in
+            _call(client, h, "get", "/stock")["rows"]} == {
+        "111": 200, "0049000006346": 47}
+    with db_session():
+        assert list_transaction_lines(
+            db.session, test_store_id, _on(5).date(), _on(5).date(),
+        )["total_cost"] == 9.0
+
+
+def test_a_sale_that_reads_two_ways_leaves_one_shelf(client, h, test_store_id):
+    """Both barcodes are items; the register sends the 11 digits either
+    is written with. The list and each item's page say the same."""
+    pair = [_add(client, h, code) for code in ("123456789050", "012345678905")]
+    for item in pair:
+        _count(item, 100)
+    _sell(test_store_id, "12345678905", _on(5), 2)
+    alone = {item["pos_code"]: _stock(client, h, item)["on_hand"] for item in pair}
+    assert sorted(alone.values()) == [98, 100]
+    assert alone == {r["pos_code"]: r["on_hand"] for r in
+                     _call(client, h, "get", "/stock")["rows"]}
+
+
 def _price_file(*rows):
     from tests._xlsx import make_xlsx
     from tests.Modules.Catalog.test_universal_products import HEADER, _row

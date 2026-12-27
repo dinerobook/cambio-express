@@ -115,13 +115,15 @@ SORTS: dict[str, Any] = {
 def _written_another_way(
     db: Session, store_id: int, start: date, end: date,
 ) -> Subquery | None:
-    """The codes of these days that are no item's own, but a sale of one
-    whose barcode the price book writes another way, each with its item.
-    One row a code, so the query looks each line's up once: a price book
-    may have thousands (codes without their check digit)."""
+    """The codes of these days that are no live item's own, but a sale of
+    one whose barcode the price book writes another way, or of a deleted
+    one; each with its item. One row a code, so the query looks each
+    line's up once: a price book may have thousands (codes without their
+    check digit)."""
     codes = db.query(PosTransactionLine.pos_code).outerjoin(PriceBookItem, and_(
         PriceBookItem.store_id == PosTransactionLine.store_id,
         PriceBookItem.pos_code == PosTransactionLine.pos_code,
+        PriceBookItem.is_active.is_(True),
     )).filter(
         PosTransactionLine.store_id == store_id,
         PosTransactionLine.reporting_date >= start,
@@ -178,6 +180,7 @@ def list_transaction_lines(
         .outerjoin(PriceBookItem, and_(
             PriceBookItem.store_id == PosTransactionLine.store_id,
             PriceBookItem.pos_code == PosTransactionLine.pos_code,
+            PriceBookItem.is_active.is_(True),
             PosTransactionLine.pos_code != "",
         ))
     )

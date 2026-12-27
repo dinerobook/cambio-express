@@ -24,6 +24,8 @@ BEFORE = (
     "CREATE TABLE retail_price_book_item (id INTEGER PRIMARY KEY, "
     "case_size INTEGER, case_cost_cents INTEGER, case_discount_cents INTEGER)",
     "INSERT INTO retail_price_book_item VALUES (11, 24, 2600, 200), (12, NULL, NULL, NULL)",
+    "CREATE TABLE retail_item_cost (id INTEGER PRIMARY KEY)",
+    "INSERT INTO retail_item_cost VALUES (1)",
     "INSERT INTO tenancy_user VALUES (1, 'sam@x.com', 'Sam'), (2, 'ann@x.com', '')",
     # Adds up; typed total; freight; a credit with a discount; no date.
     "INSERT INTO retail_purchase_invoice VALUES "
@@ -50,7 +52,7 @@ def _module():
 
 def test_every_old_invoice_is_verified_as_of_its_save(monkeypatch):
     from api.Modules.Catalog.Models import (
-        PriceBookItem, PurchaseInvoice, PurchaseInvoiceLine,
+        ItemCost, PriceBookItem, PurchaseInvoice, PurchaseInvoiceLine,
     )
     m = _module()
     with sa.create_engine("sqlite://").begin() as conn:
@@ -90,10 +92,12 @@ def test_every_old_invoice_is_verified_as_of_its_save(monkeypatch):
             (3, "Other charges", 0, 250, None, None, ""),
             (4, "Other charges", 1, 50, None, None, ""),
         ]
+        # No cost of before is one that was only kept.
+        assert conn.execute(sa.text(f"SELECT kept FROM {m.COST}")).scalar_one() == 0
         # The columns are the models' own.
         for table, model in (
             (m.INVOICE, PurchaseInvoice), (m.LINE, PurchaseInvoiceLine),
-            (m.ITEM, PriceBookItem),
+            (m.ITEM, PriceBookItem), (m.COST, ItemCost),
         ):
             made = {c["name"]: c for c in sa.inspect(conn).get_columns(table)}
             for column in m._new_columns()[table]:

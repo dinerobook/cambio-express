@@ -24,6 +24,10 @@ late never changes what an item costs today.
 * A carton and its single share one cost: whichever was bought or typed
   (``share_cost``) sets the cost of all of them, each by how many
   singles it holds.
+* Parted again (``part_ways``) each goes by its own lines from then on,
+  and what it cost until then stays (``ItemCost.kept``): an invoice of
+  the other one goes on saying it, one of its own until that is
+  corrected or taken back.
 """
 from __future__ import annotations
 
@@ -43,6 +47,11 @@ from api.Modules.Catalog.Services.prices import (
 )
 
 _ORDER = (ItemCost.from_date, ItemCost.set_at, ItemCost.id)
+
+
+def _worked_out(row: ItemCost) -> bool:
+    """What the invoices say, as against typed by hand or kept."""
+    return row.invoice_id is not None and not row.kept
 
 
 def cost_in_force(db: Session, item_id: int, day: date) -> ItemCost | None:
@@ -241,12 +250,15 @@ def _in_order(bills: list[_Bill], zone: str) -> list[tuple[date, date, _Bill]]:
     ), key=lambda row: row[0])                  # of one day: as they came
 
 
-def _begins(bills: list[_Bill], zone: str) -> list[_Begins]:
+def _begins(
+    bills: list[_Bill], zone: str, kept: Iterable[tuple[date, int]] = (),
+) -> list[_Begins]:
     """The days on which these invoices' costs begin: each on its own
     date (one dated ahead: when it was verified), and once more on the
     day it was verified unless a newer one had begun by then. The newest
-    is the one whose cost began last. The same whenever it is asked:
-    nothing here looks at today."""
+    is the one whose cost began last. ``kept``: the day and the invoice of
+    those they shared once. The same whenever it is asked: nothing here
+    looks at today."""
     days_of = _in_order(bills, zone)
     first = [row[0] for row in days_of]
     out: list[_Begins] = []
@@ -256,7 +268,10 @@ def _begins(bills: list[_Bill], zone: str) -> list[_Begins]:
     set_at: dict[date, datetime] = {}
     for i, (began, counted, bill) in reversed(list(enumerate(days_of))):
         days = [began]
-        if counted > began and all(day > counted for day in first[i + 1:]):
+        newer = [*first[i + 1:], *(
+            day for day, other in kept if (day, other) > (began, int(bill.invoice.id))
+        )]
+        if counted > began and all(day > counted for day in newer):
             days.append(counted)
         for day in days:
             at = bill.counted_at
@@ -356,10 +371,10 @@ def settle_costs(
     today_stays: bool = False,
 ) -> list[int]:
     """Work out what these families cost, and since when, from all their
-    invoices and what was typed by hand. ``bill_id``: the invoice being
-    verified; ``without``: the one being deleted. ``today_stays``: no
-    invoice changed, so what they cost today does not either. Which
-    items cost something else now."""
+    invoices and what was typed by hand. ``bill_id``: the invoice whose
+    lines changed or that is verified; ``without``: the one being deleted.
+    ``today_stays``: no invoice changed, so what they cost today does not
+    either. Which items cost something else now."""
     if not families:
         return []
     db.flush()
@@ -375,19 +390,33 @@ def settle_costs(
 
     # First every row, then one flush, then what each item costs now.
     after: dict[int, list[ItemCost]] = {}
+    anew = bill_id if without is None else without
     for root, items in members.items():
-        begins = _begins(bills.get(root, []), zone)
+        own = {int(bill.invoice.id) for bill in bills.get(root, [])}
+        shared: dict[int, date] = {}
+        for row in (row for item in items for row in of_item[int(item.id)]):
+            if row.kept and row.invoice_id is not None and row.invoice_id not in own:
+                bill = int(row.invoice_id)
+                shared[bill] = min(row.from_date, shared.get(bill, row.from_date))
+        shared.pop(anew or 0, None)
+        begins = _begins(
+            bills.get(root, []), zone, [(day, bill) for bill, day in shared.items()],
+        )
         for item in items:
             rows = of_item[int(item.id)]
-            have = [row for row in rows if row.invoice_id is not None]
+            gone = [
+                row for row in rows
+                if row.kept and row.invoice_id is not None and row.invoice_id == anew
+            ]
+            have = [row for row in rows if _worked_out(row)]
             want = {
                 (day, at, int(bill.invoice.id), bill.bought.cost_of(pack_size(item)))
                 for day, at, bill in (*begins, *_goes_on(rows, bills.get(root, []), zone))
             }
-            kept = [row for row in have if (
+            same = [row for row in have if (
                 row.from_date, row.set_at, int(row.invoice_id), int(row.cost_cents),
             ) in want]
-            if len(kept) == len(have) == len(want):
+            if len(same) == len(have) == len(want) and not gone:
                 continue
             made = [
                 ItemCost(
@@ -395,16 +424,16 @@ def settle_costs(
                     set_at=at, invoice_id=bill, cost_cents=cents,
                 ) for day, at, bill, cents in sorted(want - {
                     (row.from_date, row.set_at, int(row.invoice_id), int(row.cost_cents))
-                    for row in kept
+                    for row in same
                 })
             ]
-            for row in have:
-                if row not in kept:
+            for row in (*have, *gone):
+                if row not in same:
                     db.delete(row)
             db.add_all(made)
             after[int(item.id)] = [
-                row for row in rows if row.invoice_id is None
-            ] + kept + made
+                row for row in rows if not _worked_out(row) and row not in gone
+            ] + same + made
     places = {
         item_id: [(row, _place(row)) for row in of_item[item_id]]
         for item_id in after
@@ -428,8 +457,6 @@ def settle_costs(
             _settle_case(item, newest_first)
             costs = int(item.cost_cents or 0)
             if today_stays and costs > 0:
-                if now is None or int(now.cost_cents) != costs:
-                    note_cost(db, item, costs)
                 continue
             if item_id in after:
                 _undecide(
@@ -443,7 +470,7 @@ def settle_costs(
                 ):
                     changed.append(item_id)
             led = was.invoice_id if was is not None else None
-            leads = now.invoice_id if now is not None else None
+            leads = now.invoice_id if now is not None and _worked_out(now) else None
             if leads is not None and item.vendor_id is None and (
                 leads == bill_id or (item_id in after and leads != led)
             ):
@@ -451,6 +478,17 @@ def settle_costs(
                 item.vendor_id = vendor.id if vendor.is_active else None
     db.flush()
     return changed
+
+
+def shared_on(db: Session, invoice_id: int, families: set[int]) -> set[int]:
+    """Where a line of one of these families changed on an invoice: every
+    family that once shared one cost on it with them, and keeps it."""
+    kept = {
+        family_root(item) for item in db.query(PriceBookItem)
+        .join(ItemCost, ItemCost.item_id == PriceBookItem.id)
+        .filter(ItemCost.invoice_id == invoice_id, ItemCost.kept.is_(True))
+    }
+    return kept if families & kept else set()
 
 
 def drop_invoice_costs(
@@ -477,40 +515,49 @@ def _cost_rows(
     return out
 
 
-def _keep_the_past(
+def _keep_costs(
     db: Session, items: list[PriceBookItem],
-    was: dict[int, list[tuple[tuple[date, datetime, int], int]]],
+    was: dict[int, list[tuple[tuple[date, datetime, int], int, int | None]]],
 ) -> None:
-    """What these cost on every day before today is what it ``was``."""
-    today = cost_today(db, int(items[0].store_id)) if items else None
-    for item_id, rows in _cost_rows(db, items).items():
-        for day in sorted({place[0] for place, _ in was[item_id]} | {
+    """What these cost until now, today included, is what it ``was``."""
+    if not items:
+        return
+    store_id = int(items[0].store_id)
+    today = cost_today(db, store_id)
+    for item in items:
+        item_id = int(item.id)
+        rows = _cost_rows(db, [item])[item_id]
+        for day in sorted({place[0] for place, _, _ in was[item_id]} | {
             row.from_date for row in rows
         }):
             before = max((one for one in was[item_id] if one[0][0] <= day), default=None)
             now = _in_force(rows, day)
             if (
-                today is None or day >= today or before is None or not before[1]
+                day > today or before is None or not before[1]
                 or (now is not None and int(now.cost_cents) == before[1])
             ):
                 continue
-            (_, set_at, _), cents = before
+            (_, set_at, _), cents, invoice_id = before
             if now is not None and now.from_date == day:
                 set_at = max(set_at, now.set_at + timedelta(microseconds=1))
-            kept = ItemCost(
-                store_id=int(items[0].store_id), item_id=item_id,
-                from_date=day, set_at=set_at, cost_cents=cents,
+            row = ItemCost(
+                store_id=store_id, item_id=item_id, from_date=day, set_at=set_at,
+                cost_cents=cents, invoice_id=invoice_id, kept=invoice_id is not None,
             )
-            db.add(kept)
+            db.add(row)
             db.flush()
-            rows.append(kept)
+            rows.append(row)
+        # One saved without its first dated cost has the one it has.
+        now, costs = _in_force(rows, today), int(item.cost_cents or 0)
+        if costs > 0 and (now is None or int(now.cost_cents) != costs):
+            note_cost(db, item, costs)
 
 
 def part_ways(db: Session, items: list[PriceBookItem]) -> None:
-    """Items that shared one cost and no longer do. A cost that came from
-    an invoice the item is not on itself stays, as its own: that invoice
-    corrected later is the other one's. From here on each goes by its
-    own lines, and costs what it did, today and on every day before."""
+    """Items that shared one cost and no longer do: from here on each
+    goes by its own lines, and what it cost until now stays. Where an
+    invoice the item is not on itself said so, for good: that invoice
+    corrected later is the other one's."""
     db.flush()
     if not items:
         return
@@ -529,12 +576,14 @@ def part_ways(db: Session, items: list[PriceBookItem]) -> None:
     family = {int(item.id): family_root(item) for item in items}
     was = {}
     for item_id, rows in _cost_rows(db, items).items():
-        was[item_id] = [(_place(row), int(row.cost_cents)) for row in rows]
+        was[item_id] = [
+            (_place(row), int(row.cost_cents), row.invoice_id) for row in rows
+        ]
         for row in rows:
-            if row.invoice_id is not None and (
+            if _worked_out(row) and (
                 family[item_id], int(row.invoice_id)
             ) not in on:
-                row.invoice_id = None
+                row.kept = True
     db.flush()
     # One that joined another single follows that one (``join_cost``).
     store_id = int(items[0].store_id)
@@ -543,7 +592,7 @@ def part_ways(db: Session, items: list[PriceBookItem]) -> None:
         if all(int(member.id) in family for member in members)
     }
     settle_costs(db, store_id, apart, today_stays=True)
-    _keep_the_past(
+    _keep_costs(
         db, [item for item in items if family[int(item.id)] in apart], was,
     )
 
@@ -581,15 +630,27 @@ def forget_cost(db: Session, item: PriceBookItem) -> None:
 
 def join_cost(db: Session, item: PriceBookItem, by: By) -> None:
     """An item that just became the carton of another, or holds another
-    number of it now. Where an invoice says what they cost, both follow
-    it. Else the carton costs what the singles in it do; one whose
-    single has no cost yet brings it."""
+    number of it now. That says what it always was: where an invoice says
+    what they cost, both follow it, from its date. Else the carton costs
+    what the singles in it do; one whose single has no cost yet brings
+    it."""
     db.flush()
     root, store_id = family_root(item), int(item.store_id)
+    # What it kept from another single is nothing to this one, and what
+    # an invoice of theirs says is worked out again for both.
+    theirs = [int(bill.invoice.id) for bill in _bills(
+        db, store_id, {root}, None,
+    ).get(root, [])]
+    for row in db.query(ItemCost).filter(
+        ItemCost.kept.is_(True),
+        ItemCost.item_id.in_([int(one.id) for one in family_of(db, item)]),
+        or_(ItemCost.item_id == item.id, ItemCost.invoice_id.in_(theirs)),
+    ):
+        db.delete(row)
     settle_costs(db, store_id, {root}, by_name=by.name)
     today = cost_today(db, store_id)
     now = [cost_in_force(db, one, today) for one in (root, int(item.id))]
-    if all(row is not None and row.invoice_id is not None for row in now):
+    if all(row is not None and _worked_out(row) for row in now):
         return
     single = db.get(PriceBookItem, root)
     cents = int(single.cost_cents or 0) if single is not None else 0
@@ -628,5 +689,5 @@ __all__ = [
     "Bought", "case_now", "cost_in_force", "costs_by_day", "drop_invoice_costs",
     "family_of", "family_root", "forget_cost", "held_on", "join_cost",
     "lines_by_family", "pack_size", "part_ways", "purchases_query",
-    "settle_costs", "share_cost", "type_case",
+    "settle_costs", "share_cost", "shared_on", "type_case",
 ]

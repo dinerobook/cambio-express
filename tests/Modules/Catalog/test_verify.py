@@ -8,6 +8,7 @@
 * one check pays several invoices of a vendor.
 """
 from datetime import datetime, timedelta
+from itertools import permutations
 from types import SimpleNamespace
 
 import pytest
@@ -592,6 +593,9 @@ def test_the_short_barcode_and_its_twelve_digits_are_one_item(
     ("49000006346", "049000006346"),        # Excel dropped its first zero
     ("04900000634", "049000006346"),        # the check digit left off
     ("04252614", "042100005264"),           # the short one on the can
+    ("01234567895", "001234567895"),        # the first of its two zeros
+    ("1234567895", "001234567895"),         # both
+    ("234567898", "000234567898"),          # all three
 ])
 def test_what_the_register_says_reaches_an_item_written_another_way(
     client, h, vendor, day, test_store_id, ours, full, live,
@@ -637,6 +641,24 @@ def test_what_the_register_says_reaches_an_item_written_another_way(
         assert _item(client, h, item)["price"] == 2.5
 
 
+def test_an_older_sale_that_comes_late_is_not_the_price_now(client, h, test_store_id):
+    """$4.00 again and again, then a file of the day before says $3.00."""
+    from api.Modules.Catalog.Services.register_prices import take_register_prices
+    item = _add(client, h, "049000006346", price=3)
+    now = utc_now() + timedelta(days=9)
+    for days, cents in ((5, 400), (1, 400), (2, 300)):
+        rung = SimpleNamespace(
+            pos_code="049000006346", is_fuel=False, status="normal", quantity=1,
+            regular_price_cents=cents, price_override_cents=None)
+        at = now - timedelta(days=days)
+        with db_session():
+            take_register_prices(db.session, test_store_id, [SimpleNamespace(
+                kind="sale", training_mode=False, suspended=False, started_at=at,
+                ended_at=at, items=[rung])])
+            db.session.commit()
+    assert _item(client, h, item)["price"] == 4
+
+
 def test_a_deleted_double_does_not_hold_its_barcode_back(client, h, test_store_id):
     from api.Modules.Catalog.Models import PriceBookItem
     with db_session():
@@ -660,6 +682,10 @@ def test_a_deleted_double_does_not_hold_its_barcode_back(client, h, test_store_i
     assert "Add it again to bring it back" in _call(
         client, h, "put", f"/items/{bag['id']}", 409, pos_code="49000006346")
     assert _add(client, h, "49000006346")["id"] == ours
+    # Written another way too: what it sold is its own.
+    _call(client, h, "delete", f"/items/{ours}")
+    assert "Add it again to bring it back" in _call(
+        client, h, "put", f"/items/{bag['id']}", 409, pos_code="04900000634")
 
 
 def test_a_code_the_store_made_is_no_short_barcode(client, h, test_store_id):
@@ -792,6 +818,19 @@ def test_a_code_that_reads_two_ways_leaves_no_line_out(client, h, vendor, day):
     bill = _new(client, h, vendor, day(), _new_line(one, "One", 2),
                 _new_line(two, "Two", 2), _new_line(either, "Either", 2), verify=True)
     assert all(line["item_id"] and not line["new_code"] for line in bill["lines"])
+
+
+@pytest.mark.parametrize("order", list(permutations((
+    "12345678905", "123456789050", "012345678905"))))
+def test_two_barcodes_with_the_same_11_digits_stay_two_items(client, h, vendor, day, order):
+    """Whichever is scanned first."""
+    bill = _new(client, h, vendor, day(), *(
+        _new_line(code, code, 1) for code in order), verify=True)
+    item = {code: line["item_id"] for code, line in zip(order, bill["lines"], strict=True)}
+    assert item["123456789050"] != item["012345678905"]
+    assert item["12345678905"] in (item["123456789050"], item["012345678905"])
+    codes = {row["pos_code"] for row in _call(client, h, "get", "/items")["rows"]}
+    assert codes == {"123456789050", "012345678905"}
 
 
 def test_an_item_made_elsewhere_meanwhile(client, h, vendor, day):

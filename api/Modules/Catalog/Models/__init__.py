@@ -255,6 +255,10 @@ class ItemCost(Base):
     invoice_id = Column(
         Integer, ForeignKey("retail_purchase_invoice.id"), nullable=True, index=True,
     )
+    # What that invoice came to while the item shared one cost with a
+    # carton or single it has parted from. Not worked out anew; it goes
+    # when a line of the item on that invoice is changed.
+    kept       = Column(Boolean, nullable=False, default=False, server_default=false())
     set_at     = Column(DateTime, nullable=False, default=utc_now)
     __table_args__ = (
         Index("ix_retail_item_cost_item_id_from_date", "item_id", "from_date"),

@@ -143,11 +143,11 @@ def shown_code(key: str) -> str:
     return key
 
 
-def _with_its_zero(raw: str) -> str | None:
-    """11 digits that are a whole UPC-A but for its first zero, the small
-    digit left of the bars: people skip it and Excel drops it."""
-    whole = f"0{raw}"
-    if len(raw) == 11 and raw.isascii() and raw.isdigit() and has_valid_check_digit(whole):
+def _with_its_zeros(raw: str) -> str | None:
+    """9 to 11 digits that are a whole UPC-A but for the zeros it begins
+    with: people skip the small one left of the bars, Excel drops all."""
+    whole = raw.zfill(12)
+    if 9 <= len(raw) <= 11 and raw.isascii() and has_valid_check_digit(whole):
         return whole
     return None
 
@@ -159,7 +159,7 @@ def keys_of(raw: object, own: Container[str] = ()) -> list[str]:
     store may make a code that reads like one."""
     code = normalize_scan_code(raw)
     full = None if code.raw in own else short_barcode_in_full(code.raw)
-    ways = (code.raw, _with_its_zero(code.raw)) if full is None else (full,)
+    ways = (code.raw, _with_its_zeros(code.raw)) if full is None else (full,)
     keys = [normalize_scan_code(way).key for way in ways if way is not None]
     return [key for key in keys if key is not None]
 
@@ -170,9 +170,8 @@ def written(raw: object) -> list[str]:
     code = normalize_scan_code(raw)
     out = [code.raw]
     if code.kind == "gtin" and code.key is not None:
-        out += [code.key, code.key.lstrip("0")]
         out += [
-            code.key[zeros:] for zeros in (1, 2, 6)
+            code.key[zeros:] for zeros in range(7)
             if code.key.startswith("0" * zeros)
         ]
         if code.key.startswith("00"):
@@ -183,11 +182,12 @@ def written(raw: object) -> list[str]:
 
 def spellings(raw: object) -> list[str]:
     """Those (``written``), then what the code may also stand for: a
-    short barcode and its 12 digits for each other, and 11 digits for the
-    12 they are with their first zero."""
+    short barcode and its 12 digits for each other, and 9 to 11 digits
+    for the 12 they are with their first zeros. The one is a spelling of
+    the other whichever is asked."""
     code = normalize_scan_code(raw)
     out = written(raw)
-    for whole in (short_barcode_in_full(code.raw), _with_its_zero(code.raw)):
+    for whole in (short_barcode_in_full(code.raw), _with_its_zeros(code.raw)):
         if whole is not None:
             out += [*written(whole), *_short_ones(whole)]
     if code.kind == "gtin" and code.key is not None and code.key.startswith("00"):

@@ -154,13 +154,14 @@ def _item_with_code(
 
 
 def _take_code(db: Session, item: PriceBookItem, pos_code: str) -> None:
-    """The scan code is free for this item. A deleted item that has it
-    is brought back by adding it again; but where this item is the live
-    one of that very barcode there is nothing to bring back, and the
-    deleted one takes this item's old code."""
+    """The scan code is free for this item. A deleted item of that
+    barcode is brought back by adding it again: its past sales are its
+    own. But where this item is the live one of the barcode there is
+    nothing to bring back, and a deleted one that has the very code takes
+    this item's old one."""
     store_id, own = int(item.store_id), str(item.pos_code)
     same = _item_with_code(db, store_id, pos_code, but=int(item.id))
-    if same is None or not (same.is_active or same.pos_code == pos_code):
+    if same is None:
         return
     if same.is_active:
         raise CatalogConflictError(
@@ -171,6 +172,8 @@ def _take_code(db: Session, item: PriceBookItem, pos_code: str) -> None:
             f'A deleted item has the scan code "{same.pos_code}". Add '
             "it again to bring it back."
         )
+    if same.pos_code != pos_code:
+        return
     # One code, one row at any moment.
     same.pos_code = f"-{same.id}"
     db.flush()

@@ -87,7 +87,7 @@ def take_register_prices(
             continue
         said = item.register_price_cents
         if said == price_cents:
-            item.register_price_at = item.register_price_at or at
+            item.register_price_at = at
             continue
         item.register_price_cents, item.register_price_at = price_cents, at
         if item.price_required or (

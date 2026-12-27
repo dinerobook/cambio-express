@@ -35,6 +35,33 @@ HEADER = [
 ]
 
 
+def test_a_code_is_a_spelling_of_the_other_whichever_is_asked():
+    """Stock starts from the item, the register's price and cost from the
+    code that was sold: they must find each other."""
+    from random import Random
+
+    from api.Modules.Catalog.Services.barcodes import (
+        check_digit, spellings, whose_sales,
+    )
+    dice = Random(7)
+    for _ in range(3000):
+        # Up to four zeros first, and short ones (UPC-E) among them.
+        body = "".join(dice.choice("0123456789") for _ in range(11))
+        body = body[dice.randrange(5):].zfill(11)
+        if dice.random() < .3:
+            body = "0" + body[1:3] + "00000" + body[8:]
+        full = body + str(check_digit(body))
+        for way in spellings(full):
+            if way.strip("0"):
+                assert full in spellings(way), (full, way)
+                assert whose_sales([way]).get(full) == way
+                assert whose_sales([full]).get(way) == full
+        # And however few digits are left of it, it is not found one way only.
+        for zeros in range(12 - len(full.lstrip("0")) + 1):
+            bare = full[zeros:]
+            assert (bare in spellings(full)) == (full in spellings(bare)), (full, bare)
+
+
 def _headers(token):
     return {"Authorization": f"Bearer {token}"}
 

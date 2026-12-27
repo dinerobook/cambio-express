@@ -13,7 +13,8 @@ line says whose shelf its goods are on, the item's own too.
 
 An item keeps the case as it was typed (how many it holds, its price,
 its discount, and when), for when the invoice that said something else
-is taken back. What an item says now counts as typed now.
+is taken back. What an item says now counts as typed now. A cost says
+whether it is only kept from when a carton and its single shared one.
 
 Additive and idempotent.
 
@@ -39,6 +40,7 @@ depends_on: Union[str, Sequence[str], None] = None
 INVOICE = "retail_purchase_invoice"
 LINE = "retail_purchase_invoice_line"
 ITEM = "retail_price_book_item"
+COST = "retail_item_cost"
 USER = "tenancy_user"
 
 
@@ -74,6 +76,9 @@ def _new_columns() -> dict[str, list[sa.Column]]:
             sa.Column("typed_case_cost_cents", sa.BigInteger(), nullable=True),
             sa.Column("typed_case_discount_cents", sa.BigInteger(), nullable=True),
             sa.Column("typed_case_at", sa.DateTime(), nullable=True),
+        ],
+        COST: [
+            sa.Column("kept", sa.Boolean(), nullable=False, server_default=sa.false()),
         ],
     }
 

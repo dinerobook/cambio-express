@@ -37,7 +37,7 @@ from api.Modules.Catalog.Services.invoice_lines import (
     build_lines, check_cases, make_new_items, off_the_shelves, put_on_shelves,
 )
 from api.Modules.Catalog.Services.item_costs import (
-    drop_invoice_costs, lines_by_family, settle_costs,
+    drop_invoice_costs, lines_by_family, settle_costs, shared_on,
 )
 from api.Modules.Catalog.Services.items import live_vendor
 from api.Modules.Catalog.Services.prices import decided_at
@@ -378,9 +378,14 @@ def update_invoice(
     db.flush()
     # What this save changed nothing about is left alone.
     now = lines_by_family(invoice) if invoice.verified_at is not None else {}
-    changed_costs = settle_costs(db, store_id, {
+    other = {
         root for root in {*was, *now} if moved or was.get(root) != now.get(root)
-    }, by_name=by_name, bill_id=int(invoice.id))
+    }
+    # One that is not on this invoice itself goes on as it is.
+    other |= shared_on(db, int(invoice.id), other) & {*was, *now}
+    changed_costs = settle_costs(
+        db, store_id, other, by_name=by_name, bill_id=int(invoice.id),
+    )
     _new_prices(made)
     return Saved(
         invoice, changed_costs, verified_now=verified_now,

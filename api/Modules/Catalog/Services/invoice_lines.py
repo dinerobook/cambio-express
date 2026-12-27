@@ -165,13 +165,20 @@ def new_items(db: Session, invoice: PurchaseInvoice) -> list[NewItem]:
     own = sold_as_they_are(
         db, int(invoice.store_id), [str(line.new_code) for line in lines],
     )
+    ways = {
+        code: keys_of(code, own) or [code]
+        for code in (str(line.new_code) for line in lines)
+    }
+    # 11 digits may be read two ways: they are the barcode another line
+    # says in full, so those come first.
     found: dict[str, NewItem] = {}
-    for line in lines:
+    for line in sorted(lines, key=lambda line: len(ways[str(line.new_code)])):
         code = str(line.new_code)
-        keys = keys_of(code, own) or [code]
-        new = next((found[key] for key in keys if key in found), NewItem(code))
-        for key in keys:            # 11 digits may be read two ways
-            found.setdefault(key, new)
+        keys = ways[code]
+        new = next((found[key] for key in keys if key in found), None)
+        if new is None:
+            new = NewItem(code)
+            found.update(dict.fromkeys(keys, new))
         new.name = new.name or str(line.description or "")
         new.department_id = new.department_id or line.new_department_id
         new.price_cents = new.price_cents or int(line.new_price_cents or 0)
