@@ -63,6 +63,14 @@ def needs_a_look(
     )
 
 
+def decided_at(item: PriceBookItem, cost_cents: int) -> int:
+    """The item's price was decided beside this cost. 0 = it is no good
+    for it, so nobody did."""
+    return 0 if needs_a_look(
+        int(item.price_cents or 0), cost_cents, 0, item.margin_goal,
+    ) else cost_cents
+
+
 def cost_zone(db: Session, store_id: int) -> str:
     """The timezone costs are dated in. A new store that has not picked
     one yet reads US Central, not UTC: a cost typed at 8 PM would begin
@@ -145,6 +153,6 @@ def changes_query(db: Session, store_id: int, item_id: int) -> Query:
 
 
 __all__ = [
-    "By", "changes_query", "cost_today", "cost_zone", "margin", "needs_a_look", "note_cost",
-    "set_price_and_cost",
+    "By", "changes_query", "cost_today", "cost_zone", "decided_at", "margin",
+    "needs_a_look", "note_cost", "set_price_and_cost",
 ]

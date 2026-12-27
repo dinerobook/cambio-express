@@ -8,6 +8,7 @@
 * one check pays several invoices of a vendor.
 """
 from datetime import datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
 
@@ -586,6 +587,81 @@ def test_the_short_barcode_and_its_twelve_digits_are_one_item(
                  name="Can") == 'An item with scan code "04252614" already exists.'
 
 
+@pytest.mark.parametrize("live", [True, False])
+@pytest.mark.parametrize("ours, full", [
+    ("49000006346", "049000006346"),        # Excel dropped its first zero
+    ("04900000634", "049000006346"),        # the check digit left off
+    ("04252614", "042100005264"),           # the short one on the can
+])
+def test_what_the_register_says_reaches_an_item_written_another_way(
+    client, h, vendor, day, test_store_id, ours, full, live,
+):
+    from api.Modules.Catalog.Models import PriceBookItem
+    from api.Modules.Catalog.Services.register_prices import take_register_prices
+    from api.Modules.PosImport.Services.transaction_lines import (
+        list_transaction_lines,
+    )
+    from tests.Modules.Catalog.test_stock import _sell
+    with db_session():      # as the price file of another program has it
+        item = PriceBookItem(
+            store_id=test_store_id, pos_code=ours, name="Cola", price_cents=200)
+        db.session.add(item)
+        db.session.commit()
+        item = {"id": item.id}
+    _new(client, h, vendor, day(1), _new_line(full, "Cola", 2, unit_cost=1.2), verify=True)
+    assert _item(client, h, item)["cost"] == 1.2
+    today = datetime.fromisoformat(day())
+    _sell(test_store_id, full, today.replace(hour=12), 3)
+    # Item movement knows it has an item.
+    [row] = client.get(
+        f"/api/v2/posimport/item-movement?start={day()}&end={day()}", headers=h,
+    ).json()["rows"]
+    assert row["in_price_book"] is True
+    if not live:            # what it sold then keeps its cost
+        _call(client, h, "delete", f"/items/{item['id']}")
+    with db_session():
+        # The Items view of Transactions: what the three cost.
+        seen = list_transaction_lines(
+            db.session, test_store_id, today.date(), today.date())
+        assert (seen["total_cost"], seen["rows"][0]["cost"]) == (3.6, 3.6)
+        # And a price changed at the register is the item's.
+        rung = SimpleNamespace(
+            pos_code=full, is_fuel=False, status="normal", quantity=1,
+            regular_price_cents=250, price_override_cents=None)
+        at = utc_now() + timedelta(hours=1)
+        assert take_register_prices(db.session, test_store_id, [SimpleNamespace(
+            kind="sale", training_mode=False, suspended=False, started_at=at,
+            ended_at=at, items=[rung])]) == live
+        db.session.commit()
+    if live:
+        assert _item(client, h, item)["price"] == 2.5
+
+
+def test_a_deleted_double_does_not_hold_its_barcode_back(client, h, test_store_id):
+    from api.Modules.Catalog.Models import PriceBookItem
+    with db_session():
+        rows = [PriceBookItem(store_id=test_store_id, pos_code=code, name="Cola")
+                for code in ("49000006346", "0049000006346", "049000006346")]
+        rows[1].is_active = rows[2].is_active = False
+        db.session.add_all(rows)
+        db.session.commit()
+        ours = rows[0].id
+    # One no other row has, then the very code of a deleted one, and back.
+    for code in ("04900000634", "049000006346", "0049000006346", "49000006346"):
+        now = _call(client, h, "put", f"/items/{ours}", pos_code=code)["item"]
+        assert now["pos_code"] == code
+    with db_session():
+        rows = db.session.query(PriceBookItem).filter_by(store_id=test_store_id)
+        assert [row.id for row in rows if row.is_active] == [ours]
+        assert len({row.pos_code for row in rows}) == 3
+    # The code of a deleted item of another barcode is that one's.
+    bag = _add(client, h, "501")
+    _call(client, h, "delete", f"/items/{ours}")
+    assert "Add it again to bring it back" in _call(
+        client, h, "put", f"/items/{bag['id']}", 409, pos_code="49000006346")
+    assert _add(client, h, "49000006346")["id"] == ours
+
+
 def test_a_code_the_store_made_is_no_short_barcode(client, h, test_store_id):
     from api.Modules.PosImport.Models import PosItemDaySale
     with db_session():      # the register sells it as it is
@@ -620,6 +696,46 @@ def test_a_price_nobody_decided_is_to_check_on_an_item_brought_back(
     _new(client, h, vendor, day(), _new_line("1", "Cola", 3, unit_cost=4), verify=True)
     # Sold under what it costs; the cost of 5 it once had decides nothing.
     assert _item(client, h, item)["price_to_check"] is True
+
+
+@pytest.mark.parametrize("on", [1, 12])
+def test_an_item_an_invoice_brings_back_is_that_invoices(client, h, vendor, day, on):
+    """As a brand-new one: its vendor, and its price typed there is
+    decided, whether or not another invoice of it is newer."""
+    zeta = _call(client, h, "post", "/vendors", 201, name="Zeta")["vendor"]["id"]
+    item = _add(client, h, "1", cost=0, price=2)
+    _new(client, h, vendor, day(9), _line(item, 1, 1.0), verify=True)
+    _call(client, h, "delete", f"/items/{item['id']}")
+    bill = _new(client, h, zeta, day(on), _new_line("1", "Cola", 2, unit_cost=1.5),
+                _new_line("9", "New", 2, unit_cost=1.5), verify=True)
+    back, new = (_item(client, h, {"id": line["item_id"]}) for line in bill["lines"])
+    assert back["id"] == item["id"]
+    for one, cost in ((back, 1.5 if on == 1 else 1), (new, 1.5)):
+        assert (one["cost"], one["vendor_id"], one["price_to_check"]) == (
+            cost, zeta, False)
+
+
+@pytest.mark.parametrize("bought, typed, single, carton", [
+    (None, None, 1, 10), (1.5, None, 1.5, 15), (1.5, 1.75, 1.75, 17.5),
+])
+def test_a_carton_linked_with_its_cost_taken_off_costs_what_its_singles_do(
+    client, h, vendor, day, bought, typed, single, carton,
+):
+    one, pack = _add(client, h, "1", cost=1), _add(client, h, "2", cost=12, price=20)
+    if bought:
+        _new(client, h, vendor, day(3), _line(one, 1, bought), verify=True)
+    if typed:
+        _call(client, h, "put", f"/items/{one['id']}", cost=typed)
+    _call(client, h, "put", f"/items/{pack['id']}", cost=0,
+          pack_of_item_id=one["id"], pack_units=10)
+    assert [_item(client, h, i)["cost"] for i in (one, pack)] == [single, carton]
+
+
+def test_a_carton_linked_with_no_cost_brings_none_to_its_single(client, h):
+    one, pack = _add(client, h, "1", cost=0), _add(client, h, "2", cost=12, price=20)
+    _call(client, h, "put", f"/items/{pack['id']}", cost=0,
+          pack_of_item_id=one["id"], pack_units=10)
+    assert [_item(client, h, i)["cost"] for i in (one, pack)] == [0, 0]
 
 
 def test_a_carton_taken_off_leaves_each_its_own_case(client, h, vendor, day):
@@ -667,6 +783,15 @@ def test_two_lines_of_one_new_item_never_stop_verify(
         ids = {line["item_id"] for line in bill["lines"]}
         assert len(ids) == 1
         _call(client, h, "delete", f"/items/{ids.pop()}")
+
+
+def test_a_code_that_reads_two_ways_leaves_no_line_out(client, h, vendor, day):
+    """11 digits: this barcode without its check digit, or that one
+    without its first zero."""
+    either, one, two = "12345678905", "123456789050", "012345678905"
+    bill = _new(client, h, vendor, day(), _new_line(one, "One", 2),
+                _new_line(two, "Two", 2), _new_line(either, "Either", 2), verify=True)
+    assert all(line["item_id"] and not line["new_code"] for line in bill["lines"])
 
 
 def test_an_item_made_elsewhere_meanwhile(client, h, vendor, day):

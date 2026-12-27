@@ -114,8 +114,8 @@ Two steps, like the paper: somebody enters it, somebody compares it.
   12 digits** (`code_in_full`), from an invoice or by hand: the register
   sends the 12, so under the 8 its sales would never leave the stock.
   One in ten of the 8-digit codes a store makes itself reads as one too:
-  a code the register sold as it is keeps its 8 digits, and the stock
-  finds a sale under either (`spellings`).
+  a code the register sold as it is keeps its 8 digits, and a sale is
+  found under either (`whose_sales`).
 
 ## Cost, stock and the price (owner, 2026-12-25)
 - **A line is bought by the case or each**: its quantity and cost count
@@ -136,8 +136,9 @@ Two steps, like the paper: somebody enters it, somebody compares it.
   every change, so an invoice taken back or corrected leaves nothing
   behind. Whatever else writes a case (the Modisoft file) writes both.
 - **Taking a carton off its single** (or deleting the single) leaves each
-  the costs it had, as its own, and the case its own lines say
-  (`part_ways`).
+  the costs it had, today and on every day before (`_keep_the_past`), and
+  the case its own lines say (`part_ways`). A carton linked with its own
+  cost taken off costs what the singles in it do.
 - **Nothing scanned is lost**: the invoice is not saved while a scan is
   on its way or could not be looked up; an unknown code scanned twice is
   two, and a scan counts wherever the cursor is, changes no box it was
@@ -187,19 +188,28 @@ Two steps, like the paper: somebody enters it, somebody compares it.
   (`frontend/src/lib/itemPrice.ts`) and saved as plain figures. The case
   fills the cost until a person typed another; a rebate never changes
   the cost; a suggested price ends in 9.
-- An item made by a purchase invoice has its name, department, price,
-  vendor and case from there; the rest waits on the item's page.
+- An item made by a purchase invoice, or brought back by one, has its
+  name, department, price, vendor and case from there; the rest waits on
+  the item's page. Its price was typed beside its cost, so it is decided.
 - Deleting is `catalog.delete`, off for every store until the platform
   turns it on. A deleted item comes back when its barcode is added again,
   by hand or by an invoice, as if it were new: a cost, case or price
   decision typed before is none of its own any more (`forget_cost`).
 - **No cost typed is no cost of 0**: the box emptied, or an item added
-  again without one, costs what its newest verified invoice says
-  (`_goes_on`).
+  again without one, costs what its newest verified invoice says, one
+  verified later too, from its date (`_goes_on`).
 - **One barcode is one item**, however it is written: first zeros, check
   digit, the short 8 digits or the 12 they stand for (`keys_of`, the one
   rule). Add, a new scan code, an invoice, a lookup and the price file of
   another program all find the item that has it (`items_by_barcode`), a
   live one before a deleted one. Two would share out its stock and its
   sales. Only a short code the register sells as it is stands for itself:
-  the store made it up (`sold_as_they_are`).
+  the store made it up (`sold_as_they_are`). A new scan code is refused
+  where another live item has the barcode, or a deleted one that very
+  code, unless this is the live one of that barcode: then the deleted row
+  takes its old code (`_take_code`).
+- **Whose sale a register code is has one answer** (`whose_sales`): the
+  item whose own code it is, else the one written another way, else the
+  one whose short 8 digits or 12 it is, the older item first. Stock, the
+  register's price, the cost on Transactions and Item movement all ask it
+  (`items_sold`); none matches a sale by the bare code.

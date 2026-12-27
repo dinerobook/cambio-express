@@ -362,7 +362,7 @@ def item_movement_route(
 
     from sqlalchemy import func as _f
 
-    from api.Modules.Catalog.Models import PriceBookItem
+    from api.Modules.Catalog.Services.register_items import items_sold
     from api.Modules.PosImport.Models import PosItemDaySale
 
     base = (
@@ -388,16 +388,6 @@ def item_movement_route(
         )
     rows = base.all()
 
-    known_codes = {
-        c for (c,) in db.query(PriceBookItem.pos_code)
-        .filter(
-            PriceBookItem.store_id == sid,
-            PriceBookItem.is_active.is_(True),
-            PriceBookItem.pos_code.in_([r[0] for r in rows]),
-        )
-        .all()
-    } if rows else set()
-
     rows.sort(key=lambda r: -int(r[4] or 0))
     total_qty = round(sum(float(r[3] or 0) for r in rows), 3)
     total_amount = round(sum(int(r[4] or 0) for r in rows) / 100.0, 2)
@@ -405,6 +395,7 @@ def item_movement_route(
     total_pages = max(1, -(-total // per_page)) if total else 1
     page = min(page, total_pages)
     window = rows[(page - 1) * per_page:page * per_page]
+    known_codes = items_sold(db, sid, [str(r[0]) for r in window])
     return ItemMovementResponse(
         rows=[
             ItemMovementRow(

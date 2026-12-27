@@ -212,6 +212,33 @@ def test_a_shelf_is_the_same_asked_for_alone_or_with_the_others(
         assert _stock(client, h, item)["on_hand"] == left
 
 
+@pytest.mark.parametrize("counted, other", [
+    ("0049000006346", "049000006346"), ("049000006346", "0049000006346"),
+])
+def test_two_items_of_one_barcode_each_keep_their_own_sales(
+    client, h, test_store_id, counted, other,
+):
+    """As the price file of an older version made them."""
+    from api.Modules.Catalog.Models import PriceBookItem
+    with db_session():
+        rows = [PriceBookItem(store_id=test_store_id, pos_code=code, name=code)
+                for code in (counted, other)]
+        db.session.add_all(rows)
+        db.session.commit()
+        first, second = ({"id": row.id} for row in rows)
+    _count(first, 50)
+    _sell(test_store_id, other, _on(5), 7)
+    assert _stock(client, h, first)["on_hand"] == 50
+    _count(second, 20)
+    _sell(test_store_id, counted, _on(6), 2)
+    # Nobody's own spelling: the older item's, whoever asks.
+    _sell(test_store_id, "49000006346", _on(7), 3)
+    left = {counted: 45, other: 13}
+    assert left == {r["pos_code"]: r["on_hand"] for r in
+                    _call(client, h, "get", "/stock")["rows"]}
+    assert [_stock(client, h, one)["on_hand"] for one in (first, second)] == [45, 13]
+
+
 def _price_file(*rows):
     from tests._xlsx import make_xlsx
     from tests.Modules.Catalog.test_universal_products import HEADER, _row

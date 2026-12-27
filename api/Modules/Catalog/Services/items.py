@@ -153,6 +153,32 @@ def _item_with_code(
     )
 
 
+def _take_code(db: Session, item: PriceBookItem, pos_code: str) -> None:
+    """The scan code is free for this item. A deleted item that has it
+    is brought back by adding it again; but where this item is the live
+    one of that very barcode there is nothing to bring back, and the
+    deleted one takes this item's old code."""
+    store_id, own = int(item.store_id), str(item.pos_code)
+    same = _item_with_code(db, store_id, pos_code, but=int(item.id))
+    if same is None or not (same.is_active or same.pos_code == pos_code):
+        return
+    if same.is_active:
+        raise CatalogConflictError(
+            f'An item with scan code "{same.pos_code}" already exists.'
+        )
+    if items_by_barcode(db, store_id, [pos_code]).get(pos_code) is not item:
+        raise CatalogConflictError(
+            f'A deleted item has the scan code "{same.pos_code}". Add '
+            "it again to bring it back."
+        )
+    # One code, one row at any moment.
+    same.pos_code = f"-{same.id}"
+    db.flush()
+    item.pos_code = pos_code
+    db.flush()
+    same.pos_code = own
+
+
 def _near(db: Session, store_id: int, *codes: str) -> set[int]:
     """The shelves whose barcode may be read as one of these codes: with
     another item under the code (or none any more), a sale of long ago
@@ -406,14 +432,8 @@ def update_item(
         shared = family_of(db, item)
     if "pos_code" in changes:
         pos_code, code_format = _code(changes)
-        same = _item_with_code(db, store_id, pos_code, but=item_id) if recoded else None
-        if same is not None:
-            raise CatalogConflictError(
-                f'An item with scan code "{same.pos_code}" already exists.'
-                if same.is_active
-                else f'A deleted item has the scan code "{same.pos_code}". Add '
-                     "it again to bring it back."
-            )
+        if recoded:
+            _take_code(db, item, pos_code)
         item.pos_code, item.pos_code_format = pos_code, code_format
     if recoded and not relinked:
         # Before a new number in the carton: that one is a correction,
@@ -441,7 +461,12 @@ def update_item(
             {PurchaseInvoiceLine.shelf_units: pack_is[1]},
             synchronize_session="fetch",
         )
-    if pack_is[0] is not None and pack_is != pack_was:
+    # The carton of another now, its own cost taken off: as a new carton
+    # without one, it says nothing about what the singles cost.
+    nothing_typed = (
+        cost_was > 0 and not typed and pack_is[0] not in (None, pack_was[0])
+    )
+    if pack_is[0] is not None and pack_is != pack_was and not nothing_typed:
         join_cost(db, item, by)
     set_price_and_cost(
         db, item, by=by,
@@ -450,7 +475,9 @@ def update_item(
         ),
         cost_cents=typed if typed != cost_was else int(item.cost_cents or 0),
     )
-    if typed != cost_was:
+    if nothing_typed:
+        join_cost(db, item, by)
+    elif typed != cost_was:
         share_cost(db, item, by)
         if not typed:       # what its invoices say
             settle_costs(db, store_id, {family_root(item)}, by_name=by.name)

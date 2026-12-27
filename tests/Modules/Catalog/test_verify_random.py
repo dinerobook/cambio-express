@@ -13,6 +13,7 @@ import random
 import sys
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
+from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -563,7 +564,8 @@ class Shop:
         now = self.seen()
         for item_id, was in before.items():
             if was["live"] and item_id != but:
-                for key in ("live", "price", "cost", "to check", "on hand"):
+                for key in ("live", "price", "cost", "to check", "on hand",
+                            "cost by day"):
                     assert now[item_id][key] == was[key], (key, item_id)
 
     def lines(self) -> list[dict]:
@@ -602,6 +604,10 @@ class Shop:
             invoice_date=self.clock.today - timedelta(days=self.dice.choice([0, 0, 1, 2, 5, -1])),
             lines=self.lines(),
         )
+        # The price of an item it made was typed on it.
+        for item_id, one in self.seen().items():
+            if one["live"] and not before.get(item_id, {"live": False})["live"]:
+                assert one["to check"] == (one["cost"] >= one["price"] > 0)
         bill, undone = int(saved.invoice.id), self.dice.random() < .6
         if undone:
             self.change(bill, verify=False)
@@ -610,13 +616,12 @@ class Shop:
             db.session.commit()
         now = self.seen()
         # An item it made or brought back stays; a deleted carton brought
-        # back is an item of its own, so the case and the days it shared
-        # with its family go by the lines of each (``part_ways``).
+        # back is an item of its own, so the case it shared with its family
+        # goes by the lines of each (``part_ways``).
         left = {parted[i] for i, was in before.items()
                 if not was["live"] and now[i]["live"]} - {None}
         for item_id, was in before.items():
             if item_id in left or parted[item_id] in left:
-                was["cost by day"][1:] = now[item_id]["cost by day"][1:]
                 was["case"] = now[item_id]["case"]
         assert {i: now[i] for i, was in before.items() if was["live"]} == {
             i: was for i, was in before.items() if was["live"]}
@@ -669,15 +674,16 @@ class Shop:
         code = self.dice.choice(self.codes)
         if (item := self.any_item()) is not None:
             before, item_id = self.seen(), int(item.id)
-            taken = [i for i in (self.item(code), self.item(code, live=False))
-                     if i is not None and int(i.id) != item_id]
+            # Another live one's, or a deleted one's own very code, unless
+            # this is the live one of that barcode.
+            here, gone = self.item(code), self.items().get(code)
+            taken = here is not item if here is not None else (
+                gone is not None and not gone.is_active)
             try:
                 self.update(item, pos_code=code)
             except CatalogConflictError:
                 db.session.rollback()
-                assert taken or any(
-                    c != item.pos_code and self.product(c) == self.product(code)
-                    for c in self.items())
+                assert taken
             else:
                 assert not taken
             self.others_stay(before)
@@ -695,16 +701,18 @@ class Shop:
     def do_part(self) -> None:
         carton = self.any_item(only=lambda i: i.pack_of_item_id is not None)
         if carton is not None:
-            single = int(carton.pack_of_item_id)
-            before = self.seen()[single]
+            before = self.seen()
+            before[int(carton.id)]["on hand"] = None
             self.update(carton, pack_of_item_id=None)
-            now = self.seen()[single]
-            assert (now["on hand"], now["cost"]) == (before["on hand"], before["cost"])
+            self.others_stay(before)
 
     def do_sell(self) -> None:
         """However the register writes it, it leaves its own shelf."""
         from api.Modules.PosImport.Models import (
             PosItemDaySale, PosTransaction, PosTransactionLine,
+        )
+        from api.Modules.PosImport.Services.transaction_lines import (
+            list_transaction_lines,
         )
         if (item := self.any_item()) is None:
             return
@@ -741,6 +749,31 @@ class Shop:
             if was["on hand"] is not None and int(other.pack_of_item_id or other.id) == shelf:
                 was["on hand"] -= n * int(item.pack_units or 1)
         assert self.seen() == before
+        # Transactions says what they cost, by the same rule.
+        sold = list_transaction_lines(db.session, self.sid, day, day, q=code)
+        [cost] = {row["cost"] for row in sold["rows"] if row["transaction_id"] == sale.id}
+        assert (cost or 0) == n * (before[int(item.id)]["cost by day"][0] or 0) / 100
+
+    def do_price(self) -> None:
+        """A price changed at the register is the item's, however the
+        register writes its code; no other one's."""
+        from api.Modules.Catalog.Services.register_prices import take_register_prices
+        if (item := self.any_item()) is None:
+            return
+        code, price = self.other_way(str(item.pos_code)), self.dice.randint(100, 900)
+        if any(c != item.pos_code and self.product(c) == self.product(code)
+               for c in self.items()):
+            code = str(item.pos_code)
+        before, at = self.seen(), self.clock.now + timedelta(days=1)
+        rung = SimpleNamespace(
+            pos_code=code, is_fuel=False, status="normal", quantity=1,
+            regular_price_cents=price, price_override_cents=None)
+        take_register_prices(db.session, self.sid, [SimpleNamespace(
+            kind="sale", training_mode=False, suspended=False, started_at=at,
+            ended_at=at, items=[rung])])
+        db.session.commit()
+        assert self.seen()[int(item.id)]["price"] == price
+        self.others_stay(before, but=int(item.id))
 
     def do_file(self) -> None:
         """A price book file changes prices, costs and cases; no shelf."""
@@ -841,7 +874,7 @@ class Shop:
         do = self.dice.choice([
             "bill", "bill", "bill", "verify", "verify", "correct", "count", "count",
             "type", "words", "recode", "join", "part", "sell", "sell", "sell",
-            "file", "delete", "delete", "add", "add",
+            "price", "file", "delete", "delete", "add", "add",
         ])
         try:
             getattr(self, f"do_{do}")()
@@ -867,3 +900,82 @@ def test_products_and_invoices_never_harm_each_other(seed, clock):
                 done.append(shop.step())
             except AssertionError as fault:
                 raise AssertionError(f"store {seed}, after {done}: {fault}") from fault
+
+
+# ── The days gone by ───────────────────────────────────────
+
+
+@pytest.fixture
+def shop(clock):
+    with db_session():
+        yield Shop(1, clock)
+
+
+def _bill(shop, back, item, cost, *, verify=True):
+    from api.Modules.Catalog.Services.invoices import create_invoice
+    shop.number += 1
+    saved = create_invoice(db.session, shop.sid, {
+        "vendor_id": shop.vendor, "invoice_number": str(shop.number),
+        "invoice_date": shop.clock.today - timedelta(days=back), "verify": verify,
+        "lines": [{"item_id": item.id, "quantity": 1, "unit_cost": cost}],
+    }, created_by=None)
+    db.session.commit()
+    return int(saved.invoice.id)
+
+
+def _made(shop, code, **fields):
+    from api.Modules.Catalog.Services.items import create_item
+    item = create_item(db.session, shop.sid, {
+        "pos_code": code, "name": code, "price": 50, **fields})
+    db.session.commit()
+    return item
+
+
+def _by_day(shop, item):
+    """What it cost, the oldest of nine days first."""
+    return shop.seen()[int(item.id)]["cost by day"][::-1]
+
+
+@pytest.mark.parametrize("road", ["cost emptied", "verified late"])
+@pytest.mark.parametrize("how", ["taken off", "single deleted"])
+def test_what_shared_a_cost_keeps_it_on_every_day_before(shop, road, how):
+    from api.Modules.Catalog.Services.items import delete_item
+    one = _made(shop, "1")
+    ten = _made(shop, "2", pack_of_item_id=one.id, pack_units=10)
+    late = _bill(shop, 0, ten, 10.0, verify=road == "cost emptied")
+    shop.clock.now += timedelta(days=2)
+    _bill(shop, 0, one, 1.5)
+    shop.clock.now += timedelta(days=1)
+    if road == "cost emptied":
+        shop.update(one, cost=2)
+        shop.clock.now += timedelta(days=1)
+        shop.update(one, cost=0)
+    else:
+        shop.change(late, verify=True)
+    shop.clock.now += timedelta(days=3)
+    before = _by_day(shop, one), _by_day(shop, ten)
+    assert before[1][-3:] == [1500] * 3
+    if how == "taken off":
+        shop.update(ten, pack_of_item_id=None)
+    else:
+        delete_item(db.session, shop.sid, int(one.id))
+        db.session.commit()
+    assert (_by_day(shop, one), _by_day(shop, ten)) == before
+
+
+@pytest.mark.parametrize("how", ["never typed", "emptied", "added again"])
+def test_an_invoice_verified_late_leaves_no_day_without_a_cost(shop, how):
+    from api.Modules.Catalog.Services.items import delete_item
+    item = _made(shop, "1", cost=0 if how == "never typed" else 1)
+    shop.clock.now += timedelta(days=2)
+    bill = _bill(shop, 1, item, 1.5, verify=False)
+    shop.clock.now += timedelta(days=1)
+    if how == "emptied":
+        shop.update(item, cost=0)
+    elif how == "added again":
+        delete_item(db.session, shop.sid, int(item.id))
+        item = _made(shop, "1")
+    shop.clock.now += timedelta(days=3)
+    shop.change(bill, verify=True)
+    # Its own date was five days ago.
+    assert _by_day(shop, item)[-6:] == [150] * 6

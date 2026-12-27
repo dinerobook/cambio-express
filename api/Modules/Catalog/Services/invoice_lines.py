@@ -26,7 +26,7 @@ from sqlalchemy.orm import Session
 from api.Core.Clock import utc_now
 from api.Core.Money import to_cents
 from api.Modules.Catalog.Models import (
-    PriceBookItem, PurchaseInvoice, PurchaseInvoiceLine,
+    PriceBookItem, PurchaseInvoice, PurchaseInvoiceLine, Vendor,
 )
 from api.Modules.Catalog.Services.barcodes import keys_of
 from api.Modules.Catalog.Services.errors import (
@@ -170,7 +170,8 @@ def new_items(db: Session, invoice: PurchaseInvoice) -> list[NewItem]:
         code = str(line.new_code)
         keys = keys_of(code, own) or [code]
         new = next((found[key] for key in keys if key in found), NewItem(code))
-        found.update(dict.fromkeys(keys, new))
+        for key in keys:            # 11 digits may be read two ways
+            found.setdefault(key, new)
         new.name = new.name or str(line.description or "")
         new.department_id = new.department_id or line.new_department_id
         new.price_cents = new.price_cents or int(line.new_price_cents or 0)
@@ -198,11 +199,16 @@ def to_finish(
     )
 
 
-def make_new_items(db: Session, invoice: PurchaseInvoice, by_name: str) -> None:
-    """Every scanned code nobody sells yet becomes an item of the store."""
+def make_new_items(
+    db: Session, invoice: PurchaseInvoice, by_name: str,
+) -> list[PriceBookItem]:
+    """Every scanned code nobody sells yet becomes an item of the store.
+    Those it made, or brought back."""
     store_id = int(invoice.store_id)
     departments = live_departments(db, store_id)
-    made: list[tuple[NewItem, PriceBookItem]] = []
+    vendor = db.get(Vendor, invoice.vendor_id)
+    of_line: list[tuple[NewItem, PriceBookItem]] = []
+    made: list[PriceBookItem] = []
     missing = 0
     sold = sold_by_now(db, invoice)
     for new in new_items(db, invoice):
@@ -217,19 +223,22 @@ def make_new_items(db: Session, invoice: PurchaseInvoice, by_name: str) -> None:
                 "pos_code": new.code, "name": new.name,
                 "department_id": new.department_id if departments else None,
                 "price": new.price_cents / 100.0,
+                "vendor_id": vendor.id if vendor and vendor.is_active else None,
             }, by=By("invoice", by_name))
+            made.append(item)
         if item is not None:
-            made.append((new, item))
+            of_line.append((new, item))
     if missing:
         raise CatalogConflictError(
             "Finish 1 new item first." if missing == 1
             else f"Finish {missing} new items first."
         )
-    for new, item in made:
+    for new, item in of_line:
         for line in new.lines:
             line.item, line.item_id = item, item.id
             line.description = line.new_code = ""
             line.new_department_id = line.new_price_cents = None
+    return made
 
 
 # ── The shelf ──────────────────────────────────────────────

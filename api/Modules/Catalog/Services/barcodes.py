@@ -28,7 +28,7 @@ leading zero and check digit (94 of 228 matched, none as typed).
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Container, Literal
+from typing import Container, Iterable, Literal
 
 from api.Modules.Catalog.Models import CODE_LENGTH
 
@@ -195,8 +195,24 @@ def spellings(raw: object) -> list[str]:
     return list(dict.fromkeys(out))
 
 
+def whose_sales(codes: Iterable[str]) -> dict[str, str]:
+    """Every code the register may send for these items → the one of them
+    it is a sale of. ``codes``: every item's own that may be meant, the
+    oldest first. A code is its own item's; one written another way is
+    the item's of that barcode; and a short barcode and its 12 digits
+    stand for each other where neither is somebody's own."""
+    mine = list(dict.fromkeys(codes))
+    out = {code: code for code in mine}
+    for ways in (written, spellings):
+        for code in mine:
+            for way in ways(code):
+                out.setdefault(way, code)
+    return out
+
+
 __all__ = [
     "MAX_CODE_LENGTH", "SHARED_FROM", "ScanCode", "ScanKind", "check_digit",
     "code_in_full", "has_valid_check_digit", "keys_of", "normalize_scan_code",
-    "short_barcode_in_full", "shown_code", "spellings", "written",
+    "short_barcode_in_full", "shown_code", "spellings", "whose_sales",
+    "written",
 ]

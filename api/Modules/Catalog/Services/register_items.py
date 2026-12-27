@@ -14,8 +14,9 @@ from typing import Iterable
 
 from sqlalchemy.orm import Session
 
+from api.Modules.Catalog.Models import PriceBookItem
 from api.Modules.Catalog.Services.barcodes import (
-    short_barcode_in_full, spellings,
+    short_barcode_in_full, spellings, whose_sales,
 )
 from api.Modules.Catalog.Services.prices import cost_today
 from api.Modules.DayClose.Models import Department
@@ -52,6 +53,29 @@ def sold_as_they_are(db: Session, store_id: int, codes: Iterable[str]) -> set[st
             PosItemDaySale.pos_code.in_(short[i:i + _CHUNK]),
         ).distinct()
     }
+
+
+def items_sold(
+    db: Session, store_id: int, codes: Iterable[str], *, live: bool = True,
+) -> dict[str, PriceBookItem]:
+    """The store's item each of these codes of the register is a sale
+    of, by the rule of its stock (``whose_sales``). ``live=False``: a
+    deleted one where no live one has it."""
+    codes = {code for code in codes if code}
+    ways = sorted({way for code in codes for way in spellings(code)})
+    there: dict[str, PriceBookItem] = {}
+    for i in range(0, len(ways), _CHUNK):
+        for item in db.query(PriceBookItem).filter(
+            PriceBookItem.store_id == store_id,
+            PriceBookItem.is_active.is_(live),
+            PriceBookItem.pos_code.in_(ways[i:i + _CHUNK]),
+        ):
+            there[str(item.pos_code)] = item
+    whose = whose_sales(sorted(there, key=lambda code: int(there[code].id)))
+    found = {code: there[whose[code]] for code in codes if code in whose}
+    if live:
+        return found
+    return {**found, **items_sold(db, store_id, codes)}
 
 
 def sold_as(db: Session, store_id: int, code: str) -> SoldAs | None:
@@ -106,4 +130,4 @@ def sold_as(db: Session, store_id: int, code: str) -> SoldAs | None:
     )
 
 
-__all__ = ["SoldAs", "sold_as", "sold_as_they_are"]
+__all__ = ["SoldAs", "items_sold", "sold_as", "sold_as_they_are"]

@@ -28,7 +28,7 @@ from api.Core.Database.lock_store import lock_store
 from api.Core.Money import to_cents
 from api.Core.Sorting import order_by_slug
 from api.Modules.Catalog.Models import (
-    INVOICE_STATUSES, PurchaseInvoice, PurchaseInvoiceLine, Vendor,
+    INVOICE_STATUSES, PriceBookItem, PurchaseInvoice, PurchaseInvoiceLine, Vendor,
 )
 from api.Modules.Catalog.Services.errors import (
     CatalogConflictError, CatalogNotFoundError,
@@ -40,6 +40,7 @@ from api.Modules.Catalog.Services.item_costs import (
     drop_invoice_costs, lines_by_family, settle_costs,
 )
 from api.Modules.Catalog.Services.items import live_vendor
+from api.Modules.Catalog.Services.prices import decided_at
 
 # Column slugs the invoice log sorts by (``?sort=``); anything else =
 # newest invoice date first.
@@ -225,14 +226,23 @@ def _paper(invoice: PurchaseInvoice) -> tuple[Any, ...]:
 def _verify(
     db: Session, invoice: PurchaseInvoice, by_name: str,
     answer: bool | None, *, moved: bool = False,
-) -> None:
-    make_new_items(db, invoice, by_name)
+) -> list[PriceBookItem]:
+    """The items it made."""
+    made = make_new_items(db, invoice, by_name)
     check_cases(invoice)
     put_on_shelves(db, invoice, answer, moved=moved)
     invoice.verified_at = utc_now()
     invoice.verified_by_name = by_name[:120]
     if invoice.first_verified_at is None:
         invoice.first_verified_at = invoice.verified_at
+    return made
+
+
+def _new_prices(items: list[PriceBookItem]) -> None:
+    """The price of a new item was typed on the invoice, beside what the
+    item costs there: it is decided."""
+    for item in items:
+        item.price_cost_cents = decided_at(item, int(item.cost_cents or 0))
 
 
 def _take_back(invoice: PurchaseInvoice, *, undone: bool) -> None:
@@ -277,12 +287,14 @@ def create_invoice(
     if not fields.get("verify"):
         db.flush()
         return Saved(invoice)
-    _verify(db, invoice, by_name, fields.get("came_after_count"))
+    made = _verify(db, invoice, by_name, fields.get("came_after_count"))
     db.flush()
-    return Saved(invoice, settle_costs(
+    changed_costs = settle_costs(
         db, store_id, set(lines_by_family(invoice)), by_name=by_name,
         bill_id=int(invoice.id),
-    ), verified_now=True)
+    )
+    _new_prices(made)
+    return Saved(invoice, changed_costs, verified_now=True)
 
 
 def update_invoice(
@@ -354,8 +366,9 @@ def update_invoice(
     changed = _paper(invoice) != paper
     verify = changes.get("verify")
     verified_now = bool(verify) and (changed or not counted)
+    made: list[PriceBookItem] = []
     if verified_now:
-        _verify(
+        made = _verify(
             db, invoice, by_name, changes.get("came_after_count"), moved=moved,
         )
     elif counted and (changed or verify is False):
@@ -365,10 +378,12 @@ def update_invoice(
     db.flush()
     # What this save changed nothing about is left alone.
     now = lines_by_family(invoice) if invoice.verified_at is not None else {}
-    return Saved(invoice, settle_costs(db, store_id, {
+    changed_costs = settle_costs(db, store_id, {
         root for root in {*was, *now} if moved or was.get(root) != now.get(root)
-    }, by_name=by_name, bill_id=int(invoice.id)),
-        verified_now=verified_now,
+    }, by_name=by_name, bill_id=int(invoice.id))
+    _new_prices(made)
+    return Saved(
+        invoice, changed_costs, verified_now=verified_now,
         taken_back=counted and invoice.verified_at is None,
     )
 
