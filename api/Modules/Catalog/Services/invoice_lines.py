@@ -159,15 +159,14 @@ class NewItem:
 
 
 def new_items(invoice: PurchaseInvoice) -> list[NewItem]:
-    """Two spellings of one barcode are one item, known by the code the
-    register sends when it is sold."""
+    """Two spellings of one barcode are one item."""
     found: dict[str, NewItem] = {}
     for line in invoice.lines:
         if line.item_id is not None or not line.new_code:
             continue
         code = code_in_full(line.new_code)
         new = found.setdefault(
-            normalize_scan_code(code).key or code, NewItem(code),
+            normalize_scan_code(code).key or code, NewItem(str(line.new_code)),
         )
         new.name = new.name or str(line.description or "")
         new.department_id = new.department_id or line.new_department_id

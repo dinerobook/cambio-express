@@ -1,4 +1,5 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -889,6 +890,27 @@ describe("a saved invoice", () => {
     await user.click(button("Save"));
     expect(await screen.findByText(/^This invoice was changed meanwhile/)).toBeInTheDocument();
     expect(quantity("Cola 12oz")).toHaveValue("3");
+  });
+
+  it("read again behind the page: still says which one it was opened from", async () => {
+    // The Wi-Fi was gone for a while; somebody else saved and verified it.
+    updateInvoice.mockRejectedValue(new ApiError(409, "This invoice was changed meanwhile. "
+      + "Open it again to see it as it is now.", null));
+    const user = start();
+    let arrives: (invoice: InvoiceDetail) => void = () => {};
+    useInvoice.mockImplementation(function useIt() {
+      const [invoice, setInvoice] = useState(invoiceDetail());
+      arrives = setInvoice;
+      return loaded(invoice);
+    });
+    renderRouteWithGuard(<PurchaseInvoiceForm />, { path: PATH, at: "/purchase-invoices/5" });
+    act(() => arrives(invoiceDetail({ updated_at: "2026-10-01T19:30:00" })));
+    await type(user, quantity("Cola 12oz"), "3");
+    await user.click(button("Save"));
+    await waitFor(() => expect(updateInvoice.mock.calls[0][1]).toMatchObject({
+      seen_at: "2026-10-01T18:00:00", lines: [{ quantity: 3 }], vendor_id: 3,
+    }));
+    expect(await screen.findByText(/^This invoice was changed meanwhile/)).toBeInTheDocument();
   });
 
   it("verified, then corrected: it is verified again in the same press", async () => {

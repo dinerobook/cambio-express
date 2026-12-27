@@ -111,6 +111,20 @@ def short_barcode_in_full(raw: object) -> str | None:
     return full if has_valid_check_digit(full) else None
 
 
+def _short_ones(full: str) -> list[str]:
+    """The short barcodes that stand for these 12 digits."""
+    if len(full) != 12:
+        return []
+    a, b, end = full[1:6], full[6:11], full[11]
+    made = (
+        a[:2] + b[2:] + a[2], a[:3] + b[3:] + "3", a[:4] + b[4:] + "4", a + b[4:],
+    )
+    return [
+        code for code in (full[0] + body + end for body in made)
+        if short_barcode_in_full(code) == full
+    ]
+
+
 def code_in_full(raw: object) -> str:
     """The code as the register sends it: a short barcode's 12 digits,
     any other code as it is."""
@@ -132,7 +146,7 @@ def shown_code(key: str) -> str:
 def spellings(raw: object) -> list[str]:
     """Every way a register may write this code: as it is, padded to 13
     or 14, a UPC-A without its first zeros or its check digit, and a
-    short barcode as its 12 digits."""
+    short barcode and the 12 digits it stands for as each other."""
     code = normalize_scan_code(raw)
     out = [code.raw]
     full = short_barcode_in_full(code.raw)
@@ -147,6 +161,7 @@ def spellings(raw: object) -> list[str]:
         if code.key.startswith("00"):
             body = code.key[2:-1]
             out += [body] + ([body[1:]] if body.startswith("0") else [])
+            out += _short_ones(code.key[2:])
     return list(dict.fromkeys(c for c in out if c))
 
 

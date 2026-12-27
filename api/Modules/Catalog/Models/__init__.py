@@ -124,10 +124,6 @@ class PriceBookItem(Base):
     item_number     = Column(String(40), nullable=False, default="")
     size            = Column(String(40), nullable=False, default="")
     case_size       = Column(Integer, nullable=True)
-    # The same as a person or a file last said it. An invoice changes
-    # ``case_size`` alone, which goes back to this when that invoice is
-    # taken back (``item_costs.py``).
-    typed_case_size = Column(Integer, nullable=True)
     case_cost_cents = Column(BigInteger, nullable=True)
     case_cost       = DollarView("case_cost_cents")
     # EBT can pay for it. Follows the department.
@@ -148,6 +144,12 @@ class PriceBookItem(Base):
     # Vendor's discount per case (Modisoft "Case Discount"). The unit
     # cost after it is cost_cents. NULL = not tracked.
     case_discount_cents = Column(BigInteger, nullable=True)
+    # The case as a person or a file last said it, and when. The three
+    # above are this or what an invoice says (``item_costs.py``).
+    typed_case_size = Column(Integer, nullable=True)
+    typed_case_cost_cents = Column(BigInteger, nullable=True)
+    typed_case_discount_cents = Column(BigInteger, nullable=True)
+    typed_case_at   = Column(DateTime, nullable=True)
     # Gilbarco's item fields (Passport manual, p. 14-91 to 14-94;
     # owner, 2026-12-25). "" = printed as the name.
     receipt_name    = Column(String(160), nullable=False, default="", server_default="")

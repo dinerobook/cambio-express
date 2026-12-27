@@ -30,13 +30,14 @@ from api.Modules.Catalog.Services.errors import (
     CatalogConflictError, CatalogNotFoundError, GroupPriceQuestion,
 )
 from api.Modules.Catalog.Services.item_costs import (
-    family_of, family_root, join_cost, part_ways, share_cost,
+    case_now, family_of, family_root, join_cost, part_ways, share_cost, type_case,
 )
 from api.Modules.Catalog.Services.item_lists import (
     find_row, others_at_another_price, price_group,
 )
 from api.Modules.Catalog.Services.prices import By, set_price_and_cost
 from api.Modules.Catalog.Services.products import link_item
+from api.Modules.Catalog.Services.register_items import sold_under
 from api.Modules.Catalog.Services.stock import (
     Stock, forget_counts, keep_shelves, shelves,
 )
@@ -193,8 +194,7 @@ _MONEY = {
 
 def _put(item: PriceBookItem, fields: dict[str, Any]) -> None:
     """The fields that were sent, on the item."""
-    if fields.get("case_size", item.case_size) != item.case_size:
-        item.typed_case_size = fields["case_size"]
+    case = case_now(item)
     for key in _PLAIN:
         if key in fields:
             setattr(item, key, fields[key])
@@ -205,6 +205,8 @@ def _put(item: PriceBookItem, fields: dict[str, Any]) -> None:
         if key in fields:
             value = fields[key]
             setattr(item, column, None if value is None else to_cents(value))
+    if case_now(item) != case:
+        type_case(item)
     if "nacs_code" in fields:
         item.nacs_code = str(fields["nacs_code"] or "").strip() or None
     if "receipt_name" in fields:
@@ -288,9 +290,11 @@ def create_item(
     pos_code, code_format = _code(fields)
     name = _name(fields)
     item = _item_with_code(db, store_id, pos_code)
-    if item is None and code_in_full(pos_code) != pos_code:
-        # A short barcode: the register sends its 12 digits.
-        pos_code = code_in_full(pos_code)
+    full = code_in_full(pos_code)
+    if item is None and full != pos_code and not sold_under(db, store_id, pos_code):
+        # A short barcode: the register sends its 12 digits. A code the
+        # store made up may look like one, and is sold as it is.
+        pos_code = full
         item = _item_with_code(db, store_id, pos_code)
     if item is not None and item.is_active:
         raise CatalogConflictError(
@@ -309,7 +313,7 @@ def create_item(
         for key in (*_PLAIN, *_TEXT, *_MONEY.values(), "nacs_code", "receipt_name"):
             default = blank[key].default
             setattr(item, key, None if default is None else default.arg)
-        item.typed_case_size = None
+        type_case(item)
         item.is_active = True
     item.pos_code_format = code_format
     item.name = name

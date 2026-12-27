@@ -313,6 +313,9 @@ _EXISTING_COLUMNS = (
 )
 
 
+_CASE = ("case_size", "case_cost_cents", "case_discount_cents")
+
+
 def _own_tax(
     taxable: bool | None, department_id: int | None,
     taxed: dict[int | None, bool],
@@ -348,10 +351,12 @@ def _changes(
     put("price_cents", row.price_cents or None)
     put("cost_cents", row.cost_cents or None)
     put("case_size", row.case_size)
-    if "case_size" in out:
-        out["typed_case_size"] = row.case_size
     put("case_cost_cents", row.case_cost_cents or None)
     put("case_discount_cents", row.case_discount_cents or None)
+    if out.keys() & set(_CASE):
+        for column in _CASE:
+            out[f"typed_{column}"] = out.get(column, getattr(existing, column))
+        out["typed_case_at"] = utc_now()
     if existing.product_id is None:
         put("product_id", product_id)
     return out
@@ -577,9 +582,12 @@ def run_import(
             "item_number": row.item_number or "",
             "size": "",
             "case_size": row.case_size,
-            "typed_case_size": row.case_size,
             "case_cost_cents": row.case_cost_cents,
             "case_discount_cents": row.case_discount_cents,
+            "typed_case_size": row.case_size,
+            "typed_case_cost_cents": row.case_cost_cents,
+            "typed_case_discount_cents": row.case_discount_cents,
+            "typed_case_at": now,
             "source": SOURCE,
             "product_id": product_id,
             "created_at": now,

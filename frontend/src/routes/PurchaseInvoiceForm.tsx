@@ -90,7 +90,10 @@ function paymentOf(invoice: InvoiceDetail | null): Payment {
   };
 }
 
-function InvoiceForm({ existing }: { existing: InvoiceDetail | null }) {
+function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
+  // As it was when its boxes were filled. Read again behind them (the
+  // Wi-Fi was gone for a while), it may be somebody else's by now.
+  const [existing] = useState(opened);
   useT(); // re-render on a language switch
   const vendors = useVendors();
   const departments = useDepartments().data?.departments ?? [];

@@ -21,8 +21,9 @@ BEFORE = (
     "VARCHAR, quantity FLOAT, buy_unit VARCHAR, is_return BOOLEAN, "
     "unit_cost_cents BIGINT, line_total_cents BIGINT, shelf_item_id INTEGER, "
     "shelf_units INTEGER)",
-    "CREATE TABLE retail_price_book_item (id INTEGER PRIMARY KEY, case_size INTEGER)",
-    "INSERT INTO retail_price_book_item VALUES (11, 24), (12, NULL)",
+    "CREATE TABLE retail_price_book_item (id INTEGER PRIMARY KEY, "
+    "case_size INTEGER, case_cost_cents INTEGER, case_discount_cents INTEGER)",
+    "INSERT INTO retail_price_book_item VALUES (11, 24, 2600, 200), (12, NULL, NULL, NULL)",
     "INSERT INTO tenancy_user VALUES (1, 'sam@x.com', 'Sam'), (2, 'ann@x.com', '')",
     # Adds up; typed total; freight; a credit with a discount; no date.
     "INSERT INTO retail_purchase_invoice VALUES "
@@ -64,7 +65,9 @@ def test_every_old_invoice_is_verified_as_of_its_save(monkeypatch):
         conn.execute(sa.text(f"UPDATE {m.ITEM} SET case_size = 240 WHERE id = 11"))
         m.upgrade()             # a second run verifies nothing by itself
         assert conn.execute(sa.text(
-            f"SELECT typed_case_size FROM {m.ITEM} ORDER BY id")).scalars().all() == [24, None]
+            "SELECT typed_case_size, typed_case_cost_cents, typed_case_discount_cents, "
+            f"typed_case_at IS NULL FROM {m.ITEM} ORDER BY id"
+        )).all() == [(24, 2600, 200, 0), (None, None, None, 0)]
         assert conn.execute(sa.text(totals)).all() == was
         rows = conn.execute(sa.text(
             "SELECT id, subtotal_cents, other_cents, total_typed, paid_how, "

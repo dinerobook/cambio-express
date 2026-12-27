@@ -89,7 +89,8 @@ class Paper:
         self.counts: dict[int, tuple[int, date, datetime]] = {}
         # Shelf → every cost typed of one single, and when.
         self.typed: dict[int, list[tuple[float, date, datetime]]] = {}
-        self.case: dict[int, int] = {}      # how many it holds, typed
+        # Item → the case typed (holds, price, discount), and when.
+        self.case: dict[int, tuple[tuple, datetime]] = {}
 
     def on_hand(self, shelf: int) -> int | None:
         if shelf not in self.counts:
@@ -134,14 +135,27 @@ class Paper:
         exact = typed[0] * HOLDS[item]
         return {int(exact), int(exact) + 1}
 
-    def cases(self, item: int) -> set[int | None]:
-        """What a case of it may hold: typed, or as a verified invoice
-        says."""
-        return {self.case.get(item)} | {
-            x["case"] for bill in self.bills.values() if bill.verified
-            for x in bill.lines
-            if x["item"] == item and x["case"] > 1 and not x["back"]
-        }
+    def case_is(self, item: int) -> tuple[int | None, int | None, int | None]:
+        """What a case of it holds, its price and the discount: as on the
+        newest invoice that has one, unless typed since that was first
+        verified."""
+        typed, at = self.case.get(item, ((None, None, None), None))
+        for bill in sorted(self.bills.values(), reverse=True, key=lambda b: (
+            b.newness if b.verified else (date.min, date.min, 0)
+        )):
+            got = [x for x in bill.lines
+                   if SHELF[x["item"]] == SHELF[item] and not x["back"]]
+            cents = sum(x["cents"] for x in got)
+            of_it = [x for x in got if x["item"] == item and x["case"] > 1 and x["each"]]
+            if not bill.verified or not cents or not of_it:
+                continue
+            if at is not None and at > bill.first:
+                break
+            size, each = of_it[-1]["case"], of_it[-1]["each"]
+            units = sum(x["n"] * x["case"] * HOLDS[x["item"]] for x in got)
+            paid = int(cents * size * HOLDS[item] / units + 0.5)
+            return size, max(paid, each), each - paid if paid < each else None
+        return typed
 
     def goods_cost(self) -> int:
         return sum(b.cents for b in self.bills.values()
@@ -232,7 +246,7 @@ def _lines(dice, ids):
             "buy_unit": "case" if case > 1 else "each",
             "units_per_case": case if case > 1 else None, "is_return": back,
         })
-        paper.append({"item": n, "n": quantity, "case": case, "back": back,
+        paper.append({"item": n, "n": quantity, "case": case, "back": back, "each": cents,
                       "cents": printed if printed is not None else quantity * cents})
     return ours, paper
 
@@ -353,13 +367,19 @@ def _run(seed: int, clock: Clock, steps: int = 16) -> None:
         elif do == "typed":
             n, cents = dice.choice(list(HOLDS)), dice.randint(50, 900)
             costs = db.session.get(PriceBookItem, ids[n]).cost_cents
-            holds = {"case_size": dice.choice([12, 24])} if dice.random() < .3 else {}
-            if holds.get("case_size", 0) != (
-                db.session.get(PriceBookItem, ids[n]).case_size or 0
-            ):
-                paper.case.update({n: size for size in holds.values()})
-            update_item(db.session, sid, ids[n], {"cost": cents / 100, **holds})
+            is_now = case = paper.case_is(n)
+            if dice.random() < .3:
+                case = (dice.choice([12, 24]), *case[1:])
+            if dice.random() < .2:
+                case = (case[0], dice.choice([1200, 2600]), dice.choice([None, 200]))
+            update_item(db.session, sid, ids[n], {
+                "cost": cents / 100, "case_size": case[0],
+                "case_cost": case[1] / 100 if case[1] is not None else None,
+                "case_discount": case[2] / 100 if case[2] is not None else None,
+            })
             db.session.commit()
+            if case != is_now:
+                paper.case[n] = (case, clock.now)
             if cents != costs:           # the same again is nothing typed
                 paper.typed.setdefault(SHELF[n], []).append(
                     (cents / HOLDS[n], clock.today, clock.now))
@@ -389,7 +409,9 @@ def _run(seed: int, clock: Clock, steps: int = 16) -> None:
                 held = cost_in_force(db.session, ids[n], day)
                 assert (held.cost_cents if held else 0) in paper.cost(n, day), (
                     "cost that day", n, day, where)
-            assert item.case_size in paper.cases(n), ("case", n, where)
+            assert (
+                item.case_size, item.case_cost_cents, item.case_discount_cents,
+            ) == paper.case_is(n), ("case", n, where)
             stock = stock_of(db.session, sid, item)
             assert (stock and stock.on_hand) == paper.on_hand(SHELF[n]), (
                 "stock", n, where)

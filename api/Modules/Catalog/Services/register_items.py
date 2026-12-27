@@ -28,6 +28,18 @@ class SoldAs:
     price_cents: int | None
 
 
+def sold_under(db: Session, store_id: int, code: str) -> bool:
+    """The register sold something under exactly this code lately."""
+    from api.Modules.PosImport.Models import PosItemDaySale
+
+    return db.query(PosItemDaySale.id).filter(
+        PosItemDaySale.store_id == store_id,
+        PosItemDaySale.business_date
+        >= cost_today(db, store_id) - timedelta(days=_DAYS),
+        PosItemDaySale.pos_code == code,
+    ).first() is not None
+
+
 def sold_as(db: Session, store_id: int, code: str) -> SoldAs | None:
     from api.Modules.PosImport.Models import (
         PosItemDaySale, PosMerchandiseMap, PosTransactionLine,
@@ -80,4 +92,4 @@ def sold_as(db: Session, store_id: int, code: str) -> SoldAs | None:
     )
 
 
-__all__ = ["SoldAs", "sold_as"]
+__all__ = ["SoldAs", "sold_as", "sold_under"]

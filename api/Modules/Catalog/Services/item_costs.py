@@ -85,6 +85,32 @@ def held_on(costs: Subquery, item_id: Any, day: Any) -> ColumnElement[bool]:
     )
 
 
+# ── The case ───────────────────────────────────────────────
+
+# How many it holds, its price, the discount on it.
+Case = tuple[int | None, int | None, int | None]
+
+
+def case_now(item: PriceBookItem) -> Case:
+    return item.case_size, item.case_cost_cents, item.case_discount_cents
+
+
+def typed_case(item: PriceBookItem) -> Case:
+    return (
+        item.typed_case_size, item.typed_case_cost_cents,
+        item.typed_case_discount_cents,
+    )
+
+
+def type_case(item: PriceBookItem) -> None:
+    """The case as it stands is what a person says it is, from now on."""
+    (
+        item.typed_case_size, item.typed_case_cost_cents,
+        item.typed_case_discount_cents,
+    ) = case_now(item)
+    item.typed_case_at = utc_now()
+
+
 # ── From a purchase invoice ────────────────────────────────
 
 
@@ -205,17 +231,23 @@ def _bills(
 _Begins = tuple[date, datetime, _Bill]
 
 
+def _in_order(bills: list[_Bill], zone: str) -> list[tuple[date, date, _Bill]]:
+    """As their goods came, oldest first: on its own date, or on the day
+    it was verified for one dated ahead. (the day, the day it was first
+    verified, the invoice)"""
+    return sorted((
+        (min(bill.invoice.invoice_date, day), day, bill)
+        for bill in bills for day in (local_day_of(bill.counted_at, zone),)
+    ), key=lambda row: row[0])                  # of one day: as they came
+
+
 def _begins(bills: list[_Bill], zone: str) -> list[_Begins]:
     """The days on which these invoices' costs begin: each on its own
     date (one dated ahead: when it was verified), and once more on the
     day it was verified unless a newer one had begun by then. The newest
     is the one whose cost began last. The same whenever it is asked:
     nothing here looks at today."""
-    days_of = [
-        (min(bill.invoice.invoice_date, day), day, bill)
-        for bill in bills for day in (local_day_of(bill.counted_at, zone),)
-    ]
-    days_of.sort(key=lambda row: row[0])        # of one day: as they came
+    days_of = _in_order(bills, zone)
     first = [row[0] for row in days_of]
     out: list[_Begins] = []
     # Of two that begin on one day the newer one wins, whichever was
@@ -267,46 +299,35 @@ def _undecide(
     ) else cost
 
 
-def _case_line(item: PriceBookItem, bill: _Bill) -> PurchaseInvoiceLine | None:
-    """The line that says what a case of the item is. Bought by the
-    piece says nothing about the case."""
-    return next((
+def _case_of(item: PriceBookItem, bill: _Bill) -> Case | None:
+    """The case as the invoice bought it: how many it holds, its price,
+    and the discount when it came to less. Bought by the piece says
+    nothing about the case."""
+    line = next((
         row for row in reversed(bill.lines)
         if row.item_id == item.id and row.buy_unit == "case"
         and row.units_per_case and row.unit_cost_cents
     ), None)
+    if line is None:
+        return None
+    size, asked = int(line.units_per_case), int(line.unit_cost_cents)
+    paid = bill.bought.cost_of(size * pack_size(item))
+    return size, max(asked, paid), asked - paid if paid < asked else None
 
 
-def _case_from(item: PriceBookItem, bill: _Bill) -> None:
-    """The case as the invoice bought it, on the item: how many it
-    holds, its price, and the discount when it came to less."""
-    line = _case_line(item, bill)
-    if line is not None:
-        size = int(line.units_per_case)
-        paid = bill.bought.cost_of(size * pack_size(item))
-        asked = int(line.unit_cost_cents)
-        item.case_size = size
-        item.case_cost_cents = max(asked, paid)
-        item.case_discount_cents = asked - paid if paid < asked else None
-    if item.vendor_id is None and bill.invoice.vendor.is_active:
-        item.vendor_id = bill.invoice.vendor_id
-
-
-def _case_back(item: PriceBookItem, bills: list[_Bill], *, led: bool) -> None:
-    """How many a case holds is what a person typed or what an invoice
-    says, and the one that said it may be taken back or corrected since:
-    then it is what the newest other one says, else what was typed.
-    ``led``: the cost came from that invoice, so its price of a case
-    goes too, and is worked out from the cost again."""
-    says = [
-        int(line.units_per_case) for bill in reversed(bills)
-        if (line := _case_line(item, bill)) is not None
-    ]
-    if item.case_size not in (item.typed_case_size, *says):
-        item.case_size = says[0] if says else item.typed_case_size
-        led = True
-    if led:
-        item.case_cost_cents = item.case_discount_cents = None
+def _settle_case(item: PriceBookItem, bills: Iterable[_Bill]) -> None:
+    """The case is as the newest invoice says that bought one, unless a
+    person typed it since that one was first verified: the rule of the
+    cost. Asked anew at every change, so an invoice taken back or
+    corrected leaves nothing of itself behind. ``bills``: newest first."""
+    case = typed_case(item)
+    for bill in bills:
+        said = _case_of(item, bill)
+        if said is not None:
+            if item.typed_case_at is None or item.typed_case_at <= bill.counted_at:
+                case = said
+            break
+    item.case_size, item.case_cost_cents, item.case_discount_cents = case
 
 
 def settle_costs(
@@ -372,6 +393,9 @@ def settle_costs(
     changed: list[int] = []
     for root, items in members.items():
         by_id = {int(bill.invoice.id): bill for bill in bills.get(root, [])}
+        newest_first = [
+            bill for _, _, bill in reversed(_in_order(bills.get(root, []), zone))
+        ]
         for item in items:
             item_id = int(item.id)
             was = max(
@@ -398,15 +422,12 @@ def settle_costs(
                     changed.append(item_id)
             led = was.invoice_id if was is not None else None
             leads = now.invoice_id if now is not None else None
-            if item_id in after:
-                _case_back(
-                    item, bills.get(root, []),
-                    led=led is not None and (led == bill_id or led not in by_id),
-                )
-            if leads is not None and (
+            _settle_case(item, newest_first)
+            if leads is not None and item.vendor_id is None and (
                 leads == bill_id or (item_id in after and leads != led)
             ):
-                _case_from(item, by_id[int(leads)])
+                vendor = by_id[int(leads)].invoice.vendor
+                item.vendor_id = vendor.id if vendor.is_active else None
     db.flush()
     return changed
 
@@ -530,8 +551,8 @@ def purchases_query(db: Session, store_id: int, item_id: int) -> Any:
 
 
 __all__ = [
-    "Bought", "cost_in_force", "costs_by_day", "drop_invoice_costs",
+    "Bought", "case_now", "cost_in_force", "costs_by_day", "drop_invoice_costs",
     "family_of", "family_root", "held_on", "join_cost", "lines_by_family",
     "pack_size", "part_ways", "purchases_query", "settle_costs",
-    "share_cost",
+    "share_cost", "type_case",
 ]

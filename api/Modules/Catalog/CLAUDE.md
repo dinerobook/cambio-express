@@ -106,11 +106,16 @@ Two steps, like the paper: somebody enters it, somebody compares it.
 - No photo of the paper (owner, 2026-12-26): it is scanned or typed.
 - **Nobody writes over what somebody else saved**: the page sends when
   the invoice it shows was last saved (`seen_at`), a payment the total
-  the person saw; changed since, the server refuses (409). A phone in
-  the stockroom and the desk can have one invoice open.
+  the person saw; changed since, the server refuses (409). The page
+  keeps the invoice as its boxes were filled from it, whatever is read
+  again behind them. A phone in the stockroom and the desk can have one
+  invoice open.
 - **A short barcode (UPC-E, 8 digits on a can) becomes the item of its
   12 digits** (`code_in_full`), from an invoice or by hand: the register
   sends the 12, so under the 8 its sales would never leave the stock.
+  One in ten of the 8-digit codes a store makes itself reads as one too:
+  a code the register sold as it is keeps its 8 digits, and the stock
+  finds a sale under either (`spellings`).
 
 ## Cost, stock and the price (owner, 2026-12-25)
 - **A line is bought by the case or each**: its quantity and cost count
@@ -124,10 +129,12 @@ Two steps, like the paper: somebody enters it, somebody compares it.
   worked out from all of an item's verified invoices at each save
   (`settle_costs`), never patched one by one: the order they were typed
   in, a correction or a deletion cannot leave a wrong cost behind.
-- **How many a case holds is typed or a verified invoice's**
-  (`_case_back`): that invoice taken back or corrected, it is what the
-  newest other one says, else the number last typed
-  (`typed_case_size`), never left at the wrong one.
+- **An item's case (how many it holds, its price, its discount) goes by
+  the rule of the cost** (`_settle_case`): as the newest verified invoice
+  that bought one by the case says, unless a person typed it since that
+  one was first verified (`typed_case_*`, `type_case`). Worked out anew at
+  every change, so an invoice taken back or corrected leaves nothing
+  behind. Whatever else writes a case (the Modisoft file) writes both.
 - **Taking a carton off its single** (or deleting the single) leaves each
   the costs it had, as its own (`part_ways`).
 - **Nothing scanned is lost**: the invoice is not saved while a scan is

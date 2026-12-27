@@ -181,14 +181,36 @@ def test_undo_takes_a_wrong_case_back_too(client, h, vendor, day):
                 _line(never, 1, 30, **wrong), verify=True)
     assert _case(client, h, typed) == (240, 30, 0.13)
     _put(client, h, bill, verify=False)
-    # The next invoice asks again, or fills in what was typed.
-    assert _case(client, h, typed) == (24, None, 1)
+    # The next invoice fills in what was typed, or asks again.
+    assert _case(client, h, typed) == (24, 24, 1)
     assert _case(client, h, never) == (None, None, 1)
     # A form saved whole does not make the invoice's number a typed one.
     _put(client, h, bill, verify=True)
     _call(client, h, "put", f"/items/{typed['id']}", name="Cola", case_size=240)
     _call(client, h, "delete", f"/invoices/{bill['id']}")
-    assert _case(client, h, typed) == (24, None, 1)
+    assert _case(client, h, typed) == (24, 24, 1)
+
+
+def test_an_invoice_by_the_piece_leaves_the_case_alone(client, h, vendor, day):
+    item = _add(client, h, "1", case_size=24, case_cost=26, case_discount=2)
+    bill = _new(client, h, vendor, day(), _line(item, 5, 1.1), verify=True)
+    assert _case(client, h, item) == (24, 26, 1.1)
+    _put(client, h, bill, verify=True, lines=[_line(item, 6, 1.2)])
+    assert _case(client, h, item) == (24, 26, 1.2)
+    _put(client, h, bill, verify=False)
+    now = _item(client, h, item)
+    assert (now["case_size"], now["case_cost"], now["case_discount"]) == (24, 26, 2)
+
+
+def test_a_case_is_corrected_though_the_cost_was_typed_since(client, h, vendor, day):
+    item = _add(client, h, "1")
+    case = {"buy_unit": "case"}
+    bill = _new(client, h, vendor, day(), _line(item, 1, 24, units_per_case=24, **case),
+                verify=True)
+    _call(client, h, "put", f"/items/{item['id']}", cost=1.1)
+    _put(client, h, bill, verify=True,
+         lines=[_line(item, 1, 12, units_per_case=12, **case)])
+    assert _case(client, h, item) == (12, 12, 1.1)
 
 
 def test_a_case_is_as_the_newest_other_invoice_says(client, h, vendor, day):
@@ -479,6 +501,35 @@ def test_a_short_barcode_becomes_the_item_the_register_sells(
     # Added by hand it is the same one.
     assert "already exists" in _call(
         client, h, "post", "/items", 409, pos_code=short, name="Can")
+
+
+def test_a_code_the_store_made_is_kept_as_it_is_sold(
+    client, h, vendor, day, test_store_id,
+):
+    """One in ten of its 8 digits reads as a short barcode."""
+    from api.Modules.PosImport.Models import PosItemDaySale
+    before, after = "10000007", "10000016"
+    today = datetime.fromisoformat(day()).date()
+
+    def sell(code, on, n):
+        with db_session():
+            db.session.add(PosItemDaySale(
+                store_id=test_store_id, business_date=on, pos_code=code,
+                description="BUN", merchandise_code="1", quantity=n, amount_cents=99,
+            ))
+            db.session.commit()
+
+    sell(before, today, 1)
+    sold = _add(client, h, before)
+    assert sold["pos_code"] == before
+    # Not sold yet: whichever way the register sends it later, it counts.
+    new = _add(client, h, after)
+    for item in (sold, new):
+        _count(client, h, item, 10)
+        sell(item["pos_code"], today + timedelta(days=4), 1)
+    sell(after, today + timedelta(days=4), 3)
+    assert _on_hand(client, h, sold) == 9
+    assert _on_hand(client, h, new) == 6
 
 
 def test_a_code_of_zeros_is_an_item_once(client, h, vendor, day):

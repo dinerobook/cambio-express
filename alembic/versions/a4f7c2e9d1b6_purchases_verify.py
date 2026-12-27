@@ -11,8 +11,9 @@ verified as of then: no figure of a past month moves. "Other charges"
 becomes a line without an item; the invoice's total stays the same. A
 line says whose shelf its goods are on, the item's own too.
 
-An item keeps how many a case holds as it was typed, for when the
-invoice that said something else is taken back.
+An item keeps the case as it was typed (how many it holds, its price,
+its discount, and when), for when the invoice that said something else
+is taken back. What an item says now counts as typed now.
 
 Additive and idempotent.
 
@@ -21,6 +22,7 @@ Revises: d7e1b4c8f2a5
 Create Date: 2026-12-26 14:00:00.000000
 
 """
+from datetime import datetime, timezone
 from typing import Sequence, Union
 
 from alembic import op
@@ -67,7 +69,12 @@ def _new_columns() -> dict[str, list[sa.Column]]:
             sa.Column("new_department_id", sa.Integer(), nullable=True),
             sa.Column("new_price_cents", sa.BigInteger(), nullable=True),
         ],
-        ITEM: [sa.Column("typed_case_size", sa.Integer(), nullable=True)],
+        ITEM: [
+            sa.Column("typed_case_size", sa.Integer(), nullable=True),
+            sa.Column("typed_case_cost_cents", sa.BigInteger(), nullable=True),
+            sa.Column("typed_case_discount_cents", sa.BigInteger(), nullable=True),
+            sa.Column("typed_case_at", sa.DateTime(), nullable=True),
+        ],
     }
 
 
@@ -116,7 +123,12 @@ def upgrade() -> None:
             for column in new:
                 batch.add_column(column)
         if table == ITEM:
-            op.execute(f"UPDATE {ITEM} SET typed_case_size = case_size")
+            op.get_bind().execute(sa.text(
+                f"UPDATE {ITEM} SET typed_case_size = case_size, "
+                "typed_case_cost_cents = case_cost_cents, "
+                "typed_case_discount_cents = case_discount_cents, "
+                "typed_case_at = :now"
+            ), {"now": datetime.now(timezone.utc).replace(tzinfo=None)})
     if added and _columns(LINE):
         _fill()
 
