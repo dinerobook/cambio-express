@@ -239,6 +239,7 @@ describe("what is owed", () => {
     open("/purchase-invoices?tab=not_paid");
     expect(screen.getByText(/Your vendors owe you/)).toHaveTextContent("Your vendors owe you $13.20.");
     expect(rowOf("Frito")).toHaveTextContent("They owe you");
+    expect(button("Got it back: Frito").textContent).toBe("Got it back");
     await userEvent.click(button("Got it back: Frito"));
     const dialog = within(await screen.findByRole("dialog", { name: "Frito owes you" }));
     expect(dialog.getByRole("group", { name: "How did they pay you?" })).toBeInTheDocument();
