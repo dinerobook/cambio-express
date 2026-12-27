@@ -98,11 +98,10 @@ export function InvoiceLines({
 
   // A scan while the cursor is in a box of a line leaves the line as it
   // was: also its cost, which is kept finer than the box shows it.
-  const before = useRef(lines);
-  const onScanStart = useCallback(() => { before.current = now.current; }, []);
-  const taken = useCallback((code: string) => {
+  const onScanStart = useCallback(() => now.current, []);
+  const taken = useCallback((code: string, before: LineDraft[]) => {
     const at = document.activeElement?.closest<HTMLElement>("[data-line]")?.dataset.line;
-    const was = before.current.find((l) => l.key === at);
+    const was = before.find((l) => l.key === at);
     if (was) put(now.current.map((l) => (l.key === at ? was : l)));
     return onScan(code);
   }, [put, onScan]);

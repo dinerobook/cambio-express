@@ -10,19 +10,24 @@ import { useEffect, useRef } from "react";
  *  scanners need 10 to 30, and the computer's clock adds up to 16;
  *  nobody types six keys in a row this fast. */
 const PAUSE = 70;
+/** But one without a wire may stop once or twice in the middle of a
+ *  code. Half a barcode is another item, so what came before a stop
+ *  this short belongs to it when the two together are a barcode. */
+const STOP = 1000;
+const MOST_STOPS = 2;
 const SHORTEST = 6;
 /** Letters may be part of a code; a word typed fast is none. */
 const FEWEST_DIGITS = 4;
 
 type Box = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 
-interface Run {
+/** Keys that came one right after the other. */
+interface Run<Page> {
   text: string;
-  /** When its last key came, and into which box. */
-  at: number;
-  box: Box | null;
   /** The boxes it was typed into, as they were before it. */
   before: Map<Box, string>;
+  /** What `onStart` said at its first key. */
+  page: Page | undefined;
 }
 
 const boxOf = (el: Element | null): Box | null => (
@@ -40,50 +45,82 @@ function putBack(box: Box, text: string) {
   ));
 }
 
+/** A whole barcode (UPC-A, EAN-13, GTIN-14): its last digit is right. */
+function isBarcode(text: string): boolean {
+  return /^\d{12,14}$/.test(text) && [...text.padStart(14, "0")]
+    .reduce((sum, digit, i) => sum + Number(digit) * (i % 2 ? 1 : 3), 0) % 10 === 0;
+}
+
 /** The barcode of the paper itself, scanned into the empty box that
  *  asks for it (`data-own-scan`): that one stays where it is. */
-const isItsOwn = (box: Box, before: string) =>
-  box.dataset.ownScan != null && before === "";
+const isItsOwn = (run: Run<unknown>) => [...run.before].some(
+  ([box, before]) => box.dataset.ownScan != null && before === "",
+);
 
-/** `onScan` gets every code a scanner types on this page, `onStart` every
- *  first key after a pause: the moment to remember what may have to be
- *  put back (a figure kept finer than its box shows it). */
-export function useScanner(
-  onScan: (code: string) => void, onStart?: () => void,
+/** The scan these runs end with. `atOnce`: its Enter came right behind
+ *  it, as a scanner's does. */
+function scanIn<Page>(runs: Run<Page>[], atOnce: boolean): Run<Page> | null {
+  for (let n = 1; n <= runs.length; n += 1) {
+    const parts = runs.slice(-n);
+    const text = parts.map((run) => run.text).join("");
+    if (!isBarcode(text)) continue;
+    // Each box as it was before the first of them.
+    const before = new Map(parts.reverse().flatMap((run) => [...run.before]));
+    const whole = { ...runs[runs.length - n], text, before };
+    return isItsOwn(whole) ? null : whole;
+  }
+  const last = runs[runs.length - 1];
+  return atOnce && last.text.length >= SHORTEST
+    && last.text.replace(/\D/g, "").length >= FEWEST_DIGITS
+    && !runs.some(isItsOwn) ? last : null;
+}
+
+/** `onStart` hears every first key after a pause: the moment to remember
+ *  what may have to be put back (a figure kept finer than its box shows
+ *  it). `onScan` gets every code a scanner types on this page, with what
+ *  `onStart` said as that code began. */
+export function useScanner<Page>(
+  onScan: (code: string, page: Page | undefined) => void, onStart?: () => Page,
 ): void {
   const now = useRef({ onScan, onStart });
   useEffect(() => { now.current = { onScan, onStart }; });
   useEffect(() => {
-    let run: Run | null = null;
+    // The last keys, a new run after every pause; none after a long one.
+    let runs: Run<Page>[] = [];
+    let at = 0;
+    let typedInto: Box | null = null;
     function onKey(e: KeyboardEvent) {
       if (e.key === "Shift") return; // a capital letter
       if (e.repeat || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) {
-        run = null;
+        runs = [];
         return;
       }
-      const goesOn = run != null && e.timeStamp - run.at <= PAUSE;
+      const pause = e.timeStamp - at;
+      if (pause > STOP) runs = [];
       if (e.key.length === 1) {
         const box = boxOf(document.activeElement);
         // From one box to another goes a person, never a scan.
-        if (run == null || !goesOn || (run.box != null && run.box !== box)) {
-          run = { text: "", at: 0, box: null, before: new Map() };
-          now.current.onStart?.();
+        if (typedInto != null && typedInto !== box) runs = [];
+        if (runs.length === 0 || pause > PAUSE) {
+          runs = [...runs.slice(-MOST_STOPS), {
+            text: "", before: new Map(), page: now.current.onStart?.(),
+          }];
         }
+        const run = runs[runs.length - 1];
         if (box && !run.before.has(box)) run.before.set(box, box.value);
         run.text += e.key;
-        run.at = e.timeStamp;
-        run.box = box;
+        at = e.timeStamp;
+        typedInto = box;
         return;
       }
-      const done = goesOn && (e.key === "Enter" || e.key === "Tab") ? run : null;
-      run = null;
-      if (done == null || done.text.length < SHORTEST
-        || done.text.replace(/\D/g, "").length < FEWEST_DIGITS
-        || [...done.before].some(([box, text]) => isItsOwn(box, text))) return;
+      const scan = runs.length > 0 && (e.key === "Enter" || e.key === "Tab")
+        ? scanIn(runs, pause <= PAUSE) : null;
+      runs = [];
+      if (scan == null) return;
       e.preventDefault();
       e.stopImmediatePropagation();
-      done.before.forEach((text, box) => putBack(box, text));
-      now.current.onScan(done.text.trim());
+      scan.before.forEach((text, box) => putBack(box, text));
+      now.current.onScan(scan.text.trim(), scan.page);
     }
     // Before anything on the page hears the Enter.
     window.addEventListener("keydown", onKey, true);

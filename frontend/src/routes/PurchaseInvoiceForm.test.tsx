@@ -538,6 +538,20 @@ describe("the lines", () => {
     expect(createInvoice).not.toHaveBeenCalled();
   });
 
+  it("a scanner that stops in the middle still scans one whole barcode", async () => {
+    const user = start();
+    openNew();
+    await scan(user, COLA);
+    const cost = box("Cola 12oz: cost").value;
+    await user.click(box("Cola 12oz: cost"));
+    await user.keyboard(MILK.pos_code.slice(0, 5));
+    await pause();
+    await user.keyboard(`${MILK.pos_code.slice(5)}{Enter}`);
+    expect(await screen.findByRole("button", { name: "Remove Milk" })).toBeInTheDocument();
+    expect(lines()).toHaveLength(2);
+    expect(box("Cola 12oz: cost")).toHaveValue(cost);
+  });
+
   it("removes a line, and Undo puts it back where it was", async () => {
     const user = start();
     openNew();

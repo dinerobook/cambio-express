@@ -305,7 +305,10 @@ count (Verify) asks for what is missing.
 and then presses Enter, so a scan used to end in the cost that was just
 typed, or pressed a popup's button. The hook takes every fast run of
 keys that ends in Enter, puts the box back as it was and hands the code
-over. A question open at that moment is closed, not answered. A box that
+over. A scanner without a wire may stop for a moment inside a code: what
+came before the stop belongs to it when the two together are a barcode
+(its check digit), so half a code never becomes an item. A question open
+at that moment is closed, not answered. A box that
 asks for the paper's own barcode (the invoice number) says so with
 `data-own-scan` and keeps it while it is empty.
 

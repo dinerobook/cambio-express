@@ -8,6 +8,7 @@ import {
 } from "../api/catalog";
 import { apiErrorMessage } from "../lib/api";
 import { fmtMoney2 } from "../lib/formatters";
+import type { LineDraft } from "../lib/invoiceLines";
 import { hasPermission } from "../lib/permissions";
 import { useDebouncedValue } from "../lib/useDebouncedValue";
 import { useInTurn } from "../lib/useInTurn";
@@ -61,10 +62,10 @@ export function InvoiceScan({
   /** Something scanned is not on the invoice yet: it must not be saved
    *  without it. */
   onWaiting: (waiting: Waiting) => void;
-  /** Keys may be the start of a scan. */
-  onScanStart: () => void;
+  /** Keys may be the start of a scan: the lines as they are now. */
+  onScanStart: () => LineDraft[];
   /** The scanner was used, wherever the cursor is; false = not now. */
-  onScan: (code: string) => boolean;
+  onScan: (code: string, before: LineDraft[]) => boolean;
   /** What the last scan did. */
   said: React.ReactNode;
   ref?: Ref<ScanHandle>;
@@ -88,8 +89,8 @@ export function InvoiceScan({
   }, []);
   useImperativeHandle(ref, () => ({ focus }), [focus]);
 
-  useScanner((scanned) => {
-    if (!onScan(scanned)) return;
+  useScanner((scanned, before) => {
+    if (!onScan(scanned, before ?? [])) return;
     setCode("");
     setOpen(false);
     look(scanned, sentBack, 1);

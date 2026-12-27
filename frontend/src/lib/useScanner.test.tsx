@@ -18,7 +18,7 @@ function Page() {
   const [cost, setCost] = useState(20.5);
   const [vendor, setVendor] = useState("a");
   const [notes, setNotes] = useState("");
-  useScanner(onScan, onStart);
+  useScanner<number>(onScan, () => { onStart(); return cost; });
   return (
     <form onSubmit={(e) => { e.preventDefault(); pressed("form"); }}>
       <MoneyInput label="Cost" value={cost} onChange={setCost} />
@@ -35,11 +35,14 @@ function Page() {
   );
 }
 
-/** Keys `pause` ms apart, typed into what has the cursor. */
+/** Keys `pause` ms apart, typed into what has the cursor. `stops`: how
+ *  long it stopped after that many of them. */
 let clock = 1000;
-function keys(text: string, end = "Enter", pause = 5) {
-  for (const key of [...text, end]) {
-    clock += pause;
+function keys(
+  text: string, end = "Enter", pause = 5, stops: Record<number, number> = {},
+) {
+  for (const [i, key] of [...text, end].entries()) {
+    clock += stops[i] ?? pause;
     const el = document.activeElement ?? document.body;
     const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
     Object.defineProperty(event, "timeStamp", { value: clock });
@@ -65,7 +68,7 @@ describe("useScanner", () => {
     open();
     screen.getByLabelText(/Cost/).focus();
     keys("816345678905");
-    expect(onScan.mock.calls).toEqual([["816345678905"]]);
+    expect(onScan.mock.calls).toEqual([["816345678905", 20.5]]);
     expect(screen.getByText("cost 20.5")).toBeInTheDocument();
     expect(screen.getByLabelText(/Cost/)).toHaveValue("20.50");
   });
@@ -90,7 +93,7 @@ describe("useScanner", () => {
     fireEvent(vendor, first);
     fireEvent.change(vendor, { target: { value: "b" } }); // the browser's type-ahead
     keys("0000000012");
-    expect(onScan).toHaveBeenCalledWith("70000000012");
+    expect(onScan).toHaveBeenCalledWith("70000000012", 20.5);
     expect(vendor).toHaveValue("a");
   });
 
@@ -98,7 +101,7 @@ describe("useScanner", () => {
     open();
     keys("AB12345", "Tab");
     keys("012345678905");
-    expect(onScan.mock.calls).toEqual([["AB12345"], ["012345678905"]]);
+    expect(onScan.mock.calls).toEqual([["AB12345", 20.5], ["012345678905", 20.5]]);
     expect(onStart).toHaveBeenCalledTimes(2);
   });
 
@@ -110,7 +113,7 @@ describe("useScanner", () => {
     expect(onScan).not.toHaveBeenCalled();
     expect(number).toHaveValue("3010456789");
     keys("012345678905");
-    expect(onScan).toHaveBeenCalledWith("012345678905");
+    expect(onScan).toHaveBeenCalledWith("012345678905", 20.5);
     expect(number).toHaveValue("3010456789");
   });
 
@@ -130,13 +133,49 @@ describe("useScanner", () => {
     type(screen.getByRole("button", { name: "Verify anyway" }), "0");
     screen.getByLabelText("Notes").focus();
     keys("12345678905");
-    expect(onScan).toHaveBeenCalledWith("012345678905");
+    expect(onScan).toHaveBeenCalledWith("012345678905", 20.505678);
+  });
+
+  it.each([1, 2, 5, 6, 7, 11, 12])("a stop after %i digits does not cut a code in half", (n) => {
+    open();
+    screen.getByLabelText(/Cost/).focus();
+    keys("041383090219", "Enter", 5, { [n]: 400 });
+    expect(onScan.mock.calls).toEqual([["041383090219", 20.5]]);
+    expect(screen.getByLabelText(/Cost/)).toHaveValue("20.50");
+    expect(screen.getByText("cost 20.5")).toBeInTheDocument();
+  });
+
+  it("nor do two, and the paper's own number still stays in its box", () => {
+    open();
+    keys("5449000000996", "Enter", 5, { 3: 90, 8: 700 });
+    expect(onScan.mock.calls).toEqual([["5449000000996", 20.5]]);
+    const number = screen.getByLabelText<HTMLInputElement>("Number");
+    number.focus();
+    keys("041383090219", "Enter", 5, { 5: 300 });
+    number.value = "";
+    keys("3010456789", "Enter", 5, { 3: 300 });
+    expect(onScan).toHaveBeenCalledTimes(1);
+    expect(number).toHaveValue("3010456789");
+  });
+
+  it("what a person typed just before a scan is not a part of it", () => {
+    open();
+    const cost = screen.getByLabelText<HTMLInputElement>(/Cost/);
+    cost.focus();
+    cost.setSelectionRange(0, 9);
+    fireEvent.input(cost, { target: { value: "" } });
+    keys("31", "0", 150);
+    clock -= 4700; // 300 ms after the last key
+    keys("041383090219");
+    expect(onScan.mock.calls).toEqual([["041383090219", 310]]);
+    expect(screen.getByText("cost 310")).toBeInTheDocument();
   });
 
   it("is not fooled by a person: slow, short, words, a key held down", () => {
     open();
     screen.getByLabelText("Notes").focus();
     keys("012345678905", "Enter", 80);
+    keys("012345678905", "Enter", 80, { 2: 5, 5: 5, 9: 5 });
     keys("12345");
     keys("delivered late");
     clock += 5000;
