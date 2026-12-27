@@ -120,7 +120,8 @@ export function draftOf(item: PriceBookItem): ItemDraft {
     returnPrice: item.return_price ?? 0,
     cost: item.cost,
     costFrom: {
-      ...NO_COST, own: item.cost, typed: item.cost > 0 && item.cost !== makes,
+      // None beside a case that would make one is what it was left at too.
+      ...NO_COST, own: item.cost, typed: item.cost !== (makes ?? 0),
     },
     caseSize: id(item.case_size),
     caseCost: item.case_cost ?? 0,
@@ -168,20 +169,22 @@ export function withChange(d: ItemDraft, change: Partial<ItemDraft>): ItemDraft 
   const lastCase = d.costFrom.lastCase.filter((box) => !(box in change));
   let from: CostFrom = { ...d.costFrom, lastCase };
   const inCase = CASE_BOXES.some((box) => box !== "caseRebate" && box in change);
+  const makes = costFromCase(Number(next.caseSize), next.caseCost, next.caseDiscount);
   if ("cost" in change) {
-    // The case's own figure typed again goes on with the case, unless
-    // that is still the last item's.
-    const makes = costFromCase(Number(next.caseSize), next.caseCost, next.caseDiscount);
-    const typed = next.cost !== makes || lastCase.length > 0;
-    from = { own: next.cost, typed, lastCost: false, lastCase };
+    // The case's own figure, typed or taken with "Use", goes on with it.
+    from = { own: next.cost, typed: next.cost !== makes, lastCost: false, lastCase };
   } else if (inCase || PACK_BOXES.some((box) => box in change)) {
-    // A cost that was emptied, or is the last item's, was typed by
-    // nobody: it gives way.
-    if (from.own === 0 || (from.lastCost && inCase)) from.typed = false;
+    // An empty cost gives way to whatever box says one now, the last
+    // item's only to a case of this one.
+    if (inCase ? from.own === 0 || from.lastCost : from.own === 0 && makes == null) {
+      from.typed = false;
+    }
     if (change.packId != null) {
-      // The last item's cost and case are not this carton's.
+      // The last item's cost, its case, and what that made are not this
+      // carton's.
+      const theirs = from.lastCost || (lastCase.length > 0 && !from.typed);
       for (const box of lastCase) Object.assign(next, { [box]: EMPTY_CASE[box] });
-      from = from.lastCost ? NO_COST : { ...from, lastCase: [] };
+      from = theirs ? NO_COST : { ...from, lastCase: [] };
     }
   } else {
     next.costFrom = from;

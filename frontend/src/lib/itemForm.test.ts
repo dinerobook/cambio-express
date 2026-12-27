@@ -27,6 +27,7 @@ const STARTS: Record<string, ItemDraft> = {
   "one with another cost than its case": saved(1.65),
   "one with a cost and no case": saved(1.65, null),
   "one without a cost": saved(0, null),
+  "one without a cost beside its case": saved(0),
   "the last item again": repeatOf(saved(1.7)),
   "the last item again, its cost typed": repeatOf(saved(1.65)),
 };
@@ -48,6 +49,11 @@ function keys(d: ItemDraft, pick: <T>(from: T[]) => T): Change {
       : [REMOVE, { packUnits: pick(["", "1", "10", "12"]) }]),
   ]);
 }
+/** What the page shows for a carton with no cost and no case. */
+const costFromSingles = (d: ItemDraft, size: number | null) => (
+  size == null && d.packId != null
+    ? Math.round(d.packCost * Number(d.packUnits) * 100) / 100 : 0
+);
 const SEEDS = Array.from({ length: 300 }, (_, i) => i + 1);
 
 describe("the cost of one", () => {
@@ -115,6 +121,40 @@ describe("the cost of one", () => {
       after(again, { caseSize: "6" }, { caseCost: 387 }, PICK, { packUnits: "10" }),
       after(again, PICK, { packUnits: "10" }, { caseSize: "6" }, { caseCost: 387 }),
     ]) expect(bodyOf(typed).cost).toBe(64.5);
+  });
+
+  it.each([
+    [0, 24], [1.65, 24], [1.7, 24], [0, null], [1.65, null],
+  ])("of an open item (%s, case %s) is sent only once it or its case is touched", (cost, size) => {
+    const item = saved(cost, size);
+    for (const opened of [
+      item, { ...item, packId: 12, packName: "Single pack", packUnits: "10" },
+    ]) {
+      for (const seed of SEEDS) {
+        const pick = dice(seed);
+        let d = opened;
+        for (let n = 0; n < 6; n += 1) {
+          d = withChange(d, pick<Change>([
+            PICK, REMOVE, { packUnits: pick(["", "1", "12"]) }, { name: "Cola" }, { caseRebate: 2 },
+          ]));
+        }
+        expect({ seed, sent: "cost" in changesOf(d, opened) }).toEqual({ seed, sent: false });
+        expect(d.cost).toBe(cost || costFromSingles(d, size));
+      }
+    }
+  });
+
+  it("goes on with the case once a person took the case's figure", () => {
+    for (const start of [saved(1.65), repeatOf(saved(1.65))]) {
+      const used = after(start, { cost: 1.7 });
+      expect(after(used, { caseCost: 45.6 }).cost).toBe(1.9);
+      expect(after(used, { caseCost: 45.6 }, { caseCost: 0 }).cost).toBe(1.7);
+    }
+    // The last item's case figure is not its carton's, taken or not.
+    const carton = after(
+      repeatOf(saved(1.65)), { cost: 1.7 }, PICK, { packUnits: "10" },
+    );
+    expect([carton.cost, bodyOf(carton).cost]).toEqual([61, 0]);
   });
 
   it("emptied stays empty until a box says one again", () => {
