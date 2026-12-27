@@ -250,6 +250,8 @@ class ItemPurchaseRow(BaseModel):
     line_total: float
     # What one came to on this line.
     cost_of_one: float
+    # Its invoice is not verified yet: not in the item's cost or stock.
+    to_verify: bool
 
 
 class ItemPurchaseListResponse(BaseModel):
@@ -501,6 +503,15 @@ class ProductResponse(BaseModel):
     items_changed: int
 
 
+class RegisterItemRow(BaseModel):
+    """What the register's newest sale says of a code."""
+    model_config = ConfigDict(extra="forbid")
+
+    name: str
+    department_id: int | None
+    price: float | None
+
+
 class ScanLookupResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -512,6 +523,8 @@ class ScanLookupResponse(BaseModel):
     # This store's item for the code, when it already sells it.
     item: ItemRow | None
     product: UniversalProductRow | None
+    # The register sells it and the price book does not have it.
+    register_item: RegisterItemRow | None
 
 
 # ── Modisoft price book import ─────────────────────────────
@@ -570,7 +583,13 @@ class InvoiceLineWrite(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
     item_id:     int | None = Field(None, ge=1)
+    # What a line without an item is for; the name of a new item.
     description: str = Field("", max_length=160)
+    # A scanned code the store has no item for: the item is made when
+    # the invoice is verified.
+    new_code:    str = Field("", max_length=CODE_LENGTH)
+    new_department_id: int | None = Field(None, ge=1)
+    new_price:   float | None = Field(None, ge=0, le=MAX_MONEY)
     # What was bought: quantity and unit cost count that.
     buy_unit:    Literal["each", "case"] = "each"
     units_per_case: int | None = Field(None, ge=1, le=1_000_000)
@@ -583,6 +602,9 @@ class InvoiceLineWrite(BaseModel):
     line_total:  float | None = Field(None, ge=0, le=MAX_MONEY)
 
 
+PaidHow = Literal["cash", "check", "bank"]
+
+
 class InvoiceWriteRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
@@ -590,18 +612,23 @@ class InvoiceWriteRequest(BaseModel):
     invoice_number: str = Field(..., min_length=1, max_length=60)
     invoice_date:   str = Field(..., min_length=10, max_length=10)
     due_date:       str | None = Field(None, min_length=10, max_length=10)
-    # Minus on a credit memo, or for empties taken back.
-    subtotal:       float = Field(0, ge=-MAX_MONEY, le=MAX_MONEY)
     tax:            float = Field(0, ge=-MAX_MONEY, le=MAX_MONEY)
-    other:          float = Field(0, ge=-MAX_MONEY, le=MAX_MONEY)
+    # The total printed on the paper, minus on a credit memo. Null = not
+    # typed: the total is what the lines and the tax add up to.
+    paper_total:    float | None = Field(None, ge=-MAX_MONEY, le=MAX_MONEY)
     status:         str = Field("open", pattern="^(open|paid)$")
     paid_on:        str | None = Field(None, min_length=10, max_length=10)
+    paid_how:       PaidHow | None = None
+    check_number:   str = Field("", max_length=40)
     notes:          str = Field("", max_length=500)
     # Paid from the register's cash (already in its payouts).
     paid_from_register: bool = False
     lines:          list[InvoiceLineWrite] = Field(
-        default_factory=list, max_length=200,
+        default_factory=list, max_length=300,
     )
+    # It matches the paper: its goods, costs and money count from now.
+    # Needs the Verify box.
+    verify:         bool = False
     # Goods of it were counted on its date: did they come after the
     # count? Asked (409 ``counted_same_day``) while it is not said.
     came_after_count: bool | None = None
@@ -615,17 +642,23 @@ class InvoiceUpdateRequest(BaseModel):
     invoice_date:   str | None = Field(None, min_length=10, max_length=10)
     due_date:       str | None = Field(None, min_length=10, max_length=10)
     clear_due_date: bool = False
-    subtotal:       float | None = Field(None, ge=-MAX_MONEY, le=MAX_MONEY)
     tax:            float | None = Field(None, ge=-MAX_MONEY, le=MAX_MONEY)
-    other:          float | None = Field(None, ge=-MAX_MONEY, le=MAX_MONEY)
+    # Sent as null = no longer typed; absent = left alone.
+    paper_total:    float | None = Field(None, ge=-MAX_MONEY, le=MAX_MONEY)
     status:         str | None = Field(None, pattern="^(open|paid)$")
     paid_on:        str | None = Field(None, min_length=10, max_length=10)
+    paid_how:       PaidHow | None = None
+    check_number:   str | None = Field(None, max_length=40)
     notes:          str | None = Field(None, max_length=500)
     paid_from_register: bool | None = None
     # Present = replace the full line set; absent = leave lines alone.
     lines:          list[InvoiceLineWrite] | None = Field(
-        None, max_length=200,
+        None, max_length=300,
     )
+    # True = it matches the paper, false = take that back (both need the
+    # Verify box). Absent: a verified invoice that changed is to be
+    # verified again.
+    verify:         bool | None = None
     came_after_count: bool | None = None
 
 
@@ -635,13 +668,19 @@ class InvoiceLineRow(BaseModel):
     id: int
     item_id: int | None
     item_name: str
-    # The linked item's scan code, so an edited line shows it and a
-    # blur on the code box keeps the link ("" when unlinked).
+    # The linked item's scan code ("" when unlinked).
     item_pos_code: str
     # The item's own case, for a line changed to the case.
     item_case_size: int | None
     item_case_cost: float | None
+    # What the item costs and sells at today. No price = the cashier
+    # types it.
+    item_cost: float | None
+    item_price: float | None
     description: str
+    new_code: str
+    new_department_id: int | None
+    new_price: float | None
     buy_unit: Literal["each", "case"]
     units_per_case: int | None
     is_return: bool
@@ -659,15 +698,26 @@ class InvoiceRow(BaseModel):
     invoice_number: str
     invoice_date: str
     due_date: str | None
-    subtotal: float
     tax: float
-    other: float
+    # What the vendor is owed, and the total typed from the paper (null
+    # = not typed).
     total: float
+    paper_total: float | None
     status: str
     paid_on: str | None
+    # "" = not paid, or paid before anybody was asked how.
+    paid_how: Literal["", "cash", "check", "bank"]
+    check_number: str
     notes: str
     paid_from_register: bool
     line_count: int
+    # New items that still miss a name, a department or a price.
+    new_items: int
+    # UTC. Null = to be verified; ``was_verified``: again.
+    verified_at: str | None
+    verified_by: str
+    was_verified: bool
+    entered_by: str
 
 
 class InvoiceDetail(InvoiceRow):
@@ -678,10 +728,24 @@ class InvoiceResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     invoice: InvoiceDetail
+    # This save verified it.
+    verified_now: bool
     # How many price-book items cost something else since this write,
     # and how many of them have a price to check now.
     items_cost_updated: int
     prices_to_check: int
+
+
+class InvoiceTabCounts(BaseModel):
+    """How many invoices each tab of the list has."""
+    model_config = ConfigDict(extra="forbid")
+
+    all: int
+    to_verify: int
+    not_paid: int
+    cash: int
+    check: int
+    bank: int
 
 
 class InvoiceListResponse(BaseModel):
@@ -691,3 +755,51 @@ class InvoiceListResponse(BaseModel):
     total: int
     page: int
     total_pages: int
+    counts: InvoiceTabCounts
+
+
+class VendorOwedRow(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    vendor_id: int
+    vendor_name: str
+    invoices: int
+    total: float
+    # The first day one of them is due.
+    next_due: str | None
+
+
+class VendorsOwedResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    rows: list[VendorOwedRow]
+    total: float
+
+
+InvoiceIds = Annotated[
+    list[Annotated[int, Field(ge=1)]], Field(min_length=1, max_length=200),
+]
+
+
+class PayInvoicesRequest(BaseModel):
+    """One payment for one or more invoices of a vendor."""
+    model_config = ConfigDict(extra="forbid")
+
+    invoice_ids:  InvoiceIds
+    paid_how:     PaidHow
+    paid_on:      str = Field(..., min_length=10, max_length=10)
+    check_number: str = Field("", max_length=40)
+    paid_from_register: bool = False
+
+
+class UnpayInvoicesRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    invoice_ids: InvoiceIds
+
+
+class PaidInvoicesResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    invoices: int
+    total: float

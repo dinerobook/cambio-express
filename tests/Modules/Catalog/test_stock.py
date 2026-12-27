@@ -31,6 +31,9 @@ def h(client, test_store_id):
 
 
 def _call(client, h, method, path, status=200, **body):
+    if path.startswith("/invoices") and method != "get":
+        # Verified as it is saved: only then are its goods in stock.
+        body = {"verify": True, **body}
     kwargs = {"json": body} if method in ("post", "put") else {}
     resp = getattr(client, method)(f"{API}{path}", headers=h, **kwargs)
     assert resp.status_code == status, resp.text

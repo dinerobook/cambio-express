@@ -44,6 +44,9 @@ def vendor(client, h):
 
 
 def _call(client, h, method, path, status=200, **body):
+    if path.startswith("/invoices") and method != "get":
+        # Verified as it is saved: only then does it count.
+        body = {"verify": True, **body}
     kwargs = {"json": body} if method in ("post", "put") else {}
     resp = getattr(client, method)(f"{API}{path}", headers=h, **kwargs)
     assert resp.status_code == status, resp.text
@@ -118,7 +121,7 @@ def test_goods_sent_back_and_free_goods_change_no_cost(client, h, day, vendor):
     item = _add(client, h, "1", cost=1.5)
     saved = _buy(
         client, h, vendor, day(), _case(item, 1, is_return=True),
-        _each(item, 5, 0), subtotal=-34.2,
+        _each(item, 5, 0),
     )
     assert saved["items_cost_updated"] == 0
     assert saved["invoice"]["total"] == -34.2

@@ -3,14 +3,15 @@
 The invariants under test:
   * invoice numbers unique per (store, vendor) — different vendors
     can reuse the same numbering,
-  * total = subtotal + tax + other (derived, never stored),
+  * the total is the paper's once typed, else what the lines and the
+    tax add up to,
   * line totals default to quantity × unit cost; a keyed printed
     amount wins,
-  * an invoice's lines set the cost of their items,
+  * a verified invoice's lines set the cost of their items,
   * marking paid → un-paid clears paid_on; lines replace-all on
     update,
-  * list filters by vendor / status / invoice-number search with
-    the shared pagination envelope,
+  * list filters by vendor / tab / search with the shared pagination
+    envelope and how many each tab has,
   * cashiers can read but not manage invoices.
 """
 from tests._modules import give_admin_boxes
@@ -51,9 +52,9 @@ def test_invoice_create_totals_and_line_math(client, test_store_id):
         "invoice_number": "INV-1001",
         "invoice_date": "2026-08-20",
         "due_date": "2026-09-05",
-        "subtotal": 480.00,
         "tax": 12.40,
-        "other": 7.60,
+        "paper_total": 500.00,
+        "verify": True,
         "lines": [
             # Derived line total: 24 × $1.10 = $26.40.
             {"item_id": item["id"], "quantity": 24, "unit_cost": 1.10},
@@ -66,7 +67,8 @@ def test_invoice_create_totals_and_line_math(client, test_store_id):
     body = resp.json()
     inv = body["invoice"]
     assert inv["vendor_name"] == "Frio Distributing"
-    assert inv["total"] == 500.00          # 480 + 12.40 + 7.60
+    # The paper's total is what is owed; the lines come to less.
+    assert (inv["total"], inv["paper_total"], inv["tax"]) == (500.0, 500.0, 12.4)
     assert inv["line_count"] == 2
     lines = {
         (line["item_id"], line["description"]): line
@@ -111,6 +113,7 @@ def test_an_invoice_changes_the_cost_of_its_items(client, test_store_id):
         "lines": [
             {"item_id": item["id"], "quantity": 12, "unit_cost": 0.95},
         ],
+        "verify": True,
     })
     assert resp.status_code == 201, resp.text
     assert resp.json()["items_cost_updated"] == 1
@@ -126,7 +129,6 @@ def test_invoice_update_status_and_lines(client, test_store_id):
         "vendor_id": vendor["id"],
         "invoice_number": "INV-3",
         "invoice_date": "2026-08-21",
-        "subtotal": 100.0,
         "lines": [{"description": "Old line", "quantity": 1,
                    "unit_cost": 100.0}],
     }).json()["invoice"]
@@ -173,13 +175,20 @@ def test_invoice_list_filters_and_delete(client, test_store_id):
         f"/api/v2/catalog/invoices?vendor_id={v1['id']}", headers=h,
     ).json()
     assert body["total"] == 2
-    assert set(body) == {"rows", "total", "page", "total_pages"}
+    assert set(body) == {"rows", "total", "page", "total_pages", "counts"}
+    assert body["counts"] == {
+        "all": 3, "to_verify": 3, "not_paid": 2, "cash": 0, "check": 0, "bank": 0,
+    }
     assert client.get(
-        "/api/v2/catalog/invoices?status=paid", headers=h,
-    ).json()["total"] == 1
+        "/api/v2/catalog/invoices?tab=not_paid", headers=h,
+    ).json()["total"] == 2
     assert client.get(
         "/api/v2/catalog/invoices?q=B-", headers=h,
     ).json()["total"] == 1
+    # The vendor's name finds its invoices too.
+    assert client.get(
+        "/api/v2/catalog/invoices?q=vendor a", headers=h,
+    ).json()["total"] == 2
 
     target = body["rows"][0]["id"]
     assert client.delete(
@@ -225,7 +234,7 @@ def test_invoices_are_the_purchases_box_not_the_price_book(client, test_store_id
 def _mk_invoice(client, h, vendor_id, number="INV-X", **overrides):
     body = {
         "vendor_id": vendor_id, "invoice_number": number,
-        "invoice_date": "2026-08-20", "subtotal": 10.0,
+        "invoice_date": "2026-08-20", "paper_total": 10.0,
     }
     body.update(overrides)
     resp = client.post("/api/v2/catalog/invoices", headers=h, json=body)
@@ -378,13 +387,13 @@ def test_invoice_update_fields_dates_and_money(client, test_store_id):
                       due_date="2026-09-01")
     url = f"/api/v2/catalog/invoices/{inv['id']}"
     resp = client.put(url, headers=h, json={
-        "invoice_date": "2026-08-01", "subtotal": 100.0, "tax": 8.25,
-        "other": 1.75, "notes": " fuel surcharge ",
+        "invoice_date": "2026-08-01", "paper_total": 110.0, "tax": 8.25,
+        "notes": " fuel surcharge ",
     })
     assert resp.status_code == 200, resp.text
     body = resp.json()["invoice"]
     assert body["invoice_date"] == "2026-08-01"
-    assert body["total"] == 110.0           # subtotal + tax + other
+    assert body["total"] == 110.0
     assert body["notes"] == "fuel surcharge"
     # Omitting due_date leaves it; clear_due_date removes it.
     assert body["due_date"] == "2026-09-01"
@@ -405,6 +414,7 @@ def test_changed_lines_change_the_cost_and_are_validated(
     resp = client.put(url, headers=h, json={
         "lines": [{"item_id": item["id"], "quantity": 2,
                    "unit_cost": 1.5}],
+        "verify": True,
     })
     assert resp.status_code == 200, resp.text
     assert resp.json()["items_cost_updated"] == 1
@@ -434,6 +444,7 @@ def test_invoice_line_total_keyed_amount_wins_and_unlinked_cost_skipped(
              "line_total": 9.5},
             {"item_id": item["id"], "unit_cost": 0},
         ],
+        "verify": True,
     })
     assert resp.status_code == 201, resp.text
     assert resp.json()["items_cost_updated"] == 0
@@ -450,8 +461,9 @@ def test_invoice_create_with_unknown_status_in_service_is_refused(
     request schema."""
     import pytest
     from api.Core.Database import SessionLocal
-    from api.Modules.Catalog.Services import (
-        CatalogConflictError, create_invoice, update_invoice,
+    from api.Modules.Catalog.Services.errors import CatalogConflictError
+    from api.Modules.Catalog.Services.invoices import (
+        create_invoice, update_invoice,
     )
     from datetime import date
     h = _admin(client, test_store_id)
@@ -472,16 +484,23 @@ def test_invoice_create_with_unknown_status_in_service_is_refused(
         db_.close()
 
 
-def test_invoice_list_status_filter_and_bad_status(client, test_store_id):
+def test_invoice_list_tabs_and_a_bad_tab(client, test_store_id):
     h = _admin(client, test_store_id)
     vendor = _mk_vendor(client, h)
     _mk_invoice(client, h, vendor["id"], "OPEN-1")
     _mk_invoice(client, h, vendor["id"], "PAID-1", status="paid",
-                paid_on="2026-08-21")
-    rows = client.get("/api/v2/catalog/invoices?status=paid",
-                      headers=h).json()["rows"]
+                paid_on="2026-08-21", paid_how="check", check_number="1042")
+    for tab, found in (
+        ("", ["PAID-1", "OPEN-1"]), ("check", ["PAID-1"]), ("cash", []),
+        ("not_paid", ["OPEN-1"]), ("to_verify", ["PAID-1", "OPEN-1"]),
+    ):
+        rows = client.get(f"/api/v2/catalog/invoices?tab={tab}",
+                          headers=h).json()["rows"]
+        assert [r["invoice_number"] for r in rows] == found, tab
+    # Found by the number of the check that paid it.
+    rows = client.get("/api/v2/catalog/invoices?q=1042", headers=h).json()["rows"]
     assert [r["invoice_number"] for r in rows] == ["PAID-1"]
-    assert client.get("/api/v2/catalog/invoices?status=void",
+    assert client.get("/api/v2/catalog/invoices?tab=void",
                       headers=h).status_code == 422
 
 
@@ -591,10 +610,14 @@ def test_invoice_vendor_change_without_clash_and_no_op_pair(
 def test_invoice_list_sorts_by_column(client, test_store_id):
     h = _admin(client, test_store_id)
     vendor = _mk_vendor(client, h)
-    for number, day, subtotal in [("B-2", "2026-08-01", 50.0), ("A-1", "2026-08-03", 900.0), ("C-3", "2026-08-02", 10.0)]:
+    last = _mk_vendor(client, h, "zeta")
+    for number, day, total, whose in [
+        ("B-2", "2026-08-01", 50.0, vendor), ("A-1", "2026-08-03", 900.0, last),
+        ("C-3", "2026-08-02", 10.0, vendor),
+    ]:
         resp = client.post("/api/v2/catalog/invoices", headers=h, json={
-            "vendor_id": vendor["id"], "invoice_number": number,
-            "invoice_date": day, "subtotal": subtotal,
+            "vendor_id": whose["id"], "invoice_number": number,
+            "invoice_date": day, "paper_total": total,
         })
         assert resp.status_code == 201, resp.text
 
@@ -604,7 +627,7 @@ def test_invoice_list_sorts_by_column(client, test_store_id):
         return [r["invoice_number"] for r in resp.json()["rows"]]
 
     assert numbers("") == ["A-1", "C-3", "B-2"]                  # newest date first
-    assert numbers("sort=number&dir=asc") == ["A-1", "B-2", "C-3"]
+    assert numbers("sort=vendor&dir=desc") == ["A-1", "C-3", "B-2"]
     assert numbers("sort=total&dir=desc") == ["A-1", "B-2", "C-3"]
     assert numbers("sort=date&dir=asc&per_page=2") == ["B-2", "C-3"]
     assert client.get("/api/v2/catalog/invoices?dir=up", headers=h).status_code == 422
@@ -615,7 +638,7 @@ def test_an_invoice_keeps_whether_the_register_paid_it(client, test_store_id):
     Purchases; an invoice nobody ticked is not from the register."""
     h = _admin(client, test_store_id)
     vendor = _mk_vendor(client, h)
-    body = {"vendor_id": vendor["id"], "invoice_date": "2026-08-01", "subtotal": 5.0}
+    body = {"vendor_id": vendor["id"], "invoice_date": "2026-08-01", "paper_total": 5.0}
 
     def add(number, **over):
         resp = client.post("/api/v2/catalog/invoices", headers=h, json={
@@ -626,7 +649,8 @@ def test_an_invoice_keeps_whether_the_register_paid_it(client, test_store_id):
 
     assert add("1")["paid_from_register"] is False
     ticked = add("2", status="paid", paid_from_register=True)
-    assert ticked["paid_from_register"] is True
+    # From the register is cash.
+    assert (ticked["paid_from_register"], ticked["paid_how"]) == (True, "cash")
     url = f"/api/v2/catalog/invoices/{ticked['id']}"
     # A save that does not mention it leaves it.
     kept = client.put(url, headers=h, json={"notes": "x"}).json()["invoice"]
@@ -676,7 +700,7 @@ def test_money_past_what_the_database_holds_is_refused(client, test_store_id):
     vendor = _mk_vendor(client, h)["id"]
     r = client.post("/api/v2/catalog/invoices", headers=h, json={
         "vendor_id": vendor, "invoice_number": "1", "invoice_date": "2026-08-01",
-        "subtotal": 1e18,
+        "paper_total": 1e18,
     })
     assert r.status_code == 422
 
@@ -719,12 +743,15 @@ def test_an_open_invoice_was_paid_by_nothing_yet(client, test_store_id):
     vendor = _mk_vendor(client, h, "Open vendor")
     invoice = client.post("/api/v2/catalog/invoices", headers=h, json={
         "vendor_id": vendor["id"], "invoice_number": "OPEN-1",
-        "invoice_date": "2026-08-20", "subtotal": 10, "status": "open",
+        "invoice_date": "2026-08-20", "paper_total": 10, "status": "open",
         "paid_on": "2026-08-21", "paid_from_register": True, "lines": [],
+        "paid_how": "check", "check_number": "7",
     })
     assert invoice.status_code == 201, invoice.text
     row = invoice.json()["invoice"]
-    assert (row["paid_on"], row["paid_from_register"]) == (None, False)
+    assert (
+        row["paid_on"], row["paid_from_register"], row["paid_how"], row["check_number"],
+    ) == (None, False, "", "")
 
 
 def test_a_line_is_capped_so_its_total_fits(client, test_store_id):
@@ -735,7 +762,7 @@ def test_a_line_is_capped_so_its_total_fits(client, test_store_id):
     ):
         resp = client.post("/api/v2/catalog/invoices", headers=h, json={
             "vendor_id": vendor["id"], "invoice_number": "BIG-1",
-            "invoice_date": "2026-08-20", "subtotal": 10,
+            "invoice_date": "2026-08-20", "paper_total": 10,
             "lines": [{"description": "x", **line}],
         })
         assert resp.status_code == 422, line

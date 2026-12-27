@@ -30,7 +30,7 @@ class LeftOut:
     name: str
     amount_cents: int
     # derived | commission | subtotal | carried: Daily book lines.
-    # paid_from_register: a vendor invoice.
+    # paid_from_register | to_verify: vendor invoices.
     # fuel_invoices | lottery_line | typed | choice:
     # bank rows and typed money the books already hold.
     # real_commission: an estimate the real figure replaced.

@@ -184,6 +184,7 @@ def test_a_purchase_invoice_writes_the_history(client, h):
         "vendor_id": vendor["id"], "invoice_number": "1",
         "invoice_date": "2026-12-20",
         "lines": [{"item_id": item["id"], "quantity": 2, "unit_cost": 1.1}],
+        "verify": True,
     })
     assert resp.status_code == 201 and resp.json()["items_cost_updated"] == 1
     top = _changes(client, h, item)[0]

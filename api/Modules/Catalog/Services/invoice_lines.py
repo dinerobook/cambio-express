@@ -1,0 +1,258 @@
+"""The lines of a purchase invoice, from the scan to the shelf.
+
+* A line was bought by the case or by the piece (``buy_unit``); its
+  quantity and unit cost count that, ``units_per_case`` how many a case
+  holds. Goods sent back (``is_return``) keep plus figures.
+* A scanned code the store has no item for waits on its line
+  (``new_code``, with the name, department and price typed so far). The
+  item is made when the invoice is verified, once per code however many
+  lines have it. Made somewhere else meanwhile: the line is that item's.
+* The goods go on a shelf when the invoice is verified
+  (``shelf_item_id``: the item's own, or its single's for a carton).
+  Empty = never verified yet. Goods once on a shelf stay on that one,
+  also when the item becomes a carton later.
+* An item counted on the invoice's own date: were these goods on the
+  shelf by then, or did they come (or go back) after it? The person says
+  it once (``CountQuestion``, ``came_after_count``), so stock never
+  counts them twice. The answer is each line's own.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any, Iterable
+
+from sqlalchemy.orm import Session
+
+from api.Core.Clock import utc_now
+from api.Core.Money import to_cents
+from api.Modules.Catalog.Models import (
+    PriceBookItem, PurchaseInvoice, PurchaseInvoiceLine,
+)
+from api.Modules.Catalog.Services.barcodes import normalize_scan_code
+from api.Modules.Catalog.Services.errors import (
+    CatalogConflictError, CatalogNotFoundError, CountQuestion,
+)
+from api.Modules.Catalog.Services.items import create_item
+from api.Modules.Catalog.Services.prices import By
+from api.Modules.Catalog.Services.products import lookup_scan_code
+from api.Modules.Catalog.Services.stock import counted_on_day
+from api.Modules.DayClose.Models import Department
+
+
+def _items_of(
+    db: Session, store_id: int, lines: list[dict[str, Any]],
+) -> list[PriceBookItem | None]:
+    """The item of each line: the one picked, else the one its scanned
+    code is by now."""
+    wanted = {int(line["item_id"]) for line in lines if line.get("item_id")}
+    items = {
+        int(item.id): item for item in db.query(PriceBookItem).filter(
+            PriceBookItem.store_id == store_id, PriceBookItem.id.in_(wanted),
+        )
+    }
+    if wanted - set(items):
+        raise CatalogNotFoundError("Item not found.")
+    by_code: dict[str, PriceBookItem | None] = {}
+    out: list[PriceBookItem | None] = []
+    for line in lines:
+        code = str(line.get("new_code") or "").strip()
+        if line.get("item_id"):
+            out.append(items[int(line["item_id"])])
+        elif code:
+            if code not in by_code:
+                by_code[code] = lookup_scan_code(db, store_id, code).item
+            out.append(by_code[code])
+        else:
+            out.append(None)
+    return out
+
+
+def build_lines(
+    db: Session, store_id: int, lines: list[dict[str, Any]],
+    before: Iterable[PurchaseInvoiceLine] = (),
+) -> list[PurchaseInvoiceLine]:
+    """``before``: the lines these replace. Goods already on a shelf
+    stay on it, with what was said about the count."""
+    on_shelf = {
+        int(line.item_id): line for line in before
+        if line.item_id is not None and line.shelf_item_id is not None
+    }
+    out: list[PurchaseInvoiceLine] = []
+    for line, item in zip(lines, _items_of(db, store_id, lines)):
+        by_case = line.get("buy_unit") == "case"
+        quantity = float(line.get("quantity") or 1.0)
+        unit_cost_cents = to_cents(line.get("unit_cost") or 0)
+        line_total, price = line.get("line_total"), line.get("new_price")
+        was = on_shelf.get(int(item.id)) if item is not None else None
+        code = "" if item is not None else str(line.get("new_code") or "").strip()
+        out.append(PurchaseInvoiceLine(
+            store_id=store_id,
+            item_id=item.id if item is not None else None,
+            item=item,
+            shelf_item_id=was.shelf_item_id if was is not None else None,
+            shelf_units=was.shelf_units if was is not None else None,
+            came_after_count_at=(
+                was.came_after_count_at if was is not None else None
+            ),
+            description=str(line.get("description") or "").strip(),
+            new_code=code,
+            new_department_id=line.get("new_department_id") if code else None,
+            new_price_cents=(
+                to_cents(price) if code and price is not None else None
+            ),
+            quantity=quantity,
+            buy_unit="case" if by_case else "each",
+            units_per_case=line.get("units_per_case") if by_case else None,
+            is_return=bool(line.get("is_return")),
+            unit_cost_cents=unit_cost_cents,
+            # The printed extended amount wins when keyed; otherwise
+            # quantity × unit cost.
+            line_total_cents=(
+                to_cents(line_total) if line_total is not None
+                else round(quantity * unit_cost_cents)
+            ),
+        ))
+    return out
+
+
+# ── New items ──────────────────────────────────────────────
+
+
+@dataclass
+class NewItem:
+    """A scanned code the store does not sell yet, from all the lines
+    that have it."""
+
+    code: str
+    name: str = ""
+    department_id: int | None = None
+    price_cents: int = 0
+    lines: list[PurchaseInvoiceLine] = field(default_factory=list)
+
+    def finished(self, departments: set[int]) -> bool:
+        """It has a name, a price and a department. A store without any
+        department is not asked for one."""
+        return bool(
+            self.name and self.price_cents > 0
+            and (not departments or self.department_id in departments)
+        )
+
+
+def new_items(invoice: PurchaseInvoice) -> list[NewItem]:
+    """Two spellings of one barcode are one item."""
+    found: dict[str, NewItem] = {}
+    for line in invoice.lines:
+        if line.item_id is not None or not line.new_code:
+            continue
+        code = str(line.new_code)
+        new = found.setdefault(
+            normalize_scan_code(code).key or code, NewItem(code),
+        )
+        new.name = new.name or str(line.description or "")
+        new.department_id = new.department_id or line.new_department_id
+        new.price_cents = new.price_cents or int(line.new_price_cents or 0)
+        new.lines.append(line)
+    return list(found.values())
+
+
+def live_departments(db: Session, store_id: int) -> set[int]:
+    return {
+        int(row_id) for (row_id,) in db.query(Department.id).filter(
+            Department.store_id == store_id, Department.is_active.is_(True),
+        )
+    }
+
+
+def to_finish(invoice: PurchaseInvoice, departments: set[int]) -> int:
+    """How many new items still miss a name, a department or a price."""
+    return sum(not new.finished(departments) for new in new_items(invoice))
+
+
+def make_new_items(db: Session, invoice: PurchaseInvoice, by_name: str) -> None:
+    """Every scanned code nobody sells yet becomes an item of the store."""
+    store_id = int(invoice.store_id)
+    departments = live_departments(db, store_id)
+    made: list[tuple[NewItem, PriceBookItem]] = []
+    missing = 0
+    for new in new_items(invoice):
+        item = lookup_scan_code(db, store_id, new.code).item
+        if item is None and not new.finished(departments):
+            missing += 1
+        elif item is None:
+            item = create_item(db, store_id, {
+                "pos_code": new.code, "name": new.name,
+                "department_id": new.department_id if departments else None,
+                "price": new.price_cents / 100.0,
+            }, by=By("invoice", by_name))
+        if item is not None:
+            made.append((new, item))
+    if missing:
+        raise CatalogConflictError(
+            "Finish 1 new item first." if missing == 1
+            else f"Finish {missing} new items first."
+        )
+    for new, item in made:
+        for line in new.lines:
+            line.item, line.item_id = item, item.id
+            line.description = line.new_code = ""
+            line.new_department_id = line.new_price_cents = None
+
+
+# ── The shelf ──────────────────────────────────────────────
+
+
+def check_cases(invoice: PurchaseInvoice) -> None:
+    for line in invoice.lines:
+        if line.item is not None and line.buy_unit == "case" and not line.units_per_case:
+            raise CatalogConflictError(
+                f'Type how many are in a case of "{line.item.name}".'
+            )
+
+
+def put_on_shelves(
+    db: Session, invoice: PurchaseInvoice, answer: bool | None, *,
+    moved: bool,
+) -> None:
+    """The goods of a verified invoice go on their shelves. Some of them
+    were counted on its own date: did they come after? What was already
+    said stays, unless the invoice has another date now (``moved``)."""
+    lines = [line for line in invoice.lines if line.item is not None]
+    known = {} if moved else {
+        line.shelf: line.came_after_count_at
+        for line in lines if line.shelf_item_id is not None
+    }
+    fresh: dict[int, list[PurchaseInvoiceLine]] = {}
+    for line in lines:
+        if line.shelf_item_id is None:
+            line.shelf_item_id = line.item.pack_of_item_id or line.item.id
+            line.shelf_units = (
+                line.item.pack_units if line.item.pack_of_item_id else 1
+            )
+        line.came_after_count_at = known.get(line.shelf)
+        if line.shelf not in known:
+            fresh.setdefault(line.shelf, []).append(line)
+    counted = counted_on_day(
+        db, int(invoice.store_id), set(fresh), invoice.invoice_date,
+    ) if fresh else {}
+    if not counted:
+        return
+    if answer is None:
+        raise CountQuestion(min(counted.values()), len(counted) - 1)
+    now = utc_now()
+    for shelf in counted:
+        for line in fresh[shelf]:
+            line.came_after_count_at = now if answer else None
+
+
+def off_the_shelves(invoice: PurchaseInvoice) -> None:
+    """Its date changed while it is not verified: where its goods go,
+    and the count of that day, are asked again when it is."""
+    for line in invoice.lines:
+        line.shelf_item_id = line.shelf_units = line.came_after_count_at = None
+
+
+__all__ = [
+    "NewItem", "build_lines", "check_cases", "live_departments",
+    "make_new_items", "new_items", "off_the_shelves", "put_on_shelves",
+    "to_finish",
+]

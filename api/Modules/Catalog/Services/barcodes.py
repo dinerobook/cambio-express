@@ -91,6 +91,26 @@ def normalize_scan_code(raw: object) -> ScanCode:
     return ScanCode(code, "custom", code.upper())
 
 
+def short_barcode_in_full(raw: object) -> str | None:
+    """The 12 digits a short barcode (UPC-E, the 8 digits on a can or a
+    small pack) stands for; None when it is not one. A scanner reads the
+    short one, a price book often has the long one."""
+    code = str(raw if raw is not None else "").strip()
+    if len(code) != 8 or not (code.isascii() and code.isdigit()) or code[0] not in "01":
+        return None
+    a, last = code[1:6], code[6]
+    if last in "012":
+        body = f"{a[:2]}{last}0000{a[2:]}"
+    elif last == "3":
+        body = f"{a[:3]}00000{a[3:]}"
+    elif last == "4":
+        body = f"{a[:4]}00000{a[4]}"
+    else:
+        body = f"{a}0000{last}"
+    full = f"{code[0]}{body}{code[7]}"
+    return full if has_valid_check_digit(full) else None
+
+
 def shown_code(key: str) -> str:
     """A shared product's key the way it is printed under its barcode:
     a GTIN-14 without the zeros that only pad it."""
@@ -121,6 +141,6 @@ def spellings(raw: object) -> list[str]:
 
 __all__ = [
     "MAX_CODE_LENGTH", "SHARED_FROM", "ScanCode", "ScanKind", "check_digit",
-    "has_valid_check_digit", "normalize_scan_code", "shown_code",
-    "spellings",
+    "has_valid_check_digit", "normalize_scan_code", "short_barcode_in_full",
+    "shown_code", "spellings",
 ]

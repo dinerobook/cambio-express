@@ -21,9 +21,10 @@ columns in this module, ever.
 from __future__ import annotations
 
 from sqlalchemy import (
-    BigInteger, Boolean, Column, Date, DateTime, Float, ForeignKey, Index,
-    Integer, String, UniqueConstraint, false, true,
+    BigInteger, Boolean, Column, ColumnElement, Date, DateTime, Float,
+    ForeignKey, Index, Integer, String, UniqueConstraint, false, true,
 )
+from sqlalchemy.ext.hybrid import hybrid_property
 from sqlalchemy.orm import relationship
 
 from api.Core.Database import Base
@@ -313,6 +314,9 @@ class Product(Base):
 # Invoice lifecycle. Not a DB enum so a future state ("disputed",
 # "credited") lands without a migration.
 INVOICE_STATUSES = ("open", "paid")
+# How an invoice was paid ("" = not paid, or paid before 2026-12-26,
+# when nobody was asked).
+PAID_HOW = ("cash", "check", "bank")
 BUY_UNITS = ("each", "case")
 
 
@@ -331,14 +335,19 @@ class PurchaseInvoice(Base):
     due_date       = Column(Date, nullable=True)
     subtotal_cents = Column(BigInteger, nullable=False, default=0)
     tax_cents      = Column(BigInteger, nullable=False, default=0)
-    # Freight, deposits, CRV, misc surcharges — anything on the
-    # paper that isn't merchandise or tax.
+    # Always 0 since 2026-12-26: freight or a deposit is a line without
+    # an item. The column waits for a migration that drops it.
     other_cents    = Column(BigInteger, nullable=False, default=0)
-    subtotal = DollarView("subtotal_cents")
+    # The total was typed from the paper: it is what the vendor is owed,
+    # whatever the lines add up to. Else the total follows the lines.
+    total_typed    = Column(Boolean, nullable=False, default=False, server_default=false())
     tax      = DollarView("tax_cents")
-    other    = DollarView("other_cents")
     status   = Column(String(16), nullable=False, default="open")
     paid_on  = Column(Date, nullable=True)
+    # One of PAID_HOW, and the check's number when there is one. Several
+    # invoices paid with one check carry the same number.
+    paid_how     = Column(String(8), nullable=False, default="", server_default="")
+    check_number = Column(String(40), nullable=False, default="", server_default="")
     # Paid from the register's cash: the register's payouts already
     # hold it, so the Retail P&L does not count it again.
     paid_from_register = Column(
@@ -346,10 +355,20 @@ class PurchaseInvoice(Base):
     )
     notes      = Column(String(500), nullable=False, default="")
     created_by = Column(Integer, ForeignKey("tenancy_user.id"), nullable=True)
+    created_by_name = Column(String(120), nullable=False, default="", server_default="")
     created_at = Column(DateTime, default=utc_now)
     updated_at = Column(
         DateTime, default=utc_now, onupdate=utc_now,
     )
+    # NULL = nobody compared it with the paper yet: its goods are not in
+    # stock, its costs are not the items', and the Retail P&L waits for
+    # it (owner, 2026-12-26). A verified invoice that is changed goes
+    # back to NULL.
+    verified_at      = Column(DateTime, nullable=True)
+    verified_by_name = Column(String(120), nullable=False, default="", server_default="")
+    # When it counted for the first time; a correction keeps it. A cost
+    # typed by hand since then stays (``item_costs.py``).
+    first_verified_at = Column(DateTime, nullable=True)
     __table_args__ = (
         UniqueConstraint("store_id", "vendor_id", "invoice_number"),
     )
@@ -357,20 +376,23 @@ class PurchaseInvoice(Base):
     vendor = relationship("Vendor")
     lines  = relationship(
         "PurchaseInvoiceLine", backref="invoice",
-        cascade="all, delete-orphan",
+        cascade="all, delete-orphan", order_by="PurchaseInvoiceLine.id",
     )
 
-    @property
+    @hybrid_property
     def total_cents(self) -> int:
-        """Invoice total — derived, never stored (subtotal + tax +
-        other). Line items are supporting detail: their sum is NOT
-        forced to equal the subtotal (partial line entry is fine —
-        variance is surfaced, never blocked)."""
+        """What the vendor is owed. The lines need not come to it: a
+        difference is shown, never blocked."""
         return (
             int(self.subtotal_cents or 0)
             + int(self.tax_cents or 0)
             + int(self.other_cents or 0)
         )
+
+    @total_cents.inplace.expression
+    @classmethod
+    def _total_cents(cls) -> ColumnElement[int]:
+        return cls.subtotal_cents + cls.tax_cents + cls.other_cents
 
 
 class PurchaseInvoiceLine(Base):
@@ -386,6 +408,13 @@ class PurchaseInvoiceLine(Base):
         Integer, ForeignKey("retail_price_book_item.id"), nullable=True, index=True,
     )
     description = Column(String(160), nullable=False, default="")
+    # A scanned code the store has no item for yet: the item is made
+    # from these (its name is ``description``) when the invoice is
+    # verified, and the line is that item's from then on. The department
+    # is only a number here: one deleted since is asked for again.
+    new_code          = Column(String(CODE_LENGTH), nullable=False, default="", server_default="")
+    new_department_id = Column(Integer, nullable=True)
+    new_price_cents   = Column(BigInteger, nullable=True)
     # Quantity can be fractional (weighted goods, split cases) —
     # Float like gallons/hourly_rate: a measure, not money.
     # Always plus, also for goods sent back (``is_return``).
@@ -399,9 +428,10 @@ class PurchaseInvoiceLine(Base):
     # Set when these goods came after a count made on the same day: they
     # add to that count, never to one made later.
     came_after_count_at = Column(DateTime, nullable=True)
-    # A carton's goods went on the shelf of its single, this many of it
-    # in each. Written when the line is: a carton linked or taken off
-    # later moves no goods of the past. NULL = the item's own shelf.
+    # Whose shelf the goods went on and how many singles each is: the
+    # item's own, or its single's for a carton. Written when the invoice
+    # is verified: a carton linked or taken off later moves no goods of
+    # the past. NULL = never verified yet.
     shelf_item_id = Column(
         Integer, ForeignKey("retail_price_book_item.id"), nullable=True,
     )
@@ -417,6 +447,12 @@ class PurchaseInvoiceLine(Base):
     item = relationship("PriceBookItem", foreign_keys=[item_id])
 
     @property
+    def signed_cents(self) -> int:
+        """What it puts on the invoice: minus for goods sent back."""
+        cents = int(self.line_total_cents or 0)
+        return -cents if self.is_return else cents
+
+    @property
     def shelf(self) -> int:
         """The item whose stock these goods are."""
         return int(self.shelf_item_id or self.item_id)
@@ -429,7 +465,7 @@ class PurchaseInvoiceLine(Base):
 
 
 __all__ = [
-    "BUY_UNITS", "INVOICE_STATUSES", "ItemCost", "ItemCount",
+    "BUY_UNITS", "INVOICE_STATUSES", "ItemCost", "ItemCount", "PAID_HOW",
     "PriceBookItem", "Product",
     "PurchaseInvoice", "PurchaseInvoiceLine", "Vendor",
 ]

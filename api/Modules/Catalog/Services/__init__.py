@@ -2,8 +2,8 @@
 
 Vendors here; items in ``items.py``, their categories and price groups
 in ``item_lists.py``, prices over time in ``prices.py`` and
-``register_prices.py``, purchase invoices in ``invoices.py``, costs by
-date in ``item_costs.py``, Prices to check in ``price_checks.py``, stock
+``register_prices.py``, purchase invoices in ``invoices.py`` with
+``invoice_lines.py`` and ``invoice_payments.py``, costs by date in ``item_costs.py``, Prices to check in ``price_checks.py``, stock
 in ``stock.py``, the shared products in ``products.py`` and
 ``product_admin.py``. All store
 lookups pin to ``store_id`` — cross-store access is impossible by
@@ -20,10 +20,6 @@ from sqlalchemy.orm import Session
 from api.Modules.Catalog.Models import PriceBookItem, PurchaseInvoice, Vendor
 from api.Modules.Catalog.Services.errors import (
     CatalogConflictError, CatalogNotFoundError,
-)
-from api.Modules.Catalog.Services.invoices import (
-    create_invoice, delete_invoice, invoices_query, live_invoice,
-    update_invoice,
 )
 from api.Modules.Catalog.Services.items import (
     create_item, delete_item, items_query, live_item, live_vendor, update_item,
@@ -134,17 +130,13 @@ def delete_vendor(db: Session, store_id: int, vendor_id: int) -> Vendor:
 __all__ = [
     "CatalogConflictError",
     "CatalogNotFoundError",
-    "create_invoice",
     "create_item",
     "create_vendor",
-    "delete_invoice",
     "delete_item",
     "delete_vendor",
-    "invoices_query",
     "items_query",
     "list_vendors",
     "live_item",
-    "live_invoice", "update_invoice",
     "update_item",
     "update_vendor",
 ]

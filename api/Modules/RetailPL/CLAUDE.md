@@ -35,7 +35,7 @@ engine (2026-12-22). Every total is worked out on each read
 | Part | From |
 |---|---|
 | Sales, cost, expenses | the Daily book's lines by their category (`BUILTIN_CATEGORY`, a store's own by the chart of accounts); sales tax and other liabilities are not sales |
-| Cost of goods | also Retail → Purchases by invoice date, paid or not; one ticked "Paid from the register's cash" is already the Daily book's Purchases (`paid_from_register`) |
+| Cost of goods | also Retail → Purchases by invoice date, paid or not, once **verified**; until then it is named under "Not counted" (`to_verify`). One paid from the register's cash is already the Daily book's Purchases, verified or not (`paid_from_register`) |
 | Fuel | the Daily book's fuel sales; the cost is the tanks' weighted average (`api/Modules/Fuel/Services/cost.py`) |
 | Lottery | the commission only: a Daily book commission line, else typed, else the estimate |
 | Other commissions | the estimate, on their own line |

@@ -8,6 +8,7 @@ from datetime import date, datetime, timedelta
 
 import pytest
 
+from api.Core.Clock import utc_now
 from api.Modules.RetailPL.Models import RetailPLBankLine, RetailPLEntry
 from api.Modules.RetailPL.Services import automatic_pl, retail_pl
 from api.Modules.RetailPL.Services.entries import save_entry
@@ -333,7 +334,7 @@ def test_a_day_with_only_the_closing_cash_is_no_profit():
 # ── Goods ────────────────────────────────────────────────────
 
 
-def _invoice(sid, cents, *, from_register=False):
+def _invoice(sid, cents, *, from_register=False, verified=True):
     from api.Modules.Catalog.Models import PurchaseInvoice, Vendor
     v = Vendor(store_id=sid, name=f"V{cents}")
     db.session.add(v)
@@ -342,6 +343,7 @@ def _invoice(sid, cents, *, from_register=False):
         store_id=sid, vendor_id=v.id, invoice_number=str(cents),
         invoice_date=D, subtotal_cents=cents, tax_cents=100, other_cents=50,
         paid_from_register=from_register,
+        verified_at=utc_now() if verified else None,
     ))
     db.session.commit()
 
@@ -356,6 +358,22 @@ def test_an_invoice_paid_from_the_register_is_counted_once():
     assert pl.cost_cents == 5_150 + 30_150
     assert _why(pl) == {("invoices", "paid_from_register"): 5_150}
     assert not pl.checks.no_goods_cost
+
+
+def test_an_invoice_counts_once_it_is_verified():
+    with db_session():
+        sid = _store("pl-to-verify")
+        _day(sid, taxable_sales=100_000, paid_out_purchases=5_150)
+        _invoice(sid, 30_000, verified=False)
+        _invoice(sid, 20_000)
+        # From the register's cash it is in the Daily book already.
+        _invoice(sid, 5_000, from_register=True, verified=False)
+        pl = _pl(sid)
+    assert pl.cost_cents == 5_150 + 20_150
+    assert _why(pl) == {
+        ("invoices", "paid_from_register"): 5_150,
+        ("invoices", "to_verify"): 30_150,
+    }
 
 
 def test_sales_with_no_cost_of_goods_are_named():

@@ -5,9 +5,9 @@ nobody is made to count a whole store to use the page.
 
     on hand = last count + received since − sold since
 
-* **Received** is the purchase invoices dated after the count. One of
-  the same date adds only when its goods came after the count
-  (``came_after_count_at``, asked once when the invoice is saved).
+* **Received** is the verified purchase invoices dated after the count.
+  One of the same date adds only when its goods came after the count
+  (``came_after_count_at``, asked once when the invoice is verified).
   Goods sent back to a vendor count minus. One dated ahead adds on its
   own day.
 * **Sold** is the register's own lines: by the minute around the day of
@@ -153,6 +153,7 @@ def _add_received(db: Session, store_id: int, stocks: dict[int, Stock]) -> None:
           .join(PurchaseInvoice, PurchaseInvoice.id == PurchaseInvoiceLine.invoice_id)
           .filter(
               PurchaseInvoice.store_id == store_id,
+              PurchaseInvoice.verified_at.isnot(None),
               PurchaseInvoice.invoice_date >= first,
               PurchaseInvoice.invoice_date <= store_local_today(db, store_id),
           )

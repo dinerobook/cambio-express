@@ -24,7 +24,9 @@ from sqlalchemy import Table, insert as sa_insert
 from sqlalchemy.orm import Session
 
 from api.Modules.Catalog.Models import PriceBookItem, Product
-from api.Modules.Catalog.Services.barcodes import ScanCode, normalize_scan_code
+from api.Modules.Catalog.Services.barcodes import (
+    ScanCode, normalize_scan_code, short_barcode_in_full,
+)
 
 NAME_MAX = 160
 SIZE_MAX = 40
@@ -143,9 +145,7 @@ class ScanLookup:
     product: Product | None
 
 
-def lookup_scan_code(db: Session, store_id: int, raw: str) -> ScanLookup:
-    """What the price book knows about a scanned code. Read-only."""
-    code = normalize_scan_code(raw)
+def _known_as(db: Session, store_id: int, code: ScanCode) -> ScanLookup:
     product = (
         db.query(Product).filter(Product.gtin == code.key).first()
         if code.key else None
@@ -169,6 +169,21 @@ def lookup_scan_code(db: Session, store_id: int, raw: str) -> ScanLookup:
     if product is not None and not product.is_active:
         product = None
     return ScanLookup(code=code, item=item, product=product)
+
+
+def lookup_scan_code(db: Session, store_id: int, raw: str) -> ScanLookup:
+    """What the price book knows about a scanned code. A short barcode
+    the store does not have is looked up by its 12 digits too.
+    Read-only."""
+    found = _known_as(db, store_id, normalize_scan_code(raw))
+    full = short_barcode_in_full(raw)
+    if found.item is not None or full is None:
+        return found
+    long = _known_as(db, store_id, normalize_scan_code(full))
+    return ScanLookup(
+        code=found.code, item=long.item,
+        product=found.product or long.product,
+    )
 
 
 __all__ = [

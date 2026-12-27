@@ -12,14 +12,14 @@ late never changes what an item costs today.
   (``settle_costs``): what its lines of the item came to, free
   goods included, over how many single items that was. Goods sent back
   never change a cost, and neither does an invoice where the item was
-  all free.
+  all free. Only a verified invoice says what anything cost.
 * The newest invoice of an item beats a cost typed by hand before it was
-  saved: its cost begins again on the day it was saved. An older invoice
+  verified: its cost begins again on the day it was. An older invoice
   does not: today's cost stays.
 * The invoice rows are worked out from ALL the invoices of the item each
-  time one of them is saved, corrected or deleted (``settle_costs``), so
-  the order they were typed in, or a correction, never matters. Each
-  counts as set when it was first saved: it beats neither a later
+  time one of them is verified, corrected or deleted (``settle_costs``),
+  so the order they were typed in, or a correction, never matters. Each
+  counts as set when it was first verified: it beats neither a later
   invoice nor a cost typed since.
 * A carton and its single share one cost: whichever was bought or typed
   (``share_cost``) sets the cost of all of them, each by how many
@@ -157,8 +157,9 @@ class _Bill:
     bought: Bought
 
     @property
-    def saved_at(self) -> datetime:
-        return self.invoice.created_at or datetime.combine(
+    def counted_at(self) -> datetime:
+        """When it was verified for the first time."""
+        return self.invoice.first_verified_at or datetime.combine(
             self.invoice.invoice_date, time(),
         )
 
@@ -166,8 +167,8 @@ class _Bill:
 def _bills(
     db: Session, store_id: int, roots: set[int], without: int | None,
 ) -> dict[int, list[_Bill]]:
-    """Family → the invoices it was bought on, oldest first. Not one
-    where it was all free, nor goods sent back."""
+    """Family → the verified invoices it was bought on, oldest first.
+    Not one where it was all free, nor goods sent back."""
     root = func.coalesce(PriceBookItem.pack_of_item_id, PriceBookItem.id)
     query = (
         db.query(PurchaseInvoiceLine, PurchaseInvoice, PriceBookItem)
@@ -175,6 +176,7 @@ def _bills(
           .join(PriceBookItem, PriceBookItem.id == PurchaseInvoiceLine.item_id)
           .filter(
               PurchaseInvoice.store_id == store_id, root.in_(roots),
+              PurchaseInvoice.verified_at.isnot(None),
               PurchaseInvoiceLine.is_return.is_(False),
           )
           .order_by(
@@ -204,27 +206,28 @@ _Begins = tuple[date, datetime, _Bill]
 
 
 def _begins(bills: list[_Bill], zone: str) -> list[_Begins]:
-    """The days on which these invoices' costs begin: each
-    on its own date (one dated ahead: when it was saved), and once more
-    on the day it was saved unless a newer one had begun by then. The
-    same whenever it is asked: nothing here looks at today."""
-    first: list[date] = []
-    saved: list[date] = []
-    for bill in bills:
-        day = local_day_of(bill.saved_at, zone)
-        saved.append(day)
-        first.append(min(bill.invoice.invoice_date, day))
+    """The days on which these invoices' costs begin: each on its own
+    date (one dated ahead: when it was verified), and once more on the
+    day it was verified unless a newer one had begun by then. The newest
+    is the one whose cost began last. The same whenever it is asked:
+    nothing here looks at today."""
+    days_of = [
+        (min(bill.invoice.invoice_date, day), day, bill)
+        for bill in bills for day in (local_day_of(bill.counted_at, zone),)
+    ]
+    days_of.sort(key=lambda row: row[0])        # of one day: as they came
+    first = [row[0] for row in days_of]
     out: list[_Begins] = []
     # Of two that begin on one day the newer one wins, whichever was
-    # saved first: the older one steps behind it, so a cost typed since
+    # verified first: the older one steps behind it, so a cost typed since
     # the newer one still wins over both.
     set_at: dict[date, datetime] = {}
-    for i, bill in reversed(list(enumerate(bills))):
-        days = [first[i]]
-        if saved[i] > first[i] and all(day > saved[i] for day in first[i + 1:]):
-            days.append(saved[i])
+    for i, (began, counted, bill) in reversed(list(enumerate(days_of))):
+        days = [began]
+        if counted > began and all(day > counted for day in first[i + 1:]):
+            days.append(counted)
         for day in days:
-            at = bill.saved_at
+            at = bill.counted_at
             if day in set_at:
                 at = min(at, set_at[day] - timedelta(microseconds=1))
             set_at[day] = at
@@ -287,7 +290,7 @@ def settle_costs(
 ) -> list[int]:
     """Work out what these families cost, and since when, from all their
     invoices and what was typed by hand. ``bill_id``: the invoice being
-    saved; ``without``: the one being deleted. ``today_stays``: no
+    verified; ``without``: the one being deleted. ``today_stays``: no
     invoice changed, so what they cost today does not either. Which
     items cost something else now."""
     if not families:
