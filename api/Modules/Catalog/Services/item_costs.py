@@ -848,16 +848,13 @@ def forget_cost(db: Session, item: PriceBookItem) -> None:
         db.flush()
 
 
-def _made_one(
-    db: Session, item: PriceBookItem, by: By, typed: bool,
-) -> list[_Bill]:
+def _made_one(db: Session, item: PriceBookItem, by: By) -> list[_Bill]:
     """An item just became the carton of another: where an invoice says
     what they cost, both go by it, from its date. What one of them kept
     from a time apart is worked out again: where the lines that said it
     are all of this family, or their invoice says something about it.
     And what the carton has from another single gives way from the day
-    this one's own invoices begin. One whose cost was ``typed`` in the
-    same save costs that today, whatever they say. The invoices."""
+    this one's own invoices begin. The invoices."""
     root, store_id = family_root(item), int(item.store_id)
     zone = cost_zone(db, store_id)
     bills = _bills(db, store_id, {root}, None).get(root, [])
@@ -883,23 +880,20 @@ def _made_one(
             if row.from_date >= first and (row.from_date, row.invoice_id) not in too
             and (row.kept_from is not None or row.follows not in (None, root))
         }
-    settle_costs(db, store_id, {root}, by=by, goes=goes, today_stays=typed)
+    settle_costs(db, store_id, {root}, by=by, goes=goes)
     return bills
 
 
-def join_cost(
-    db: Session, item: PriceBookItem, by: By, *, typed: bool = False,
-) -> None:
+def join_cost(db: Session, item: PriceBookItem, by: By) -> None:
     """An item that just became the carton of another, or holds another
     number of it now, costs what the singles in it do from today on,
-    whatever those cost. One whose single has no cost yet brings it, and
-    so does one whose own was ``typed`` now."""
+    whatever those cost. One whose single has no cost yet brings it."""
     db.flush()
-    bills = _made_one(db, item, by, typed)
+    bills = _made_one(db, item, by)
     today = cost_today(db, int(item.store_id))
     single = db.query(PriceBookItem).filter_by(id=family_root(item)).one()
     costs = int(single.cost_cents or 0)
-    if typed or not costs:
+    if not costs:
         if item.cost_cents:
             share_cost(db, item, by)
         return

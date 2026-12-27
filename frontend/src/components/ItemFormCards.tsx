@@ -477,7 +477,10 @@ function PackOf({ d, set }: CardProps) {
         }}
         onClear={() => {
           setSingle(0);
-          set({ packId: null, packName: "", packUnits: "" });
+          set({
+            packId: null, packName: "", packUnits: "",
+            ...(d.costFilled ? { cost: 0 } : {}),
+          });
         }}
       />
       {d.packId != null && (
@@ -487,10 +490,10 @@ function PackOf({ d, set }: CardProps) {
             placeholder={t("item.packUnitsExample")}
             onChange={(e) => {
               const packUnits = digits(e.target.value);
-              const follows = d.cost === 0 || d.cost === costOf(d.packUnits);
               set({
                 packUnits,
-                ...(single > 0 && follows ? { cost: costOf(packUnits) } : {}),
+                ...(single > 0 && (d.cost === 0 || d.costFilled)
+                  ? { cost: costOf(packUnits), costFilled: true } : {}),
               });
             }}
           />

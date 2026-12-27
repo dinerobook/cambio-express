@@ -1,6 +1,7 @@
 import type {
   ItemUpdate, ItemWrite, PriceBookItem, ScanLookup,
 } from "../api/catalog";
+import { costFromCase } from "./itemPrice";
 
 // What the item page's boxes hold, and the way there and back. A box
 // for a number a person may leave empty is text; money boxes hold
@@ -24,6 +25,9 @@ export interface ItemDraft {
   priceRequired: boolean;
   returnPrice: number;
   cost: number;
+  /** The page put the cost there: what the singles in a carton cost.
+   *  Nobody typed it, so it is not sent. */
+  costFilled: boolean;
   caseSize: string;
   caseCost: number;
   caseDiscount: number;
@@ -63,7 +67,8 @@ export interface ItemArrival {
 export const EMPTY_ITEM: ItemDraft = {
   code: "", name: "", receiptName: "", departmentId: "", categoryId: "",
   priceGroupId: "", vendorId: "", itemNumber: "", size: "", unit: "each",
-  price: 0, priceRequired: false, returnPrice: 0, cost: 0, caseSize: "",
+  price: 0, priceRequired: false, returnPrice: 0, cost: 0,
+  costFilled: false, caseSize: "",
   caseCost: 0, caseDiscount: 0, caseRebate: 0, marginGoal: "",
   taxable: "", ebt: "", discountable: "", minAge: "", nacs: "",
   quantityAllowed: true, quantityRequired: false,
@@ -91,6 +96,7 @@ export function draftOf(item: PriceBookItem): ItemDraft {
     priceRequired: item.price_required,
     returnPrice: item.return_price ?? 0,
     cost: item.cost,
+    costFilled: false,
     caseSize: id(item.case_size),
     caseCost: item.case_cost ?? 0,
     caseDiscount: item.case_discount ?? 0,
@@ -114,11 +120,14 @@ export function draftOf(item: PriceBookItem): ItemDraft {
 }
 
 /** The next item starting from the last one: everything but what is
- *  each item's own. */
+ *  each item's own. What a carton cost is its own single's. */
 export function repeatOf(last: ItemDraft): ItemDraft {
   return {
     ...last, code: "", name: "", receiptName: "", itemNumber: "",
     packId: null, packName: "", packUnits: "",
+    ...(last.packId == null ? {} : {
+      cost: 0, costFilled: false, caseCost: 0, caseDiscount: 0, caseRebate: 0,
+    }),
   };
 }
 
@@ -134,14 +143,27 @@ export function goalOf(d: ItemDraft): number {
 /** What the server is sent for an item it has: what was changed here,
  *  an emptied box too. What nobody touched may have moved since the page
  *  was opened (an invoice was verified, a sale said the price), and is
- *  no cost or price typed now. */
+ *  no cost or price typed now. Boxes that say one thing together go
+ *  together: the case with the cost it makes, a price group with the
+ *  price the person saw beside it. */
 export function changesOf(
   d: ItemDraft, opened: ItemDraft, wholeGroup = false,
 ): ItemUpdate {
   const was: Record<string, unknown> = bodyOf(opened);
-  return Object.fromEntries(
-    Object.entries(bodyOf(d, wholeGroup)).filter(([key, value]) => value !== was[key]),
-  ) as ItemUpdate;
+  const now = bodyOf(d, wholeGroup);
+  const changes: Partial<ItemWrite> = Object.fromEntries(
+    Object.entries(now).filter(([key, value]) => value !== was[key]),
+  );
+  const { case_size, case_cost, case_discount, cost, price } = now;
+  const oneCase = { case_size, case_cost, case_discount };
+  if (Object.keys(oneCase).some((key) => key in changes)) {
+    Object.assign(changes, oneCase);
+    const makes = costFromCase(Number(d.caseSize), d.caseCost, d.caseDiscount);
+    if (makes === d.cost) changes.cost = cost;
+  }
+  if (changes.price_group_id != null) changes.price = price;
+  if (d.costFilled) delete changes.cost;
+  return changes as ItemUpdate;
 }
 
 /** What the server is sent for a new item: everything. */
@@ -161,7 +183,7 @@ export function bodyOf(d: ItemDraft, wholeGroup = false): ItemWrite {
     price_whole_group: wholeGroup,
     price_required: d.priceRequired,
     return_price: some(d.returnPrice),
-    cost: d.cost,
+    cost: d.costFilled ? 0 : d.cost,
     case_size: some(Number(d.caseSize)),
     case_cost: some(d.caseCost),
     case_discount: some(d.caseDiscount),
