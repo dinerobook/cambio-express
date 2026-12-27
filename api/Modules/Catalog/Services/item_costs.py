@@ -23,9 +23,11 @@ late never changes what an item costs today.
   invoice nor a cost typed since.
 * A carton and its single share one cost: whichever was bought or typed
   (``share_cost``) sets the cost of all of them, each by how many
-  singles it holds.
+  singles it holds. One typed on a carton is written down on its single,
+  as so much for so many (``typed_item``), and the carton goes by that:
+  36.00 for a carton of 10 stays 36.00 when it turns out to hold 12.
 * From the day a carton is linked it costs what the single does
-  (``join_cost``: one row that ``follows`` it, worked out again whenever
+  (``join_cost``: a row that ``follows`` it, worked out again whenever
   the single's costs are). Before that day their invoices say what both
   cost, and what it cost itself where there is none. Taken off, that row
   stays as it stands; put back, it follows again.
@@ -33,14 +35,15 @@ late never changes what an item costs today.
   and what it cost until then stays. A row kept that way remembers the
   day its invoice's cost began (``kept_from``) and whose lines said it
   (``kept_items``). It goes when one of those lines is corrected
-  (``settle_invoice``) and its item is on that invoice itself; one that
-  is not has nothing else to go by.
+  (``settle_invoice``) and that invoice says a cost of its item itself;
+  one it does not (not on it, all free, sent back) has nothing else to
+  go by.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
-from typing import Any, Container, Iterable
+from typing import Any, Container, Iterable, NamedTuple
 
 from sqlalchemy import ColumnElement, Subquery, and_, func, or_
 from sqlalchemy.orm import Session, selectinload
@@ -54,8 +57,8 @@ from api.Modules.Catalog.Services.prices import (
 )
 
 _ORDER = (ItemCost.from_date, ItemCost.set_at, ItemCost.id)
-# A carton whose single costs nothing now has nothing to follow: that
-# row says nothing until the single has a cost again.
+# A carton whose single costs nothing now, or that holds another one now,
+# has nothing to follow: that row says nothing until it has again.
 _SAYS = or_(ItemCost.follows.is_(None), ItemCost.cost_cents > 0)
 
 
@@ -183,8 +186,17 @@ def family_of(db: Session, item: PriceBookItem) -> list[PriceBookItem]:
     return _families(db, int(item.store_id), [root])[root]
 
 
+class _Line(NamedTuple):
+    quantity: float
+    buy_unit: Any
+    units_per_case: Any
+    is_return: bool
+    unit_cents: int
+    cents: int
+
+
 # Item → what the lines of one invoice say about it.
-Said = dict[int, list[tuple[Any, ...]]]
+Said = dict[int, list[_Line]]
 
 
 def said_by(invoice: PurchaseInvoice) -> Said:
@@ -193,7 +205,7 @@ def said_by(invoice: PurchaseInvoice) -> Said:
     out: Said = {}
     for line in invoice.lines:
         if line.item is not None:
-            out.setdefault(int(line.item.id), []).append((
+            out.setdefault(int(line.item.id), []).append(_Line(
                 float(line.quantity or 0), line.buy_unit,
                 line.units_per_case, bool(line.is_return),
                 int(line.unit_cost_cents or 0), int(line.line_total_cents or 0),
@@ -336,6 +348,16 @@ def _goes_on(
     return out
 
 
+def _follow(db: Session, item: PriceBookItem, cents: int, says: int | None) -> None:
+    """From the store's today on this carton costs what its single does."""
+    store_id = int(item.store_id)
+    db.add(ItemCost(
+        store_id=store_id, item_id=int(item.id), follows=family_root(item),
+        from_date=cost_today(db, store_id), set_at=utc_now(),
+        cost_cents=cents, invoice_id=says,
+    ))
+
+
 def _place(row: ItemCost) -> tuple[date, datetime, int]:
     return (row.from_date, row.set_at, int(row.id or 0))
 
@@ -345,6 +367,12 @@ def _in_force(rows: list[ItemCost], today: date) -> ItemCost | None:
         r for r in rows
         if r.from_date <= today and (r.cost_cents or r.follows is None)
     ), key=_place, default=None)
+
+
+def _typed_on_a_carton(row: ItemCost) -> Bought | None:
+    return Bought(
+        int(row.typed_cents or 0), int(row.typed_units or 1),
+    ) if row.typed_item is not None else None
 
 
 def _followed(
@@ -360,6 +388,9 @@ def _followed(
         for bill in bills:
             if bill.invoice.id == there.invoice_id:
                 return bill.bought.cost_of(pack_size(item)), int(bill.invoice.id)
+    typed = _typed_on_a_carton(there)
+    if typed is not None:
+        return typed.cost_of(pack_size(item)), None
     return int(there.cost_cents) * pack_size(item), there.invoice_id
 
 
@@ -425,7 +456,9 @@ def settle_costs(
     """Work out what these families cost, and since when, from all their
     invoices and what was typed by hand. ``bill_id``: the invoice whose
     lines changed or that is verified; ``without``: the one being deleted;
-    ``goes``: the kept rows it no longer says. ``today_stays``: no invoice
+    ``goes``: the kept rows it no longer says; one that followed another
+    single says nothing until the item is back there, but stays.
+    ``today_stays``: no invoice
     changed, so what they cost today does not either. Which items cost
     something else now."""
     if not families:
@@ -449,6 +482,7 @@ def settle_costs(
             row for row in of_item.get(root, [])
             if row.kept_from is not None and row.id not in goes
         ])
+        holds = {int(item.id): pack_size(item) for item in items}
         # The single first: a carton that follows it reads its costs.
         for item in sorted(items, key=lambda one: int(one.id) != root):
             rows = of_item[int(item.id)]
@@ -463,18 +497,35 @@ def settle_costs(
             ) in want]
             follow: list[ItemCost] = []
             for row in rows:
-                if row.follows is None or row.follows != item.pack_of_item_id:
-                    continue
-                cents, says = _followed(
-                    after.get(root, of_item[root]), row.from_date, item, own,
-                )
-                if (cents, says) != (int(row.cost_cents), row.invoice_id):
+                carton = holds.get(int(row.typed_item or 0))
+                if carton not in (None, row.typed_units):
+                    # Typed on a carton that holds another number now.
                     gone.append(row)
                     follow.append(ItemCost(
-                        store_id=store_id, item_id=int(item.id), follows=root,
+                        store_id=store_id, item_id=int(item.id),
                         from_date=row.from_date, set_at=row.set_at,
-                        invoice_id=says, cost_cents=cents,
+                        cost_cents=Bought(int(row.typed_cents), carton).cost_of(1),
+                        typed_item=row.typed_item, typed_cents=row.typed_cents,
+                        typed_units=carton,
                     ))
+                if row.follows is None:
+                    continue
+                if row.follows == item.pack_of_item_id:
+                    cents, says = _followed(
+                        after.get(root, of_item[root]), row.from_date, item, own,
+                    )
+                    if (cents, says) == (int(row.cost_cents), row.invoice_id):
+                        continue
+                    gone.append(row)
+                elif row.id in goes:
+                    cents, says = 0, None
+                else:
+                    continue
+                follow.append(ItemCost(
+                    store_id=store_id, item_id=int(item.id), follows=row.follows,
+                    from_date=row.from_date, set_at=row.set_at,
+                    invoice_id=says, cost_cents=cents,
+                ))
             if len(same) == len(have) == len(want) and not gone:
                 continue
             made = [
@@ -509,7 +560,11 @@ def settle_costs(
         for item in items:
             item_id = int(item.id)
             was = max(
-                (pair for pair in places.get(item_id, []) if pair[1][0] <= today),
+                (
+                    pair for pair in places.get(item_id, [])
+                    if pair[1][0] <= today
+                    and (pair[0].cost_cents or pair[0].follows is None)
+                ),
                 key=lambda pair: pair[1], default=(None, None),
             )[0]
             rows = after.get(item_id, of_item[item_id])
@@ -557,7 +612,12 @@ def settle_invoice(
     }
     changed = {item for item in root if moved or was.get(item) != now.get(item)}
     families = {root[item] for item in changed}
-    on, again, goes = set(root.values()), set(families), set()
+    # Those it says a cost of: not one that was all free or sent back.
+    on = {
+        root[item] for said in (was, now) for item, lines in said.items()
+        if item in root and any(line.cents and not line.is_return for line in lines)
+    }
+    again, goes = set(families), set()
     for row, item in (
         db.query(ItemCost, PriceBookItem)
           .join(PriceBookItem, PriceBookItem.id == ItemCost.item_id)
@@ -727,18 +787,35 @@ def share_cost(
     db: Session, item: PriceBookItem, by: By,
     but: set[int] | frozenset[int] = frozenset(),
 ) -> None:
-    """What was typed on a carton or on its single, on the others too
-    (``but`` these)."""
-    cents = int(item.cost_cents or 0)
+    """What was typed on a carton or on its single, on the others too:
+    the single costs it, be it what it did before, and every carton goes
+    by the single. ``but`` these: a file gave each its own cost."""
     db.flush()
-    holds = pack_size(item)
+    root = family_root(item)
+    if item.id != root and root in but:
+        return
+    typed = Bought(int(item.cost_cents or 0), pack_size(item))
     for other in family_of(db, item):
-        if other.id != item.id and int(other.id) not in but:
+        if other.id != item.id and int(other.id) in but:
+            note_cost(db, other, int(other.cost_cents or 0))
+            continue
+        costs = typed.cost_of(pack_size(other))
+        if other.id != item.id:
             set_price_and_cost(
                 db, other, price_cents=int(other.price_cents or 0),
-                cost_cents=int(cents * pack_size(other) / holds + 0.5),
-                by=by, looked=False,
+                cost_cents=costs, by=by, looked=False, dated=False,
             )
+            if not costs:
+                note_cost(db, other, 0)
+        if costs and other.id != root:
+            _follow(db, other, costs, None)
+        elif costs and item.id != root:
+            db.add(ItemCost(
+                store_id=int(other.store_id), item_id=root, cost_cents=costs,
+                from_date=cost_today(db, int(other.store_id)), set_at=utc_now(),
+                typed_item=int(item.id), typed_cents=typed.total_cents,
+                typed_units=int(typed.units),
+            ))
     db.flush()
 
 
@@ -801,18 +878,13 @@ def join_cost(
     costs = int(single.cost_cents or 0)
     if typed or not costs:
         if item.cost_cents:
-            if not typed:
-                note_cost(db, item, int(item.cost_cents))
             share_cost(db, item, by)
         return
     _date_it(db, single, _cost_rows(db, [single])[int(single.id)], today)
     cents, says = _followed(
         _cost_rows(db, [single])[int(single.id)], today, item, bills,
     )
-    db.add(ItemCost(
-        store_id=int(item.store_id), item_id=int(item.id), follows=int(single.id),
-        from_date=today, set_at=utc_now(), cost_cents=cents, invoice_id=says,
-    ))
+    _follow(db, item, cents, says)
     set_price_and_cost(
         db, item, price_cents=int(item.price_cents or 0), cost_cents=cents,
         by=by, dated=False,

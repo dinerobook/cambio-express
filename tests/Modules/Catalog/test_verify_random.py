@@ -577,7 +577,8 @@ class Shop:
             code, size = self.dice.choice(self.codes), self.dice.choice([1, 1, 6, 24])
             line = {
                 "quantity": self.dice.randint(1, 9),
-                "unit_cost": self.dice.choice([0, *(self.dice.randint(1, 5000) / 100,) * 3]),
+                # Free, or a cent at least for a single one.
+                "unit_cost": self.dice.choice([0, *(self.dice.randint(100, 5000) / 100,) * 3]),
                 "buy_unit": "case" if size > 1 else "each",
                 "units_per_case": size if size > 1 else None,
                 "is_return": self.dice.random() < .2,

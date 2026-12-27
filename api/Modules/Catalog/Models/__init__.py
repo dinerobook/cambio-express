@@ -264,6 +264,11 @@ class ItemCost(Base):
     # cost it goes by, worked out again with that one's for as long as
     # the carton holds it.
     follows    = Column(Integer, nullable=True)
+    # A single's, typed on a carton of it: which one, how much, and how
+    # many it holds; worked out again when that number is corrected.
+    typed_item  = Column(Integer, nullable=True)
+    typed_cents = Column(BigInteger, nullable=True)
+    typed_units = Column(Integer, nullable=True)
     set_at     = Column(DateTime, nullable=False, default=utc_now)
     __table_args__ = (
         Index("ix_retail_item_cost_item_id_from_date", "item_id", "from_date"),

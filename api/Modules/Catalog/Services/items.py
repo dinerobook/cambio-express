@@ -32,7 +32,7 @@ from api.Modules.Catalog.Services.errors import (
 )
 from api.Modules.Catalog.Services.item_costs import (
     case_now, family_of, family_root, forget_cost, join_cost, part_ways,
-    settle_costs, share_cost, type_case,
+    pack_size, settle_costs, share_cost, type_case,
 )
 from api.Modules.Catalog.Services.item_lists import (
     find_row, others_at_another_price, price_group,
@@ -336,6 +336,12 @@ def _price_the_group(
     price_group(db, group, price, by=by)
 
 
+def _singles_cost(db: Session, item: PriceBookItem) -> int:
+    """What the singles in a carton cost; 0 for what is no carton."""
+    single = item.pack_of_item_id and db.get(PriceBookItem, item.pack_of_item_id)
+    return int(single.cost_cents or 0) * pack_size(item) if single else 0
+
+
 def create_item(
     db: Session, store_id: int, fields: dict[str, Any], *,
     source: str = "manual", share_name: bool = True, by: By = By(),
@@ -388,19 +394,22 @@ def create_item(
         "unit_of_measure": "each", "quantity_allowed": True, **fields,
     })
     db.add(item)
+    costs = to_cents(fields.get("cost") or 0)
+    # What the page fills in for a carton is what its singles cost:
+    # nobody typed it.
+    typed = costs > 0 and costs != _singles_cost(db, item)
     if not set_price_and_cost(
-        db, item, by=by,
-        price_cents=to_cents(fields.get("price") or 0),
-        cost_cents=to_cents(fields.get("cost") or 0),
+        db, item, by=by, price_cents=to_cents(fields.get("price") or 0),
+        cost_cents=costs, dated=typed and item.pack_of_item_id is None,
     ):
         db.flush()
-    if came_back and not item.cost_cents:
+    if came_back and not typed:
         forget_cost(db, item)
     if item.pack_of_item_id is not None:
         _free_packs(db, item)
     part_ways(db, shared)
     if item.pack_of_item_id is not None:
-        join_cost(db, item, by, typed=bool(to_cents(fields.get("cost") or 0)))
+        join_cost(db, item, by, typed=typed)
     keep_shelves(db, store_id, was)
     link_item(db, item, source=source, named=share_name)
     _price_the_group(
@@ -477,6 +486,7 @@ def update_item(
             to_cents(changes["price"]) if "price" in changes else price_was
         ),
         cost_cents=typed if typed != cost_was else int(item.cost_cents or 0),
+        dated=not typed or pack_is[0] is None,      # else ``share_cost`` does
     )
     if nothing_typed:
         join_cost(db, item, by)

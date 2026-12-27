@@ -422,8 +422,14 @@ def test_a_typed_cost_is_the_cartons_too(client, h):
     # Saved with the cost it has: nothing moves.
     _call(client, h, "put", f"/items/{single['id']}", cost=4.2, name="Box")
     assert _item(client, h, carton)["cost"] == 42
+    # Another number in it: 42 was typed on the carton and stays. What is
+    # typed on the single goes by the number.
     _call(client, h, "put", f"/items/{carton['id']}", pack_units=20)
-    assert _item(client, h, carton)["cost"] == 84
+    assert _item(client, h, carton)["cost"] == 42
+    assert _item(client, h, single)["cost"] == 2.1
+    _call(client, h, "put", f"/items/{single['id']}", cost=3)
+    _call(client, h, "put", f"/items/{carton['id']}", pack_units=30)
+    assert _item(client, h, carton)["cost"] == 90
 
 
 # ── Worked out from every invoice (review, 2026-12-25) ─────

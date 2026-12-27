@@ -1,9 +1,10 @@
 """What a carton and its single cost once they parted, moved or met again.
 
-A store whose carton is taken off, linked to another item and put back is
-held against its twin, where the very same invoices came at the very same
-moments and nobody ever touched the link (``item_costs.py``). Then the
-faults readers found there, one by one.
+A store whose carton is taken off, linked to another item, deleted and put
+back is held against its twin, where the very same invoices came at the
+very same moments and nobody ever touched the link (``item_costs.py``). In
+the first store its cost box comes filled in too, as the item page sends
+it; in the twin it is empty. Then the faults readers found, one by one.
 
 ``VERIFY_SEEDS=0-300 pytest tests/Modules/Catalog/test_cost_twins.py``.
 """
@@ -37,11 +38,26 @@ class Twins:
     def __init__(self, seed, clock):
         self.dice, self.clock = random.Random(seed), clock
         self.shops = [Shop(2 * seed + 1, clock), Shop(2 * seed + 2, clock)]
-        self.items = self.both(lambda s, _: (*_pack(s), _made(s, "3")))
         self.bills: dict[int, dict] = {}
-        self.away = False
+        self.away, self.units = False, 10
         self.did: list[str] = []
-        self.new(9, [("one", 1, 200), ("other", 1, 300)])
+        self.items = self.both(lambda s, _: (_made(s, "1"), None, _made(s, "3")))
+        late = self.dice.random() < .5
+        if late:
+            self.new(9, [("one", 1, 200), ("other", 1, 300)])
+        self.items = self.both(
+            lambda s, i: (self.items[i][0], self.carton(i), self.items[i][2]))
+        if not late:
+            self.new(9, [("one", 1, 200), ("other", 1, 300)])
+
+    def carton(self, i):
+        """Added on the item page: only the first store's fills the cost in."""
+        one = self.items[i][0]
+        cost = int(one.cost_cents or 0) * self.units / 100
+        return _made(
+            self.shops[i], "2", pack_of_item_id=one.id, pack_units=self.units,
+            **({"cost": cost} if i == 0 else {}),
+        )
 
     def both(self, do):
         at, out = self.clock.now, []
@@ -52,15 +68,25 @@ class Twins:
 
     def lines(self, i, spec):
         named = dict(zip(("one", "ten", "other"), self.items[i]))
-        return [_line(named[n], cents / 100, quantity) for n, quantity, cents in spec]
+        return [
+            {**_line(named[n], cents / 100, quantity), "is_return": bool(back)}
+            for n, quantity, cents, *back in spec
+        ]
 
     def spec(self):
-        return [
+        out = [
             (name, self.dice.randint(1, 9), self.dice.randint(50, 900) * size)
             for name, size in self.dice.choice([
                 [("one", 1)], [("ten", 10)], *[[("one", 1), ("ten", 10)]] * 2,
             ])
         ]
+        name, quantity, cents = out[-1]
+        odd = self.dice.random()
+        if odd < .1:
+            out[-1] = (name, quantity, 0)               # free
+        elif odd < .2:
+            out[-1] = (name, quantity, cents, "back")   # sent back
+        return out
 
     def new(self, back, spec, verify=True):
         def do(shop, i):
@@ -86,7 +112,8 @@ class Twins:
         dice = self.dice
         what = dice.choice(
             ["new"] * 5 + ["lines"] * 4 + ["link"] * 4 + ["day"] * 3
-            + ["undo", "verify", "verify", "delete", "date", "typed"])
+            + ["undo", "verify", "verify", "delete", "date", "typed", "typed",
+               "units"])
         key = dice.choice(sorted(self.bills)[1:] or [None])
         if what == "new":
             self.new(dice.randint(0, 6), self.spec(), dice.random() < .75)
@@ -96,9 +123,17 @@ class Twins:
         elif what == "link":
             self.link()
         elif what == "typed" and not self.away:
-            cost = dice.randint(1, 9)
-            self.both(lambda s, i: s.update(self.items[i][0], cost=cost))
-            self.did.append(f"the single costs {cost}")
+            which = dice.choice([0, 0, 1])
+            cost = dice.randint(1, 9) * (10 if which else 1)
+            self.both(lambda s, i: s.update(self.items[i][which], cost=cost))
+            self.did.append(f"the {'carton' if which else 'single'} costs {cost}")
+        elif what == "units" and not self.away:
+            self.units = units = dice.choice([6, 10, 12])
+            # As the page sends it: with the cost it has.
+            self.both(lambda s, i: s.update(
+                self.items[i][1], pack_units=units,
+                cost=int(self.items[i][1].cost_cents or 0) / 100))
+            self.did.append(f"the carton holds {units}")
         elif key is None:
             return
         elif what == "lines":
@@ -124,10 +159,20 @@ class Twins:
         """In the first store only."""
         first, (one, ten, other) = self.shops[0], self.items[0]
         before = _by_day(first, one), _by_day(first, ten)
+        way = self.dice.random()
         if self.away:
-            first.update(ten, pack_of_item_id=one.id, pack_units=10)
+            if ten.is_active:
+                first.update(ten, pack_of_item_id=one.id, pack_units=self.units)
+            else:
+                assert self.carton(0).id == ten.id
             self.did.append("put back")
-        elif self.dice.random() < .5:
+        elif way < .2:
+            from api.Modules.Catalog.Services.items import delete_item
+            delete_item(db.session, first.sid, int(ten.id))
+            db.session.commit()
+            self.did.append("carton deleted")
+            assert _by_day(first, one) == before[0], "carton deleted"
+        elif way < .6:
             first.update(ten, pack_of_item_id=None)
             self.did.append("taken off")
             assert (_by_day(first, one), _by_day(first, ten)) == before, "taken off"
@@ -329,3 +374,132 @@ def test_a_carton_put_back_twice_follows_on_every_day_it_was_linked(shop):
     )
     assert _by_day(shop, one)[-4:] == [300, 400, 400, 400]
     assert _by_day(shop, ten)[-4:] == [3000, 4000, 4000, 4000]
+
+
+@pytest.mark.parametrize("then", ["corrected", "deleted", "to verify again"])
+def test_the_cost_the_page_fills_in_for_a_carton_is_not_typed(shop, then):
+    """A new carton comes with single x units in its cost box."""
+    one = _made(shop, "1")
+    bill = _bill(shop, 1, one, 3.0)
+    shop.clock.now += timedelta(days=1)
+    ten = _made(shop, "2", pack_of_item_id=one.id, pack_units=10, cost=30)
+    assert ten.cost_cents == 3000
+    shop.clock.now += timedelta(days=1)
+    if then == "corrected":
+        shop.change(bill, lines=[_line(one, 2.0)], verify=True)
+        want = 200
+    elif then == "deleted":
+        _delete(shop, bill)
+        want = 0
+    else:
+        shop.change(bill, lines=[_line(one, 2.5)])
+        shop.change(bill, verify=True)
+        want = 250
+    assert (one.cost_cents, ten.cost_cents) == (want, want * 10)
+
+
+def test_a_carton_added_again_with_the_filled_in_cost_follows_too(shop):
+    one, ten = _pack(shop)
+    shop.update(ten, cost=50)
+    bill = _bill(shop, 0, one, 3.0)
+    from api.Modules.Catalog.Services.items import delete_item
+    delete_item(db.session, shop.sid, int(ten.id))
+    db.session.commit()
+    shop.clock.now += timedelta(days=1)
+    again = _made(shop, "2", pack_of_item_id=one.id, pack_units=10, cost=30)
+    assert (again.id, again.cost_cents) == (ten.id, 3000)
+    shop.change(bill, lines=[_line(one, 2.0)], verify=True)
+    assert (one.cost_cents, again.cost_cents) == (200, 2000)
+
+
+def test_a_cost_typed_on_a_carton_is_typed_on_its_single_too(shop):
+    """Also where the single's cent does not change by it: an invoice
+    verified before is not asked again by either."""
+    one, ten = _pack(shop)
+    bill = _bill(shop, 0, one, 3.0)
+    shop.clock.now += timedelta(days=1)
+    shop.update(ten, cost=29.99)
+    assert (one.cost_cents, ten.cost_cents) == (300, 2999)
+    shop.change(bill, lines=[_line(one, 2.0)], verify=True)
+    assert (one.cost_cents, ten.cost_cents) == (300, 2999)
+
+
+def test_another_number_in_the_carton_moves_what_was_typed_on_its_single(shop):
+    one, ten = _pack(shop)
+    shop.update(one, cost=3)
+    shop.clock.now += timedelta(days=2)
+    shop.update(one, cost=4)
+    shop.clock.now += timedelta(days=2)
+    assert _by_day(shop, ten)[-5:] == [3000, 3000, 4000, 4000, 4000]
+    shop.update(ten, pack_units=12)
+    assert _by_day(shop, ten)[-5:] == [3600, 3600, 4800, 4800, 4800]
+    assert one.cost_cents == 400
+
+
+def test_another_number_in_the_carton_keeps_what_was_typed_on_it(shop):
+    """36.00 for the carton stays 36.00: it holds 12, so one is 3.00, and
+    was since it was typed."""
+    one, ten = _pack(shop)
+    shop.update(ten, cost=36)
+    shop.clock.now += timedelta(days=2)
+    assert (one.cost_cents, ten.cost_cents) == (360, 3600)
+    shop.update(ten, pack_units=12, cost=36)
+    assert (one.cost_cents, ten.cost_cents) == (300, 3600)
+    assert _by_day(shop, one)[-3:] == [300] * 3
+    assert _by_day(shop, ten)[-3:] == [3600] * 3
+
+
+def test_a_file_that_gives_both_their_cost_is_right_on_both(shop):
+    """Also where one of them had that cost already."""
+    from api.Modules.Catalog.Services.modisoft_import import run_import
+    from tests._xlsx import make_xlsx
+    from tests.Modules.Catalog.test_universal_products import HEADER, _row
+    one, ten = _pack(shop)
+    bill = _bill(shop, 5, one, 2.0)
+    shop.update(ten, cost=28)
+    run_import(db.session, shop.sid, make_xlsx([HEADER, *(
+        _row(code, code, units=1, case_cost=cost)
+        for code, cost in (("1", 3.0), ("2", 28.0))
+    )]), apply=True)
+    db.session.commit()
+    assert (one.cost_cents, ten.cost_cents) == (300, 2800)
+    shop.change(bill, lines=[_line(one, 2.5)], verify=True)
+    assert (one.cost_cents, ten.cost_cents) == (300, 2800)
+
+
+def test_a_cost_typed_on_a_carton_keeps_its_cents(shop):
+    """40.00 for 12 is 3.33 for one, and 12 of those are not 39.96."""
+    one, twelve = _pack(shop)
+    shop.update(twelve, pack_units=12)
+    shop.update(twelve, cost=40)
+    more = _made(shop, "3", pack_of_item_id=one.id, pack_units=24)
+    assert [i.cost_cents for i in (one, twelve, more)] == [333, 4000, 8000]
+    shop.update(twelve, pack_of_item_id=None)
+    shop.update(twelve, pack_of_item_id=one.id, pack_units=12)
+    assert [i.cost_cents for i in (one, twelve, more)] == [333, 4000, 8000]
+    # What is typed on the single since is what counts.
+    shop.update(one, cost=3)
+    assert [i.cost_cents for i in (one, twelve, more)] == [300, 3600, 7200]
+
+
+@pytest.mark.parametrize("line", ["free", "sent back"])
+def test_a_line_that_says_no_cost_takes_none_away(shop, line):
+    one, ten = _pack(shop)
+    other = {
+        **_line(one, 0.0 if line == "free" else 2.0, 5), "is_return": line != "free",
+    }
+    bill = _bill(shop, 2, ten, 150.0, other)
+    was = one.cost_cents
+    assert was
+    shop.update(ten, pack_of_item_id=None)
+    shop.change(bill, lines=[_line(ten, 160.0), other], verify=True)
+    assert (one.cost_cents, ten.cost_cents) == (was, 16000)
+
+
+def test_a_single_without_a_cost_leaves_its_carton_none(shop):
+    """The cost box of the single emptied: not back to an older one."""
+    one, ten = _pack(shop)
+    shop.update(one, cost=3)
+    shop.clock.now += timedelta(days=1)
+    shop.update(one, cost=0)
+    assert (one.cost_cents, ten.cost_cents) == (0, 0)

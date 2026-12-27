@@ -142,12 +142,16 @@ Two steps, like the paper: somebody enters it, somebody compares it.
   began (`ItemCost.kept_from`: it is as old as it was, also once the
   invoice is deleted) and whose lines said it (`kept_items`). When one
   of those lines is corrected or taken back, the wrong figure goes with
-  it on every day, for whoever is on that invoice itself and for no
-  other item on it (`settle_invoice`). One that is not on it has nothing
-  else to go by, so its cost stays.
+  it on every day, for whoever that invoice says a cost of itself and
+  for no other item on it (`settle_invoice`). One it says none of (not
+  on it, all free, sent back) has nothing else to go by: its cost stays.
 - **From the day a carton is linked it costs what its single does**
-  (`join_cost`), whatever that one's cost comes from: one row that
-  `follows` the single, worked out again with the single's own. Before
+  (`join_cost`), whatever that one's cost comes from: a row that
+  `follows` the single, worked out again with the single's own. The cost
+  the item page fills in for a new carton (single x units) is not typed.
+  One that is typed on a carton is written down on its **single**, as so
+  much for so many (`typed_item`, `typed_cents`, `typed_units`), and the
+  carton goes by that: never a second copy on the carton. Before
   that day the invoices of its single say what it cost, and where there
   are none it keeps what it had. Taken off, the row stays as it stands;
   put back, it follows again. So a carton that was away leaves no trace:

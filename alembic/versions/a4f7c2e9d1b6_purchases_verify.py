@@ -83,6 +83,9 @@ def _new_columns() -> dict[str, list[sa.Column]]:
             sa.Column("kept_from", sa.Date(), nullable=True),
             sa.Column("kept_items", sa.JSON(), nullable=True),
             sa.Column("follows", sa.Integer(), nullable=True),
+            sa.Column("typed_item", sa.Integer(), nullable=True),
+            sa.Column("typed_cents", sa.BigInteger(), nullable=True),
+            sa.Column("typed_units", sa.Integer(), nullable=True),
         ],
     }
 
