@@ -61,13 +61,11 @@ def items_sold(
     db: Session, store_id: int, codes: Iterable[str], *, live: bool = True,
 ) -> dict[str, PriceBookItem]:
     """The store's item each of these codes of the register is a sale
-    of, by the rule of its stock (``whose_sales``). ``live=False``: a
-    deleted one where no live one has it."""
+    of, by the rule of its stock (``whose_sales``). ``live=False``: the
+    deleted ones too."""
     codes = {code for code in codes if code}
     ways = sorted({way for code in codes for way in spellings(code)})
-    items = db.query(PriceBookItem).filter(
-        PriceBookItem.store_id == store_id, PriceBookItem.is_active.is_(live),
-    )
+    items = db.query(PriceBookItem).filter(PriceBookItem.store_id == store_id)
     there: dict[str, PriceBookItem] = {}
     for part in (
         [items] if len(ways) > _MANY else [
@@ -76,11 +74,15 @@ def items_sold(
         ]
     ):
         there.update((str(item.pos_code), item) for item in part)
-    whose = whose_sales(sorted(there, key=lambda code: int(there[code].id)))
-    found = {code: there[whose[code]] for code in codes if code in whose}
-    if live:
-        return found
-    return {**found, **items_sold(db, store_id, codes)}
+    oldest = sorted(there, key=lambda code: int(there[code].id))
+    whose = whose_sales(
+        [code for code in oldest if there[code].is_active],
+        [code for code in oldest if not there[code].is_active],
+    )
+    return {
+        code: there[whose[code]] for code in codes
+        if code in whose and (there[whose[code]].is_active or not live)
+    }
 
 
 def sold_as(db: Session, store_id: int, code: str) -> SoldAs | None:

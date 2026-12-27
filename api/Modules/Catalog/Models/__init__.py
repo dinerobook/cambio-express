@@ -21,7 +21,7 @@ columns in this module, ever.
 from __future__ import annotations
 
 from sqlalchemy import (
-    BigInteger, Boolean, Column, ColumnElement, Date, DateTime, Float,
+    JSON, BigInteger, Boolean, Column, ColumnElement, Date, DateTime, Float,
     ForeignKey, Index, Integer, String, UniqueConstraint, false, true,
 )
 from sqlalchemy.ext.hybrid import hybrid_property
@@ -255,10 +255,15 @@ class ItemCost(Base):
     invoice_id = Column(
         Integer, ForeignKey("retail_purchase_invoice.id"), nullable=True, index=True,
     )
-    # What that invoice came to while the item shared one cost with a
-    # carton or single it has parted from. Not worked out anew; it goes
-    # when a line of the item on that invoice is changed.
-    kept       = Column(Boolean, nullable=False, default=False, server_default=false())
+    # Kept from when the item shared one cost with a carton or single it
+    # has parted from: the day that invoice's cost began, and the items
+    # whose lines on it said so. Not worked out anew; NULL = not kept.
+    kept_from  = Column(Date, nullable=True)
+    kept_items = Column(JSON(none_as_null=True), nullable=True)
+    # A carton's, from the day it was linked: the single (its id) whose
+    # cost it goes by, worked out again with that one's for as long as
+    # the carton holds it.
+    follows    = Column(Integer, nullable=True)
     set_at     = Column(DateTime, nullable=False, default=utc_now)
     __table_args__ = (
         Index("ix_retail_item_cost_item_id_from_date", "item_id", "from_date"),

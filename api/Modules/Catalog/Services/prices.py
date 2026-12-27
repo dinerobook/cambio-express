@@ -95,13 +95,14 @@ def note_cost(db: Session, item: PriceBookItem, cost_cents: int) -> None:
 def set_price_and_cost(
     db: Session, item: PriceBookItem, *,
     price_cents: int, cost_cents: int, by: By, at: datetime | None = None,
-    looked: bool = True,
+    looked: bool = True, dated: bool = True,
 ) -> bool:
     """Put a price and a cost on an item and note the change. Nothing
     changed = nothing noted. ``at`` = when it changed (now). A purchase
     invoice writes the cost's own dates itself (``item_costs.py``).
     ``looked=False``: the cost came from its carton or single, nobody
-    looked at this item's price."""
+    looked at this item's price. ``dated=False``: its cost has its dated
+    row already."""
     new = item.id is None
     when = at or utc_now()
     price_was = int(item.price_cents or 0)
@@ -130,7 +131,7 @@ def set_price_and_cost(
         item.price_cost_cents = cost_cents
     if new:
         db.flush()
-    if cost_changed and by.source != "invoice":
+    if cost_changed and dated and by.source != "invoice":
         note_cost(db, item, cost_cents)
     db.add(PriceBookItemChange(
         store_id=item.store_id, item_id=item.id, changed_at=when,

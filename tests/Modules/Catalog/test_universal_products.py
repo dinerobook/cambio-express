@@ -62,6 +62,50 @@ def test_a_code_is_a_spelling_of_the_other_whichever_is_asked():
             assert (bare in spellings(full)) == (full in spellings(bare)), (full, bare)
 
 
+def test_a_sale_is_one_items_whoever_asks():
+    """Up to four items whose barcodes may be written alike, some of them
+    deleted. A shelf asks for one of them with those near it, Transactions
+    from the code that was sold, the stock list for all at once."""
+    from random import Random
+
+    from api.Modules.Catalog.Services.barcodes import (
+        check_digit, keys_of, near_codes, spellings, whose_sales,
+    )
+    dice, sets = Random(11), 0
+    for _ in range(4000):
+        body = ("0" * dice.choice([0, 0, 1, 1, 2, 3, 4]) + "".join(
+            dice.choice("0123") for _ in range(11)))[:11]
+        if dice.random() < .3:
+            body = "0" + body[1:3] + "00000" + body[8:]
+        full = body + str(check_digit(body))
+        near = [dice.choice([full, *spellings(full)])]
+        for _ in range(2):
+            near += [dice.choice(spellings(code)) for code in near for _ in range(2)]
+        items: list[str] = []
+        for code in dict.fromkeys(code for code in near if code.strip("0")):
+            if len(items) < 4 and all(
+                set(keys_of(code)).isdisjoint(keys_of(one)) for one in items
+            ):
+                items.append(code)
+        if len(items) < 2:
+            continue
+        sets += 1
+        gone = [code for code in items if dice.random() < .3]
+        live = [code for code in items if code not in gone]
+
+        def among(some):
+            return whose_sales(
+                [c for c in live if c in some], [c for c in gone if c in some])
+
+        everything = among(items)
+        for one in items:
+            shelf = among(near_codes([one]))
+            for way in spellings(one):
+                assert (shelf.get(way) == one) == (everything[way] == one), (items, way)
+                assert among(spellings(way))[way] == everything[way], (items, way)
+    assert sets > 500
+
+
 def _headers(token):
     return {"Authorization": f"Bearer {token}"}
 

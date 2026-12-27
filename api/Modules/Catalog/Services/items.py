@@ -25,7 +25,7 @@ from api.Modules.Catalog.Models import (
     ItemCategory, PriceBookItem, PriceGroup, PurchaseInvoiceLine, Vendor,
 )
 from api.Modules.Catalog.Services.barcodes import (
-    code_in_full, normalize_scan_code, spellings,
+    code_in_full, near_codes, normalize_scan_code,
 )
 from api.Modules.Catalog.Services.errors import (
     CatalogConflictError, CatalogNotFoundError, GroupPriceQuestion,
@@ -189,7 +189,7 @@ def _near(db: Session, store_id: int, *codes: str) -> set[int]:
     root = func.coalesce(PriceBookItem.pack_of_item_id, PriceBookItem.id)
     return {int(one) for (one,) in db.query(root).filter(
         PriceBookItem.store_id == store_id,
-        PriceBookItem.pos_code.in_({way for code in codes for way in spellings(code)}),
+        PriceBookItem.pos_code.in_(near_codes(codes)),
     )}
 
 
@@ -400,7 +400,7 @@ def create_item(
         _free_packs(db, item)
     part_ways(db, shared)
     if item.pack_of_item_id is not None:
-        (share_cost if to_cents(fields.get("cost") or 0) else join_cost)(db, item, by)
+        join_cost(db, item, by, typed=bool(to_cents(fields.get("cost") or 0)))
     keep_shelves(db, store_id, was)
     link_item(db, item, source=source, named=share_name)
     _price_the_group(

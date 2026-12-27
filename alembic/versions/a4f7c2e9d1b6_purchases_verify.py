@@ -14,7 +14,9 @@ line says whose shelf its goods are on, the item's own too.
 An item keeps the case as it was typed (how many it holds, its price,
 its discount, and when), for when the invoice that said something else
 is taken back. What an item says now counts as typed now. A cost says
-whether it is only kept from when a carton and its single shared one.
+whether it is only kept from when a carton and its single shared one
+(since when, and whose lines said it), and a linked carton's which
+single it goes by.
 
 Additive and idempotent.
 
@@ -78,7 +80,9 @@ def _new_columns() -> dict[str, list[sa.Column]]:
             sa.Column("typed_case_at", sa.DateTime(), nullable=True),
         ],
         COST: [
-            sa.Column("kept", sa.Boolean(), nullable=False, server_default=sa.false()),
+            sa.Column("kept_from", sa.Date(), nullable=True),
+            sa.Column("kept_items", sa.JSON(), nullable=True),
+            sa.Column("follows", sa.Integer(), nullable=True),
         ],
     }
 

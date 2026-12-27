@@ -37,7 +37,7 @@ from api.Modules.Catalog.Services.invoice_lines import (
     build_lines, check_cases, make_new_items, off_the_shelves, put_on_shelves,
 )
 from api.Modules.Catalog.Services.item_costs import (
-    drop_invoice_costs, lines_by_family, settle_costs, shared_on,
+    drop_invoice_costs, said_by, settle_invoice,
 )
 from api.Modules.Catalog.Services.items import live_vendor
 from api.Modules.Catalog.Services.prices import decided_at
@@ -289,9 +289,8 @@ def create_invoice(
         return Saved(invoice)
     made = _verify(db, invoice, by_name, fields.get("came_after_count"))
     db.flush()
-    changed_costs = settle_costs(
-        db, store_id, set(lines_by_family(invoice)), by_name=by_name,
-        bill_id=int(invoice.id),
+    changed_costs = settle_invoice(
+        db, invoice, {}, said_by(invoice), by_name=by_name,
     )
     _new_prices(made)
     return Saved(invoice, changed_costs, verified_now=True)
@@ -317,7 +316,7 @@ def update_invoice(
     # A changed line alone does not touch the invoice's own row.
     invoice.updated_at = utc_now()
     counted = invoice.verified_at is not None
-    was = lines_by_family(invoice) if counted else {}
+    was = said_by(invoice) if counted else {}
     paper = _paper(invoice)
     # (vendor, number) is unique per store, so the duplicate check
     # runs on the pair the invoice ENDS UP with whenever either
@@ -376,15 +375,9 @@ def update_invoice(
     if moved and invoice.verified_at is None:
         off_the_shelves(invoice)
     db.flush()
-    # What this save changed nothing about is left alone.
-    now = lines_by_family(invoice) if invoice.verified_at is not None else {}
-    other = {
-        root for root in {*was, *now} if moved or was.get(root) != now.get(root)
-    }
-    # One that is not on this invoice itself goes on as it is.
-    other |= shared_on(db, int(invoice.id), other) & {*was, *now}
-    changed_costs = settle_costs(
-        db, store_id, other, by_name=by_name, bill_id=int(invoice.id),
+    now = said_by(invoice) if invoice.verified_at is not None else {}
+    changed_costs = settle_invoice(
+        db, invoice, was, now, moved=moved, by_name=by_name,
     )
     _new_prices(made)
     return Saved(

@@ -291,6 +291,53 @@ def test_a_sale_that_reads_two_ways_leaves_one_shelf(client, h, test_store_id):
                      _call(client, h, "get", "/stock")["rows"]}
 
 
+@pytest.mark.parametrize("how", ["another code", "deleted"])
+def test_a_sale_that_reads_two_ways_moves_to_no_other_shelf(
+    client, h, test_store_id, how,
+):
+    """The one it was taken from gets another code, or is deleted."""
+    first, second = (
+        _add(client, h, code) for code in ("123456789050", "012345678905"))
+    for item in (first, second):
+        _count(item, 100)
+    _sell(test_store_id, "12345678905", _on(5), 2)
+    assert [_stock(client, h, i)["on_hand"] for i in (first, second)] == [98, 100]
+    if how == "deleted":
+        _call(client, h, "delete", f"/items/{first['id']}")
+    else:
+        _call(client, h, "put", f"/items/{first['id']}", pos_code="555000111222")
+        assert _stock(client, h, first)["on_hand"] == 98
+    assert _stock(client, h, second)["on_hand"] == 100
+
+
+def test_a_deleted_code_the_store_made_keeps_its_sales(client, h, test_store_id):
+    """It reads like the short barcode of another item, which the
+    register sends with 12 digits: what is sold under the 8 is not that."""
+    from api.Modules.PosImport.Services.transaction_lines import (
+        list_transaction_lines,
+    )
+    _sell(test_store_id, "10000016", _on(-3))
+    made = _add(client, h, "10000016", cost=1)
+    product = _add(client, h, "100100000006", cost=30)
+    _count(product, 20)
+
+    def costs():
+        with db_session():
+            return [row["cost"] for row in list_transaction_lines(
+                db.session, test_store_id, _on(-3).date(), _on(9).date(),
+            )["rows"]]
+
+    assert costs() == [1.0]
+    _call(client, h, "delete", f"/items/{made['id']}")
+    assert costs() == [1.0]
+    _sell(test_store_id, "10000016", _on(5), 1)
+    assert costs() == [1.0, 1.0]
+    _sell(test_store_id, "100100000006", _on(6), 2)
+    assert costs() == [60.0, 1.0, 1.0]
+    assert _stock(client, h, product)["on_hand"] == 18
+    assert [r["on_hand"] for r in _call(client, h, "get", "/stock")["rows"]] == [18]
+
+
 def _price_file(*rows):
     from tests._xlsx import make_xlsx
     from tests.Modules.Catalog.test_universal_products import HEADER, _row

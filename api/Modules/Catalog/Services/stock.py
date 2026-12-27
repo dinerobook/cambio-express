@@ -42,7 +42,7 @@ from api.Core.Database.lock_store import lock_store
 from api.Modules.Catalog.Models import (
     ItemCount, PriceBookItem, PurchaseInvoice, PurchaseInvoiceLine,
 )
-from api.Modules.Catalog.Services.barcodes import spellings, whose_sales
+from api.Modules.Catalog.Services.barcodes import near_codes, whose_sales
 from api.Modules.Catalog.Services.errors import CatalogConflictError
 from api.Modules.Catalog.Services.item_costs import family_root, pack_size
 from api.Modules.Tenancy.Models import Store
@@ -189,19 +189,16 @@ def _add_sold(db: Session, store_id: int, stocks: dict[int, Stock]) -> None:
         str(member.pos_code): (stock, pack_size(member))
         for stock in stocks.values() for member in (*stock.packs, stock.item)
     }
-    near = {way for code in mine for way in spellings(code)}
-    # Two barcodes may both be written as the same 10 or 11 digits.
-    near |= {
-        way for code in near if len(code) in (10, 11) for way in spellings(code)
-    }
-    live = db.query(PriceBookItem.pos_code).filter(
-        PriceBookItem.store_id == store_id, PriceBookItem.is_active.is_(True),
+    near = near_codes(mine)
+    items = db.query(PriceBookItem.pos_code, PriceBookItem.is_active).filter(
+        PriceBookItem.store_id == store_id,
     ).order_by(PriceBookItem.id)
     if len(near) <= _CHUNK:
-        live = live.filter(PriceBookItem.pos_code.in_(list(near)))
-    # A deleted carton's only where no live item has it.
-    whose = whose_sales(mine) | whose_sales(
-        str(code) for (code,) in live if code in near
+        items = items.filter(PriceBookItem.pos_code.in_(list(near)))
+    codes = [(str(code), live) for code, live in items if code in near]
+    whose = whose_sales(
+        [code for code, live in codes if live],
+        [code for code, live in codes if not live],
     )
     by_code = {way: mine[code] for way, code in whose.items() if code in mine}
 

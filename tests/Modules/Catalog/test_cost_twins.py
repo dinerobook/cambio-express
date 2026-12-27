@@ -1,0 +1,331 @@
+"""What a carton and its single cost once they parted, moved or met again.
+
+A store whose carton is taken off, linked to another item and put back is
+held against its twin, where the very same invoices came at the very same
+moments and nobody ever touched the link (``item_costs.py``). Then the
+faults readers found there, one by one.
+
+``VERIFY_SEEDS=0-300 pytest tests/Modules/Catalog/test_cost_twins.py``.
+"""
+from __future__ import annotations
+
+import random
+from datetime import timedelta
+
+import pytest
+
+from tests._app import db, db_session
+from tests.Modules.Catalog.test_verify_random import (  # noqa: F401
+    Shop, _bill, _by_day, _line, _made, _seeds, clock, shop,
+)
+
+
+def _delete(shop, bill):
+    from api.Modules.Catalog.Services.invoices import delete_invoice
+    delete_invoice(db.session, shop.sid, bill)
+    db.session.commit()
+
+
+def _pack(shop, one="1", ten="2"):
+    single = _made(shop, one)
+    return single, _made(shop, ten, pack_of_item_id=single.id, pack_units=10)
+
+
+class Twins:
+    """Two stores, one clock: what is done to both is done at one moment."""
+
+    def __init__(self, seed, clock):
+        self.dice, self.clock = random.Random(seed), clock
+        self.shops = [Shop(2 * seed + 1, clock), Shop(2 * seed + 2, clock)]
+        self.items = self.both(lambda s, _: (*_pack(s), _made(s, "3")))
+        self.bills: dict[int, dict] = {}
+        self.away = False
+        self.did: list[str] = []
+        self.new(9, [("one", 1, 200), ("other", 1, 300)])
+
+    def both(self, do):
+        at, out = self.clock.now, []
+        for i, one in enumerate(self.shops):
+            self.clock.now = at
+            out.append(do(one, i))
+        return out
+
+    def lines(self, i, spec):
+        named = dict(zip(("one", "ten", "other"), self.items[i]))
+        return [_line(named[n], cents / 100, quantity) for n, quantity, cents in spec]
+
+    def spec(self):
+        return [
+            (name, self.dice.randint(1, 9), self.dice.randint(50, 900) * size)
+            for name, size in self.dice.choice([
+                [("one", 1)], [("ten", 10)], *[[("one", 1), ("ten", 10)]] * 2,
+            ])
+        ]
+
+    def new(self, back, spec, verify=True):
+        def do(shop, i):
+            shop.number += 1
+            from api.Modules.Catalog.Services.invoices import create_invoice
+            saved = create_invoice(db.session, shop.sid, {
+                "vendor_id": shop.vendor, "invoice_number": str(shop.number),
+                "invoice_date": self.clock.today - timedelta(days=back),
+                "verify": verify, "lines": self.lines(i, spec),
+            }, created_by=None)
+            db.session.commit()
+            return int(saved.invoice.id)
+        self.did.append(f"invoice {len(self.bills)}, {back} days back: {spec} {verify}")
+        self.bills[len(self.did)] = {"ids": self.both(do), "ok": verify}
+
+    def change(self, key, **fields):
+        spec = fields.pop("spec", None)
+        self.both(lambda shop, i: shop.change(self.bills[key]["ids"][i], **fields, **(
+            {"lines": self.lines(i, spec)} if spec else {})))
+        self.did.append(f"{key} changed: {spec} {fields}")
+
+    def step(self):
+        dice = self.dice
+        what = dice.choice(
+            ["new"] * 5 + ["lines"] * 4 + ["link"] * 4 + ["day"] * 3
+            + ["undo", "verify", "verify", "delete", "date", "typed"])
+        key = dice.choice(sorted(self.bills)[1:] or [None])
+        if what == "new":
+            self.new(dice.randint(0, 6), self.spec(), dice.random() < .75)
+        elif what == "day":
+            self.clock.now += timedelta(days=dice.randint(1, 2))
+            self.did.append(f"it is {self.clock.today}")
+        elif what == "link":
+            self.link()
+        elif what == "typed" and not self.away:
+            cost = dice.randint(1, 9)
+            self.both(lambda s, i: s.update(self.items[i][0], cost=cost))
+            self.did.append(f"the single costs {cost}")
+        elif key is None:
+            return
+        elif what == "lines":
+            ok = dice.random() < .8
+            self.change(key, spec=self.spec(), verify=ok or None)
+            self.bills[key]["ok"] = ok
+        elif what == "undo" and self.bills[key]["ok"]:
+            self.change(key, verify=False)
+            self.bills[key]["ok"] = False
+        elif what == "verify" and not self.bills[key]["ok"]:
+            self.change(key, verify=True)
+            self.bills[key]["ok"] = True
+        elif what == "delete":
+            self.both(lambda s, i: _delete(s, self.bills[key]["ids"][i]))
+            del self.bills[key]
+            self.did.append(f"{key} deleted")
+        elif what == "date":
+            self.change(
+                key, verify=self.bills[key]["ok"] or None,
+                invoice_date=self.clock.today - timedelta(days=dice.randint(0, 6)))
+
+    def link(self):
+        """In the first store only."""
+        first, (one, ten, other) = self.shops[0], self.items[0]
+        before = _by_day(first, one), _by_day(first, ten)
+        if self.away:
+            first.update(ten, pack_of_item_id=one.id, pack_units=10)
+            self.did.append("put back")
+        elif self.dice.random() < .5:
+            first.update(ten, pack_of_item_id=None)
+            self.did.append("taken off")
+            assert (_by_day(first, one), _by_day(first, ten)) == before, "taken off"
+        else:
+            first.update(ten, pack_of_item_id=other.id, pack_units=5)
+            self.did.append("moved")
+            assert _by_day(first, one) == before[0], "moved"
+        self.away = not self.away
+
+    def check(self):
+        for shop, items in zip(self.shops, self.items):
+            for item in items:
+                today = _by_day(shop, item)[-1] or 0
+                assert today == int(item.cost_cents or 0), (item.name, "today")
+        if not self.away:
+            one, two = ([
+                (_by_day(shop, item), int(item.cost_cents or 0)) for item in items[:2]
+            ] for shop, items in zip(self.shops, self.items))
+            assert one == two, "it was away, and that shows"
+
+
+@pytest.mark.parametrize("seed", _seeds())
+def test_a_carton_that_was_away_leaves_no_trace(seed, clock):
+    with db_session():
+        twins = Twins(seed, clock)
+        for _ in range(20):
+            try:
+                twins.step()
+                twins.check()
+            except AssertionError as fault:
+                raise AssertionError(f"store {seed}, after {twins.did}: {fault}") from fault
+
+
+# ── What readers found ─────────────────────────────────────
+
+
+def test_only_the_lines_that_said_a_kept_cost_take_it_back(shop):
+    """Two brands on one paper, both cartons taken off, one corrected."""
+    one, ten = _pack(shop)
+    red, crate = _pack(shop, "3", "4")
+    rest = [_line(red, 8.0, 10), _line(crate, 60.0, 5)]
+    bill = _bill(shop, 4, one, 700.0, _line(ten, 70.0, 5), *rest)
+    before = _by_day(shop, red), _by_day(shop, crate)
+    shop.update(ten, pack_of_item_id=None)
+    shop.update(crate, pack_of_item_id=None)
+    saved = shop.change(
+        bill, lines=[_line(one, 7.0, 10), _line(ten, 70.0, 5), *rest], verify=True)
+    assert (one.cost_cents, ten.cost_cents) == (700, 7000)
+    assert (_by_day(shop, red), _by_day(shop, crate)) == before
+    if saved is not None:
+        assert set(saved.cost_changed) == {int(one.id), int(ten.id)}
+
+
+@pytest.mark.parametrize("then", ["corrected", "undone"])
+def test_a_carton_that_moved_on_takes_its_wrong_line_with_it(shop, then):
+    """The carton's line was ten times too much, and it holds another
+    item now. The first single goes by its own line again."""
+    one, ten = _pack(shop)
+    other = _made(shop, "3")
+    bill = _bill(shop, 4, one, 7.0, _line(ten, 700.0))
+    assert one.cost_cents == 6427
+    shop.update(ten, pack_of_item_id=other.id)
+    assert (one.cost_cents, other.cost_cents) == (6427, 7000)
+    if then == "corrected":
+        shop.change(bill, lines=[_line(one, 7.0), _line(ten, 70.0)], verify=True)
+        assert _by_day(shop, one)[-5:] == [700] * 5
+        assert (ten.cost_cents, other.cost_cents) == (7000, 700)
+    else:
+        shop.change(bill, verify=False)
+        assert not any(int(item.cost_cents or 0) for item in (one, ten, other))
+
+
+def test_a_carton_keeps_its_past_with_a_single_that_has_none(shop):
+    one, ten = _pack(shop)
+    other = _made(shop, "3")
+    _bill(shop, 5, one, 4.5)
+    before = _by_day(shop, ten)
+    shop.update(ten, pack_of_item_id=other.id)
+    assert _by_day(shop, ten) == before
+    shop.clock.now += timedelta(days=2)
+    _bill(shop, 0, other, 6.0)
+    assert _by_day(shop, ten) == [*before[2:], 4500, 6000]
+
+
+def test_a_kept_cost_goes_on_after_its_invoice_is_deleted(shop):
+    """An old invoice of the single verified after it takes over from
+    neither: it was older then and is now."""
+    one, ten = _pack(shop)
+    old = _bill(shop, 8, one, 1.0, verify=False)
+    new = _bill(shop, 5, ten, 20.0)
+    shop.change(old, verify=True)
+    shop.clock.now += timedelta(days=3)
+    shop.update(ten, pack_of_item_id=None)
+    _delete(shop, new)
+    before = _by_day(shop, one)
+    assert before[-2:] == [200, 200]
+    _bill(shop, 0, one, 3.0)
+    assert _by_day(shop, one) == [*before[:-1], 300]
+
+
+def test_what_a_carton_kept_elsewhere_holds_up_no_invoice_of_its_single(shop):
+    from api.Modules.Catalog.Services.items import delete_item
+    one, ten = _pack(shop)
+    other = _made(shop, "3")
+    late = _bill(shop, 8, other, 1.5, verify=False)
+    _bill(shop, 5, one, 2.0)
+    delete_item(db.session, shop.sid, int(ten.id))
+    db.session.commit()
+    shop.clock.now += timedelta(days=1)
+    ten = _made(shop, "2", pack_of_item_id=other.id, pack_units=10, cost=30)
+    assert (ten.cost_cents, other.cost_cents) == (3000, 300)
+    shop.clock.now += timedelta(days=1)
+    shop.change(late, verify=True)
+    assert (ten.cost_cents, other.cost_cents) == (1500, 150)
+
+
+@pytest.mark.parametrize("how", ["its own cost", "moved"])
+@pytest.mark.parametrize("then", ["corrected", "deleted", "to verify again"])
+def test_a_linked_carton_follows_whatever_its_single_costs(shop, how, then):
+    """From the day it is linked, though it had a cost of its own."""
+    one = _made(shop, "1", cost=3)
+    shop.clock.now += timedelta(days=1)
+    bill = _bill(shop, 1, one, 4.0)
+    if how == "moved":
+        ten = _made(shop, "2", pack_of_item_id=_made(shop, "3", cost=2).id, pack_units=10)
+    else:
+        ten = _made(shop, "2", cost=15)
+    shop.clock.now += timedelta(days=1)
+    shop.update(ten, pack_of_item_id=one.id, pack_units=10)
+    assert (one.cost_cents, ten.cost_cents) == (400, 4000)
+    if then == "corrected":
+        shop.change(bill, lines=[_line(one, 5.0)], verify=True)
+        want = 500
+    else:
+        # Back to what was typed on it.
+        if then == "deleted":
+            _delete(shop, bill)
+        else:
+            shop.change(bill, lines=[_line(one, 6.0)])
+        want = 300
+    assert (one.cost_cents, ten.cost_cents) == (want, want * 10)
+    if then == "to verify again":
+        shop.change(bill, verify=True)
+        assert (one.cost_cents, ten.cost_cents) == (600, 6000)
+    # Taken off again, it costs what it did.
+    before = _by_day(shop, one), _by_day(shop, ten)
+    shop.update(ten, pack_of_item_id=None)
+    assert (_by_day(shop, one), _by_day(shop, ten)) == before
+
+
+def test_a_carton_put_back_before_its_invoice_is_verified(shop):
+    one, ten = _pack(shop)
+    bill = _bill(shop, 4, ten, 200.0)
+    shop.clock.now += timedelta(days=1)
+    shop.update(ten, pack_of_item_id=None)
+    shop.change(bill, lines=[_line(ten, 20.0)])
+    shop.update(ten, pack_of_item_id=one.id, pack_units=10)
+    shop.change(bill, verify=True)
+    assert _by_day(shop, one)[-5:] == [200] * 5
+    assert _by_day(shop, ten)[-5:] == [2000] * 5
+
+
+@pytest.mark.parametrize("parted", [False, True])
+def test_of_two_invoices_of_one_date_the_newer_one_wins(shop, parted):
+    """Also where the older one is verified after they parted."""
+    one, ten = _pack(shop)
+    old = _bill(shop, 3, one, 1.0, verify=False)
+    _bill(shop, 3, ten, 20.0)
+    if parted:
+        shop.update(ten, pack_of_item_id=None)
+    shop.change(old, verify=True)
+    assert _by_day(shop, one)[-4:] == [200] * 4
+    assert _by_day(shop, ten)[-4:] == [2000] * 4
+
+
+def test_a_carton_without_a_cost_yet_brings_none(shop):
+    """Linked before either was ever bought: the first invoice says it
+    for both, on whichever it is, and before it neither cost anything."""
+    one, ten = _pack(shop)
+    shop.clock.now += timedelta(days=1)
+    _bill(shop, 0, ten, 20.0)
+    assert _by_day(shop, one)[-2:] == [None, 200]
+    assert _by_day(shop, ten)[-2:] == [None, 2000]
+
+
+def test_a_carton_put_back_twice_follows_on_every_day_it_was_linked(shop):
+    """An invoice corrected to an earlier date reaches the days of the
+    first link too: the row of that link follows again, once it is back."""
+    one, ten = _pack(shop)
+    shop.update(one, cost=3)
+    for link in (None, one.id, None):
+        shop.clock.now += timedelta(days=1)
+        shop.update(ten, pack_of_item_id=link, pack_units=10 if link else None)
+    bill = _bill(shop, 0, one, 4.0)
+    shop.update(ten, pack_of_item_id=one.id, pack_units=10)
+    assert _by_day(shop, ten)[-4:] == [3000, 3000, 3000, 4000]
+    shop.change(
+        bill, verify=True, invoice_date=shop.clock.today - timedelta(days=2),
+    )
+    assert _by_day(shop, one)[-4:] == [300, 400, 400, 400]
+    assert _by_day(shop, ten)[-4:] == [3000, 4000, 4000, 4000]

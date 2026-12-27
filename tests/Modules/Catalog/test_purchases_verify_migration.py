@@ -92,8 +92,10 @@ def test_every_old_invoice_is_verified_as_of_its_save(monkeypatch):
             (3, "Other charges", 0, 250, None, None, ""),
             (4, "Other charges", 1, 50, None, None, ""),
         ]
-        # No cost of before is one that was only kept.
-        assert conn.execute(sa.text(f"SELECT kept FROM {m.COST}")).scalar_one() == 0
+        # No cost of before is one that was only kept, or goes by another.
+        assert conn.execute(sa.text(
+            f"SELECT kept_from, kept_items, follows FROM {m.COST}"
+        )).one() == (None, None, None)
         # The columns are the models' own.
         for table, model in (
             (m.INVOICE, PurchaseInvoice), (m.LINE, PurchaseInvoiceLine),

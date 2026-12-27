@@ -519,7 +519,10 @@ class Shop:
         for row in db.session.query(ItemCost).filter_by(store_id=self.sid).order_by(
             ItemCost.from_date, ItemCost.set_at, ItemCost.id,
         ):
-            costs.setdefault(int(row.item_id), []).append((row.from_date, int(row.cost_cents)))
+            # One with nothing to follow says nothing.
+            if row.cost_cents or row.follows is None:
+                costs.setdefault(int(row.item_id), []).append(
+                    (row.from_date, int(row.cost_cents)))
         days = [self.clock.today - timedelta(days=n) for n in range(9)]
         out = {}
         for item in self.items().values():
@@ -673,7 +676,7 @@ class Shop:
         from api.Modules.Catalog.Services.errors import CatalogConflictError
         code = self.dice.choice(self.codes)
         if (item := self.any_item()) is not None:
-            before, item_id = self.seen(), int(item.id)
+            before = self.seen()
             # Another live one's, or a deleted one's, unless this is the
             # live one of that barcode.
             here = self.item(code)

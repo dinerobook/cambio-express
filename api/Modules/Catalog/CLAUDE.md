@@ -137,16 +137,23 @@ Two steps, like the paper: somebody enters it, somebody compares it.
   behind. Whatever else writes a case (the Modisoft file) writes both.
 - **Taking a carton off its single** (or deleting the single) leaves each
   the costs it had, today and on every day before (`part_ways`,
-  `_keep_costs`), and the case its own lines say. Such a cost is marked
-  `ItemCost.kept`: it is not worked out anew, and it remembers its
-  invoice, so when that one had both and is corrected or taken back the
-  wrong figure goes with it on every day, the other one's too
-  (`shared_on`). One the item is not on itself stays as it was: from the
-  parting on it is the other one's.
-- **Linking a carton says what it always was** (`join_cost`): its past
-  costs go by the invoices of its single, nothing it kept from another
-  one stays. With its own cost taken off it costs what the singles in it
-  do.
+  `_keep_costs`), and the case its own lines say. Such a cost is not
+  worked out anew. It remembers its invoice, the day that one's cost
+  began (`ItemCost.kept_from`: it is as old as it was, also once the
+  invoice is deleted) and whose lines said it (`kept_items`). When one
+  of those lines is corrected or taken back, the wrong figure goes with
+  it on every day, for whoever is on that invoice itself and for no
+  other item on it (`settle_invoice`). One that is not on it has nothing
+  else to go by, so its cost stays.
+- **From the day a carton is linked it costs what its single does**
+  (`join_cost`), whatever that one's cost comes from: one row that
+  `follows` the single, worked out again with the single's own. Before
+  that day the invoices of its single say what it cost, and where there
+  are none it keeps what it had. Taken off, the row stays as it stands;
+  put back, it follows again. So a carton that was away leaves no trace:
+  `tests/Modules/Catalog/test_cost_twins.py` holds such a store against
+  one where nobody touched the link. **Never guess who shared a cost, or
+  since when, from who is linked now**: the rows say it.
 - **Nothing scanned is lost**: the invoice is not saved while a scan is
   on its way or could not be looked up; an unknown code scanned twice is
   two, and a scan counts wherever the cursor is, changes no box it was
@@ -221,6 +228,9 @@ Two steps, like the paper: somebody enters it, somebody compares it.
   takes its old one (`_take_code`).
 - **Whose sale a register code is has one answer** (`whose_sales`): the
   item whose own code it is, else the one written another way, else the
-  one whose short 8 digits or 12 it is, the older item first. Stock, the
+  one whose short 8 digits or 12 it is, the older item first. A deleted
+  item's own code comes before that last guess: the register sends a
+  real short barcode as its 12 digits, so the 8 are a code the store
+  made. Which items may be meant at all is `near_codes`. Stock, the
   register's price, the cost on Transactions and Item movement all ask it
   (`items_sold`); none matches a sale by the bare code.

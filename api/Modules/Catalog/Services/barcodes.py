@@ -195,16 +195,34 @@ def spellings(raw: object) -> list[str]:
     return list(dict.fromkeys(out))
 
 
-def whose_sales(codes: Iterable[str]) -> dict[str, str]:
+def near_codes(codes: Iterable[str]) -> set[str]:
+    """Every code that may be read as one of these, and every other that
+    one of those may be read as: two barcodes may both be written as the
+    same digits, where those are fewer than a whole one's 12."""
+    near = {way for code in codes for way in spellings(code)}
+    return near | {
+        way for code in near if len(code) < 12 for way in spellings(code)
+    }
+
+
+def whose_sales(
+    codes: Iterable[str], deleted: Iterable[str] = (),
+) -> dict[str, str]:
     """Every code the register may send for these items → the one of them
     it is a sale of. ``codes``: every item's own that may be meant, the
-    oldest first. A code is its own item's; one written another way is
-    the item's of that barcode; and a short barcode and its 12 digits
-    stand for each other where neither is somebody's own."""
-    mine = list(dict.fromkeys(codes))
+    oldest first, and the ``deleted`` ones'. A code is its own item's;
+    one written another way is the item's of that barcode; and a short
+    barcode and its 12 digits stand for each other where neither is
+    somebody's own, a deleted one's too: the register sends a real one's
+    12 digits, so the short one is a code the store made. What no item
+    there is may mean, is the deleted one's."""
+    mine, gone = list(dict.fromkeys(codes)), list(dict.fromkeys(deleted))
     out = {code: code for code in mine}
-    for ways in (written, spellings):
-        for code in mine:
+    for items, ways in (
+        (mine, written), (gone, lambda code: [code]), (mine, spellings),
+        (gone, written), (gone, spellings),
+    ):
+        for code in items:
             for way in ways(code):
                 out.setdefault(way, code)
     return out
@@ -212,7 +230,8 @@ def whose_sales(codes: Iterable[str]) -> dict[str, str]:
 
 __all__ = [
     "MAX_CODE_LENGTH", "SHARED_FROM", "ScanCode", "ScanKind", "check_digit",
-    "code_in_full", "has_valid_check_digit", "keys_of", "normalize_scan_code",
+    "code_in_full", "has_valid_check_digit", "keys_of", "near_codes",
+    "normalize_scan_code",
     "short_barcode_in_full", "shown_code", "spellings", "whose_sales",
     "written",
 ]
