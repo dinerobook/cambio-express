@@ -267,6 +267,26 @@ def _begins(bills: list[_Bill], zone: str) -> list[_Begins]:
     return out
 
 
+def _goes_on(
+    rows: Iterable[ItemCost], bills: list[_Bill], zone: str,
+) -> list[_Begins]:
+    """Somebody took a typed cost away (the box emptied, or a deleted
+    item added again without one). No cost typed is no cost of 0: from
+    there on the item costs what its newest invoice said by then."""
+    out: list[_Begins] = []
+    for row in rows:
+        if row.invoice_id is None and not row.cost_cents:
+            by_then = [
+                bill for began, _, bill in _in_order(bills, zone)
+                if began <= row.from_date and bill.counted_at <= row.set_at
+            ]
+            if by_then:
+                out.append((
+                    row.from_date, row.set_at + timedelta(microseconds=1), by_then[-1],
+                ))
+    return out
+
+
 def _place(row: ItemCost) -> tuple[date, datetime, int]:
     return (row.from_date, row.set_at, int(row.id or 0))
 
@@ -342,6 +362,7 @@ def settle_costs(
     items cost something else now."""
     if not families:
         return []
+    db.flush()
     zone = cost_zone(db, store_id)
     today = local_day_of(utc_now(), zone)
     members = _families(db, store_id, families)
@@ -361,7 +382,7 @@ def settle_costs(
             have = [row for row in rows if row.invoice_id is not None]
             want = {
                 (day, at, int(bill.invoice.id), bill.bought.cost_of(pack_size(item)))
-                for day, at, bill in begins
+                for day, at, bill in (*begins, *_goes_on(rows, bills.get(root, []), zone))
             }
             kept = [row for row in have if (
                 row.from_date, row.set_at, int(row.invoice_id), int(row.cost_cents),
@@ -405,9 +426,9 @@ def settle_costs(
             rows = after.get(item_id, of_item[item_id])
             now = _in_force(rows, today)
             _settle_case(item, newest_first)
-            if today_stays:
-                costs = int(item.cost_cents or 0)
-                if costs > 0 and (now is None or int(now.cost_cents) != costs):
+            costs = int(item.cost_cents or 0)
+            if today_stays and costs > 0:
+                if now is None or int(now.cost_cents) != costs:
                     note_cost(db, item, costs)
                 continue
             if item_id in after:
@@ -492,8 +513,6 @@ def share_cost(
     """What was typed on a carton or on its single, on the others too
     (``but`` these)."""
     cents = int(item.cost_cents or 0)
-    if cents <= 0:
-        return
     db.flush()
     holds = pack_size(item)
     for other in family_of(db, item):
@@ -506,17 +525,12 @@ def share_cost(
     db.flush()
 
 
-def forget_cost(db: Session, item: PriceBookItem, *, but: bool = False) -> None:
-    """A deleted item that is brought back: what it cost before is no
-    cost of it from today on (an invoice taken back would find it).
-    ``but``: a corrected invoice brings it back. That one's cost began
-    when it was first verified, so the item goes on where it was."""
+def forget_cost(db: Session, item: PriceBookItem) -> None:
+    """A deleted item that is brought back with no cost: what was typed
+    before is no cost of it from today on (``_goes_on``)."""
     was = cost_in_force(db, int(item.id), cost_today(db, int(item.store_id)))
     if was is not None and was.cost_cents:
-        if but:
-            item.cost_cents = was.cost_cents
-        else:
-            note_cost(db, item, 0)
+        note_cost(db, item, 0)
         db.flush()
 
 
@@ -535,7 +549,8 @@ def join_cost(db: Session, item: PriceBookItem, by: By) -> None:
     single = db.get(PriceBookItem, root)
     cents = int(single.cost_cents or 0) if single is not None else 0
     if cents <= 0:
-        share_cost(db, item, by)
+        if item.cost_cents:
+            share_cost(db, item, by)
         return
     set_price_and_cost(
         db, item, price_cents=int(item.price_cents or 0),

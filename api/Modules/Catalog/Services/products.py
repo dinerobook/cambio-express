@@ -25,8 +25,9 @@ from sqlalchemy.orm import Session
 
 from api.Modules.Catalog.Models import PriceBookItem, Product
 from api.Modules.Catalog.Services.barcodes import (
-    ScanCode, normalize_scan_code, short_barcode_in_full, spellings,
+    ScanCode, keys_of, normalize_scan_code, short_barcode_in_full, spellings,
 )
+from api.Modules.Catalog.Services.register_items import sold_as_they_are
 
 NAME_MAX = 160
 SIZE_MAX = 40
@@ -146,21 +147,36 @@ class ScanLookup:
 
 
 def items_by_barcode(
-    db: Session, store_id: int, codes: Iterable[ScanCode],
+    db: Session, store_id: int, raws: Iterable[str], *,
+    deleted: bool = False, but: int | None = None,
 ) -> dict[str, PriceBookItem]:
-    """The store's items of these barcodes, by the barcode's key, with
-    or without its first zeros or its check digit. One barcode is one
-    item."""
-    ways = {code.key: code.raw for code in codes if code.kind == "gtin"}
-    found: dict[str, PriceBookItem] = {}
-    for part in _chunks(sorted({one for raw in ways.values() for one in spellings(raw)})):
+    """The store's item of each of these barcodes, by the code as it was
+    given, whichever way either is written: with or without its first
+    zeros or its check digit, a can's short one or its 12 digits. One
+    barcode is one item. ``deleted``: the deleted ones instead; ``but``:
+    not this one."""
+    ways = {raw: ways for raw in raws if len(ways := spellings(raw)) > 1}
+    there: dict[str, PriceBookItem] = {}
+    for part in _chunks(sorted({way for some in ways.values() for way in some})):
         for item in db.query(PriceBookItem).filter(
             PriceBookItem.store_id == store_id,
-            PriceBookItem.is_active.is_(True), PriceBookItem.pos_code.in_(part),
+            PriceBookItem.is_active.is_(not deleted),
+            PriceBookItem.pos_code.in_(part),
         ).order_by(PriceBookItem.id):
-            key = normalize_scan_code(item.pos_code).key
-            if key in ways:
-                found.setdefault(str(key), item)
+            if item.id != but:
+                there[str(item.pos_code)] = item
+    if not there:
+        return {}
+    own = sold_as_they_are(db, store_id, (*ways, *there))
+    found: dict[str, PriceBookItem] = {}
+    for raw, some in ways.items():
+        keys = set(keys_of(raw, own))
+        item = next((
+            there[way] for way in some
+            if way in there and not keys.isdisjoint(keys_of(way, own))
+        ), None)
+        if item is not None:
+            found[raw] = item
     return found
 
 
@@ -168,9 +184,9 @@ def lookup_scan_codes(
     db: Session, store_id: int, raws: Iterable[str],
 ) -> dict[str, ScanLookup]:
     """What the price book knows about these scanned codes, by the code
-    as it was given. A short barcode the store does not have is looked
-    up by its 12 digits too. Read-only, and as many queries for one code
-    as for three hundred."""
+    as it was given. The shared product of a short barcode is looked up
+    by its 12 digits too. Read-only, and a handful of queries however
+    many codes there are."""
     ways: dict[str, list[ScanCode]] = {}
     for raw in raws:
         full = short_barcode_in_full(raw)
@@ -193,34 +209,27 @@ def lookup_scan_codes(
         return found
 
     by_code = items_by(
-        PriceBookItem.pos_code, {code.raw for code in codes if code.raw},
+        PriceBookItem.pos_code, {both[0].raw for both in ways.values() if both[0].raw},
     )
-    by_product = items_by(
-        PriceBookItem.product_id, {int(p.id) for p in products.values()},
+    by_barcode = items_by_barcode(
+        db, store_id, [raw for raw, both in ways.items() if both[0].raw not in by_code],
     )
-    by_barcode = items_by_barcode(db, store_id, codes)
-
-    def known(code: ScanCode) -> ScanLookup:
-        product = products.get(code.key) if code.key else None
-        item = by_code.get(code.raw)
-        if item is None and product is not None:
-            item = by_product.get(product.id)
-        if item is None and code.key:
-            item = by_barcode.get(code.key)
-        if product is not None and not product.is_active:
-            product = None
-        return ScanLookup(code=code, item=item, product=product)
+    # A code somebody made up, in other letters ("abc12", "ABC12").
+    by_product = items_by(PriceBookItem.product_id, {
+        int(products[code.key].id) for code in codes
+        if code.kind == "custom" and code.key in products
+    })
 
     out: dict[str, ScanLookup] = {}
     for raw, both in ways.items():
-        found = known(both[0])
-        if found.item is None and len(both) > 1:
-            long = known(both[1])
-            found = ScanLookup(
-                code=found.code, item=long.item,
-                product=found.product or long.product,
-            )
-        out[raw] = found
+        known = [products[code.key] for code in both if code.key in products]
+        item = by_code.get(both[0].raw) or by_barcode.get(raw)
+        if item is None and both[0].kind == "custom" and both[0].key in products:
+            item = by_product.get(products[both[0].key].id)
+        out[raw] = ScanLookup(
+            code=both[0], item=item,
+            product=next((product for product in known if product.is_active), None),
+        )
     return out
 
 

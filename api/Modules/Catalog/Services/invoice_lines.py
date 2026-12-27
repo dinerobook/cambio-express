@@ -28,16 +28,14 @@ from api.Core.Money import to_cents
 from api.Modules.Catalog.Models import (
     PriceBookItem, PurchaseInvoice, PurchaseInvoiceLine,
 )
-from api.Modules.Catalog.Services.barcodes import (
-    code_in_full, normalize_scan_code,
-)
+from api.Modules.Catalog.Services.barcodes import keys_of
 from api.Modules.Catalog.Services.errors import (
     CatalogConflictError, CatalogNotFoundError, CountQuestion,
 )
-from api.Modules.Catalog.Services.item_costs import forget_cost
 from api.Modules.Catalog.Services.items import create_item
 from api.Modules.Catalog.Services.prices import By
 from api.Modules.Catalog.Services.products import lookup_scan_codes
+from api.Modules.Catalog.Services.register_items import sold_as_they_are
 from api.Modules.Catalog.Services.stock import counted_on_day
 from api.Modules.DayClose.Models import Department
 
@@ -159,21 +157,25 @@ class NewItem:
         )
 
 
-def new_items(invoice: PurchaseInvoice) -> list[NewItem]:
-    """Two spellings of one barcode are one item."""
+def new_items(db: Session, invoice: PurchaseInvoice) -> list[NewItem]:
+    """One barcode is one item, whichever way its lines write it."""
+    lines = [
+        line for line in invoice.lines if line.item_id is None and line.new_code
+    ]
+    own = sold_as_they_are(
+        db, int(invoice.store_id), [str(line.new_code) for line in lines],
+    )
     found: dict[str, NewItem] = {}
-    for line in invoice.lines:
-        if line.item_id is not None or not line.new_code:
-            continue
-        code = code_in_full(line.new_code)
-        new = found.setdefault(
-            normalize_scan_code(code).key or code, NewItem(str(line.new_code)),
-        )
+    for line in lines:
+        code = str(line.new_code)
+        keys = keys_of(code, own) or [code]
+        new = next((found[key] for key in keys if key in found), NewItem(code))
+        found.update(dict.fromkeys(keys, new))
         new.name = new.name or str(line.description or "")
         new.department_id = new.department_id or line.new_department_id
         new.price_cents = new.price_cents or int(line.new_price_cents or 0)
         new.lines.append(line)
-    return list(found.values())
+    return list({id(new): new for new in found.values()}.values())
 
 
 def live_departments(db: Session, store_id: int) -> set[int]:
@@ -185,13 +187,13 @@ def live_departments(db: Session, store_id: int) -> set[int]:
 
 
 def to_finish(
-    invoice: PurchaseInvoice, departments: set[int],
+    db: Session, invoice: PurchaseInvoice, departments: set[int],
     sold: dict[str, PriceBookItem],
 ) -> int:
     """How many new items still miss a name, a department or a price.
     One of ``sold`` (``sold_by_now``) is new no more."""
     return sum(
-        not new.finished(departments) for new in new_items(invoice)
+        not new.finished(departments) for new in new_items(db, invoice)
         if not any(str(line.new_code) in sold for line in new.lines)
     )
 
@@ -203,7 +205,7 @@ def make_new_items(db: Session, invoice: PurchaseInvoice, by_name: str) -> None:
     made: list[tuple[NewItem, PriceBookItem]] = []
     missing = 0
     sold = sold_by_now(db, invoice)
-    for new in new_items(invoice):
+    for new in new_items(db, invoice):
         item = next((
             sold[str(line.new_code)] for line in new.lines
             if str(line.new_code) in sold
@@ -216,7 +218,6 @@ def make_new_items(db: Session, invoice: PurchaseInvoice, by_name: str) -> None:
                 "department_id": new.department_id if departments else None,
                 "price": new.price_cents / 100.0,
             }, by=By("invoice", by_name))
-            forget_cost(db, item, but=invoice.first_verified_at is not None)
         if item is not None:
             made.append((new, item))
     if missing:

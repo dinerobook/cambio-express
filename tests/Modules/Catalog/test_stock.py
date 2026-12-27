@@ -195,6 +195,68 @@ def test_another_items_own_code_is_not_a_spelling_of_this_one(
     assert rows["10000016"]["on_hand"] == _stock(client, h, made)["on_hand"] == 50
 
 
+def test_a_shelf_is_the_same_asked_for_alone_or_with_the_others(
+    client, h, test_store_id,
+):
+    # Both have an item: the code the store made, and the product whose
+    # short barcode it reads like. The register pads that one's zeros.
+    _sell(test_store_id, "10000016", _on(-3))
+    made, product = _add(client, h, "10000016"), _add(client, h, "100100000006")
+    _count(made, 50)
+    _sell(test_store_id, "0100100000006", _on(3), 5)
+    assert _stock(client, h, made)["on_hand"] == 50
+    _count(product, 20)
+    rows = {r["pos_code"]: r for r in _call(client, h, "get", "/stock")["rows"]}
+    for item, left in ((made, 50), (product, 15)):
+        assert rows[item["pos_code"]]["on_hand"] == left
+        assert _stock(client, h, item)["on_hand"] == left
+
+
+def _price_file(*rows):
+    from tests._xlsx import make_xlsx
+    from tests.Modules.Catalog.test_universal_products import HEADER, _row
+    return make_xlsx([HEADER, *(_row(code, "CAN", unit_cost=1, retail=2) for code in rows)])
+
+
+@pytest.mark.parametrize("how", ["add", "recode", "file"])
+def test_setting_up_one_item_moves_no_other_shelf(client, h, test_store_id, how):
+    from tests.Modules.Catalog.test_universal_products import _post_import
+    # The register sold a code that reads like this item's short barcode.
+    counted, second = _add(client, h, "100100000006"), _add(client, h, "77")
+    _count(counted, 50)
+    _sell(test_store_id, "10000016", _on(3), 7)
+    left = _stock(client, h, counted)["on_hand"]
+    # It gets an item of its own: from now on its sales are that one's.
+    if how == "add":
+        second = _add(client, h, "10000016")
+    elif how == "recode":
+        _call(client, h, "put", f"/items/{second['id']}", pos_code="10000016")
+    else:
+        file = _price_file("10000016")
+        assert _post_import(client, h, file, apply=True).json()["items_new"] == 1
+    assert _stock(client, h, counted)["on_hand"] == left
+    if how == "add":
+        _call(client, h, "delete", f"/items/{second['id']}")
+    elif how == "recode":
+        _call(client, h, "put", f"/items/{second['id']}", pos_code="78")
+    assert _stock(client, h, counted)["on_hand"] == left
+
+
+def test_a_file_with_one_barcode_in_three_spellings_makes_one_item(
+    client, h, test_store_id,
+):
+    from tests.Modules.Catalog.test_universal_products import _post_import
+    file = _price_file("049000006346", "04900000634", "0049000006346", "49000006346")
+    for new in (1, 0):
+        r = _post_import(client, h, file, apply=True).json()
+        assert r["items_new"] == new
+        assert {i["code"]: i["count"] for i in r["issues"]} == {"duplicate_code": 3}
+    [item] = _call(client, h, "get", "/items")["rows"]
+    _count(item, 50)
+    _sell(test_store_id, "0049000006346", _on(3), 6)
+    assert _stock(client, h, item)["on_hand"] == 44
+
+
 def test_a_carton_takes_its_singles(client, h, test_store_id, vendor):
     pack = _add(client, h, "1", stock_min=30)
     carton = _add(client, h, "2", pack_of_item_id=pack["id"], pack_units=10)

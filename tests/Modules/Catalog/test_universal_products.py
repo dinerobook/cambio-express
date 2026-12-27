@@ -322,13 +322,16 @@ def test_check_reports_and_writes_nothing(client, test_store_id):
     r = resp.json()
     assert r["applied"] is False
     assert r["rows_read"] == 8
-    assert r["items_new"] == 6
+    assert r["items_new"] == 5
     assert r["departments_new"] == ["Grocery", "Ice", "Soda"]
     assert r["products_new"] == 2  # the unnamed row never names one
     assert r["store_codes"] == 2
     issues = {i["code"]: i for i in r["issues"]}
     assert issues["invalid_code"]["count"] == 1
-    assert issues["duplicate_code"]["examples"] == [{"line": 7, "scan_code": "7"}]
+    # The same code again, and the same barcode written another way.
+    assert issues["duplicate_code"]["examples"] == [
+        {"line": 7, "scan_code": "7"}, {"line": 3, "scan_code": "04900000634"},
+    ]
     assert issues["no_name"]["count"] == 1
     assert issues["bad_number"]["count"] == 1
     assert issues["negative_number"]["examples"] == [{"line": 9, "scan_code": "8"}]
@@ -340,7 +343,7 @@ def test_import_creates_items_departments_and_products(client, test_store_id):
     from api.Modules.Audit.Models import OperatorAuditLog
     h = _admin(client, test_store_id)
     r = _post_import(client, h, _sample(), apply=True).json()
-    assert r["applied"] is True and r["items_new"] == 6
+    assert r["applied"] is True and r["items_new"] == 5
     items = _items(test_store_id)
     coke = items["049000006346"]
     assert coke == {
@@ -350,7 +353,7 @@ def test_import_creates_items_departments_and_products(client, test_store_id):
         "product_id": coke["product_id"], "source": "modisoft",
         "item_number": "C-1", "format": "upc",
     }
-    assert items["04900000634"]["product_id"] == coke["product_id"]
+    assert "04900000634" not in items
     assert items["7"]["taxable"] is False and items["7"]["format"] == "plu"
     assert items["7"]["name"] == "ICE BAG"  # first row wins
     assert items["012345678905"]["name"] == "Item 012345678905"
@@ -370,7 +373,7 @@ def test_reimport_changes_nothing(client, test_store_id):
     _post_import(client, h, _sample(), apply=True)
     r = _post_import(client, h, _sample(), apply=True).json()
     assert r["items_new"] == 0 and r["items_updated"] == 0
-    assert r["items_unchanged"] == 6 and r["departments_new"] == []
+    assert r["items_unchanged"] == 5 and r["departments_new"] == []
 
 
 def test_update_rules_zero_never_overwrites(client, test_store_id):

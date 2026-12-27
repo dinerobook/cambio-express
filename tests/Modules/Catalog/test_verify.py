@@ -443,11 +443,12 @@ def test_a_deleted_item_an_invoice_brings_back_has_no_old_figure(
 
 
 @pytest.mark.parametrize("typed_since, paid, costs", [
-    (False, 2, 2), (False, 0, 1.5), (True, 2, 1.7), (True, 0, 1.7),
+    (False, 2, 2), (False, 0, 0), (True, 2, 2), (True, 0, 0),
 ])
 def test_a_corrected_invoice_brings_a_deleted_item_back(
     client, h, vendor, day, typed_since, paid, costs,
 ):
+    # As an item new to the store: nothing typed before is a cost of it.
     other, item = _add(client, h, "2"), _add(client, h, "1", cost=1.5)
     bill = _new(client, h, vendor, day(), _line(other), verify=True)
     if typed_since:
@@ -471,13 +472,66 @@ def test_an_item_added_again_without_a_cost_has_none(client, h, vendor, day):
     assert _item(client, h, item)["cost"] == 0
 
 
+def test_an_item_added_again_as_it_was_is_new_all_the_same(client, h, vendor, day):
+    item = _add(client, h, "1", cost=0, price=2)
+    bill = _new(client, h, vendor, day(), _line(item, 1, 1.5), verify=True)
+    _call(client, h, "delete", f"/items/{item['id']}")
+    # The same price and the same cost once more, typed this time.
+    assert _add(client, h, "1", cost=1.5, price=2)["id"] == item["id"]
+    _call(client, h, "delete", f"/invoices/{bill['id']}")
+    assert _item(client, h, item)["cost"] == 1.5
+    # The price was decided at that cost: one that goes up is told.
+    _new(client, h, vendor, day(), _line(item, 1, 1.9), verify=True)
+    now = _item(client, h, item)
+    assert (now["cost"], now["price_to_check"]) == (1.9, True)
+
+
+@pytest.mark.parametrize("newer, older, costs", [
+    (None, 5, 1.5),     # an older paper alone brings it back
+    (2, 5, 2),          # a newer one had said what it costs
+    (0, 0, 2),          # of one day: the one entered last, as always
+])
+def test_an_older_invoice_brings_a_deleted_item_back_with_a_cost(
+    client, h, vendor, day, newer, older, costs,
+):
+    item, other = _add(client, h, "1", cost=1, price=5), _add(client, h, "2")
+    waits = _new(client, h, vendor, day(older), _line(other))
+    if newer is not None:
+        _new(client, h, vendor, day(newer), _line(item, 1, 2), verify=True)
+    _call(client, h, "delete", f"/items/{item['id']}")
+    lines = [_line(other), _new_line("1", "Cola", 5, unit_cost=1.5)]
+    _put(client, h, waits, lines=lines, verify=True)
+    assert _item(client, h, item)["cost"] == costs
+    # Whatever is saved next says the same.
+    _new(client, h, vendor, day(9), _line(item, 1, 9), verify=True)
+    assert _item(client, h, item)["cost"] == costs
+
+
+def test_a_cost_taken_off_by_hand_is_what_the_invoices_say(client, h, vendor, day):
+    item = _add(client, h, "1", cost=0)
+    carton = _add(client, h, "2", cost=0, pack_of_item_id=item["id"], pack_units=10)
+
+    def costs(**typed):
+        if typed:
+            _call(client, h, "put", f"/items/{item['id']}", **typed)
+        return _item(client, h, item)["cost"], _item(client, h, carton)["cost"]
+
+    assert costs(cost=2.75) == (2.75, 27.5)
+    assert costs(cost=0) == (0, 0)
+    _new(client, h, vendor, day(1), _line(item, 1, 2), verify=True)
+    assert costs() == (2, 20)
+    assert costs(cost=2.75) == (2.75, 27.5)
+    assert costs(cost=0) == (2, 20)
+
+
 def test_one_barcode_is_one_item_however_it_is_typed(client, h, vendor, day):
-    # The scanner wrote it with its first zeros; a person types what is
-    # printed, or leaves the check digit out.
+    # The scanner wrote it with its first zeros.
     bill = _new(client, h, vendor, day(), _new_line("0049000006346", "Cola", 2),
                 verify=True)
     taken = 'An item with scan code "0049000006346" already exists.'
-    for code in ("049000006346", "04900000634", "4900000634"):
+    # As it is printed; the small first zero skipped, the check digit
+    # too, or both.
+    for code in ("049000006346", "49000006346", "04900000634", "4900000634"):
         assert _call(client, h, "post", "/items", 409, pos_code=code, name="Cola") == taken
         found = _call(client, h, "get", f"/products/lookup?code={code}")["item"]
         assert found["id"] == bill["lines"][0]["item_id"]
@@ -486,6 +540,65 @@ def test_one_barcode_is_one_item_however_it_is_typed(client, h, vendor, day):
                  pos_code="049000006346") == taken
     # The item itself may be written the other way.
     _call(client, h, "put", f"/items/{found['id']}", pos_code="049000006346")
+
+
+def test_a_deleted_item_comes_back_by_any_spelling(client, h):
+    first = _add(client, h, "049000006346")
+    _call(client, h, "delete", f"/items/{first['id']}")
+    back = _add(client, h, "0049000006346", name="Cola")
+    assert (back["id"], back["pos_code"]) == (first["id"], "0049000006346")
+    # Nothing stands in the way of writing it as before.
+    again = _call(client, h, "put", f"/items/{back['id']}", pos_code="049000006346")
+    assert again["item"]["pos_code"] == "049000006346"
+
+
+def test_a_live_item_comes_before_a_deleted_one_of_its_barcode(
+    client, h, test_store_id,
+):
+    from api.Modules.Catalog.Models import PriceBookItem
+    # Two rows of one barcode, as an older program made them.
+    with db_session():
+        db.session.add_all([
+            PriceBookItem(store_id=test_store_id, pos_code="049000006346",
+                          name="Old", is_active=False),
+            PriceBookItem(store_id=test_store_id, pos_code="0049000006346",
+                          name="Cola"),
+        ])
+        db.session.commit()
+    said = _call(client, h, "post", "/items", 409, pos_code="049000006346", name="x")
+    assert said == 'An item with scan code "0049000006346" already exists.'
+
+
+def test_the_short_barcode_and_its_twelve_digits_are_one_item(
+    client, h, vendor, day, test_store_id,
+):
+    from api.Modules.Catalog.Models import PriceBookItem
+    with db_session():      # as the price file of the old program has it
+        db.session.add(PriceBookItem(
+            store_id=test_store_id, pos_code="04252614", name="Can"))
+        db.session.commit()
+    found = _call(client, h, "get", "/products/lookup?code=042100005264")["item"]
+    assert found["pos_code"] == "04252614"
+    bill = _new(client, h, vendor, day(), _new_line("042100005264", "Can", 3),
+                verify=True)
+    assert bill["lines"][0]["item_id"] == found["id"]
+    assert _call(client, h, "post", "/items", 409, pos_code="042100005264",
+                 name="Can") == 'An item with scan code "04252614" already exists.'
+
+
+def test_a_code_the_store_made_is_no_short_barcode(client, h, test_store_id):
+    from api.Modules.PosImport.Models import PosItemDaySale
+    with db_session():      # the register sells it as it is
+        db.session.add(PosItemDaySale(
+            store_id=test_store_id, pos_code="10000016", quantity=1,
+            business_date=store_local_today(db.session, test_store_id),
+        ))
+        db.session.commit()
+    made = _add(client, h, "10000016")
+    assert made["pos_code"] == "10000016"
+    assert _call(client, h, "get",
+                 "/products/lookup?code=100100000006")["item"] is None
+    assert _add(client, h, "100100000006")["id"] != made["id"]
 
 
 def test_an_item_with_no_name_yet_is_found_by_any_spelling(client, h, test_store_id):
@@ -538,6 +651,22 @@ def test_one_item_from_two_spellings_received_and_sent_back(
     with db_session():
         assert db.session.query(PriceBookItem).filter_by(
             store_id=test_store_id).count() == 2
+
+
+@pytest.mark.parametrize("one, other", [
+    ("049000006346", "49000006346"),        # its small first zero skipped
+    ("042100005264", "42100005264"), ("04252614", "0042100005264"),
+])
+def test_two_lines_of_one_new_item_never_stop_verify(
+    client, h, vendor, day, one, other,
+):
+    for first, second in ((one, other), (other, one)):
+        bill = _new(client, h, vendor, day(), _new_line(first, "Cola", 2),
+                    _new_line(second), verify=True)
+        assert (bill["new_items"], bool(bill["verified_at"])) == (0, True)
+        ids = {line["item_id"] for line in bill["lines"]}
+        assert len(ids) == 1
+        _call(client, h, "delete", f"/items/{ids.pop()}")
 
 
 def test_an_item_made_elsewhere_meanwhile(client, h, vendor, day):

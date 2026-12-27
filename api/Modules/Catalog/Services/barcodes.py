@@ -28,7 +28,7 @@ leading zero and check digit (94 of 228 matched, none as typed).
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Literal
+from typing import Container, Literal
 
 from api.Modules.Catalog.Models import CODE_LENGTH
 
@@ -143,15 +143,32 @@ def shown_code(key: str) -> str:
     return key
 
 
-def spellings(raw: object) -> list[str]:
-    """Every way a register may write this code: as it is, padded to 13
-    or 14, a UPC-A without its first zeros or its check digit, and a
-    short barcode and the 12 digits it stands for as each other."""
+def _with_its_zero(raw: str) -> str | None:
+    """11 digits that are a whole UPC-A but for its first zero, the small
+    digit left of the bars: people skip it and Excel drops it."""
+    whole = f"0{raw}"
+    if len(raw) == 11 and raw.isascii() and raw.isdigit() and has_valid_check_digit(whole):
+        return whole
+    return None
+
+
+def keys_of(raw: object, own: Container[str] = ()) -> list[str]:
+    """The barcodes this code may stand for, the likeliest first: two
+    codes with one in common are one product. A short barcode is its 12
+    digits, unless the register sells it exactly as it is (``own``): a
+    store may make a code that reads like one."""
+    code = normalize_scan_code(raw)
+    full = None if code.raw in own else short_barcode_in_full(code.raw)
+    ways = (code.raw, _with_its_zero(code.raw)) if full is None else (full,)
+    keys = [normalize_scan_code(way).key for way in ways if way is not None]
+    return [key for key in keys if key is not None]
+
+
+def written(raw: object) -> list[str]:
+    """Every way a register may write this very barcode: as it is, padded
+    to 13 or 14, a UPC-A without its first zeros or its check digit."""
     code = normalize_scan_code(raw)
     out = [code.raw]
-    full = short_barcode_in_full(code.raw)
-    if full is not None:
-        out += spellings(full)
     if code.kind == "gtin" and code.key is not None:
         out += [code.key, code.key.lstrip("0")]
         out += [
@@ -161,12 +178,25 @@ def spellings(raw: object) -> list[str]:
         if code.key.startswith("00"):
             body = code.key[2:-1]
             out += [body] + ([body[1:]] if body.startswith("0") else [])
-            out += _short_ones(code.key[2:])
     return list(dict.fromkeys(c for c in out if c))
+
+
+def spellings(raw: object) -> list[str]:
+    """Those (``written``), then what the code may also stand for: a
+    short barcode and its 12 digits for each other, and 11 digits for the
+    12 they are with their first zero."""
+    code = normalize_scan_code(raw)
+    out = written(raw)
+    for whole in (short_barcode_in_full(code.raw), _with_its_zero(code.raw)):
+        if whole is not None:
+            out += [*written(whole), *_short_ones(whole)]
+    if code.kind == "gtin" and code.key is not None and code.key.startswith("00"):
+        out += _short_ones(code.key[2:])
+    return list(dict.fromkeys(out))
 
 
 __all__ = [
     "MAX_CODE_LENGTH", "SHARED_FROM", "ScanCode", "ScanKind", "check_digit",
-    "code_in_full", "has_valid_check_digit", "normalize_scan_code", "short_barcode_in_full",
-    "shown_code", "spellings",
+    "code_in_full", "has_valid_check_digit", "keys_of", "normalize_scan_code",
+    "short_barcode_in_full", "shown_code", "spellings", "written",
 ]

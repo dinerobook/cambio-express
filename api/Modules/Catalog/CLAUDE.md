@@ -157,7 +157,8 @@ Two steps, like the paper: somebody enters it, somebody compares it.
   it (409 `counted_same_day`); the answer is the line's own. An invoice dated
   ahead adds on its day. **Setting an item up another way never changes
   how many are left** (`keep_shelves`: a new scan code, a carton linked,
-  taken off or deleted); only the number a carton holds does, as a
+  taken off or deleted, and the shelf of any item whose barcode the code
+  may be read as, `_near`); only the number a carton holds does, as a
   correction. A line of an invoice says whose shelf its goods went on
   (`shelf_item_id`, `shelf_units`), so one corrected or deleted later
   takes them off that shelf and no other. Low = at the number or under it.
@@ -189,10 +190,16 @@ Two steps, like the paper: somebody enters it, somebody compares it.
 - An item made by a purchase invoice has its name, department, price,
   vendor and case from there; the rest waits on the item's page.
 - Deleting is `catalog.delete`, off for every store until the platform
-  turns it on. A deleted item comes back when its code is added again,
-  as typed then: an old cost, case or price decision is none of its own
-  any more (`forget_cost`).
-- **One barcode is one item**, however it is written (first zeros, check
-  digit): Add and a new scan code are refused by the server with the
-  item that has it, and a lookup finds it (`items_by_barcode`). Two would
-  share out its stock and its sales.
+  turns it on. A deleted item comes back when its barcode is added again,
+  by hand or by an invoice, as if it were new: a cost, case or price
+  decision typed before is none of its own any more (`forget_cost`).
+- **No cost typed is no cost of 0**: the box emptied, or an item added
+  again without one, costs what its newest verified invoice says
+  (`_goes_on`).
+- **One barcode is one item**, however it is written: first zeros, check
+  digit, the short 8 digits or the 12 they stand for (`keys_of`, the one
+  rule). Add, a new scan code, an invoice, a lookup and the price file of
+  another program all find the item that has it (`items_by_barcode`), a
+  live one before a deleted one. Two would share out its stock and its
+  sales. Only a short code the register sells as it is stands for itself:
+  the store made it up (`sold_as_they_are`).

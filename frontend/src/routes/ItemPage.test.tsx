@@ -219,7 +219,9 @@ describe("ItemPage: a new item", () => {
     await userEvent.selectOptions(box("Department"), "2");
     await userEvent.type(box("Price"), "1.5");
     await userEvent.click(screen.getByRole("button", { name: "Save item" }));
-    expect(await screen.findByText(/already exists/)).toBeInTheDocument();
+    const reason = await screen.findByText(/already exists/);
+    // The form is longer than the window: the reason comes into sight.
+    await waitFor(() => expect(reason.closest("[data-save-error]")).toHaveFocus());
     expect(box("Item name")).toHaveValue("Coffee");
   });
 

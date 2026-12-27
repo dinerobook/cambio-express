@@ -15,6 +15,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from sqlalchemy import func
 from sqlalchemy.orm import Query, Session, selectinload
 
 from api.Core.Database.lock_store import lock_store
@@ -24,21 +25,21 @@ from api.Modules.Catalog.Models import (
     ItemCategory, PriceBookItem, PriceGroup, PurchaseInvoiceLine, Vendor,
 )
 from api.Modules.Catalog.Services.barcodes import (
-    code_in_full, normalize_scan_code,
+    code_in_full, normalize_scan_code, spellings,
 )
 from api.Modules.Catalog.Services.errors import (
     CatalogConflictError, CatalogNotFoundError, GroupPriceQuestion,
 )
 from api.Modules.Catalog.Services.item_costs import (
     case_now, family_of, family_root, forget_cost, join_cost, part_ways,
-    share_cost, type_case,
+    settle_costs, share_cost, type_case,
 )
 from api.Modules.Catalog.Services.item_lists import (
     find_row, others_at_another_price, price_group,
 )
 from api.Modules.Catalog.Services.prices import By, set_price_and_cost
 from api.Modules.Catalog.Services.products import items_by_barcode, link_item
-from api.Modules.Catalog.Services.register_items import sold_under
+from api.Modules.Catalog.Services.register_items import sold_as_they_are
 from api.Modules.Catalog.Services.stock import (
     Stock, forget_counts, keep_shelves, shelves,
 )
@@ -128,26 +129,39 @@ def live_vendor(db: Session, store_id: int, vendor_id: int) -> Vendor:
 
 
 def _item_with_code(
-    db: Session, store_id: int, pos_code: str,
+    db: Session, store_id: int, pos_code: str, but: int | None = None,
 ) -> PriceBookItem | None:
-    return (
+    """The item that has this scan code, else the one that has the same
+    barcode written another way: one barcode is one item, two would share
+    out its stock and its sales. A live one before a deleted one."""
+    exact = (
         db.query(PriceBookItem)
-          .filter_by(store_id=store_id, pos_code=pos_code)
+          .filter(
+              PriceBookItem.store_id == store_id,
+              PriceBookItem.pos_code == pos_code, PriceBookItem.id != (but or 0),
+          )
           .first()
+    )
+    if exact is not None and exact.is_active:
+        return exact
+    return (
+        items_by_barcode(db, store_id, [pos_code], but=but).get(pos_code)
+        or exact
+        or items_by_barcode(
+            db, store_id, [pos_code], but=but, deleted=True,
+        ).get(pos_code)
     )
 
 
-def _refuse_second_item(
-    db: Session, store_id: int, pos_code: str, but: int | None = None,
-) -> None:
-    """One barcode is one item, whichever way it is written: two would
-    share out its stock and its sales."""
-    code = normalize_scan_code(pos_code)
-    for item in items_by_barcode(db, store_id, [code]).values():
-        if item.id != but:
-            raise CatalogConflictError(
-                f'An item with scan code "{item.pos_code}" already exists.'
-            )
+def _near(db: Session, store_id: int, *codes: str) -> set[int]:
+    """The shelves whose barcode may be read as one of these codes: with
+    another item under the code (or none any more), a sale of long ago
+    is not to move from one to the other."""
+    root = func.coalesce(PriceBookItem.pack_of_item_id, PriceBookItem.id)
+    return {int(one) for (one,) in db.query(root).filter(
+        PriceBookItem.store_id == store_id,
+        PriceBookItem.pos_code.in_({way for code in codes for way in spellings(code)}),
+    )}
 
 
 def _check_links(
@@ -303,34 +317,40 @@ def create_item(
     lock_store(db, store_id)
     pos_code, code_format = _code(fields)
     name = _name(fields)
-    item = _item_with_code(db, store_id, pos_code)
     full = code_in_full(pos_code)
-    if item is None and full != pos_code and not sold_under(db, store_id, pos_code):
+    if full != pos_code and not sold_as_they_are(db, store_id, [pos_code]):
         # A short barcode: the register sends its 12 digits. A code the
         # store made up may look like one, and is sold as it is.
         pos_code = full
-        item = _item_with_code(db, store_id, pos_code)
+    item = _item_with_code(db, store_id, pos_code)
     if item is not None and item.is_active:
         raise CatalogConflictError(
-            f'An item with scan code "{pos_code}" already exists.'
+            f'An item with scan code "{item.pos_code}" already exists.'
         )
-    _refuse_second_item(db, store_id, pos_code)
     _check_links(db, store_id, fields, int(item.id) if item is not None else None)
     shared: list[PriceBookItem] = []
     came_back = item is not None
     if item is None:
         item = PriceBookItem(store_id=store_id, pos_code=pos_code)
-        was = shelves(db, store_id, _roots(item, fields))
+        near = _near(db, store_id, pos_code)
     else:
-        was, shared = shelves(db, store_id, _roots(item, fields)), family_of(db, item)
+        near = _near(db, store_id, pos_code, str(item.pos_code))
+    was = shelves(db, store_id, _roots(item, fields) | near)
+    if came_back:
         # A deleted item of this code comes back with what was typed
-        # now: nothing it had before stays behind.
+        # now: nothing typed on it before stays behind. What its invoices
+        # say still holds where nothing is typed.
+        shared = family_of(db, item)
         blank = PriceBookItem.__table__.columns
         for key in (*_PLAIN, *_TEXT, *_MONEY.values(), "nacs_code", "receipt_name"):
             default = blank[key].default
             setattr(item, key, None if default is None else default.arg)
         type_case(item)
+        item.typed_case_at = None
         item.price_cost_cents = 0       # nobody decided this price yet
+        if to_cents(fields.get("cost") or 0):
+            item.cost_cents = 0         # typed now, be it the same again
+        item.pos_code = pos_code
         item.is_active = True
     item.pos_code_format = code_format
     item.name = name
@@ -345,13 +365,13 @@ def create_item(
         cost_cents=to_cents(fields.get("cost") or 0),
     ):
         db.flush()
-    if came_back and not item.cost_cents and by.source != "invoice":
+    if came_back and not item.cost_cents:
         forget_cost(db, item)
     if item.pack_of_item_id is not None:
         _free_packs(db, item)
     part_ways(db, shared)
     if item.pack_of_item_id is not None:
-        (share_cost if item.cost_cents else join_cost)(db, item, by)
+        (share_cost if to_cents(fields.get("cost") or 0) else join_cost)(db, item, by)
     keep_shelves(db, store_id, was)
     link_item(db, item, source=source, named=share_name)
     _price_the_group(
@@ -381,20 +401,19 @@ def update_item(
     )
     recoded = "pos_code" in changes and _code(changes)[0] != code_was
     if recoded or relinked:
-        was = shelves(db, store_id, _roots(item, changes))
+        near = _near(db, store_id, code_was, _code(changes)[0]) if recoded else set()
+        was = shelves(db, store_id, _roots(item, changes) | near)
         shared = family_of(db, item)
     if "pos_code" in changes:
         pos_code, code_format = _code(changes)
-        same = _item_with_code(db, store_id, pos_code)
-        if same is not None and same.id != item.id:
+        same = _item_with_code(db, store_id, pos_code, but=item_id) if recoded else None
+        if same is not None:
             raise CatalogConflictError(
-                f'An item with scan code "{pos_code}" already exists.'
+                f'An item with scan code "{same.pos_code}" already exists.'
                 if same.is_active
-                else f'A deleted item has the scan code "{pos_code}". Add '
+                else f'A deleted item has the scan code "{same.pos_code}". Add '
                      "it again to bring it back."
             )
-        if recoded:
-            _refuse_second_item(db, store_id, pos_code, but=item_id)
         item.pos_code, item.pos_code_format = pos_code, code_format
     if recoded and not relinked:
         # Before a new number in the carton: that one is a correction,
@@ -433,6 +452,8 @@ def update_item(
     )
     if typed != cost_was:
         share_cost(db, item, by)
+        if not typed:       # what its invoices say
+            settle_costs(db, store_id, {family_root(item)}, by_name=by.name)
     keep_shelves(db, store_id, was)
     # A new code (or a first real name) may now match a shared
     # product; an item saved before the catalog existed links here.
@@ -462,9 +483,10 @@ def delete_item(db: Session, store_id: int, item_id: int) -> PriceBookItem:
     db.query(PriceBookItem).filter_by(
         store_id=store_id, linked_item_id=item.id,
     ).update({PriceBookItem.linked_item_id: None}, synchronize_session=False)
+    was = shelves(db, store_id, _near(db, store_id, str(item.pos_code)))
     part_ways(db, [item, *_free_packs(db, item)])
     item.is_active = False
-    db.flush()
+    keep_shelves(db, store_id, was)
     return item
 
 

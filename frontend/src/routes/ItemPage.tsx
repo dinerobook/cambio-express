@@ -18,6 +18,7 @@ import {
   bodyOf, draftOf, EMPTY_ITEM, repeatOf, type ItemArrival, type ItemDraft,
 } from "../lib/itemForm";
 import { marginOf } from "../lib/itemPrice";
+import { showFirstError } from "../lib/showFirstError";
 import { useDirtyBaseline, useUnsavedGuard } from "../lib/useUnsavedGuard";
 import {
   ItemDetailsCard, ItemSummary, PosDetailsCard, PriceDetailsCard,
@@ -247,6 +248,7 @@ function ItemForm({ existing, arrived }: {
       else {
         setGroupAsk(null);
         setError(apiErrorMessage(err, t("pb.saveFailed")));
+        showFirstError(form.current ?? undefined);
       }
     }
     setBusy(false);
@@ -354,7 +356,11 @@ function ItemForm({ existing, arrived }: {
             {existing && <ItemStockCard itemId={existing.id} />}
           </aside>
         </div>
-        {error && <Alert tone="error">{error}</Alert>}
+        {error && (
+          <div data-save-error tabIndex={-1}>
+            <Alert tone="error">{error}</Alert>
+          </div>
+        )}
         <FormActions guard={guard} sticky>
           <Button
             tone="secondary"

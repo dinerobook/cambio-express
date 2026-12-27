@@ -72,7 +72,7 @@ def _case_comes_to(item: PriceBookItem) -> float | None:
 
 
 def _row_fields(
-    invoice: PurchaseInvoice, departments: set[int],
+    db: Session, invoice: PurchaseInvoice, departments: set[int],
     sold: dict[str, PriceBookItem],
 ) -> dict[str, Any]:
     return dict(
@@ -94,7 +94,7 @@ def _row_fields(
         notes=invoice.notes or "",
         paid_from_register=bool(invoice.paid_from_register),
         line_count=len(invoice.lines),
-        new_items=to_finish(invoice, departments, sold),
+        new_items=to_finish(db, invoice, departments, sold),
         verified_at=iso_or_none(invoice.verified_at),
         verified_by=invoice.verified_by_name or "",
         was_verified=(
@@ -149,7 +149,7 @@ def _answer(db: Session, saved: Saved) -> InvoiceResponse:
     return InvoiceResponse(
         invoice=InvoiceDetail(
             **_row_fields(
-                invoice, live_departments(db, int(invoice.store_id)), sold,
+                db, invoice, live_departments(db, int(invoice.store_id)), sold,
             ),
             lines=[_line_row(line, sold) for line in invoice.lines],
         ),
@@ -231,7 +231,7 @@ def list_invoices_route(
         ),
         pagination,
         adapter=lambda invoice: InvoiceRow(
-            **_row_fields(invoice, departments, sold_by_now(db, invoice)),
+            **_row_fields(db, invoice, departments, sold_by_now(db, invoice)),
         ),
     )
     return InvoiceListResponse(

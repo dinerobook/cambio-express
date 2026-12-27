@@ -42,7 +42,7 @@ from api.Core.Database.lock_store import lock_store
 from api.Modules.Catalog.Models import (
     ItemCount, PriceBookItem, PurchaseInvoice, PurchaseInvoiceLine,
 )
-from api.Modules.Catalog.Services.barcodes import spellings
+from api.Modules.Catalog.Services.barcodes import spellings, written
 from api.Modules.Catalog.Services.errors import CatalogConflictError
 from api.Modules.Catalog.Services.item_costs import family_root, pack_size
 from api.Modules.Tenancy.Models import Store
@@ -182,24 +182,34 @@ def _add_sold(db: Session, store_id: int, stocks: dict[int, Stock]) -> None:
     from api.Modules.PosImport.Services.naxml import LINE_STATUS_NORMAL
     from api.Modules.PosImport.Services.transactions import counts_toward_sales
 
-    # Register code → the item it takes from and how many singles.
+    # Register code → the item it takes from and how many singles. The
+    # code as the price book has it is that item's; one written another
+    # way is the item's of that barcode; and a short barcode and its 12
+    # digits stand for each other (``far``) where no item has the other.
+    # The same whichever stocks are asked for, so an item nobody counted
+    # keeps its codes too.
     by_code: dict[str, tuple[Stock, int]] = {}
-    for stock in stocks.values():
-        for member in (*stock.packs, stock.item):
-            for code in spellings(member.pos_code):
-                by_code.setdefault(code, (stock, pack_size(member)))
-    # The spelling the price book has wins over another one's variant,
-    # whether anybody follows that item's stock or not.
-    own = db.query(PriceBookItem.pos_code).filter(
+    far: dict[str, tuple[Stock, int]] = {}
+    mine = {
+        str(member.pos_code): (stock, pack_size(member))
+        for stock in stocks.values() for member in (*stock.packs, stock.item)
+    }
+    for code, takes in mine.items():
+        for way in written(code):
+            by_code.setdefault(way, takes)
+        for way in spellings(code):
+            far.setdefault(way, takes)
+    live = db.query(PriceBookItem.pos_code).filter(
         PriceBookItem.store_id == store_id, PriceBookItem.is_active.is_(True),
     )
-    if len(by_code) <= _CHUNK:
-        own = own.filter(PriceBookItem.pos_code.in_(list(by_code)))
-    for (code,) in own:
-        by_code.pop(code, None)
-    for stock in stocks.values():
-        for member in (*stock.packs, stock.item):
-            by_code[str(member.pos_code)] = (stock, pack_size(member))
+    if len(far) <= _CHUNK:
+        live = live.filter(PriceBookItem.pos_code.in_(list(far)))
+    for (code,) in live:
+        if code in far:
+            by_code.pop(code, None)
+            for way in written(code):
+                far.pop(way, None)
+    by_code = {**far, **by_code, **mine}
 
     zone = _zone_of(db, store_id)
     until: date | None = None

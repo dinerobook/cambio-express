@@ -10,15 +10,20 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import timedelta
+from typing import Iterable
 
 from sqlalchemy.orm import Session
 
-from api.Modules.Catalog.Services.barcodes import spellings
+from api.Modules.Catalog.Services.barcodes import (
+    short_barcode_in_full, spellings,
+)
 from api.Modules.Catalog.Services.prices import cost_today
 from api.Modules.DayClose.Models import Department
 
 # An older sale says too little about today's price.
 _DAYS = 90
+# How many codes one IN (...) query carries.
+_CHUNK = 500
 
 
 @dataclass(frozen=True)
@@ -28,16 +33,25 @@ class SoldAs:
     price_cents: int | None
 
 
-def sold_under(db: Session, store_id: int, code: str) -> bool:
-    """The register sold something under exactly this code lately."""
+def sold_as_they_are(db: Session, store_id: int, codes: Iterable[str]) -> set[str]:
+    """Those of these codes that read like a short barcode, but that the
+    register sold something under lately: codes the store made. (It
+    sends a real one's 12 digits.)"""
     from api.Modules.PosImport.Models import PosItemDaySale
 
-    return db.query(PosItemDaySale.id).filter(
-        PosItemDaySale.store_id == store_id,
-        PosItemDaySale.business_date
-        >= cost_today(db, store_id) - timedelta(days=_DAYS),
-        PosItemDaySale.pos_code == code,
-    ).first() is not None
+    short = sorted({code for code in codes if short_barcode_in_full(code)})
+    if not short:
+        return set()
+    since = cost_today(db, store_id) - timedelta(days=_DAYS)
+    return {
+        str(code)
+        for i in range(0, len(short), _CHUNK)
+        for (code,) in db.query(PosItemDaySale.pos_code).filter(
+            PosItemDaySale.store_id == store_id,
+            PosItemDaySale.business_date >= since,
+            PosItemDaySale.pos_code.in_(short[i:i + _CHUNK]),
+        ).distinct()
+    }
 
 
 def sold_as(db: Session, store_id: int, code: str) -> SoldAs | None:
@@ -92,4 +106,4 @@ def sold_as(db: Session, store_id: int, code: str) -> SoldAs | None:
     )
 
 
-__all__ = ["SoldAs", "sold_as", "sold_under"]
+__all__ = ["SoldAs", "sold_as", "sold_as_they_are"]
