@@ -497,7 +497,7 @@ def settle_costs(
         for item in sorted(items, key=lambda one: int(one.id) != root):
             rows = of_item[int(item.id)]
             holds = cartons if item.id == root else {}
-            gone = [row for row in rows if row.id in goes]
+            gone = [row for row in rows if row.id in goes and row.follows is None]
             have = [row for row in rows if _worked_out(row)]
             want = {
                 (day, at, int(bill.invoice.id), bill.bought.cost_of(pack_size(item)))
@@ -527,11 +527,11 @@ def settle_costs(
                     )
                     if (cents, says) == (int(row.cost_cents), row.invoice_id):
                         continue
-                    gone.append(row)
                 elif row.id in goes:
                     cents, says = 0, None
                 else:
                     continue
+                gone.append(row)
                 follow.append(ItemCost(
                     store_id=store_id, item_id=int(item.id), follows=row.follows,
                     from_date=row.from_date, set_at=row.set_at,

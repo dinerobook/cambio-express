@@ -640,6 +640,25 @@ def test_a_cost_typed_twice_in_a_day_decides_no_price_anew(shop):
     assert (ten.cost_cents, ten.price_cost_cents) == (880, 1000)
 
 
+def test_a_deleted_carton_loses_no_day_when_an_invoice_is_dated_anew(shop):
+    """90.00 typed on it that day, and an invoice verified after says
+    another cost, until it is to verify again."""
+    from api.Modules.Catalog.Services.items import delete_item
+    one, ten = _pack(shop)
+    shop.update(ten, cost=90)
+    bill = _bill(shop, 3, one, 8.0)
+    delete_item(db.session, shop.sid, int(ten.id))
+    db.session.commit()
+    shop.change(
+        bill, verify=True, invoice_date=shop.clock.today - timedelta(days=5),
+    )
+    shop.clock.now += timedelta(days=1)
+    ten = _made(shop, "2", pack_of_item_id=one.id, pack_units=10)
+    shop.change(bill, verify=False)
+    assert _by_day(shop, one)[-2:] == [900, 900]
+    assert _by_day(shop, ten)[-2:] == [9000, 9000]
+
+
 def test_the_link_turned_round_leaves_the_past_alone(shop):
     """The carton was the single all along: 36.00 was typed for ten."""
     one = _made(shop, "1")
