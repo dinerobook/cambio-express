@@ -75,8 +75,11 @@ def _these(
 
 
 def pay_invoices(
-    db: Session, store_id: int, ids: list[int], payment: dict[str, Any],
+    db: Session, store_id: int, ids: list[int], payment: dict[str, Any], *,
+    total_cents: int | None = None,
 ) -> list[PurchaseInvoice]:
+    """``total_cents``: what the person was told they come to. One
+    corrected since came to something else: nothing is paid."""
     invoices = _these(db, store_id, ids)
     if len({invoice.vendor_id for invoice in invoices}) > 1:
         raise CatalogConflictError("Pay one vendor at a time.")
@@ -85,6 +88,13 @@ def pay_invoices(
             raise CatalogConflictError(
                 f'Invoice "{invoice.invoice_number}" is already paid.'
             )
+    if total_cents is not None and total_cents != sum(
+        int(invoice.total_cents) for invoice in invoices
+    ):
+        raise CatalogConflictError(
+            "An invoice was changed meanwhile. Look at the total again."
+        )
+    for invoice in invoices:
         put_payment(invoice, {**payment, "status": "paid"})
     db.flush()
     return invoices

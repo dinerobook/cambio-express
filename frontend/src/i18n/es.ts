@@ -3545,6 +3545,9 @@ export const es: Record<MessageKey, string> = {
   "srv.finishNewItem": "Complete primero 1 artículo nuevo.",
   "srv.finishNewItems": "Complete primero {n} artículos nuevos.",
   "srv.payOneVendor": "Pague a un proveedor a la vez.",
+  "srv.invoiceChanged":
+    "Esta factura cambió mientras tanto. Ábrala otra vez para verla como está ahora.",
+  "srv.payTotalChanged": "Una factura cambió mientras tanto. Vuelva a mirar el total.",
   "srv.invoicePaid": "La factura \"{number}\" ya está pagada.",
   "srv.caseSizeNeeded": "Escriba cuántos vienen en una caja de \"{name}\".",
   "srv.fuelInvoiceTaken": "La factura {number} ya está guardada, con fecha {date}.",

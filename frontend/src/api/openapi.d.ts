@@ -15127,6 +15127,8 @@ export interface components {
             tax: number;
             /** Total */
             total: number;
+            /** Updated At */
+            updated_at: string;
             /** Vendor Id */
             vendor_id: number;
             /** Vendor Name */
@@ -15283,6 +15285,8 @@ export interface components {
             tax: number;
             /** Total */
             total: number;
+            /** Updated At */
+            updated_at: string;
             /** Vendor Id */
             vendor_id: number;
             /** Vendor Name */
@@ -15341,6 +15345,8 @@ export interface components {
             paid_on?: string | null;
             /** Paper Total */
             paper_total?: number | null;
+            /** Seen At */
+            seen_at?: string | null;
             /** Status */
             status?: string | null;
             /** Tax */
@@ -17805,6 +17811,8 @@ export interface components {
             paid_how: "cash" | "check" | "bank";
             /** Paid On */
             paid_on: string;
+            /** Total */
+            total?: number | null;
         };
         /**
          * PaystubResponse

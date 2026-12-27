@@ -200,7 +200,7 @@ describe("what is owed", () => {
     await waitFor(() => expect(payInvoices).toHaveBeenCalledTimes(1));
     expect(payInvoices).toHaveBeenCalledWith({
       invoice_ids: [1, 8], paid_how: "check", check_number: "1043",
-      paid_on: todayIso(), paid_from_register: false,
+      paid_on: todayIso(), paid_from_register: false, total: 1134.5,
     });
     expect(await screen.findByText("2 invoices of McLane paid.")).toBeInTheDocument();
     expect(purchasesChanged).toHaveBeenCalledTimes(1); // the list is read anew
@@ -226,7 +226,7 @@ describe("what is owed", () => {
     await userEvent.click(dialog.getByRole("button", { name: "Save, $15.50 paid" }));
     await waitFor(() => expect(payInvoices).toHaveBeenCalledWith({
       invoice_ids: [7], paid_how: "cash", check_number: "",
-      paid_on: "2026-10-06", paid_from_register: false,
+      paid_on: "2026-10-06", paid_from_register: false, total: 15.5,
     }));
   });
 
@@ -237,6 +237,8 @@ describe("what is owed", () => {
     const dialog = within(await screen.findByRole("dialog"));
     await userEvent.click(dialog.getByRole("button", { name: /^Save/ }));
     expect(await dialog.findByText("The month is closed.")).toBeInTheDocument();
+    // Paid or corrected by somebody else: what it lists is read again.
+    expect(refetch).toHaveBeenCalled();
   });
 
   it("a vendor who owes the store pays it, and is no part of what the store owes", async () => {

@@ -168,6 +168,60 @@ def test_undo_takes_all_of_it_back(client, h, vendor, day):
     assert (_on_hand(client, h, item), _item(client, h, item)["cost"]) == (10, 1.9)
 
 
+def _case(client, h, item):
+    got = _item(client, h, item)
+    return got["case_size"], got["case_cost"], got["cost"]
+
+
+def test_undo_takes_a_wrong_case_back_too(client, h, vendor, day):
+    typed = _add(client, h, "1", case_size=24, case_cost=24)
+    never = _add(client, h, "2")
+    wrong = {"buy_unit": "case", "units_per_case": 240}
+    bill = _new(client, h, vendor, day(), _line(typed, 1, 30, **wrong),
+                _line(never, 1, 30, **wrong), verify=True)
+    assert _case(client, h, typed) == (240, 30, 0.13)
+    _put(client, h, bill, verify=False)
+    # The next invoice asks again, or fills in what was typed.
+    assert _case(client, h, typed) == (24, None, 1)
+    assert _case(client, h, never) == (None, None, 1)
+    # A form saved whole does not make the invoice's number a typed one.
+    _put(client, h, bill, verify=True)
+    _call(client, h, "put", f"/items/{typed['id']}", name="Cola", case_size=240)
+    _call(client, h, "delete", f"/invoices/{bill['id']}")
+    assert _case(client, h, typed) == (24, None, 1)
+
+
+def test_a_case_is_as_the_newest_other_invoice_says(client, h, vendor, day):
+    item = _add(client, h, "1", case_size=6)
+    case = {"buy_unit": "case"}
+    _new(client, h, vendor, day(5), _line(item, 1, 24, units_per_case=24, **case),
+         verify=True)
+    wrong = _new(client, h, vendor, day(3),
+                 _line(item, 1, 24, units_per_case=240, **case), verify=True)
+    # Bought by the piece since: says nothing about the case.
+    _new(client, h, vendor, day(1), _line(item, 5, 1.1), verify=True)
+    assert _case(client, h, item)[0] == 240
+    # Corrected to the piece, it says nothing about it either.
+    _put(client, h, wrong, verify=True, lines=[_line(item, 12, 1)])
+    assert _case(client, h, item)[0] == 24
+    # A number typed since stays, whatever goes.
+    _call(client, h, "put", f"/items/{item['id']}", case_size=12)
+    _call(client, h, "delete", f"/invoices/{wrong['id']}")
+    assert _case(client, h, item)[0] == 12
+
+
+def test_undo_leaves_a_price_under_its_cost_on_the_list(client, h, vendor, day):
+    item = _add(client, h, "1", price=2, cost=0)
+    _new(client, h, vendor, day(3), _line(item, 1, 2.5), verify=True)
+    checks = lambda: [r["item_id"] for r in _call(  # noqa: E731
+        client, h, "get", "/price-checks")["costs_up"]]
+    assert checks() == [item["id"]]
+    bill = _new(client, h, vendor, day(), _line(item, 1, 1.5), verify=True)
+    assert checks() == []
+    _put(client, h, bill, verify=False)
+    assert checks() == [item["id"]]
+
+
 def test_a_changed_invoice_is_to_be_verified_again(client, h, vendor, day):
     item = _add(client, h, "1")
     bill = _new(client, h, vendor, day(3), _line(item, 5, 1.9), verify=True)
@@ -380,6 +434,59 @@ def test_an_item_made_elsewhere_meanwhile(client, h, vendor, day):
     assert _item(client, h, gum)["price"] == 1.25
 
 
+def test_a_new_code_that_became_an_item_is_not_new_when_it_is_read(
+    client, h, vendor, day, test_store_id,
+):
+    from api.Modules.Catalog.Models import PurchaseInvoiceLine
+    department = _department(test_store_id)
+    first = _new(client, h, vendor, day(1), _new_line("049000006346", "Cola", 2, department))
+    second = _new(client, h, vendor, day(), _new_line("0049000006346", "", 9),
+                  _new_line("555"))
+    assert second["new_items"] == 2
+    cola = _put(client, h, first, verify=True)["lines"][0]["item_id"]
+    read = _call(client, h, "get", f"/invoices/{second['id']}")["invoice"]
+    line = read["lines"][0]
+    assert (line["item_id"], line["item_name"], line["new_code"], line["new_price"]) == (
+        cola, "Cola", "", None)
+    row = _call(client, h, "get", f"/invoices?q={second['invoice_number']}")["rows"][0]
+    assert row["new_items"] == read["new_items"] == 1
+    # Reading it changed nothing.
+    with db_session():
+        assert db.session.get(PurchaseInvoiceLine, line["id"]).new_code
+    assert _put(client, h, second, 409, verify=True) == "Finish 1 new item first."
+
+
+def test_a_short_barcode_becomes_the_item_the_register_sells(
+    client, h, vendor, day, test_store_id,
+):
+    from api.Modules.PosImport.Models import PosItemDaySale
+    short, long = "04252614", "042100005264"
+    today = datetime.fromisoformat(day()).date()
+    with db_session():
+        db.session.add(PosItemDaySale(
+            store_id=test_store_id, business_date=today, pos_code=long,
+            description="CAN", merchandise_code="1", quantity=1, amount_cents=99,
+        ))
+        db.session.commit()
+    found = _call(client, h, "get", f"/products/lookup?code={short}")
+    assert found["register_item"]["name"] == "CAN"
+    bill = _new(client, h, vendor, day(), _new_line(short, "Can", 2),
+                _new_line(long), verify=True)
+    [item] = {line["item_id"] for line in bill["lines"]}
+    assert _item(client, h, {"id": item})["pos_code"] == long
+    for code in (short, long):
+        assert _call(client, h, "get", f"/products/lookup?code={code}")["item"]["id"] == item
+    # Added by hand it is the same one.
+    assert "already exists" in _call(
+        client, h, "post", "/items", 409, pos_code=short, name="Can")
+
+
+def test_a_code_of_zeros_is_an_item_once(client, h, vendor, day):
+    first = _new(client, h, vendor, day(), _new_line("0000", "Ice", 2), verify=True)
+    again = _new(client, h, vendor, day(), _new_line("0000"), verify=True)
+    assert again["lines"][0]["item_id"] == first["lines"][0]["item_id"]
+
+
 def test_a_price_of_nothing_and_a_deleted_department_are_unfinished(
     client, h, vendor, day, test_store_id,
 ):
@@ -394,6 +501,123 @@ def test_a_price_of_nothing_and_a_deleted_department_are_unfinished(
         db.session.commit()
     assert _call(client, h, "get", "/invoices")["rows"][0]["new_items"] == 2
     assert _put(client, h, bill, 409, verify=True) == "Finish 2 new items first."
+
+
+def test_three_hundred_codes_are_looked_up_as_fast_as_one(client, h, test_store_id):
+    from sqlalchemy import event
+    from api.Modules.Catalog.Services.products import lookup_scan_codes
+    _add(client, h, "049000006346")
+    codes = ["049000006346", *(str(n) for n in range(10_000, 10_300))]
+    asked: list[str] = []
+    with db_session():
+        engine = db.session.get_bind()
+        note = lambda _c, _cur, sql, *_: asked.append(sql)  # noqa: E731
+        event.listen(engine, "before_cursor_execute", note)
+        try:
+            found = lookup_scan_codes(db.session, test_store_id, codes)
+        finally:
+            event.remove(engine, "before_cursor_execute", note)
+    assert [code for code, one in found.items() if one.item] == ["049000006346"]
+    assert len(asked) <= 4
+
+
+# ── Two people, and another store ──────────────────────────
+
+
+def test_an_invoice_changed_meanwhile_is_not_written_over(client, h, vendor, day):
+    item, other = _add(client, h, "1"), _add(client, h, "2")
+    mine = _new(client, h, vendor, day(), _line(item))
+    seen = {"seen_at": mine["updated_at"]}
+    # The invoice comes to the same: only what is on it is another item.
+    theirs = _put(client, h, mine, lines=[_line(other)], **seen)
+    refused = _put(client, h, mine, 409, **_as_sent(mine), verify=True, **seen)
+    assert refused.startswith("This invoice was changed meanwhile.")
+    now = _call(client, h, "get", f"/invoices/{mine['id']}")["invoice"]
+    assert (now["lines"][0]["item_id"], now["verified_at"]) == (other["id"], None)
+    assert now["updated_at"] == theirs["updated_at"]
+    # Paid from the list meanwhile: a page opened before does not undo it.
+    _call(client, h, "post", "/invoices/pay", invoice_ids=[mine["id"]],
+          paid_how="bank", paid_on=day())
+    _put(client, h, mine, 409, status="open", seen_at=now["updated_at"])
+    now = _call(client, h, "get", f"/invoices/{mine['id']}")["invoice"]
+    assert _put(client, h, mine, verify=True, seen_at=now["updated_at"])["verified_at"]
+
+
+def test_a_payment_is_of_the_total_the_person_saw(client, h, vendor, day):
+    bill = _new(client, h, vendor, day(), paper_total=100)
+    pay = {"invoice_ids": [bill["id"]], "paid_how": "check", "paid_on": day()}
+    _put(client, h, bill, paper_total=150)
+    refused = _call(client, h, "post", "/invoices/pay", 409, total=100, **pay)
+    assert refused == "An invoice was changed meanwhile. Look at the total again."
+    assert _open(client, h) == [bill["invoice_number"]]
+    assert _call(client, h, "post", "/invoices/pay", total=150, **pay)["total"] == 150
+
+
+def test_another_stores_invoices_are_not_there(client, h, vendor, day, test_store_id):
+    """Every question of these pages, asked by the store beside it."""
+    from api.Modules.Catalog.Models import PriceBookItem, PurchaseInvoice, Vendor
+    from api.Modules.Catalog.Services.invoice_lines import live_departments
+    from api.Modules.Catalog.Services.invoices import count_to_verify
+    from api.Modules.Catalog.Services.register_items import sold_as
+    from api.Modules.DayClose.Models import Department
+    from api.Modules.PosImport.Models import PosItemDaySale, PosMerchandiseMap
+    from api.Modules.Tenancy.Models import Store
+    today = datetime.fromisoformat(day()).date()
+    with db_session():
+        beside = Store(name="Beside", slug="beside", plan="basic", business_type="cstore")
+        db.session.add(beside)
+        db.session.flush()
+        them = int(beside.id)
+        frio = Vendor(store_id=them, name="Frio")
+        soda = Department(store_id=them, name="Soda")
+        db.session.add_all([frio, soda])
+        db.session.flush()
+        theirs = PurchaseInvoice(
+            store_id=them, vendor_id=frio.id, invoice_number="9",
+            invoice_date=today, subtotal_cents=700,
+        )
+        db.session.add_all([
+            theirs, PriceBookItem(store_id=them, pos_code="777", name="Gum"),
+            PosMerchandiseMap(store_id=them, merchandise_code="1", department_id=soda.id),
+            PosItemDaySale(
+                store_id=test_store_id, business_date=today, pos_code="777",
+                description="GUM", merchandise_code="1", quantity=1, amount_cents=99),
+        ])
+        db.session.commit()
+        their_id = int(theirs.id)
+        assert live_departments(db.session, them) == {soda.id}
+        assert live_departments(db.session, test_store_id) == set()
+        assert (count_to_verify(db.session, them),
+                count_to_verify(db.session, test_store_id)) == (1, 0)
+        sold = sold_as(db.session, test_store_id, "777")
+        assert (sold.name, sold.department_id) == ("GUM", None)
+    assert _call(client, h, "get", "/products/lookup?code=777")["item"] is None
+    assert _call(client, h, "get", "/invoices/owed") == {"rows": [], "total": 0}
+    assert set(_call(client, h, "get", "/invoices")["counts"].values()) == {0}
+    _call(client, h, "get", f"/invoices/{their_id}", 404)
+    _call(client, h, "put", f"/invoices/{their_id}", 404, verify=True)
+    _call(client, h, "delete", f"/invoices/{their_id}", 404)
+    _call(client, h, "post", "/invoices/pay", 404, invoice_ids=[their_id],
+          paid_how="cash", paid_on=day())
+    _call(client, h, "post", "/invoices/unpay", 404, invoice_ids=[their_id])
+
+
+@pytest.mark.parametrize("line", [
+    {"quantity": 1e-9, "line_total": 1e7}, {"quantity": 1, "line_total": 1e10},
+    {"new_code": "555", "new_department_id": 2**31},
+])
+def test_a_number_no_column_holds_is_refused(client, h, vendor, day, line):
+    _call(client, h, "post", "/invoices", 422, vendor_id=vendor,
+          invoice_number="1", invoice_date=day(), lines=[line])
+
+
+def test_the_most_a_line_may_be_is_saved(client, h, vendor, day):
+    item = _add(client, h, "1")
+    _add(client, h, "2", pack_of_item_id=item["id"], pack_units=100_000)
+    bill = _new(client, h, vendor, day(), _line(
+        item, 0.001, 1e7, line_total=1e7, buy_unit="case", units_per_case=1),
+        verify=True)
+    assert bill["verified_at"]
 
 
 # ── The money ──────────────────────────────────────────────

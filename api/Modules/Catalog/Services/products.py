@@ -41,7 +41,7 @@ class ProductSeed:
     size: str = ""
 
 
-def _chunks(values: list[str]) -> Iterable[list[str]]:
+def _chunks(values: list[Any]) -> Iterable[list[Any]]:
     for i in range(0, len(values), _CHUNK):
         yield values[i:i + _CHUNK]
 
@@ -145,48 +145,68 @@ class ScanLookup:
     product: Product | None
 
 
-def _known_as(db: Session, store_id: int, code: ScanCode) -> ScanLookup:
-    product = (
-        db.query(Product).filter(Product.gtin == code.key).first()
-        if code.key else None
+def lookup_scan_codes(
+    db: Session, store_id: int, raws: Iterable[str],
+) -> dict[str, ScanLookup]:
+    """What the price book knows about these scanned codes, by the code
+    as it was given. A short barcode the store does not have is looked
+    up by its 12 digits too. Read-only, and as many queries for one code
+    as for three hundred."""
+    ways: dict[str, list[ScanCode]] = {}
+    for raw in raws:
+        full = short_barcode_in_full(raw)
+        ways[raw] = [
+            normalize_scan_code(one) for one in (raw, full) if one is not None
+        ]
+    codes = [code for both in ways.values() for code in both]
+    products = products_by_key(
+        db, (code.key for code in codes if code.key), deleted=True,
     )
-    item = None
-    if code.kind != "invalid":
-        item = (
-            db.query(PriceBookItem)
-              .filter_by(store_id=store_id, pos_code=code.raw, is_active=True)
-              .first()
-        )
-    if item is None and product is not None:
-        item = (
-            db.query(PriceBookItem)
-              .filter_by(
-                  store_id=store_id, product_id=product.id, is_active=True,
-              )
-              .order_by(PriceBookItem.id)
-              .first()
-        )
-    if product is not None and not product.is_active:
-        product = None
-    return ScanLookup(code=code, item=item, product=product)
+
+    def items_by(column: Any, wanted: set[Any]) -> dict[Any, PriceBookItem]:
+        found: dict[Any, PriceBookItem] = {}
+        for part in _chunks(sorted(wanted)):
+            for item in db.query(PriceBookItem).filter(
+                PriceBookItem.store_id == store_id,
+                PriceBookItem.is_active.is_(True), column.in_(part),
+            ).order_by(PriceBookItem.id):
+                found.setdefault(getattr(item, column.key), item)
+        return found
+
+    by_code = items_by(
+        PriceBookItem.pos_code, {code.raw for code in codes if code.raw},
+    )
+    by_product = items_by(
+        PriceBookItem.product_id, {int(p.id) for p in products.values()},
+    )
+
+    def known(code: ScanCode) -> ScanLookup:
+        product = products.get(code.key) if code.key else None
+        item = by_code.get(code.raw)
+        if item is None and product is not None:
+            item = by_product.get(product.id)
+        if product is not None and not product.is_active:
+            product = None
+        return ScanLookup(code=code, item=item, product=product)
+
+    out: dict[str, ScanLookup] = {}
+    for raw, both in ways.items():
+        found = known(both[0])
+        if found.item is None and len(both) > 1:
+            long = known(both[1])
+            found = ScanLookup(
+                code=found.code, item=long.item,
+                product=found.product or long.product,
+            )
+        out[raw] = found
+    return out
 
 
 def lookup_scan_code(db: Session, store_id: int, raw: str) -> ScanLookup:
-    """What the price book knows about a scanned code. A short barcode
-    the store does not have is looked up by its 12 digits too.
-    Read-only."""
-    found = _known_as(db, store_id, normalize_scan_code(raw))
-    full = short_barcode_in_full(raw)
-    if found.item is not None or full is None:
-        return found
-    long = _known_as(db, store_id, normalize_scan_code(full))
-    return ScanLookup(
-        code=found.code, item=long.item,
-        product=found.product or long.product,
-    )
+    return lookup_scan_codes(db, store_id, [raw])[raw]
 
 
 __all__ = [
     "ProductSeed", "ScanLookup", "ensure_products", "link_item",
-    "lookup_scan_code", "products_by_key",
+    "lookup_scan_code", "lookup_scan_codes", "products_by_key",
 ]

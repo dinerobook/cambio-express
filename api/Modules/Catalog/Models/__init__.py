@@ -124,6 +124,10 @@ class PriceBookItem(Base):
     item_number     = Column(String(40), nullable=False, default="")
     size            = Column(String(40), nullable=False, default="")
     case_size       = Column(Integer, nullable=True)
+    # The same as a person or a file last said it. An invoice changes
+    # ``case_size`` alone, which goes back to this when that invoice is
+    # taken back (``item_costs.py``).
+    typed_case_size = Column(Integer, nullable=True)
     case_cost_cents = Column(BigInteger, nullable=True)
     case_cost       = DollarView("case_cost_cents")
     # EBT can pay for it. Follows the department.

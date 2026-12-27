@@ -249,6 +249,8 @@ function InvoiceForm({ existing }: { existing: InvoiceDetail | null }) {
         } satisfies InvoiceWrite)
         : await updateInvoice(existing.id, {
           ...rest, clear_due_date: !dueDate, ...counting,
+          // Changed since this page was opened: refused, not written over.
+          seen_at: existing.updated_at,
           ...(figuresChanged || !verified ? figures : {}),
           ...(linesChanged || !verified ? { lines: lineBodies } : {}),
           ...(paymentChanged ? paymentBody(paid, hasDailyBook) : {}),

@@ -104,6 +104,13 @@ Two steps, like the paper: somebody enters it, somebody compares it.
   several invoices of one vendor at once, all or none, what went back
   taken off.
 - No photo of the paper (owner, 2026-12-26): it is scanned or typed.
+- **Nobody writes over what somebody else saved**: the page sends when
+  the invoice it shows was last saved (`seen_at`), a payment the total
+  the person saw; changed since, the server refuses (409). A phone in
+  the stockroom and the desk can have one invoice open.
+- **A short barcode (UPC-E, 8 digits on a can) becomes the item of its
+  12 digits** (`code_in_full`), from an invoice or by hand: the register
+  sends the 12, so under the 8 its sales would never leave the stock.
 
 ## Cost, stock and the price (owner, 2026-12-25)
 - **A line is bought by the case or each**: its quantity and cost count
@@ -112,11 +119,15 @@ Two steps, like the paper: somebody enters it, somebody compares it.
 - **A cost has a date** (`Services/item_costs.py`, `ItemCost`). An
   invoice's cost begins on the invoice's date by itself, no box to tick;
   a sale of March is costed at March's cost. Today's cost is the newest
-  invoice's; a cost typed by hand since that one was saved wins. So an
+  invoice's; a cost typed by hand since that one was first verified wins. So an
   older invoice typed late never changes today's. The invoice rows are
   worked out from all of an item's verified invoices at each save
   (`settle_costs`), never patched one by one: the order they were typed
   in, a correction or a deletion cannot leave a wrong cost behind.
+- **How many a case holds is typed or a verified invoice's**
+  (`_case_back`): that invoice taken back or corrected, it is what the
+  newest other one says, else the number last typed
+  (`typed_case_size`), never left at the wrong one.
 - **Taking a carton off its single** (or deleting the single) leaves each
   the costs it had, as its own (`part_ways`).
 - **Nothing scanned is lost**: the invoice is not saved while a scan is

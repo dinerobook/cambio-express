@@ -148,6 +148,8 @@ export const SERVER_MESSAGES: Record<string, MessageKey> = {
   "Invoice number is required.": "srv.invoiceNoNeeded",
   "Finish 1 new item first.": "srv.finishNewItem",
   "Pay one vendor at a time.": "srv.payOneVendor",
+  "This invoice was changed meanwhile. Open it again to see it as it is now.": "srv.invoiceChanged",
+  "An invoice was changed meanwhile. Look at the total again.": "srv.payTotalChanged",
   "Vendor not found.": "srv.vendorGone",
   "Item not found.": "srv.itemGone",
   "Invoice not found.": "srv.invoiceGone",

@@ -3541,6 +3541,9 @@ export const en = {
   "srv.finishNewItem": "Finish 1 new item first.",
   "srv.finishNewItems": "Finish {n} new items first.",
   "srv.payOneVendor": "Pay one vendor at a time.",
+  "srv.invoiceChanged":
+    "This invoice was changed meanwhile. Open it again to see it as it is now.",
+  "srv.payTotalChanged": "An invoice was changed meanwhile. Look at the total again.",
   "srv.invoicePaid": "Invoice '{number}' is already paid.",
   "srv.caseSizeNeeded": "Type how many are in a case of '{name}'.",
   "srv.fuelInvoiceTaken": "Invoice {number} is already saved, dated {date}.",

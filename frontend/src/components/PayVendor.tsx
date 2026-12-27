@@ -34,6 +34,7 @@ export function PayVendor({ vendor, onClose, onPaid }: {
       {unpaid.data ? (
         <PayForm
           rows={unpaid.data.rows} onClose={onClose} onPaid={onPaid}
+          onRefused={() => { void unpaid.refetch(); }}
         />
       ) : unpaid.isError ? (
         <ErrorState
@@ -45,10 +46,12 @@ export function PayVendor({ vendor, onClose, onPaid }: {
   );
 }
 
-function PayForm({ rows, onClose, onPaid }: {
+function PayForm({ rows, onClose, onPaid, onRefused }: {
   rows: InvoiceRow[];
   onClose: () => void;
   onPaid: (ids: number[]) => void;
+  /** The list may be an old one: paid or corrected by somebody else. */
+  onRefused: () => void;
 }) {
   const hasDailyBook = useHasDailyBook();
   const [left, setLeft] = useState<ReadonlySet<number>>(new Set());
@@ -69,13 +72,14 @@ function PayForm({ rows, onClose, onPaid }: {
     const { check_number, paid_from_register } = paymentBody(payment, hasDailyBook);
     try {
       await payInvoices({
-        invoice_ids: ids, paid_on: payment.paidOn, check_number, paid_from_register,
+        invoice_ids: ids, paid_on: payment.paidOn, check_number, paid_from_register, total,
         paid_how: payment.how === "cash" || payment.how === "bank" ? payment.how : "check",
       });
       onPaid(ids);
     } catch (err) {
       setError(apiErrorMessage(err, t("inv.payFailed")));
       setBusy(false);
+      onRefused();
     }
   }
 

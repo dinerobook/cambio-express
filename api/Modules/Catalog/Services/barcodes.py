@@ -111,6 +111,13 @@ def short_barcode_in_full(raw: object) -> str | None:
     return full if has_valid_check_digit(full) else None
 
 
+def code_in_full(raw: object) -> str:
+    """The code as the register sends it: a short barcode's 12 digits,
+    any other code as it is."""
+    code = str(raw if raw is not None else "").strip()
+    return short_barcode_in_full(code) or code
+
+
 def shown_code(key: str) -> str:
     """A shared product's key the way it is printed under its barcode:
     a GTIN-14 without the zeros that only pad it."""
@@ -124,9 +131,13 @@ def shown_code(key: str) -> str:
 
 def spellings(raw: object) -> list[str]:
     """Every way a register may write this code: as it is, padded to 13
-    or 14, and a UPC-A without its first zeros or its check digit."""
+    or 14, a UPC-A without its first zeros or its check digit, and a
+    short barcode as its 12 digits."""
     code = normalize_scan_code(raw)
     out = [code.raw]
+    full = short_barcode_in_full(code.raw)
+    if full is not None:
+        out += spellings(full)
     if code.kind == "gtin" and code.key is not None:
         out += [code.key, code.key.lstrip("0")]
         out += [
@@ -141,6 +152,6 @@ def spellings(raw: object) -> list[str]:
 
 __all__ = [
     "MAX_CODE_LENGTH", "SHARED_FROM", "ScanCode", "ScanKind", "check_digit",
-    "has_valid_check_digit", "normalize_scan_code", "short_barcode_in_full",
+    "code_in_full", "has_valid_check_digit", "normalize_scan_code", "short_barcode_in_full",
     "shown_code", "spellings",
 ]

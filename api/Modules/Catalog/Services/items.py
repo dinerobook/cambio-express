@@ -23,7 +23,9 @@ from api.Core.Sorting import order_by_slug
 from api.Modules.Catalog.Models import (
     ItemCategory, PriceBookItem, PriceGroup, PurchaseInvoiceLine, Vendor,
 )
-from api.Modules.Catalog.Services.barcodes import normalize_scan_code
+from api.Modules.Catalog.Services.barcodes import (
+    code_in_full, normalize_scan_code,
+)
 from api.Modules.Catalog.Services.errors import (
     CatalogConflictError, CatalogNotFoundError, GroupPriceQuestion,
 )
@@ -191,6 +193,8 @@ _MONEY = {
 
 def _put(item: PriceBookItem, fields: dict[str, Any]) -> None:
     """The fields that were sent, on the item."""
+    if fields.get("case_size", item.case_size) != item.case_size:
+        item.typed_case_size = fields["case_size"]
     for key in _PLAIN:
         if key in fields:
             setattr(item, key, fields[key])
@@ -284,6 +288,10 @@ def create_item(
     pos_code, code_format = _code(fields)
     name = _name(fields)
     item = _item_with_code(db, store_id, pos_code)
+    if item is None and code_in_full(pos_code) != pos_code:
+        # A short barcode: the register sends its 12 digits.
+        pos_code = code_in_full(pos_code)
+        item = _item_with_code(db, store_id, pos_code)
     if item is not None and item.is_active:
         raise CatalogConflictError(
             f'An item with scan code "{pos_code}" already exists.'
@@ -301,6 +309,7 @@ def create_item(
         for key in (*_PLAIN, *_TEXT, *_MONEY.values(), "nacs_code", "receipt_name"):
             default = blank[key].default
             setattr(item, key, None if default is None else default.arg)
+        item.typed_case_size = None
         item.is_active = True
     item.pos_code_format = code_format
     item.name = name

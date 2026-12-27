@@ -39,7 +39,7 @@ from api.Modules.Catalog.Models import (
     ItemCost, PriceBookItem, PurchaseInvoice, PurchaseInvoiceLine,
 )
 from api.Modules.Catalog.Services.prices import (
-    By, cost_today, cost_zone, note_cost, set_price_and_cost,
+    By, cost_today, cost_zone, needs_a_look, note_cost, set_price_and_cost,
 )
 
 _ORDER = (ItemCost.from_date, ItemCost.set_at, ItemCost.id)
@@ -248,7 +248,8 @@ def _undecide(
 ) -> None:
     """The price was decided at a cost no invoice says any more (it was
     typed wrong, or the invoice was deleted): it counts as decided at
-    the cost before that one. None before = never decided."""
+    the cost before that one. None before, or one the price is no good
+    for either = never decided."""
     decided = int(item.price_cost_cents or 0)
     if decided == 0 or decided in {int(row.cost_cents) for row in rows}:
         return
@@ -260,18 +261,26 @@ def _undecide(
         row for row in rows
         if row.invoice_id != at.invoice_id and _place(row) < _place(at)
     ), key=_place, default=None)
-    item.price_cost_cents = int(before.cost_cents) if before is not None else 0
+    cost = int(before.cost_cents) if before is not None else 0
+    item.price_cost_cents = 0 if needs_a_look(
+        int(item.price_cents or 0), cost, 0, item.margin_goal,
+    ) else cost
 
 
-def _case_from(item: PriceBookItem, bill: _Bill) -> None:
-    """The case as the invoice bought it, on the item: how many it
-    holds, its price, and the discount when it came to less. Bought by
-    the piece says nothing about the case."""
-    line = next((
+def _case_line(item: PriceBookItem, bill: _Bill) -> PurchaseInvoiceLine | None:
+    """The line that says what a case of the item is. Bought by the
+    piece says nothing about the case."""
+    return next((
         row for row in reversed(bill.lines)
         if row.item_id == item.id and row.buy_unit == "case"
         and row.units_per_case and row.unit_cost_cents
     ), None)
+
+
+def _case_from(item: PriceBookItem, bill: _Bill) -> None:
+    """The case as the invoice bought it, on the item: how many it
+    holds, its price, and the discount when it came to less."""
+    line = _case_line(item, bill)
     if line is not None:
         size = int(line.units_per_case)
         paid = bill.bought.cost_of(size * pack_size(item))
@@ -281,6 +290,23 @@ def _case_from(item: PriceBookItem, bill: _Bill) -> None:
         item.case_discount_cents = asked - paid if paid < asked else None
     if item.vendor_id is None and bill.invoice.vendor.is_active:
         item.vendor_id = bill.invoice.vendor_id
+
+
+def _case_back(item: PriceBookItem, bills: list[_Bill], *, led: bool) -> None:
+    """How many a case holds is what a person typed or what an invoice
+    says, and the one that said it may be taken back or corrected since:
+    then it is what the newest other one says, else what was typed.
+    ``led``: the cost came from that invoice, so its price of a case
+    goes too, and is worked out from the cost again."""
+    says = [
+        int(line.units_per_case) for bill in reversed(bills)
+        if (line := _case_line(item, bill)) is not None
+    ]
+    if item.case_size not in (item.typed_case_size, *says):
+        item.case_size = says[0] if says else item.typed_case_size
+        led = True
+    if led:
+        item.case_cost_cents = item.case_discount_cents = None
 
 
 def settle_costs(
@@ -371,12 +397,16 @@ def settle_costs(
                 ):
                     changed.append(item_id)
             led = was.invoice_id if was is not None else None
-            if (
-                now is not None and now.invoice_id is not None
-                and (now.invoice_id == bill_id
-                     or (item_id in after and now.invoice_id != led))
+            leads = now.invoice_id if now is not None else None
+            if item_id in after:
+                _case_back(
+                    item, bills.get(root, []),
+                    led=led is not None and (led == bill_id or led not in by_id),
+                )
+            if leads is not None and (
+                leads == bill_id or (item_id in after and leads != led)
             ):
-                _case_from(item, by_id[int(now.invoice_id)])
+                _case_from(item, by_id[int(leads)])
     db.flush()
     return changed
 

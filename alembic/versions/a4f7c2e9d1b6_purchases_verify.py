@@ -11,6 +11,9 @@ verified as of then: no figure of a past month moves. "Other charges"
 becomes a line without an item; the invoice's total stays the same. A
 line says whose shelf its goods are on, the item's own too.
 
+An item keeps how many a case holds as it was typed, for when the
+invoice that said something else is taken back.
+
 Additive and idempotent.
 
 Revision ID: a4f7c2e9d1b6
@@ -33,6 +36,7 @@ depends_on: Union[str, Sequence[str], None] = None
 
 INVOICE = "retail_purchase_invoice"
 LINE = "retail_purchase_invoice_line"
+ITEM = "retail_price_book_item"
 USER = "tenancy_user"
 
 
@@ -63,6 +67,7 @@ def _new_columns() -> dict[str, list[sa.Column]]:
             sa.Column("new_department_id", sa.Integer(), nullable=True),
             sa.Column("new_price_cents", sa.BigInteger(), nullable=True),
         ],
+        ITEM: [sa.Column("typed_case_size", sa.Integer(), nullable=True)],
     }
 
 
@@ -110,6 +115,8 @@ def upgrade() -> None:
         with op.batch_alter_table(table) as batch:
             for column in new:
                 batch.add_column(column)
+        if table == ITEM:
+            op.execute(f"UPDATE {ITEM} SET typed_case_size = case_size")
     if added and _columns(LINE):
         _fill()
 

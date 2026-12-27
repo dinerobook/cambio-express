@@ -87,7 +87,9 @@ class Paper:
         self.clock = clock
         self.bills: dict[int, Bill] = {}
         self.counts: dict[int, tuple[int, date, datetime]] = {}
-        self.typed: dict[int, tuple[float, datetime]] = {}  # of one single
+        # Shelf → every cost typed of one single, and when.
+        self.typed: dict[int, list[tuple[float, date, datetime]]] = {}
+        self.case: dict[int, int] = {}      # how many it holds, typed
 
     def on_hand(self, shelf: int) -> int | None:
         if shelf not in self.counts:
@@ -102,28 +104,44 @@ class Paper:
                 left += bill.came(shelf)
         return left
 
-    def cost(self, item: int) -> set[int]:
-        """What it costs today: the newest invoice's, unless a person
-        typed one since that was verified. One dated ahead brought its
-        goods the day it was verified."""
+    def cost(self, item: int, day: date) -> set[int]:
+        """What it cost on a day: the newest invoice's by then, unless a
+        person had typed one since that was verified. One dated ahead
+        brought its goods the day it was verified. One typed in late
+        costs from its own date, but takes over from a cost typed after
+        that date only on the day it was verified."""
         shelf, best = SHELF[item], None
         for bill in self.bills.values():
             got = [x for x in bill.lines
                    if SHELF[x["item"]] == shelf and not x["back"]]
             cents = sum(x["cents"] for x in got)
             units = sum(x["n"] * x["case"] * HOLDS[x["item"]] for x in got)
-            if bill.verified and cents > 0 and (
+            if bill.verified and cents > 0 and bill.newness[0] <= day and (
                 best is None or bill.newness > best[0].newness
             ):
                 best = (bill, cents, units)
-        typed = self.typed.get(shelf)
-        if best is not None and (typed is None or best[0].first > typed[1]):
+        typed = next((
+            one for one in reversed(self.typed.get(shelf, [])) if one[1] <= day
+        ), None)
+        if best is not None and (typed is None or best[0].newness[0] > typed[1] or (
+            best[0].first > typed[2]
+            and (best[0].first_day <= day or best[0].newness[0] == typed[1])
+        )):
             return {int(best[1] * HOLDS[item] / best[2] + 0.5)}
         if typed is None:
             return {0}
         # Typed on the carton, the single's is rounded, or the other way.
         exact = typed[0] * HOLDS[item]
         return {int(exact), int(exact) + 1}
+
+    def cases(self, item: int) -> set[int | None]:
+        """What a case of it may hold: typed, or as a verified invoice
+        says."""
+        return {self.case.get(item)} | {
+            x["case"] for bill in self.bills.values() if bill.verified
+            for x in bill.lines
+            if x["item"] == item and x["case"] > 1 and not x["back"]
+        }
 
     def goods_cost(self) -> int:
         return sum(b.cents for b in self.bills.values()
@@ -228,6 +246,7 @@ def _run(seed: int, clock: Clock, steps: int = 16) -> None:
     from api.Modules.Catalog.Services.invoices import (
         create_invoice, delete_invoice, update_invoice,
     )
+    from api.Modules.Catalog.Services.item_costs import cost_in_force
     from api.Modules.Catalog.Services.items import update_item
     from api.Modules.Catalog.Services.stock import count_item, stock_of
     from api.Modules.RetailPL.Services import automatic_pl
@@ -334,10 +353,16 @@ def _run(seed: int, clock: Clock, steps: int = 16) -> None:
         elif do == "typed":
             n, cents = dice.choice(list(HOLDS)), dice.randint(50, 900)
             costs = db.session.get(PriceBookItem, ids[n]).cost_cents
-            update_item(db.session, sid, ids[n], {"cost": cents / 100})
+            holds = {"case_size": dice.choice([12, 24])} if dice.random() < .3 else {}
+            if holds.get("case_size", 0) != (
+                db.session.get(PriceBookItem, ids[n]).case_size or 0
+            ):
+                paper.case.update({n: size for size in holds.values()})
+            update_item(db.session, sid, ids[n], {"cost": cents / 100, **holds})
             db.session.commit()
             if cents != costs:           # the same again is nothing typed
-                paper.typed[SHELF[n]] = (cents / HOLDS[n], clock.now)
+                paper.typed.setdefault(SHELF[n], []).append(
+                    (cents / HOLDS[n], clock.today, clock.now))
         elif do == "pay":
             if bill.paid:
                 unpay_invoices(db.session, sid, [bill.id])
@@ -357,7 +382,14 @@ def _run(seed: int, clock: Clock, steps: int = 16) -> None:
         where = (seed, step, done)
         for n in HOLDS:
             item = db.session.get(PriceBookItem, ids[n])
-            assert int(item.cost_cents or 0) in paper.cost(n), ("cost", n, where)
+            assert int(item.cost_cents or 0) in paper.cost(n, clock.today), (
+                "cost", n, where)
+            for back in range(8):
+                day = clock.today - timedelta(days=back)
+                held = cost_in_force(db.session, ids[n], day)
+                assert (held.cost_cents if held else 0) in paper.cost(n, day), (
+                    "cost that day", n, day, where)
+            assert item.case_size in paper.cases(n), ("case", n, where)
             stock = stock_of(db.session, sid, item)
             assert (stock and stock.on_hand) == paper.on_hand(SHELF[n]), (
                 "stock", n, where)

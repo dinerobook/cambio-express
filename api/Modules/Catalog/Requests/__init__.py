@@ -21,6 +21,8 @@ MAX_IMPORT_BYTES = 20 * 1024 * 1024
 
 # No bill or price is near this; past it the database cannot hold it.
 MAX_MONEY = 10_000_000_000
+# What an id column holds.
+MAX_ID = 2**31 - 1
 
 # How the register measures what it sells (Passport's Unit of Measure).
 UnitOfMeasure = Literal["each", "pound", "ounce", "gallon", "liter"]
@@ -588,18 +590,19 @@ class InvoiceLineWrite(BaseModel):
     # A scanned code the store has no item for: the item is made when
     # the invoice is verified.
     new_code:    str = Field("", max_length=CODE_LENGTH)
-    new_department_id: int | None = Field(None, ge=1)
+    new_department_id: int | None = Field(None, ge=1, le=MAX_ID)
     new_price:   float | None = Field(None, ge=0, le=MAX_MONEY)
     # What was bought: quantity and unit cost count that.
     buy_unit:    Literal["each", "case"] = "each"
     units_per_case: int | None = Field(None, ge=1, le=1_000_000)
     # Sent back to the vendor; the figures stay plus.
     is_return:   bool = False
-    # Capped apart: their product has to fit the line's money column.
-    quantity:    float = Field(1, gt=0, le=1_000_000)
+    # Capped apart: their product, and what one of a big case comes to,
+    # have to fit a money column.
+    quantity:    float = Field(1, ge=0.001, le=1_000_000)
     unit_cost:   float = Field(0, ge=0, le=10_000_000)
     # The printed extended amount — omit to derive quantity × cost.
-    line_total:  float | None = Field(None, ge=0, le=MAX_MONEY)
+    line_total:  float | None = Field(None, ge=0, le=10_000_000)
 
 
 PaidHow = Literal["cash", "check", "bank"]
@@ -660,6 +663,9 @@ class InvoiceUpdateRequest(BaseModel):
     # verified again.
     verify:         bool | None = None
     came_after_count: bool | None = None
+    # The ``updated_at`` the page was opened at: an invoice changed since
+    # is refused (409), not written over. Absent = not asked.
+    seen_at:        str | None = Field(None, max_length=40)
 
 
 class InvoiceLineRow(BaseModel):
@@ -718,6 +724,7 @@ class InvoiceRow(BaseModel):
     verified_by: str
     was_verified: bool
     entered_by: str
+    updated_at: str
 
 
 class InvoiceDetail(InvoiceRow):
@@ -783,13 +790,15 @@ InvoiceIds = Annotated[
 
 class PayInvoicesRequest(BaseModel):
     """One payment for one or more invoices of a vendor."""
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
     invoice_ids:  InvoiceIds
     paid_how:     PaidHow
     paid_on:      str = Field(..., min_length=10, max_length=10)
     check_number: str = Field("", max_length=40)
     paid_from_register: bool = False
+    # What the page said they come to: another total now is refused.
+    total:        float | None = Field(None, ge=-MAX_MONEY, le=MAX_MONEY)
 
 
 class UnpayInvoicesRequest(BaseModel):

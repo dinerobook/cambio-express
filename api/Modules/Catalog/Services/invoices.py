@@ -23,7 +23,7 @@ from typing import Any
 from sqlalchemy import case, func, or_
 from sqlalchemy.orm import Query, Session, contains_eager, selectinload
 
-from api.Core.Clock import utc_now
+from api.Core.Clock import iso_or_none, utc_now
 from api.Core.Database.lock_store import lock_store
 from api.Core.Money import to_cents
 from api.Core.Sorting import order_by_slug
@@ -288,12 +288,22 @@ def create_invoice(
 def update_invoice(
     db: Session, store_id: int, invoice_id: int,
     changes: dict[str, Any], *, by_name: str = "",
+    seen_at: str | None = None,
 ) -> Saved:
     """PATCH-style update. ``lines`` replaces the full set when
     present. ``verify``: True = it matches the paper, False = take that
-    back, None = a plain save (a changed one is to be verified again)."""
+    back, None = a plain save (a changed one is to be verified again).
+    ``seen_at``: the ``updated_at`` the person's page was opened at. One
+    changed since is refused: the page would put back what it was."""
     lock_store(db, store_id)
     invoice = live_invoice(db, store_id, invoice_id)
+    if seen_at is not None and seen_at != iso_or_none(invoice.updated_at):
+        raise CatalogConflictError(
+            "This invoice was changed meanwhile. Open it again to see it "
+            "as it is now."
+        )
+    # A changed line alone does not touch the invoice's own row.
+    invoice.updated_at = utc_now()
     counted = invoice.verified_at is not None
     was = lines_by_family(invoice) if counted else {}
     paper = _paper(invoice)

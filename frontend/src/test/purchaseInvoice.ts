@@ -6,7 +6,7 @@ export const invoiceRow = (over: Partial<InvoiceRow> = {}): InvoiceRow => ({
   invoice_number: "INV-77", invoice_date: "2026-10-01", due_date: null,
   tax: 0, total: 40.8, paper_total: 40.8, status: "open", paid_how: "",
   paid_on: null, check_number: "", paid_from_register: false, notes: "",
-  line_count: 1, new_items: 0, entered_by: "Ana", verified_at: null,
+  line_count: 1, new_items: 0, entered_by: "Ana", updated_at: "2026-10-01T18:00:00", verified_at: null,
   verified_by: "", was_verified: false, ...over,
 });
 

@@ -856,6 +856,7 @@ describe("a saved invoice", () => {
       vendor_id: 3, invoice_number: "INV-77", invoice_date: "2026-10-01",
       tax: 1.5, paper_total: 42.3, due_date: null, clear_due_date: true,
       lines: [{ item_id: 9, buy_unit: "case", units_per_case: 24, quantity: 2, unit_cost: 20.4 }],
+      seen_at: "2026-10-01T18:00:00",
     });
     // Nobody touched the payment, so nothing is said about it.
     expect(body).not.toHaveProperty("status");
@@ -877,6 +878,17 @@ describe("a saved invoice", () => {
     expect(body).not.toHaveProperty("lines");
     expect(body).not.toHaveProperty("tax");
     expect(await screen.findByText("Invoice saved.")).toBeInTheDocument();
+  });
+
+  it("changed by somebody else meanwhile: says so, and stays", async () => {
+    updateInvoice.mockRejectedValue(new ApiError(409, "This invoice was changed meanwhile. "
+      + "Open it again to see it as it is now.", null));
+    const user = start();
+    openSaved();
+    await type(user, quantity("Cola 12oz"), "3");
+    await user.click(button("Save"));
+    expect(await screen.findByText(/^This invoice was changed meanwhile/)).toBeInTheDocument();
+    expect(quantity("Cola 12oz")).toHaveValue("3");
   });
 
   it("verified, then corrected: it is verified again in the same press", async () => {

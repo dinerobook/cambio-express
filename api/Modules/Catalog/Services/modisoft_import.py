@@ -348,6 +348,8 @@ def _changes(
     put("price_cents", row.price_cents or None)
     put("cost_cents", row.cost_cents or None)
     put("case_size", row.case_size)
+    if "case_size" in out:
+        out["typed_case_size"] = row.case_size
     put("case_cost_cents", row.case_cost_cents or None)
     put("case_discount_cents", row.case_discount_cents or None)
     if existing.product_id is None:
@@ -575,6 +577,7 @@ def run_import(
             "item_number": row.item_number or "",
             "size": "",
             "case_size": row.case_size,
+            "typed_case_size": row.case_size,
             "case_cost_cents": row.case_cost_cents,
             "case_discount_cents": row.case_discount_cents,
             "source": SOURCE,

@@ -15101,6 +15101,10 @@
             "title": "Total",
             "type": "number"
           },
+          "updated_at": {
+            "title": "Updated At",
+            "type": "string"
+          },
           "vendor_id": {
             "title": "Vendor Id",
             "type": "integer"
@@ -15151,6 +15155,7 @@
           "verified_by",
           "was_verified",
           "entered_by",
+          "updated_at",
           "lines"
         ],
         "title": "InvoiceDetail",
@@ -15353,7 +15358,7 @@
           "line_total": {
             "anyOf": [
               {
-                "maximum": 10000000000.0,
+                "maximum": 10000000.0,
                 "minimum": 0.0,
                 "type": "number"
               },
@@ -15372,6 +15377,7 @@
           "new_department_id": {
             "anyOf": [
               {
+                "maximum": 2147483647.0,
                 "minimum": 1.0,
                 "type": "integer"
               },
@@ -15396,8 +15402,8 @@
           },
           "quantity": {
             "default": 1,
-            "exclusiveMinimum": 0.0,
             "maximum": 1000000.0,
+            "minimum": 0.001,
             "title": "Quantity",
             "type": "number"
           },
@@ -15583,6 +15589,10 @@
             "title": "Total",
             "type": "number"
           },
+          "updated_at": {
+            "title": "Updated At",
+            "type": "string"
+          },
           "vendor_id": {
             "title": "Vendor Id",
             "type": "integer"
@@ -15632,7 +15642,8 @@
           "verified_at",
           "verified_by",
           "was_verified",
-          "entered_by"
+          "entered_by",
+          "updated_at"
         ],
         "title": "InvoiceRow",
         "type": "object"
@@ -15826,6 +15837,18 @@
               }
             ],
             "title": "Paper Total"
+          },
+          "seen_at": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seen At"
           },
           "status": {
             "anyOf": [
@@ -21519,6 +21542,19 @@
             "minLength": 10,
             "title": "Paid On",
             "type": "string"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "maximum": 10000000000.0,
+                "minimum": -10000000000.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total"
           }
         },
         "required": [

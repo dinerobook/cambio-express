@@ -25,7 +25,7 @@ from sqlalchemy.orm import Session
 from api.Core.Audit import audit_operator, operator_display_name
 from api.Core.Clock import iso_or_none, parse_iso_day
 from api.Core.Database import get_db
-from api.Core.Money import to_dollars
+from api.Core.Money import to_cents, to_dollars
 from api.Core.Pagination import PaginationParams, paginate, pagination_dep
 from api.Core.Responses import OkResponse
 from api.Core.Sorting import SORT_DIR_PATTERN
@@ -46,7 +46,7 @@ from api.Modules.Catalog.Services.errors import (
     CatalogConflictError, CatalogNotFoundError, CountQuestion,
 )
 from api.Modules.Catalog.Services.invoice_lines import (
-    live_departments, to_finish,
+    live_departments, sold_by_now, to_finish,
 )
 from api.Modules.Catalog.Services.invoice_payments import (
     owed_by_vendor, pay_invoices, unpay_invoices,
@@ -73,6 +73,7 @@ def _case_comes_to(item: PriceBookItem) -> float | None:
 
 def _row_fields(
     invoice: PurchaseInvoice, departments: set[int],
+    sold: dict[str, PriceBookItem],
 ) -> dict[str, Any]:
     return dict(
         id=invoice.id,
@@ -93,33 +94,39 @@ def _row_fields(
         notes=invoice.notes or "",
         paid_from_register=bool(invoice.paid_from_register),
         line_count=len(invoice.lines),
-        new_items=to_finish(invoice, departments),
+        new_items=to_finish(invoice, departments, sold),
         verified_at=iso_or_none(invoice.verified_at),
         verified_by=invoice.verified_by_name or "",
         was_verified=(
             invoice.verified_at is None and invoice.first_verified_at is not None
         ),
         entered_by=invoice.created_by_name or "",
+        updated_at=iso_or_none(invoice.updated_at) or "",
     )
 
 
-def _line_row(line: PurchaseInvoiceLine) -> InvoiceLineRow:
-    item = line.item
+def _line_row(
+    line: PurchaseInvoiceLine, sold: dict[str, PriceBookItem],
+) -> InvoiceLineRow:
+    """A new code that became an item meanwhile (``sold``) is that item's
+    line: nothing is asked for it any more."""
+    item = line.item or sold.get(str(line.new_code or ""))
+    new = item is None
     return InvoiceLineRow(
         id=line.id,
-        item_id=line.item_id,
+        item_id=item.id if item else None,
         item_name=item.name if item else "",
         item_pos_code=item.pos_code if item else "",
         item_case_size=item.case_size if item else None,
         item_case_cost=_case_comes_to(item) if item else None,
         item_cost=item.cost if item else None,
         item_price=item.price if item and not item.price_required else None,
-        description=line.description or "",
-        new_code=line.new_code or "",
-        new_department_id=line.new_department_id,
+        description=(line.description or "") if new or line.item else "",
+        new_code=(line.new_code or "") if new else "",
+        new_department_id=line.new_department_id if new else None,
         new_price=(
-            None if line.new_price_cents is None
-            else to_dollars(line.new_price_cents)
+            to_dollars(line.new_price_cents)
+            if new and line.new_price_cents is not None else None
         ),
         buy_unit=line.buy_unit,
         units_per_case=line.units_per_case,
@@ -132,6 +139,7 @@ def _line_row(line: PurchaseInvoiceLine) -> InvoiceLineRow:
 
 def _answer(db: Session, saved: Saved) -> InvoiceResponse:
     invoice = saved.invoice
+    sold = sold_by_now(db, invoice)
     changed = (
         db.query(PriceBookItem).filter(
             PriceBookItem.id.in_(saved.cost_changed),
@@ -140,8 +148,10 @@ def _answer(db: Session, saved: Saved) -> InvoiceResponse:
     )
     return InvoiceResponse(
         invoice=InvoiceDetail(
-            **_row_fields(invoice, live_departments(db, int(invoice.store_id))),
-            lines=[_line_row(line) for line in invoice.lines],
+            **_row_fields(
+                invoice, live_departments(db, int(invoice.store_id)), sold,
+            ),
+            lines=[_line_row(line, sold) for line in invoice.lines],
         ),
         verified_now=saved.verified_now,
         items_cost_updated=len(changed),
@@ -151,6 +161,14 @@ def _answer(db: Session, saved: Saved) -> InvoiceResponse:
             for item in changed if look_at(item)
         }),
     )
+
+
+def _saved_answer(db: Session, saved: Saved) -> InvoiceResponse:
+    """After the commit, read again in one go."""
+    saved.invoice = live_invoice(
+        db, int(saved.invoice.store_id), int(saved.invoice.id),
+    )
+    return _answer(db, saved)
 
 
 def _refused(exc: Exception) -> HTTPException:
@@ -173,7 +191,7 @@ def _changes(
 ) -> dict[str, Any]:
     """The request with its days as dates, and without the fields where
     absent means "leave it" and null "take it off"."""
-    out = body.model_dump()
+    out = body.model_dump(exclude={"seen_at"})
     for name in ("invoice_date", "due_date", "paid_on"):
         if out[name] is not None:
             out[name] = parse_iso_day(out[name], field=name)
@@ -212,7 +230,9 @@ def list_invoices_route(
             sort=sort, direction=dir,
         ),
         pagination,
-        adapter=lambda invoice: InvoiceRow(**_row_fields(invoice, departments)),
+        adapter=lambda invoice: InvoiceRow(
+            **_row_fields(invoice, departments, sold_by_now(db, invoice)),
+        ),
     )
     return InvoiceListResponse(
         **payload, counts=InvoiceTabCounts(**tab_counts(db, sid)),
@@ -270,7 +290,7 @@ def pay_invoices_route(
             "paid_on": parse_iso_day(body.paid_on, field="paid_on"),
             "check_number": body.check_number,
             "paid_from_register": body.paid_from_register,
-        })
+        }, total_cents=None if body.total is None else to_cents(body.total))
     except _REFUSALS as exc:
         raise _refused(exc)
     number = paid[0].check_number
@@ -336,7 +356,7 @@ def create_invoice_route(
         ),
     )
     db.commit()
-    return _answer(db, saved)
+    return _saved_answer(db, saved)
 
 
 @router.put("/invoices/{invoice_id}", response_model=InvoiceResponse)
@@ -353,7 +373,7 @@ def update_invoice_route(
     try:
         saved = update_invoice(
             db, sid, invoice_id, _changes(body),
-            by_name=operator_display_name(claims),
+            by_name=operator_display_name(claims), seen_at=body.seen_at,
         )
     except _REFUSALS as exc:
         raise _refused(exc)
@@ -368,7 +388,7 @@ def update_invoice_route(
         ),
     )
     db.commit()
-    return _answer(db, saved)
+    return _saved_answer(db, saved)
 
 
 @router.delete(

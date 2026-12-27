@@ -28,13 +28,15 @@ from api.Core.Money import to_cents
 from api.Modules.Catalog.Models import (
     PriceBookItem, PurchaseInvoice, PurchaseInvoiceLine,
 )
-from api.Modules.Catalog.Services.barcodes import normalize_scan_code
+from api.Modules.Catalog.Services.barcodes import (
+    code_in_full, normalize_scan_code,
+)
 from api.Modules.Catalog.Services.errors import (
     CatalogConflictError, CatalogNotFoundError, CountQuestion,
 )
 from api.Modules.Catalog.Services.items import create_item
 from api.Modules.Catalog.Services.prices import By
-from api.Modules.Catalog.Services.products import lookup_scan_code
+from api.Modules.Catalog.Services.products import lookup_scan_codes
 from api.Modules.Catalog.Services.stock import counted_on_day
 from api.Modules.DayClose.Models import Department
 
@@ -52,19 +54,37 @@ def _items_of(
     }
     if wanted - set(items):
         raise CatalogNotFoundError("Item not found.")
-    by_code: dict[str, PriceBookItem | None] = {}
-    out: list[PriceBookItem | None] = []
-    for line in lines:
-        code = str(line.get("new_code") or "").strip()
-        if line.get("item_id"):
-            out.append(items[int(line["item_id"])])
-        elif code:
-            if code not in by_code:
-                by_code[code] = lookup_scan_code(db, store_id, code).item
-            out.append(by_code[code])
-        else:
-            out.append(None)
-    return out
+    codes = [
+        "" if line.get("item_id") else str(line.get("new_code") or "").strip()
+        for line in lines
+    ]
+    known = _sold(db, store_id, codes)
+    return [
+        items[int(line["item_id"])] if line.get("item_id") else known.get(code)
+        for line, code in zip(lines, codes)
+    ]
+
+
+def _sold(
+    db: Session, store_id: int, codes: Iterable[str],
+) -> dict[str, PriceBookItem]:
+    """Code → the item the store sells under it."""
+    found = lookup_scan_codes(db, store_id, {code for code in codes if code})
+    return {
+        code: one.item for code, one in found.items() if one.item is not None
+    }
+
+
+def sold_by_now(
+    db: Session, invoice: PurchaseInvoice,
+) -> dict[str, PriceBookItem]:
+    """The new codes of an invoice that became items since it was saved:
+    on another invoice, or in the price book. To read it only: its lines
+    take them when it is saved or verified."""
+    return _sold(db, int(invoice.store_id), (
+        str(line.new_code or "") for line in invoice.lines
+        if line.item_id is None
+    ))
 
 
 def build_lines(
@@ -139,12 +159,13 @@ class NewItem:
 
 
 def new_items(invoice: PurchaseInvoice) -> list[NewItem]:
-    """Two spellings of one barcode are one item."""
+    """Two spellings of one barcode are one item, known by the code the
+    register sends when it is sold."""
     found: dict[str, NewItem] = {}
     for line in invoice.lines:
         if line.item_id is not None or not line.new_code:
             continue
-        code = str(line.new_code)
+        code = code_in_full(line.new_code)
         new = found.setdefault(
             normalize_scan_code(code).key or code, NewItem(code),
         )
@@ -163,9 +184,16 @@ def live_departments(db: Session, store_id: int) -> set[int]:
     }
 
 
-def to_finish(invoice: PurchaseInvoice, departments: set[int]) -> int:
-    """How many new items still miss a name, a department or a price."""
-    return sum(not new.finished(departments) for new in new_items(invoice))
+def to_finish(
+    invoice: PurchaseInvoice, departments: set[int],
+    sold: dict[str, PriceBookItem],
+) -> int:
+    """How many new items still miss a name, a department or a price.
+    One of ``sold`` (``sold_by_now``) is new no more."""
+    return sum(
+        not new.finished(departments) for new in new_items(invoice)
+        if not any(str(line.new_code) in sold for line in new.lines)
+    )
 
 
 def make_new_items(db: Session, invoice: PurchaseInvoice, by_name: str) -> None:
@@ -174,8 +202,12 @@ def make_new_items(db: Session, invoice: PurchaseInvoice, by_name: str) -> None:
     departments = live_departments(db, store_id)
     made: list[tuple[NewItem, PriceBookItem]] = []
     missing = 0
+    sold = sold_by_now(db, invoice)
     for new in new_items(invoice):
-        item = lookup_scan_code(db, store_id, new.code).item
+        item = next((
+            sold[str(line.new_code)] for line in new.lines
+            if str(line.new_code) in sold
+        ), None)
         if item is None and not new.finished(departments):
             missing += 1
         elif item is None:
@@ -254,5 +286,5 @@ def off_the_shelves(invoice: PurchaseInvoice) -> None:
 __all__ = [
     "NewItem", "build_lines", "check_cases", "live_departments",
     "make_new_items", "new_items", "off_the_shelves", "put_on_shelves",
-    "to_finish",
+    "sold_by_now", "to_finish",
 ]
