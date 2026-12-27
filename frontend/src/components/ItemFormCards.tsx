@@ -7,11 +7,9 @@ import {
 import type { Department } from "../api/dayclose";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import { taxText } from "../lib/departmentTypes";
+import { goalOf, type Follows, type ItemDraft } from "../lib/itemForm";
 import {
-  goalOf, NO_COST, withCase, withCost, type Follows, type ItemDraft,
-} from "../lib/itemForm";
-import {
-  cents, costFromCase, marginOf, priceForMargin, suggestedPrice,
+  costFromCase, marginOf, priceForMargin, suggestedPrice,
 } from "../lib/itemPrice";
 import {
   Alert, AppLink, Button, Card, Checkbox, Disclosure, Field, InfoList,
@@ -220,7 +218,6 @@ export function PriceDetailsCard({
   const rebateMargin = d.caseRebate > 0 && units > 0
     ? marginOf(d.price, Math.max(d.cost - d.caseRebate / units, 0)) : null;
 
-  const setCase = (change: Partial<ItemDraft>) => set(withCase(d, change));
 
   const others = group == null ? 0
     : group.item_count - (savedPrice != null ? 1 : 0);
@@ -236,12 +233,12 @@ export function PriceDetailsCard({
             <Input
               type="text" inputMode="numeric" value={d.caseSize}
               placeholder={t("item.caseSizeExample")}
-              onChange={(e) => setCase({ caseSize: digits(e.target.value) })}
+              onChange={(e) => set({ caseSize: digits(e.target.value) })}
             />
           </Field>
           <MoneyInput
             label={t("pb.caseCost")} value={d.caseCost} fullWidth
-            onChange={(caseCost) => setCase({ caseCost })}
+            onChange={(caseCost) => set({ caseCost })}
           />
           <MoneyInput
             label={t("item.costOfOne")} value={d.cost} fullWidth
@@ -292,7 +289,7 @@ export function PriceDetailsCard({
             <MoneyInput
               label={t("pb.caseDiscount")} value={d.caseDiscount} fullWidth
               hint={t("item.discountHint")}
-              onChange={(caseDiscount) => setCase({ caseDiscount })}
+              onChange={(caseDiscount) => set({ caseDiscount })}
             />
             <MoneyInput
               label={t("item.caseRebate")} value={d.caseRebate} fullWidth
@@ -454,48 +451,25 @@ function LinkedItem({ d, set }: CardProps) {
   );
 }
 
-const NONE = { cost: 0, costFilled: false };
-
 /** A carton of single packs: which item, and how many of it. The two
  *  share one stock; each has its own code, price and margin. */
 function PackOf({ d, set }: CardProps) {
-  // What one single costs, to fill the pack's cost from.
-  const [single, setSingle] = useState(0);
-  const costOf = (units: string) => cents(single * Number(units));
   return (
     <>
       <ItemFinder
         label={t("item.packOf")} hint={t("item.packOfHint")} code={d.code}
         picked={d.packId == null ? null : d.packName}
-        onPick={(item) => {
-          setSingle(item.cost);
-          set({
-            packId: item.id, packName: item.name, stockMin: "",
-            // The last item's cost and case are not this carton's.
-            ...(d.costFilled ? NO_COST : withCost(d, NONE)),
-          });
-        }}
-        onClear={() => {
-          setSingle(0);
-          set({
-            packId: null, packName: "", packUnits: "",
-            ...((d.noCase ?? d).costFilled ? withCost(d, NONE) : {}),
-          });
-        }}
+        onPick={(item) => set({
+          packId: item.id, packName: item.name, packCost: item.cost, stockMin: "",
+        })}
+        onClear={() => set({ packId: null, packName: "", packCost: 0, packUnits: "" })}
       />
       {d.packId != null && (
         <Field label={t("item.packUnits")} required>
           <Input
             type="text" inputMode="numeric" name="item-pack-units" value={d.packUnits}
             placeholder={t("item.packUnitsExample")}
-            onChange={(e) => {
-              const packUnits = digits(e.target.value);
-              set({
-                packUnits,
-                ...(single > 0
-                  ? withCost(d, { cost: costOf(packUnits), costFilled: true }) : {}),
-              });
-            }}
+            onChange={(e) => set({ packUnits: digits(e.target.value) })}
           />
         </Field>
       )}

@@ -150,9 +150,8 @@ Two steps, like the paper: somebody enters it, somebody compares it.
   `follows` the single, worked out again with the single's own.
   **A cost that is sent was typed by a person; the server never guesses.**
   What the item page fills in itself (single x units, or the last item's
-  cost with "Repeat last values": `costFilled`) it does not send for a
-  carton, and of an open item it sends only what was changed on it
-  (`changesOf`), so a cost that moved meanwhile is not typed back.
+  cost with "Repeat last values") it does not send for a carton, and of
+  an open item it sends only what was changed on it (`changesOf`), so a cost that moved meanwhile is not typed back.
   One that is typed on a carton is written down on its **single**, as so
   much for so many (`typed_item`, `typed_cents`, `typed_units`), and the
   carton goes by that: never a second copy on the carton. Typed in the
@@ -215,10 +214,11 @@ Two steps, like the paper: somebody enters it, somebody compares it.
   not. The register adds no item.
 - Case → cost of one → margin is worked out on the page
   (`frontend/src/lib/itemPrice.ts`) and saved as plain figures. The case
-  fills the cost until a person typed another (`withCase`): the whole
-  case says it, never a figure half typed on the way, and a case taken
-  off gives back the cost there was before. A rebate never changes the
-  cost; a suggested price ends in 9.
+  fills the cost until a person typed another. Who says it is worked out
+  from the boxes as they stand (`costOf`, `withChange`): the person, else
+  the case, else a carton's singles, else what the item came with; never
+  a figure half typed on the way. A rebate never changes the cost; a
+  suggested price ends in 9.
 - An item made by a purchase invoice, or brought back by one, has its
   name, department, price, vendor and case from there; the rest waits on
   the item's page. Its price was typed beside its cost, so it is decided.

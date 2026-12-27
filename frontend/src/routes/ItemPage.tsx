@@ -15,7 +15,7 @@ import { apiErrorMessage } from "../lib/api";
 import { formatTimestamp } from "../lib/datetime";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import {
-  bodyOf, changesOf, draftOf, EMPTY_ITEM, repeatOf, type ItemArrival,
+  bodyOf, changesOf, draftOf, EMPTY_ITEM, repeatOf, withChange, type ItemArrival,
   type ItemDraft,
 } from "../lib/itemForm";
 import { marginOf } from "../lib/itemPrice";
@@ -127,15 +127,10 @@ function ItemForm({ existing, arrived }: {
 
   const [opened] = useState(() => startOf(existing, arrived));
   const [d, setDraft] = useState(opened);
-  // A cost is a person's own, unless what set it says it filled it in.
-  const set = (change: Partial<ItemDraft>) => setDraft((cur) => ({
-    ...cur,
-    ...("cost" in change ? { costFilled: false, noCase: null } : {}),
-    ...change,
-  }));
+  const set = (change: Partial<ItemDraft>) => setDraft((cur) => withChange(cur, change));
   // A code alone is no work to lose: the next scan replaces it.
   const { dirty, markSaved } = useDirtyBaseline(
-    { ...d, noCase: null, ...(existing ? {} : { code: "" }) },
+    { ...d, costFrom: null, packCost: 0, ...(existing ? {} : { code: "" }) },
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

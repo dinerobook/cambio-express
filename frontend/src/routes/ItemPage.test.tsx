@@ -235,13 +235,17 @@ describe("ItemPage: a new item", () => {
     });
   });
 
-  it("no carton after all: what the page filled in goes again", async () => {
+  it.each(["", "6"])("no carton after all: what the page filled in goes again (case %s)", async (units) => {
     mockFetch(routes({
       [`GET ${API}/products/lookup`]: { body: scanOf({ item: SINGLE }) },
     }));
     open("/price-book/new");
     await screen.findByRole("option", { name: "Drinks" });
     await fillCarton("77", "Carton");
+    if (units) await userEvent.type(box("Units in a case"), units);
+    expect(box("Cost of one")).toHaveValue("61.00");
+    await userEvent.type(box("How many it holds"), "{Backspace}{Backspace}12");
+    expect(box("Cost of one")).toHaveValue("73.20");
     await userEvent.click(screen.getByText("Remove"));
     expect(box("Cost of one")).toHaveValue("");
   });

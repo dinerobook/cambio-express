@@ -1,7 +1,7 @@
 import type {
   ItemUpdate, ItemWrite, PriceBookItem, ScanLookup,
 } from "../api/catalog";
-import { costFromCase } from "./itemPrice";
+import { cents, costFromCase } from "./itemPrice";
 
 // What the item page's boxes hold, and the way there and back. A box
 // for a number a person may leave empty is text; money boxes hold
@@ -10,8 +10,19 @@ import { costFromCase } from "./itemPrice";
 
 export type Follows = "" | "yes" | "no";
 
-/** A cost in the box, and whether the page put it there. */
-type CostSaid = Pick<ItemDraft, "cost" | "costFilled">;
+/** What the cost of one is worked out from, beside the case and the
+ *  singles in a carton (`costOf`). */
+interface CostFrom {
+  /** The item's own cost: typed, or the one it came with. */
+  own: number;
+  /** A person typed it: it stands, whatever the case or the singles say. */
+  typed: boolean;
+  /** It is still the last item's ("Repeat last values"), typed for that
+   *  one; and which boxes of the case are. */
+  lastCost: boolean;
+  lastCase: readonly CaseBox[];
+}
+type CaseBox = "caseSize" | "caseCost" | "caseDiscount" | "caseRebate";
 
 export interface ItemDraft {
   code: string;
@@ -27,14 +38,10 @@ export interface ItemDraft {
   price: number;
   priceRequired: boolean;
   returnPrice: number;
+  /** What the box shows. Only `withChange` sets it; a change that names
+   *  it says that a person typed it. */
   cost: number;
-  /** The page put the cost there: the last item's, or what the singles
-   *  in a carton cost. Nobody typed it for this item, so a carton does
-   *  not send it: it costs what its singles do. */
-  costFilled: boolean;
-  /** While the case says the cost: what it was before, and is again when
-   *  the case says none. Typing a cost ends it. */
-  noCase: CostSaid | null;
+  costFrom: CostFrom;
   caseSize: string;
   caseCost: number;
   caseDiscount: number;
@@ -55,6 +62,8 @@ export interface ItemDraft {
   /** The item this one is a pack of (a carton of single packs). */
   packId: number | null;
   packName: string;
+  /** What that one costs; 0 when the page does not know. */
+  packCost: number;
   packUnits: string;
 }
 
@@ -71,16 +80,20 @@ export interface ItemArrival {
   back?: string;
 }
 
+const NO_COST: CostFrom = {
+  own: 0, typed: false, lastCost: false, lastCase: [],
+};
+
 export const EMPTY_ITEM: ItemDraft = {
   code: "", name: "", receiptName: "", departmentId: "", categoryId: "",
   priceGroupId: "", vendorId: "", itemNumber: "", size: "", unit: "each",
   price: 0, priceRequired: false, returnPrice: 0, cost: 0,
-  costFilled: false, noCase: null, caseSize: "",
+  costFrom: NO_COST, caseSize: "",
   caseCost: 0, caseDiscount: 0, caseRebate: 0, marginGoal: "",
   taxable: "", ebt: "", discountable: "", minAge: "", nacs: "",
   quantityAllowed: true, quantityRequired: false,
   linkedId: null, linkedName: "", forSale: true,
-  stockMin: "", packId: null, packName: "", packUnits: "",
+  stockMin: "", packId: null, packName: "", packCost: 0, packUnits: "",
 };
 
 const id = (n: number | null) => (n == null ? "" : String(n));
@@ -88,6 +101,9 @@ const follows = (b: boolean | null): Follows =>
   b == null ? "" : b ? "yes" : "no";
 
 export function draftOf(item: PriceBookItem): ItemDraft {
+  const makes = costFromCase(
+    item.case_size ?? 0, item.case_cost ?? 0, item.case_discount ?? 0,
+  );
   return {
     code: item.pos_code,
     name: item.name,
@@ -103,8 +119,9 @@ export function draftOf(item: PriceBookItem): ItemDraft {
     priceRequired: item.price_required,
     returnPrice: item.return_price ?? 0,
     cost: item.cost,
-    costFilled: false,
-    noCase: null,
+    costFrom: {
+      ...NO_COST, own: item.cost, typed: item.cost > 0 && item.cost !== makes,
+    },
     caseSize: id(item.case_size),
     caseCost: item.case_cost ?? 0,
     caseDiscount: item.case_discount ?? 0,
@@ -123,33 +140,56 @@ export function draftOf(item: PriceBookItem): ItemDraft {
     stockMin: id(item.stock_min),
     packId: item.pack_of_item_id,
     packName: item.pack_of_name,
+    packCost: 0,
     packUnits: id(item.pack_units),
   };
 }
 
-/** No cost, and no case that says one. */
-export const NO_COST = {
-  cost: 0, caseSize: "", caseCost: 0, caseDiscount: 0, caseRebate: 0,
-} satisfies Partial<ItemDraft>;
-
-/** The case's new boxes, with the cost they make. It fills the cost of
- *  one until a person types another. */
-export function withCase(d: ItemDraft, change: Partial<ItemDraft>): Partial<ItemDraft> {
-  const says = ({ caseSize, caseCost, caseDiscount }: ItemDraft) =>
-    costFromCase(Number(caseSize), caseCost, caseDiscount);
-  const { cost, costFilled } = d;
-  const free = cost === 0 || costFilled || cost === says(d);
-  const noCase = d.noCase ?? (free ? { cost, costFilled } : null);
-  if (noCase == null) return change;
-  const next = says({ ...d, ...change });
-  return { ...change, ...(next == null ? noCase : { cost: next }), noCase };
+/** Who says the cost of one: the person who typed it, else the case,
+ *  else the singles in a carton, else what the item came with. */
+function costOf(d: ItemDraft): { cost: number; bySingles: boolean } {
+  const { own, typed } = d.costFrom;
+  if (typed) return { cost: own, bySingles: false };
+  const byCase = costFromCase(Number(d.caseSize), d.caseCost, d.caseDiscount);
+  if (byCase != null) return { cost: byCase, bySingles: false };
+  const singles = d.packId == null ? 0 : cents(d.packCost * Number(d.packUnits));
+  return singles > 0 ? { cost: singles, bySingles: true }
+    : { cost: own, bySingles: false };
 }
 
-/** The cost of an item that nobody typed one for and whose case says
- *  none: the page has a new one. */
-export function withCost(d: ItemDraft, said: CostSaid): Partial<ItemDraft> {
-  if (d.noCase) return { noCase: said };
-  return d.cost === 0 || d.costFilled ? said : {};
+const EMPTY_CASE = { caseSize: "", caseCost: 0, caseDiscount: 0, caseRebate: 0 };
+const CASE_BOXES = Object.keys(EMPTY_CASE) as CaseBox[];
+const PACK_BOXES = ["packId", "packCost", "packUnits"] as const;
+
+/** The item with its boxes changed, and the cost they make. The cost
+ *  goes by what the boxes say, never by the keys pressed on the way. */
+export function withChange(d: ItemDraft, change: Partial<ItemDraft>): ItemDraft {
+  const next: ItemDraft = { ...d, ...change };
+  const lastCase = d.costFrom.lastCase.filter((box) => !(box in change));
+  let from: CostFrom = { ...d.costFrom, lastCase };
+  const inCase = CASE_BOXES.some((box) => box !== "caseRebate" && box in change);
+  if ("cost" in change) {
+    // The case's own figure typed again goes on with the case, unless
+    // that is still the last item's.
+    const makes = costFromCase(Number(next.caseSize), next.caseCost, next.caseDiscount);
+    const typed = next.cost !== makes || lastCase.length > 0;
+    from = { own: next.cost, typed, lastCost: false, lastCase };
+  } else if (inCase || PACK_BOXES.some((box) => box in change)) {
+    // A cost that was emptied, or is the last item's, was typed by
+    // nobody: it gives way.
+    if (from.own === 0 || (from.lastCost && inCase)) from.typed = false;
+    if (change.packId != null) {
+      // The last item's cost and case are not this carton's.
+      for (const box of lastCase) Object.assign(next, { [box]: EMPTY_CASE[box] });
+      from = from.lastCost ? NO_COST : { ...from, lastCase: [] };
+    }
+  } else {
+    next.costFrom = from;
+    return next;
+  }
+  next.costFrom = from;
+  next.cost = costOf(next).cost;
+  return next;
 }
 
 /** The next item starting from the last one: everything but what is
@@ -157,18 +197,20 @@ export function withCost(d: ItemDraft, said: CostSaid): Partial<ItemDraft> {
 export function repeatOf(last: ItemDraft): ItemDraft {
   return {
     ...last, code: "", name: "", receiptName: "", itemNumber: "",
-    packId: null, packName: "", packUnits: "", noCase: null,
-    ...(last.packId == null ? { costFilled: true }
-      : { ...NO_COST, caseSize: last.caseSize, costFilled: false }),
+    packId: null, packName: "", packCost: 0, packUnits: "",
+    ...(last.packId == null ? {
+      costFrom: {
+        own: last.cost, typed: last.costFrom.typed, lastCost: true, lastCase: CASE_BOXES,
+      },
+    } : {
+      ...EMPTY_CASE, caseSize: last.caseSize, cost: 0, costFrom: NO_COST,
+    }),
   };
 }
 
 const idOf = (s: string) => (s === "" ? null : Number(s));
 const some = (n: number) => (n > 0 ? n : null);
 const answer = (f: Follows) => (f === "" ? null : f === "yes");
-
-/** A carton at what its singles cost: no cost of its own. */
-const isSingles = (d: ItemDraft) => d.costFilled && d.packId != null;
 
 export function goalOf(d: ItemDraft): number {
   const goal = Number.parseFloat(d.marginGoal);
@@ -197,7 +239,7 @@ export function changesOf(
     if (makes === d.cost) changes.cost = cost;
   }
   if (changes.price_group_id != null) changes.price = price;
-  if (isSingles(d)) delete changes.cost;
+  if (costOf(d).bySingles) delete changes.cost;
   return changes as ItemUpdate;
 }
 
@@ -218,7 +260,8 @@ export function bodyOf(d: ItemDraft, wholeGroup = false): ItemWrite {
     price_whole_group: wholeGroup,
     price_required: d.priceRequired,
     return_price: some(d.returnPrice),
-    cost: isSingles(d) ? 0 : d.cost,
+    // A carton costs what its singles do: that is no cost of its own.
+    cost: costOf(d).bySingles ? 0 : d.cost,
     case_size: some(Number(d.caseSize)),
     case_cost: some(d.caseCost),
     case_discount: some(d.caseDiscount),
