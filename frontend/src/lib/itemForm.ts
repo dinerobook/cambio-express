@@ -10,6 +10,9 @@ import { costFromCase } from "./itemPrice";
 
 export type Follows = "" | "yes" | "no";
 
+/** A cost in the box, and whether the page put it there. */
+type CostSaid = Pick<ItemDraft, "cost" | "costFilled">;
+
 export interface ItemDraft {
   code: string;
   name: string;
@@ -29,6 +32,9 @@ export interface ItemDraft {
    *  in a carton cost. Nobody typed it for this item, so a carton does
    *  not send it: it costs what its singles do. */
   costFilled: boolean;
+  /** While the case says the cost: what it was before, and is again when
+   *  the case says none. Typing a cost ends it. */
+  noCase: CostSaid | null;
   caseSize: string;
   caseCost: number;
   caseDiscount: number;
@@ -69,7 +75,7 @@ export const EMPTY_ITEM: ItemDraft = {
   code: "", name: "", receiptName: "", departmentId: "", categoryId: "",
   priceGroupId: "", vendorId: "", itemNumber: "", size: "", unit: "each",
   price: 0, priceRequired: false, returnPrice: 0, cost: 0,
-  costFilled: false, caseSize: "",
+  costFilled: false, noCase: null, caseSize: "",
   caseCost: 0, caseDiscount: 0, caseRebate: 0, marginGoal: "",
   taxable: "", ebt: "", discountable: "", minAge: "", nacs: "",
   quantityAllowed: true, quantityRequired: false,
@@ -98,6 +104,7 @@ export function draftOf(item: PriceBookItem): ItemDraft {
     returnPrice: item.return_price ?? 0,
     cost: item.cost,
     costFilled: false,
+    noCase: null,
     caseSize: id(item.case_size),
     caseCost: item.case_cost ?? 0,
     caseDiscount: item.case_discount ?? 0,
@@ -125,12 +132,32 @@ export const NO_COST = {
   cost: 0, caseSize: "", caseCost: 0, caseDiscount: 0, caseRebate: 0,
 } satisfies Partial<ItemDraft>;
 
+/** The case's new boxes, with the cost they make. It fills the cost of
+ *  one until a person types another. */
+export function withCase(d: ItemDraft, change: Partial<ItemDraft>): Partial<ItemDraft> {
+  const says = ({ caseSize, caseCost, caseDiscount }: ItemDraft) =>
+    costFromCase(Number(caseSize), caseCost, caseDiscount);
+  const { cost, costFilled } = d;
+  const free = cost === 0 || costFilled || cost === says(d);
+  const noCase = d.noCase ?? (free ? { cost, costFilled } : null);
+  if (noCase == null) return change;
+  const next = says({ ...d, ...change });
+  return { ...change, ...(next == null ? noCase : { cost: next }), noCase };
+}
+
+/** The cost of an item that nobody typed one for and whose case says
+ *  none: the page has a new one. */
+export function withCost(d: ItemDraft, said: CostSaid): Partial<ItemDraft> {
+  if (d.noCase) return { noCase: said };
+  return d.cost === 0 || d.costFilled ? said : {};
+}
+
 /** The next item starting from the last one: everything but what is
  *  each item's own. What a carton cost is its own single's. */
 export function repeatOf(last: ItemDraft): ItemDraft {
   return {
     ...last, code: "", name: "", receiptName: "", itemNumber: "",
-    packId: null, packName: "", packUnits: "",
+    packId: null, packName: "", packUnits: "", noCase: null,
     ...(last.packId == null ? { costFilled: true }
       : { ...NO_COST, caseSize: last.caseSize, costFilled: false }),
   };

@@ -316,6 +316,73 @@ describe("ItemPage: a new item", () => {
       .toEqual([1.7, 1.7, 2]);
   }, 15_000);
 
+  it.each([
+    ["corrected", "24", "{Backspace}{Backspace}12", "3.40", { case_size: 12, cost: 3.4 }],
+    ["corrected and corrected back", "24", "{Backspace}{Backspace}12{Backspace}{Backspace}24", "1.70", null],
+    ["taken off", "24", "{Backspace}{Backspace}", "1.70", { case_size: null }],
+  ])("a case %s key by key leaves no half-typed cost", async (_, was, keys, cost, sent) => {
+    const calls = mockFetch(routes({
+      [`GET ${API}/items/9`]: { body: { item: { ...ITEM, case_size: 24, case_cost: 40.8, cost: 1.7 } } },
+    }));
+    open("/price-book/9");
+    await screen.findByRole("heading", { level: 1 });
+    expect(box("Units in a case")).toHaveValue(was);
+    await userEvent.type(box("Units in a case"), keys);
+    expect(box("Cost of one")).toHaveValue(cost);
+    if (sent == null) {
+      expect(screen.queryByText("Unsaved changes")).toBeNull();
+      return;
+    }
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await screen.findByText("the price book");
+    expect(body(calls, `PUT ${API}/items/9`)).toEqual({
+      case_cost: 40.8, case_discount: null, ...sent,
+    });
+  });
+
+  it("a cost typed over the case's stays, whatever the case says next", async () => {
+    const calls = mockFetch(routes({
+      [`GET ${API}/items/9`]: { body: { item: { ...ITEM, case_size: 24, case_cost: 40.8, cost: 1.7 } } },
+    }));
+    open("/price-book/9");
+    await screen.findByRole("heading", { level: 1 });
+    await userEvent.type(box("Units in a case"), "{Backspace}{Backspace}12");
+    await userEvent.clear(box("Cost of one"));
+    await userEvent.type(box("Cost of one"), "1.65");
+    await userEvent.type(box("Units in a case"), "{Backspace}{Backspace}20");
+    expect(box("Cost of one")).toHaveValue("1.65");
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await screen.findByText("the price book");
+    expect(body(calls, `PUT ${API}/items/9`)).toEqual({
+      case_size: 20, case_cost: 40.8, case_discount: null, cost: 1.65,
+    });
+  });
+
+  it("a carton whose case is erased costs what its singles do again", async () => {
+    const calls = mockFetch(routes({
+      [`GET ${API}/products/lookup`]: { body: scanOf({ item: SINGLE }) },
+    }));
+    open("/price-book/new");
+    await screen.findByRole("option", { name: "Drinks" });
+    await fillCarton("77", "Carton");
+    await userEvent.type(box("Units in a case"), "6");
+    await userEvent.type(box("Case cost"), "387");
+    expect(box("Cost of one")).toHaveValue("64.50");
+    await userEvent.type(box("Case cost"), "{Backspace}{Backspace}{Backspace}290");
+    expect(box("Cost of one")).toHaveValue("48.33");
+    // Twelve in it, not ten: said while the case still says its cost.
+    await userEvent.type(screen.getByLabelText(/^How many it holds/), "{Backspace}2");
+    expect(box("Cost of one")).toHaveValue("48.33");
+    await userEvent.type(box("Case cost"), "{Backspace}".repeat(6));
+    expect(box("Case cost")).toHaveValue("");
+    expect(box("Cost of one")).toHaveValue("73.20");
+    await userEvent.click(screen.getByRole("button", { name: "Save item" }));
+    await screen.findByText("the price book");
+    expect(body(calls, `POST ${API}/items`)).toMatchObject({
+      cost: 0, case_size: 6, case_cost: null, pack_units: 12,
+    });
+  }, 15_000);
+
   it("a carton's own case says its cost, over what the page filled in", async () => {
     const calls = mockFetch(routes({
       [`GET ${API}/products/lookup`]: { body: scanOf({ item: SINGLE }) },

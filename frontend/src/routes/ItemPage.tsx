@@ -129,10 +129,14 @@ function ItemForm({ existing, arrived }: {
   const [d, setDraft] = useState(opened);
   // A cost is a person's own, unless what set it says it filled it in.
   const set = (change: Partial<ItemDraft>) => setDraft((cur) => ({
-    ...cur, ...("cost" in change ? { costFilled: false } : {}), ...change,
+    ...cur,
+    ...("cost" in change ? { costFilled: false, noCase: null } : {}),
+    ...change,
   }));
   // A code alone is no work to lose: the next scan replaces it.
-  const { dirty, markSaved } = useDirtyBaseline(existing ? d : { ...d, code: "" });
+  const { dirty, markSaved } = useDirtyBaseline(
+    { ...d, noCase: null, ...(existing ? {} : { code: "" }) },
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [groupAsk, setGroupAsk] = useState<

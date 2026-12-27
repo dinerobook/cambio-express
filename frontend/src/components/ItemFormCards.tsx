@@ -7,7 +7,9 @@ import {
 import type { Department } from "../api/dayclose";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import { taxText } from "../lib/departmentTypes";
-import { goalOf, NO_COST, type Follows, type ItemDraft } from "../lib/itemForm";
+import {
+  goalOf, NO_COST, withCase, withCost, type Follows, type ItemDraft,
+} from "../lib/itemForm";
 import {
   cents, costFromCase, marginOf, priceForMargin, suggestedPrice,
 } from "../lib/itemPrice";
@@ -218,15 +220,7 @@ export function PriceDetailsCard({
   const rebateMargin = d.caseRebate > 0 && units > 0
     ? marginOf(d.price, Math.max(d.cost - d.caseRebate / units, 0)) : null;
 
-  /** The case fills the cost of one, until a person typed another. */
-  function setCase(change: Partial<ItemDraft>) {
-    const next = { ...d, ...change };
-    const cost = costFromCase(
-      Number(next.caseSize), next.caseCost, next.caseDiscount,
-    );
-    const follows = d.cost === 0 || d.costFilled || d.cost === fromCase;
-    set({ ...change, ...(cost != null && follows ? { cost } : {}) });
-  }
+  const setCase = (change: Partial<ItemDraft>) => set(withCase(d, change));
 
   const others = group == null ? 0
     : group.item_count - (savedPrice != null ? 1 : 0);
@@ -460,6 +454,8 @@ function LinkedItem({ d, set }: CardProps) {
   );
 }
 
+const NONE = { cost: 0, costFilled: false };
+
 /** A carton of single packs: which item, and how many of it. The two
  *  share one stock; each has its own code, price and margin. */
 function PackOf({ d, set }: CardProps) {
@@ -476,14 +472,14 @@ function PackOf({ d, set }: CardProps) {
           set({
             packId: item.id, packName: item.name, stockMin: "",
             // The last item's cost and case are not this carton's.
-            ...(d.costFilled ? NO_COST : {}),
+            ...(d.costFilled ? NO_COST : withCost(d, NONE)),
           });
         }}
         onClear={() => {
           setSingle(0);
           set({
             packId: null, packName: "", packUnits: "",
-            ...(d.costFilled ? { cost: 0 } : {}),
+            ...((d.noCase ?? d).costFilled ? withCost(d, NONE) : {}),
           });
         }}
       />
@@ -496,8 +492,8 @@ function PackOf({ d, set }: CardProps) {
               const packUnits = digits(e.target.value);
               set({
                 packUnits,
-                ...(single > 0 && (d.cost === 0 || d.costFilled)
-                  ? { cost: costOf(packUnits), costFilled: true } : {}),
+                ...(single > 0
+                  ? withCost(d, { cost: costOf(packUnits), costFilled: true }) : {}),
               });
             }}
           />

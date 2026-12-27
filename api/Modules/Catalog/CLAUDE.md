@@ -215,8 +215,10 @@ Two steps, like the paper: somebody enters it, somebody compares it.
   not. The register adds no item.
 - Case → cost of one → margin is worked out on the page
   (`frontend/src/lib/itemPrice.ts`) and saved as plain figures. The case
-  fills the cost until a person typed another; a rebate never changes
-  the cost; a suggested price ends in 9.
+  fills the cost until a person typed another (`withCase`): the whole
+  case says it, never a figure half typed on the way, and a case taken
+  off gives back the cost there was before. A rebate never changes the
+  cost; a suggested price ends in 9.
 - An item made by a purchase invoice, or brought back by one, has its
   name, department, price, vendor and case from there; the rest waits on
   the item's page. Its price was typed beside its cost, so it is decided.
