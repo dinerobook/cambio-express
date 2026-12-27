@@ -396,13 +396,18 @@ def _followed(
 
 def _undecide(
     item: PriceBookItem, gone: list[ItemCost], rows: list[ItemCost],
+    right: dict[int, int],
 ) -> None:
     """The price was decided at a cost no invoice says any more (it was
     typed wrong, or the invoice was deleted): it counts as decided at
     the cost before that one. None before, or one the price is no good
-    for either = never decided."""
+    for either = never decided. A cost typed on a carton with the wrong
+    number in it was the ``right`` one all along."""
     decided = int(item.price_cost_cents or 0)
     if decided == 0 or decided in {int(row.cost_cents) for row in rows}:
+        return
+    if right.get(decided):
+        item.price_cost_cents = decided_at(item, right[decided])
         return
     wrong = [row for row in gone if int(row.cost_cents) == decided]
     if not wrong:
@@ -449,7 +454,7 @@ def _settle_case(item: PriceBookItem, bills: Iterable[_Bill]) -> None:
 
 
 def settle_costs(
-    db: Session, store_id: int, families: set[int], *, by_name: str = "",
+    db: Session, store_id: int, families: set[int], *, by: By = By(),
     bill_id: int | None = None, without: int | None = None,
     goes: Container[int] = (), today_stays: bool = False,
 ) -> list[int]:
@@ -476,16 +481,22 @@ def settle_costs(
 
     # First every row, then one flush, then what each item costs now.
     after: dict[int, list[ItemCost]] = {}
+    # Item → what was typed on a carton, or came of it: as it was → with
+    # the right number in the carton.
+    right: dict[int, dict[int, int]] = {}
     for root, items in members.items():
         own = bills.get(root, [])
         begins = _begins(own, zone, [
             row for row in of_item.get(root, [])
             if row.kept_from is not None and row.id not in goes
         ])
-        holds = {int(item.id): pack_size(item) for item in items}
+        cartons = {
+            int(item.id): pack_size(item) for item in items if item.id != root
+        }
         # The single first: a carton that follows it reads its costs.
         for item in sorted(items, key=lambda one: int(one.id) != root):
             rows = of_item[int(item.id)]
+            holds = cartons if item.id == root else {}
             gone = [row for row in rows if row.id in goes]
             have = [row for row in rows if _worked_out(row)]
             want = {
@@ -540,6 +551,13 @@ def settle_costs(
             for row in (*have, *gone):
                 if row not in same:
                     db.delete(row)
+            if item.id == root or right.get(root):
+                right[int(item.id)] = {
+                    int(old.cost_cents): int(new.cost_cents)
+                    for old in gone for new in follow
+                    if (old.from_date, old.set_at) == (new.from_date, new.set_at)
+                    and old.invoice_id is None and new.invoice_id is None
+                }
             made += follow
             db.add_all(made)
             after[int(item.id)] = [
@@ -576,12 +594,14 @@ def settle_costs(
             if item_id in after:
                 _undecide(
                     item, [r for r in of_item[item_id] if r.invoice_id is not None],
-                    rows,
+                    rows, right.get(item_id, {}),
                 )
+                bought = now is not None and now.invoice_id is not None
                 if set_price_and_cost(
                     db, item, price_cents=int(item.price_cents or 0),
                     cost_cents=int(now.cost_cents) if now is not None else 0,
-                    by=By("invoice", by_name),
+                    by=By("invoice", by.name) if bought else by,
+                    looked=False, dated=False,
                 ):
                     changed.append(item_id)
             led = was.invoice_id if was is not None else None
@@ -628,7 +648,7 @@ def settle_invoice(
             goes.add(int(row.id))
             again.add(its)
     return settle_costs(
-        db, int(invoice.store_id), again, by_name=by_name, goes=goes,
+        db, int(invoice.store_id), again, by=By("invoice", by_name), goes=goes,
         bill_id=None if deleted else bill, without=bill if deleted else None,
     )
 
@@ -828,13 +848,16 @@ def forget_cost(db: Session, item: PriceBookItem) -> None:
         db.flush()
 
 
-def _made_one(db: Session, item: PriceBookItem, by_name: str) -> list[_Bill]:
+def _made_one(
+    db: Session, item: PriceBookItem, by: By, typed: bool,
+) -> list[_Bill]:
     """An item just became the carton of another: where an invoice says
     what they cost, both go by it, from its date. What one of them kept
     from a time apart is worked out again: where the lines that said it
     are all of this family, or their invoice says something about it.
     And what the carton has from another single gives way from the day
-    this one's own invoices begin. The invoices."""
+    this one's own invoices begin. One whose cost was ``typed`` in the
+    same save costs that today, whatever they say. The invoices."""
     root, store_id = family_root(item), int(item.store_id)
     zone = cost_zone(db, store_id)
     bills = _bills(db, store_id, {root}, None).get(root, [])
@@ -860,7 +883,7 @@ def _made_one(db: Session, item: PriceBookItem, by_name: str) -> list[_Bill]:
             if row.from_date >= first and (row.from_date, row.invoice_id) not in too
             and (row.kept_from is not None or row.follows not in (None, root))
         }
-    settle_costs(db, store_id, {root}, by_name=by_name, goes=goes)
+    settle_costs(db, store_id, {root}, by=by, goes=goes, today_stays=typed)
     return bills
 
 
@@ -872,7 +895,7 @@ def join_cost(
     whatever those cost. One whose single has no cost yet brings it, and
     so does one whose own was ``typed`` now."""
     db.flush()
-    bills = _made_one(db, item, by.name)
+    bills = _made_one(db, item, by, typed)
     today = cost_today(db, int(item.store_id))
     single = db.query(PriceBookItem).filter_by(id=family_root(item)).one()
     costs = int(single.cost_cents or 0)

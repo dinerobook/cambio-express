@@ -336,10 +336,13 @@ def _price_the_group(
     price_group(db, group, price, by=by)
 
 
-def _singles_cost(db: Session, item: PriceBookItem) -> int:
-    """What the singles in a carton cost; 0 for what is no carton."""
+def _filled_in(db: Session, item: PriceBookItem, cents: int) -> bool:
+    """What the page fills in for a carton, when its single and number
+    are picked, is what its singles cost: nobody typed that."""
     single = item.pack_of_item_id and db.get(PriceBookItem, item.pack_of_item_id)
-    return int(single.cost_cents or 0) * pack_size(item) if single else 0
+    return bool(cents and single) and (
+        cents == int(single.cost_cents or 0) * pack_size(item)
+    )
 
 
 def create_item(
@@ -364,7 +367,7 @@ def create_item(
         )
     _check_links(db, store_id, fields, int(item.id) if item is not None else None)
     shared: list[PriceBookItem] = []
-    came_back = item is not None
+    came_back, pack_was = item is not None, item and item.pack_of_item_id
     if item is None:
         item = PriceBookItem(store_id=store_id, pos_code=pos_code)
         near = _near(db, store_id, pos_code)
@@ -395,9 +398,7 @@ def create_item(
     })
     db.add(item)
     costs = to_cents(fields.get("cost") or 0)
-    # What the page fills in for a carton is what its singles cost:
-    # nobody typed it.
-    typed = costs > 0 and costs != _singles_cost(db, item)
+    typed = costs > 0 and not _filled_in(db, item, costs)
     if not set_price_and_cost(
         db, item, by=by, price_cents=to_cents(fields.get("price") or 0),
         cost_cents=costs, dated=typed and item.pack_of_item_id is None,
@@ -407,7 +408,8 @@ def create_item(
         forget_cost(db, item)
     if item.pack_of_item_id is not None:
         _free_packs(db, item)
-    part_ways(db, shared)
+    if item.pack_of_item_id is None or item.pack_of_item_id != pack_was:
+        part_ways(db, shared)
     if item.pack_of_item_id is not None:
         join_cost(db, item, by, typed=typed)
     keep_shelves(db, store_id, was)
@@ -463,6 +465,8 @@ def update_item(
         shared += _free_packs(db, item)
     _put(item, changes)
     pack_is = (item.pack_of_item_id, item.pack_units)
+    if pack_is != pack_was and _filled_in(db, item, typed):
+        typed = cost_was
     if pack_is[0] != pack_was[0]:
         part_ways(db, shared)
     elif pack_is != pack_was:
@@ -493,7 +497,7 @@ def update_item(
     elif typed != cost_was:
         share_cost(db, item, by)
         if not typed:       # what its invoices say
-            settle_costs(db, store_id, {family_root(item)}, by_name=by.name)
+            settle_costs(db, store_id, {family_root(item)}, by=by)
     keep_shelves(db, store_id, was)
     # A new code (or a first real name) may now match a shared
     # product; an item saved before the catalog existed links here.

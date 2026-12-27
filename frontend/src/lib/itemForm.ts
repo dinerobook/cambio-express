@@ -1,4 +1,6 @@
-import type { ItemWrite, PriceBookItem, ScanLookup } from "../api/catalog";
+import type {
+  ItemUpdate, ItemWrite, PriceBookItem, ScanLookup,
+} from "../api/catalog";
 
 // What the item page's boxes hold, and the way there and back. A box
 // for a number a person may leave empty is text; money boxes hold
@@ -129,7 +131,20 @@ export function goalOf(d: ItemDraft): number {
   return goal > 0 && goal < 100 ? goal : 0;
 }
 
-/** What the server is sent; everything, so an emptied box empties. */
+/** What the server is sent for an item it has: what was changed here,
+ *  an emptied box too. What nobody touched may have moved since the page
+ *  was opened (an invoice was verified, a sale said the price), and is
+ *  no cost or price typed now. */
+export function changesOf(
+  d: ItemDraft, opened: ItemDraft, wholeGroup = false,
+): ItemUpdate {
+  const was: Record<string, unknown> = bodyOf(opened);
+  return Object.fromEntries(
+    Object.entries(bodyOf(d, wholeGroup)).filter(([key, value]) => value !== was[key]),
+  ) as ItemUpdate;
+}
+
+/** What the server is sent for a new item: everything. */
 export function bodyOf(d: ItemDraft, wholeGroup = false): ItemWrite {
   return {
     pos_code: d.code.trim(),

@@ -147,11 +147,15 @@ Two steps, like the paper: somebody enters it, somebody compares it.
   on it, all free, sent back) has nothing else to go by: its cost stays.
 - **From the day a carton is linked it costs what its single does**
   (`join_cost`), whatever that one's cost comes from: a row that
-  `follows` the single, worked out again with the single's own. The cost
-  the item page fills in for a new carton (single x units) is not typed.
+  `follows` the single, worked out again with the single's own. What the
+  item page fills in when a single and a number are picked (single x
+  units, `_filled_in`) is not typed, on a new item or one that was there;
+  and the page sends of an open item only what was changed on it
+  (`changesOf`), so a cost that moved meanwhile is not typed back.
   One that is typed on a carton is written down on its **single**, as so
   much for so many (`typed_item`, `typed_cents`, `typed_units`), and the
-  carton goes by that: never a second copy on the carton. Before
+  carton goes by that: never a second copy on the carton. Typed in the
+  very save that links it, it beats what an invoice said before. Before
   that day the invoices of its single say what it cost, and where there
   are none it keeps what it had. Taken off, the row stays as it stands;
   put back, it follows again. So a carton that was away leaves no trace:

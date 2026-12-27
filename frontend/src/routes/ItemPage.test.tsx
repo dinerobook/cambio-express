@@ -318,21 +318,21 @@ describe("ItemPage: prices", () => {
 });
 
 describe("ItemPage: an item the store has", () => {
-  it("opens with its figures and sends them back unchanged", async () => {
+  it("opens with its figures and sends only what was changed", async () => {
     const calls = mockFetch(routes());
     open("/price-book/9");
     expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("Cola 12oz");
     expect(box("Price")).toHaveValue("1.99");
     expect(box("Case cost")).toHaveValue("20.40");
     expect(screen.queryByRole("checkbox", { name: /Repeat last/ })).toBeNull();
+    await userEvent.type(box("Item name"), " can");
+    await userEvent.clear(box("Case cost"));
     await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await screen.findByText("the price book");
-    const sent = body(calls, `PUT ${API}/items/9`);
-    for (const [key, value] of Object.entries(sent)) {
-      if (key !== "price_whole_group") {
-        expect([key, value]).toEqual([key, ITEM[key as keyof typeof ITEM]]);
-      }
-    }
+    // The cost and the price may have moved since: they are not typed now.
+    expect(body(calls, `PUT ${API}/items/9`)).toEqual({
+      name: "Cola 12oz can", case_cost: null,
+    });
   });
 
   it("says what the department has, and sends only a choice of its own", async () => {
@@ -346,8 +346,8 @@ describe("ItemPage: an item the store has", () => {
     await userEvent.selectOptions(box("Minimum age"), "21+");
     await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await screen.findByText("the price book");
-    expect(body(calls, `PUT ${API}/items/9`)).toMatchObject({
-      is_taxable: false, min_age: 21, is_ebt: null,
+    expect(body(calls, `PUT ${API}/items/9`)).toEqual({
+      is_taxable: false, min_age: 21,
     });
   });
 
@@ -377,7 +377,7 @@ describe("ItemPage: an item the store has", () => {
     await screen.findByText("the price book");
     expect(callsTo(calls, `PUT ${API}/items/9`)
       .map((c) => (c.body as { price_whole_group: boolean }).price_whole_group))
-      .toEqual([false, true]);
+      .toEqual([undefined, true]);
   });
 
   it("links the item sold with it by its code, never itself", async () => {
@@ -434,8 +434,8 @@ describe("ItemPage: an item the store has", () => {
     expect(box("Cost of one")).toHaveValue("61.00");
     await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await screen.findByText("the price book");
-    expect(body(calls, `PUT ${API}/items/9`)).toMatchObject({
-      pack_of_item_id: 12, pack_units: 10, stock_min: null, cost: 61,
+    expect(body(calls, `PUT ${API}/items/9`)).toEqual({
+      pack_of_item_id: 12, pack_units: 10, cost: 61,
     });
   });
 

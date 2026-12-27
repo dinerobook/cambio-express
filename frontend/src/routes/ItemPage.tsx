@@ -15,7 +15,8 @@ import { apiErrorMessage } from "../lib/api";
 import { formatTimestamp } from "../lib/datetime";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import {
-  bodyOf, draftOf, EMPTY_ITEM, repeatOf, type ItemArrival, type ItemDraft,
+  bodyOf, changesOf, draftOf, EMPTY_ITEM, repeatOf, type ItemArrival,
+  type ItemDraft,
 } from "../lib/itemForm";
 import { marginOf } from "../lib/itemPrice";
 import { showFirstError } from "../lib/showFirstError";
@@ -124,7 +125,8 @@ function ItemForm({ existing, arrived }: {
   const groups = usePriceGroups();
   const vendors = useVendors();
 
-  const [d, setDraft] = useState(() => startOf(existing, arrived));
+  const [opened] = useState(() => startOf(existing, arrived));
+  const [d, setDraft] = useState(opened);
   const set = (change: Partial<ItemDraft>) =>
     setDraft((cur) => ({ ...cur, ...change }));
   // A code alone is no work to lose: the next scan replaces it.
@@ -223,9 +225,9 @@ function ItemForm({ existing, arrived }: {
     setBusy(true);
     setError(null);
     try {
-      const body = bodyOf(d, wholeGroup);
       const { item } = existing
-        ? await updateItem(existing.id, body) : await createItem(body);
+        ? await updateItem(existing.id, changesOf(d, opened, wholeGroup))
+        : await createItem(bodyOf(d, wholeGroup));
       setGroupAsk(null);
       toast({
         message: t(existing ? "pb.itemSaved" : "pb.itemAdded", { name: item.name }),
