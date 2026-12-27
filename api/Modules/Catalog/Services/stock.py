@@ -188,7 +188,15 @@ def _add_sold(db: Session, store_id: int, stocks: dict[int, Stock]) -> None:
         for member in (*stock.packs, stock.item):
             for code in spellings(member.pos_code):
                 by_code.setdefault(code, (stock, pack_size(member)))
-    # The spelling the price book has wins over another one's variant.
+    # The spelling the price book has wins over another one's variant,
+    # whether anybody follows that item's stock or not.
+    own = db.query(PriceBookItem.pos_code).filter(
+        PriceBookItem.store_id == store_id, PriceBookItem.is_active.is_(True),
+    )
+    if len(by_code) <= _CHUNK:
+        own = own.filter(PriceBookItem.pos_code.in_(list(by_code)))
+    for (code,) in own:
+        by_code.pop(code, None)
     for stock in stocks.values():
         for member in (*stock.packs, stock.item):
             by_code[str(member.pos_code)] = (stock, pack_size(member))

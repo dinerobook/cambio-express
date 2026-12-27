@@ -30,13 +30,14 @@ from api.Modules.Catalog.Services.errors import (
     CatalogConflictError, CatalogNotFoundError, GroupPriceQuestion,
 )
 from api.Modules.Catalog.Services.item_costs import (
-    case_now, family_of, family_root, join_cost, part_ways, share_cost, type_case,
+    case_now, family_of, family_root, forget_cost, join_cost, part_ways,
+    share_cost, type_case,
 )
 from api.Modules.Catalog.Services.item_lists import (
     find_row, others_at_another_price, price_group,
 )
 from api.Modules.Catalog.Services.prices import By, set_price_and_cost
-from api.Modules.Catalog.Services.products import link_item
+from api.Modules.Catalog.Services.products import items_by_barcode, link_item
 from api.Modules.Catalog.Services.register_items import sold_under
 from api.Modules.Catalog.Services.stock import (
     Stock, forget_counts, keep_shelves, shelves,
@@ -134,6 +135,19 @@ def _item_with_code(
           .filter_by(store_id=store_id, pos_code=pos_code)
           .first()
     )
+
+
+def _refuse_second_item(
+    db: Session, store_id: int, pos_code: str, but: int | None = None,
+) -> None:
+    """One barcode is one item, whichever way it is written: two would
+    share out its stock and its sales."""
+    code = normalize_scan_code(pos_code)
+    for item in items_by_barcode(db, store_id, [code]).values():
+        if item.id != but:
+            raise CatalogConflictError(
+                f'An item with scan code "{item.pos_code}" already exists.'
+            )
 
 
 def _check_links(
@@ -300,8 +314,10 @@ def create_item(
         raise CatalogConflictError(
             f'An item with scan code "{pos_code}" already exists.'
         )
+    _refuse_second_item(db, store_id, pos_code)
     _check_links(db, store_id, fields, int(item.id) if item is not None else None)
     shared: list[PriceBookItem] = []
+    came_back = item is not None
     if item is None:
         item = PriceBookItem(store_id=store_id, pos_code=pos_code)
         was = shelves(db, store_id, _roots(item, fields))
@@ -314,6 +330,7 @@ def create_item(
             default = blank[key].default
             setattr(item, key, None if default is None else default.arg)
         type_case(item)
+        item.price_cost_cents = 0       # nobody decided this price yet
         item.is_active = True
     item.pos_code_format = code_format
     item.name = name
@@ -328,6 +345,8 @@ def create_item(
         cost_cents=to_cents(fields.get("cost") or 0),
     ):
         db.flush()
+    if came_back and not item.cost_cents and by.source != "invoice":
+        forget_cost(db, item)
     if item.pack_of_item_id is not None:
         _free_packs(db, item)
     part_ways(db, shared)
@@ -374,6 +393,8 @@ def update_item(
                 else f'A deleted item has the scan code "{pos_code}". Add '
                      "it again to bring it back."
             )
+        if recoded:
+            _refuse_second_item(db, store_id, pos_code, but=item_id)
         item.pos_code, item.pos_code_format = pos_code, code_format
     if recoded and not relinked:
         # Before a new number in the carton: that one is a correction,

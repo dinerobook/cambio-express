@@ -25,7 +25,7 @@ from sqlalchemy.orm import Session
 
 from api.Modules.Catalog.Models import PriceBookItem, Product
 from api.Modules.Catalog.Services.barcodes import (
-    ScanCode, normalize_scan_code, short_barcode_in_full,
+    ScanCode, normalize_scan_code, short_barcode_in_full, spellings,
 )
 
 NAME_MAX = 160
@@ -145,6 +145,25 @@ class ScanLookup:
     product: Product | None
 
 
+def items_by_barcode(
+    db: Session, store_id: int, codes: Iterable[ScanCode],
+) -> dict[str, PriceBookItem]:
+    """The store's items of these barcodes, by the barcode's key, with
+    or without its first zeros or its check digit. One barcode is one
+    item."""
+    ways = {code.key: code.raw for code in codes if code.kind == "gtin"}
+    found: dict[str, PriceBookItem] = {}
+    for part in _chunks(sorted({one for raw in ways.values() for one in spellings(raw)})):
+        for item in db.query(PriceBookItem).filter(
+            PriceBookItem.store_id == store_id,
+            PriceBookItem.is_active.is_(True), PriceBookItem.pos_code.in_(part),
+        ).order_by(PriceBookItem.id):
+            key = normalize_scan_code(item.pos_code).key
+            if key in ways:
+                found.setdefault(str(key), item)
+    return found
+
+
 def lookup_scan_codes(
     db: Session, store_id: int, raws: Iterable[str],
 ) -> dict[str, ScanLookup]:
@@ -179,12 +198,15 @@ def lookup_scan_codes(
     by_product = items_by(
         PriceBookItem.product_id, {int(p.id) for p in products.values()},
     )
+    by_barcode = items_by_barcode(db, store_id, codes)
 
     def known(code: ScanCode) -> ScanLookup:
         product = products.get(code.key) if code.key else None
         item = by_code.get(code.raw)
         if item is None and product is not None:
             item = by_product.get(product.id)
+        if item is None and code.key:
+            item = by_barcode.get(code.key)
         if product is not None and not product.is_active:
             product = None
         return ScanLookup(code=code, item=item, product=product)
@@ -207,6 +229,6 @@ def lookup_scan_code(db: Session, store_id: int, raw: str) -> ScanLookup:
 
 
 __all__ = [
-    "ProductSeed", "ScanLookup", "ensure_products", "link_item",
-    "lookup_scan_code", "lookup_scan_codes", "products_by_key",
+    "ProductSeed", "ScanLookup", "ensure_products", "items_by_barcode",
+    "link_item", "lookup_scan_code", "lookup_scan_codes", "products_by_key",
 ]

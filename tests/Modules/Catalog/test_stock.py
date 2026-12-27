@@ -180,6 +180,21 @@ def test_the_register_spells_the_barcode_its_own_way(client, h, test_store_id):
     assert _stock(client, h, item)["sold"] == 4
 
 
+def test_another_items_own_code_is_not_a_spelling_of_this_one(
+    client, h, test_store_id,
+):
+    # A code the store made up reads like the short barcode of the other.
+    _sell(test_store_id, "10000016", _on(-3))
+    made = _add(client, h, "10000016")
+    other = _add(client, h, "100100000006")
+    _count(made, 50)
+    _sell(test_store_id, "100100000006", _on(3), 5)     # nobody counted that one
+    assert _stock(client, h, made)["on_hand"] == 50
+    _count(other, 9)
+    rows = {r["pos_code"]: r for r in _call(client, h, "get", "/stock")["rows"]}
+    assert rows["10000016"]["on_hand"] == _stock(client, h, made)["on_hand"] == 50
+
+
 def test_a_carton_takes_its_singles(client, h, test_store_id, vendor):
     pack = _add(client, h, "1", stock_min=30)
     carton = _add(client, h, "2", pack_of_item_id=pack["id"], pack_units=10)

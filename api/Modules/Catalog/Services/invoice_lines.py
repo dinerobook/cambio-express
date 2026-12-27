@@ -34,6 +34,7 @@ from api.Modules.Catalog.Services.barcodes import (
 from api.Modules.Catalog.Services.errors import (
     CatalogConflictError, CatalogNotFoundError, CountQuestion,
 )
+from api.Modules.Catalog.Services.item_costs import forget_cost
 from api.Modules.Catalog.Services.items import create_item
 from api.Modules.Catalog.Services.prices import By
 from api.Modules.Catalog.Services.products import lookup_scan_codes
@@ -215,6 +216,7 @@ def make_new_items(db: Session, invoice: PurchaseInvoice, by_name: str) -> None:
                 "department_id": new.department_id if departments else None,
                 "price": new.price_cents / 100.0,
             }, by=By("invoice", by_name))
+            forget_cost(db, item, but=invoice.first_verified_at is not None)
         if item is not None:
             made.append((new, item))
     if missing:

@@ -136,7 +136,8 @@ Two steps, like the paper: somebody enters it, somebody compares it.
   every change, so an invoice taken back or corrected leaves nothing
   behind. Whatever else writes a case (the Modisoft file) writes both.
 - **Taking a carton off its single** (or deleting the single) leaves each
-  the costs it had, as its own (`part_ways`).
+  the costs it had, as its own, and the case its own lines say
+  (`part_ways`).
 - **Nothing scanned is lost**: the invoice is not saved while a scan is
   on its way or could not be looked up; an unknown code scanned twice is
   two, and a scan counts wherever the cursor is, changes no box it was
@@ -188,4 +189,10 @@ Two steps, like the paper: somebody enters it, somebody compares it.
 - An item made by a purchase invoice has its name, department, price,
   vendor and case from there; the rest waits on the item's page.
 - Deleting is `catalog.delete`, off for every store until the platform
-  turns it on. A deleted item comes back when its code is added again.
+  turns it on. A deleted item comes back when its code is added again,
+  as typed then: an old cost, case or price decision is none of its own
+  any more (`forget_cost`).
+- **One barcode is one item**, however it is written (first zeros, check
+  digit): Add and a new scan code are refused by the server with the
+  item that has it, and a lookup finds it (`items_by_barcode`). Two would
+  share out its stock and its sales.

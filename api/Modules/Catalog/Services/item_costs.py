@@ -404,6 +404,7 @@ def settle_costs(
             )[0]
             rows = after.get(item_id, of_item[item_id])
             now = _in_force(rows, today)
+            _settle_case(item, newest_first)
             if today_stays:
                 costs = int(item.cost_cents or 0)
                 if costs > 0 and (now is None or int(now.cost_cents) != costs):
@@ -422,7 +423,6 @@ def settle_costs(
                     changed.append(item_id)
             led = was.invoice_id if was is not None else None
             leads = now.invoice_id if now is not None else None
-            _settle_case(item, newest_first)
             if leads is not None and item.vendor_id is None and (
                 leads == bill_id or (item_id in after and leads != led)
             ):
@@ -506,6 +506,20 @@ def share_cost(
     db.flush()
 
 
+def forget_cost(db: Session, item: PriceBookItem, *, but: bool = False) -> None:
+    """A deleted item that is brought back: what it cost before is no
+    cost of it from today on (an invoice taken back would find it).
+    ``but``: a corrected invoice brings it back. That one's cost began
+    when it was first verified, so the item goes on where it was."""
+    was = cost_in_force(db, int(item.id), cost_today(db, int(item.store_id)))
+    if was is not None and was.cost_cents:
+        if but:
+            item.cost_cents = was.cost_cents
+        else:
+            note_cost(db, item, 0)
+        db.flush()
+
+
 def join_cost(db: Session, item: PriceBookItem, by: By) -> None:
     """An item that just became the carton of another, or holds another
     number of it now. Where an invoice says what they cost, both follow
@@ -552,7 +566,7 @@ def purchases_query(db: Session, store_id: int, item_id: int) -> Any:
 
 __all__ = [
     "Bought", "case_now", "cost_in_force", "costs_by_day", "drop_invoice_costs",
-    "family_of", "family_root", "held_on", "join_cost", "lines_by_family",
-    "pack_size", "part_ways", "purchases_query", "settle_costs",
-    "share_cost", "type_case",
+    "family_of", "family_root", "forget_cost", "held_on", "join_cost",
+    "lines_by_family", "pack_size", "part_ways", "purchases_query",
+    "settle_costs", "share_cost", "type_case",
 ]

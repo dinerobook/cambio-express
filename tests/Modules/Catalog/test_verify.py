@@ -425,6 +425,103 @@ def test_a_new_code_becomes_an_item_when_the_invoice_is_verified(
     assert _item(client, h, item)["cost"] == 0
 
 
+def test_a_deleted_item_an_invoice_brings_back_has_no_old_figure(
+    client, h, vendor, day,
+):
+    item = _add(client, h, "1", cost=1.5, price=2, case_size=24, case_cost=36)
+    _call(client, h, "delete", f"/items/{item['id']}")
+    bill = _new(client, h, vendor, day(1), _new_line("1", "Cola", 3, unit_cost=2),
+                verify=True)
+    assert bill["lines"][0]["item_id"] == item["id"]
+    assert _case(client, h, item) == (None, None, 2)
+    _put(client, h, bill, verify=False)
+    now = _item(client, h, item)
+    # Not the 1.50 from before it was deleted.
+    assert (now["cost"], now["price"], now["price_to_check"]) == (0, 3, False)
+    _put(client, h, bill, verify=True)
+    assert _item(client, h, item)["cost"] == 2
+
+
+@pytest.mark.parametrize("typed_since, paid, costs", [
+    (False, 2, 2), (False, 0, 1.5), (True, 2, 1.7), (True, 0, 1.7),
+])
+def test_a_corrected_invoice_brings_a_deleted_item_back(
+    client, h, vendor, day, typed_since, paid, costs,
+):
+    other, item = _add(client, h, "2"), _add(client, h, "1", cost=1.5)
+    bill = _new(client, h, vendor, day(), _line(other), verify=True)
+    if typed_since:
+        _call(client, h, "put", f"/items/{item['id']}", cost=1.7)
+    _call(client, h, "delete", f"/items/{item['id']}")
+    lines = [_line(other), _new_line("1", "Cola", 3, unit_cost=paid)]
+    _put(client, h, bill, lines=lines, verify=True)
+    assert _item(client, h, item)["cost"] == costs
+    # Whatever is saved next says the same.
+    _new(client, h, vendor, day(), _line(item, 1, 0), verify=True)
+    assert _item(client, h, item)["cost"] == costs
+
+
+def test_an_item_added_again_without_a_cost_has_none(client, h, vendor, day):
+    item = _add(client, h, "1", cost=1.5)
+    _call(client, h, "delete", f"/items/{item['id']}")
+    assert _add(client, h, "1", cost=0)["id"] == item["id"]
+    bill = _new(client, h, vendor, day(1), _line(item, 1, 2), verify=True)
+    assert _item(client, h, item)["cost"] == 2
+    _call(client, h, "delete", f"/invoices/{bill['id']}")
+    assert _item(client, h, item)["cost"] == 0
+
+
+def test_one_barcode_is_one_item_however_it_is_typed(client, h, vendor, day):
+    # The scanner wrote it with its first zeros; a person types what is
+    # printed, or leaves the check digit out.
+    bill = _new(client, h, vendor, day(), _new_line("0049000006346", "Cola", 2),
+                verify=True)
+    taken = 'An item with scan code "0049000006346" already exists.'
+    for code in ("049000006346", "04900000634", "4900000634"):
+        assert _call(client, h, "post", "/items", 409, pos_code=code, name="Cola") == taken
+        found = _call(client, h, "get", f"/products/lookup?code={code}")["item"]
+        assert found["id"] == bill["lines"][0]["item_id"]
+    other = _add(client, h, "77")
+    assert _call(client, h, "put", f"/items/{other['id']}", 409,
+                 pos_code="049000006346") == taken
+    # The item itself may be written the other way.
+    _call(client, h, "put", f"/items/{found['id']}", pos_code="049000006346")
+
+
+def test_an_item_with_no_name_yet_is_found_by_any_spelling(client, h, test_store_id):
+    from api.Modules.Catalog.Services.items import create_item
+    with db_session():
+        # A stand-in name makes no shared product to find it by.
+        create_item(db.session, test_store_id, {
+            "pos_code": "049000006346", "name": "Item 6346"}, share_name=False)
+        db.session.commit()
+    found = _call(client, h, "get", "/products/lookup?code=0049000006346")
+    assert (found["item"]["pos_code"], found["product"]) == ("049000006346", None)
+
+
+def test_a_price_nobody_decided_is_to_check_on_an_item_brought_back(
+    client, h, vendor, day,
+):
+    item = _add(client, h, "1", cost=5, price=6)
+    _call(client, h, "delete", f"/items/{item['id']}")
+    _new(client, h, vendor, day(), _new_line("1", "Cola", 3, unit_cost=4), verify=True)
+    # Sold under what it costs; the cost of 5 it once had decides nothing.
+    assert _item(client, h, item)["price_to_check"] is True
+
+
+def test_a_carton_taken_off_leaves_each_its_own_case(client, h, vendor, day):
+    single = _add(client, h, "1")
+    carton = _add(client, h, "2", pack_of_item_id=single["id"], pack_units=2)
+    _new(client, h, vendor, day(),
+         _line(single, 1, 24, buy_unit="case", units_per_case=24),
+         _line(carton, 1, 60, buy_unit="case", units_per_case=12), verify=True)
+    # Together 84.00 for 48 singles.
+    assert _case(client, h, single) == (24, 42, 1.75)
+    _call(client, h, "put", f"/items/{carton['id']}", pack_of_item_id=None)
+    assert _case(client, h, single) == (24, 24, 1.75)
+    assert _case(client, h, carton) == (12, 60, 3.5)
+
+
 def test_one_item_from_two_spellings_received_and_sent_back(
     client, h, vendor, day, test_store_id,
 ):
