@@ -10,7 +10,7 @@ import {
 import { PageCrumbs } from "../components/PageCrumbs";
 import { PayVendor } from "../components/PayVendor";
 import {
-  ButtonLink, Card, ConfirmDelete, DataTable, EmptyState, Field, Input,
+  Button, ButtonLink, Card, ConfirmDelete, DataTable, EmptyState, Field, Input,
   PageHeader, PageShell, Pill, RowActions, TabsBar, TabsButton, useToast,
   type DataColumn,
 } from "../components/ui";
@@ -354,14 +354,15 @@ function owedTable({ owed, toolbar, onPay, onOpen }: {
     {
       key: "pay", header: "", label: "", align: "right",
       render: (v) => (
-        <RowActions
-          title={v.vendor_name}
-          actions={[{
-            label: t(v.total < 0 ? "inv.gotBack" : "inv.pay"),
-            tone: "primary", perm: "purchases.update",
-            onClick: () => onPay(v),
-          }]}
-        />
+        <Button
+          size="sm" perm="purchases.update"
+          aria-label={v.total < 0
+            ? `${t("inv.gotBack")}: ${v.vendor_name}`
+            : t("inv.payVendor", { vendor: v.vendor_name })}
+          onClick={() => onPay(v)}
+        >
+          {t(v.total < 0 ? "inv.gotBack" : "inv.pay")}
+        </Button>
       ),
     },
   ];

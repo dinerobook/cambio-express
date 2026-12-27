@@ -181,7 +181,7 @@ describe("what is owed", () => {
 
   it("one check pays the ticked ones, what went back comes off it", async () => {
     open("/purchase-invoices?tab=not_paid");
-    await userEvent.click(button("Pay"));
+    await userEvent.click(button("Pay McLane"));
     const dialog = within(await screen.findByRole("dialog", { name: "Pay McLane" }));
     expect(dialog.getByRole("button", { name: "Save, $1,150.00 paid" })).toBeEnabled();
     await userEvent.click(dialog.getByRole("checkbox", { name: /INV-7/ }));
@@ -200,7 +200,7 @@ describe("what is owed", () => {
 
   it("cash asks which cash; no invoice or no day is no payment", async () => {
     open("/purchase-invoices?tab=not_paid");
-    await userEvent.click(button("Pay"));
+    await userEvent.click(button("Pay McLane"));
     const dialog = within(await screen.findByRole("dialog"));
     await userEvent.click(dialog.getByRole("button", { name: "Cash" }));
     await userEvent.selectOptions(dialog.getByLabelText(/^Which cash/), "Other cash");
@@ -221,7 +221,7 @@ describe("what is owed", () => {
   it("a refused payment keeps the popup and says why", async () => {
     payInvoices.mockRejectedValue(new ApiError(409, "The month is closed.", null));
     open("/purchase-invoices?tab=not_paid");
-    await userEvent.click(button("Pay"));
+    await userEvent.click(button("Pay McLane"));
     const dialog = within(await screen.findByRole("dialog"));
     await userEvent.click(dialog.getByRole("button", { name: /^Save/ }));
     expect(await dialog.findByText("The month is closed.")).toBeInTheDocument();
@@ -239,7 +239,7 @@ describe("what is owed", () => {
     open("/purchase-invoices?tab=not_paid");
     expect(screen.getByText(/Your vendors owe you/)).toHaveTextContent("Your vendors owe you $13.20.");
     expect(rowOf("Frito")).toHaveTextContent("They owe you");
-    await userEvent.click(button("Got it back"));
+    await userEvent.click(button("Got it back: Frito"));
     const dialog = within(await screen.findByRole("dialog", { name: "Frito owes you" }));
     expect(dialog.getByRole("group", { name: "How did they pay you?" })).toBeInTheDocument();
     await userEvent.click(dialog.getByRole("button", { name: "Save, $13.20 received" }));
@@ -262,7 +262,7 @@ describe("who may do what", () => {
     expect(screen.queryByRole("button", { name: /^Open invoice/ })).toBeNull();
     unmount();
     open("/purchase-invoices?tab=not_paid");
-    expect(screen.queryByRole("button", { name: "Pay" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Pay/ })).toBeNull();
   });
 
   it("Delete is its own box, and asks first", async () => {
@@ -288,7 +288,7 @@ it.each(["/purchase-invoices", "/purchase-invoices?tab=not_paid"])("reads in Spa
   expect(screen.getByRole("heading", { name: /Compras/ })).toBeInTheDocument();
   if (at.includes("not_paid")) {
     await userEvent.click(button("Mostrar las facturas de McLane"));
-    await userEvent.click(button("Pagar"));
+    await userEvent.click(button("Pagar a McLane"));
   } else {
     await userEvent.click(within(rowOf("INV-100")).getByRole("button", { name: "Eliminar" }));
   }
