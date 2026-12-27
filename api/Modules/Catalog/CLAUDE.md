@@ -149,8 +149,9 @@ Two steps, like the paper: somebody enters it, somebody compares it.
   (`join_cost`), whatever that one's cost comes from: a row that
   `follows` the single, worked out again with the single's own.
   **A cost that is sent was typed by a person; the server never guesses.**
-  What the item page fills in itself (single x units, `costFilled`) it
-  does not send, and of an open item it sends only what was changed on it
+  What the item page fills in itself (single x units, or the last item's
+  cost with "Repeat last values": `costFilled`) it does not send for a
+  carton, and of an open item it sends only what was changed on it
   (`changesOf`), so a cost that moved meanwhile is not typed back.
   One that is typed on a carton is written down on its **single**, as so
   much for so many (`typed_item`, `typed_cents`, `typed_units`), and the

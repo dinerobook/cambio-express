@@ -77,8 +77,16 @@ const answer = (over: Partial<InvoiceDetail> = {}, more = {}) => ({
 
 /** No pause between keys: a scanner has none either. */
 const start = () => userEvent.setup({ delay: null });
+/** When a key was pressed, by a clock of its own, ten milliseconds after
+ *  the last one: a computer that is busy makes no pause inside a scan. */
+let keyTime = 0;
+const pressedAt = new WeakMap<Event, number>();
+function keyClock(this: Event): number {
+  if (this.type === "keydown" && !pressedAt.has(this)) pressedAt.set(this, keyTime += 10);
+  return pressedAt.get(this) ?? keyTime;
+}
 /** The hand goes from the keys to the scanner. */
-const pause = () => new Promise((resolve) => { setTimeout(resolve, 80); });
+const pause = () => { keyTime += 80; };
 
 const PATH = "/purchase-invoices/:id";
 function openNew() {
@@ -113,6 +121,7 @@ async function header(user: ReturnType<typeof userEvent.setup>) {
 }
 
 beforeEach(() => {
+  vi.spyOn(Event.prototype, "timeStamp", "get").mockImplementation(keyClock);
   setLanguage("en");
   signInAs();
   features = undefined;
@@ -353,13 +362,13 @@ describe("the scan box", () => {
     // Three for $34.00: a case is $11.3333…, shown as 11.33.
     await type(user, box("Cola 12oz: total"), "34");
     await user.click(box("Cola 12oz: cost"));
-    await pause();
+    pause();
     await user.keyboard(`${MILK.pos_code}{Enter}`);
     await waitFor(() => expect(lines()).toHaveLength(2));
     expect(scanBox()).toHaveFocus();
     expect(box("Cola 12oz: cost")).toHaveValue("11.33");
     await user.type(box("Total on the paper"), "20.40");
-    await pause();
+    pause();
     await user.keyboard(`${MILK.pos_code}{Enter}`);
     await waitFor(() => expect(quantity("Milk")).toHaveValue("2"));
     await user.click(button("Save"));
@@ -545,7 +554,7 @@ describe("the lines", () => {
     const cost = box("Cola 12oz: cost").value;
     await user.click(box("Cola 12oz: cost"));
     await user.keyboard(MILK.pos_code.slice(0, 5));
-    await pause();
+    pause();
     await user.keyboard(`${MILK.pos_code.slice(5)}{Enter}`);
     expect(await screen.findByRole("button", { name: "Remove Milk" })).toBeInTheDocument();
     expect(lines()).toHaveLength(2);

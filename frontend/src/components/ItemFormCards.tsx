@@ -7,7 +7,7 @@ import {
 import type { Department } from "../api/dayclose";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import { taxText } from "../lib/departmentTypes";
-import { goalOf, type Follows, type ItemDraft } from "../lib/itemForm";
+import { goalOf, NO_COST, type Follows, type ItemDraft } from "../lib/itemForm";
 import {
   cents, costFromCase, marginOf, priceForMargin, suggestedPrice,
 } from "../lib/itemPrice";
@@ -224,7 +224,7 @@ export function PriceDetailsCard({
     const cost = costFromCase(
       Number(next.caseSize), next.caseCost, next.caseDiscount,
     );
-    const follows = d.cost === 0 || d.cost === fromCase;
+    const follows = d.cost === 0 || d.costFilled || d.cost === fromCase;
     set({ ...change, ...(cost != null && follows ? { cost } : {}) });
   }
 
@@ -473,7 +473,11 @@ function PackOf({ d, set }: CardProps) {
         picked={d.packId == null ? null : d.packName}
         onPick={(item) => {
           setSingle(item.cost);
-          set({ packId: item.id, packName: item.name, stockMin: "" });
+          set({
+            packId: item.id, packName: item.name, stockMin: "",
+            // The last item's cost and case are not this carton's.
+            ...(d.costFilled ? NO_COST : {}),
+          });
         }}
         onClear={() => {
           setSingle(0);

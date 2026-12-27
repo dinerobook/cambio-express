@@ -568,6 +568,21 @@ def test_a_cost_typed_on_a_new_carton_beats_an_older_invoice(shop, since):
     assert ten.vendor_id == more.vendor_id == one.vendor_id == shop.vendor
 
 
+def test_a_new_price_for_the_whole_group_is_decided_beside_the_new_cost(shop):
+    """One save: a second carton in the group, its cost and price typed."""
+    from api.Modules.Catalog.Models import PriceGroup
+    group = PriceGroup(store_id=shop.sid, name="Cartons")
+    db.session.add(group)
+    db.session.commit()
+    one = _made(shop, "1", price=9, cost=3.6)
+    in_group = {"pack_of_item_id": one.id, "pack_units": 10, "price_group_id": group.id}
+    ten = _made(shop, "2", price=60, **in_group)
+    more = _made(shop, "3", price=65, cost=45, price_whole_group=True, **in_group)
+    assert [(i.price_cents, i.cost_cents, i.price_cost_cents) for i in (ten, more)] == [
+        (6500, 4500, 4500), (6500, 4500, 4500)]
+    assert _to_check(shop) == {"1"}
+
+
 def test_a_second_carton_typed_is_the_first_ones_cost_too(shop):
     one, ten = _pack(shop)
     _bill(shop, 1, ten, 36.0)

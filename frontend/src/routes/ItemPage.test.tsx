@@ -84,17 +84,20 @@ async function scan(code: string) {
   await userEvent.paste(code);
   await userEvent.keyboard("{Enter}");
 }
-/** A new carton of ten of the item the lookup finds. */
-async function fillCarton(code: string, name: string) {
+async function fillItem(code: string, name: string, price: string) {
   await userEvent.click(scanBox());
   await userEvent.paste(code);
   await userEvent.click(box("Item name"));
   await userEvent.paste(name);
   await userEvent.selectOptions(box("Department"), "2");
   await userEvent.clear(box("Price"));
-  await userEvent.type(box("Price"), "70");
+  await userEvent.type(box("Price"), price);
+}
+/** A new carton of the item the lookup finds. */
+async function fillCarton(code: string, name: string, units = "10") {
+  await fillItem(code, name, "70");
   await userEvent.type(box("A pack of"), "88{Enter}");
-  await userEvent.type(await screen.findByLabelText(/^How many it holds/), "10");
+  await userEvent.type(await screen.findByLabelText(/^How many it holds/), units);
 }
 const body = (calls: ReturnType<typeof mockFetch>, key: string) =>
   callsTo(calls, key)[0].body as Record<string, unknown>;
@@ -265,6 +268,72 @@ describe("ItemPage: a new item", () => {
       pack_of_item_id: 13, pack_units: 10, cost: 0, price: 70,
     });
   }, 15_000);
+
+  it.each(["6", "12"])("the last item's cost is not that of a carton of it (%s)", async (units) => {
+    const calls = mockFetch(routes({
+      [`GET ${API}/products/lookup`]: { body: scanOf({ item: { ...SINGLE, cost: 1.7 } }) },
+    }));
+    open("/price-book/new");
+    await screen.findByRole("option", { name: "Drinks" });
+    await userEvent.click(screen.getByRole("checkbox", { name: /Repeat last values/ }));
+    await fillItem("88", "Single pack", "2.29");
+    await userEvent.type(box("Units in a case"), "24");
+    await userEvent.type(box("Case cost"), "40.80");
+    expect(box("Cost of one")).toHaveValue("1.70");
+    await userEvent.click(screen.getByRole("button", { name: "Save and add another" }));
+    await waitFor(() => expect(scanBox()).toHaveValue(""));
+    expect(box("Cost of one")).toHaveValue("1.70");
+    await fillCarton("77", "Carton", units);
+    expect(box("Cost of one")).toHaveValue(units === "6" ? "10.20" : "20.40");
+    await userEvent.click(screen.getByRole("button", { name: "Save item" }));
+    await screen.findByText("the price book");
+    expect(callsTo(calls, `POST ${API}/items`).map((c) => c.body)).toEqual([
+      expect.objectContaining({ cost: 1.7, case_size: 24, case_cost: 40.8, pack_of_item_id: null }),
+      expect.objectContaining({
+        cost: 0, case_size: null, case_cost: null, pack_of_item_id: 12, pack_units: Number(units),
+      }),
+    ]);
+  }, 15_000);
+
+  it("a repeated cost is saved on the next item, unless its case says another", async () => {
+    const calls = mockFetch(routes());
+    open("/price-book/new");
+    await screen.findByRole("option", { name: "Drinks" });
+    await userEvent.click(screen.getByRole("checkbox", { name: /Repeat last values/ }));
+    await fillItem("71", "Cherry", "2.29");
+    await userEvent.type(box("Cost of one"), "1.70");
+    await userEvent.click(screen.getByRole("button", { name: "Save and add another" }));
+    await waitFor(() => expect(scanBox()).toHaveValue(""));
+    await fillItem("72", "Vanilla", "2.29");
+    await userEvent.click(screen.getByRole("button", { name: "Save and add another" }));
+    await waitFor(() => expect(scanBox()).toHaveValue(""));
+    await fillItem("73", "Lime", "2.29");
+    await userEvent.type(box("Units in a case"), "24");
+    await userEvent.type(box("Case cost"), "48");
+    await userEvent.click(screen.getByRole("button", { name: "Save item" }));
+    await screen.findByText("the price book");
+    expect(callsTo(calls, `POST ${API}/items`).map((c) => (c.body as { cost: number }).cost))
+      .toEqual([1.7, 1.7, 2]);
+  }, 15_000);
+
+  it("a carton's own case says its cost, over what the page filled in", async () => {
+    const calls = mockFetch(routes({
+      [`GET ${API}/products/lookup`]: { body: scanOf({ item: SINGLE }) },
+    }));
+    open("/price-book/new");
+    await screen.findByRole("option", { name: "Drinks" });
+    await fillCarton("77", "Carton");
+    expect(box("Cost of one")).toHaveValue("61.00");
+    await userEvent.type(box("Units in a case"), "6");
+    expect(box("Cost of one")).toHaveValue("61.00");
+    await userEvent.type(box("Case cost"), "387");
+    expect(box("Cost of one")).toHaveValue("64.50");
+    await userEvent.click(screen.getByRole("button", { name: "Save item" }));
+    await screen.findByText("the price book");
+    expect(body(calls, `POST ${API}/items`)).toMatchObject({
+      cost: 64.5, case_size: 6, case_cost: 387, pack_units: 10,
+    });
+  });
 
   it("lets a brand new store add an item before it has a department", async () => {
     const calls = mockFetch(routes({

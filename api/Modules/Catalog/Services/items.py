@@ -419,11 +419,15 @@ def create_item(
         join_cost(db, item, by)
     keep_shelves(db, store_id, was)
     link_item(db, item, source=source, named=share_name)
+    db.flush()
+    if then:
+        update_item(db, store_id, int(item.id), then, by=by)
+    # Last: a price is decided beside what the others cost from now on.
     _price_the_group(
         db, item, by, agreed=bool(fields.get("price_whole_group")),
     )
     db.flush()
-    return update_item(db, store_id, int(item.id), then, by=by) if then else item
+    return item
 
 
 def update_item(

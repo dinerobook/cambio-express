@@ -25,8 +25,9 @@ export interface ItemDraft {
   priceRequired: boolean;
   returnPrice: number;
   cost: number;
-  /** The page put the cost there: what the singles in a carton cost.
-   *  Nobody typed it, so it is not sent. */
+  /** The page put the cost there: the last item's, or what the singles
+   *  in a carton cost. Nobody typed it for this item, so a carton does
+   *  not send it: it costs what its singles do. */
   costFilled: boolean;
   caseSize: string;
   caseCost: number;
@@ -119,21 +120,28 @@ export function draftOf(item: PriceBookItem): ItemDraft {
   };
 }
 
+/** No cost, and no case that says one. */
+export const NO_COST = {
+  cost: 0, caseSize: "", caseCost: 0, caseDiscount: 0, caseRebate: 0,
+} satisfies Partial<ItemDraft>;
+
 /** The next item starting from the last one: everything but what is
  *  each item's own. What a carton cost is its own single's. */
 export function repeatOf(last: ItemDraft): ItemDraft {
   return {
     ...last, code: "", name: "", receiptName: "", itemNumber: "",
     packId: null, packName: "", packUnits: "",
-    ...(last.packId == null ? {} : {
-      cost: 0, costFilled: false, caseCost: 0, caseDiscount: 0, caseRebate: 0,
-    }),
+    ...(last.packId == null ? { costFilled: true }
+      : { ...NO_COST, caseSize: last.caseSize, costFilled: false }),
   };
 }
 
 const idOf = (s: string) => (s === "" ? null : Number(s));
 const some = (n: number) => (n > 0 ? n : null);
 const answer = (f: Follows) => (f === "" ? null : f === "yes");
+
+/** A carton at what its singles cost: no cost of its own. */
+const isSingles = (d: ItemDraft) => d.costFilled && d.packId != null;
 
 export function goalOf(d: ItemDraft): number {
   const goal = Number.parseFloat(d.marginGoal);
@@ -162,7 +170,7 @@ export function changesOf(
     if (makes === d.cost) changes.cost = cost;
   }
   if (changes.price_group_id != null) changes.price = price;
-  if (d.costFilled) delete changes.cost;
+  if (isSingles(d)) delete changes.cost;
   return changes as ItemUpdate;
 }
 
@@ -183,7 +191,7 @@ export function bodyOf(d: ItemDraft, wholeGroup = false): ItemWrite {
     price_whole_group: wholeGroup,
     price_required: d.priceRequired,
     return_price: some(d.returnPrice),
-    cost: d.costFilled ? 0 : d.cost,
+    cost: isSingles(d) ? 0 : d.cost,
     case_size: some(Number(d.caseSize)),
     case_cost: some(d.caseCost),
     case_discount: some(d.caseDiscount),
