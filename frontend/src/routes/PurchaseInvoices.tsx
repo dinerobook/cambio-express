@@ -1,304 +1,419 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 
 import {
-  deleteInvoice, fetchInvoicesPage, purchasesChanged, updateInvoice,
-  useInvoices, useVendors, type InvoiceRow,
+  deleteInvoice, fetchInvoicesPage, purchasesChanged, unpayInvoices,
+  useInvoices, useUnpaidInvoices, useVendorsOwed,
+  type InvoiceCounts, type InvoiceRow, type VendorOwed,
 } from "../api/catalog";
-import { useApiErrorToast } from "../lib/useApiErrorToast";
-import { fmtMoney2 } from "../lib/formatters";
-import { hasPermission } from "../lib/permissions";
-import { useUrlFilterState } from "../lib/useUrlFilterState";
-import {
-  Alert, Button, ButtonLink, Card, Checkbox, ConfirmDelete, DataTable, DateInput,
-  Field, InfoTip, Input, Modal, ModalActions, PageHeader, PageShell, Pill,
-  RowActions, Select, type DataColumn,
-} from "../components/ui";
-import styles from "./PurchaseInvoices.module.css";
-import { csvDate, formatDate, todayIso } from "../lib/datetime";
-import { csvMoney } from "../lib/csv";
 import { PageCrumbs } from "../components/PageCrumbs";
-import { useT } from "../i18n";
+import { PayVendor } from "../components/PayVendor";
+import {
+  ButtonLink, Card, ConfirmDelete, DataTable, EmptyState, Field, Input,
+  PageHeader, PageShell, Pill, RowActions, TabsBar, TabsButton, useToast,
+  type DataColumn,
+} from "../components/ui";
+import { csvMoney } from "../lib/csv";
+import { csvDate, formatDate } from "../lib/datetime";
+import { fmtMoney2, fmtNumber } from "../lib/formatters";
+import { hasPermission } from "../lib/permissions";
+import { useApiErrorToast } from "../lib/useApiErrorToast";
+import { useUrlFilterState } from "../lib/useUrlFilterState";
+import styles from "./PurchaseInvoices.module.css";
+import { t, tn, tNodes, useT, type MessageKey } from "../i18n";
 import { navWord } from "../i18n/navWords";
-import { apiErrorMessage } from "../lib/api";
-import { useSessionStatus } from "../api/account";
 
-// /app/purchase-invoices — vendor invoice log (P3-2). Key each
-// paper invoice, optionally line-by-line with price-book links so
-// costs flow back into the catalog. List here; entry/edit on the
-// dedicated form page (lines don't fit a modal).
+// /app/purchase-invoices: every vendor invoice of the store. The tabs
+// are the questions a person comes with: which ones nobody checked with
+// the paper yet, what is still owed, and how the others were paid. An
+// invoice is entered, changed and verified on its own page
+// (routes/PurchaseInvoiceForm.tsx).
+
+/** The URL's `tab` and the word on it; "" = all. */
+const TABS: [tab: string, count: keyof InvoiceCounts, label: MessageKey][] = [
+  ["", "all", "inv.all"],
+  ["to_verify", "to_verify", "inv.toVerify"],
+  ["not_paid", "not_paid", "inv.notPaid"],
+  ["cash", "cash", "inv.cash"],
+  ["check", "check", "inv.check"],
+  ["bank", "bank", "inv.bank"],
+];
+
+/** "Not paid yet", "Check 1042". Before they were asked: "Paid". */
+function paidWord(inv: InvoiceRow): string {
+  if (inv.status !== "paid") return t("inv.notPaidYet");
+  if (inv.paid_how === "check") {
+    return inv.check_number ? t("inv.checkNumbered", { number: inv.check_number }) : t("inv.check");
+  }
+  return t(inv.paid_how === "cash" ? "inv.cash"
+    : inv.paid_how === "bank" ? "inv.bank" : "inv.paid");
+}
 
 export default function PurchaseInvoices() {
-  const t = useT();
+  useT(); // re-render on a language switch
   const canManage = hasPermission("purchases", "update");
   const canAdd = hasPermission("purchases", "create");
-  // 300ms debounce + 2-char minimum via the shared URL-filter hook
-  // (CLAUDE.md "Table search UX").
-  const filters = useUrlFilterState({ q: "", vendor_id: "", status: "" }, {
+  const canDelete = hasPermission("purchases", "delete");
+  // 300ms debounce + 2-char minimum via the shared URL-filter hook.
+  const filters = useUrlFilterState({ q: "", tab: "" }, {
     pageSizeKey: "purchase-invoices",
     defaultSort: { key: "date", direction: "desc" },
   });
+  const tab = TABS.some(([key]) => key === filters.params.tab) ? filters.params.tab : "";
   const listQuery = {
-    q: filters.params.q,
-    vendorId: filters.params.vendor_id,
-    status: filters.params.status,
-    sort: filters.sort?.key,
-    dir: filters.sort?.direction,
+    q: filters.params.q, tab,
+    sort: filters.sort?.key, dir: filters.sort?.direction,
   };
   const invoices = useInvoices({
     ...listQuery, page: filters.page, perPage: filters.perPage,
   });
-  // Deleted vendors that still have invoices too, to look them up by.
-  const vendors = useVendors(true);
+  // What is owed is read per vendor, the way it is paid. A search looks
+  // for one invoice, so it lists them.
+  const perVendor = tab === "not_paid" && !filters.params.q;
+  const owed = useVendorsOwed(tab === "not_paid");
   const qc = useQueryClient();
+  const toast = useToast();
   const toastApiError = useApiErrorToast();
   const navigate = useNavigate();
-  // Deleting drops the invoice and its lines, so it goes through a
-  // confirm (UI-STANDARDS §2) rather than straight from the row.
+  const { search: here } = useLocation();
   const [pendingRemove, setPendingRemove] = useState<InvoiceRow | null>(null);
-  // "Mark paid" asks the day and whether the register's cash paid it.
-  const [paying, setPaying] = useState<InvoiceRow | null>(null);
+  const [paying, setPaying] = useState<VendorOwed | null>(null);
 
-  function refresh() {
-    purchasesChanged(qc);
-  }
+  const data = invoices.data;
+  // Saving brings the person back to the list they came from.
+  const open = canManage
+    ? (inv: InvoiceRow) => navigate(`/purchase-invoices/${inv.id}`, { state: { list: here } })
+    : undefined;
 
-  async function reopen(inv: InvoiceRow) {
+  async function takeBack(ids: number[]) {
     try {
-      await updateInvoice(inv.id, { status: "open" });
-      refresh();
+      await unpayInvoices(ids);
+      purchasesChanged(qc);
     } catch (err) {
       toastApiError(err, t("inv.updateFailed"));
     }
   }
 
-  const data = invoices.data;
   const columns: DataColumn<InvoiceRow>[] = [
     {
-      key: "number", header: t("inv.colNumber"), sortKey: "number",
-      render: (inv) => <span className={styles.mono}>{inv.invoice_number}</span>,
-      csv: (inv) => inv.invoice_number,
+      key: "vendor", header: t("inv.colVendor"), sortKey: "vendor",
+      render: (inv) => (
+        <>
+          <strong className={styles.vendor}>{inv.vendor_name}</strong>
+          <span className={styles.small}>{inv.invoice_number}</span>
+        </>
+      ),
+      csv: (inv) => inv.vendor_name,
     },
-    { key: "vendor", header: t("inv.colVendor"), render: (inv) => inv.vendor_name, csv: (inv) => inv.vendor_name },
     {
       key: "date", header: t("inv.colDate"), sortKey: "date", sortFirst: "desc",
       render: (inv) => formatDate(inv.invoice_date),
       csv: (inv) => csvDate(inv.invoice_date),
     },
     {
-      key: "due", header: t("inv.colDue"), sortKey: "due", sortFirst: "desc",
-      render: (inv) => (inv.due_date ? formatDate(inv.due_date) : "—"),
-      csv: (inv) => csvDate(inv.due_date),
+      key: "paid", header: t("inv.paid"),
+      render: (inv) => (
+        <>
+          <Pill tone={inv.status === "paid" ? "info" : "warning"}>{paidWord(inv)}</Pill>
+          {inv.status !== "paid" && inv.due_date && (
+            <span className={styles.small}>
+              {t("inv.due", { date: formatDate(inv.due_date) })}
+            </span>
+          )}
+        </>
+      ),
+      csv: paidWord,
+    },
+    {
+      key: "verified", header: t("inv.colVerified"),
+      render: (inv) => (
+        <>
+          {inv.verified_at != null ? (
+            <Pill tone="success">
+              <span aria-hidden="true">✓</span> {t("inv.verified")}
+            </Pill>
+          ) : <Pill tone="warning">{t("inv.toVerify")}</Pill>}
+          {inv.new_items > 0 && (
+            <span className={styles.small}>
+              {tn("invForm.toFinish", inv.new_items, fmtNumber)}
+            </span>
+          )}
+        </>
+      ),
+      csv: (inv) => t(inv.verified_at != null ? "inv.verified" : "inv.toVerify"),
     },
     {
       key: "total", header: t("inv.colTotal"), align: "right", sortKey: "total", sortFirst: "desc",
-      render: (inv) => <span className={styles.mono}>{fmtMoney2(inv.total)}</span>,
+      render: (inv) => <strong className="ds-mono">{fmtMoney2(inv.total)}</strong>,
       csv: (inv) => csvMoney(inv.total),
     },
-    { key: "lines", header: t("inv.colLines"), align: "right", render: (inv) => inv.line_count,
-      csv: (inv) => inv.line_count },
-    {
-      key: "status", header: t("common.status"), sortKey: "status",
-      render: (inv) => (
-        <Pill tone={inv.status === "paid" ? "success" : "warning"}>
-          {inv.status === "paid"
-            ? (inv.paid_on ? t("inv.paidOn", { date: formatDate(inv.paid_on) }) : t("inv.paidPill"))
-            : t("inv.openPill")}
-        </Pill>
-      ),
-      csv: (inv) => (inv.status === "paid" ? t("inv.paid") : t("inv.open")),
-    },
-    {
+  ];
+  if (canDelete) {
+    columns.push({
       key: "actions", header: "", label: "", align: "right",
       render: (inv) => (
         <RowActions
           title={inv.invoice_number}
-          actions={[
-            {
-              label: inv.status === "paid" ? t("inv.reopen") : t("inv.markPaid"),
-              tone: "primary",
-              perm: "purchases.update",
-              onClick: () => (inv.status === "paid" ? void reopen(inv) : setPaying(inv)),
-            },
-            {
-              label: t("common.delete"),
-              tone: "danger",
-              perm: "purchases.delete",
-              onClick: () => setPendingRemove(inv),
-            },
-          ]}
+          actions={[{
+            label: t("common.delete"), tone: "danger",
+            onClick: () => setPendingRemove(inv),
+          }]}
         />
       ),
-    },
-  ];
+    });
+  }
+
+  const add = canAdd && (
+    <ButtonLink to="/purchase-invoices/new" tone="primary">{t("inv.add")}</ButtonLink>
+  );
+  const none = data != null && data.counts.all === 0 && !filters.params.q;
+  const search = (
+    <Field label={t("posTx.search")}>
+      <Input
+        type="search"
+        placeholder={t("inv.searchPlaceholder")}
+        value={filters.draft.q ?? filters.params.q}
+        onChange={(e) => filters.debounced("q", e.target.value)}
+      />
+    </Field>
+  );
+  // Both are the kit's table in the same place, so the search box
+  // keeps its cursor when a search swaps one for the other.
+  const table = perVendor ? owedTable({ owed, toolbar: search, onPay: setPaying, onOpen: open }) : (
+    <DataTable
+      toolbar={search}
+      columns={columns}
+      rows={data?.rows}
+      rowKey={(inv) => inv.id}
+      onRowClick={open}
+      rowLabel={(inv) => t("inv.openRow", {
+        number: `${inv.vendor_name} ${inv.invoice_number}`,
+      })}
+      isLoading={invoices.isLoading}
+      isError={invoices.isError}
+      error={invoices.error}
+      errorMessage={t("inv.loadFailed")}
+      onRetry={() => { void invoices.refetch(); }}
+      emptyTitle={t(filters.params.q ? "inv.noMatch" : "inv.nothingHere")}
+      emptyBody={t(filters.params.q ? "inv.noMatchBody"
+        : tab === "to_verify" ? "inv.allVerified" : "inv.nonePaidSo")}
+      sort={filters.sort}
+      page={data && {
+        page: data.page, totalPages: data.total_pages, total: data.total,
+        onPage: filters.setPage,
+        perPage: filters.perPage, onPerPage: filters.setPerPage,
+      }}
+      exportCsv={{
+        filename: "purchase-invoices",
+        fetchPage: (page, perPage) => fetchInvoicesPage({ ...listQuery, page, perPage }),
+        extraColumns: [
+          { header: t("invForm.number"), csv: (inv) => inv.invoice_number },
+          { header: t("inv.dueCsv"), csv: (inv) => csvDate(inv.due_date) },
+          { header: t("invForm.paidOn"), csv: (inv) => csvDate(inv.paid_on) },
+          { header: t("inv.checkNumber"), csv: (inv) => inv.check_number },
+          { header: t("inv.verifiedByCsv"), csv: (inv) => inv.verified_by },
+        ],
+      }}
+    />
+  );
+
   return (
     <PageShell maxWidth="72rem">
       <PageCrumbs />
-      <PageHeader
-        title={
-          <>
-            {navWord("Purchases")}
-            <InfoTip text={t("inv.tip")} />
-          </>
-        }
-        actions={
-          canAdd ? (
-            <ButtonLink to="/purchase-invoices/new" tone="primary" size="sm">
-              {t("inv.add")}
-            </ButtonLink>
-          ) : undefined
-        }
-      />
-      <Card>
-          <DataTable
-            toolbar={(
-              <>
-                <Field label={t("posTx.search")}>
-                  <Input
-                    type="search"
-                    placeholder={t("inv.searchPlaceholder")}
-                    value={filters.draft.q ?? filters.params.q}
-                    onChange={(e) => filters.debounced("q", e.target.value)}
-                  />
-                </Field>
-                <Field label={t("inv.colVendor")}>
-                  <Select
-                    value={filters.params.vendor_id}
-                    onChange={(e) => filters.setParam("vendor_id", e.target.value)}
-                  >
-                    <option value="">{t("inv.all")}</option>
-                    {(vendors.data?.vendors ?? []).map((v) => (
-                      <option key={v.id} value={v.id}>{v.name}</option>
-                    ))}
-                  </Select>
-                </Field>
-                <Field label={t("common.status")}>
-                  <Select
-                    value={filters.params.status}
-                    onChange={(e) => filters.setParam("status", e.target.value)}
-                  >
-                    <option value="">{t("inv.all")}</option>
-                    <option value="open">{t("inv.open")}</option>
-                    <option value="paid">{t("inv.paid")}</option>
-                  </Select>
-                </Field>
-              </>
-            )}
-            columns={columns}
-            rows={data?.rows}
-            rowKey={(inv) => inv.id}
-            onRowClick={canManage ? (inv) => navigate(`/purchase-invoices/${inv.id}`) : undefined}
-            rowLabel={(inv) => t("inv.openRow", { number: inv.invoice_number })}
-            isLoading={invoices.isLoading}
-            isError={invoices.isError}
-            error={invoices.error}
-            errorMessage={t("inv.loadFailed")}
-            onRetry={() => { void invoices.refetch(); }}
-            emptyTitle={
-              filters.params.q || filters.params.vendor_id
-              || filters.params.status
-                ? t("inv.noMatch")
-                : t("inv.none")
-            }
-            emptyBody={
-              canAdd
-                ? t("inv.emptyManage")
-                : t("inv.emptyView")
-            }
-            sort={filters.sort}
-            page={data && {
-              page: data.page, totalPages: data.total_pages, total: data.total,
-              onPage: filters.setPage,
-              perPage: filters.perPage, onPerPage: filters.setPerPage,
-            }}
-            exportCsv={{
-              filename: "purchase-invoices",
-              fetchPage: (page, perPage) => fetchInvoicesPage({ ...listQuery, page, perPage }),
-              extraColumns: [
-                { header: t("inv.paidOnCsv"), csv: (inv) => csvDate(inv.paid_on) },
-              ],
-            }}
+      <PageHeader title={navWord("Purchases")} tip={t("inv.tip")} actions={!none && add} />
+      {none ? (
+        <Card>
+          <EmptyState
+            title={t("inv.none")}
+            body={t(canAdd ? "inv.emptyAdd" : "inv.emptyView")}
+            cta={add}
           />
-      </Card>
-
-      <Modal
-        open={paying != null}
-        title={t("inv.payTitle", { number: paying?.invoice_number ?? "" })}
-        onClose={() => setPaying(null)}
-      >
-        {paying && (
-          <MarkPaidForm
-            invoice={paying}
-            onClose={() => setPaying(null)}
-            onDone={() => { setPaying(null); refresh(); }}
-          />
-        )}
-      </Modal>
-
+        </Card>
+      ) : (
+        <>
+          <TabsBar>
+            {TABS.map(([key, count, label]) => (
+              <TabsButton
+                key={key} active={tab === key} onClick={() => filters.setParam("tab", key)}
+                count={data?.counts[count]}
+                todo={key === "to_verify" || key === "not_paid"}
+              >
+                {t(label)}
+              </TabsButton>
+            ))}
+          </TabsBar>
+          <Card>
+            <Lead tab={tab} toVerify={data?.counts.to_verify} owed={owed.data} />
+            {table}
+          </Card>
+        </>
+      )}
+      {paying && (
+        <PayVendor
+          vendor={paying} onClose={() => setPaying(null)}
+          onPaid={(ids) => {
+            setPaying(null);
+            purchasesChanged(qc);
+            toast({
+              message: tn("inv.vendorPaid", ids.length, fmtNumber, {
+                vendor: paying.vendor_name,
+              }),
+              tone: "success", duration: 9000,
+              action: { label: t("bell.undo"), onClick: () => { void takeBack(ids); } },
+            });
+          }}
+        />
+      )}
       <ConfirmDelete
         item={pendingRemove}
         title={() => t("inv.deleteTitle")}
-        message={(inv) => t("inv.deleteMessage", { number: inv.invoice_number })}
+        message={(inv) => t(
+          inv.verified_at != null ? "inv.deleteVerified" : "inv.deleteMessage",
+          { number: inv.invoice_number },
+        )}
         run={(inv) => deleteInvoice(inv.id)}
         done={(inv) => t("inv.deleted", { number: inv.invoice_number })}
         failed={t("inv.deleteFailed")}
-        onDone={refresh}
+        onDone={() => purchasesChanged(qc)}
         onClose={() => setPendingRemove(null)}
       />
     </PageShell>
   );
 }
 
-/** The day it was paid, and whether the register's cash paid it: that
- *  money is on the Daily book's Purchases already, so the Retail P&L
- *  must count it once (the same question as on the invoice's form). */
-function MarkPaidForm({ invoice, onClose, onDone }: {
-  invoice: InvoiceRow;
-  onClose: () => void;
-  onDone: () => void;
+/** What a tab with something to do asks for, in one line. */
+function Lead({ tab, toVerify, owed }: {
+  tab: string;
+  toVerify: number | undefined;
+  owed: { rows: VendorOwed[]; total: number } | undefined;
 }) {
-  const t = useT();
-  const features = useSessionStatus().data?.features;
-  const dailyBook = features === undefined || features.includes("module_day_close");
-  const [paidOn, setPaidOn] = useState(todayIso());
-  const [fromRegister, setFromRegister] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  async function save() {
-    setBusy(true);
-    setError(null);
-    try {
-      await updateInvoice(invoice.id, {
-        status: "paid", paid_on: paidOn, paid_from_register: fromRegister,
-      });
-      onDone();
-    } catch (err) {
-      setError(apiErrorMessage(err, t("inv.updateFailed")));
-      setBusy(false);
-    }
-  }
-
-  return (
-    <form className={styles.payForm} onSubmit={(e) => { e.preventDefault(); void save(); }}>
-      <p className={styles.payAmount}>
-        {invoice.vendor_name} · <span className={styles.mono}>{fmtMoney2(invoice.total)}</span>
+  if (tab === "to_verify" && toVerify) {
+    return (
+      <p className={styles.lead}>
+        {tNodes("inv.leadToVerify", {
+          stock: <strong>{t("inv.notInStockYet")}</strong>,
+        })}
       </p>
-      <Field label={t("invForm.paidOn")}>
-        <DateInput value={paidOn} required onChange={(e) => setPaidOn(e.target.value)} />
-      </Field>
-      {dailyBook && (
-        <Checkbox checked={fromRegister} onChange={setFromRegister}>
-          {t("invForm.fromRegister")}
-          <InfoTip text={t("invForm.fromRegisterTip")} />
-        </Checkbox>
-      )}
-      {error && <Alert tone="error">{error}</Alert>}
-      <ModalActions>
-        <Button tone="secondary" type="button" onClick={onClose}>{t("common.cancel")}</Button>
-        <Button type="submit" busy={busy} disabled={busy || !paidOn}>{t("inv.markPaid")}</Button>
-      </ModalActions>
-    </form>
+    );
+  }
+  if (tab === "not_paid" && owed && owed.rows.length > 0) {
+    const next = owed.rows.map((v) => v.next_due).filter((day) => day != null).sort()[0];
+    const amount = <strong className="ds-mono">{fmtMoney2(owed.total)}</strong>;
+    return (
+      <p className={styles.lead}>
+        {next
+          ? tNodes("inv.leadOweDue", { amount, date: formatDate(next) })
+          : tNodes("inv.leadOwe", { amount })}
+      </p>
+    );
+  }
+  return null;
+}
+
+/** The vendors with something unpaid; a row opens to its invoices. */
+function owedTable({ owed, toolbar, onPay, onOpen }: {
+  owed: ReturnType<typeof useVendorsOwed>;
+  toolbar: ReactNode;
+  onPay: (vendor: VendorOwed) => void;
+  onOpen?: (inv: InvoiceRow) => void;
+}) {
+  const columns: DataColumn<VendorOwed>[] = [
+    {
+      key: "vendor", header: t("inv.colVendor"),
+      render: (v) => (
+        <>
+          <strong className={styles.vendor}>{v.vendor_name}</strong>
+          <span className={styles.small}>{tn("inv.count", v.invoices, fmtNumber)}</span>
+        </>
+      ),
+      csv: (v) => v.vendor_name,
+    },
+    {
+      key: "due", header: t("inv.nextDue"),
+      render: (v) => (v.next_due ? formatDate(v.next_due) : t("inv.noDate")),
+      csv: (v) => csvDate(v.next_due),
+    },
+    {
+      key: "total", header: t("inv.youOwe"), align: "right",
+      render: (v) => <strong className="ds-mono">{fmtMoney2(v.total)}</strong>,
+      csv: (v) => csvMoney(v.total),
+    },
+    {
+      key: "pay", header: "", label: "", align: "right",
+      render: (v) => (
+        <RowActions
+          title={v.vendor_name}
+          actions={[{
+            label: t("inv.pay"), tone: "primary", perm: "purchases.update",
+            onClick: () => onPay(v),
+          }]}
+        />
+      ),
+    },
+  ];
+  return (
+    <DataTable
+      toolbar={toolbar}
+      columns={columns}
+      rows={owed.data?.rows}
+      rowKey={(v) => v.vendor_id}
+      isLoading={owed.isLoading}
+      isError={owed.isError}
+      error={owed.error}
+      errorMessage={t("inv.loadFailed")}
+      onRetry={() => { void owed.refetch(); }}
+      emptyTitle={t("inv.nothingOwed")}
+      emptyBody={t("inv.nothingOwedBody")}
+      expandable={{
+        render: (v) => <Unpaid vendor={v} onOpen={onOpen} />,
+        label: (v) => t("inv.showInvoicesOf", { vendor: v.vendor_name }),
+      }}
+      exportCsv={{ filename: "vendors-owed", allRows: owed.data?.rows ?? [] }}
+    />
+  );
+}
+
+function Unpaid({ vendor, onOpen }: {
+  vendor: VendorOwed;
+  onOpen?: (inv: InvoiceRow) => void;
+}) {
+  const unpaid = useUnpaidInvoices(vendor.vendor_id);
+  const columns: DataColumn<InvoiceRow>[] = [
+    {
+      key: "number", header: t("invForm.number"),
+      render: (inv) => (
+        <>
+          {inv.invoice_number}
+          {inv.total < 0 && <>{" "}<Pill tone="warning">{t("bought.sentBack")}</Pill></>}
+        </>
+      ),
+    },
+    { key: "date", header: t("inv.colDate"), render: (inv) => formatDate(inv.invoice_date) },
+    {
+      key: "due", header: t("inv.dueCsv"),
+      render: (inv) => (inv.due_date ? formatDate(inv.due_date) : t("inv.noDate")),
+    },
+    {
+      key: "total", header: t("inv.colTotal"), align: "right",
+      render: (inv) => <span className="ds-mono">{fmtMoney2(inv.total)}</span>,
+    },
+  ];
+  return (
+    <DataTable
+      columns={columns}
+      rows={unpaid.data?.rows}
+      rowKey={(inv) => inv.id}
+      onRowClick={onOpen}
+      rowLabel={(inv) => t("inv.openRow", {
+        number: `${inv.vendor_name} ${inv.invoice_number}`,
+      })}
+      isLoading={unpaid.isLoading}
+      isError={unpaid.isError}
+      error={unpaid.error}
+      errorMessage={t("inv.loadFailed")}
+      onRetry={() => { void unpaid.refetch(); }}
+      emptyTitle={t("inv.nothingOwed")}
+    />
   );
 }

@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { NavLink } from "react-router-dom";
 
 import { canAccess } from "../../lib/access";
+import { fmtNumber } from "../../lib/formatters";
 import { InfoTip } from "./InfoTip";
 import styles from "./Tabs.module.css";
 
@@ -119,10 +120,14 @@ export function TabsLink({
 /** Local-state tab.  Use when the URL shouldn't change between
  *  panels (in-page widget tabs, etc.). */
 export function TabsButton({
-  active, onClick, children,
+  active, onClick, count, todo = false, children,
 }: {
   active: boolean;
   onClick: () => void;
+  /** How many rows are behind the tab, after its word. */
+  count?: number;
+  /** They wait for somebody: the number is amber while there are any. */
+  todo?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -134,6 +139,14 @@ export function TabsButton({
       className={`${styles.tab}${active ? " " + styles.isActive : ""}`}
     >
       {children}
+      {count != null && (
+        <>
+          {" "}
+          <span className={styles.count} data-todo={(todo && count > 0) || undefined}>
+            {fmtNumber(count)}
+          </span>
+        </>
+      )}
     </button>
   );
 }

@@ -1,38 +1,53 @@
-import { useState, type FormEvent } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useState } from "react";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 
-import { useSessionStatus } from "../api/account";
 import {
-  countQuestion, createInvoice, purchasesChanged, updateInvoice,
+  countQuestion, createInvoice, purchasesChanged, refusedBox, updateInvoice,
   useInvoice, useVendors,
   type InvoiceDetail, type InvoiceWrite, type Vendor,
 } from "../api/catalog";
-import { apiErrorMessage } from "../lib/api";
-import { fmtMoney2 } from "../lib/formatters";
-import {
-  isUsed, lineAmount, lineBody, lineFromDetail, lineProblem, type LineDraft,
-} from "../lib/invoiceLines";
-import { hasPermission } from "../lib/permissions";
-import {
-  Alert, Button, Card, Checkbox, DateInput, ErrorState, Field, FormActions,
-  InfoTip, Input, Loading, Modal, ModalActions, MoneyInput, PageHeader,
-  PageShell, Section, Select, Textarea, useToast,
-} from "../components/ui";
-import { InvoiceLines } from "../components/InvoiceLines";
-import { VendorModal } from "../components/PriceBookForms";
-import { useDirtyBaseline, useUnsavedGuard } from "../lib/useUnsavedGuard";
-import styles from "./PurchaseInvoices.module.css";
-import { formatDate, todayIso } from "../lib/datetime";
+import { useDepartments } from "../api/dayclose";
+import { InvoiceBar } from "../components/InvoiceBar";
+import { InvoiceLines, type Checked } from "../components/InvoiceLines";
 import { PageCrumbs } from "../components/PageCrumbs";
-import { tn, useT } from "../i18n";
+import { PaymentFields } from "../components/PaymentFields";
+import { VendorModal } from "../components/PriceBookForms";
+import {
+  Alert, Button, Card, DateInput, ErrorState, Field, FormActions, Input,
+  Loading, Modal, ModalActions, MoneyInput, PageHeader, PageShell, Pill,
+  Select, Textarea, useToast,
+} from "../components/ui";
+import { apiErrorMessage } from "../lib/api";
+import {
+  formatDate, formatDateTime, isIsoDay, todayIso,
+} from "../lib/datetime";
+import { fmtMoney2, fmtNumber, fmtQuantity } from "../lib/formatters";
+import {
+  addsUpTo, explainGap, isCharge, isUsed, lineBody, lineFromDetail,
+  lineProblem, needsCaseSize, newItemGap, newItemLines, pieces, signedPaper,
+  type LineDraft,
+} from "../lib/invoiceLines";
+import {
+  paymentBody, useHasDailyBook, type PaidHow, type Payment,
+} from "../lib/invoicePayment";
+import { gapSentence, gapWords } from "../lib/invoiceWords";
+import { cents } from "../lib/itemPrice";
+import { hasPermission } from "../lib/permissions";
+import { showFirstError } from "../lib/showFirstError";
+import { useApiErrorToast } from "../lib/useApiErrorToast";
+import { useDirtyBaseline, useUnsavedGuard } from "../lib/useUnsavedGuard";
+import styles from "./PurchaseInvoiceForm.module.css";
+import { t, tn, useT } from "../i18n";
 
 // /app/purchase-invoices/new + /purchase-invoices/:id: one vendor
-// invoice as it is printed, with its lines (components/InvoiceLines).
-// Every item on it costs what the invoice says from its date on; a
-// price that no longer earns enough goes to Price book → Prices to
-// check, where the person is taken after saving. A vendor the store
-// has not set up yet is added from here.
+// invoice as it is printed. Who and how it was paid, then the items
+// (components/InvoiceLines), then what the paper adds. The bar at the
+// bottom holds the page's total against the paper's.
+//
+// Two steps (owner, 2026-12-26): Save keeps the paper, whatever is still
+// missing on it; Verify is somebody saying "this is right", and only
+// then its goods count in stock and in what items cost.
 
 /** The vendor picker's "+ New vendor" choice (never a vendor id). */
 const NEW_VENDOR = "new";
@@ -43,47 +58,52 @@ export default function PurchaseInvoiceForm() {
   const existing = useInvoice(id);
   const t = useT();
 
-  if (id != null && existing.isLoading) {
-    return (
-      <PageShell maxWidth="64rem">
-        <Loading />
-      </PageShell>
-    );
-  }
   // A later refresh that failed takes no half-keyed invoice away.
   if (id != null && !existing.data) {
     return (
-      <PageShell maxWidth="64rem">
-        <ErrorState
-          message={t("invForm.loadFailed")}
-          onRetry={() => { void existing.refetch(); }}
-        />
+      <PageShell maxWidth="72rem">
+        {existing.isLoading ? <Loading /> : (
+          <ErrorState
+            message={t("invForm.loadFailed")}
+            onRetry={() => { void existing.refetch(); }}
+          />
+        )}
       </PageShell>
     );
   }
   return (
-    <InvoiceForm
-      key={id ?? "new"}
-      invoiceId={id}
-      existing={existing.data?.invoice ?? null}
-    />
+    <InvoiceForm key={id ?? "new"} existing={existing.data?.invoice ?? null} />
   );
 }
 
-function InvoiceForm({
-  invoiceId, existing,
-}: {
-  invoiceId: number | null;
-  existing: InvoiceDetail | null;
-}) {
-  const t = useT();
+type Refused = Partial<Record<"vendor" | "number" | "date" | "paidOn", string>>;
+
+function paymentOf(invoice: InvoiceDetail | null): Payment {
+  return {
+    how: invoice == null || invoice.status !== "paid"
+      ? "open" : invoice.paid_how as PaidHow,
+    checkNumber: invoice?.check_number ?? "",
+    // Cash is mostly the register's.
+    fromRegister: invoice?.paid_how === "cash" ? invoice.paid_from_register : true,
+    paidOn: invoice?.paid_on ?? "",
+  };
+}
+
+function InvoiceForm({ existing }: { existing: InvoiceDetail | null }) {
+  useT(); // re-render on a language switch
   const vendors = useVendors();
+  const departments = useDepartments().data?.departments ?? [];
   const navigate = useNavigate();
+  const { state: cameFrom } = useLocation();
   const qc = useQueryClient();
   const toast = useToast();
-  // Vendors and items are the price book's: adding one from here
-  // needs its Edit right, the same as on the Price book page.
-  const canAddToCatalog = hasPermission("catalog", "update");
+  const toastApiError = useApiErrorToast();
+  const hasDailyBook = useHasDailyBook();
+  const canVerify = hasPermission("purchases_verify", "update");
+  // Vendors are the price book's: adding one from here needs its Edit
+  // right, the same as on the Price book page.
+  const canAddVendor = hasPermission("catalog", "update");
+  const verified = existing?.verified_at != null;
 
   const [vendorId, setVendorId] = useState(
     existing != null ? String(existing.vendor_id) : "",
@@ -92,321 +112,348 @@ function InvoiceForm({
   const [invoiceDate, setInvoiceDate] = useState(
     existing?.invoice_date ?? todayIso(),
   );
-  const [dueDate, setDueDate] = useState(existing?.due_date ?? "");
-  const [subtotal, setSubtotal] = useState(existing?.subtotal ?? 0);
-  // Until someone types a subtotal it follows the lines' total, so an
-  // invoice keyed line by line needs no sum done by hand. A saved one
-  // that is the lines' total was not typed: it goes on following them.
-  // Emptied to be typed again: the lines' total comes back only when
-  // the cursor leaves the box.
-  const [emptying, setEmptying] = useState(false);
-  const [subtotalTyped, setSubtotalTyped] = useState(
-    existing != null && existing.subtotal !== 0
-    && Math.round(existing.subtotal * 100) !== Math.round(
-      existing.lines.reduce(
-        (sum, l) => sum + (l.is_return ? -l.line_total : l.line_total), 0,
-      ) * 100,
-    ),
+  const [payment, setPayment] = useState(() => paymentOf(existing));
+  // The day it was paid follows the invoice's until somebody types one.
+  const [dayTyped, setDayTyped] = useState(existing?.status === "paid");
+  const [lines, setLines] = useState<LineDraft[]>(
+    () => existing?.lines.map((l) => lineFromDetail(l, verified)) ?? [],
   );
   const [tax, setTax] = useState(existing?.tax ?? 0);
-  const [other, setOther] = useState(existing?.other ?? 0);
-  const [status, setStatus] = useState(existing?.status ?? "open");
-  const [paidOn, setPaidOn] = useState(existing?.paid_on ?? "");
-  const [fromRegister, setFromRegister] = useState(existing?.paid_from_register ?? false);
+  const [paper, setPaper] = useState<number | null>(existing?.paper_total ?? null);
+  const [dueDate, setDueDate] = useState(existing?.due_date ?? "");
   const [notes, setNotes] = useState(existing?.notes ?? "");
-  const [lines, setLines] = useState<LineDraft[]>(
-    existing != null ? existing.lines.map(lineFromDetail) : [],
-  );
+
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Save was pressed with something missing on a line.
-  const [checked, setChecked] = useState(false);
+  const [refused, setRefused] = useState<Refused>({});
+  /** Which missing things the lines show. */
+  const [checked, setChecked] = useState<Checked>("no");
   // A scan is on its way, or put nothing on the invoice yet.
   const [scanWaiting, setScanWaiting] = useState(false);
-  // An item counted on the invoice's own date: asked before it saves.
+  // The paper says something else than the lines: asked before Verify.
+  const [unequal, setUnequal] = useState(false);
+  // An item counted on the invoice's own date: asked at Verify.
   const [counted, setCounted] = useState<ReturnType<typeof countQuestion>>(null);
   const [addingVendor, setAddingVendor] = useState(false);
 
-  const features = useSessionStatus().data?.features;
-  const dailyBook = features === undefined || features.includes("module_day_close");
-  // Money out of the register is money paid.
-  function tickFromRegister(on: boolean) {
-    setFromRegister(on);
-    if (on && status !== "paid") {
-      setStatus("paid");
-      if (!paidOn) setPaidOn(invoiceDate || todayIso());
-    }
-  }
-
-  // The lines that are saved: an empty row is none.
+  const paid: Payment = dayTyped ? payment : {
+    ...payment,
+    paidOn: existing == null && isIsoDay(invoiceDate) && invoiceDate < todayIso()
+      ? invoiceDate : todayIso(),
+  };
   const used = lines.filter(isUsed);
-  const linesTotal = used.reduce((sum, line) => sum + lineAmount(line), 0);
-  const effectiveSubtotal = subtotalTyped && (subtotal !== 0 || emptying)
-    ? subtotal
-    : Math.round(linesTotal * 100) / 100;
-  const { dirty } = useDirtyBaseline({
-    vendorId, number, invoiceDate, dueDate, subtotal, tax, other,
-    status, paidOn, fromRegister, notes, lines,
-  });
-  const guard = useUnsavedGuard(dirty && !busy, {
+  const adds = addsUpTo(used, tax);
+  const owed = paper == null ? null : signedPaper(paper, used, adds);
+  const gap = owed == null ? 0 : cents(owed - adds);
+
+  // What Verify vouches for; the payment, the due date and the notes
+  // are outside it and change without a second look.
+  const lineBodies = used.map(lineBody);
+  const linesChanged = useDirtyBaseline(lineBodies).dirty;
+  const figuresChanged = useDirtyBaseline({
+    vendorId, number: number.trim(), invoiceDate, tax, owed, lineBodies,
+  }).dirty;
+  const paymentChanged = useDirtyBaseline({ payment, dayTyped }).dirty;
+  const restChanged = useDirtyBaseline({ dueDate, notes: notes.trim() }).dirty;
+  const dirty = figuresChanged || paymentChanged || restChanged;
+  const guard = useUnsavedGuard((dirty || scanWaiting) && !busy, {
     message: t("invForm.unsaved"),
   });
+  const clear = (field: keyof Refused) =>
+    setRefused((cur) => ({ ...cur, [field]: undefined }));
 
-  function onSubmit(e: FormEvent) {
-    e.preventDefault();
-    if (used.some(lineProblem)) {
-      setChecked(true);
-      setError(t("invForm.lineMissing"));
-      return;
+  function changePayment(change: Partial<Payment>) {
+    setPayment((cur) => ({ ...cur, ...change }));
+    if (change.paidOn != null) setDayTyped(true);
+    else if (change.how != null && !payment.paidOn) setDayTyped(false);
+    clear("paidOn");
+  }
+
+  function stop(message: string | null, missing: Refused = {}) {
+    setError(message);
+    setRefused(missing);
+    showFirstError();
+  }
+
+  function press(verify: boolean) {
+    setChecked(verify ? "verify" : "save");
+    if (!vendorId) return stop(null, { vendor: t("invForm.vendorNeeded") });
+    if (!number.trim()) return stop(null, { number: t("invForm.numberNeeded") });
+    if (!isIsoDay(invoiceDate)) return stop(null, { date: t("invForm.dateNeeded") });
+    if (paid.how !== "open" && !isIsoDay(paid.paidOn)
+      && (paid.how !== "" || paid.paidOn)) {
+      return stop(null, { paidOn: t("invForm.dateNeeded") });
     }
-    if (scanWaiting) {
-      setError(t("invForm.scanWaiting"));
-      return;
+    if (used.some(lineProblem)) return stop(t("invForm.lineMissing"));
+    if (scanWaiting) return stop(t("invForm.scanWaiting"));
+    if (used.length === 0 && !tax && !owed) return stop(t("invForm.nothingYet"));
+    if (verify) {
+      const open = newItemLines(used).filter((l) => newItemGap(l, departments) != null);
+      if (open.length > 0) return stop(tn("invForm.finishFirst", open.length, fmtNumber));
+      if (used.some(needsCaseSize)) return stop(t("invForm.caseSizeFirst"));
+      if (gap !== 0) {
+        setError(null);
+        setRefused({});
+        return setUnequal(true);
+      }
     }
-    // Enter in the number box, before anything of the paper was typed.
-    if (used.length === 0 && !effectiveSubtotal && !tax && !other) {
-      setError(t("invForm.nothingYet"));
-      return;
-    }
-    void save();
+    void save(verify);
   }
 
   /** `cameAfter`: the answer about goods counted on this day. */
-  async function save(cameAfter?: boolean) {
+  async function save(verify: boolean, cameAfter?: boolean) {
     setBusy(true);
     setError(null);
-    const body: InvoiceWrite = {
-      vendor_id: Number(vendorId),
-      invoice_number: number.trim(),
-      invoice_date: invoiceDate,
-      due_date: dueDate || null,
-      ...(invoiceId != null && !dueDate ? { clear_due_date: true } : {}),
-      // Saved with Enter from an emptied box: the lines' total.
-      subtotal: effectiveSubtotal || Math.round(linesTotal * 100) / 100,
-      tax,
-      other,
-      status,
-      paid_on: status === "paid" && paidOn ? paidOn : null,
-      paid_from_register: fromRegister,
-      notes: notes.trim(),
-      ...(cameAfter == null ? {} : { came_after_count: cameAfter }),
-      lines: used.map(lineBody),
+    setRefused({});
+    const paper_total = owed;
+    const figures = {
+      vendor_id: Number(vendorId), invoice_number: number.trim(),
+      invoice_date: invoiceDate, tax, paper_total,
     };
+    const rest = { due_date: dueDate || null, notes: notes.trim() };
+    const answer = cameAfter == null ? {} : { came_after_count: cameAfter };
+    const counting = verify ? { verify: true, ...answer } : {};
     try {
-      const result = invoiceId == null
-        ? await createInvoice(body)
-        : await updateInvoice(invoiceId, body);
+      const result = existing == null
+        ? await createInvoice({
+          ...figures, ...rest, ...paymentBody(paid, hasDailyBook), ...counting,
+          verify, lines: lineBodies,
+        } satisfies InvoiceWrite)
+        : await updateInvoice(existing.id, {
+          ...rest, clear_due_date: !dueDate, ...counting,
+          ...(figuresChanged || !verified ? figures : {}),
+          ...(linesChanged || !verified ? { lines: lineBodies } : {}),
+          ...(paymentChanged ? paymentBody(paid, hasDailyBook) : {}),
+        });
       purchasesChanged(qc);
       setCounted(null);
-      const checks = hasPermission("catalog", "update")
-        ? result.prices_to_check : 0;
-      toast({
-        message: checks > 0 ? tn("invForm.savedChecks", checks)
-          : result.items_cost_updated > 0
-            ? tn("invForm.savedCosts", result.items_cost_updated)
-            : t("invForm.saved"),
-        tone: "success",
-      });
-      guard.proceed(() => navigate(
-        checks > 0 ? "/price-book?tab=checks" : "/purchase-invoices",
-      ));
+      say(result.invoice.id, result.invoice.verified_at != null, verify, result.prices_to_check);
+      const list = (cameFrom as { list?: string } | null)?.list ?? "";
+      guard.proceed(() => navigate(`/purchase-invoices${list}`));
     } catch (err) {
       const asked = countQuestion(err);
       setCounted(asked);
-      if (asked == null) setError(apiErrorMessage(err, t("invForm.saveFailed")));
+      if (asked == null) refuse(err);
     } finally {
       setBusy(false);
     }
   }
 
+  function refuse(err: unknown) {
+    const message = apiErrorMessage(err, t("invForm.saveFailed"));
+    const box = refusedBox(err);
+    if (box == null) stop(message);
+    else stop(null, { [box]: message });
+  }
+
+  /** What the save did, on the list it goes back to. */
+  function say(id: number, counts: boolean, verify: boolean, toCheck: number) {
+    if (!verify) {
+      toast({
+        message: counts ? t("invForm.saved")
+          : verified ? t("invForm.savedVerifyAgain") : t("invForm.savedToVerify"),
+        tone: "success", duration: 6000,
+      });
+      return;
+    }
+    const units = used.filter((l) => !isCharge(l) && !l.sentBack)
+      .reduce((sum, l) => sum + pieces(l), 0);
+    toast({
+      message: [
+        t("invForm.verifiedNow"),
+        units > 0 ? tn("invForm.piecesReceived", units, fmtQuantity) : "",
+        toCheck > 0 && hasPermission("catalog", "update")
+          ? tn("invForm.pricesToCheck", toCheck, fmtNumber) : "",
+      ].filter(Boolean).join(" "),
+      tone: "success", duration: 9000,
+      // A corrected one was verified before: there is no going back to
+      // what stood on it then.
+      ...(verified || existing?.was_verified ? {} : {
+        action: {
+          label: t("bell.undo"),
+          onClick: () => {
+            void updateInvoice(id, { verify: false }).then(() => {
+              purchasesChanged(qc);
+              toast({ message: t("invForm.unverified"), tone: "info" });
+            }).catch((err: unknown) => toastApiError(err, t("inv.updateFailed")));
+          },
+        },
+      }),
+    });
+  }
+
+  const known = vendors.data?.vendors ?? [];
+  const title = existing == null ? t("invForm.newCrumb")
+    : `${existing.vendor_name} ${existing.invoice_number}`;
+  const leave = (label: string) => (
+    <Button
+      tone="secondary" type="button"
+      onClick={() => guard.confirmLeave(() => navigate(
+        `/purchase-invoices${(cameFrom as { list?: string } | null)?.list ?? ""}`,
+      ))}
+    >
+      {label}
+    </Button>
+  );
+  const verifies = canVerify && (!verified || figuresChanged);
   return (
-    <PageShell maxWidth="64rem">
-      <PageCrumbs current={invoiceId == null ? t("invForm.newCrumb") : t("invForm.editTitle")} />
+    <PageShell maxWidth="72rem">
+      <PageCrumbs current={existing == null ? title : existing.invoice_number} />
       <PageHeader
-        title={invoiceId == null ? t("invForm.newTitle") : t("invForm.editTitle")}
-        tip={t("invForm.subtitle")}
+        title={title} tip={t("invForm.tip")}
+        subtitle={existing != null && (
+          <State invoice={existing} changed={verified && figuresChanged} />
+        )}
       />
       {/* The order of the paper: who, what, how much. */}
-      <form onSubmit={onSubmit} className="ds-form ds-form--roomy">
+      <form
+        onSubmit={(e) => e.preventDefault()} autoComplete="off"
+        className="ds-form ds-form--roomy"
+      >
         <Card>
-          <Section title={t("invForm.invoice")}>
-            {vendors.isError && (
-              <ErrorState
-                message={t("invForm.vendorsFailed")}
-                onRetry={() => { void vendors.refetch(); }}
-              />
-            )}
-            <div className={styles.formGrid}>
-              <Field label={t("inv.colVendor")} required>
-                <Select
-                  value={vendorId} required
-                  onChange={(e) => {
-                    if (e.target.value === NEW_VENDOR) setAddingVendor(true);
-                    else setVendorId(e.target.value);
-                  }}
-                >
-                  <option value="" disabled>{t("invForm.pickVendor")}</option>
-                  {/* The invoice's own vendor, also when it is no
-                      longer in the list (deleted since). */}
-                  {existing != null && !(vendors.data?.vendors ?? []).some(
-                    (v) => v.id === existing.vendor_id,
-                  ) && (
-                    <option value={existing.vendor_id}>{existing.vendor_name}</option>
-                  )}
-                  {(vendors.data?.vendors ?? []).map((v) => (
-                    <option key={v.id} value={v.id}>{v.name}</option>
-                  ))}
-                  {canAddToCatalog && (
-                    <option value={NEW_VENDOR}>{t("invForm.newVendor")}</option>
-                  )}
-                </Select>
-              </Field>
-              <Field label={t("inv.colNumber")} required>
-                <Input
-                  type="text" value={number} required maxLength={60}
-                  onChange={(e) => setNumber(e.target.value)}
-                />
-              </Field>
-              <Field label={t("invForm.invoiceDate")} required>
-                <DateInput
-                  value={invoiceDate} required
-                  onChange={(e) => setInvoiceDate(e.target.value)}
-                />
-              </Field>
-              <Field label={t("invForm.dueDate")}>
-                <DateInput
-                  value={dueDate}
-                  onChange={(e) => setDueDate(e.target.value)}
-                />
-              </Field>
-            </div>
-          </Section>
-        </Card>
-        <Card>
-          <Section
-            title={t("invForm.lines")}
-            tip={t("invForm.linesHelp")}
-          >
-            <InvoiceLines
-              lines={lines} setLines={setLines} checked={checked}
-              onWaiting={setScanWaiting}
-              vendorId={vendorId ? Number(vendorId) : null}
+          {vendors.isError && (
+            <ErrorState
+              message={t("invForm.vendorsFailed")}
+              onRetry={() => { void vendors.refetch(); }}
             />
-          </Section>
-        </Card>
-        <Card>
-          <Section title={t("invForm.totals")}>
-            <div className={styles.formGrid}>
-              <div
-                onBlur={() => {
-                  setEmptying(false);
-                  if (subtotal === 0) setSubtotalTyped(false);
+          )}
+          <div className={styles.who}>
+            <Field label={t("inv.colVendor")} required error={refused.vendor}>
+              <Select
+                value={vendorId}
+                onChange={(e) => {
+                  if (e.target.value === NEW_VENDOR) return setAddingVendor(true);
+                  setVendorId(e.target.value);
+                  clear("vendor");
                 }}
               >
-                <MoneyInput
-                  label={t("invForm.subtotal")} value={effectiveSubtotal}
-                  hint={!subtotalTyped && lines.length > 0
-                    ? t("invForm.subtotalFromLines") : undefined}
-                  allowNegative
-                  onChange={(n) => {
-                    setSubtotal(n);
-                    setSubtotalTyped(true);
-                    setEmptying(n === 0);
-                  }}
-                  fullWidth
-                />
-              </div>
-              <MoneyInput
-                label={t("invForm.tax")} value={tax} onChange={setTax}
-                allowNegative fullWidth
+                <option value="" disabled>{t("invForm.pickVendor")}</option>
+                {/* The invoice's own vendor, also when it is no
+                    longer in the list (deleted since). */}
+                {existing != null && !known.some((v) => v.id === existing.vendor_id) && (
+                  <option value={existing.vendor_id}>{existing.vendor_name}</option>
+                )}
+                {known.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+                {canAddVendor && (
+                  <option value={NEW_VENDOR}>{t("invForm.newVendor")}</option>
+                )}
+              </Select>
+            </Field>
+            <Field label={t("invForm.number")} required error={refused.number}>
+              <Input
+                type="text" value={number} maxLength={60}
+                onChange={(e) => { setNumber(e.target.value); clear("number"); }}
               />
-              <MoneyInput
-                label={
-                  <>
-                    {t("invForm.other")}
-                    <InfoTip text={t("invForm.otherTip")} />
-                  </>
-                }
-                value={other} onChange={setOther} allowNegative fullWidth
+            </Field>
+            <Field label={t("invForm.invoiceDate")} required error={refused.date}>
+              <DateInput
+                value={invoiceDate}
+                onChange={(e) => { setInvoiceDate(e.target.value); clear("date"); }}
               />
-              <Field label={t("common.status")}>
-                <Select
-                  value={status}
-                  onChange={(e) => {
-                    setStatus(e.target.value);
-                    if (e.target.value === "paid") {
-                      if (!paidOn) setPaidOn(todayIso());
-                    } else {
-                      // Not paid yet: it did not come out of the register.
-                      setFromRegister(false);
-                    }
-                  }}
-                >
-                  <option value="open">{t("inv.open")}</option>
-                  <option value="paid">{t("inv.paid")}</option>
-                </Select>
-              </Field>
-              {status === "paid" && (
-                <Field label={t("invForm.paidOn")}>
-                  <DateInput
-                    value={paidOn} required
-                    onChange={(e) => setPaidOn(e.target.value)}
-                  />
-                </Field>
-              )}
-            </div>
-            {/* The register's payouts already hold that money (the Daily
-                book's Purchases): the Retail P&L counts it once. A store
-                without the Daily book has neither. */}
-            {dailyBook && (
-              <Checkbox checked={fromRegister} onChange={tickFromRegister}>
-                {t("invForm.fromRegister")}
-                <InfoTip text={t("invForm.fromRegisterTip")} />
-              </Checkbox>
-            )}
+            </Field>
+          </div>
+          <div className={styles.paid}>
+            <PaymentFields
+              value={paid} onChange={changePayment}
+              ways={["open", "cash", "check", "bank"]}
+              question={t("invForm.howPaid")} dateError={refused.paidOn}
+            />
+          </div>
+        </Card>
+        <Card>
+          <InvoiceLines
+            lines={lines} setLines={setLines} checked={checked}
+            onWaiting={setScanWaiting}
+          />
+        </Card>
+        <Card>
+          <div className={styles.rest}>
+            <MoneyInput
+              label={t("invForm.tax")} value={tax} onChange={setTax}
+              placeholder="0.00" allowNegative fullWidth
+            />
+            <Field label={t("invForm.dueDate")}>
+              <DateInput value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+            </Field>
             <Field label={t("invForm.notes")}>
               <Textarea
-                value={notes} maxLength={500} rows={2}
+                value={notes} maxLength={500} rows={1}
                 onChange={(e) => setNotes(e.target.value)}
               />
             </Field>
-            <div className={styles.totalsRow}>
-              {lines.length > 0 && (
-                <span>
-                  <span className={styles.totalLabel}>{t("invForm.linesTotal")} </span>
-                  {fmtMoney2(linesTotal)}
-                </span>
-              )}
-              <strong className={styles.total}>
-                {t("invForm.invoiceTotal")}{" "}
-                {fmtMoney2(effectiveSubtotal + tax + other)}
-              </strong>
-            </div>
-          </Section>
+          </div>
         </Card>
-        {error && <Alert tone="error">{error}</Alert>}
-        <FormActions guard={guard} sticky>
-          <Button
-            tone="secondary" type="button"
-            onClick={() => guard.confirmLeave(() => navigate("/purchase-invoices"))}
-          >
-            {t("common.cancel")}
-          </Button>
-          <Button type="submit" busy={busy} disabled={busy}>
-            {invoiceId == null ? t("invForm.add") : t("common.saveChanges")}
-          </Button>
+        <FormActions
+          guard={guard}
+          summary={(
+            <>
+              {error && (
+                <div data-save-error tabIndex={-1} className={styles.error}>
+                  <Alert tone="error">{error}</Alert>
+                </div>
+              )}
+              <InvoiceBar
+                lines={lines} adds={adds} paper={owed} typed={paper}
+                onPaper={setPaper}
+                onTurn={(line) => setLines(lines.map((l) => (
+                  l.key === line.key ? { ...l, sentBack: !l.sentBack } : l
+                )))}
+              />
+            </>
+          )}
+        >
+          {verified && !dirty ? leave(t("common.close")) : (
+            <>
+              {(verified || !canVerify) && leave(t("common.cancel"))}
+              {(!verified || !verifies) && (
+                <Button
+                  tone={verifies ? "secondary" : "primary"} type="button"
+                  disabled={busy} onClick={() => press(false)}
+                >
+                  {t("common.save")}
+                </Button>
+              )}
+              {verifies && (
+                <Button type="button" busy={busy} disabled={busy} onClick={() => press(true)}>
+                  {t("invForm.saveVerify")}
+                </Button>
+              )}
+            </>
+          )}
         </FormActions>
       </form>
       <VendorModal
-        open={addingVendor}
-        existing={null}
+        open={addingVendor} existing={null}
         onClose={() => setAddingVendor(false)}
         onDone={(vendor: Vendor) => {
           setAddingVendor(false);
           setVendorId(String(vendor.id));
+          clear("vendor");
           void qc.invalidateQueries({ queryKey: ["catalog", "vendors"] });
         }}
       />
+      <Modal
+        open={unequal} size="sm" title={gapWords(gap)}
+        onClose={() => setUnequal(false)}
+        actions={(
+          <ModalActions>
+            <Button
+              tone="secondary"
+              onClick={() => { setUnequal(false); void save(true); }}
+            >
+              {t("invForm.verifyAnyway")}
+            </Button>
+            <Button onClick={() => setUnequal(false)}>{t("invForm.lookAtItems")}</Button>
+          </ModalActions>
+        )}
+      >
+        <p className={styles.ask}>
+          {t("invForm.unequalBody", {
+            adds: fmtMoney2(adds), paper: fmtMoney2(owed ?? 0),
+          })}{" "}
+          {gapSentence(explainGap(used, gap))}
+        </p>
+      </Modal>
       <Modal
         open={counted != null} disabled={busy} size="sm"
         title={t("invForm.countedTitle")} onClose={() => setCounted(null)}
@@ -414,17 +461,17 @@ function InvoiceForm({
           <ModalActions>
             <Button
               tone="secondary" disabled={busy}
-              onClick={() => { void save(false); }}
+              onClick={() => { void save(true, false); }}
             >
               {t("invForm.countedBefore")}
             </Button>
-            <Button disabled={busy} onClick={() => { void save(true); }}>
+            <Button disabled={busy} onClick={() => { void save(true, true); }}>
               {t("invForm.countedAfter")}
             </Button>
           </ModalActions>
         )}
       >
-        <p className={styles.payAmount}>
+        <p className={styles.ask}>
           {t("invForm.countedBody", {
             name: counted?.more
               ? t("invForm.countedMore", { name: counted.item, count: counted.more })
@@ -434,5 +481,31 @@ function InvoiceForm({
         </p>
       </Modal>
     </PageShell>
+  );
+}
+
+/** Verified by whom, or still to verify and who entered it. */
+function State({ invoice, changed }: { invoice: InvoiceDetail; changed: boolean }) {
+  if (changed || (invoice.verified_at == null && invoice.was_verified)) {
+    return <Pill tone="warning">{t("invForm.changedVerifyAgain")}</Pill>;
+  }
+  if (invoice.verified_at != null) {
+    const date = formatDateTime(invoice.verified_at);
+    return (
+      <Pill tone="success">
+        <span aria-hidden="true">✓</span>{" "}
+        {invoice.verified_by
+          ? t("invForm.verifiedBy", { name: invoice.verified_by, date })
+          : t("invForm.verifiedOn", { date })}
+      </Pill>
+    );
+  }
+  return (
+    <>
+      <Pill tone="warning">{t("inv.toVerify")}</Pill>
+      {invoice.entered_by && (
+        <>{" "}{t("invForm.enteredBy", { name: invoice.entered_by })}</>
+      )}
+    </>
   );
 }

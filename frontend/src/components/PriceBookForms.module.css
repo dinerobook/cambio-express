@@ -1,5 +1,5 @@
-/* The price book's item and vendor popups (PriceBookForms.tsx) —
-   the few treatments the kit primitives don't cover. */
+/* The price book's vendor popup (PriceBookForms.tsx): the few
+   treatments the kit primitives don't cover. */
 
 /* Two-up field grid so the popup stays compact. */
 .fieldGrid {

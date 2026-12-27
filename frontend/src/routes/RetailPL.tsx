@@ -568,6 +568,7 @@ const REASONS: Record<RetailPLLeftOut["reason"], MessageKey> = {
   fuel_invoices: "rpl.why.fuelInvoices",
   lottery_line: "rpl.why.lotteryLine", typed: "rpl.why.typed",
   choice: "rpl.why.choice", paid_from_register: "rpl.why.paidFromRegister",
+  to_verify: "rpl.why.toVerify",
   changed: "rpl.why.changed", real_commission: "rpl.why.realCommission",
 };
 

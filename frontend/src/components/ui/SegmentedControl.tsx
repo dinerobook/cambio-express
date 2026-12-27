@@ -31,7 +31,11 @@ export function SegmentedControl<T extends string | number>({
 }: {
   value: T;
   onChange: (next: T) => void;
-  options: { value: T; label: ReactNode }[];
+  /** `icon`: before the word, never instead of it. `tone: "warning"`:
+   *  pressed, it is amber, for the side that takes away. */
+  options: {
+    value: T; label: ReactNode; icon?: ReactNode; tone?: "warning";
+  }[];
   disabled?: boolean;
   /** Fill the container, the options sharing it equally. */
   fullWidth?: boolean;
@@ -42,7 +46,7 @@ export function SegmentedControl<T extends string | number>({
       className={fullWidth ? `${styles.group} ${styles.full}` : styles.group}
       role="group"
       aria-label={ariaLabel}
-      style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}
+      data-options={options.length}
     >
       {options.map((option) => (
         <button
@@ -50,11 +54,13 @@ export function SegmentedControl<T extends string | number>({
           type="button"
           className={styles.option}
           disabled={disabled}
+          data-tone={option.tone}
           aria-pressed={option.value === value}
           onClick={() => {
             if (option.value !== value) onChange(option.value);
           }}
         >
+          {option.icon}
           {option.label}
         </button>
       ))}

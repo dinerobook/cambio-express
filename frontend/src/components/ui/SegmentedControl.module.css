@@ -13,6 +13,15 @@
   background: var(--db-bg-input);
 }
 
+.group[data-options="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.group[data-options="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.group[data-options="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+/* Four words do not fit side by side on a phone: two by two. */
+@media (max-width: 36rem) {
+  .group[data-options="4"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
 .full {
   /* Its padding and edge count: never past the field beside it. */
   box-sizing: border-box;
@@ -22,6 +31,10 @@
 
 .option {
   appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
   border: 0;
   border-radius: calc(var(--db-radius-md) - 2px);
   background: transparent;
@@ -48,6 +61,12 @@
   color: var(--db-text);
   font-weight: 600;
   box-shadow: inset 0 0 0 1px var(--db-accent);
+}
+
+.option[data-tone="warning"][aria-pressed="true"] {
+  background: var(--db-tone-warning-bg);
+  color: var(--db-warning);
+  box-shadow: inset 0 0 0 1px var(--db-warning);
 }
 
 .option:focus-visible {

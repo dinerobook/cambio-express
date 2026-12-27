@@ -33,6 +33,8 @@ export const RESOURCE_LABELS: Record<string, MessageKey> = {
   day_close: "perm.resDayClose",
   catalog: "perm.resCatalog",
   purchases: "perm.resPurchases",
+  // One switch: say an invoice is right, so that its goods count.
+  purchases_verify: "perm.resPurchasesVerify",
   // One switch for both daily books' Lock / Unlock buttons. Only
   // bites alongside Edit on that book.
   day_lock: "perm.resDayLock",

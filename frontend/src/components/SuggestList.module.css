@@ -1,10 +1,9 @@
-/* SenderAutocomplete — the existing-customers list under the sender
-   name on the transfer forms. */
+/* The list under a box a person types in (SuggestList.tsx). */
 
 /* Portalled to <body> by Radix and positioned by it, so no card or
    Modal on the page can paint over it. Same layer as the shared date
    field's calendar (DateInput.module.css), above the kit Modal
-   (z-index 100); as wide as the name field and capped to the room
+   (z-index 100); as wide as the box and capped to the room
    Radix measures, so it can always be scrolled. */
 .popover {
   z-index: 200;
@@ -50,8 +49,10 @@
   transition: background var(--ds-dur-fast, 120ms) ease;
 }
 
+/* The row Enter would take. */
 .row[data-active] {
-  background: var(--db-surface);
+  background: var(--db-neon-glow-15);
+  box-shadow: inset 3px 0 0 var(--db-accent);
 }
 
 .name {

@@ -1,0 +1,265 @@
+import {
+  useCallback, useEffect, useId, useImperativeHandle, useRef, useState,
+  type KeyboardEvent, type Ref,
+} from "react";
+
+import {
+  lookupScanCode, useItemsNamed, type PriceBookItem, type ScanLookup,
+} from "../api/catalog";
+import { apiErrorMessage } from "../lib/api";
+import { fmtMoney2 } from "../lib/formatters";
+import { hasPermission } from "../lib/permissions";
+import { useDebouncedValue } from "../lib/useDebouncedValue";
+import { useInTurn } from "../lib/useInTurn";
+import { useSuggestKeys } from "../lib/useSuggestKeys";
+import { BarcodeIcon, ReceivedIcon, SentBackIcon } from "./InvoiceIcons";
+import { SuggestList, SuggestRow, SuggestStatus } from "./SuggestList";
+import { Alert, Button, Input, SegmentedControl } from "./ui";
+import styles from "./InvoiceScan.module.css";
+import { useT } from "../i18n";
+
+// The one box everything goes through on a purchase invoice: a barcode
+// scanner types the number under the barcode and presses Enter, a person
+// may type that number, or the item's name and pick it from the list.
+// What was scanned goes on the invoice at once; only what could not be
+// looked up waits here, so nothing scanned is lost.
+
+/** A scan that could not be looked up. It stays until it is dealt with:
+ *  the next good scan must not hide it. */
+interface Missed {
+  code: string;
+  sentBack: boolean;
+  text: string;
+  /** It may work the next time (no connection). */
+  again: boolean;
+  /** How often it was scanned: that many were bought. */
+  times: number;
+}
+
+export interface ScanHandle { focus: () => void }
+
+const hasLetter = (text: string) => /\p{L}/u.test(text);
+
+const isTyping = (el: EventTarget | null) =>
+  el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement;
+
+export function InvoiceScan({ sentBack, onSentBack, onFound, onWaiting, said, ref }: {
+  /** Which way the next scan goes. */
+  sentBack: boolean;
+  onSentBack: (back: boolean) => void;
+  onFound: (found: ScanLookup, sentBack: boolean, times: number) => void;
+  /** Something scanned is not on the invoice yet: it must not be saved
+   *  without it. */
+  onWaiting: (waiting: boolean) => void;
+  /** What the last scan did. */
+  said: React.ReactNode;
+  ref?: Ref<ScanHandle>;
+}) {
+  const t = useT();
+  const inTurn = useInTurn();
+  const listId = useId();
+  const box = useRef<HTMLDivElement>(null);
+  const [code, setCode] = useState("");
+  const [open, setOpen] = useState(false);
+  const [missed, setMissed] = useState<Missed[]>([]);
+  const [asking, setAsking] = useState(0);
+  const text = code.trim();
+  const waiting = text !== "" || asking > 0 || missed.length > 0;
+  useEffect(() => onWaiting(waiting), [onWaiting, waiting]);
+
+  const focus = useCallback(() => {
+    box.current?.querySelector("input")?.focus();
+  }, []);
+  useImperativeHandle(ref, () => ({ focus }), [focus]);
+
+  // A scan while the cursor is on a button (+ of a line, Remove) comes
+  // here too: its digits would do nothing there and its Enter would
+  // press that button.
+  useEffect(() => {
+    function onKey(e: globalThis.KeyboardEvent) {
+      if (!/^\d$/.test(e.key) || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (isTyping(e.target) || document.querySelector("[role=dialog]")) return;
+      if (e.target instanceof HTMLSelectElement
+        && [...e.target.options].some((o) => o.text.trim().startsWith(e.key))) return;
+      focus();
+    }
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [focus]);
+
+  // ── By its name ──
+  const canSearch = hasPermission("catalog", "read");
+  const named = canSearch && hasLetter(text) && text.length >= 2;
+  const settled = useDebouncedValue(text);
+  const items = useItemsNamed(settled, named && settled === text);
+  const rows = named && settled === text ? items.data?.rows ?? [] : [];
+  const keys = useSuggestKeys<PriceBookItem>({
+    rows, open: open && named, close: () => setOpen(false), pick, first: 0,
+  });
+
+  function pick(item: PriceBookItem) {
+    setCode("");
+    setOpen(false);
+    keys.unmark();
+    focus();
+    // In its turn: a scan still on its way goes on first.
+    void inTurn(async () => onFound({
+      code: item.pos_code, kind: "custom", note: "", item, product: null,
+      register_item: null,
+    }, sentBack, 1));
+  }
+
+  // ── By its code ──
+  const drop = (gone: Missed) => setMissed((cur) => cur.filter((m) => m !== gone));
+
+  /** The box empties at once, so the next one can be scanned while the
+   *  last is on its way; they go on one after another. */
+  function look(wanted: string, back: boolean, times: number) {
+    setAsking((n) => n + 1);
+    void inTurn(async () => {
+      try {
+        const found = await lookupScanCode(wanted);
+        if (found.kind === "invalid") {
+          miss(wanted, back, t("item.scanBad"), false, times);
+        } else {
+          onFound(found, back, times);
+        }
+      } catch (err) {
+        miss(wanted, back, apiErrorMessage(err, t("item.findFailed")), true, times);
+      } finally {
+        setAsking((n) => n - 1);
+      }
+    });
+  }
+
+  function miss(wanted: string, back: boolean, why: string, again: boolean, times: number) {
+    setMissed((cur) => {
+      const before = cur.find((m) => m.code === wanted && m.sentBack === back);
+      return [...cur.filter((m) => m !== before), {
+        code: wanted, sentBack: back, text: why, again,
+        times: (before?.times ?? 0) + times,
+      }];
+    });
+  }
+
+  function go() {
+    focus(); // from the button too
+    if (!text) return;
+    if (named) {
+      if (open && rows.length > 0) pick(rows[Math.max(keys.active, 0)]);
+      else setOpen(true);
+      return;
+    }
+    setCode("");
+    look(text, sentBack, 1);
+  }
+
+  function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
+    if (keys.onKeyDown(e) || e.key !== "Enter") return;
+    e.preventDefault();
+    go();
+  }
+
+  const label = t(canSearch ? "invForm.scanOrName" : "invForm.scanLabel");
+  const showList = open && named;
+  return (
+    <>
+      <div className={styles.row} data-back={sentBack || undefined}>
+        <SegmentedControl
+          aria-label={t("invForm.way")} fullWidth
+          value={sentBack ? "back" : "in"}
+          onChange={(way) => { onSentBack(way === "back"); focus(); }}
+          options={[
+            { value: "in", label: t("invForm.received"), icon: <ReceivedIcon /> },
+            { value: "back", label: t("bought.sentBack"), icon: <SentBackIcon />, tone: "warning" },
+          ]}
+        />
+        <div className={styles.box} ref={box}>
+          <SuggestList
+            id={listId} open={showList} onOpenChange={setOpen}
+            label={t("invForm.itemsNamed")}
+            box={(
+              <span className={styles.input}>
+                <BarcodeIcon />
+                <Input
+                  type="text" value={code} maxLength={80}
+                  placeholder={label} aria-label={label}
+                  autoComplete="off" autoCorrect="off" spellCheck={false}
+                  role="combobox" aria-autocomplete="list"
+                  aria-expanded={showList} aria-controls={showList ? listId : undefined}
+                  aria-activedescendant={
+                    showList && rows.length > 0 ? `${listId}-${keys.active}` : undefined
+                  }
+                  onChange={(e) => {
+                    setCode(e.target.value);
+                    setOpen(true);
+                    keys.unmark();
+                  }}
+                  onFocus={() => setOpen(true)}
+                  onKeyDown={onKeyDown}
+                />
+              </span>
+            )}
+          >
+            {items.isError ? (
+              <SuggestStatus>{apiErrorMessage(items.error, t("item.findFailed"))}</SuggestStatus>
+            ) : settled !== text || items.isLoading ? (
+              <SuggestStatus>{t("transfer.searching")}</SuggestStatus>
+            ) : rows.length === 0 ? (
+              <SuggestStatus>{t("invForm.noItemNamed", { name: text })}</SuggestStatus>
+            ) : rows.map((item, i) => (
+              <SuggestRow
+                key={item.id} id={`${listId}-${i}`}
+                name={item.name}
+                meta={(
+                  <>
+                    <span className="ds-mono">{item.pos_code}</span>
+                    {!item.price_required && <> · {fmtMoney2(item.price)}</>}
+                  </>
+                )}
+                active={keys.active === i}
+                onMark={() => keys.mark(i)}
+                onPick={() => pick(item)}
+              />
+            ))}
+          </SuggestList>
+        </div>
+        <Button
+          size="lg" tone="secondary" className={styles.add}
+          disabled={!text} onClick={go}
+        >
+          {t("itemList.addScanned")}
+        </Button>
+      </div>
+      <div className={styles.said} role="status">{said}</div>
+      {missed.map((one) => (
+        <Alert key={`${one.code}${one.sentBack}`} tone="error">
+          <strong className="ds-mono">{one.code}</strong>{" "}
+          {one.times > 1 && <>{t("invForm.scannedTimes", { n: one.times })} </>}
+          {one.text}
+          <div className="ds-alert-actions">
+            {one.again && (
+              <Button
+                size="sm"
+                onClick={() => {
+                  drop(one);
+                  look(one.code, one.sentBack, one.times);
+                  focus();
+                }}
+              >
+                {t("bell.retry")}
+              </Button>
+            )}
+            <Button
+              size="sm" tone="secondary"
+              aria-label={t("invForm.leaveOutOf", { code: one.code })}
+              onClick={() => { drop(one); focus(); }}
+            >
+              {t("invForm.leaveOut")}
+            </Button>
+          </div>
+        </Alert>
+      ))}
+    </>
+  );
+}

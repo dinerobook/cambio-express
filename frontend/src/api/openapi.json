@@ -4699,6 +4699,7 @@
               "departments.missing",
               "payment_types.unplaced",
               "price_book.cost_up",
+              "purchases.to_verify",
               "store_invite.pending"
             ],
             "title": "Kind",
@@ -15002,6 +15003,10 @@
       "InvoiceDetail": {
         "additionalProperties": false,
         "properties": {
+          "check_number": {
+            "title": "Check Number",
+            "type": "string"
+          },
           "due_date": {
             "anyOf": [
               {
@@ -15012,6 +15017,10 @@
               }
             ],
             "title": "Due Date"
+          },
+          "entered_by": {
+            "title": "Entered By",
+            "type": "string"
           },
           "id": {
             "title": "Id",
@@ -15036,17 +15045,27 @@
             "title": "Lines",
             "type": "array"
           },
+          "new_items": {
+            "title": "New Items",
+            "type": "integer"
+          },
           "notes": {
             "title": "Notes",
             "type": "string"
           },
-          "other": {
-            "title": "Other",
-            "type": "number"
-          },
           "paid_from_register": {
             "title": "Paid From Register",
             "type": "boolean"
+          },
+          "paid_how": {
+            "enum": [
+              "",
+              "cash",
+              "check",
+              "bank"
+            ],
+            "title": "Paid How",
+            "type": "string"
           },
           "paid_on": {
             "anyOf": [
@@ -15059,13 +15078,20 @@
             ],
             "title": "Paid On"
           },
+          "paper_total": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paper Total"
+          },
           "status": {
             "title": "Status",
             "type": "string"
-          },
-          "subtotal": {
-            "title": "Subtotal",
-            "type": "number"
           },
           "tax": {
             "title": "Tax",
@@ -15082,6 +15108,25 @@
           "vendor_name": {
             "title": "Vendor Name",
             "type": "string"
+          },
+          "verified_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verified At"
+          },
+          "verified_by": {
+            "title": "Verified By",
+            "type": "string"
+          },
+          "was_verified": {
+            "title": "Was Verified",
+            "type": "boolean"
           }
         },
         "required": [
@@ -15091,15 +15136,21 @@
           "invoice_number",
           "invoice_date",
           "due_date",
-          "subtotal",
           "tax",
-          "other",
           "total",
+          "paper_total",
           "status",
           "paid_on",
+          "paid_how",
+          "check_number",
           "notes",
           "paid_from_register",
           "line_count",
+          "new_items",
+          "verified_at",
+          "verified_by",
+          "was_verified",
+          "entered_by",
           "lines"
         ],
         "title": "InvoiceDetail",
@@ -15150,6 +15201,17 @@
             ],
             "title": "Item Case Size"
           },
+          "item_cost": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Cost"
+          },
           "item_id": {
             "anyOf": [
               {
@@ -15169,9 +15231,46 @@
             "title": "Item Pos Code",
             "type": "string"
           },
+          "item_price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Price"
+          },
           "line_total": {
             "title": "Line Total",
             "type": "number"
+          },
+          "new_code": {
+            "title": "New Code",
+            "type": "string"
+          },
+          "new_department_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Department Id"
+          },
+          "new_price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Price"
           },
           "quantity": {
             "title": "Quantity",
@@ -15200,7 +15299,12 @@
           "item_pos_code",
           "item_case_size",
           "item_case_cost",
+          "item_cost",
+          "item_price",
           "description",
+          "new_code",
+          "new_department_id",
+          "new_price",
           "buy_unit",
           "units_per_case",
           "is_return",
@@ -15259,6 +15363,37 @@
             ],
             "title": "Line Total"
           },
+          "new_code": {
+            "default": "",
+            "maxLength": 100,
+            "title": "New Code",
+            "type": "string"
+          },
+          "new_department_id": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Department Id"
+          },
+          "new_price": {
+            "anyOf": [
+              {
+                "maximum": 10000000000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Price"
+          },
           "quantity": {
             "default": 1,
             "exclusiveMinimum": 0.0,
@@ -15293,6 +15428,9 @@
       "InvoiceListResponse": {
         "additionalProperties": false,
         "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/InvoiceTabCounts"
+          },
           "page": {
             "title": "Page",
             "type": "integer"
@@ -15317,7 +15455,8 @@
           "rows",
           "total",
           "page",
-          "total_pages"
+          "total_pages",
+          "counts"
         ],
         "title": "InvoiceListResponse",
         "type": "object"
@@ -15335,10 +15474,15 @@
           "prices_to_check": {
             "title": "Prices To Check",
             "type": "integer"
+          },
+          "verified_now": {
+            "title": "Verified Now",
+            "type": "boolean"
           }
         },
         "required": [
           "invoice",
+          "verified_now",
           "items_cost_updated",
           "prices_to_check"
         ],
@@ -15348,6 +15492,10 @@
       "InvoiceRow": {
         "additionalProperties": false,
         "properties": {
+          "check_number": {
+            "title": "Check Number",
+            "type": "string"
+          },
           "due_date": {
             "anyOf": [
               {
@@ -15358,6 +15506,10 @@
               }
             ],
             "title": "Due Date"
+          },
+          "entered_by": {
+            "title": "Entered By",
+            "type": "string"
           },
           "id": {
             "title": "Id",
@@ -15375,17 +15527,27 @@
             "title": "Line Count",
             "type": "integer"
           },
+          "new_items": {
+            "title": "New Items",
+            "type": "integer"
+          },
           "notes": {
             "title": "Notes",
             "type": "string"
           },
-          "other": {
-            "title": "Other",
-            "type": "number"
-          },
           "paid_from_register": {
             "title": "Paid From Register",
             "type": "boolean"
+          },
+          "paid_how": {
+            "enum": [
+              "",
+              "cash",
+              "check",
+              "bank"
+            ],
+            "title": "Paid How",
+            "type": "string"
           },
           "paid_on": {
             "anyOf": [
@@ -15398,13 +15560,20 @@
             ],
             "title": "Paid On"
           },
+          "paper_total": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paper Total"
+          },
           "status": {
             "title": "Status",
             "type": "string"
-          },
-          "subtotal": {
-            "title": "Subtotal",
-            "type": "number"
           },
           "tax": {
             "title": "Tax",
@@ -15421,6 +15590,25 @@
           "vendor_name": {
             "title": "Vendor Name",
             "type": "string"
+          },
+          "verified_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verified At"
+          },
+          "verified_by": {
+            "title": "Verified By",
+            "type": "string"
+          },
+          "was_verified": {
+            "title": "Was Verified",
+            "type": "boolean"
           }
         },
         "required": [
@@ -15430,17 +15618,63 @@
           "invoice_number",
           "invoice_date",
           "due_date",
-          "subtotal",
           "tax",
-          "other",
           "total",
+          "paper_total",
           "status",
           "paid_on",
+          "paid_how",
+          "check_number",
           "notes",
           "paid_from_register",
-          "line_count"
+          "line_count",
+          "new_items",
+          "verified_at",
+          "verified_by",
+          "was_verified",
+          "entered_by"
         ],
         "title": "InvoiceRow",
+        "type": "object"
+      },
+      "InvoiceTabCounts": {
+        "additionalProperties": false,
+        "description": "How many invoices each tab of the list has.",
+        "properties": {
+          "all": {
+            "title": "All",
+            "type": "integer"
+          },
+          "bank": {
+            "title": "Bank",
+            "type": "integer"
+          },
+          "cash": {
+            "title": "Cash",
+            "type": "integer"
+          },
+          "check": {
+            "title": "Check",
+            "type": "integer"
+          },
+          "not_paid": {
+            "title": "Not Paid",
+            "type": "integer"
+          },
+          "to_verify": {
+            "title": "To Verify",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "all",
+          "to_verify",
+          "not_paid",
+          "cash",
+          "check",
+          "bank"
+        ],
+        "title": "InvoiceTabCounts",
         "type": "object"
       },
       "InvoiceUpdateRequest": {
@@ -15456,6 +15690,18 @@
               }
             ],
             "title": "Came After Count"
+          },
+          "check_number": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Check Number"
           },
           "clear_due_date": {
             "default": false,
@@ -15507,7 +15753,7 @@
                 "items": {
                   "$ref": "#/components/schemas/InvoiceLineWrite"
                 },
-                "maxItems": 200,
+                "maxItems": 300,
                 "type": "array"
               },
               {
@@ -15528,19 +15774,6 @@
             ],
             "title": "Notes"
           },
-          "other": {
-            "anyOf": [
-              {
-                "maximum": 10000000000.0,
-                "minimum": -10000000000.0,
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Other"
-          },
           "paid_from_register": {
             "anyOf": [
               {
@@ -15551,6 +15784,22 @@
               }
             ],
             "title": "Paid From Register"
+          },
+          "paid_how": {
+            "anyOf": [
+              {
+                "enum": [
+                  "cash",
+                  "check",
+                  "bank"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid How"
           },
           "paid_on": {
             "anyOf": [
@@ -15565,6 +15814,19 @@
             ],
             "title": "Paid On"
           },
+          "paper_total": {
+            "anyOf": [
+              {
+                "maximum": 10000000000.0,
+                "minimum": -10000000000.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paper Total"
+          },
           "status": {
             "anyOf": [
               {
@@ -15576,19 +15838,6 @@
               }
             ],
             "title": "Status"
-          },
-          "subtotal": {
-            "anyOf": [
-              {
-                "maximum": 10000000000.0,
-                "minimum": -10000000000.0,
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Subtotal"
           },
           "tax": {
             "anyOf": [
@@ -15614,6 +15863,17 @@
               }
             ],
             "title": "Vendor Id"
+          },
+          "verify": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verify"
           }
         },
         "title": "InvoiceUpdateRequest",
@@ -15632,6 +15892,12 @@
               }
             ],
             "title": "Came After Count"
+          },
+          "check_number": {
+            "default": "",
+            "maxLength": 40,
+            "title": "Check Number",
+            "type": "string"
           },
           "due_date": {
             "anyOf": [
@@ -15662,7 +15928,7 @@
             "items": {
               "$ref": "#/components/schemas/InvoiceLineWrite"
             },
-            "maxItems": 200,
+            "maxItems": 300,
             "title": "Lines",
             "type": "array"
           },
@@ -15672,17 +15938,26 @@
             "title": "Notes",
             "type": "string"
           },
-          "other": {
-            "default": 0,
-            "maximum": 10000000000.0,
-            "minimum": -10000000000.0,
-            "title": "Other",
-            "type": "number"
-          },
           "paid_from_register": {
             "default": false,
             "title": "Paid From Register",
             "type": "boolean"
+          },
+          "paid_how": {
+            "anyOf": [
+              {
+                "enum": [
+                  "cash",
+                  "check",
+                  "bank"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid How"
           },
           "paid_on": {
             "anyOf": [
@@ -15697,18 +15972,24 @@
             ],
             "title": "Paid On"
           },
+          "paper_total": {
+            "anyOf": [
+              {
+                "maximum": 10000000000.0,
+                "minimum": -10000000000.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paper Total"
+          },
           "status": {
             "default": "open",
             "pattern": "^(open|paid)$",
             "title": "Status",
             "type": "string"
-          },
-          "subtotal": {
-            "default": 0,
-            "maximum": 10000000000.0,
-            "minimum": -10000000000.0,
-            "title": "Subtotal",
-            "type": "number"
           },
           "tax": {
             "default": 0,
@@ -15721,6 +16002,11 @@
             "minimum": 1.0,
             "title": "Vendor Id",
             "type": "integer"
+          },
+          "verify": {
+            "default": false,
+            "title": "Verify",
+            "type": "boolean"
           }
         },
         "required": [
@@ -16016,6 +16302,10 @@
             "title": "Quantity",
             "type": "number"
           },
+          "to_verify": {
+            "title": "To Verify",
+            "type": "boolean"
+          },
           "unit_cost": {
             "title": "Unit Cost",
             "type": "number"
@@ -16048,7 +16338,8 @@
           "is_return",
           "unit_cost",
           "line_total",
-          "cost_of_one"
+          "cost_of_one",
+          "to_verify"
         ],
         "title": "ItemPurchaseRow",
         "type": "object"
@@ -21150,6 +21441,25 @@
         "title": "PackRow",
         "type": "object"
       },
+      "PaidInvoicesResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "invoices": {
+            "title": "Invoices",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "number"
+          }
+        },
+        "required": [
+          "invoices",
+          "total"
+        ],
+        "title": "PaidInvoicesResponse",
+        "type": "object"
+      },
       "PasskeyRegisterBeginResponse": {
         "additionalProperties": false,
         "description": "Step one of a WebAuthn registration: the browser options (a\nJSON string for ``navigator.credentials.create()``) and the\nsigned token the client echoes back on ``/register/finish``.",
@@ -21168,6 +21478,55 @@
           "register_token"
         ],
         "title": "PasskeyRegisterBeginResponse",
+        "type": "object"
+      },
+      "PayInvoicesRequest": {
+        "additionalProperties": false,
+        "description": "One payment for one or more invoices of a vendor.",
+        "properties": {
+          "check_number": {
+            "default": "",
+            "maxLength": 40,
+            "title": "Check Number",
+            "type": "string"
+          },
+          "invoice_ids": {
+            "items": {
+              "minimum": 1.0,
+              "type": "integer"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Invoice Ids",
+            "type": "array"
+          },
+          "paid_from_register": {
+            "default": false,
+            "title": "Paid From Register",
+            "type": "boolean"
+          },
+          "paid_how": {
+            "enum": [
+              "cash",
+              "check",
+              "bank"
+            ],
+            "title": "Paid How",
+            "type": "string"
+          },
+          "paid_on": {
+            "maxLength": 10,
+            "minLength": 10,
+            "title": "Paid On",
+            "type": "string"
+          }
+        },
+        "required": [
+          "invoice_ids",
+          "paid_how",
+          "paid_on"
+        ],
+        "title": "PayInvoicesRequest",
         "type": "object"
       },
       "PaystubResponse": {
@@ -23684,6 +24043,45 @@
         "title": "RegisterCloseRow",
         "type": "object"
       },
+      "RegisterItemRow": {
+        "additionalProperties": false,
+        "description": "What the register's newest sale says of a code.",
+        "properties": {
+          "department_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Department Id"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price"
+          }
+        },
+        "required": [
+          "name",
+          "department_id",
+          "price"
+        ],
+        "title": "RegisterItemRow",
+        "type": "object"
+      },
       "RejectLinesRequest": {
         "additionalProperties": false,
         "description": "POST body for reject (\"No, different\"; \"None of these\" sends\nevery entry the popup listed).",
@@ -24300,6 +24698,7 @@
               "typed",
               "choice",
               "paid_from_register",
+              "to_verify",
               "changed",
               "real_commission"
             ],
@@ -25836,6 +26235,16 @@
                 "type": "null"
               }
             ]
+          },
+          "register_item": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RegisterItemRow"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -25843,7 +26252,8 @@
           "kind",
           "note",
           "item",
-          "product"
+          "product",
+          "register_item"
         ],
         "title": "ScanLookupResponse",
         "type": "object"
@@ -34525,6 +34935,26 @@
         "title": "UniversalProductRow",
         "type": "object"
       },
+      "UnpayInvoicesRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "invoice_ids": {
+            "items": {
+              "minimum": 1.0,
+              "type": "integer"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Invoice Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "invoice_ids"
+        ],
+        "title": "UnpayInvoicesRequest",
+        "type": "object"
+      },
       "UnreadCountResponse": {
         "additionalProperties": false,
         "description": "Nav-badge payload: total unread replies for the caller's\nconversation side (store side vs platform staff).",
@@ -34791,6 +35221,47 @@
         "title": "VendorListResponse",
         "type": "object"
       },
+      "VendorOwedRow": {
+        "additionalProperties": false,
+        "properties": {
+          "invoices": {
+            "title": "Invoices",
+            "type": "integer"
+          },
+          "next_due": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Due"
+          },
+          "total": {
+            "title": "Total",
+            "type": "number"
+          },
+          "vendor_id": {
+            "title": "Vendor Id",
+            "type": "integer"
+          },
+          "vendor_name": {
+            "title": "Vendor Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "vendor_id",
+          "vendor_name",
+          "invoices",
+          "total",
+          "next_due"
+        ],
+        "title": "VendorOwedRow",
+        "type": "object"
+      },
       "VendorResponse": {
         "additionalProperties": false,
         "properties": {
@@ -34977,6 +35448,28 @@
           "name"
         ],
         "title": "VendorWriteRequest",
+        "type": "object"
+      },
+      "VendorsOwedResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/VendorOwedRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "number"
+          }
+        },
+        "required": [
+          "rows",
+          "total"
+        ],
+        "title": "VendorsOwedResponse",
         "type": "object"
       },
       "VoidCheckBody": {
@@ -46764,7 +47257,7 @@
             "required": false,
             "schema": {
               "default": "",
-              "maxLength": 60,
+              "maxLength": 120,
               "title": "Q",
               "type": "string"
             }
@@ -46788,29 +47281,23 @@
           },
           {
             "in": "query",
-            "name": "status",
+            "name": "tab",
             "required": false,
             "schema": {
-              "anyOf": [
-                {
-                  "pattern": "^(open|paid)$",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Status"
+              "default": "",
+              "pattern": "^(to_verify|not_paid|cash|check|bank)?$",
+              "title": "Tab",
+              "type": "string"
             }
           },
           {
-            "description": "number, date, due, status or total; empty = newest first.",
+            "description": "vendor, date, due or total; empty = newest first.",
             "in": "query",
             "name": "sort",
             "required": false,
             "schema": {
               "default": "",
-              "description": "number, date, due, status or total; empty = newest first.",
+              "description": "vendor, date, due or total; empty = newest first.",
               "title": "Sort",
               "type": "string"
             }
@@ -46982,6 +47469,221 @@
           }
         },
         "summary": "Create Invoice Route",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
+    "/catalog/invoices/owed": {
+      "get": {
+        "operationId": "owed_route_catalog_invoices_owed_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorsOwedResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Owed Route",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
+    "/catalog/invoices/pay": {
+      "post": {
+        "operationId": "pay_invoices_route_catalog_invoices_pay_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayInvoicesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaidInvoicesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Pay Invoices Route",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
+    "/catalog/invoices/unpay": {
+      "post": {
+        "operationId": "unpay_invoices_route_catalog_invoices_unpay_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnpayInvoicesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaidInvoicesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Unpay Invoices Route",
         "tags": [
           "catalog"
         ]

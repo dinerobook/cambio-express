@@ -29,7 +29,7 @@ import { useT } from "../../i18n";
 // The "save" button conventionally goes LAST (right-most position)
 // — match the rest of the SPA so muscle memory stays consistent.
 export function FormActions({
-  children, style, align = "end", guard, note, sticky = false,
+  children, style, align = "end", guard, note, summary, sticky = false,
 }: {
   children: ReactNode;
   style?: CSSProperties;
@@ -43,6 +43,11 @@ export function FormActions({
   /** Status text on the left while the form is clean (the pill
    *  replaces it while dirty). */
   note?: ReactNode;
+  /** The figures the form is saved on (a purchase invoice: what its
+   *  lines add up to beside the paper's total). They hold the left
+   *  side all the time, in place of the pill, and the bar is always
+   *  pinned: they are what the person looks at while typing. */
+  summary?: ReactNode;
   /** Pin to the bottom of the window even while clean — for long
    *  forms whose Save would otherwise scroll out of view. */
   sticky?: boolean;
@@ -55,11 +60,13 @@ export function FormActions({
   const className = [
     "ds-form-actions",
     align === "between" ? "ds-form-actions--between" : "",
-    sticky || dirty ? "ds-form-actions--sticky" : "",
+    sticky || dirty || summary != null ? "ds-form-actions--sticky" : "",
   ].filter(Boolean).join(" ");
   return (
     <div className={className} style={style}>
-      {status != null && status !== false && (
+      {summary != null ? (
+        <div className="ds-form-actions__summary">{summary}</div>
+      ) : status != null && status !== false && (
         <div
           key={dirty ? "dirty" : "clean"}
           className="ds-form-actions__status"

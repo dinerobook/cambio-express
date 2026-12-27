@@ -1,0 +1,128 @@
+import { useState } from "react";
+
+import {
+  payInvoices, useUnpaidInvoices, type InvoiceRow, type VendorOwed,
+} from "../api/catalog";
+import { apiErrorMessage } from "../lib/api";
+import { formatDate, isIsoDay, todayIso } from "../lib/datetime";
+import { fmtMoney2 } from "../lib/formatters";
+import { paymentBody, useHasDailyBook, type Payment } from "../lib/invoicePayment";
+import { cents } from "../lib/itemPrice";
+import { PaymentFields } from "./PaymentFields";
+import {
+  Alert, Button, Checkbox, ErrorState, Loading, Modal, ModalActions,
+} from "./ui";
+import styles from "./PayVendor.module.css";
+import { t, useT } from "../i18n";
+
+/** "Pay Coca-Cola": one payment for the invoices ticked. A store pays a
+ *  vendor's week with one check, and what went back comes off it. */
+export function PayVendor({ vendor, onClose, onPaid }: {
+  vendor: VendorOwed;
+  onClose: () => void;
+  onPaid: (ids: number[]) => void;
+}) {
+  useT(); // re-render on a language switch
+  const unpaid = useUnpaidInvoices(vendor.vendor_id);
+  return (
+    <Modal
+      open onClose={onClose}
+      title={t("inv.payVendor", { vendor: vendor.vendor_name })}
+    >
+      {unpaid.data ? (
+        <PayForm
+          rows={unpaid.data.rows} onClose={onClose} onPaid={onPaid}
+        />
+      ) : unpaid.isError ? (
+        <ErrorState
+          message={t("inv.loadFailed")}
+          onRetry={() => { void unpaid.refetch(); }}
+        />
+      ) : <Loading />}
+    </Modal>
+  );
+}
+
+function PayForm({ rows, onClose, onPaid }: {
+  rows: InvoiceRow[];
+  onClose: () => void;
+  onPaid: (ids: number[]) => void;
+}) {
+  const hasDailyBook = useHasDailyBook();
+  const [left, setLeft] = useState<ReadonlySet<number>>(new Set());
+  const [payment, setPayment] = useState<Payment>({
+    how: "check", checkNumber: "", fromRegister: true, paidOn: todayIso(),
+  });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const ticked = rows.filter((inv) => !left.has(inv.id));
+  const total = cents(ticked.reduce((sum, inv) => sum + inv.total, 0));
+  const dated = isIsoDay(payment.paidOn);
+
+  async function save() {
+    setBusy(true);
+    setError(null);
+    const ids = ticked.map((inv) => inv.id);
+    const { check_number, paid_from_register } = paymentBody(payment, hasDailyBook);
+    try {
+      await payInvoices({
+        invoice_ids: ids, paid_on: payment.paidOn, check_number, paid_from_register,
+        paid_how: payment.how === "cash" || payment.how === "bank" ? payment.how : "check",
+      });
+      onPaid(ids);
+    } catch (err) {
+      setError(apiErrorMessage(err, t("inv.payFailed")));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form
+      className="ds-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!busy && ticked.length > 0 && dated) void save();
+      }}
+    >
+      <div className={styles.invoices}>
+        {rows.map((inv) => (
+          <div key={inv.id} className={styles.invoice}>
+            <Checkbox
+              checked={!left.has(inv.id)}
+              onChange={(on) => setLeft((cur) => {
+                const next = new Set(cur);
+                if (on) next.delete(inv.id); else next.add(inv.id);
+                return next;
+              })}
+            >
+              <strong>{inv.invoice_number}</strong>{" "}
+              <span className="ds-muted">
+                {formatDate(inv.invoice_date)}
+                {inv.total < 0 && ` · ${t("bought.sentBack")}`}
+              </span>
+            </Checkbox>
+            <span className="ds-mono">{fmtMoney2(inv.total)}</span>
+          </div>
+        ))}
+      </div>
+      <PaymentFields
+        value={payment} ways={["check", "cash", "bank"]}
+        question={t("inv.howPay")}
+        onChange={(change) => setPayment((cur) => ({ ...cur, ...change }))}
+        dateError={dated ? undefined : t("invForm.dateNeeded")}
+      />
+      <p className={styles.total}>
+        <span>{t("inv.colTotal")}</span>
+        <strong className="ds-mono">{fmtMoney2(total)}</strong>
+      </p>
+      {error && <Alert tone="error">{error}</Alert>}
+      <ModalActions>
+        <Button tone="secondary" type="button" onClick={onClose}>{t("common.cancel")}</Button>
+        <Button type="submit" busy={busy} disabled={busy || ticked.length === 0 || !dated}>
+          {ticked.length > 0
+            ? t("inv.savePaid", { amount: fmtMoney2(total) }) : t("inv.tickOne")}
+        </Button>
+      </ModalActions>
+    </form>
+  );
+}

@@ -268,7 +268,10 @@ def list_departments_route(
     claims: dict[str, Any] = Depends(get_principal),
 ) -> DepartmentListResponse:
     sid = resolve_store_scope(claims)
-    require_permission(claims, "day_close", "read")
+    # A new item on a purchase invoice picks its department from this
+    # list: a person with only the Purchases box needs it too.
+    if not has_permission(claims, "purchases", "read"):
+        require_permission(claims, "day_close", "read")
     return DepartmentListResponse(departments=_department_rows(
         db, sid, list_departments(db, sid),
         may_place=has_permission(claims, "chart_of_accounts", "update"),

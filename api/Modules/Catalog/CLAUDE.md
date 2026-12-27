@@ -7,8 +7,11 @@
 > `frontend/src/components/ItemLists.tsx` (categories, price groups:
 > their tab and popup), `frontend/src/routes/ItemListPage.tsx` with
 > `frontend/src/components/ItemPicker.tsx` (one of them, with its items),
+> `frontend/src/routes/PurchaseInvoices.tsx` with
+> `frontend/src/components/PayVendor.tsx` (the vendors' bills),
 > `frontend/src/routes/PurchaseInvoiceForm.tsx` with
-> `frontend/src/components/InvoiceLines.tsx` (a vendor's bill),
+> `frontend/src/components/InvoiceLines.tsx` and
+> `frontend/src/lib/invoiceLines.ts` (one of them),
 > `frontend/src/components/StockTab.tsx`,
 > `frontend/src/routes/CountStock.tsx`,
 > `frontend/src/components/ItemStockCard.tsx` (how many are left),
@@ -64,24 +67,61 @@ nobody leaves the page to fill one:
   new items bring it when they agree, else the person types it. An item
   taken out keeps its price.
 
-## Purchases: cost, stock and the price (owner, 2026-12-25)
-- **A line is bought by the case or each** (`Services/invoices.py`): its
-  quantity and cost count that. One scan box under the lines: the same
-  code again adds one more. "Sent back" is a tick with plus figures; a
-  credit memo's total may be minus.
+## Purchases: a vendor's paper invoice (owner, 2026-12-26)
+Two steps, like the paper: somebody enters it, somebody compares it.
+
+- **It counts once it is verified** (`Services/invoices.py`). Until then
+  its goods are not in stock, its costs are not the items' and the
+  Retail P&L names it under "Not counted"; it is owed and can be paid
+  all the same. Verify is a box of its own (`purchases_verify.update`)
+  on top of Purchases Add / Edit; the bell counts what waits
+  (`purchases.to_verify`).
+- **Save refuses nothing that is only unfinished**: a new item without
+  its price, a case without its size, an item list that does not add up.
+  Verify asks for each, one at a time. A difference with the paper's
+  total is asked about, never blocked.
+- **A verified invoice that is changed is to be verified again**: its
+  vendor, number, date, tax, total or lines. Payment, due date and notes
+  are outside it. Changed and verified in one save it never stops
+  counting.
+- **The total is the paper's.** Nobody types a subtotal: the lines and
+  the tax add up beside it, and the difference is explained where it can
+  be ("That is one case of Cola", `explainGap`).
+- **One box takes everything in**: a scan, a typed number, or a part of
+  the name picked from the list. The same item twice is two; the last
+  one scanned stands on top. "Sent back" turns the next scans round,
+  with plus figures on a line of its own.
+- **A code nobody sells yet is a line at once** (`new_code`), and becomes
+  an item at Verify (`Services/invoice_lines.py`, `make_new_items`), its
+  boxes filled from the register's newest sale of it where there is one
+  (`Services/register_items.py`). Until then nothing is in the price
+  book. A delivery, a deposit or a paper bag is a charge: a line with
+  words and no item, in the cost of goods and never in stock.
+- **How it was paid** (`paid_how`): cash, check (with its number) or
+  bank; empty on an invoice paid before the question existed. Cash asks
+  which cash: only the register's own is already in the Daily book.
+  `Services/invoice_payments.py` lists what is owed per vendor and pays
+  several invoices of one vendor at once, all or none, what went back
+  taken off.
+- No photo of the paper (owner, 2026-12-26): it is scanned or typed.
+
+## Cost, stock and the price (owner, 2026-12-25)
+- **A line is bought by the case or each**: its quantity and cost count
+  that, and a scan counts one case. How many are in a case is the item's
+  own number, filled in on the line and open there.
 - **A cost has a date** (`Services/item_costs.py`, `ItemCost`). An
   invoice's cost begins on the invoice's date by itself, no box to tick;
   a sale of March is costed at March's cost. Today's cost is the newest
   invoice's; a cost typed by hand since that one was saved wins. So an
   older invoice typed late never changes today's. The invoice rows are
-  worked out from all of an item's invoices at each save
+  worked out from all of an item's verified invoices at each save
   (`settle_costs`), never patched one by one: the order they were typed
   in, a correction or a deletion cannot leave a wrong cost behind.
 - **Taking a carton off its single** (or deleting the single) leaves each
   the costs it had, as its own (`part_ways`).
 - **Nothing scanned is lost**: the invoice is not saved while a scan is
-  on its way or stands under the lines unanswered; an unknown code
-  scanned twice is two.
+  on its way or could not be looked up; an unknown code scanned twice is
+  two, and a scan counts with the cursor on a button or on nothing.
 - **No price changes by itself.** A higher cost puts the item under
   Price book → Prices to check with a price ending in 9
   (`Services/price_checks.py`): the person takes it, types another or
@@ -93,8 +133,8 @@ nobody leaves the page to fill one:
   the counts are stored. Sales are matched to the count by the minute,
   so a store without a timezone is asked for it before its first count.
   Goods counted on the date of their invoice: the person says once
-  whether they came (or went back) before the count or after it (409
-  `counted_same_day`); the answer is the line's own. An invoice dated
+  at Verify whether they came (or went back) before the count or after
+  it (409 `counted_same_day`); the answer is the line's own. An invoice dated
   ahead adds on its day. **Setting an item up another way never changes
   how many are left** (`keep_shelves`: a new scan code, a carton linked,
   taken off or deleted); only the number a carton holds does, as a
@@ -126,8 +166,7 @@ nobody leaves the page to fill one:
   (`frontend/src/lib/itemPrice.ts`) and saved as plain figures. The case
   fills the cost until a person typed another; a rebate never changes
   the cost; a suggested price ends in 9.
-- A purchase invoice's unknown code opens a short popup (`NewItemModal`:
-  code, name, department, price); the vendor and the cost are on the
-  invoice, the rest waits on the item's page.
+- An item made by a purchase invoice has its name, department, price,
+  vendor and case from there; the rest waits on the item's page.
 - Deleting is `catalog.delete`, off for every store until the platform
   turns it on. A deleted item comes back when its code is added again.

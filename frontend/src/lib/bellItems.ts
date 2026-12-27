@@ -121,6 +121,14 @@ export const BELL_ITEMS: Record<BellKind, BellItemSpec> = {
     detail: (i, c) => t("bell.payUnplacedSince", { day: dayWords(i.day, c.storeDay) }),
     to: () => "/account/chart-of-accounts?tab=payments",
   },
+  // Goods that came in and count nowhere until somebody checks the
+  // invoice with the paper.
+  "purchases.to_verify": {
+    icon: "check",
+    title: (i) => counted(i.count, "bell.toVerifyOne", "bell.toVerifyMany"),
+    detail: () => t("bell.toVerifyDetail"),
+    to: () => "/purchase-invoices?tab=to_verify",
+  },
   // A purchase raised what items cost: look at their prices.
   "price_book.cost_up": {
     icon: "cash",
