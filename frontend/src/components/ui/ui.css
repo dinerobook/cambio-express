@@ -674,6 +674,15 @@
   align-items: flex-end;
 }
 
+/* No room for both in one row: the figures go over the buttons, across
+ * the whole bar, and the help bubble's corner stays with the buttons. */
+@media (max-width: 1024px) {
+  .ds-form-actions__summary {
+    flex: 0 0 calc(100% + 4.75rem);
+    margin-right: -4.75rem;
+  }
+}
+
 /* On a phone the pill shares a row with Cancel, so a bar with three
  * buttons takes two rows and not four. */
 @media (max-width: 640px) {

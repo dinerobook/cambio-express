@@ -29,7 +29,7 @@ export function PaymentFields({ value, onChange, ways, question, dateError }: {
   const { how } = value;
   return (
     <div className={styles.row}>
-      <div role="group" aria-label={question} className={styles.ways}>
+      <div className={styles.ways}>
         <span className="ds-field__label" aria-hidden="true">{question}</span>
         <SegmentedControl<PaidHow>
           aria-label={question} fullWidth value={how}

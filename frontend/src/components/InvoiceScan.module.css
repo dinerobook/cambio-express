@@ -31,6 +31,7 @@
   padding-left: 3rem;
   border: 2px solid var(--db-neon-glow-40);
   font-size: 1.1rem;
+  text-overflow: ellipsis;
 }
 
 .row[data-back] .input :global(.ds-input) {

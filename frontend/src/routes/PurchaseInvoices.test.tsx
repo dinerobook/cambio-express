@@ -227,6 +227,25 @@ describe("what is owed", () => {
     expect(await dialog.findByText("The month is closed.")).toBeInTheDocument();
   });
 
+  it("a vendor who owes the store pays it, and is no part of what the store owes", async () => {
+    const credit = { vendor_id: 4, vendor_name: "Frito", invoices: 1, total: -13.2, next_due: null };
+    unpaid = { data: { rows: [invoiceRow({ id: 9, invoice_number: "CM-9", total: -13.2 })] } };
+    owed = { data: { rows: [MCLANE, credit], total: 1136.8 } };
+    const { unmount } = open("/purchase-invoices?tab=not_paid");
+    expect(screen.getByText(/You owe/, { selector: "p" })).toHaveTextContent("You owe $1,150.00");
+    unmount();
+
+    owed = { data: { rows: [credit], total: -13.2 } };
+    open("/purchase-invoices?tab=not_paid");
+    expect(screen.getByText(/Your vendors owe you/)).toHaveTextContent("Your vendors owe you $13.20.");
+    expect(rowOf("Frito")).toHaveTextContent("They owe you");
+    await userEvent.click(button("Got it back"));
+    const dialog = within(await screen.findByRole("dialog", { name: "Frito owes you" }));
+    expect(dialog.getByRole("group", { name: "How did they pay you?" })).toBeInTheDocument();
+    await userEvent.click(dialog.getByRole("button", { name: "Save, $13.20 received" }));
+    await waitFor(() => expect(payInvoices).toHaveBeenCalledTimes(1));
+  });
+
   it("says so when nothing is owed", () => {
     owed = { data: { rows: [], total: 0 } };
     open("/purchase-invoices?tab=not_paid");

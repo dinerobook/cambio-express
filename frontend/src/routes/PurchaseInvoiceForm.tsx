@@ -493,10 +493,12 @@ function State({ invoice, changed }: { invoice: InvoiceDetail; changed: boolean 
     const date = formatDateTime(invoice.verified_at);
     return (
       <Pill tone="success">
-        <span aria-hidden="true">✓</span>{" "}
-        {invoice.verified_by
-          ? t("invForm.verifiedBy", { name: invoice.verified_by, date })
-          : t("invForm.verifiedOn", { date })}
+        <span>
+          <span aria-hidden="true">✓ </span>
+          {invoice.verified_by
+            ? t("invForm.verifiedBy", { name: invoice.verified_by, date })
+            : t("invForm.verifiedOn", { date })}
+        </span>
       </Pill>
     );
   }

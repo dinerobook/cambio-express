@@ -16,7 +16,8 @@ import styles from "./PayVendor.module.css";
 import { t, useT } from "../i18n";
 
 /** "Pay Coca-Cola": one payment for the invoices ticked. A store pays a
- *  vendor's week with one check, and what went back comes off it. */
+ *  vendor's week with one check, and what went back comes off it. When
+ *  more went back than came in, the vendor pays the store. */
 export function PayVendor({ vendor, onClose, onPaid }: {
   vendor: VendorOwed;
   onClose: () => void;
@@ -27,7 +28,8 @@ export function PayVendor({ vendor, onClose, onPaid }: {
   return (
     <Modal
       open onClose={onClose}
-      title={t("inv.payVendor", { vendor: vendor.vendor_name })}
+      title={t(vendor.total < 0 ? "inv.vendorOwesYou" : "inv.payVendor",
+        { vendor: vendor.vendor_name })}
     >
       {unpaid.data ? (
         <PayForm
@@ -57,6 +59,7 @@ function PayForm({ rows, onClose, onPaid }: {
   const [error, setError] = useState<string | null>(null);
   const ticked = rows.filter((inv) => !left.has(inv.id));
   const total = cents(ticked.reduce((sum, inv) => sum + inv.total, 0));
+  const toUs = total < 0;
   const dated = isIsoDay(payment.paidOn);
 
   async function save() {
@@ -107,7 +110,7 @@ function PayForm({ rows, onClose, onPaid }: {
       </div>
       <PaymentFields
         value={payment} ways={["check", "cash", "bank"]}
-        question={t("inv.howPay")}
+        question={t(toUs ? "inv.howGotBack" : "inv.howPay")}
         onChange={(change) => setPayment((cur) => ({ ...cur, ...change }))}
         dateError={dated ? undefined : t("invForm.dateNeeded")}
       />
@@ -115,12 +118,14 @@ function PayForm({ rows, onClose, onPaid }: {
         <span>{t("inv.colTotal")}</span>
         <strong className="ds-mono">{fmtMoney2(total)}</strong>
       </p>
+      {toUs && <p className={`ds-muted ${styles.note}`}>{t("inv.takeOffNext")}</p>}
       {error && <Alert tone="error">{error}</Alert>}
       <ModalActions>
         <Button tone="secondary" type="button" onClick={onClose}>{t("common.cancel")}</Button>
         <Button type="submit" busy={busy} disabled={busy || ticked.length === 0 || !dated}>
           {ticked.length > 0
-            ? t("inv.savePaid", { amount: fmtMoney2(total) }) : t("inv.tickOne")}
+            ? t(toUs ? "inv.saveGotBack" : "inv.savePaid", { amount: fmtMoney2(Math.abs(total)) })
+            : t("inv.tickOne")}
         </Button>
       </ModalActions>
     </form>

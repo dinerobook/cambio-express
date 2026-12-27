@@ -17,6 +17,7 @@ import {
 import { csvMoney } from "../lib/csv";
 import { csvDate, formatDate } from "../lib/datetime";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
+import { cents } from "../lib/itemPrice";
 import { hasPermission } from "../lib/permissions";
 import { useApiErrorToast } from "../lib/useApiErrorToast";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
@@ -298,13 +299,19 @@ function Lead({ tab, toVerify, owed }: {
     );
   }
   if (tab === "not_paid" && owed && owed.rows.length > 0) {
-    const next = owed.rows.map((v) => v.next_due).filter((day) => day != null).sort()[0];
-    const amount = <strong className="ds-mono">{fmtMoney2(owed.total)}</strong>;
+    // One vendor's credit does not pay another, so it is no part of
+    // what the store has to find the money for.
+    const toPay = owed.rows.filter((v) => v.total > 0);
+    const next = toPay.map((v) => v.next_due).filter((day) => day != null).sort()[0];
+    const sum = toPay.length > 0
+      ? toPay.reduce((total, v) => total + v.total, 0) : -owed.total;
+    const amount = <strong className="ds-mono">{fmtMoney2(cents(sum))}</strong>;
+    if (sum === 0) return null;
     return (
       <p className={styles.lead}>
-        {next
-          ? tNodes("inv.leadOweDue", { amount, date: formatDate(next) })
-          : tNodes("inv.leadOwe", { amount })}
+        {toPay.length === 0 ? tNodes("inv.leadOwedToYou", { amount })
+          : next ? tNodes("inv.leadOweDue", { amount, date: formatDate(next) })
+            : tNodes("inv.leadOwe", { amount })}
       </p>
     );
   }
@@ -336,7 +343,12 @@ function owedTable({ owed, toolbar, onPay, onOpen }: {
     },
     {
       key: "total", header: t("inv.youOwe"), align: "right",
-      render: (v) => <strong className="ds-mono">{fmtMoney2(v.total)}</strong>,
+      render: (v) => (
+        <>
+          <strong className="ds-mono">{fmtMoney2(v.total)}</strong>
+          {v.total < 0 && <span className={styles.small}>{t("inv.theyOweYou")}</span>}
+        </>
+      ),
       csv: (v) => csvMoney(v.total),
     },
     {
@@ -345,7 +357,8 @@ function owedTable({ owed, toolbar, onPay, onOpen }: {
         <RowActions
           title={v.vendor_name}
           actions={[{
-            label: t("inv.pay"), tone: "primary", perm: "purchases.update",
+            label: t(v.total < 0 ? "inv.gotBack" : "inv.pay"),
+            tone: "primary", perm: "purchases.update",
             onClick: () => onPay(v),
           }]}
         />

@@ -310,8 +310,15 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  /* The words take the whole width, Remove stands in their corner. */
   .who {
-    grid-column: 1;
+    grid-area: 1 / 1 / 2 / -1;
+    padding-right: 5rem;
+  }
+
+  .remove {
+    grid-area: 1 / 2;
+    align-self: start;
   }
 
   .total {
