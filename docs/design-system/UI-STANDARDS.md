@@ -137,7 +137,7 @@ draws the rest, the same on every screen:
 | A popup's size | the card never grows past the window: its max height is the whole card (`box-sizing: border-box`; before 2026-11-19 a long popup was ~3rem taller than the screen and lost its title and Save off the edges). Widths: `sm` / `md` / `lg` for confirms, short forms, long forms; `xl` for a wide grid of inputs (the daily book's Services table). Nothing inside a popup scrolls sideways except a table in its own wrapper |
 | A popup taller than the window | three parts: the header (title + ✕) and the button row stay put and only the body between them scrolls, with a scrollbar you can see. While more is below, the content fades into the button row and the row's edge darkens; once scrolled, a line runs under the header. Tab scrolls a field clear of a pinned row (`scroll-padding`). Never a popup whose last fields sit behind Save with nothing saying it scrolls (Add a department, owner's report 2026-11-19) |
 | A popup on a phone (≤480px) | a sheet from the bottom edge, full width, rounded on top, as tall as the screen allows — the same shape as the row-actions sheet |
-| Where focus lands in a popup | on the first field — not on a label's (i) button (its tip then covered the box) and not on a date box (its calendar then covered the buttons). No field: the first button; only a date box: the card. The kit does this; never set focus by hand |
+| Where focus lands in a popup | on the first field — not on a label's (i) button (its tip then covered the box) and not on a date box (its calendar then covered the buttons). No field: the first button; only a date box: the card. The kit does this; never set focus by hand A question whose first button is the risky one ("Verify anyway"), or that has no safe one, names what gets the focus with `data-first-focus` |
 | Every button row in a popup | is `<ModalActions>` — a form shown only in popups (`BankRuleForm`, the daily book's box editors) uses it too, never `<FormActions>` or a page-local save row, so Save stays pinned. Passing `<ModalActions>` to `actions=` draws one row, not a row in a row |
 | Tabs inside a popup or a box | `<TabsBar wrap>`: they wrap onto a second line instead of hiding the last tab behind a 4px scrollbar (daily book `BoxTabs`) |
 | A page's tab strip on a phone | scrolls sideways, and `<TabsBar>` scrolls the open tab into view, so Settings → Billing never opens with "Billing" off-screen (QA, 2026-12-03) |
@@ -299,6 +299,15 @@ they go on scanning; "3 new items to finish" stands over the lines,
 with "Show only these" and one department for all. No popup opens
 between two scans. Save keeps it unfinished; only the step that makes it
 count (Verify) asks for what is missing.
+
+**A page a scanner is used on hears it everywhere** (`useScanner`,
+`src/lib/useScanner.ts`): a scanner types into whatever has the cursor
+and then presses Enter, so a scan used to end in the cost that was just
+typed, or pressed a popup's button. The hook takes every fast run of
+keys that ends in Enter, puts the box back as it was and hands the code
+over. A question open at that moment is closed, not answered. A box that
+asks for the paper's own barcode (the invoice number) says so with
+`data-own-scan` and keeps it while it is empty.
 
 An Add popup never has a route of its own. An old `/new` address
 redirects to the list with the popup open (`NavigateToAdd` →

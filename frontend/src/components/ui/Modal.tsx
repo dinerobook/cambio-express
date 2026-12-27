@@ -104,8 +104,11 @@ export function Modal({
               // The ✕ sits in the header, first in the DOM, so with no
               // field the first button of the body or the button row
               // (a confirm's Cancel) is picked, never the ✕.
+              // A question whose first button is the risky one names
+              // what has the focus itself (`data-first-focus`).
               const card = e.currentTarget as HTMLElement | null;
-              const first = card?.querySelector<HTMLElement>(FIRST_FIELD);
+              const first = card?.querySelector<HTMLElement>("[data-first-focus]")
+                ?? card?.querySelector<HTMLElement>(FIRST_FIELD);
               if (first) {
                 e.preventDefault();
                 first.focus();

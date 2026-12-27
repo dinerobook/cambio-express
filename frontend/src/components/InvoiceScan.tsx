@@ -11,6 +11,7 @@ import { fmtMoney2 } from "../lib/formatters";
 import { hasPermission } from "../lib/permissions";
 import { useDebouncedValue } from "../lib/useDebouncedValue";
 import { useInTurn } from "../lib/useInTurn";
+import { useScanner } from "../lib/useScanner";
 import { useSuggestKeys } from "../lib/useSuggestKeys";
 import { BarcodeIcon, ReceivedIcon, SentBackIcon } from "./InvoiceIcons";
 import { SuggestList, SuggestRow, SuggestStatus } from "./SuggestList";
@@ -21,8 +22,8 @@ import { useT } from "../i18n";
 // The one box everything goes through on a purchase invoice: a barcode
 // scanner types the number under the barcode and presses Enter, a person
 // may type that number, or the item's name and pick it from the list.
-// What was scanned goes on the invoice at once; only what could not be
-// looked up waits here, so nothing scanned is lost.
+// What was scanned goes on the invoice at once, wherever the cursor was;
+// only what could not be looked up waits here, so nothing scanned is lost.
 
 /** A scan that could not be looked up. It stays until it is dealt with:
  *  the next good scan must not hide it. */
@@ -38,19 +39,32 @@ interface Missed {
 
 export interface ScanHandle { focus: () => void }
 
+/** What keeps the invoice from being saved: a scan still being looked
+ *  up, or something in the box that is not on it. */
+export type Waiting = "" | "looking" | "box";
+
 const hasLetter = (text: string) => /\p{L}/u.test(text);
+/** A code with letters in it, not a name ("7up"). */
+const looksLikeCode = (text: string) =>
+  !/\s/.test(text) && text.replace(/\D/g, "").length >= 4;
 
 const isTyping = (el: EventTarget | null) =>
   el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement;
 
-export function InvoiceScan({ sentBack, onSentBack, onFound, onWaiting, said, ref }: {
+export function InvoiceScan({
+  sentBack, onSentBack, onFound, onWaiting, onScanStart, onScan, said, ref,
+}: {
   /** Which way the next scan goes. */
   sentBack: boolean;
   onSentBack: (back: boolean) => void;
   onFound: (found: ScanLookup, sentBack: boolean, times: number) => void;
   /** Something scanned is not on the invoice yet: it must not be saved
    *  without it. */
-  onWaiting: (waiting: boolean) => void;
+  onWaiting: (waiting: Waiting) => void;
+  /** Keys may be the start of a scan. */
+  onScanStart: () => void;
+  /** The scanner was used, wherever the cursor is; false = not now. */
+  onScan: (code: string) => boolean;
   /** What the last scan did. */
   said: React.ReactNode;
   ref?: Ref<ScanHandle>;
@@ -64,7 +78,9 @@ export function InvoiceScan({ sentBack, onSentBack, onFound, onWaiting, said, re
   const [missed, setMissed] = useState<Missed[]>([]);
   const [asking, setAsking] = useState(0);
   const text = code.trim();
-  const waiting = text !== "" || asking > 0 || missed.length > 0;
+  const waiting = text !== "" || missed.length > 0 ? "box" : asking > 0 ? "looking" : "";
+  // Said only when it takes a while: most answers are there at once.
+  const slow = useDebouncedValue(asking > 0, 400) && asking > 0;
   useEffect(() => onWaiting(waiting), [onWaiting, waiting]);
 
   const focus = useCallback(() => {
@@ -72,9 +88,16 @@ export function InvoiceScan({ sentBack, onSentBack, onFound, onWaiting, said, re
   }, []);
   useImperativeHandle(ref, () => ({ focus }), [focus]);
 
-  // A scan while the cursor is on a button (+ of a line, Remove) comes
-  // here too: its digits would do nothing there and its Enter would
-  // press that button.
+  useScanner((scanned) => {
+    if (!onScan(scanned)) return;
+    setCode("");
+    setOpen(false);
+    look(scanned, sentBack, 1);
+    if (!document.querySelector("[role=dialog]")) focus();
+  }, onScanStart);
+
+  // Digits typed while the cursor is on a button (+ of a line, Remove)
+  // are meant for here: they would do nothing there.
   useEffect(() => {
     function onKey(e: globalThis.KeyboardEvent) {
       if (!/^\d$/.test(e.key) || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -146,11 +169,20 @@ export function InvoiceScan({ sentBack, onSentBack, onFound, onWaiting, said, re
     focus(); // from the button too
     if (!text) return;
     if (named) {
-      if (open && rows.length > 0) pick(rows[Math.max(keys.active, 0)]);
-      else setOpen(true);
-      return;
+      if (open && rows.length > 0) return pick(rows[Math.max(keys.active, 0)]);
+      setOpen(true);
+      if (settled !== text || items.isLoading || rows.length > 0) return;
+      if (!looksLikeCode(text)) {
+        // Nothing is called that: the next scan or name takes its place.
+        box.current?.querySelector("input")?.select();
+        return;
+      }
+    } else if (!/\d/.test(text)) {
+      setCode("");
+      return miss(text, sentBack, t("item.scanBad"), false, 1);
     }
     setCode("");
+    setOpen(false);
     look(text, sentBack, 1);
   }
 
@@ -231,7 +263,9 @@ export function InvoiceScan({ sentBack, onSentBack, onFound, onWaiting, said, re
           {t("itemList.addScanned")}
         </Button>
       </div>
-      <div className={styles.said} role="status">{said}</div>
+      <div className={styles.said} role="status">
+        {slow ? t("invForm.lookingUp") : said}
+      </div>
       {missed.map((one) => (
         <Alert key={`${one.code}${one.sentBack}`} tone="error">
           <strong className="ds-mono">{one.code}</strong>{" "}

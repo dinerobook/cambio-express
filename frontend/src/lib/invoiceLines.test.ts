@@ -106,6 +106,16 @@ describe("a code the store does not sell", () => {
     });
   });
 
+  it("with only the case typed, it takes the price book's cost for that case", () => {
+    const typed = withCaseSize(addScan([], unknown(), false)[0], "12");
+    const spark = {
+      ...ITEM, id: 77, name: "Spark", pos_code: "070000000012",
+      cost: 1.5, case_size: 24, case_cost: 36, case_discount: null,
+    };
+    const [line] = addScan([typed], scanOf({ code: "070000000012", item: spark }), false);
+    expect(line).toMatchObject({ caseSize: "12", cost: 18 });
+  });
+
   it("can be a charge instead: the money stays, the code goes", () => {
     const line = asCharge(withTotal(addScan([], unknown(), false, 2)[0], 9));
     expect(lineBody(line)).toEqual({
@@ -160,6 +170,7 @@ describe("cost, total and quantity", () => {
     expect(stepped(cola(), -1).quantity).toBe("1");
     expect(stepped({ ...cola(), quantity: "2.5" }, 1).quantity).toBe("3.5");
     expect(stepped({ ...cola(), quantity: "" }, 1).quantity).toBe("1");
+    expect(stepped({ ...cola(), quantity: "0.5" }, -1).quantity).toBe("0.5");
   });
 
   it("stops a barcode scanned into a number box", () => {
@@ -167,6 +178,7 @@ describe("cost, total and quantity", () => {
     expect(lineProblem({ ...cola(), quantity: "0" })).toBe("quantity");
     expect(lineProblem(withCaseSize(cola(), "070000000012"))).toBe("caseSize");
     expect(lineProblem(withCost(cola(), 70000000012))).toBe("cost");
+    expect(lineProblem({ ...cola(), price: 70000000012 })).toBe("price");
     expect(lineProblem(cola())).toBeNull();
   });
 

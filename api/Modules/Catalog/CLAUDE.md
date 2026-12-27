@@ -121,7 +121,8 @@ Two steps, like the paper: somebody enters it, somebody compares it.
   the costs it had, as its own (`part_ways`).
 - **Nothing scanned is lost**: the invoice is not saved while a scan is
   on its way or could not be looked up; an unknown code scanned twice is
-  two, and a scan counts with the cursor on a button or on nothing.
+  two, and a scan counts wherever the cursor is, changes no box it was
+  typed into and answers no popup (`useScanner`).
 - **No price changes by itself.** A higher cost puts the item under
   Price book → Prices to check with a price ending in 9
   (`Services/price_checks.py`): the person takes it, types another or

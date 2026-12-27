@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 
@@ -10,6 +10,7 @@ import {
 import { useDepartments } from "../api/dayclose";
 import { InvoiceBar } from "../components/InvoiceBar";
 import { InvoiceLines, type Checked } from "../components/InvoiceLines";
+import type { Waiting } from "../components/InvoiceScan";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { PaymentFields } from "../components/PaymentFields";
 import { VendorModal } from "../components/PriceBookForms";
@@ -129,7 +130,7 @@ function InvoiceForm({ existing }: { existing: InvoiceDetail | null }) {
   /** Which missing things the lines show. */
   const [checked, setChecked] = useState<Checked>("no");
   // A scan is on its way, or put nothing on the invoice yet.
-  const [scanWaiting, setScanWaiting] = useState(false);
+  const [scanWaiting, setScanWaiting] = useState<Waiting>("");
   // The paper says something else than the lines: asked before Verify.
   const [unequal, setUnequal] = useState(false);
   // An item counted on the invoice's own date: asked at Verify.
@@ -149,14 +150,16 @@ function InvoiceForm({ existing }: { existing: InvoiceDetail | null }) {
   // What Verify vouches for; the payment, the due date and the notes
   // are outside it and change without a second look.
   const lineBodies = used.map(lineBody);
-  const linesChanged = useDirtyBaseline(lineBodies).dirty;
+  // (Their order is no part of it: a scan puts its line on top.)
+  const goods = lineBodies.map((l) => JSON.stringify(l)).sort();
+  const linesChanged = useDirtyBaseline(goods).dirty;
   const figuresChanged = useDirtyBaseline({
-    vendorId, number: number.trim(), invoiceDate, tax, owed, lineBodies,
+    vendorId, number: number.trim(), invoiceDate, tax, owed, goods,
   }).dirty;
   const paymentChanged = useDirtyBaseline({ payment, dayTyped }).dirty;
   const restChanged = useDirtyBaseline({ dueDate, notes: notes.trim() }).dirty;
   const dirty = figuresChanged || paymentChanged || restChanged;
-  const guard = useUnsavedGuard((dirty || scanWaiting) && !busy, {
+  const guard = useUnsavedGuard((dirty || scanWaiting !== "") && !busy, {
     message: t("invForm.unsaved"),
   });
   const clear = (field: keyof Refused) =>
@@ -167,6 +170,29 @@ function InvoiceForm({ existing }: { existing: InvoiceDetail | null }) {
     if (change.paidOn != null) setDayTyped(true);
     else if (change.how != null && !payment.paidOn) setDayTyped(false);
     clear("paidOn");
+  }
+
+  /** What was wrong may be right now: the boxes in red still say it. */
+  const changeLines = useCallback((next: LineDraft[]) => {
+    setLines(next);
+    setError(null);
+  }, []);
+  /** A line that just came on is not in red already. */
+  const added = useCallback(() => setChecked("no"), []);
+
+  /** The scanner was used. A question about the items is over with it:
+   *  there is one more. */
+  function takeScan(code: string): boolean {
+    if (busy) {
+      toast({
+        message: t("invForm.scannedWhileSaving", { code }),
+        tone: "warning", duration: 15000,
+      });
+      return false;
+    }
+    setUnequal(false);
+    setCounted(null);
+    return true;
   }
 
   function stop(message: string | null, missing: Refused = {}) {
@@ -185,7 +211,9 @@ function InvoiceForm({ existing }: { existing: InvoiceDetail | null }) {
       return stop(null, { paidOn: t("invForm.dateNeeded") });
     }
     if (used.some(lineProblem)) return stop(t("invForm.lineMissing"));
-    if (scanWaiting) return stop(t("invForm.scanWaiting"));
+    if (scanWaiting) {
+      return stop(t(scanWaiting === "looking" ? "invForm.scanLooking" : "invForm.scanWaiting"));
+    }
     if (used.length === 0 && !tax && !owed) return stop(t("invForm.nothingYet"));
     if (verify) {
       const open = newItemLines(used).filter((l) => newItemGap(l, departments) != null);
@@ -268,7 +296,8 @@ function InvoiceForm({ existing }: { existing: InvoiceDetail | null }) {
       tone: "success", duration: 9000,
       // A corrected one was verified before: there is no going back to
       // what stood on it then.
-      ...(verified || existing?.was_verified ? {} : {
+      ...(verified || existing?.was_verified
+        || !hasPermission("purchases", "update") ? {} : {
         action: {
           label: t("bell.undo"),
           onClick: () => {
@@ -309,6 +338,7 @@ function InvoiceForm({ existing }: { existing: InvoiceDetail | null }) {
       <form
         onSubmit={(e) => e.preventDefault()} autoComplete="off"
         className="ds-form ds-form--roomy"
+        inert={busy} // what changes now would not be on what is saved
       >
         <Card>
           {vendors.isError && (
@@ -341,7 +371,7 @@ function InvoiceForm({ existing }: { existing: InvoiceDetail | null }) {
             </Field>
             <Field label={t("invForm.number")} required error={refused.number}>
               <Input
-                type="text" value={number} maxLength={60}
+                type="text" value={number} maxLength={60} data-own-scan
                 onChange={(e) => { setNumber(e.target.value); clear("number"); }}
               />
             </Field>
@@ -362,8 +392,8 @@ function InvoiceForm({ existing }: { existing: InvoiceDetail | null }) {
         </Card>
         <Card>
           <InvoiceLines
-            lines={lines} setLines={setLines} checked={checked}
-            onWaiting={setScanWaiting}
+            lines={lines} setLines={changeLines} checked={checked}
+            onWaiting={setScanWaiting} onScan={takeScan} onAdded={added}
           />
         </Card>
         <Card>
@@ -395,7 +425,7 @@ function InvoiceForm({ existing }: { existing: InvoiceDetail | null }) {
               <InvoiceBar
                 lines={lines} adds={adds} paper={owed} typed={paper}
                 onPaper={setPaper}
-                onTurn={(line) => setLines(lines.map((l) => (
+                onTurn={(line) => changeLines(lines.map((l) => (
                   l.key === line.key ? { ...l, sentBack: !l.sentBack } : l
                 )))}
               />
@@ -443,7 +473,9 @@ function InvoiceForm({ existing }: { existing: InvoiceDetail | null }) {
             >
               {t("invForm.verifyAnyway")}
             </Button>
-            <Button onClick={() => setUnequal(false)}>{t("invForm.lookAtItems")}</Button>
+            <Button data-first-focus onClick={() => setUnequal(false)}>
+              {t("invForm.lookAtItems")}
+            </Button>
           </ModalActions>
         )}
       >
@@ -471,7 +503,7 @@ function InvoiceForm({ existing }: { existing: InvoiceDetail | null }) {
           </ModalActions>
         )}
       >
-        <p className={styles.ask}>
+        <p className={styles.ask} data-first-focus tabIndex={-1}>
           {t("invForm.countedBody", {
             name: counted?.more
               ? t("invForm.countedMore", { name: counted.item, count: counted.more })

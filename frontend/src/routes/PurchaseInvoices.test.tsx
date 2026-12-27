@@ -21,6 +21,7 @@ const deleteInvoice = vi.fn();
 const payInvoices = vi.fn();
 const unpayInvoices = vi.fn();
 const refetch = vi.fn();
+const purchasesChanged = vi.fn();
 const invoicesHook = vi.fn();
 const NONE: InvoiceCounts = { all: 0, to_verify: 0, not_paid: 0, cash: 0, check: 0, bank: 0 };
 
@@ -39,6 +40,7 @@ vi.mock("../api/catalog", async (importOriginal) => {
     deleteInvoice: (...a: unknown[]) => deleteInvoice(...a),
     payInvoices: (...a: unknown[]) => payInvoices(...a),
     unpayInvoices: (...a: unknown[]) => unpayInvoices(...a),
+    purchasesChanged: (...a: unknown[]) => purchasesChanged(...a),
   };
 });
 
@@ -73,6 +75,7 @@ beforeEach(() => {
   localStorage.removeItem("db.page_size.purchase-invoices");
   for (const f of [deleteInvoice, payInvoices, unpayInvoices]) f.mockReset().mockResolvedValue({ ok: true });
   refetch.mockReset();
+  purchasesChanged.mockReset();
   invoicesHook.mockReset();
   list = {
     data: {
@@ -130,6 +133,13 @@ describe("the list", () => {
     button("Open invoice McLane INV-200").focus();
     await userEvent.keyboard("{Enter}");
     expect(await screen.findByText("Navigated to /purchase-invoices/2")).toBeInTheDocument();
+  });
+
+  it("hands its tab along, so the invoice can go back to it", async () => {
+    open("/purchase-invoices?tab=check");
+    await userEvent.click(rowOf("INV-200"));
+    expect(await screen.findByText("Navigated to /purchase-invoices/2"))
+      .toHaveAttribute("data-state", JSON.stringify({ list: "?tab=check" }));
   });
 
   it("an empty store is told the first step, not shown empty tabs", () => {
@@ -193,9 +203,11 @@ describe("what is owed", () => {
       paid_on: todayIso(), paid_from_register: false,
     });
     expect(await screen.findByText("2 invoices of McLane paid.")).toBeInTheDocument();
+    expect(purchasesChanged).toHaveBeenCalledTimes(1); // the list is read anew
     expect(screen.queryByRole("dialog")).toBeNull();
     await userEvent.click(button("Undo"));
     await waitFor(() => expect(unpayInvoices).toHaveBeenCalledWith([1, 8]));
+    await waitFor(() => expect(purchasesChanged).toHaveBeenCalledTimes(2));
   });
 
   it("cash asks which cash; no invoice or no day is no payment", async () => {
@@ -262,6 +274,11 @@ describe("who may do what", () => {
     expect(screen.queryByRole("link", { name: "+ Add invoice" })).toBeNull();
     expect(screen.queryByRole("button", { name: /^Open invoice/ })).toBeNull();
     unmount();
+    list.data!.counts.to_verify = 1;
+    const toVerify = open("/purchase-invoices?tab=to_verify");
+    expect(screen.getByText("Its goods are not in stock yet.")).toBeInTheDocument();
+    expect(screen.queryByText(/Open one and check it/)).toBeNull();
+    toVerify.unmount();
     open("/purchase-invoices?tab=not_paid");
     expect(screen.queryByRole("button", { name: /^Pay/ })).toBeNull();
   });
@@ -279,6 +296,7 @@ describe("who may do what", () => {
     expect(deleteInvoice).not.toHaveBeenCalled();
     await userEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(deleteInvoice).toHaveBeenCalledWith(2));
+    await waitFor(() => expect(purchasesChanged).toHaveBeenCalledTimes(1));
   });
 });
 

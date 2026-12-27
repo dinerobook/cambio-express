@@ -108,9 +108,12 @@ export function withTotal(line: LineDraft, total: number): LineDraft {
   return withCost(line, total / (num(line.quantity) || 1));
 }
 
-/** One more, or one less; never none (that is Remove). */
+/** One more, or one less; never none (that is Remove), and one less of
+ *  half a case does not make it a whole one. */
 export function stepped(line: LineDraft, by: number): LineDraft {
-  return { ...line, quantity: String(Math.max(1, cents(num(line.quantity) + by))) };
+  const had = num(line.quantity);
+  const least = had > 0 ? Math.min(1, had) : 1;
+  return { ...line, quantity: String(Math.max(least, cents(had + by))) };
 }
 
 /** Not an item the store sells: its code goes, its money stays. */
@@ -152,7 +155,7 @@ export const isUsed = (l: LineDraft) =>
 const MOST = 1_000_000;
 const MOST_IN_A_CASE = 10_000;
 
-export type LineProblem = "quantity" | "caseSize" | "cost" | "total";
+export type LineProblem = "quantity" | "caseSize" | "cost" | "total" | "price";
 
 /** What cannot be saved as it is. */
 export function lineProblem(line: LineDraft): LineProblem | null {
@@ -160,6 +163,7 @@ export function lineProblem(line: LineDraft): LineProblem | null {
   if (!(quantity > 0) || quantity >= MOST) return "quantity";
   if (line.unit === "case" && num(line.caseSize) >= MOST_IN_A_CASE) return "caseSize";
   if (line.cost >= MOST) return "cost";
+  if (line.price >= MOST) return "price";
   return lineTotal(line) >= MOST ? "total" : null;
 }
 
@@ -263,10 +267,11 @@ function withKnown(line: LineDraft, lines: LineDraft[]): LineDraft {
 
 function becomes(line: LineDraft, item: PriceBookItem): LineDraft {
   const fresh = itemLine(item, line.sentBack);
-  return line.typed || line.caseSize ? {
+  // What was typed about it stays; the rest is the price book's now.
+  return line.typed || line.caseSize ? fromBook({
     ...fresh, key: line.key, quantity: line.quantity, unit: line.unit,
     caseSize: line.caseSize, cost: line.cost, typed: line.typed,
-  } : { ...fresh, key: line.key, quantity: line.quantity };
+  }) : { ...fresh, key: line.key, quantity: line.quantity };
 }
 
 // ── Saved lines ──────────────────────────────────────────────
@@ -334,8 +339,9 @@ export function addsUpTo(lines: LineDraft[], tax: number): number {
 /** The total of the paper as money owed. A credit memo is often printed
  *  without its minus: 47.08 for goods sent back is −47.08. */
 export function signedPaper(
-  paper: number, lines: LineDraft[], adds: number,
+  typed: number, lines: LineDraft[], adds: number,
 ): number {
+  const paper = cents(typed);
   if (!(paper > 0) || !(adds < 0)) return paper;
   const allBack = lines.filter(isUsed).every((l) => l.sentBack);
   return allBack || cents(paper + adds) === 0 ? -paper : paper;

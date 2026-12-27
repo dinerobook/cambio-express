@@ -36,8 +36,11 @@ interface ToastRecord extends ToastInput {
 
 // ── Context ──────────────────────────────────────────────────
 
+/** Shows it; what comes back takes it away before its time. */
+type PushToast = (input: ToastInput) => () => void;
+
 interface ToastContextValue {
-  push: (input: ToastInput) => void;
+  push: PushToast;
 }
 
 // Throw-on-missing-provider is the cleanest way to surface
@@ -54,7 +57,7 @@ const ToastContext = createContext<ToastContextValue | null>(null);
  *  ```
  */
 // eslint-disable-next-line react-refresh/only-export-components -- hook + provider are a tight unit, splitting them across files makes the public surface awkward; fast-refresh skip is acceptable for this single file
-export function useToast(): (input: ToastInput) => void {
+export function useToast(): PushToast {
   const ctx = useContext(ToastContext);
   if (!ctx) {
     throw new Error(
@@ -97,7 +100,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     // Monotonic-ish id — sufficient for keys, not crypto.
     const id = Date.now() + Math.floor(Math.random() * 1000);
     setItems((prev) => [...prev, { ...input, id, state: "enter" }]);
-  }, []);
+    return () => startDismiss(id);
+  }, [startDismiss]);
 
   // One context value, stable across renders.  Memoise to avoid
   // every consumer re-rendering on every toast push.

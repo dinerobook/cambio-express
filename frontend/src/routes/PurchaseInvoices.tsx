@@ -290,11 +290,11 @@ function Lead({ tab, toVerify, owed }: {
   owed: { rows: VendorOwed[]; total: number } | undefined;
 }) {
   if (tab === "to_verify" && toVerify) {
+    const stock = <strong>{t("inv.notInStockYet")}</strong>;
     return (
       <p className={styles.lead}>
-        {tNodes("inv.leadToVerify", {
-          stock: <strong>{t("inv.notInStockYet")}</strong>,
-        })}
+        {/* Opening one takes the Edit box. */}
+        {hasPermission("purchases", "update") ? tNodes("inv.leadToVerify", { stock }) : stock}
       </p>
     );
   }

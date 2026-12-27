@@ -26,6 +26,7 @@ const updateInvoice = vi.fn();
 const lookupScanCode = vi.fn();
 const createVendor = vi.fn();
 const useItemsNamed = vi.fn();
+const purchasesChanged = vi.fn();
 let vendorList: { id: number; name: string }[] = [];
 let features: string[] | undefined;
 
@@ -40,6 +41,7 @@ vi.mock("../api/catalog", async (importOriginal) => {
     updateInvoice: (...a: unknown[]) => updateInvoice(...a),
     lookupScanCode: (...a: unknown[]) => lookupScanCode(...a),
     createVendor: (...a: unknown[]) => createVendor(...a),
+    purchasesChanged: (...a: unknown[]) => purchasesChanged(...a),
   };
 });
 
@@ -74,6 +76,8 @@ const answer = (over: Partial<InvoiceDetail> = {}, more = {}) => ({
 
 /** No pause between keys: a scanner has none either. */
 const start = () => userEvent.setup({ delay: null });
+/** The hand goes from the keys to the scanner. */
+const pause = () => new Promise((resolve) => { setTimeout(resolve, 80); });
 
 const PATH = "/purchase-invoices/:id";
 function openNew() {
@@ -116,6 +120,7 @@ beforeEach(() => {
   createInvoice.mockReset().mockResolvedValue(answer());
   updateInvoice.mockReset().mockResolvedValue(answer());
   createVendor.mockReset();
+  purchasesChanged.mockReset();
   useItemsNamed.mockReset().mockReturnValue({ data: undefined, isLoading: false, isError: false });
   lookupScanCode.mockReset().mockImplementation((code: string): Promise<ScanLookup> =>
     Promise.resolve(scanOf({
@@ -176,6 +181,19 @@ describe("entering a paper invoice", () => {
     expect(toast).toBeInTheDocument();
     await user.click(button("Undo"));
     await waitFor(() => expect(updateInvoice).toHaveBeenCalledWith(8, { verify: false }));
+  });
+
+  it("offers no Undo to a person who may not change an invoice", async () => {
+    signInAs({ without: ["purchases.update"] });
+    createInvoice.mockResolvedValue(answer({ id: 8, verified_at: "2026-10-02T15:00:00Z" }));
+    const user = start();
+    openNew();
+    await header(user);
+    await scan(user, COLA);
+    await user.type(box("Total on the paper"), "20.4");
+    await user.click(button("Save and verify"));
+    await screen.findByText(/^Verified\./);
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
   });
 
   it("sends a price nobody typed to nobody who cannot change prices", async () => {
@@ -325,6 +343,88 @@ describe("the scan box", () => {
     await waitFor(() => expect(quantity("Cola 12oz")).toHaveValue("3"));
   });
 
+  it("takes a scan while the cursor is in a cost, and leaves the cost alone", async () => {
+    const user = start();
+    openNew();
+    await header(user);
+    await scan(user, COLA);
+    await type(user, quantity("Cola 12oz"), "3");
+    // Three for $34.00: a case is $11.3333…, shown as 11.33.
+    await type(user, box("Cola 12oz: total"), "34");
+    await user.click(box("Cola 12oz: cost"));
+    await pause();
+    await user.keyboard(`${MILK.pos_code}{Enter}`);
+    await waitFor(() => expect(lines()).toHaveLength(2));
+    expect(scanBox()).toHaveFocus();
+    expect(box("Cola 12oz: cost")).toHaveValue("11.33");
+    await user.type(box("Total on the paper"), "20.40");
+    await pause();
+    await user.keyboard(`${MILK.pos_code}{Enter}`);
+    await waitFor(() => expect(quantity("Milk")).toHaveValue("2"));
+    await user.click(button("Save"));
+    await waitFor(() => expect(createInvoice).toHaveBeenCalledTimes(1));
+    const body = createInvoice.mock.calls[0][0];
+    expect(body.paper_total).toBe(20.4);
+    expect(body.lines[1]).toMatchObject({ quantity: 3, line_total: 34 });
+  });
+
+  it("puts them on in the order they were scanned, however slow the first is", async () => {
+    let first: (scan: ScanLookup) => void = () => {};
+    lookupScanCode.mockReturnValueOnce(new Promise((resolve) => { first = resolve; }));
+    const user = start();
+    openNew();
+    await scan(user, COLA);
+    await scan(user, MILK.pos_code);
+    first(scanOf({ code: COLA, item: ITEM }));
+    await waitFor(() => expect(lines()).toHaveLength(2));
+    expect(lines()[0]).toHaveTextContent("Milk"); // the last one is on top
+  });
+
+  it("the next scan takes the place of a name nobody sells", async () => {
+    const user = start();
+    openNew();
+    await user.type(scanBox(), "kola");
+    await screen.findByText(/No item is called "kola"/);
+    await user.keyboard("{Enter}");
+    expect(lookupScanCode).not.toHaveBeenCalled();
+    const el = scanBox();
+    expect(el.value.slice(el.selectionStart ?? 0, el.selectionEnd ?? 0)).toBe("kola");
+    await user.keyboard(`${COLA}{Enter}`);
+    await waitFor(() => expect(quantity("Cola 12oz")).toHaveValue("1"));
+    expect(scanBox()).toHaveValue("");
+  });
+
+  it("looks a typed code with letters up; a word is no code", async () => {
+    lookupScanCode.mockResolvedValue(scanOf({ code: "AB12345" }));
+    const user = start();
+    const { unmount } = openNew();
+    fireEvent.change(scanBox(), { target: { value: "AB12345" } });
+    await screen.findByText(/No item is called "AB12345"/);
+    fireEvent.keyDown(scanBox(), { key: "Enter" });
+    await waitFor(() => expect(lines()).toHaveLength(1));
+    unmount();
+
+    signInAs({ without: ["catalog.read", "catalog.update"] });
+    lookupScanCode.mockClear();
+    openNew();
+    expect(screen.getByText("Or type the number under its barcode.")).toBeInTheDocument();
+    await user.type(box("Scan an item"), "cola{Enter}");
+    expect(await screen.findByText(/This is not a scan code/)).toBeInTheDocument();
+    expect(lookupScanCode).not.toHaveBeenCalled();
+  });
+
+  it("a sent back scan that failed goes back when it is tried again", async () => {
+    lookupScanCode.mockRejectedValueOnce(new ApiError(500, "", null));
+    const user = start();
+    openNew();
+    await user.click(button("Sent back"));
+    await scan(user, COLA);
+    await screen.findByRole("button", { name: "Try again" });
+    await user.click(button("Received"));
+    await user.click(button("Try again"));
+    expect(await screen.findByRole("button", { name: "Change to received" })).toBeInTheDocument();
+  });
+
   it("loses no scan whose lookup failed", async () => {
     lookupScanCode.mockRejectedValueOnce(new ApiError(500, "", null))
       .mockRejectedValueOnce(new ApiError(500, "", null));
@@ -360,10 +460,31 @@ describe("the scan box", () => {
     await header(user);
     await user.type(box("Total on the paper"), "20.4");
     await scan(user, COLA);
+    expect(await screen.findByText("Looking it up…")).toBeInTheDocument();
     await user.click(button("Save"));
     expect(createInvoice).not.toHaveBeenCalled();
+    expect(screen.getByText(/The last scan is still being looked up/)).toBeInTheDocument();
     found(scanOf({ code: COLA, item: ITEM }));
     await waitFor(() => expect(quantity("Cola 12oz")).toHaveValue("1"));
+    expect(screen.queryByText(/The last scan is still being looked up/)).toBeNull();
+  });
+
+  it("says so when something is scanned while the invoice is being saved", async () => {
+    let saved: (result: unknown) => void = () => {};
+    createInvoice.mockReturnValue(new Promise((resolve) => { saved = resolve; }));
+    const user = start();
+    openNew();
+    await header(user);
+    await scan(user, COLA);
+    await user.click(button("Save"));
+    expect(document.querySelector("form")).toHaveAttribute("inert");
+    lookupScanCode.mockClear();
+    await user.keyboard(`${MILK.pos_code}{Enter}`);
+    expect(await screen.findByText(/041383090219 was scanned while the invoice/))
+      .toBeInTheDocument();
+    expect(lookupScanCode).not.toHaveBeenCalled();
+    saved(answer());
+    await leftFor("/purchase-invoices");
   });
 
   it("puts goods sent back on a line of their own, off the total", async () => {
@@ -472,10 +593,12 @@ describe("new items", () => {
     await scan(user, NEW);
     await type(user, box(`${NEW}: total`), "18");
     await user.click(button("Save and verify"));
-    expect(screen.getByText("Finish 1 new item first. Or press Save and verify later."))
+    expect(screen.getByText('Finish 1 new item first, or press "Save" and finish it later.'))
       .toBeInTheDocument();
     expect(screen.getByText("Type the item's name.")).toBeInTheDocument();
     await user.type(box("Item name"), "Spark 16oz");
+    // Something was done about it: the bar does not go on asking.
+    expect(screen.queryByText(/Finish 1 new item first/)).toBeNull();
     expect(screen.getByText("Pick a department.")).toBeInTheDocument();
     await user.selectOptions(box("Department"), "2");
     await user.type(box("Sells at"), "2.49");
@@ -488,6 +611,44 @@ describe("new items", () => {
       item_id: null, new_code: NEW, description: "Spark 16oz",
       new_department_id: 2, new_price: 2.49, buy_unit: "case", units_per_case: null,
     })]);
+  });
+
+  it("one scanned after the press is not in red at once", async () => {
+    const user = start();
+    openNew();
+    await header(user);
+    await scan(user, NEW);
+    await user.click(button("Save and verify"));
+    expect(screen.getByText("Type the item's name.")).toBeInTheDocument();
+    await scan(user, NEW2);
+    await waitFor(() => expect(lines()).toHaveLength(2));
+    expect(screen.queryByText("Type the item's name.")).toBeNull();
+    // Two of them, told apart by their code.
+    expect(box(`${NEW}: item name`)).not.toBe(box(`${NEW2}: item name`));
+  });
+
+  it("a barcode is no price", async () => {
+    const user = start();
+    openNew();
+    await header(user);
+    await scan(user, NEW);
+    fireEvent.change(box("Sells at"), { target: { value: "01234565" } });
+    await user.click(button("Save"));
+    expect(screen.getByText("Check this amount.")).toBeInTheDocument();
+    expect(createInvoice).not.toHaveBeenCalled();
+  });
+
+  it("a line with something wrong is not hidden with the finished ones", async () => {
+    const user = start();
+    openNew();
+    await header(user);
+    await scan(user, COLA);
+    await scan(user, NEW);
+    await user.clear(quantity("Cola 12oz"));
+    await user.click(button("Show only these"));
+    expect(screen.queryByRole("button", { name: "Remove Cola 12oz" })).toBeNull();
+    await user.click(button("Save"));
+    expect(button("Remove Cola 12oz")).toBeInTheDocument();
   });
 
   it("one department for all of them, and only them on the page", async () => {
@@ -516,6 +677,48 @@ describe("new items", () => {
     expect(box("What the charge is for")).toHaveValue(NEW);
     await user.click(button("Undo"));
     expect(screen.getByText("1 new item to finish")).toBeInTheDocument();
+    // An Undo of this page does not outlive it.
+    await user.click(button(`Remove ${NEW}`));
+    expect(screen.getAllByRole("button", { name: "Undo" })).not.toHaveLength(0);
+    await header(user);
+    await scan(user, COLA);
+    await user.click(button("Save"));
+    await leftFor("/purchase-invoices");
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Undo" })).toBeNull());
+  });
+});
+
+describe("a question, and the scanner", () => {
+  it("answers none: the item goes on, and nothing is verified", async () => {
+    const user = start();
+    openNew();
+    await header(user);
+    await scan(user, COLA);
+    await user.type(box("Total on the paper"), "30");
+    await user.click(button("Save and verify"));
+    await screen.findByRole("dialog");
+    expect(button("Look at the items")).toHaveFocus();
+    await user.keyboard(`${MILK.pos_code}{Enter}`);
+    await waitFor(() => expect(lines()).toHaveLength(2));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(createInvoice).not.toHaveBeenCalled();
+  });
+
+  it("goods or count first: the scan is no answer either", async () => {
+    createInvoice.mockRejectedValueOnce(new ApiError(409, "", {
+      detail: { code: "counted_same_day", item: "Cola 12oz", more: 0 },
+    }));
+    const user = start();
+    openNew();
+    await header(user);
+    await scan(user, COLA);
+    await user.type(box("Total on the paper"), "20.4");
+    await user.click(button("Save and verify"));
+    await screen.findByRole("dialog");
+    expect(button("Before I counted")).not.toHaveFocus();
+    await user.keyboard(`${MILK.pos_code}{Enter}`);
+    await waitFor(() => expect(lines()).toHaveLength(2));
+    expect(createInvoice).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -729,9 +932,54 @@ describe("a saved invoice", () => {
   it("goes back to the tab it was opened from", async () => {
     // The list hands its own search along; without it, the plain list.
     const user = start();
-    openSaved({ verified_at: "2026-10-02T15:00:00Z" });
+    const verified = { verified_at: "2026-10-02T15:00:00Z" };
+    const { unmount } = openSaved(verified);
     await user.click(button("Close"));
     await leftFor("/purchase-invoices");
+    unmount();
+
+    useInvoice.mockReturnValue(loaded(invoiceDetail(verified)));
+    const { router } = renderRouteWithGuard(<PurchaseInvoiceForm />, {
+      path: PATH, at: "/purchase-invoices/5", state: { list: "?tab=to_verify" },
+    });
+    await user.click(button("Check"));
+    await user.click(button("Save"));
+    await leftFor("/purchase-invoices");
+    expect(router.state.location.search).toBe("?tab=to_verify");
+    // Every list, the price book and the P&L read it anew.
+    expect(purchasesChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it("a scan too many, taken back, changes nothing", async () => {
+    const user = start();
+    openSaved({
+      verified_at: "2026-10-02T15:00:00Z", was_verified: true,
+      lines: [
+        invoiceLine({ id: 1 }),
+        invoiceLine({ id: 2, item_id: MILK.id, item_name: "Milk", item_pos_code: MILK.pos_code }),
+      ],
+    });
+    await scan(user, MILK.pos_code);
+    expect(await screen.findByText("Changed, verify again")).toBeInTheDocument();
+    await user.click(button("One less of Milk"));
+    expect(screen.queryByText("Changed, verify again")).toBeNull();
+    expect(button("Close")).toBeInTheDocument();
+  });
+
+  it("not paid, then paid: the day is today, not the invoice's", async () => {
+    const user = start();
+    openSaved();
+    await user.click(button("Cash"));
+    expect(box("Paid on")).not.toHaveValue("2026-10-01");
+  });
+
+  it("says no \"was\" on a verified one: that cost may be a later one", () => {
+    const dearer = { lines: [invoiceLine({ item_cost: 0.5 })] };
+    const { unmount } = openSaved(dearer);
+    expect(screen.getByText(/was \$0\.50/)).toBeInTheDocument();
+    unmount();
+    openSaved({ ...dearer, verified_at: "2026-10-02T15:00:00Z" });
+    expect(screen.queryByText(/was \$0\.50/)).toBeNull();
   });
 
   it("a failed load offers Retry; a failed refresh takes nothing away", async () => {

@@ -60,8 +60,10 @@ export function signInAs(
  *  sidebar's path) and see the unsaved-changes prompt. */
 export function renderRouteWithGuard(
   element: ReactElement,
-  { path = "/", at = path, from }: {
+  { path = "/", at = path, from, state }: {
     path?: string; at?: string;
+    /** What the page it came from handed along (`location.state`). */
+    state?: unknown;
     /** A page in history before `at`, so the back button has somewhere to go. */
     from?: string;
   } = {},
@@ -82,7 +84,7 @@ export function renderRouteWithGuard(
         </>
       ),
     }],
-    { initialEntries: from ? [from, at] : [at] },
+    { initialEntries: [...(from ? [from] : []), state == null ? at : { pathname: at, state }] },
   );
   const result = render(
     <QueryClientProvider client={qc}>

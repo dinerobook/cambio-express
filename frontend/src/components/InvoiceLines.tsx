@@ -13,7 +13,8 @@ import {
   type BuyUnit, type LineDraft,
 } from "../lib/invoiceLines";
 import { marginOf } from "../lib/itemPrice";
-import { InvoiceScan, type ScanHandle } from "./InvoiceScan";
+import { hasPermission } from "../lib/permissions";
+import { InvoiceScan, type ScanHandle, type Waiting } from "./InvoiceScan";
 import {
   Button, EmptyState, ErrorState, Field, Input, MoneyInput, Pill,
   Section, Select, useToast,
@@ -36,7 +37,7 @@ interface Said { name: string; quantity: string; back: boolean; fresh: boolean }
 interface LineActions {
   patch: (key: string, change: (line: LineDraft) => LineDraft) => void;
   patchNew: (code: string, change: Parameters<typeof patchNewItem>[2]) => void;
-  remove: (line: LineDraft) => void;
+  remove: (line: LineDraft, byKeyboard: boolean) => void;
   toCharge: (line: LineDraft) => void;
 }
 
@@ -45,14 +46,20 @@ export type Checked = "no" | "save" | "verify";
 
 const amount = (line: LineDraft) => (line.unit === "case"
   ? tn("invForm.nCases", Number(line.quantity) || 0, fmtQuantity)
-  : t("invForm.nEach", { count: fmtQuantity(Number(line.quantity) || 0) }));
+  : tn("invForm.nPieces", Number(line.quantity) || 0, fmtQuantity));
 
-export function InvoiceLines({ lines, setLines, checked, onWaiting }: {
+export function InvoiceLines({
+  lines, setLines, checked, onWaiting, onScan, onAdded,
+}: {
   lines: LineDraft[];
   setLines: (next: LineDraft[]) => void;
   checked: Checked;
   /** Something scanned is not on the invoice yet. */
-  onWaiting: (waiting: boolean) => void;
+  onWaiting: (waiting: Waiting) => void;
+  /** The scanner was used; false = the page takes nothing now. */
+  onScan: (code: string) => boolean;
+  /** An item went on the invoice. */
+  onAdded: () => void;
 }) {
   useT(); // re-render on a language switch
   const toast = useToast();
@@ -86,7 +93,19 @@ export function InvoiceLines({ lines, setLines, checked, onWaiting }: {
     });
     setHot((cur) => ({ key: line.key, n: (cur?.n ?? 0) + 1 }));
     setHidden((cur) => cur && new Set([...cur].filter((key) => key !== line.key)));
-  }, [put]);
+    onAdded();
+  }, [put, onAdded]);
+
+  // A scan while the cursor is in a box of a line leaves the line as it
+  // was: also its cost, which is kept finer than the box shows it.
+  const before = useRef(lines);
+  const onScanStart = useCallback(() => { before.current = now.current; }, []);
+  const taken = useCallback((code: string) => {
+    const at = document.activeElement?.closest<HTMLElement>("[data-line]")?.dataset.line;
+    const was = before.current.find((l) => l.key === at);
+    if (was) put(now.current.map((l) => (l.key === at ? was : l)));
+    return onScan(code);
+  }, [put, onScan]);
 
   // Never under the bar at the bottom: seen without a hand on the mouse.
   useEffect(() => {
@@ -98,25 +117,30 @@ export function InvoiceLines({ lines, setLines, checked, onWaiting }: {
     const rest = now.current.filter((l) => l.key !== line.key);
     put([...rest.slice(0, at), line, ...rest.slice(at)]);
   }, [put]);
+  // "Undo" is about this page: it goes when the page does.
+  const undos = useRef<(() => void)[]>([]);
+  useEffect(() => () => undos.current.forEach((close) => close()), []);
   const actions: LineActions = useMemo(() => {
     const undo = (line: LineDraft, message: string) => {
       const at = now.current.findIndex((l) => l.key === line.key);
-      toast({
+      undos.current.push(toast({
         message, tone: "info", duration: 9000,
         action: { label: t("bell.undo"), onClick: () => putBack(line, at) },
-      });
+      }));
     };
     return {
       patch: (key, change) =>
         put(now.current.map((l) => (l.key === key ? change(l) : l))),
       patchNew: (code, change) => put(patchNewItem(now.current, code, change)),
-      remove: (line) => {
+      remove: (line, byKeyboard) => {
         if (isUsed(line)) {
           undo(line, t("invForm.removed", {
             name: line.name || line.code || t("invForm.charge"),
           }));
         }
         put(now.current.filter((l) => l.key !== line.key));
+        // The button is gone; on a phone the keyboard stays down.
+        if (byKeyboard) scan.current?.focus();
       },
       toCharge: (line) => {
         undo(line, t("invForm.notItemDone", { name: line.name || line.code }));
@@ -177,6 +201,7 @@ export function InvoiceLines({ lines, setLines, checked, onWaiting }: {
       <InvoiceScan
         ref={scan} sentBack={sentBack} onSentBack={setSentBack}
         onFound={onFound} onWaiting={onWaiting}
+        onScanStart={onScanStart} onScan={taken}
         said={said == null ? t("invForm.scanHelp") : (
           <>
             {said.fresh
@@ -225,7 +250,9 @@ export function InvoiceLines({ lines, setLines, checked, onWaiting }: {
         </div>
       )}
       {lines.length === 0 ? (
-        <EmptyState title={t("invForm.emptyTitle")} body={t("invForm.emptyBody")} />
+        <EmptyState title={t("invForm.emptyTitle")} body={t(
+          hasPermission("catalog", "read") ? "invForm.emptyBody" : "invForm.emptyBodyCode",
+        )} />
       ) : (
         <div className={styles.lines}>
           <div className={`${styles.columns} ${styles.head}`} aria-hidden="true">
@@ -289,7 +316,7 @@ const Line = memo(function Line({
   const change = (next: (l: LineDraft) => LineDraft) => actions.patch(line.key, next);
   return (
     <li
-      className={styles.line} onKeyDown={onEnter}
+      className={styles.line} onKeyDown={onEnter} data-line={line.key}
       data-new={fresh || undefined} data-flash={flash ?? undefined}
     >
       <div className={styles.columns}>
@@ -385,7 +412,7 @@ const Line = memo(function Line({
         <Button
           tone="ghost" className={styles.remove}
           aria-label={t("invForm.removeOf", { name })}
-          onClick={() => actions.remove(line)}
+          onClick={(e) => actions.remove(line, e.detail === 0)}
         >
           {t("invForm.remove")}
         </Button>
@@ -398,6 +425,7 @@ const Line = memo(function Line({
           >
             <Input
               type="text" value={line.name} maxLength={160}
+              aria-label={t("invForm.nameOf", { code: line.code })}
               onChange={(e) => actions.patchNew(line.code, { name: e.target.value })}
             />
           </Field>
@@ -407,6 +435,7 @@ const Line = memo(function Line({
               error={gap === "department" ? t("invForm.departmentNeeded") : undefined}
             >
               <Select
+                aria-label={t("invForm.departmentOf", { code: line.code })}
                 value={departments.some((d) => d.id === line.departmentId)
                   ? String(line.departmentId) : ""}
                 onChange={(e) => actions.patchNew(
@@ -419,8 +448,10 @@ const Line = memo(function Line({
           )}
           <MoneyInput
             label={t("invForm.sellsAt")} value={line.price} fullWidth
+            aria-label={t("invForm.sellsAtOf", { code: line.code })}
             onChange={(price) => actions.patchNew(line.code, { price })}
-            error={gap === "price" ? t("invForm.priceNeeded") : undefined}
+            error={problem === "price" ? t("invForm.tooMuch")
+              : gap === "price" ? t("invForm.priceNeeded") : undefined}
           />
           <Button
             tone="ghost" className={styles.notItem}
@@ -485,7 +516,6 @@ function Quantity({ line, name, error, change }: {
   const id = useId();
   return (
     <div
-      role="group" aria-label={t("invForm.quantityOf", { name })}
       className={error ? "ds-field ds-field--invalid" : "ds-field"}
     >
       <span className="ds-field__label" aria-hidden="true">{t("invForm.quantity")}</span>
