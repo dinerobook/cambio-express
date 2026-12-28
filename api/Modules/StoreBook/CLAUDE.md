@@ -41,7 +41,8 @@ Modisoft; until then Sales and Tenders, and the code keeps the keys
   (`BACKLOG.md`). Every line is one money box. The gallons box beside
   Fuel and the month page's Total gallons went on 2026-12-28 (owner,
   "Haan, hata do"): gallons are typed and read on the Fuel book, by
-  grade. Days filled before keep theirs in the table
+  grade, where a store has it (`fuel_book`, opt-in); a store without it
+  keeps no gallons. Days filled before keep theirs in the table
   (`RETIRED_COUNT_FIELDS`), and their register figure in thousandths
   among the originals: read originals through `money_originals`, or it
   would pass for cents. Deposit & balance has no built-in line: the day page

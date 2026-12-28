@@ -180,8 +180,8 @@ class StoreBookDayResponse(BaseModel):
     store_id: int
     values: dict[str, int]
     # Only for a page left open from before the gallons box went
-    # (2026-12-28): its code reads this and breaks without it. Always
-    # empty of figures; goes with ``StoreBookUpdateRequest.counts``.
+    # (2026-12-28): its code reads this and breaks without it. The one
+    # key is always 0; goes with ``StoreBookUpdateRequest.counts``.
     counts: dict[str, float] = Field(
         default_factory=lambda: {"fuel_gallons": 0.0},
     )
