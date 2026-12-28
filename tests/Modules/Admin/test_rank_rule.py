@@ -338,10 +338,15 @@ def test_employee_cannot_link_or_reidentify_an_admin_login(
     # An admin's own HR record, linked to the admin login (legit).
     r = client.post(
         "/api/v2/admin/employees", headers=_h(admin_tok),
-        json={"name": "Store Admin", "user_id": test_admin_id},
+        json={"name": "Store Admin"},
     )
     assert r.status_code == 201, r.text
     admin_rec = r.get_json()["id"]
+    r = client.post(
+        f"/api/v2/admin/employees/{admin_rec}/link", headers=_h(admin_tok),
+        json={"user_id": test_admin_id},
+    )
+    assert r.status_code == 200, r.text
     before = _admin_username(test_admin_id)
 
     restore = _give_employee_team_rights(test_store_id, create=True)
@@ -352,12 +357,6 @@ def test_employee_cannot_link_or_reidentify_an_admin_login(
             client, test_store_id, "hub.emp@test.com", password="pw12345678",
         )
 
-        # Deny: create a record pointing at the admin's login.
-        r = client.post(
-            "/api/v2/admin/employees", headers=_h(tok),
-            json={"name": "Boss record", "user_id": test_admin_id},
-        )
-        assert r.status_code == 403, r.text
         # Deny: move the admin's sign-in through their HR record.
         for body in ({"email": "attacker@evil.com"},
                      {"phone": "+1 305 555 0100"}):
@@ -405,11 +404,6 @@ def test_employee_cannot_link_or_reidentify_an_admin_login(
             f"/api/v2/admin/employees/{plain}/link", headers=_h(tok),
         )
         assert r.status_code == 200, r.text
-        r = client.post(
-            "/api/v2/admin/employees", headers=_h(tok),
-            json={"name": "Buddy record", "user_id": buddy},
-        )
-        assert r.status_code == 201, r.text
         # HR-only fields on the admin's record do not touch a login.
         r = client.patch(
             f"/api/v2/admin/employees/{admin_rec}", headers=_h(tok),

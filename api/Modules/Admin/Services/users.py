@@ -213,9 +213,10 @@ def delete_store_login(db: Session, store_id: int, user: User) -> str:
     from api.Core.Clock import utc_now
     from api.Core.Permissions import clear_user_permissions
     from api.Modules.Auth.Models import PasswordResetToken
+    from api.Modules.Admin.Services.employees import let_login_go
     from api.Modules.Auth.Services.members import store_admin_ids
     from api.Modules.Auth.Services.principal import revoke_refresh_tokens
-    from api.Modules.Tenancy.Models import Store, StoreEmployee, StoreMember
+    from api.Modules.Tenancy.Models import Store, StoreMember
     uid = int(user.id)
     if (user.role or "") == "admin" and store_admin_ids(db, store_id) <= {uid}:
         raise LastAdminError(
@@ -242,11 +243,10 @@ def delete_store_login(db: Session, store_id: int, user: User) -> str:
     db.query(StoreMember).filter(StoreMember.user_id == uid).delete(
         synchronize_session=False,
     )
-    # The HR record keeps its history but no longer points at the
-    # deleted login, so a new login can be linked to it.
-    db.query(StoreEmployee).filter(StoreEmployee.user_id == uid).update(
-        {StoreEmployee.user_id: None}, synchronize_session=False,
-    )
+    # Their row on Employees goes when nothing is on it; one with
+    # history stays, without a login, so a new login can be linked to it.
+    for sid in (int(store_id), *(int(m.store_id) for m in memberships)):
+        let_login_go(db, user, sid)
     # Every way back in closes: sessions, unused reset links, and the
     # old password (a random one nobody knows).
     revoke_refresh_tokens(db, user_id=uid)

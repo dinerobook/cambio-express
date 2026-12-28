@@ -1,0 +1,97 @@
+# Employees: every person once, and the test that holds it
+
+> `tests/Modules/Admin/test_people_scenarios_table.py` fails when a test
+> named here is gone. **Changing Employees, a login or an invite: find
+> your rows first.** The rules are in the header of
+> `Services/employees.py` and in `api/Modules/Auth/INVARIANTS.md` ("One
+> person, one line"). (Owner, 2026-12-28: "banda ek hi bar banega, admin
+> bhi ek terha ka employee hi ha".)
+
+A person at a store is one `StoreEmployee` row. Their login, their own or
+one from another store, hangs on that row. "Nothing on it" below means:
+payroll off, no pay details, no hours, shifts, passkey or transfers.
+
+Written `File: title`, a test is a page test (`File.test.tsx`).
+
+## A login is made
+| What happens | What is right | Test |
+|---|---|---|
+| Somebody signs a store up | Its Admin is on Employees, payroll off | `test_a_new_stores_admin_is_on_employees` |
+| The superadmin adds a store | The same | `test_the_superadmins_new_store_has_its_admin_on_employees` |
+| A login is made at the store | One line, with that login | `test_a_login_made_at_the_store_is_one_line` |
+| It is made with the email of a person already there | That person gets it | `test_a_login_with_a_persons_email_is_that_person` |
+| Somebody joins by an invite that named nobody | One new line, payroll off | `test_joining_by_an_invite_makes_one_line` |
+| An invite is sent to the email of a person with no login | It is that person's invite | `test_an_invite_to_a_persons_email_is_that_persons` |
+| A person of another store accepts | One line here; their own store and profile unchanged | `test_a_person_from_another_store_is_one_line_here_too` |
+| They accept an invite made for a person already on the list | That line, not a second | `test_a_person_from_another_store_takes_the_line_the_invite_was_for` |
+
+## Logins from before
+| What happens | What is right | Test |
+|---|---|---|
+| A login without a line, at the next start | It gets one, payroll off | `test_start_gives_every_old_login_its_line` |
+| A line with the same email and no login | Joined | `test_start_joins_the_same_email` |
+| The same full name, one line and one login | Joined, on the login's email, and the log says so | `test_start_joins_the_same_name_when_there_is_one_of_each` |
+| The same name twice | Nobody is guessed at: each login gets its own line | `test_start_does_not_guess_between_two_of_a_name` |
+| A deleted login, a platform login | No line | `test_start_leaves_deleted_and_platform_logins_out` |
+| The start runs again | Nothing changes | `test_a_second_start_changes_nothing` |
+| A person's line and login held two emails | The page shows the one they sign in with | `test_the_page_shows_the_email_they_sign_in_with` |
+
+## Adding and changing
+| What happens | What is right | Test |
+|---|---|---|
+| Add employee with the email of somebody here | Refused, and it says who | `test_adding_an_email_that_is_here_names_that_person` |
+| The same, on the page | Their page opens | `Employees: opens the person when the email is already here` |
+| By someone who may not change people | The box says who has it | `Employees: names the person when the viewer may not open them` |
+| In other letters, or with blanks | Still that person | `test_adding_an_email_that_is_here_names_that_person` |
+| The email of a person at a store of somebody else's | Added; nothing is said about it | `test_an_email_of_another_store_is_not_given_away` |
+| No email | Added | `test_people_without_an_email_are_added` |
+| A person's email changed to somebody else's | Refused, nothing written | `test_changing_an_email_to_somebody_elses_is_refused` |
+| Saved again as it was | Saved | `test_saving_a_person_again_changes_nothing_about_their_login` |
+| An old login with a username only is saved | Saved; the username still signs them in | `test_an_old_username_login_can_be_saved` |
+| It is given an email and a phone | The username, the email and the phone all sign them in, after picking the store too | `test_an_old_username_keeps_working_beside_an_email` |
+| The email of a person from another store | Theirs: shown, never changed here | `test_the_email_of_a_person_from_another_store_is_theirs` |
+
+## Two lines that are one person
+| What happens | What is right | Test |
+|---|---|---|
+| A login is linked to a person | One line: the one the login had goes | `test_linking_a_login_leaves_one_line` |
+| The login's own line has hours or pay on it | Refused: nothing with history is deleted | `test_linking_never_deletes_a_line_with_something_on_it` |
+| The person already has a login | Refused | `test_a_person_with_a_login_takes_no_second` |
+| Unlinked | Two people: the login keeps a line of its own | `test_unlinking_makes_two_people_each_once` |
+
+## A login goes
+| What happens | What is right | Test |
+|---|---|---|
+| Deleted, nothing on the line | The line goes too | `test_deleting_a_login_takes_its_empty_line` |
+| Deleted, with something on it | The person stays, without a login | `test_deleting_a_login_keeps_a_person_with_hours` |
+| A person from another store is removed here | Off the list, or kept switched off when they have hours | `test_removing_a_person_from_another_store` |
+| Their own store is cleaned up for good | The line here stays, without a login | `test_cleaning_up_their_own_store_leaves_the_line_here` |
+
+## Who may
+| What happens | What is right | Test |
+|---|---|---|
+| A cashier with Users Edit and a person above them | Refused, from another store too | `test_a_person_above_you_is_not_yours_to_change` |
+| Another store's person | Not found | `test_another_stores_people_stay_theirs` |
+| The only Admin comes from another store | No change of role, no remove | `Employees: offers no change of role or remove for the only Admin` |
+| View only | The list, no buttons | `Employees: hides every action from a viewer with view rights only` |
+
+## Payroll on and off
+| What happens | What is right | Test |
+|---|---|---|
+| Everyone who was on the list before | On | `test_people_from_before_have_payroll_on` |
+| Added by hand | On, as the form says; off when it is switched off | `test_payroll_is_what_the_form_said` |
+| Made with a login | Off until it is switched on | `test_a_new_stores_admin_is_on_employees` |
+| Switched off on the person's page | The other payroll boxes go | `EmployeeForm: shows the payroll boxes only while payroll is on` |
+| Switched on again | They come back as they were | `test_switching_payroll_off_keeps_what_was_typed` |
+| New entry on Payroll | Only people with payroll on | `AdminTimeClock: offers only people with payroll on for a new entry` |
+| Nobody has payroll on | It says where to switch it on | `AdminTimeClock: says where to switch payroll on when nobody has it` |
+| An entry sent for a person with payroll off | Refused | `test_no_new_entry_for_a_person_with_payroll_off` |
+| Hours from before it was switched off | Still there, and can be corrected | `test_old_hours_stay_when_payroll_is_switched_off` |
+
+## The lists
+| What happens | What is right | Test |
+|---|---|---|
+| Employees | One list: no second one for logins, none for other stores | `Employees: has one list for everybody` |
+| A person waiting on an invite | Says so on their line, and is not listed again below | `Employees: shows a waiting invite on the person's own line` |
+| The superadmin's Users, a login whose name is its email | The email once | `SuperadminUsers: writes the email once` |
+| A store's Users on the superadmin's store page | The email once | `SuperadminStoreDrill: writes the email once` |

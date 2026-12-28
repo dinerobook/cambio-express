@@ -410,7 +410,9 @@ def _purge_user_scoped_rows(db: Session, store_id: int) -> None:
         LoginEvent, Passkey, PasswordResetToken, RecoveryCode, RefreshToken,
         TrustedBrowser,
     )
-    from api.Modules.Tenancy.Models import OwnerConnectCode, StoreMember, User
+    from api.Modules.Tenancy.Models import (
+        OwnerConnectCode, StoreEmployee, StoreMember, User,
+    )
     from api.Modules.Webhooks.Models import EmailEvent
     # An owner connect code this store redeemed keeps its owner's
     # history; only the pointers at the doomed store / admin go.
@@ -449,6 +451,15 @@ def _purge_user_scoped_rows(db: Session, store_id: int) -> None:
               .filter(getattr(model, "user_id").in_(user_ids))
               .delete(synchronize_session=False)
         )
+    # Their line on ANOTHER store's Employees page is that store's: it
+    # stays, switched off and without a login.
+    (
+        db.query(StoreEmployee)
+          .filter(StoreEmployee.user_id.in_(user_ids),
+                  StoreEmployee.store_id != store_id)
+          .update({"user_id": None, "is_active": False},
+                  synchronize_session=False)
+    )
     # EmailEvent.user_id is a nullable FK; null it so the event
     # history (useful for post-purge forensics) doesn't block the
     # User delete.

@@ -47,7 +47,9 @@ def test_the_admin_of_a_store_without_money_services_gets_the_roster(
     # ...the time clock's is not, and holds only the active people.
     r = client.get("/api/v2/timeclock/roster", headers=_h(tok))
     assert r.status_code == 200, r.text
-    assert r.get_json()["employees"] == [{"id": ana, "name": "Ana"}]
+    assert r.get_json()["employees"] == [
+        {"id": ana, "name": "Ana", "payroll_enabled": True},
+    ]
 
 
 def test_the_roster_needs_the_time_clock_or_the_schedule(client, test_store_id):
@@ -60,9 +62,17 @@ def test_the_roster_needs_the_time_clock_or_the_schedule(client, test_store_id):
         db.session.add(u)
         db.session.commit()
         uid = u.id
+    _person(test_store_id, "Ana")
     set_user_permissions(test_store_id, uid, {"reports": {"read": True}})
     tok = login_employee(client, test_store_id, "nobox@x.com", "pw12345678")
     assert client.get("/api/v2/timeclock/roster", headers=_h(tok)).status_code == 403
     set_user_permissions(test_store_id, uid, {"time_clock": {"read": True}})
     tok = login_employee(client, test_store_id, "nobox@x.com", "pw12345678")
-    assert client.get("/api/v2/timeclock/roster", headers=_h(tok)).status_code == 200
+    r = client.get("/api/v2/timeclock/roster", headers=_h(tok))
+    assert r.status_code == 200
+    # Who is in payroll is for the Payroll box alone.
+    assert [e["payroll_enabled"] for e in r.get_json()["employees"]] == [None]
+    set_user_permissions(test_store_id, uid, {"payroll": {"update": True}})
+    tok = login_employee(client, test_store_id, "nobox@x.com", "pw12345678")
+    r = client.get("/api/v2/timeclock/roster", headers=_h(tok))
+    assert [e["payroll_enabled"] for e in r.get_json()["employees"]] == [True]

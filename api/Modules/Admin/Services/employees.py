@@ -1,54 +1,58 @@
-"""Unified Employees hub — Service (E-1).
+"""Employees: every person at a store, once — Service.
 
-One place manages the PERSON: the ``StoreEmployee`` row is the HR
-record (payroll basics, personal details, attribution identity);
-an optional 1:1 ``user_id`` link attaches their login account.
-This service owns the link lifecycle and the HR-field updates;
-name/rate/active stay in ``team.py`` (shared with the legacy
-Team endpoints until the SPA cutover completes).
+The rule (owner, 2026-12-28: "banda ek hi bar banega, admin bhi ek
+terha ka employee hi ha"). A person at a store is ONE ``StoreEmployee``
+row; their login, when they have one, hangs on it (``user_id``). Every
+case, with its test: ``../SCENARIOS.md``.
 
-Link invariants:
-  * a User links to at most one StoreEmployee (DB-unique), and
-    only within the same store — cross-store links are tenancy
-    violations and raise;
-  * only store roles (admin / employee) are linkable — platform
-    roles have no HR record at a store.
+  * Every login a store has, an Admin's too, has its row from the
+    moment it is made (``ensure_record_for_login``: sign-up, Add store,
+    ``POST /admin/users``, an accepted invite). It takes over the row of
+    a person with the same email who had no login; else a new row, with
+    payroll off. Logins from before got theirs at boot
+    (``give_every_login_a_record``).
+  * A person from another store (``StoreMember``) has a row here as
+    well: one login, one row per store it works at (DB-unique).
+  * No second row for one email: Add and Edit ask ``person_with_email``
+    first. An email in use at somebody else's store is never told.
+  * Two rows that turn out to be one person are joined by linking the
+    login (``link_employee_user``); the row the login had goes, and only
+    when nothing is on it (``has_nothing_on_it``). Unlinking makes two
+    people again. A row with history is never deleted, by anything here.
 
 One person, one set of fields (owner, 2026-12-09: "User aur employee
-dono ek hi ha toh dono ki field same hi kardo merge kardo"). A linked
-person's name, email, phone and address are the same on both rows:
-  * the record's edit pushes them onto the login
+dono ek hi ha toh dono ki field same hi kardo merge kardo"). A
+person's name, email, phone and address are the same on the row and on
+the login of this store:
+  * the row's edit pushes them onto the login
     (``sync_login_identity`` for email / phone, ``sync_login_profile``
     for name / address);
   * the login's own edits (Settings → Profile, the login form) push
-    them onto the record (``sync_employee_from_login``);
-  * linking gives the record the login's email and phone (how the
-    person signs in never changes by linking) and fills its empty
-    address from the login; the record's open invites end
-    (``fill_from_login``);
-  * until one of those runs, a pair that differs from before shows the
-    record's value and, where it is empty, the login's (``person_value``).
+    them onto the row (``sync_employee_from_login``);
+  * linking gives the row the login's email and phone (how the person
+    signs in never changes by linking) and fills its empty address from
+    the login; the row's open invites end (``fill_from_login``).
 Only an OWN-store login is ever written: a person from another store
-keeps their own profile, whatever this store's record says.
+keeps their own profile. Their email is shown from their login and
+cannot be changed here; their phone and address are not copied here.
 
-Editing a linked employee's email or phone is the one exception,
-and it is deliberate. Those two fields ARE the login identifier
-(L-2), and they were stored on both rows: an admin who corrected
-someone's email on the Profile tab updated the HR record while the
-person went on signing in with the old one, with nothing anywhere
-saying so. ``sync_login_identity`` pushes the change through to
-the login, validating and checking for collisions BEFORE writing
-either row so a rejected edit leaves both untouched. It changes
-the string someone types, not who they are or what they can do —
-so it audits but does not revoke sessions.
+Editing the email or phone of a person with a login moves how they
+sign in, on purpose: the two ARE the login identifier (L-2).
+``sync_login_identity`` validates and checks for collisions BEFORE
+writing either row, so a refused edit leaves both untouched. A
+username from before the email sign-in stays as it is. It changes the
+string someone types, not who they are or what they can do, so it
+audits but does not revoke sessions.
 """
+import logging
 from datetime import date
 
 from typing import TYPE_CHECKING
 
+from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import Session
 
-from api.Modules.Tenancy.Models import StoreEmployee, User
+from api.Modules.Tenancy.Models import StoreEmployee, StoreMember, User
 
 if TYPE_CHECKING:
     from api.Core.Address import UsAddress
@@ -63,6 +67,72 @@ class EmployeeLinkError(ValueError):
 
 class LoginSyncError(ValueError):
     """The HR edit would break how the linked person signs in."""
+
+
+class PersonExistsError(ValueError):
+    """The email is somebody's here already: ``person`` is who."""
+
+    def __init__(self, person: StoreEmployee) -> None:
+        self.person = person
+        super().__init__(
+            f"{person.name} already uses this email at this store.",
+        )
+
+
+def _login_email(user: User) -> str:
+    """The email that signs this login in; "" for an old login with a
+    username or a phone only."""
+    from api.Modules.Auth.Services.identity import is_email
+    for mine in (user.email, user.username):
+        if is_email(mine):
+            return str(mine).strip()
+    return ""
+
+
+def person_email(employee: StoreEmployee, login: User | None) -> str:
+    """The email the person signs in with, else the row's own."""
+    theirs = _login_email(login) if login is not None else ""
+    return theirs or (employee.email or "").strip()
+
+
+def email_changes(
+    employee: StoreEmployee, login: User | None, email: str,
+) -> bool:
+    """Would saving ``email`` change how the person signs in, or, with
+    no login, what their row says?"""
+    now = _login_email(login) if login is not None else (employee.email or "")
+    return email.strip().lower() != now.strip().lower()
+
+
+def person_with_email(
+    db: Session, store_id: int, email: str | None,
+    *, but: StoreEmployee | None = None, without_login: bool = False,
+) -> StoreEmployee | None:
+    """Who at this store has the email, on their row or as their sign-in
+    (``but`` is the person being edited; ``without_login`` looks only at
+    people who have none). People of other stores are not looked at: an
+    email in use there is not this store's to know."""
+    from api.Modules.Auth.Services.identity import normalize_email
+    clean = normalize_email(email)
+    if not clean:
+        return None
+    q = (
+        db.query(StoreEmployee)
+        .outerjoin(User, User.id == StoreEmployee.user_id)
+        .filter(
+            StoreEmployee.store_id == int(store_id),
+            or_(
+                func.lower(func.trim(StoreEmployee.email)) == clean,
+                func.lower(User.email) == clean,
+                func.lower(User.username) == clean,
+            ),
+        )
+    )
+    if but is not None:
+        q = q.filter(StoreEmployee.id != but.id)
+    if without_login:
+        q = q.filter(StoreEmployee.user_id.is_(None))
+    return q.order_by(StoreEmployee.id).first()
 
 
 def sync_login_identity(
@@ -97,7 +167,9 @@ def sync_login_identity(
         find_store_user_by_username,
     )
 
-    user = db.get(User, int(employee.user_id))
+    # Only this store's own login: a person from another store signs in
+    # with what THEY chose.
+    user = _own_login(db, employee)
     if user is None:
         return None
 
@@ -117,7 +189,13 @@ def sync_login_identity(
     if new_phone and not normalize_phone(new_phone):
         raise LoginSyncError("Enter a valid phone number.")
 
-    identifier = login_identifier(new_email, new_phone)
+    old = user.username or ""
+    # A username from before people signed in with an email or a phone
+    # is theirs to keep: the email and phone sign them in beside it.
+    if old and not is_email(old) and old != normalize_phone(user.phone):
+        identifier = old
+    else:
+        identifier = login_identifier(new_email, new_phone)
     if not identifier:
         raise LoginSyncError(
             "This person signs in with their email or phone — "
@@ -125,7 +203,6 @@ def sync_login_identity(
             "first if that is what you want.",
         )
 
-    old = user.username or ""
     if identifier == old:
         # Still write the fields: the display values can differ from
         # the identifier (a reformatted phone, a changed email when
@@ -184,11 +261,10 @@ def person_address(employee: StoreEmployee, login: User | None) -> "UsAddress":
     return address_of(login)
 
 
-def person_value(record: str | None, login: str | None) -> str:
-    """What the person form shows for a shared field: the record's
-    value, else the login's (a pair saved before the fields merged)."""
-    mine = (record or "").strip()
-    return mine if mine else (login or "").strip()
+def person_phone(employee: StoreEmployee, login: User | None) -> str:
+    """The phone the person signs in with, else the row's own."""
+    theirs = (login.phone or "").strip() if login is not None else ""
+    return theirs or (employee.phone or "").strip()
 
 
 def _own_login(db: Session, employee: StoreEmployee) -> User | None:
@@ -222,18 +298,17 @@ def sync_login_profile(
 
 
 def sync_employee_from_login(db: Session, user: User) -> None:
-    """The login changed its own name, email, phone or address:
-    the person's record at their own store follows. Caller commits."""
-    if user.store_id is None:
-        return
-    rows = (
-        db.query(StoreEmployee)
-        .filter(StoreEmployee.user_id == user.id,
-                StoreEmployee.store_id == user.store_id)
-        .all()
-    )
+    """The login changed its own name, email, phone or address: the
+    person's row at their own store follows, and their email at every
+    store they work at. Caller commits."""
     from api.Core.Address import address_of
+    rows = (
+        db.query(StoreEmployee).filter(StoreEmployee.user_id == user.id).all()
+    )
     for e in rows:
+        if e.store_id != user.store_id:
+            e.email = _login_email(user)[:255]
+            continue
         if (user.full_name or "").strip():
             e.name = str(user.full_name).strip()[:120]
         e.email = (user.email or "").strip()[:255]
@@ -243,26 +318,123 @@ def sync_employee_from_login(db: Session, user: User) -> None:
         db.flush()
 
 
-def fill_from_login(db: Session, employee: StoreEmployee) -> None:
+def fill_from_login(
+    db: Session, employee: StoreEmployee, *, write_login: bool = True,
+) -> None:
     """Just linked: the record takes the login's email and phone (how
     the person signs in never changes by linking, and a later save of
     the record must not move it either), its empty address takes the
-    login's, and the login takes the record's name and address. Any
-    invite still open for the record ends: it has its login now.
-    Caller commits."""
+    login's, and (``write_login``) the login takes the record's name and
+    address. Any invite still open for the record ends: it has its login
+    now. Caller commits."""
     from api.Modules.Auth.Services.invites import cancel_invites_for_record
     cancel_invites_for_record(db, int(employee.store_id), int(employee.id))
     user = _own_login(db, employee)
     if user is None:
+        # From another store: their email is shown, nothing else of
+        # their profile is copied here.
+        theirs = db.get(User, int(employee.user_id or 0))
+        employee.email = person_email(employee, theirs)[:255]
+        db.flush()
         return
-    if (user.email or "").strip() or not (employee.email or "").strip():
-        employee.email = (user.email or "").strip()[:255]
-    if (user.phone or "").strip() or not (employee.phone or "").strip():
-        employee.phone = (user.phone or "").strip()[:40]
+    employee.email = person_email(employee, user)[:255]
+    employee.phone = person_phone(employee, user)[:40]
     # No address on the record: it takes the login's whole address;
     # otherwise the login takes the record's.
     _set_record_address(employee, person_address(employee, user))
-    sync_login_profile(db, employee, name=employee.name, address=True)
+    if write_login:
+        sync_login_profile(db, employee, name=employee.name, address=True)
+    db.flush()
+
+
+def _record_of(db: Session, store_id: int, user_id: int) -> StoreEmployee | None:
+    return (
+        db.query(StoreEmployee)
+        .filter(StoreEmployee.store_id == int(store_id),
+                StoreEmployee.user_id == int(user_id))
+        .first()
+    )
+
+
+def _login_name(user: User) -> str:
+    return ((user.full_name or "").strip() or str(user.username or ""))[:120]
+
+
+def ensure_record_for_login(
+    db: Session, user: User, *, store_id: int | None = None,
+    record: StoreEmployee | None = None, write_login: bool = True,
+) -> StoreEmployee | None:
+    """The person's one row at a store (their own, or ``store_id``, a
+    further one they work at). ``record`` is the row an invite was made
+    for; else the row with the same email and no login; else a new one,
+    payroll off. A row that was there gives the login its name and
+    address, unless ``write_login`` is off. Flushes; caller commits."""
+    sid = int(store_id if store_id is not None else user.store_id or 0)
+    if (not sid or user.deleted_at is not None
+            or (user.role or "") not in _LINKABLE_ROLES):
+        return None
+    mine = _record_of(db, sid, int(user.id))
+    if mine is not None:
+        return mine
+    if record is None or record.user_id is not None or record.store_id != sid:
+        record = person_with_email(
+            db, sid, _login_email(user), without_login=True,
+        )
+    if record is None:
+        write_login = False
+        record = StoreEmployee(
+            store_id=sid, name=_login_name(user),
+            is_active=bool(user.is_active), payroll_enabled=False,
+        )
+        db.add(record)
+    record.user_id = user.id
+    db.flush()
+    fill_from_login(db, record, write_login=write_login)
+    return record
+
+
+def has_nothing_on_it(db: Session, employee: StoreEmployee) -> bool:
+    """Nothing of the person would be lost with this row: payroll off,
+    no pay details or birthday typed, no hours, shifts, passkey or
+    transfers. The only rows anything here deletes."""
+    from api.Modules.Audit.Models import TransferAudit
+    from api.Modules.TimeClock.Models import (
+        StoreEmployeePasskey, TimeClockEntry, TimeClockShift,
+    )
+    from api.Modules.Transfers.Models import Transfer
+    if (employee.payroll_enabled or employee.hourly_rate or employee.hired_on
+            or employee.date_of_birth or employee.payroll_schedule):
+        return False
+    sid, eid = int(employee.store_id), int(employee.id)
+    return not any(
+        db.query(model.id)
+        .filter(model.store_id == sid, column == eid)
+        .first()
+        for model, column in (
+            (TimeClockEntry, TimeClockEntry.store_employee_id),
+            (TimeClockShift, TimeClockShift.store_employee_id),
+            (StoreEmployeePasskey, StoreEmployeePasskey.store_employee_id),
+            (Transfer, Transfer.employee_id),
+            (TransferAudit, TransferAudit.employee_id),
+        )
+    )
+
+
+def let_login_go(db: Session, user: User, store_id: int) -> None:
+    """The login no longer works at ``store_id`` (deleted, or a person
+    of another store taken off): their row goes when nothing is on it;
+    else the person stays, without a login, and somebody from another
+    store is switched off. Caller commits."""
+    record = _record_of(db, store_id, int(user.id))
+    if record is None:
+        return
+    if has_nothing_on_it(db, record):
+        db.delete(record)
+    else:
+        record.user_id = None
+        if record.store_id != user.store_id:
+            record.is_active = False
+    db.flush()
 
 
 def update_employee_hr(
@@ -278,6 +450,7 @@ def update_employee_hr(
     state: str | None = None,
     zip_code: str | None = None,
     payroll_schedule: str | None = None,
+    payroll_enabled: bool | None = None,
     clear_hired_on: bool = False,
     clear_date_of_birth: bool = False,
 ) -> StoreEmployee:
@@ -321,6 +494,9 @@ def update_employee_hr(
                 + " (or empty).",
             )
         employee.payroll_schedule = schedule
+    if payroll_enabled is not None:
+        # Only the switch moves: what was typed under it stays.
+        employee.payroll_enabled = bool(payroll_enabled)
     db.flush()
     return employee
 
@@ -328,24 +504,32 @@ def update_employee_hr(
 def link_employee_user(
     db: Session, store_id: int, employee: StoreEmployee, user_id: int,
 ) -> StoreEmployee:
-    """Attach a login account to this person. Caller commits."""
+    """This person and that login are one: the login's own row goes and
+    the login hangs on ``employee``. Refused when something is on the
+    row that would go, and when the person has a login. Caller
+    commits."""
     user = db.get(User, int(user_id))
-    if user is None or user.store_id != store_id:
+    if (user is None or user.store_id != store_id
+            or user.deleted_at is not None):
         # Opaque: cross-store ids look identical to unknown ids.
         raise EmployeeLinkError("User not found on this store.")
     if (user.role or "") not in _LINKABLE_ROLES:
         raise EmployeeLinkError(
             "Only store admin/employee logins can be linked.",
         )
-    existing = (
-        db.query(StoreEmployee)
-        .filter(StoreEmployee.user_id == user.id)
-        .first()
-    )
-    if existing is not None and existing.id != employee.id:
+    if employee.user_id is not None and employee.user_id != user.id:
         raise EmployeeLinkError(
-            "That login is already linked to another employee.",
+            "This person already has a login. Unlink it first.",
         )
+    own = _record_of(db, store_id, int(user.id))
+    if own is not None and own.id != employee.id:
+        if not has_nothing_on_it(db, own):
+            raise EmployeeLinkError(
+                f"{own.name} has payroll, hours or transfers of their own, "
+                "so the two can't be joined.",
+            )
+        db.delete(own)
+        db.flush()
     employee.user_id = user.id
     db.flush()
     return employee
@@ -354,36 +538,183 @@ def link_employee_user(
 def unlink_employee_user(
     db: Session, employee: StoreEmployee,
 ) -> StoreEmployee:
-    """Detach the login. The User account itself is untouched —
-    deactivate it separately if the person should lose access."""
+    """The login turned out to be somebody else's: two people from now
+    on. The login keeps signing in, with a row of its own; this row
+    keeps its history and loses the email and phone, which were the
+    login's. A person from another store is removed, not unlinked."""
+    if employee.user_id is None:
+        return employee
+    user = _own_login(db, employee)
+    if user is None:
+        raise EmployeeLinkError(
+            "This person signs in at their own store. Use Remove from "
+            "this store.",
+        )
     employee.user_id = None
+    employee.email = ""
+    employee.phone = ""
     db.flush()
+    ensure_record_for_login(db, user)
     return employee
 
 
-def list_employees_unified(
+def list_employees(
     db: Session, store_id: int,
-) -> tuple[list[tuple[StoreEmployee, User | None]], list[User]]:
-    """The hub listing: every HR record (with its linked login, if
-    any) plus every store login that has NO HR record yet
-    ("login-only" — surfaced so nothing is invisible; the UI
-    offers Link / Create-record actions)."""
-    rows = (
-        db.query(StoreEmployee, User)
+) -> list[tuple[StoreEmployee, User | None, StoreMember | None]]:
+    """Everybody at the store, once each, by name: the row, the login on
+    it, and what a person from another store holds here."""
+    return [
+        (e, u, m) for e, u, m in
+        db.query(StoreEmployee, User, StoreMember)
         .outerjoin(User, StoreEmployee.user_id == User.id)
-        .filter(StoreEmployee.store_id == store_id)
-        .order_by(StoreEmployee.name)
+        .outerjoin(StoreMember, and_(
+            StoreMember.user_id == StoreEmployee.user_id,
+            StoreMember.store_id == StoreEmployee.store_id,
+        ))
+        .filter(StoreEmployee.store_id == int(store_id))
+        .order_by(func.lower(StoreEmployee.name), StoreEmployee.id)
+        .all()
+    ]
+
+
+# ── Logins from before 2026-12-28 ───────────────────────────────
+
+
+def _same_name(value: str | None) -> str:
+    return " ".join((value or "").split()).lower()
+
+
+def _logins_without_a_record(db: Session) -> dict[int, list[User]]:
+    """By store: the live logins, own and from other stores, with no
+    row there. Two cheap queries, empty once every login has one."""
+    live = (User.deleted_at.is_(None), User.role.in_(_LINKABLE_ROLES),
+            StoreEmployee.id.is_(None))
+    own = (
+        db.query(User.store_id, User)
+        .outerjoin(StoreEmployee, and_(
+            StoreEmployee.user_id == User.id,
+            StoreEmployee.store_id == User.store_id,
+        ))
+        .filter(User.store_id.isnot(None), *live)
+        .order_by(User.id).all()
+    )
+    from_others = (
+        db.query(StoreMember.store_id, User)
+        .join(User, User.id == StoreMember.user_id)
+        .outerjoin(StoreEmployee, and_(
+            StoreEmployee.user_id == StoreMember.user_id,
+            StoreEmployee.store_id == StoreMember.store_id,
+        ))
+        .filter(*live)
+        .order_by(User.id).all()
+    )
+    out: dict[int, list[User]] = {}
+    for sid, user in [*own, *from_others]:
+        out.setdefault(int(sid), []).append(user)
+    return out
+
+
+def _invited_record(
+    db: Session, store_id: int, user: User,
+) -> StoreEmployee | None:
+    """The row the invite this login accepted was made for."""
+    from api.Modules.Tenancy.Models import StoreInvite
+    return (
+        db.query(StoreEmployee)
+        .join(StoreInvite, StoreInvite.store_employee_id == StoreEmployee.id)
+        .filter(
+            StoreInvite.store_id == store_id,
+            StoreInvite.accepted_by == user.id,
+            StoreEmployee.store_id == store_id,
+            StoreEmployee.user_id.is_(None),
+        )
+        .order_by(StoreInvite.id.desc())
+        .first()
+    )
+
+
+def _records_by_name(
+    db: Session, store_id: int, logins: list[User],
+) -> dict[int, StoreEmployee]:
+    """``{user id: row}`` for a full name that ONE login and ONE row of
+    the store have, the row without a login. Two of a name are nobody's
+    to guess between."""
+    everyone = db.query(StoreEmployee).filter_by(store_id=store_id).all()
+    rows: dict[str, list[StoreEmployee]] = {}
+    for e in everyone:
+        rows.setdefault(_same_name(e.name), []).append(e)
+    held = [_same_name(u.full_name) for u in logins]
+    out: dict[int, StoreEmployee] = {}
+    for user in logins:
+        name = _same_name(user.full_name)
+        same = rows.get(name, [])
+        if name and held.count(name) == 1 and len(same) == 1 and (
+            same[0].user_id is None
+        ):
+            out[int(user.id)] = same[0]
+    return out
+
+
+def _give_records(db: Session, store_id: int, logins: list[User]) -> None:
+    from api.Modules.Audit.Services import record_operator_action
+    left: list[User] = []
+    for user in logins:
+        invited = _invited_record(db, store_id, user)
+        if invited is None and person_with_email(
+            db, store_id, _login_email(user), without_login=True,
+        ) is None:
+            left.append(user)
+            continue
+        ensure_record_for_login(
+            db, user, store_id=store_id, record=invited, write_login=False,
+        )
+    by_name = _records_by_name(db, store_id, left)
+    for user in left:
+        record = by_name.get(int(user.id))
+        ensure_record_for_login(
+            db, user, store_id=store_id, record=record, write_login=False,
+        )
+        if record is not None:
+            record_operator_action(
+                db, store_id=store_id, user_id=None, user_name="DineroBook",
+                user_role="", action="link_employee_login",
+                target_type="team_member", target_id=str(record.id),
+                target_label=(record.name or "")[:160],
+                summary=(
+                    f"joined with the login {user.username!r}: the same "
+                    "name, once each. Unlink login on the person's page "
+                    "takes them apart"
+                ),
+            )
+
+
+def give_every_login_a_record(
+    db: Session, log: logging.Logger | None = None,
+) -> None:
+    """At boot: every login from before 2026-12-28 gets its row, and a
+    row that held another email than its login shows the login's. One
+    commit per store, so one bad store never blocks the others; nothing
+    left to do is two empty queries."""
+    log = log or logging.getLogger(__name__)
+    stale = (
+        db.query(StoreEmployee, User)
+        .join(User, User.id == StoreEmployee.user_id)
+        .filter(User.email.isnot(None), User.email != "",
+                func.lower(func.trim(StoreEmployee.email))
+                != func.lower(func.trim(User.email)))
         .all()
     )
-    linked_ids = {u.id for _, u in rows if u is not None}
-    q = (
-        db.query(User)
-        .filter(
-            User.store_id == store_id,
-            User.role.in_(_LINKABLE_ROLES),
-        )
-    )
-    if linked_ids:
-        q = q.filter(~User.id.in_(linked_ids))
-    login_only = q.order_by(User.username).all()
-    return [(e, u) for e, u in rows], login_only
+    for record, user in stale:
+        record.email = (user.email or "").strip()[:255]
+    db.commit()
+    for store_id, logins in _logins_without_a_record(db).items():
+        ids = [int(u.id) for u in logins]
+        try:
+            _give_records(db, store_id, logins)
+            db.commit()
+        except Exception as exc:
+            db.rollback()
+            log.warning(
+                "Store %s: logins %s got no employee row: %s",
+                store_id, ids, exc,
+            )

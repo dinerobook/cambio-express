@@ -215,7 +215,12 @@ def create_invite(
         saved = _saved_role(db, store_id, role, store_role_id)
     except RoleNotFoundError:
         raise InviteError(404, "Role not found", field="role")
-    record = _invite_record(db, store_id, store_employee_id)
+    # Nobody named, but the email is that of a person at the store who
+    # has no login: the invite is theirs (one person, one line).
+    from api.Modules.Admin.Services.employees import person_with_email
+    record = _invite_record(db, store_id, store_employee_id) or (
+        person_with_email(db, store_id, clean, without_login=True)
+    )
     holders = logins_for_email(db, clean)
     if any(works_at(db, u, store_id) for u in holders):
         raise InviteError(
@@ -401,6 +406,11 @@ def _accept(db: Session, invite: Any, user: Any) -> Any:
     invite.accepted_at = _now()
     invite.accepted_by = int(user.id)
     db.flush()
+    from api.Modules.Admin.Services.employees import ensure_record_for_login
+    ensure_record_for_login(
+        db, user, store_id=int(invite.store_id),
+        record=invite_record(db, invite),
+    )
     return invite
 
 
@@ -465,32 +475,21 @@ def join_with_new_login(
         raise InviteError(exc.status, exc.message, field=exc.field)
     if saved is not None:
         assign_role(db, int(invite.store_id), user, int(saved.id))
-    _link_record(db, invite, user)
     invite.accepted_at = _now()
     invite.accepted_by = int(user.id)
     db.flush()
-    return invite, user
-
-
-def _link_record(db: Session, invite: Any, user: Any) -> None:
-    """The invite was made for an employee record: the new login is
-    that person (one record, owner 2026-12-09). Their own answers on
-    the sign-up form (prefilled from the record) become the record's.
-    Skipped when the record is gone or has a login by now."""
-    if invite.store_employee_id is None:
-        return
     from api.Modules.Admin.Services.employees import (
-        EmployeeLinkError, link_employee_user, sync_employee_from_login,
+        ensure_record_for_login, sync_employee_from_login,
     )
-    from api.Modules.Tenancy.Models import StoreEmployee
-    emp = db.get(StoreEmployee, int(invite.store_employee_id))
-    if emp is None or emp.user_id is not None:
-        return
-    try:
-        link_employee_user(db, int(invite.store_id), emp, int(user.id))
-    except EmployeeLinkError:
-        return
-    sync_employee_from_login(db, user)
+    record = invite_record(db, invite)
+    ensure_record_for_login(
+        db, user, record=record, write_login=record is None,
+    )
+    if record is not None:
+        # Their own answers on the form, which started from the record,
+        # become the record's.
+        sync_employee_from_login(db, user)
+    return invite, user
 
 
 def invite_record(db: Session, invite: Any) -> Any:

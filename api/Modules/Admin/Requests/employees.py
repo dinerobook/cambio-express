@@ -1,4 +1,5 @@
-"""Unified Employees hub — request/response schemas (E-1)."""
+"""Employees: every person at a store, once — request/response
+schemas."""
 from datetime import date
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -17,9 +18,16 @@ class EmployeeLoginInfo(BaseModel):
     # R-3: name the saved role instead of the generic "Custom
     # access" pill — "Shift lead" tells the reader something.
     store_role_name: str = ""
+    # The saved role itself, for the role picker.
+    store_role_id: int | None
+    # Their own store is another one: the role is the one held HERE,
+    # and their login and profile are not this store's to change.
+    from_other_store: bool
+    # The store's only Admin: no change of role, no remove.
+    is_last_admin: bool
     # Rank rule: False when this login outranks the asker (an
     # admin's account seen by an employee). Hides "Manage access".
-    can_manage: bool = True
+    can_manage: bool
 
 
 class EmployeeRecord(BaseModel):
@@ -28,6 +36,8 @@ class EmployeeRecord(BaseModel):
     id:          int
     name:        str
     is_active:   bool
+    # In payroll or not: the switch over the payroll fields.
+    payroll_enabled: bool
     hourly_rate: float
     hired_on:      str | None  # ISO date or null
     date_of_birth: str | None
@@ -42,25 +52,10 @@ class EmployeeRecord(BaseModel):
     login: EmployeeLoginInfo | None
 
 
-class LoginOnlyRow(BaseModel):
-    """A store login with no HR record yet — shown in the hub with
-    Link / Create-record actions so it can't go invisible."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    user_id:   int
-    username:  str
-    full_name: str
-    role:      str
-    is_active: bool
-    can_manage: bool = True
-
-
 class EmployeesListResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     rows: list[EmployeeRecord]
-    login_only: list[LoginOnlyRow]
 
 
 class EmployeeCreateRequest(BaseModel):
@@ -79,8 +74,7 @@ class EmployeeCreateRequest(BaseModel):
     state:         str | None = Field(None, max_length=2)
     zip_code:      str | None = Field(None, max_length=10)
     payroll_schedule: str | None = Field(None, max_length=20)
-    # Optionally attach an existing login at creation time.
-    user_id: int | None = None
+    payroll_enabled: bool = True
 
 
 class EmployeeUpdateRequest(BaseModel):
@@ -105,6 +99,7 @@ class EmployeeUpdateRequest(BaseModel):
     state:         str | None = Field(None, max_length=2)
     zip_code:      str | None = Field(None, max_length=10)
     payroll_schedule: str | None = Field(None, max_length=20)
+    payroll_enabled:  bool | None = None
 
 
 class EmployeeLinkRequest(BaseModel):

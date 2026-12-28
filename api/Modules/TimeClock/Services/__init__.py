@@ -328,6 +328,13 @@ def admin_create_entry(
     Caller commits.
     """
     emp = _require_roster_member(db, store_id, store_employee_id)
+    if not emp.payroll_enabled:
+        # Owner, 2026-12-28: "agar payroll disable ha toh mat dikhana".
+        # The hours they already have can still be corrected.
+        raise ValueError(
+            f"Payroll is off for {emp.name}. Switch it on in Edit "
+            "employee, on the Payroll tab.",
+        )
     if clock_out_at is not None and clock_out_at <= clock_in_at:
         raise ValueError("clock_out_at must be after clock_in_at.")
     entry = TimeClockEntry(

@@ -49,12 +49,22 @@ from api.Modules.Admin.Requests.employees import (
     EmployeeRecord,
     EmployeesListResponse,
     EmployeeUpdateRequest,
-    LoginOnlyRow,
 )
 from api.Modules.Admin.Services.employees import (
     EmployeeLinkError,
+    PersonExistsError,
+    email_changes,
+    ensure_record_for_login,
+    fill_from_login,
     link_employee_user,
-    list_employees_unified,
+    list_employees,
+    person_address,
+    person_email,
+    person_phone,
+    person_with_email,
+    sync_employee_from_login,
+    sync_login_identity,
+    sync_login_profile,
     unlink_employee_user,
     update_employee_hr,
 )
@@ -366,16 +376,23 @@ def _require_can_manage_login(
     db: Session, claims: dict[str, Any], store_id: int, user_id: int | None,
     *, linking: bool = False,
 ) -> None:
-    """Rank rule for the Employees hub: linking, unlinking or
-    re-identifying an HR record's login is a change to that login,
+    """Rank rule for the Employees page: linking, unlinking or
+    re-identifying a person's login is a change to that login,
     so the actor must be allowed to manage it — the same 403 as
-    ``PATCH /admin/users/{id}``. An id that is not a login at this
+    ``PATCH /admin/users/{id}``. A person from another store is judged
+    by what they hold here. An id that is not a login at this
     store, or (``linking``) a login that can never be linked, is
     left to the Service's 422 so those answers stay as they were."""
     if user_id is None:
         return
     target = db.get(User, int(user_id))
-    if target is None or target.store_id != store_id:
+    if target is None:
+        return
+    if target.store_id != store_id:
+        from api.Modules.Auth.Services.members import member_row
+        here = member_row(db, int(user_id), store_id)
+        if here is not None and not linking:
+            _require_can_manage_member(claims, store_id, target, str(here.role))
         return
     if linking:
         from api.Modules.Admin.Services.employees import _LINKABLE_ROLES
@@ -445,45 +462,85 @@ def _can_manage(claims: dict[str, Any], u) -> bool:
     )
 
 
-def _employee_row(e, u, claims: dict[str, Any] | None = None) -> "EmployeeRecord":
+def _login_here(
+    e, u, member, claims: dict[str, Any], last_admin_id: int | None,
+) -> EmployeeLoginInfo:
+    """The login on a person's row, with what they hold at THIS store
+    (``member`` for a person whose own store is another one)."""
     from api.Core.Permissions import user_has_custom_permissions
-    login = None
-    if u is not None:
-        login = EmployeeLoginInfo(
-            user_id=u.id,
-            username=u.username or "",
-            role=u.role or "employee",
-            is_active=bool(u.is_active),
-            has_custom_permissions=(
-                user_has_custom_permissions(u.id, e.store_id)
-            ),
-            store_role_name=_role_name_for(u),
-            can_manage=_can_manage(claims, u) if claims else True,
-        )
-    # One person, one set of fields: a pair saved before the fields
-    # merged shows the record's value, else its own login's.
-    from api.Modules.Admin.Services.employees import (
-        person_address, person_value,
+    held = member if member is not None else u
+    role_name = _role_name_for(held)
+    return EmployeeLoginInfo(
+        user_id=u.id,
+        # Another store's sign-in name is that store's business; the
+        # email is how this store knows them.
+        username=(u.username if member is None else u.email) or "",
+        role=held.role or "employee",
+        is_active=bool(u.is_active),
+        has_custom_permissions=(
+            user_has_custom_permissions(u.id, e.store_id)
+        ),
+        store_role_id=held.store_role_id,
+        store_role_name=role_name,
+        from_other_store=member is not None,
+        is_last_admin=last_admin_id == int(u.id),
+        can_manage=(
+            _can_manage(claims, u) if member is None
+            else _can_manage_member(claims, e.store_id, u, str(member.role))
+        ),
     )
+
+
+def _employee_row(
+    e, u, member, claims: dict[str, Any], last_admin_id: int | None,
+) -> "EmployeeRecord":
     own = u if u is not None and u.store_id == e.store_id else None
     addr = person_address(e, own)
     return EmployeeRecord(
         id=e.id,
         name=e.name or "",
         is_active=bool(e.is_active),
+        payroll_enabled=bool(e.payroll_enabled),
         hourly_rate=float(e.hourly_rate or 0.0),
         hired_on=e.hired_on.isoformat() if e.hired_on else None,
         date_of_birth=(
             e.date_of_birth.isoformat() if e.date_of_birth else None
         ),
-        email=person_value(e.email, own.email if own else ""),
-        phone=person_value(e.phone, own.phone if own else ""),
+        email=person_email(e, u),
+        phone=person_phone(e, own),
         address_line1=addr.address,
         address_line2=addr.address_line2,
         city=addr.city, state=addr.state, zip_code=addr.zip_code,
         payroll_schedule=e.payroll_schedule or "",
-        login=login,
+        login=(
+            _login_here(e, u, member, claims, last_admin_id)
+            if u is not None else None
+        ),
     )
+
+
+def _one_employee(
+    db: Session, e, claims: dict[str, Any],
+) -> "EmployeeRecord":
+    """A route's answer after it changed one person."""
+    from api.Modules.Auth.Services.members import member_row
+    u = db.get(User, e.user_id) if e.user_id else None
+    member = (
+        member_row(db, int(u.id), int(e.store_id))
+        if u is not None and u.store_id != e.store_id else None
+    )
+    return _employee_row(
+        e, u, member, claims, _last_admin_id(db, int(e.store_id)),
+    )
+
+
+def _person_exists(exc: PersonExistsError) -> HTTPException:
+    """Refused, and who it is: the page opens that person instead."""
+    return HTTPException(status_code=409, detail={
+        "message": str(exc),
+        "field_errors": {"email": str(exc)},
+        "employee_id": int(exc.person.id),
+    })
 
 
 @router.get("/employees", response_model=EmployeesListResponse)
@@ -491,25 +548,15 @@ def list_employees_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> EmployeesListResponse:
-    """Everyone at the store: HR records (with linked login info)
-    plus login-only accounts awaiting an HR record."""
+    """Everybody at the store, once each: Admins, employees, people with
+    no login and people from other stores who work here."""
     require_permission(claims, "users", "read")
     store_id = resolve_store_scope(claims)
-    rows, login_only = list_employees_unified(db, store_id)
-    return EmployeesListResponse(
-        rows=[_employee_row(e, u, claims) for e, u in rows],
-        login_only=[
-            LoginOnlyRow(
-                user_id=u.id,
-                username=u.username or "",
-                full_name=u.full_name or "",
-                role=u.role or "employee",
-                is_active=bool(u.is_active),
-                can_manage=_can_manage(claims, u),
-            )
-            for u in login_only
-        ],
-    )
+    last_admin = _last_admin_id(db, store_id)
+    return EmployeesListResponse(rows=[
+        _employee_row(e, u, member, claims, last_admin)
+        for e, u, member in list_employees(db, store_id)
+    ])
 
 
 @router.post(
@@ -522,10 +569,10 @@ def create_employee_route(
 ) -> EmployeeRecord:
     require_permission(claims, "users", "create")
     store_id = resolve_store_scope(claims)
-    _require_can_manage_login(
-        db, claims, store_id, body.user_id, linking=True,
-    )
     try:
+        twin = person_with_email(db, store_id, body.email)
+        if twin is not None:
+            raise PersonExistsError(twin)
         emp = add_team_member(
             db, store_id, body.name,
             hourly_rate=body.hourly_rate or 0.0,
@@ -539,13 +586,10 @@ def create_employee_route(
             address_line2=body.address_line2,
             city=body.city, state=body.state, zip_code=body.zip_code,
             payroll_schedule=body.payroll_schedule,
+            payroll_enabled=body.payroll_enabled,
         )
-        if body.user_id is not None:
-            from api.Modules.Admin.Services.employees import fill_from_login
-            link_employee_user(db, store_id, emp, body.user_id)
-            fill_from_login(db, emp)
-    except EmployeeLinkError as exc:
-        raise HTTPException(status_code=422, detail=str(exc))
+    except PersonExistsError as exc:
+        raise _person_exists(exc)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
     _audit_admin_action(
@@ -553,12 +597,10 @@ def create_employee_route(
         target_type="team_member",
         target_id=str(emp.id),
         target_label=(emp.name or "")[:160],
-        summary="created employee record"
-        + (" with linked login" if body.user_id is not None else ""),
+        summary="created employee record",
     )
     db.commit()
-    linked = db.get(User, emp.user_id) if emp.user_id else None
-    return _employee_row(emp, linked, claims)
+    return _one_employee(db, emp, claims)
 
 
 @router.patch(
@@ -584,6 +626,21 @@ def update_employee_route(
         # login's too (one set of fields, owner 2026-12-09); email /
         # phone move how they sign in.
         _require_can_manage_login(db, claims, store_id, emp.user_id)
+    login = db.get(User, emp.user_id) if emp.user_id else None
+    if fields.get("email") is not None and not email_changes(
+        emp, login, fields["email"],
+    ):
+        # Saved as it was: nothing to check, nothing to move.
+        fields["email"] = None
+    if fields.get("email") is not None:
+        if login is not None and login.store_id != store_id:
+            raise HTTPException(status_code=422, detail=(
+                "This person signs in with this email at their own store. "
+                "Only they can change it."
+            ))
+        twin = person_with_email(db, store_id, fields["email"], but=emp)
+        if twin is not None:
+            raise _person_exists(PersonExistsError(twin))
     login_moved: tuple[str, str] | None = None
     try:
         # Sync the login FIRST. Email and phone are the login
@@ -591,9 +648,6 @@ def update_employee_route(
         # any HR write means a rejected edit leaves both rows
         # untouched, rather than updating the HR record and leaving
         # the person signing in with the old address.
-        from api.Modules.Admin.Services.employees import (
-            sync_login_identity, sync_login_profile,
-        )
         login_moved = sync_login_identity(
             db, emp,
             email=fields.get("email"), phone=fields.get("phone"),
@@ -619,6 +673,7 @@ def update_employee_route(
             state=fields.get("state"),
             zip_code=fields.get("zip_code"),
             payroll_schedule=fields.get("payroll_schedule"),
+            payroll_enabled=fields.get("payroll_enabled"),
         )
         # The record's name and (checked) address are the login's too.
         sync_login_profile(
@@ -629,7 +684,7 @@ def update_employee_route(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
     changed = [
-        k for k in fields if not k.startswith("clear_")
+        k for k in body.model_fields_set if not k.startswith("clear_")
     ] + [k for k in ("clear_hired_on", "clear_date_of_birth")
          if fields.get(k)]
     summary = f"changed: {', '.join(sorted(changed)) or 'nothing'}"
@@ -648,8 +703,7 @@ def update_employee_route(
         summary=summary,
     )
     db.commit()
-    linked = db.get(User, emp.user_id) if emp.user_id else None
-    return _employee_row(emp, linked, claims)
+    return _one_employee(db, emp, claims)
 
 
 @router.post(
@@ -661,7 +715,7 @@ def link_employee_login_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> EmployeeRecord:
-    """Attach a login account to this person (1:1)."""
+    """This person and that login are one: one row is left."""
     require_permission(claims, "users", "update")
     store_id = resolve_store_scope(claims)
     emp = find_team_member(db, store_id, employee_id)
@@ -673,7 +727,6 @@ def link_employee_login_route(
         db, claims, store_id, body.user_id, linking=True,
     )
     try:
-        from api.Modules.Admin.Services.employees import fill_from_login
         link_employee_user(db, store_id, emp, body.user_id)
         fill_from_login(db, emp)
     except EmployeeLinkError as exc:
@@ -686,8 +739,7 @@ def link_employee_login_route(
         summary=f"linked login user_id={body.user_id}",
     )
     db.commit()
-    linked = db.get(User, emp.user_id) if emp.user_id else None
-    return _employee_row(emp, linked, claims)
+    return _one_employee(db, emp, claims)
 
 
 @router.delete(
@@ -698,8 +750,8 @@ def unlink_employee_login_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> EmployeeRecord:
-    """Detach the login. The User account stays active — deactivate
-    it via the login section if the person should lose access."""
+    """The login is somebody else's: it keeps signing in, with a row of
+    its own, and this person has none."""
     require_permission(claims, "users", "update")
     store_id = resolve_store_scope(claims)
     emp = find_team_member(db, store_id, employee_id)
@@ -707,7 +759,10 @@ def unlink_employee_login_route(
         raise HTTPException(status_code=404, detail="Employee not found")
     _require_can_manage_login(db, claims, store_id, emp.user_id)
     prior = emp.user_id
-    unlink_employee_user(db, emp)
+    try:
+        unlink_employee_user(db, emp)
+    except EmployeeLinkError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
     _audit_admin_action(
         db, claims=claims, action="unlink_employee_login",
         target_type="team_member",
@@ -716,7 +771,7 @@ def unlink_employee_login_route(
         summary=f"unlinked login user_id={prior}",
     )
     db.commit()
-    return _employee_row(emp, None, claims)
+    return _one_employee(db, emp, claims)
 
 
 # ── Subscription add-ons ────────────────────────────────────
@@ -1328,6 +1383,7 @@ def create_user_route(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
+    ensure_record_for_login(db, user)
     custom = ""
     if body.store_role_id is not None:
         # R-3: a saved role wins over a hand-ticked matrix. Both
@@ -1441,9 +1497,6 @@ def update_user_route(
         "full_name", "address", "address_line2", "city", "state", "zip_code",
     )):
         # One person, one set of fields: their employee record follows.
-        from api.Modules.Admin.Services.employees import (
-            sync_employee_from_login,
-        )
         sync_employee_from_login(db, user)
     if (
         standing_before[0] != user.role

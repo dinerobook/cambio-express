@@ -57,10 +57,11 @@ def find_user_by_username(
 
 
 def find_active_users_by_identifier(
-    db: Session, identifier: str, *, limit: int = 25,
+    db: Session, identifier: str, *, store_id: int | None = None,
+    limit: int = 25,
 ) -> list[User]:
     """Every ACTIVE user a sign-in `identifier` could refer to,
-    across all stores, ordered by id asc.
+    across all stores (or at `store_id` alone), ordered by id asc.
 
     An identifier is an email address, a phone number, or — for
     accounts that predate L-2 — a username. All three are matched in
@@ -101,10 +102,11 @@ def find_active_users_by_identifier(
     if phone:
         matches.append(User.login_phone == phone)
 
+    q = db.query(User).filter(or_(*matches))
+    if store_id is not None:
+        q = q.filter(User.store_id == store_id)
     return (
-        db.query(User)
-          .filter(or_(*matches))
-          .filter(User.is_active.is_(True))
+        q.filter(User.is_active.is_(True))
           .order_by(User.id.asc())
           .limit(limit)
           .all()

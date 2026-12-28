@@ -1,4 +1,4 @@
-"""A store's invites and the people from other stores who work there
+"""A store's invites, and the role a person from another store holds
 (``Admin/Controllers/invites.py``)."""
 from typing import Literal
 
@@ -43,22 +43,3 @@ class StoreInviteRow(_Strict):
 
 class StoreInviteListResponse(_Strict):
     rows: list[StoreInviteRow]
-
-
-class StoreMemberRow(_Strict):
-    """Someone whose own store is elsewhere and who works here."""
-
-    user_id: int
-    name: str
-    email: str
-    # Their role HERE: admin or employee.
-    role: str
-    store_role_id: int | None
-    role_name: str
-    added_at: str
-    can_manage: bool
-    is_last_admin: bool
-
-
-class StoreMemberListResponse(_Strict):
-    rows: list[StoreMemberRow]

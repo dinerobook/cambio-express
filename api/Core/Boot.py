@@ -285,3 +285,15 @@ def init_db(logger: Optional[logging.Logger] = None) -> None:
         except Exception as exc:
             session.rollback()
             log.warning("Support to staff conversion skipped: %s", exc)
+
+        # Every person once on Employees (owner, 2026-12-28): a login
+        # from before gets its line. After the conversions above, which
+        # make the last Admins and members.
+        try:
+            from api.Modules.Admin.Services.employees import (
+                give_every_login_a_record,
+            )
+            give_every_login_a_record(session, log)
+        except Exception as exc:
+            session.rollback()
+            log.warning("Employee rows for old logins skipped: %s", exc)

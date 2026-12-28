@@ -10,9 +10,9 @@ store, how owners link multiple stores together.
                           (or NULL for superadmin). Carries 2FA
                           state, notification toggles, profile
                           fields.
-* ``StoreEmployee``     — the per-store roster of employee NAMES
-                          (separate from login accounts — all in-store
-                          employees share one User login).
+* ``StoreEmployee``     — a person at a store, one row each: with a
+                          login of the store or of another one, or
+                          with none.
 * ``StoreMember``       — a further store a person works in, with
                           their role there (their own store stays
                           on ``User.store_id``).
@@ -25,7 +25,7 @@ from __future__ import annotations
 
 from sqlalchemy import (
     JSON, Boolean, Column, Date, DateTime, Float, ForeignKey, Index, Integer,
-    String, Text, UniqueConstraint,
+    String, Text, UniqueConstraint, true,
 )
 from api.Core.PasswordHash import check_password_hash, generate_password_hash
 
@@ -425,19 +425,18 @@ class User(Base):
 
 
 class StoreEmployee(Base):
-    """The per-store EMPLOYEE record — the HR half of a person
-    (E-1, unified Employees hub).
+    """A person at a store: ONE row each (owner, 2026-12-28: "banda ek
+    hi bar banega, admin bhi ek terha ka employee hi ha").
 
-    Historically this was just a roster of names for the transfer
-    form's "Processed by" dropdown. It is now the canonical HR
-    record: payroll basics, personal/contact details, and an
-    OPTIONAL link to a login account (``user_id``). A person can
-    exist with no login (a cashier who only appears in attribution
-    dropdowns and the time clock); a login can exist briefly with
-    no HR record (shown as "login-only" in the Employees hub until
-    linked). Keeping HR data here — not on ``User`` — keeps
-    payroll/personal fields off the auth row and behind the same
-    ``users.*`` permission gates without entangling auth.
+    Payroll basics, personal / contact details and, when the person
+    signs in, their login (``user_id``): one of the store's own, or a
+    person from another store who works here too (``StoreMember``). So
+    one login may have one row at EACH store it works at, never two at
+    one. A person can be here with no login (a cashier who only punches
+    in and is picked in "Processed by"); a login is never without its
+    row: ``Admin/Services/employees.py`` makes it with the login.
+    Keeping this data here, not on ``User``, keeps payroll and personal
+    fields off the auth row and behind the ``users.*`` boxes.
 
     Admins deactivate (never delete) entries so historical
     attribution survives.
@@ -456,14 +455,21 @@ class StoreEmployee(Base):
     # make sense; the admin endpoint enforces ``>= 0``.
     hourly_rate = Column(Float, default=0.0, nullable=False)
 
-    # ── E-1: login link + HR/personal fields ──
-    # Optional 1:1 link to the person's login account. Unique so
-    # one User can never be two people; nullable because plenty of
-    # employees never sign in. ondelete SET NULL isn't declared —
-    # Users are soft-deactivated, never hard-deleted.
+    # In payroll or not (owner, 2026-12-28): the switch on the person's
+    # Payroll tab. Off, their other payroll boxes are hidden (kept as
+    # typed) and no new payroll entry is made for them; the hours they
+    # have stay. A record made with a login starts off.
+    payroll_enabled = Column(
+        Boolean, default=True, nullable=False, server_default=true(),
+    )
+
+    # ── E-1: the login and the HR/personal fields ──
+    # The person's login. Once per store (``__table_args__``);
+    # nullable because plenty of employees never sign in. ondelete SET
+    # NULL isn't declared: a login is soft-deleted, and the store purge
+    # (``Billing/Services/retention.py``) clears it.
     user_id = Column(
-        Integer, ForeignKey("tenancy_user.id"), nullable=True, unique=True,
-        index=True,
+        Integer, ForeignKey("tenancy_user.id"), nullable=True, index=True,
     )
     hired_on      = Column(Date, nullable=True)
     date_of_birth = Column(Date, nullable=True)
@@ -481,6 +487,12 @@ class StoreEmployee(Base):
     # semimonthly / monthly). Empty = not configured; validation
     # lives in the Admin service, not the column.
     payroll_schedule = Column(String(20), default="", nullable=False)
+    __table_args__ = (
+        Index(
+            "uq_tenancy_store_employee_store_user", "store_id", "user_id",
+            unique=True,
+        ),
+    )
 
 
 class StoreOwnerLink(Base):
