@@ -18,7 +18,7 @@
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <Product>DineroBook Manager</Product>
     <Company>DineroBook</Company>
-    <Version>0.3.0</Version>
+    <Version>0.3.3</Version>
   </PropertyGroup>
 
   <ItemGroup>
@@ -28,6 +28,10 @@
 
   <ItemGroup>
     <ProjectReference Include="../Processor.Core/Processor.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Processor.Tests" />
   </ItemGroup>
 
 </Project>

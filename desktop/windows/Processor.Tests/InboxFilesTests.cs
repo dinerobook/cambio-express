@@ -52,6 +52,37 @@ public class InboxFilesTests
         }
     }
 
+    /// <summary>Every start sends every file once more: the archive must not
+    /// fill with the same files, and must not trust a list that says it has
+    /// one.</summary>
+    [Fact]
+    public void The_archive_keeps_a_file_once_and_whenever_it_has_none()
+    {
+        var (dir, paths, copy) = Inbox("PJR004.xml");
+        using (dir)
+        {
+            void Again(int days, string text)
+            {
+                File.WriteAllText(copy, text);
+                InboxFiles.Finish(paths, "PJR004.xml", delete: false, At.AddDays(days), Central);
+                Assert.False(File.Exists(copy));
+            }
+            string[] Kept() => Directory.EnumerateFiles(paths.Archive, "*", SearchOption.AllDirectories)
+                .Select(p => Path.GetRelativePath(paths.Archive, p)).Order().ToArray();
+
+            Again(0, "<x/>");
+            Again(3, "<x/>");
+            Assert.Equal([@"2026-11-20\PJR004.xml"], Kept());
+
+            Again(4, "<y/>"); // another file under the same name
+            Assert.Equal([@"2026-11-20\PJR004.xml", @"2026-11-24\PJR004.xml"], Kept());
+
+            Directory.Delete(paths.Archive, recursive: true); // cleaned by hand
+            Again(5, "<x/>");
+            Assert.Equal([@"2026-11-25\PJR004.xml"], Kept());
+        }
+    }
+
     [Fact]
     public void A_copy_already_gone_is_fine()
     {

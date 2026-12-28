@@ -24,7 +24,7 @@ internal sealed class FakeWatcher : IOutboxWatcher
 
 /// <summary>
 /// <see cref="OutboxCollector"/>: each Passport file is copied to this
-/// computer's inbox the moment nobody is writing it, never twice, and its
+/// computer's inbox the moment nobody is writing it, once a run, and its
 /// original is deleted only when "Delete files from the register" is on.
 /// Real folders on disk (the share is a temp folder here).
 /// </summary>
@@ -92,6 +92,25 @@ public class CollectorTests
         public string InInbox(string name) => Path.Combine(Paths.Inbox, name);
 
         public TimeSpan Pass() => Collector.RunOnce();
+
+        /// <summary>A pass after the next listing is due.</summary>
+        public void LookAgain()
+        {
+            Clock.Advance(TimeSpan.FromMinutes(1));
+            Pass();
+        }
+
+        public void Restart()
+        {
+            Collector.Dispose();
+            Collector = New();
+        }
+
+        /// <summary>DineroBook has them: the inbox copies are tidied away.</summary>
+        public void Sent()
+        {
+            foreach (var copy in Directory.EnumerateFiles(Paths.Inbox)) File.Delete(copy);
+        }
 
         public void Dispose()
         {
@@ -168,24 +187,307 @@ public class CollectorTests
         Assert.Equal(0, rig.Collector.Pending);
     }
 
+    // ── When the service starts (README, the same heading) ──
+
     [Fact]
-    public void A_file_is_never_copied_twice_not_even_after_a_restart()
+    public void Every_start_takes_every_file_once_more()
     {
+        // Owner, 2026-12-28: "Har restart par". DineroBook alone keeps a file
+        // from counting twice.
         using var rig = new Rig();
         rig.Put("PJR003.xml");
         rig.Pass();
-        // Sent and tidied away; the original is still in BOOutbox.
-        File.Delete(rig.InInbox("PJR003.xml"));
+        for (var start = 2; start <= 3; start++)
+        {
+            File.Delete(rig.InInbox("PJR003.xml")); // sent
+            rig.LookAgain();
+            Assert.False(File.Exists(rig.InInbox("PJR003.xml")), "the same run: not again");
 
-        rig.Clock.Advance(TimeSpan.FromMinutes(1));
+            rig.Restart();
+            rig.Pass();
+            Assert.True(File.Exists(rig.InInbox("PJR003.xml")), "a start takes it once more");
+            Assert.Equal(start, rig.Copied);
+        }
+        Assert.Single(File.ReadAllLines(rig.CollectedToday)); // the list does not grow
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void New_files_are_taken_before_the_ones_that_go_again(bool watch)
+    {
+        // What came while the service was stopped has never gone, however old it is.
+        using var rig = new Rig(watch: watch);
+        var order = new List<string>();
+        rig.OnCopied = () => order.AddRange(Directory.EnumerateFiles(rig.Paths.Inbox).Select(p => Path.GetFileName(p)!).Except(order).ToList());
+        foreach (var name in new[] { "A.xml", "B.xml" }) rig.Put(name);
         rig.Pass();
-        Assert.False(File.Exists(rig.InInbox("PJR003.xml")));
-
+        rig.Sent();
         rig.Collector.Dispose();
-        rig.Collector = rig.New();
+        order.Clear();
+
+        foreach (var name in new[] { "Y.xml", "Z.xml" }) rig.Put(name);
+        File.SetLastWriteTimeUtc(rig.Share.File("Z.xml"), rig.Clock.GetUtcNow().UtcDateTime.AddDays(-40));
+        rig.Clock.Advance(TimeSpan.FromDays(3));
+        rig.Restart();
         rig.Pass();
-        Assert.False(File.Exists(rig.InInbox("PJR003.xml")));
+
+        Assert.Equal(["Y.xml", "Z.xml"], order.Take(2).Order());
+        Assert.Equal(["A.xml", "B.xml"], order.Skip(2).Order());
+    }
+
+    [Fact]
+    public void Files_that_go_again_are_copied_a_few_at_a_time()
+    {
+        using var rig = new Rig();
+        var all = OutboxCollector.RepeatsAhead + 30;
+        for (var i = 0; i < all; i++) rig.Put($"PJR{i:000}.xml", "<x/>");
+        rig.Pass();
+        Assert.Equal(all, rig.Copied); // new files: at once, whatever their number
+        rig.Sent();
+
+        rig.Restart();
+        rig.Copied = 0;
+        var wait = rig.Pass();
+        Assert.Equal(OutboxCollector.RepeatsAhead, rig.Copied);
+        Assert.InRange(wait, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(5)); // no spinning
+        rig.LookAgain();
+        Assert.Equal(OutboxCollector.RepeatsAhead, rig.Copied);
+
+        rig.Put("NEW.xml"); // a sale does not wait for room
+        rig.LookAgain();
+        Assert.True(File.Exists(rig.InInbox("NEW.xml")));
+
+        rig.Sent();
+        rig.LookAgain();
+        rig.LookAgain();
+        Assert.Equal(all + 1, rig.Copied);
+        Assert.Equal(0, rig.Collector.Pending);
+    }
+
+    [Fact]
+    public void In_the_back_offices_folder_too()
+    {
+        // There each file is looked at twice before it counts as copied.
+        using var rig = new Rig(othersMayWrite: true);
+        var all = OutboxCollector.RepeatsAhead + 50;
+        for (var i = 0; i < all; i++) rig.Put($"IMT{i:000}.xml", "<x/>");
+        void Passes()
+        {
+            for (var i = 0; i < 5; i++)
+            {
+                rig.Clock.Advance(TimeSpan.FromSeconds(2));
+                rig.Pass();
+            }
+        }
+        Passes();
+        Assert.Equal(all, rig.Copied);
+        rig.Sent();
+
+        rig.Restart();
+        Passes();
+        Assert.Equal(OutboxCollector.RepeatsAhead, Directory.EnumerateFiles(rig.Paths.Inbox).Count());
+        rig.Sent();
+        Passes();
+        Assert.Equal(2 * all, rig.Copied);
+    }
+
+    [Fact]
+    public void A_copy_still_waiting_is_not_taken_again()
+    {
+        using var rig = new Rig();
+        rig.Put("PJR004.xml");
+        rig.Pass();
+
+        rig.Restart(); // stopped before it was sent
+        rig.Pass();
         Assert.Equal(1, rig.Copied);
+        rig.Sent();
+        rig.LookAgain();
+        Assert.Equal(1, rig.Copied);
+    }
+
+    [Fact]
+    public void A_stop_halfway_loses_no_new_file()
+    {
+        using var rig = new Rig();
+        var all = OutboxCollector.RepeatsAhead + 30;
+        for (var i = 0; i < all; i++) rig.Put($"PJR{i:000}.xml", "<x/>");
+        rig.Pass();
+        rig.Sent();
+        rig.Restart();
+        rig.Pass(); // the first 200 go again; 30 still to come
+        rig.Put("NEW.xml"); // and the service stops before it is seen
+        rig.Restart();
+
+        // The 200 copies wait: no room for the rest, but for the new one.
+        rig.Pass();
+        Assert.True(File.Exists(rig.InInbox("NEW.xml")));
+        Assert.False(rig.Collector.GoesAgain("NEW.xml"));
+
+        rig.Sent();
+        rig.Copied = 0;
+        rig.LookAgain();
+        Assert.Equal(30, rig.Copied);
+        Assert.Equal(0, rig.Collector.Pending);
+        Assert.Equal(all + 1, File.ReadAllLines(rig.CollectedToday).Length);
+    }
+
+    [Fact]
+    public void The_sender_is_told_which_files_go_again()
+    {
+        using var rig = new Rig();
+        rig.Put("PJR001.xml");
+        rig.Pass();
+        Assert.False(rig.Collector.GoesAgain("PJR001.xml"));
+        rig.Sent();
+        rig.Restart();
+        rig.Put("PJR002.xml");
+        rig.Pass();
+        Assert.True(rig.Collector.GoesAgain("PJR001.xml"));
+        Assert.False(rig.Collector.GoesAgain("PJR002.xml"));
+    }
+
+    [Fact]
+    public void A_file_that_went_before_and_is_gone_is_not_missed()
+    {
+        using var rig = new Rig(watch: true);
+        rig.Put("PJR005.xml");
+        rig.Pass();
+        rig.Sent();
+        rig.Restart();
+        File.Delete(rig.Share.File("PJR005.xml"));
+        rig.Collector.RunOnce(); // makes the watcher
+        rig.Watcher!.Names.Add("PJR005.xml"); // its delete is noticed too
+        rig.Clock.Advance(TimeSpan.FromSeconds(1));
+        rig.Pass();
+
+        Assert.Equal(0, rig.Collector.MissedCount);
+        Assert.Equal(0, rig.Collector.Pending);
+        Assert.DoesNotContain("another program took it", rig.Log.All);
+    }
+
+    [Fact]
+    public void With_delete_on_what_goes_again_is_deleted_too()
+    {
+        using var rig = new Rig();
+        var original = rig.Put("PJR006.xml");
+        rig.Pass();
+        rig.Sent();
+        rig.Config.Set(Rig.Settings(rig.Share.Path, delete: true));
+        rig.LookAgain();
+        Assert.True(File.Exists(original), "the same run: it is not looked at again");
+
+        rig.Restart();
+        rig.Pass();
+        Assert.True(File.Exists(rig.InInbox("PJR006.xml")));
+        Assert.False(File.Exists(original));
+    }
+
+    [Fact]
+    public void With_sending_off_nothing_is_collected_again()
+    {
+        using var rig = new Rig();
+        rig.Put("PJR007.xml");
+        rig.Pass();
+        rig.Sent(); // or taken away by hand
+        var off = Rig.Settings(rig.Share.Path, delete: false);
+        off.Settings.SendToDineroBook = false;
+        rig.Config.Set(off);
+        rig.Restart();
+        rig.Put("PJR008.xml");
+        rig.Pass();
+        rig.LookAgain();
+        Assert.False(File.Exists(rig.InInbox("PJR007.xml")));
+        Assert.True(File.Exists(rig.InInbox("PJR008.xml")), "a new one is collected");
+
+        rig.Config.Set(Rig.Settings(rig.Share.Path, delete: false));
+        rig.LookAgain();
+        Assert.True(File.Exists(rig.InInbox("PJR007.xml")), "on again: it goes once more");
+    }
+
+    [Fact]
+    public void Turned_on_again_is_like_a_start()
+    {
+        // Weeks in one run: sent, then only collected, then sending again.
+        using var rig = new Rig();
+        rig.Put("SENT.xml");
+        rig.Pass();
+        rig.Sent();
+        var off = Rig.Settings(rig.Share.Path, delete: false);
+        off.Settings.SendToDineroBook = false;
+        rig.Config.Set(off);
+        rig.Put("BY-HAND.xml");
+        rig.Put("WAITING.xml");
+        rig.LookAgain();
+        File.Delete(rig.InInbox("BY-HAND.xml")); // taken away by hand
+        rig.Copied = 0;
+
+        rig.Config.Set(Rig.Settings(rig.Share.Path, delete: false));
+        rig.Clock.Advance(TimeSpan.FromMilliseconds(300)); // not first at the next listing
+        rig.Pass();
+        Assert.True(File.Exists(rig.InInbox("BY-HAND.xml")));
+        Assert.True(File.Exists(rig.InInbox("SENT.xml")));
+        Assert.Equal(2, rig.Copied); // the other one waits there already
+        Assert.Equal(3, File.ReadAllLines(rig.CollectedToday).Length);
+    }
+
+    [Fact]
+    public void Also_what_waited_when_the_service_started_and_was_taken_away_since()
+    {
+        using var rig = new Rig();
+        var off = Rig.Settings(rig.Share.Path, delete: false);
+        off.Settings.SendToDineroBook = false;
+        rig.Config.Set(off);
+        rig.Put("PJR001.xml");
+        rig.Pass();
+        rig.Restart();
+        rig.Pass();
+        rig.Sent(); // taken away by hand
+        rig.Config.Set(Rig.Settings(rig.Share.Path, delete: false));
+        rig.Pass();
+        Assert.True(File.Exists(rig.InInbox("PJR001.xml")));
+    }
+
+    [Fact]
+    public void Old_files_that_cannot_be_copied_do_not_stop_the_line()
+    {
+        using var rig = new Rig();
+        for (var i = 0; i < OutboxCollector.RepeatsAhead + 30; i++) rig.Put($"PJR{i:000}.xml", "<x/>");
+        rig.Pass();
+        rig.Sent();
+        for (var i = 0; i < OutboxCollector.RepeatsAhead; i++) Directory.CreateDirectory(Path.Combine(rig.Paths.Incoming, $"PJR{i:000}.xml")); // in the way
+        rig.Restart();
+        for (var i = 0; i < 3; i++) rig.LookAgain();
+        Assert.Equal(30, Directory.EnumerateFiles(rig.Paths.Inbox).Count());
+        Assert.Equal(1, rig.Log.All.Split("Could not copy").Length - 1);
+        Assert.Equal("", rig.Collector.Problem);
+
+        for (var i = 0; i < OutboxCollector.RepeatsAhead; i++) Directory.Delete(Path.Combine(rig.Paths.Incoming, $"PJR{i:000}.xml"));
+        rig.Sent();
+        rig.LookAgain();
+        rig.LookAgain();
+        Assert.Equal(OutboxCollector.RepeatsAhead, Directory.EnumerateFiles(rig.Paths.Inbox).Count());
+    }
+
+    [Fact]
+    public void Turned_off_what_still_waits_to_go_again_is_left()
+    {
+        using var rig = new Rig();
+        for (var i = 0; i < OutboxCollector.RepeatsAhead + 5; i++) rig.Put($"PJR{i:000}.xml", "<x/>");
+        rig.Pass();
+        rig.Sent();
+        rig.Restart();
+        rig.Pass();
+        Assert.Equal(5, rig.Collector.Pending);
+
+        var off = Rig.Settings(rig.Share.Path, delete: false);
+        off.Settings.SendToDineroBook = false;
+        rig.Config.Set(off);
+        rig.Sent();
+        rig.LookAgain();
+        Assert.Equal(0, rig.Collector.Pending);
+        Assert.Empty(Directory.EnumerateFiles(rig.Paths.Inbox));
     }
 
     [Fact]

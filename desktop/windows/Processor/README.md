@@ -93,8 +93,8 @@ field there no longer matches the server.
   - the copy is written beside the inbox (`state\inbox\.incoming`) and
     moved in whole, then the name goes in that day's
     `state\collected\YYYY-MM-DD.txt` (`DailyLedger`, one file a day so
-    none grows forever): a file is never copied twice, not after a
-    restart and not when it stays in BOOutbox;
+    none grows forever). A file that stays in BOOutbox is copied once a
+    run, and once more after the next start (below);
   - with thousands of files waiting a pass stops after 1.5 seconds, so a
     file the watcher sees meanwhile is copied before the rest;
   - a file that leaves BOOutbox before it could be copied (another
@@ -123,8 +123,11 @@ field there no longer matches the server.
   deleted; off, it is moved to `state\archive\YYYY-MM-DD\` (the
   PC's local day) and kept there as a backup. Moved, not left in the
   inbox, so the inbox only holds files still to send. A refused file is
-  always kept in the archive: it may be the only copy left. The sent ledger,
-  not the copy, keeps a file from going twice.
+  always kept in the archive: it may be the only copy left. A file that
+  goes again after a start is not kept a second time.
+- **Every start sends every file once more** (owner, 2026-12-28): what
+  is still in the folder goes again, and DineroBook alone keeps a file
+  from counting twice (see "When the service starts" below).
 - **No fixed number at once.** A store with 2–4 registers writes
   several files at the same moment, and they all go together; the
   server's rate limit (the pacer below) is the only limit (owner,
@@ -142,7 +145,8 @@ field there no longer matches the server.
   sending is turned off, and **Open temp folder** shows the files. The owner uses this
   to gather files from any Passport folder, BOInBox too (every file is
   copied, whatever its name). Turned on again, the files waiting in the
-  temp folder are sent, with no question asked (owner, 2026-11-21).
+  temp folder are sent, with no question asked (owner, 2026-11-21), then
+  every file still in the Passport folder once more, as after a start.
   BOOutbox itself can hold files that are not register files: DineroBook
   keeps such a file with its error (Developer tab) and puts nothing in
   its tables, so it does no harm.
@@ -201,9 +205,9 @@ They are shown in Developer → Files → BOInBox and book nothing.
   does not read BOInBox while that is so.
 - A file another program takes away before it could be copied counts as
   **Missed**, as in BOOutBox.
-- **A name is remembered for good.** A back office that used one file
-  name again and again in BOInBox would have only the first one sent
-  (Modisoft's names do not repeat).
+- **A name is taken once a run.** A back office that used one file name
+  again and again in BOInBox would have only the first one sent until the
+  service starts next (Modisoft's names do not repeat).
 - Turned on or off, or given another folder, it takes effect within a
   few seconds, with no restart.
 - In the log each line starts with `[Register]` (BOOutBox) or `[Back office]` (BOInBox)
@@ -217,7 +221,7 @@ Each answer of `POST /api/v2/posimport/agent/upload` (and
 | 200 | Done: in the ledger. Logged as `staged`, `duplicate` or `parse_error` (the server keeps the file and re-reads it after a parser fix). |
 | 401 | The key was refused. Stops sending, the status says "connect again in DineroBook Manager", and it looks again every 5 minutes, at once when a new key is saved. |
 | 402 / 403 | The store is closed to uploads (lapsed, frozen, disabled). Files wait; it looks again every 5 minutes. |
-| 422 with a message | That file can never go (too large, no name): recorded in `skipped.txt`, never tried again. |
+| 422 with a message | That file cannot go (too large, no name): recorded in `skipped.txt`, not tried again until the service starts next. |
 | 422 from the request check | The server no longer takes this version's upload format. Nothing is skipped; the status asks for an update. |
 | 429 | Too many requests: everything pauses a minute. |
 | 3xx | Followed only between `dinerobook.com` and `www.dinerobook.com` (`SameSite`; live sends the first to the second). Any other redirect is reported, never followed, so the key goes nowhere else. |
@@ -298,7 +302,8 @@ It then adds two pages, **Advanced settings** and **Log**, until
 - **Register**: **Check**, **Change address…** (a mapped drive,
   `Z:\BOOutBox`, is saved as its network path,
   `\\10.5.48.2\XMLGateway\BOOutBox`: the service never sees the
-  person's drive letters) and **Send back office changes too**. A PC
+  person's drive letters; it shows the address chosen before) and
+  **Send back office changes too**. A PC
   that already had the service needs **Install / Update** once before
   it can read BOInBox.
 - **Sending and files**: what is sent and deleted, the DineroBook
@@ -327,14 +332,50 @@ so. **Check** in Advanced settings runs as you, not the service: when the
 service itself cannot read the share, the card says "The register cannot
 be read right now", and the log says why.
 
+### When the service starts
+
+The owner's choice (2026-12-28, "Har restart par"): every start or restart
+sends every file still in the folder once more. DineroBook answers
+`duplicate` for what it has, so nothing counts twice. The service sends at
+most 5,000 files an hour, so a folder of 87,000 takes about 17 hours after
+each start. That must never hold up a sale: a file that was never copied
+before always goes ahead of the ones that go again. The lists
+(`collected`, `sent.txt`, `skipped.txt`) say which is which, and stop
+nothing any more. Without them (a first install, or after **Clear cache**)
+every file is new: they go oldest first, and a new sale waits its turn.
+
+| What happens | What is right | Test |
+|---|---|---|
+| A file went before, is still in the folder, the service starts | It goes once more | `CollectorTests.Every_start_takes_every_file_once_more`, `EngineInboxTests.After_a_start_a_file_goes_once_more` |
+| The same run goes on | It does not go a third time, whatever the listing shows every 5 seconds | the same two |
+| Files came while the service was stopped | They go first, however old | `CollectorTests.New_files_are_taken_before_the_ones_that_go_again`, `EngineInboxTests.A_new_file_goes_before_the_ones_that_go_again` |
+| A sale is made while thousands go again | It goes next | `EngineInboxTests.A_new_file_goes_before_the_ones_that_go_again` |
+| 87,000 files in the folder | At most 200 of them wait in the temp folder (`RepeatsAhead`): a start does not copy them all at once onto a store's old disk | `CollectorTests.Files_that_go_again_are_copied_a_few_at_a_time`, `CollectorTests.In_the_back_offices_folder_too` |
+| The service stops halfway | The next start begins again; a new file is not lost, and what waits in the temp folder is not copied twice | `CollectorTests.A_stop_halfway_loses_no_new_file`, `CollectorTests.A_copy_still_waiting_is_not_taken_again` |
+| Another program took the file meanwhile | Nothing to send and nothing missed: it went before | `CollectorTests.A_file_that_went_before_and_is_gone_is_not_missed` |
+| DineroBook refused the file for good (422) | Asked once more, in case it takes it now | `EngineInboxTests.A_refused_file_is_asked_once_more_after_a_start` |
+| DineroBook trips over a few files (500) while thousands go again | Those few wait on their own ladder and are named as stuck; the rest go on | `EngineInboxTests.Bad_files_are_not_tried_without_end_while_others_go_again` |
+| **Delete files from the temp folder** is off, or the file was refused | The archive keeps one copy, not one a start; and always one, also when it was cleaned by hand or the move there failed: with the original deleted it is the only one left | `InboxFilesTests.The_archive_keeps_a_file_once_and_whenever_it_has_none`, `EngineInboxTests.A_copy_the_archive_did_not_get_is_kept_after_a_start` |
+| **Delete files from the register** was turned on since | Copied again, then deleted there, at once for the ones still in line, the rest after the next start; the question on turning it on says so | `CollectorTests.With_delete_on_what_goes_again_is_deleted_too` |
+| **Send to DineroBook** is off | Nothing is collected again: those files are taken away by hand | `CollectorTests.With_sending_off_nothing_is_collected_again`, `CollectorTests.Turned_off_what_still_waits_to_go_again_is_left` |
+| It is turned on again | As after a start: what waits in the temp folder goes first, oldest first (thousands collected for days hold a new sale up until they are through); then the folder once more, a new sale ahead of it | `CollectorTests.Turned_on_again_is_like_a_start`, `EngineInboxTests.Turned_on_again_a_file_goes_once_more`, `FolderLaneTests.A_new_file_goes_before_the_ones_collected_with_sending_off` |
+| Old files that cannot be copied | To the back of the line: 200 of them do not stop the rest | `CollectorTests.Old_files_that_cannot_be_copied_do_not_stop_the_line` |
+| The lists | Do not grow with a start; "today" counts a file once | `CollectorTests.Every_start_takes_every_file_once_more`, `EngineInboxTests.After_a_start_a_file_goes_once_more` |
+| BOInBox | The same, on its own | `FolderLaneTests.A_restart_sends_every_file_of_both_folders_once_more` |
+
+A file a superadmin deleted in **Developer → Files** comes back there if it
+is still in the store's folder.
+
 ### Moving from the Python agent
 
 Stop the old agent first (its Task Scheduler task or NSSM service), or
-both upload every file. To skip re-sending what it already sent: after
-Install, **Stop** the service, copy the agent's `uploaded.txt` to
+both upload every file. The old files go once more and come back
+`duplicate`, which is harmless but takes hours on a big folder. For new
+sales to go ahead of them: after Install, **Stop** the service, copy the
+agent's `uploaded.txt` to
 `%ProgramData%\DineroBook\Processor\state\sent.txt` (same format), and
-**Start** it. Without that every old file is sent once more and comes
-back `duplicate`, which is harmless but takes hours on a big folder. The old key keeps
+**Start** it (the whole folder is still copied to this computer first).
+The old key keeps
 working until revoked: revoke it in DineroBook, **Account → Devices →
 Register computers** ("Revoke this computer").
 
@@ -347,7 +388,7 @@ All under `%ProgramData%\DineroBook\Processor\`, set up by Install:
 | `settings.json` | Passport folders, DineroBook address, which store and key (not the key itself) | Administrators |
 | `agent-key.bin` | The store's upload key, DPAPI-encrypted for this PC; readable only by SYSTEM, Administrators and the service | Administrators |
 | `state\inbox\` | Each Passport file, copied the moment it is complete; deleted once DineroBook has it. A copy waiting here is sent after a restart | the service |
-| `state\collected\YYYY-MM-DD.txt` | Files copied from BOOutbox that day (name, time), one file a day. A name in any of them is never copied again. Old days may be deleted by hand: a file named there and still in BOOutbox would be copied again and come back "duplicate" | the service |
+| `state\collected\YYYY-MM-DD.txt` | Files copied from BOOutbox for the first time that day (name, time), one file a day. A name in any of them waits behind the new files after a start. Old days may be deleted by hand | the service |
 | `state\archive\YYYY-MM-DD\` | Sent files kept on this PC, with **Delete files from the temp folder** off, and every refused file. Nothing clears it: delete old days by hand when the disk needs room | the service |
 | `state\other-store\{store}-{time}\` | Files still waiting when this PC was connected to another store. Never sent; delete by hand once nobody needs them | the Manager, as administrator |
 | `state\sent.txt` | Files DineroBook accepted (name, time, outcome). Safe to delete: the server keeps one copy per file name, so a resend comes back `duplicate` | the service |
@@ -387,7 +428,8 @@ starts it again.
 Settings, the key, the logs, the inbox (files still to send) and the
 archive stay. A file still in BOOutbox or the inbox goes once more, and
 DineroBook answers `duplicate` for the ones it already has, so nothing
-is counted twice.
+is counted twice. Unlike a plain restart, every file then counts as new:
+all are copied at once, and a new sale waits its turn behind them.
 
 ### Reading the log
 
@@ -430,8 +472,12 @@ Where the register is read is ours to know (owner, 2026-12-27). So no
 page, message or log line names BOOutBox, BOInBox, XMLGateway, Passport's
 folders or a network path: `PlaceNames.Hide` takes them out of whatever Windows or an
 older log says, and `PlaceNamesTests` reads our own sentences in the code.
-**Change address**, behind the code, takes a new one and does not show the
-one in use. Only `settings.json` on the computer holds it, since the
+**Change address**, behind the code, shows an address that a person chose, in
+its box and in Browse, so that they find their own choice again (owner,
+2026-12-28). The one the program came with is not written there, since
+somebody at the store may be typing the code, unless it was just chosen by
+hand (`PlaceNames.ToShow`). To go back to it, type it: it is at the top of
+"On the store PC". Only `settings.json` on the computer holds it, since the
 service has to read it: the code locks the window, not that file, which
 an administrator of the computer can always open.
 
@@ -496,8 +542,10 @@ dotnet publish desktop/windows/Manager/Manager.csproj -c Release -r win-x64 --se
   folders share nothing one could wait on (`FolderLane`).
 - Copy a file the moment it is complete (watcher + listing): another
   back office may take it away within seconds.
-- Never drop a file; the only "never again" is a 422 with a message from
-  the route itself.
+- Never drop a file; only a 422 with a message from the route itself is
+  not tried again before the next start.
+- Every start sends every file in the folder once more, new files first
+  ("When the service starts").
 - From the inbox, every file goes at once as it came — no business-day
   order and no waiting (owner, 2026-11-20). `BusinessDateReader`
   (whose event kinds the contract test compares with the server's)

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
@@ -13,7 +14,41 @@ public static class FolderCheck
 {
     public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
 
+    /// <summary>How long Browse may wait for an address.</summary>
+    public static readonly TimeSpan BrowseTimeout = TimeSpan.FromSeconds(5);
+
     public sealed record Result(bool Ok, string Message, int Files);
+
+    /// <summary>Where Browse opens, so that the person sees what was chosen
+    /// before (owner, 2026-12-28): at the address in the box, else at that
+    /// one. "" when neither can be opened within <see cref="BrowseTimeout"/>:
+    /// Windows' own window would hang on it.</summary>
+    public static string BrowseStart(string typed, string before) =>
+        BrowseStart(typed, before, BrowseTimeout, Directory.Exists);
+
+    /// <param name="exists">Is the folder there? May take as long as Windows likes.</param>
+    internal static string BrowseStart(string typed, string before, TimeSpan timeout, Func<string, bool> exists)
+    {
+        var clock = Stopwatch.StartNew();
+        // Both asked at once, so that two dead addresses take no longer than one.
+        var asked = new[] { typed, before }.Select(Bare).Where(Path.IsPathFullyQualified)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Select(folder => (folder, there: Task.Run(() => exists(folder)))).ToList();
+        foreach (var (folder, there) in asked)
+        {
+            var left = timeout - clock.Elapsed;
+            if (there.Wait(left > TimeSpan.Zero ? left : TimeSpan.Zero) && there.Result) return folder;
+        }
+        return "";
+    }
+
+    /// <summary>Without a last "\": Windows' window would open inside the
+    /// folder and name none. A whole drive keeps its own ("C:\").</summary>
+    private static string Bare(string address)
+    {
+        var folder = address.Trim().TrimEnd('\\', '/');
+        return folder.EndsWith(':') ? folder + "\\" : folder;
+    }
 
     /// <param name="place"><see cref="PlaceNames.Register"/> or <see cref="PlaceNames.BackOffice"/>.</param>
     public static Result Check(string? folder, TimeSpan? timeout = null, string place = PlaceNames.Register)

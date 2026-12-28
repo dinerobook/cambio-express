@@ -14,7 +14,7 @@ namespace DineroBook.Processor;
 /// state\other-store\   files that were waiting when this computer was
 ///                      connected to another store (OtherStore)
 /// state\collected\     files copied from the Passport folder, one file a day
-///                      (2026-11-20.txt): never copied twice
+///                      (2026-11-20.txt)
 /// state\sent.txt       files the server accepted (the ledger)
 /// state\skipped.txt    files the server refused for good (422)
 /// state\status.json    what the service is doing, for the Manager

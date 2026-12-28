@@ -5,8 +5,8 @@ namespace DineroBook.Processor;
 /// <summary>
 /// This computer is being connected to another store than before. What it
 /// still held belongs to the old one: its waiting files must not go to the
-/// new store's books, and its lists would keep the new store's files of the
-/// same name from ever going. So, with the service stopped and before the new
+/// new store's books, and its lists would send the new store's files of the
+/// same name last. So, with the service stopped and before the new
 /// key is saved, the lists are cleared and the temp folder's files are moved
 /// to <c>state\other-store\{store}-{time}\</c>. Nothing is deleted but the
 /// lists.

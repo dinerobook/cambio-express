@@ -30,6 +30,14 @@ public static partial class PlaceNames
             ? "its usual address"
             : "an address set on this computer";
 
+    /// <summary>What "Change address" shows: an address a person chose, so
+    /// that they find their own choice again (owner, 2026-12-28). The one the
+    /// program came with is not written, "": support's code may be typed by
+    /// somebody at the store.</summary>
+    /// <param name="chosen">Chosen in this window, also when it is the usual one.</param>
+    public static string ToShow(string path, string usual, bool chosen) =>
+        chosen || !IsUsual(path, usual) ? path : "";
+
     public static bool IsUsual(string path, string usual) =>
         string.IsNullOrWhiteSpace(path) || ProcessorSettings.SameFolder(path, usual);
 

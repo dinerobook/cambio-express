@@ -62,7 +62,7 @@ public class FolderLaneTests
         private readonly TempDir _data = new();
         private readonly TempDir _out = new();
         private readonly TempDir _in = new();
-        private readonly CancellationTokenSource _stop = new();
+        private CancellationTokenSource _stop = new();
         private readonly ManualResetEventSlim _letGo = new();
         private readonly List<FolderLane> _lanes = new();
         private Task _running = Task.CompletedTask;
@@ -79,14 +79,25 @@ public class FolderLaneTests
             _config = Make(read: true, delete: false, null);
         }
 
-        private EngineConfig Make(bool read, bool delete, string? boInBox) => new(new ProcessorSettings
+        /// <summary>The sender sees nothing in the inbox while this is down.</summary>
+        public readonly ManualResetEventSlim SenderLooks = new(initialState: true);
+
+        private sealed class HeldFolder(ManualResetEventSlim open) : IPassportFolder
+        {
+            private readonly PassportFolder _folder = new();
+            public IReadOnlyList<FileSnapshot> List(string folder) => open.IsSet ? _folder.List(folder) : [];
+            public BusinessDay ReadDay(FileSnapshot file, bool complete) => _folder.ReadDay(file, complete);
+            public Task<byte[]?> ReadAsync(FileSnapshot file, CancellationToken ct) => _folder.ReadAsync(file, ct);
+        }
+
+        private EngineConfig Make(bool read, bool delete, string? boInBox, bool send = true) => new(new ProcessorSettings
         {
             WatchFolder = _out.Path, BoInBoxFolder = boInBox ?? _in.Path, ReadBoInBox = read,
-            DeleteFromOutbox = delete, PollSeconds = 2, StoreName = "Main St",
+            DeleteFromOutbox = delete, SendToDineroBook = send, PollSeconds = 2, StoreName = "Main St",
         }, new Uri("https://dinerobook.com"), EngineTests.Key, "", "");
 
-        public void Set(bool read = true, bool delete = false, bool sameFolder = false) =>
-            _config = Make(read, delete, sameFolder ? _out.Path + @"\" : null);
+        public void Set(bool read = true, bool delete = false, bool sameFolder = false, bool send = true) =>
+            _config = Make(read, delete, sameFolder ? _out.Path + @"\" : null, send);
 
         public string PathOf(string folder, string name) => Path.Combine(folder == OutBox ? _out.Path : _in.Path, name);
 
@@ -108,7 +119,7 @@ public class FolderLaneTests
                 // of this computer's own inbox: only the share dies.
                 var made = 0;
                 _lanes.Add(new FolderLane(name, files, config,
-                    () => made++ == 0 && name == dead ? new DeadFolder(_letGo) : new PassportFolder(),
+                    () => made++ != 0 ? new HeldFolder(SenderLooks) : name == dead ? new DeadFolder(_letGo) : new PassportFolder(),
                     (_, _) => new Server(name, this), TimeProvider.System, new QuietLogger(), "0.1.0",
                     othersMayWrite: name == InBox));
             }
@@ -118,6 +129,18 @@ public class FolderLaneTests
         {
             _stop.Cancel();
             await _running.WaitAsync(Soon);
+        }
+
+        /// <summary>Stops, and starts again the way Windows does.</summary>
+        public async Task Restart()
+        {
+            await Stop();
+            _lanes.ForEach(l => l.Dispose());
+            _lanes.Clear();
+            _stop = new CancellationTokenSource();
+            Sent.Clear();
+            Asked.Clear();
+            Start();
         }
 
         public int SentFrom(string folder) => Sent.Count(x => x.Folder == folder);
@@ -220,6 +243,45 @@ public class FolderLaneTests
 
         await rig.Until(() => rig.SentFrom(OutBox) == 8, "BOOutBox carries on");
         Assert.Equal(0, rig.SentFrom(InBox));
+    }
+
+    [Fact]
+    public async Task A_restart_sends_every_file_of_both_folders_once_more()
+    {
+        using var rig = new Rig();
+        foreach (var folder in new[] { OutBox, InBox }) rig.Put(folder, Names(5));
+        rig.Start();
+        await rig.Until(() => rig.SentFrom(OutBox) == 5 && rig.SentFrom(InBox) == 5, "the first run");
+
+        await rig.Restart();
+        await rig.Until(() => rig.SentFrom(OutBox) == 5 && rig.SentFrom(InBox) == 5, "once more after the start");
+        await Task.Delay(TimeSpan.FromSeconds(5)); // two more listings of the same run
+        Assert.Equal(5, rig.SentFrom(OutBox));
+        Assert.Equal(5, rig.SentFrom(InBox));
+    }
+
+    /// <summary>The sender takes the collector's word for which files go again:
+    /// these were only collected, so no list of the sender's knows them.</summary>
+    [Fact]
+    public async Task A_new_file_goes_before_the_ones_collected_with_sending_off()
+    {
+        using var rig = new Rig();
+        rig.Set(read: false, send: false);
+        rig.Put(OutBox, Names(20));
+        rig.Start();
+        await rig.Until(() => Directory.Exists(rig.Paths.Inbox) && Directory.GetFiles(rig.Paths.Inbox).Length == 20, "collected");
+        await rig.Stop();
+        foreach (var copy in Directory.GetFiles(rig.Paths.Inbox)) File.Delete(copy); // taken away by hand
+
+        rig.Set(read: false);
+        rig.Put(OutBox, "SALE.xml");
+        File.SetLastWriteTimeUtc(rig.PathOf(OutBox, "SALE.xml"), DateTime.UtcNow.AddMinutes(1)); // the newest of all
+        rig.SenderLooks.Reset();
+        await rig.Restart();
+        await rig.Until(() => Directory.GetFiles(rig.Paths.Inbox).Length == 21, "all taken once more");
+        rig.SenderLooks.Set();
+        await rig.Until(() => rig.Asked.Count >= 8, "the first ones, which go together");
+        Assert.Contains((OutBox, "SALE.xml"), rig.Asked.Take(8));
     }
 
     [Fact]

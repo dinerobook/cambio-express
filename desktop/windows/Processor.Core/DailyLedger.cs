@@ -9,8 +9,7 @@ namespace DineroBook.Processor;
 /// <see cref="Contains"/> answers for every day: all the day files are read
 /// when it opens (a name is a few dozen bytes; a busy store writes a few
 /// hundred thousand a year). Old days may be deleted by hand: a file named
-/// in a deleted day would be copied again, and the server answers
-/// "duplicate".
+/// in a deleted day only counts as new again.
 /// </summary>
 public sealed class DailyLedger
 {

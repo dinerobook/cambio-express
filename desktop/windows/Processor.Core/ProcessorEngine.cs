@@ -29,6 +29,9 @@ namespace DineroBook.Processor;
 /// retried with backoff;</item>
 /// <item>nothing is ever dropped: every answer but "accepted" and "refused
 /// for good (422)" leaves the file to be tried again;</item>
+/// <item>every start sends every file once more, after the ones that never
+/// went (owner, 2026-12-28): the server alone keeps a file from counting
+/// twice, the ledgers only say which files are new;</item>
 /// <item>every file in the folder goes, and no fixed number at once: the
 /// server's rate limit (<see cref="UploadPacer"/>) is the only limit (owner,
 /// 2026-11-18);</item>
@@ -86,6 +89,9 @@ public sealed class ProcessorEngine
     private readonly object _signalGate = new();
     private TaskCompletionSource _activity = NewSignal();
 
+    /// <summary>The files dealt with since this start, and whether the inbox
+    /// copy is to be kept.</summary>
+    private readonly Dictionary<string, bool> _done = new(StringComparer.OrdinalIgnoreCase);
     private FileLedger? _sent;
     private FileLedger? _skipped;
     private EngineConfig? _cfg;
@@ -144,19 +150,22 @@ public sealed class ProcessorEngine
         int? maxInFlight = null,
         string? inbox = null,
         Action<string, bool>? onFinished = null,
-        Func<SourceInfo>? source = null)
+        Func<SourceInfo>? source = null,
+        Func<string, bool>? goesAgain = null)
     {
         // inbox: send from this local folder instead of the Passport folder
         // (the service); onFinished: a file is done with (accepted, or
         // refused for good) — the service deletes its inbox copy (true) or
         // archives it (InboxFiles.Finish); source:
-        // how the collector is doing.
+        // how the collector is doing; goesAgain: the collector copied it in
+        // an earlier run too.
         _inbox = inbox;
         _onFinished = onFinished;
         _source = source;
         // From the inbox every file is whole and goes at once, as it came
         // (owner, 2026-11-20): no business-day order, no settling.
-        _schedule = new UploadScheduler(inOrder: inbox is null);
+        _schedule = new UploadScheduler(inOrder: inbox is null, again: name =>
+            _sent!.Contains(name) || _skipped!.Contains(name) || (goesAgain?.Invoke(name) ?? false));
         _paths = paths;
         _config = config;
         _folder = folder;
@@ -254,7 +263,9 @@ public sealed class ProcessorEngine
         {
             _collectingOnly = false;
             _nextSweepAt = DateTimeOffset.MinValue;
-            _log.LogInformation("Sending to DineroBook is on again: the files waiting in the temp folder go now.");
+            // As after a start: every file once more.
+            _done.Clear();
+            _log.LogInformation("Sending to DineroBook is on again: the files waiting in the temp folder go now, then every file still at the register once more.");
         }
 
         if (!cfg.CanRun)
@@ -318,15 +329,12 @@ public sealed class ProcessorEngine
             var listed = _folder.List(_watchFolder);
             if (_inbox is not null)
             {
-                // An inbox copy of a file already dealt with (the service
-                // stopped between the answer and the delete): tidy it away.
-                foreach (var f in listed.Where(f => _sent!.Contains(f.Name) || _skipped!.Contains(f.Name)))
-                {
-                    Finished(f.Name, refused: !_sent!.Contains(f.Name));
-                }
+                // An inbox copy of a file already dealt with (it could not be
+                // deleted then): tidy it away.
+                foreach (var f in listed.Where(f => _done.ContainsKey(f.Name))) Finished(f.Name);
             }
             pending = listed
-                .Where(f => FileNames.Sendable(f.Name) && !_sent!.Contains(f.Name) && !_skipped!.Contains(f.Name))
+                .Where(f => FileNames.Sendable(f.Name) && !_done.ContainsKey(f.Name))
                 .ToList();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
@@ -572,19 +580,21 @@ public sealed class ProcessorEngine
     private void Accepted(string name, BusinessDay day, AcceptedFile answer)
     {
         var at = Clock;
+        var again = _sent!.Contains(name);
         try
         {
-            _sent!.Add(name, at, answer.Outcome);
+            if (!again) _sent.Add(name, at, answer.Outcome);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            // Still remembered for this run; after a restart the server
-            // would answer "duplicate".
+            // Still remembered for this run; after a restart it would only
+            // count as new.
             if (SayNow("sent list")) _log.LogError("Could not write {Ledger}: {Error}", _paths.SentLedger, Faults.Describe(ex));
         }
         _schedule.Done(name);
         WentThrough();
-        Finished(name, refused: false);
+        _done[name] = _cfg is { Settings.DeleteFromInbox: false };
+        Finished(name);
 
         var today = Today(at);
         if (today != _today)
@@ -592,7 +602,7 @@ public sealed class ProcessorEngine
             _today = today;
             _todayCount = 0;
         }
-        _todayCount++;
+        if (!again) _todayCount++;
         _sentSinceProgress++;
         _status.TodayCount = _todayCount;
         _status.TodayDate = _today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
@@ -608,6 +618,8 @@ public sealed class ProcessorEngine
 
         switch (answer.Outcome)
         {
+            case "duplicate" when again:
+                break; // it has it, as expected: no line for every file at every start
             case "duplicate":
                 _log.LogInformation("{File}: already on the server (duplicate).", name);
                 break;
@@ -625,32 +637,34 @@ public sealed class ProcessorEngine
 
     private void Skip(string name, string outcome, string why)
     {
+        var again = _skipped!.Contains(name);
         try
         {
-            _skipped!.Add(name, Clock, outcome + ": " + why);
+            if (!again) _skipped.Add(name, Clock, outcome + ": " + why);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             if (SayNow("skipped list")) _log.LogError("Could not write {Ledger}: {Error}", _paths.SkippedLedger, Faults.Describe(ex));
         }
         _schedule.Done(name);
-        Finished(name, refused: true);
+        // Always kept: with the original deleted too, this copy is the only one left.
+        _done[name] = true;
+        Finished(name);
         _status.SkippedTotal = _skipped!.Count;
-        _log.LogWarning("{File}: not sent, and will not be tried again ({Why}).", name, why);
+        _log.LogWarning("{File}: not sent, and not tried again until the service starts next ({Why}).", name, why);
     }
 
     /// <summary>The file is done with; the service deletes its inbox copy
     /// (or keeps it in the archive when "Delete files from the temp folder"
-    /// is unticked). A refused file is always kept in the archive: with the
-    /// original deleted too, this copy is the only one left.
-    /// A failure there is only logged: the ledger already keeps it from
-    /// going again.</summary>
-    private void Finished(string name, bool refused)
+    /// is unticked). A refused file is always kept in the archive.
+    /// A failure there is only logged and tried again at the next look: the
+    /// file is done with and does not go again.</summary>
+    private void Finished(string name)
     {
-        if (_onFinished is null || _cfg is null) return;
+        if (_onFinished is null) return;
         try
         {
-            _onFinished(name, _cfg.Settings.DeleteFromInbox && !refused);
+            _onFinished(name, !_done[name]);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -797,7 +811,7 @@ public sealed class ProcessorEngine
             // With Send off the engine only collects, and says so itself.
             if (cfg.CanRun && cfg.Settings.SendToDineroBook)
             {
-                _log.LogInformation("Sending every file to {Api} for {Store}, as many at once as DineroBook's rate limit allows.",
+                _log.LogInformation("Sending every file to {Api} for {Store}, as many at once as DineroBook's rate limit allows. Files that went before this start go once more, after the new ones.",
                     _status.ApiUrl,
                     cfg.Settings.StoreName.Length > 0 ? cfg.Settings.StoreName : "this store");
                 ClearProblem("Ready to send.");

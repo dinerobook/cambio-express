@@ -25,19 +25,37 @@ public class EngineInboxTests
         public readonly List<string> Finished = new();
         public readonly List<string> Listed = new();
         public bool KeptCopies;
+        /// <summary>The move to the archive fails (a virus scanner holds it).</summary>
+        public bool ArchiveFails;
+        /// <summary>What the collector says it copied in an earlier run.</summary>
+        public Func<string, bool> GoesAgain = _ => false;
         public ProcessorEngine.SourceInfo Source;
-        public readonly ProcessorEngine Engine;
+        public ProcessorEngine Engine;
+        public readonly DataPaths Paths;
 
         public Rig()
         {
-            var paths = new DataPaths(Dir.Path, isCustom: true);
-            Engine = new ProcessorEngine(paths, Config, new ListingSpy(Folder, Listed), Server.For, Clock, Log, "0.1.0",
+            Paths = new DataPaths(Dir.Path, isCustom: true);
+            Engine = New();
+        }
+
+        public ProcessorEngine New() => new(Paths, Config, new ListingSpy(Folder, Listed), Server.For, Clock, Log, "0.1.0",
                 _ => { }, inbox: Inbox, onFinished: (name, delete) =>
                 {
-                    Finished.Add(name);
                     KeptCopies = !delete;
+                    if (ArchiveFails) throw new IOException("The file is in use.");
+                    Finished.Add(name);
                     Folder.Files.Remove(name);
-                }, source: () => Source);
+                }, source: () => Source, goesAgain: name => GoesAgain(name));
+
+        /// <summary>The service starts again; the collector has copied
+        /// <paramref name="names"/> into the inbox.</summary>
+        public void Restart(params string[] names)
+        {
+            Engine = New();
+            Server.Uploads.Clear();
+            Finished.Clear();
+            foreach (var name in names) Folder.Put(name, Naxml.Sale(D), W0);
         }
 
         public async Task Until(Func<bool> done)
@@ -200,12 +218,159 @@ public class EngineInboxTests
         rig.Folder.Put("PJR003.xml", Naxml.Sale(D), W0);
         await rig.Until(() => rig.Finished.Count == 1);
 
-        // The service stopped between the answer and the delete.
+        // It could not be deleted then: looked at again in the same run.
         rig.Folder.Put("PJR003.xml", Naxml.Sale(D), W0);
         rig.Clock.Advance(TimeSpan.FromMinutes(1));
         await rig.Until(() => rig.Finished.Count == 2);
 
         Assert.Single(rig.Server.Uploads);
+    }
+
+    // ── When the service starts (README, the same heading) ──
+
+    [Fact]
+    public async Task After_a_start_a_file_goes_once_more()
+    {
+        using var rig = new Rig();
+        rig.Folder.Put("PJR005.xml", Naxml.Sale(D), W0);
+        await rig.Until(() => rig.Finished.Count == 1);
+        for (var start = 0; start < 2; start++)
+        {
+            rig.Restart("PJR005.xml");
+            rig.Server.Answer = _ => FakeServer.Ok("duplicate");
+            await rig.Until(() => rig.Finished.Count == 1);
+
+            rig.Folder.Put("PJR005.xml", Naxml.Sale(D), W0);
+            rig.Clock.Advance(TimeSpan.FromMinutes(2));
+            await rig.Until(() => rig.Finished.Count == 2);
+            Assert.Equal(["PJR005.xml"], rig.Server.Uploads); // not a third time in the same run
+        }
+        Assert.Equal(1, rig.Engine.Status.TodayCount);
+        Assert.Equal(1, rig.Engine.Status.SentTotal);
+        Assert.Single(File.ReadAllLines(rig.Paths.SentLedger));
+        Assert.DoesNotContain("already on the server", rig.Log.All); // thousands of lines a start
+    }
+
+    [Fact]
+    public async Task Turned_on_again_a_file_goes_once_more()
+    {
+        using var rig = new Rig();
+        rig.Folder.Put("PJR005.xml", Naxml.Sale(D), W0);
+        await rig.Until(() => rig.Finished.Count == 1);
+        var off = FixedConfig.Running();
+        off.Settings.SendToDineroBook = false;
+        rig.Config.Set(off);
+        await rig.Engine.RunCycleAsync(CancellationToken.None);
+        rig.Config.Set(FixedConfig.Running());
+        rig.Folder.Put("PJR005.xml", Naxml.Sale(D), W0); // the collector copies it once more
+        await rig.Until(() => rig.Finished.Count == 2);
+        Assert.Equal(["PJR005.xml", "PJR005.xml"], rig.Server.Uploads);
+        Assert.Equal(1, rig.Engine.Status.TodayCount);
+    }
+
+    [Fact]
+    public async Task A_new_file_goes_before_the_ones_that_go_again()
+    {
+        using var rig = new Rig();
+        var old = Enumerable.Range(1, 40).Select(i => $"OLD{i:00}.xml").ToArray();
+        foreach (var name in old) rig.Folder.Put(name, Naxml.Sale(D), W0);
+        await rig.Until(() => rig.Finished.Count == old.Length);
+
+        rig.Restart(old);
+        rig.Folder.Put("CAME-WHILE-STOPPED.xml", Naxml.Sale(D), W0.AddDays(1));
+        await rig.Until(() => rig.Server.Uploads.Count >= 10);
+        Assert.Equal("CAME-WHILE-STOPPED.xml", rig.Server.Uploads[0]);
+
+        rig.Folder.Put("SALE-NOW.xml", Naxml.Sale(D), W0.AddDays(2));
+        rig.Engine.Nudge();
+        var before = rig.Server.Uploads.Count;
+        await rig.Until(() => rig.Server.Uploads.Count > before);
+        Assert.Equal("SALE-NOW.xml", rig.Server.Uploads[before]);
+
+        await rig.Until(() => rig.Finished.Count == old.Length + 2);
+        Assert.Equal(old, rig.Server.Uploads.Where(n => n.StartsWith("OLD")).Order());
+    }
+
+    [Fact]
+    public async Task A_refused_file_is_asked_once_more_after_a_start()
+    {
+        using var rig = new Rig();
+        rig.Server.Answer = _ => FakeServer.Status(422, "{\"detail\":\"File too large.\"}");
+        rig.Folder.Put("PJR006.xml", Naxml.Sale(D), W0);
+        await rig.Until(() => rig.Finished.Count == 1);
+
+        rig.Restart("PJR006.xml");
+        await rig.Until(() => rig.Finished.Count == 1);
+        Assert.Equal(["PJR006.xml"], rig.Server.Uploads);
+        Assert.True(rig.KeptCopies, "it may be the only copy left");
+        Assert.Single(File.ReadAllLines(rig.Paths.SkippedLedger));
+
+        rig.Restart("PJR006.xml"); // DineroBook takes it now
+        rig.Server.Answer = _ => FakeServer.Ok();
+        await rig.Until(() => rig.Finished.Count == 1);
+        Assert.Contains("PJR006.xml", File.ReadAllText(rig.Paths.SentLedger));
+    }
+
+    /// <summary>The list says "refused before", but the archive never got it:
+    /// with the original deleted, this copy is the only one there is.</summary>
+    [Theory]
+    [InlineData(422)]
+    [InlineData(200)]
+    public async Task A_copy_the_archive_did_not_get_is_kept_after_a_start(int answer)
+    {
+        using var rig = new Rig { ArchiveFails = true };
+        var keep = FixedConfig.Running();
+        keep.Settings.DeleteFromInbox = false;
+        rig.Config.Set(keep);
+        rig.Server.Answer = _ => answer == 200 ? FakeServer.Ok() : FakeServer.Status(422, "{\"detail\":\"File too large.\"}");
+        rig.Folder.Put("PJR007.xml", Naxml.Sale(D), W0);
+        await rig.Until(() => rig.KeptCopies);
+        Assert.Contains("PJR007.xml", File.ReadAllText(answer == 200 ? rig.Paths.SentLedger : rig.Paths.SkippedLedger));
+
+        rig.ArchiveFails = false;
+        rig.KeptCopies = false;
+        rig.Restart(); // the copy still lies in the inbox
+        await rig.Until(() => rig.Finished.Count == 1);
+        Assert.True(rig.KeptCopies);
+    }
+
+    /// <summary>Collected with sending off and taken away by hand: no list
+    /// here knows them, only the collector, which hands them over 200 at a time.</summary>
+    [Fact]
+    public async Task A_new_file_goes_before_what_the_collector_took_before()
+    {
+        using var rig = new Rig { GoesAgain = name => name.StartsWith("OLD") };
+        for (var i = 1; i <= 30; i++) rig.Folder.Put($"OLD{i:00}.xml", Naxml.Sale(D), W0);
+        rig.Folder.Put("SALE.xml", Naxml.Sale(D), W0.AddDays(9));
+        await rig.Until(() => rig.Finished.Count == 31);
+        Assert.Equal("SALE.xml", rig.Server.Uploads[0]);
+        Assert.Equal(31, rig.Engine.Status.TodayCount); // they never went
+    }
+
+    [Fact]
+    public async Task Bad_files_are_not_tried_without_end_while_others_go_again()
+    {
+        // Thousands go through for hours beside a few the server trips over:
+        // each success must not wipe out what is known about those few.
+        using var rig = new Rig();
+        var old = Enumerable.Range(1, 600).Select(i => $"OLD{i:000}.xml").ToArray();
+        foreach (var name in old) rig.Folder.Put(name, Naxml.Sale(D), W0);
+        await rig.Until(() => rig.Finished.Count == old.Length);
+
+        rig.Restart(old);
+        var tries = 0;
+        rig.Server.Answer = name =>
+        {
+            if (!name.StartsWith("BAD")) return FakeServer.Ok("duplicate");
+            tries++;
+            return FakeServer.Status(500, "boom");
+        };
+        for (var i = 0; i < 6; i++) rig.Folder.Put($"BAD{i}.xml", Naxml.Sale(D), W0.AddDays(1));
+        await rig.Until(() => rig.Finished.Count == old.Length);
+
+        // Seven minutes: each climbs the ladder by itself.
+        Assert.InRange(tries, 6 * 3, 6 * 10);
+        Assert.Contains("Stuck on BAD", rig.Log.All);
     }
 
     [Fact]

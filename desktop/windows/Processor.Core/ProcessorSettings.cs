@@ -56,7 +56,8 @@ public sealed class ProcessorSettings
     /// (<see cref="DataPaths.Inbox"/>) for someone to take away by hand —
     /// nothing goes to the server, and no connection is needed. The owner
     /// uses it to gather files from any Passport folder (BOInBox too).
-    /// Turned on again, the files waiting there are sent. On by default.</summary>
+    /// Turned on again, the files waiting there are sent, then every file
+    /// still at the register once more, as after a start. On by default.</summary>
     public bool SendToDineroBook { get; set; } = true;
 
     /// <summary>Whether the service may delete there now: never in a folder

@@ -184,7 +184,7 @@ public class EngineTests
     }
 
     [Fact]
-    public async Task A_restart_does_not_send_again()
+    public async Task A_restart_sends_once_more()
     {
         using var rig = new Rig();
         rig.Folder.Put("PJR1.xml", Naxml.Sale(D), W0);
@@ -192,7 +192,7 @@ public class EngineTests
         await rig.Cycle();
         rig.Engine = rig.NewEngine();
         for (var i = 0; i < 4; i++) await rig.Cycle();
-        Assert.Single(rig.Server.Uploads);
+        Assert.Equal(["PJR1.xml", "PJR1.xml"], rig.Server.Uploads);
         Assert.Equal(1, rig.Engine.Status.TodayCount);
     }
 
