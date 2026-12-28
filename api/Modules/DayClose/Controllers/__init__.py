@@ -278,10 +278,15 @@ def list_departments_route(
     # An item, also a new one on a purchase invoice, picks its
     # department from this list.
     _may_ask(claims, ("purchases", "read"), ("catalog", "read"))
-    return DepartmentListResponse(departments=_department_rows(
+    rows = _department_rows(
         db, sid, list_departments(db, sid),
         may_place=has_permission(claims, "chart_of_accounts", "update"),
-    ))
+    )
+    if not has_permission(claims, "day_close", "read"):
+        # What the store earns on one is no part of an item.
+        for row in rows:
+            row.commission_rate = row.commission_since = None
+    return DepartmentListResponse(departments=rows)
 
 
 @router.get(

@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import PurchaseInvoiceForm from "./PurchaseInvoiceForm";
-import type { InvoiceDetail, ScanLookup } from "../api/catalog";
+import type { InvoiceDetail, PriceBookItem, ScanLookup } from "../api/catalog";
 import { setLanguage } from "../i18n";
 import { ApiError } from "../lib/api";
 import { seedSuggestionQuery, seedTypesQuery } from "../test/departmentTypes";
@@ -582,6 +582,24 @@ describe("the scan box", () => {
     expect(scanBox()).toHaveValue("");
     expect(scanBox()).toHaveFocus();
     expect(lookupScanCode).not.toHaveBeenCalled();
+  });
+
+  it("the Add button takes the first too; Enter before the list is there leaves what was typed", async () => {
+    const found: { data?: { rows: PriceBookItem[] } } = {};
+    useItemsNamed.mockImplementation(() => ({
+      ...found, isLoading: found.data == null, isError: false,
+    }));
+    const user = start();
+    openNew();
+    await user.type(scanBox(), "co{Enter}");
+    found.data = { rows: [ITEM, MILK] };
+    await user.keyboard("l");
+    expect(scanBox()).toHaveValue("col");
+    await screen.findByRole("option", { name: /Cola 12oz/ });
+    await user.click(button("Add"));
+    expect(quantity("Cola 12oz")).toHaveValue("1");
+    expect(scanBox()).toHaveValue("");
+    expect(scanBox()).toHaveFocus();
   });
 
   it("two letters are enough, one is not", async () => {
@@ -1350,7 +1368,7 @@ describe("the lines", () => {
   });
 
   it("a computer that stops at every digit leaves the cost, and what was answered meanwhile", async () => {
-    let answerIt = (_found: ScanLookup) => {};
+    let answerIt: ((found: ScanLookup) => void) | undefined;
     const user = start();
     openNew();
     await scan(user, COLA);
@@ -1363,7 +1381,7 @@ describe("the lines", () => {
     for (const [i, digit] of [...MILK.pos_code].entries()) {
       await user.keyboard(digit);
       if (i < MILK.pos_code.length - 1) pause();
-      if (i === 7) await act(async () => answerIt(scanOf({ code: "4900001000", item: ITEM })));
+      if (i === 7) await act(async () => answerIt?.(scanOf({ code: "4900001000", item: ITEM })));
     }
     await user.keyboard("{Enter}");
     expect(await screen.findByRole("button", { name: "Remove Milk" })).toBeInTheDocument();

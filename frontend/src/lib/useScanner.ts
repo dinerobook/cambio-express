@@ -17,6 +17,7 @@ const STOP = 1000;
 const MOST_STOPS = 2;
 const SHORTEST = 6;
 /** A whole barcode has 12 to 14 digits. */
+const BARCODE = 12;
 const LONGEST = 14;
 /** Letters may be part of a code; a word typed fast is none. */
 const FEWEST_DIGITS = 4;
@@ -32,10 +33,11 @@ interface Run<Page> {
   page: Page | undefined;
 }
 
-/** A key that went into the box that has the cursor. */
+/** One key, and what there was before it. */
 interface Key<Page> {
-  key: string;
-  /** What the box said before it, and the page before its run. */
+  text: string;
+  /** The box it went into, and what that said. */
+  box: Box | null;
   was: string;
   page: Page | undefined;
 }
@@ -68,33 +70,36 @@ const isItsOwn = (run: Run<unknown>) => [...run.before].some(
 );
 
 /** The scan these runs end with. `atOnce`: its Enter came right behind
- *  it, as a scanner's does. `typed`: every key in the box it went into,
- *  however long ago. */
+ *  it, as a scanner's does. `typed`: the last keys, whatever the pauses
+ *  between them. */
 function scanIn<Page>(
   runs: Run<Page>[], typed: Key<Page>[], atOnce: boolean,
 ): Run<Page> | null {
-  for (let n = 1; n <= runs.length; n += 1) {
-    const parts = runs.slice(-n);
-    const text = parts.map((run) => run.text).join("");
-    if (!isBarcode(text)) continue;
+  const together = (parts: Run<Page>[]): Run<Page> => ({
+    ...parts[0], text: parts.map((run) => run.text).join(""),
     // Each box as it was before the first of them.
-    const before = new Map(parts.reverse().flatMap((run) => [...run.before]));
-    const whole = { ...runs[runs.length - n], text, before };
-    return isItsOwn(whole) ? null : whole;
+    before: new Map([...parts].reverse().flatMap((run) => [...run.before])),
+  });
+  for (let n = 1; n <= runs.length; n += 1) {
+    const whole = together(runs.slice(-n));
+    if (isBarcode(whole.text)) return isItsOwn(whole) ? null : whole;
   }
-  const last = runs[runs.length - 1];
+  if (!atOnce) return null;
   // A computer too busy to keep up stops longer and oftener than any
-  // scanner: the box the keys went into has all of them.
-  const box = boxOf(document.activeElement);
-  if (atOnce && box != null && isBarcode(box.value)) {
-    const keys = typed.slice(-box.value.length);
-    if (keys.map((k) => k.key).join("") === box.value) {
-      const [{ was, page }] = keys;
-      const whole = { text: box.value, before: new Map([[box, was]]), page };
-      return isItsOwn(whole) ? null : whole;
-    }
+  // scanner: the last keys are a barcode all the same.
+  for (let n = BARCODE; n <= typed.length; n += 1) {
+    const whole = together(typed.slice(-n).map(({ text, box, was, page }) => ({
+      text, page, before: new Map(box ? [[box, was]] : []),
+    })));
+    if (isBarcode(whole.text)) return isItsOwn(whole) ? null : whole;
   }
-  return atOnce && last.text.length >= SHORTEST
+  // Any other code has nothing to check it by. In the scan box, a stop
+  // in the middle of one shows: the box holds these runs and no more.
+  const all = together(runs);
+  const box = boxOf(document.activeElement);
+  const last = box?.dataset.scanBox != null && box.value === all.text
+    ? all : runs[runs.length - 1];
+  return last.text.length >= SHORTEST
     && last.text.replace(/\D/g, "").length >= FEWEST_DIGITS
     && !runs.some(isItsOwn) ? last : null;
 }
@@ -112,9 +117,8 @@ export function useScanner<Page>(
     // The last keys, a new run after every pause; none after a long one.
     let runs: Run<Page>[] = [];
     let at = 0;
-    // The box the last keys went into, and they, whatever the pauses.
-    let typedInto: Box | null = null;
     let typed: Key<Page>[] = [];
+    let typedInto: Box | null = null;
     function onKey(e: KeyboardEvent) {
       if (e.key === "Shift") return; // a capital letter
       if (e.repeat || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) {
@@ -127,8 +131,10 @@ export function useScanner<Page>(
       if (e.key.length === 1) {
         const box = boxOf(document.activeElement);
         // From one box to another goes a person, never a scan.
-        if (typedInto != null && typedInto !== box) runs = [];
-        if (typedInto !== box) typed = [];
+        if (typedInto != null && typedInto !== box) {
+          runs = [];
+          typed = [];
+        }
         if (runs.length === 0 || pause > PAUSE) {
           runs = [...runs.slice(-MOST_STOPS), {
             text: "", before: new Map(), page: now.current.onStart?.(),
@@ -137,7 +143,9 @@ export function useScanner<Page>(
         const run = runs[runs.length - 1];
         if (box && !run.before.has(box)) run.before.set(box, box.value);
         run.text += e.key;
-        if (box) typed = [...typed, { key: e.key, was: box.value, page: run.page }].slice(-LONGEST);
+        typed = [...typed, {
+          text: e.key, box, was: box?.value ?? "", page: run.page,
+        }].slice(-LONGEST);
         at = e.timeStamp;
         typedInto = box;
         return;

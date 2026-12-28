@@ -272,6 +272,7 @@ export function InvoiceScan({
                 <BarcodeIcon />
                 <Input
                   id={`${listId}-box`} type="text" value={code} maxLength={80}
+                  data-scan-box=""
                   autoComplete="off" autoCorrect="off" spellCheck={false}
                   role="combobox" aria-autocomplete="list"
                   aria-expanded={showList} aria-controls={showList ? listId : undefined}

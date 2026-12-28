@@ -1,4 +1,5 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -29,6 +30,7 @@ const NONE: InvoiceCounts = { all: 0, to_verify: 0, not_paid: 0, cash: 0, check:
 type Answer<T> = { data?: T; isLoading?: boolean; isError?: boolean };
 let list: Answer<InvoiceList>;
 let owed: Answer<{ rows: VendorOwed[]; total: number }>;
+let readAgain = () => {};
 let unpaid: Answer<{ rows: InvoiceList["rows"]; total: number }>;
 
 vi.mock("../api/catalog", async (importOriginal) => {
@@ -38,7 +40,11 @@ vi.mock("../api/catalog", async (importOriginal) => {
     useInvoices: (p: unknown) => { invoicesHook(p); return { ...list, refetch }; },
     fetchInvoicesPage: (...a: unknown[]) => fetchInvoicesPage(...a),
     useVendorsOwed: (on: boolean) => ({ ...(on ? owed : {}), refetch }),
-    useUnpaidInvoices: () => ({ ...unpaid, refetch }),
+    useUnpaidInvoices: () => {
+      const [, again] = useState(0);
+      readAgain = () => again((n) => n + 1);
+      return { ...unpaid, refetch };
+    },
     deleteInvoice: (...a: unknown[]) => deleteInvoice(...a),
     payInvoices: (...a: unknown[]) => payInvoices(...a),
     unpayInvoices: (...a: unknown[]) => unpayInvoices(...a),
@@ -64,6 +70,17 @@ const MCLANE: VendorOwed = {
   vendor_id: 3, vendor_name: "McLane", invoices: 3, total: 1150, next_due: "2026-10-20",
 };
 
+const ALL_UNPAID = (): typeof unpaid => ({
+  data: {
+    rows: [
+      OPEN,
+      invoiceRow({ id: 7, invoice_number: "INV-7", total: 15.5 }),
+      invoiceRow({ id: 8, invoice_number: "CM-8", total: -100 }),
+    ],
+    total: 3,
+  },
+});
+
 const open = (at = "/purchase-invoices") =>
   renderRoute(<PurchaseInvoices />, { path: "/purchase-invoices", at });
 const rowOf = (text: string) => screen.getByText(text).closest("tr")!;
@@ -86,16 +103,7 @@ beforeEach(() => {
     },
   };
   owed = { data: { rows: [MCLANE], total: 1150 } };
-  unpaid = {
-    data: {
-      rows: [
-        OPEN,
-        invoiceRow({ id: 7, invoice_number: "INV-7", total: 15.5 }),
-        invoiceRow({ id: 8, invoice_number: "CM-8", total: -100 }),
-      ],
-      total: 3,
-    },
-  };
+  unpaid = ALL_UNPAID();
 });
 
 describe("the list", () => {
@@ -270,10 +278,14 @@ describe("what is owed", () => {
   it("one that was searched for is paid from there, only that one ticked", async () => {
     list = { data: { ...list.data!, rows: [OPEN] } };
     open("/purchase-invoices?tab=not_paid&q=INV-100");
+    // The list of a moment ago: the others are read behind the popup.
+    unpaid = { data: { rows: [OPEN], total: 1 } };
     // What the store owes in all is not what is listed.
     expect(screen.queryByText(/You owe/, { selector: "p" })).toBeNull();
-    await userEvent.click(within(rowOf("INV-100")).getByRole("button", { name: "Pay McLane" }));
+    await userEvent.click(within(rowOf("INV-100")).getByRole("button", { name: "Pay McLane INV-100" }));
     const dialog = within(await screen.findByRole("dialog", { name: "Pay McLane" }));
+    unpaid = ALL_UNPAID();
+    act(() => readAgain());
     expect(dialog.getAllByRole("checkbox").map((c) => (c as HTMLInputElement).checked))
       .toEqual([true, false, false]);
     // The credit of the same vendor may come off it.
@@ -289,7 +301,7 @@ describe("what is owed", () => {
     const credit = invoiceRow({ id: 8, invoice_number: "CM-8", vendor_name: "McLane", total: -100 });
     list = { data: { ...list.data!, rows: [credit] } };
     const { unmount } = open("/purchase-invoices?tab=not_paid&q=CM-8");
-    await userEvent.click(button("Got it back: McLane"));
+    await userEvent.click(button("Got it back: McLane CM-8"));
     const dialog = within(await screen.findByRole("dialog", { name: "McLane owes you" }));
     expect(dialog.getByRole("button", { name: "Save, $100.00 received" })).toBeEnabled();
     unmount();

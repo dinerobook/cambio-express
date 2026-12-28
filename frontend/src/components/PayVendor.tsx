@@ -60,15 +60,16 @@ function PayForm({ rows, all, only, onClose, onPaid, onRefused }: {
   onRefused: () => void;
 }) {
   const hasDailyBook = useHasDailyBook();
-  const [left, setLeft] = useState<ReadonlySet<number>>(() => new Set(
-    only == null ? [] : rows.map((inv) => inv.id).filter((id) => id !== only),
-  ));
+  // What a person ticked or not; the list may still be read again.
+  const [ticks, setTicks] = useState<ReadonlyMap<number, boolean>>(new Map());
+  const isTicked = (inv: InvoiceRow) => (
+    ticks.get(inv.id) ?? (only == null || inv.id === only));
   const [payment, setPayment] = useState<Payment>({
     how: "check", checkNumber: "", fromRegister: true, paidOn: todayIso(),
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const ticked = rows.filter((inv) => !left.has(inv.id));
+  const ticked = rows.filter(isTicked);
   const total = cents(ticked.reduce((sum, inv) => sum + inv.total, 0));
   const toUs = total < 0;
   const dated = isIsoDay(payment.paidOn);
@@ -103,12 +104,8 @@ function PayForm({ rows, all, only, onClose, onPaid, onRefused }: {
         {rows.map((inv) => (
           <div key={inv.id} className={styles.invoice}>
             <Checkbox
-              checked={!left.has(inv.id)}
-              onChange={(on) => setLeft((cur) => {
-                const next = new Set(cur);
-                if (on) next.delete(inv.id); else next.add(inv.id);
-                return next;
-              })}
+              checked={isTicked(inv)}
+              onChange={(on) => setTicks((cur) => new Map(cur).set(inv.id, on))}
             >
               <strong>{inv.invoice_number}</strong>{" "}
               <span className="ds-muted">

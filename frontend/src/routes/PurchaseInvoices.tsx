@@ -154,7 +154,10 @@ export default function PurchaseInvoices() {
     columns.push({
       key: "pay", header: "", label: "", align: "right",
       render: (inv) => (
-        <PayButton owed={inv} onPay={() => setPaying({ vendor: inv, only: inv.id })} />
+        <PayButton
+          owed={inv} number={inv.invoice_number}
+          onPay={() => setPaying({ vendor: inv, only: inv.id })}
+        />
       ),
     });
   }
@@ -343,16 +346,18 @@ function Lead({ tab, toVerify, owed }: {
 }
 
 /** Pays a vendor, or one invoice; or the vendor paid the store. */
-function PayButton({ owed, onPay }: {
+function PayButton({ owed, number = "", onPay }: {
   owed: Pick<VendorOwed, "vendor_name" | "total">;
+  /** Of the one invoice it pays. */
+  number?: string;
   onPay: () => void;
 }) {
+  const vendor = `${owed.vendor_name} ${number}`.trim();
   return (
     <Button
       size="sm" perm="purchases.update"
       aria-label={owed.total < 0
-        ? `${t("inv.gotBack")}: ${owed.vendor_name}`
-        : t("inv.payVendor", { vendor: owed.vendor_name })}
+        ? `${t("inv.gotBack")}: ${vendor}` : t("inv.payVendor", { vendor })}
       onClick={onPay}
     >
       {t(owed.total < 0 ? "inv.gotBack" : "inv.pay")}

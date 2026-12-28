@@ -28,6 +28,7 @@ function Page() {
         <option value="b">7UP</option>
       </select>
       <input aria-label="Number" data-own-scan defaultValue="" />
+      <input aria-label="Scan" data-scan-box defaultValue="" />
       <textarea aria-label="Notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
       <button type="button" onClick={() => pressed("anyway")}>Verify anyway</button>
       <button type="submit">Send</button>
@@ -181,6 +182,52 @@ describe("useScanner", () => {
     keys("049000010008", "Enter", 5, stops);
     expect(onScan).toHaveBeenCalledTimes(2);
     expect(number).toHaveValue("INV-7");
+  });
+
+  it.each([
+    ["once, for long", { 2: 1200 }],
+    ["at every few digits", { 1: 90, 3: 2000, 5: 400, 6: 1500 }],
+    ["shortly, three times", { 1: 90, 3: 90, 5: 90 }],
+  ])("the same with the cursor on a button first, which sends it to a box: it stops %s", (_how, stops) => {
+    open();
+    const scan = screen.getByLabelText<HTMLInputElement>("Scan");
+    const toBox = (e: Event) => { if (e.target instanceof HTMLButtonElement) scan.focus(); };
+    document.addEventListener("keydown", toBox);
+    screen.getByRole("button", { name: "Verify anyway" }).focus();
+    keys("049000010008", "Enter", 5, stops);
+    document.removeEventListener("keydown", toBox);
+    expect(onScan.mock.calls).toEqual([["049000010008", 20.5]]);
+    expect(pressed).not.toHaveBeenCalled();
+  });
+
+  it("nor behind a figure that was just typed: the figure stays, also one that would fit the code", () => {
+    open();
+    const cost = screen.getByLabelText<HTMLInputElement>(/Cost/);
+    for (const typed of ["30", "24"]) {
+      cost.focus();
+      cost.select();
+      keys(typed, "", 300);
+      clock -= 4600; // 400 ms after the last key
+      keys("049000010008", "Enter", 5, { 1: 90, 3: 2000, 5: 400, 6: 1500 });
+      expect(onScan).toHaveBeenLastCalledWith("049000010008", Number(typed));
+      expect(cost).toHaveValue(typed);
+    }
+  });
+
+  it("a short code has no digit to check it by: in the scan box all of it counts", () => {
+    open();
+    const scan = screen.getByLabelText<HTMLInputElement>("Scan");
+    for (const stop of [1, 2]) {
+      scan.value = "";
+      scan.focus();
+      keys("07310719", "Enter", 5, { [stop]: 400 });
+      expect(onScan).toHaveBeenLastCalledWith("07310719", 20.5);
+    }
+    // Something was in it before: that is no part of the code.
+    scan.value = "mil";
+    keys("07310719");
+    expect(onScan).toHaveBeenLastCalledWith("07310719", 20.5);
+    expect(onScan).toHaveBeenCalledTimes(3);
   });
 
   it("nor do two, and the paper's own number still stays in its box", () => {

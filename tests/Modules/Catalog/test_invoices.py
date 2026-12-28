@@ -751,6 +751,10 @@ def test_who_adds_a_department_or_an_item_reads_what_its_form_asks(
     """The popup that adds a department also opens on an item and on a
     vendor's invoice, for people without the Day close box."""
     api = "/api/v2/dayclose"
+    assert client.post(
+        f"{api}/departments", headers=_admin(client, test_store_id),
+        json={"name": "Lotto", "type_group": "lottery", "commission_rate": 0.05},
+    ).status_code == 201
     asks = (f"{api}/departments", f"{api}/department-types",
             f"{api}/departments/suggest?name=Beer")
     for boxes, expected in (
@@ -763,6 +767,10 @@ def test_who_adds_a_department_or_an_item_reads_what_its_form_asks(
         _c, token = make_employee_client(test_store_id, permissions=boxes)
         h = _headers(token)
         assert [client.get(url, headers=h).status_code for url in asks] == expected, boxes
+        if expected[0] == 200:
+            [lotto] = client.get(asks[0], headers=h).json()["departments"]
+            # What the store earns on it is for who reads Day close.
+            assert lotto["commission_rate"] == (0.05 if "day_close" in boxes else None)
 
 
 def test_a_price_change_names_no_product(client, test_store_id):
