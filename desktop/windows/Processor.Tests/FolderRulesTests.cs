@@ -33,19 +33,19 @@ public class FileNamesTests
 public class BrowseStartTests
 {
     [Fact]
-    public void Browse_opens_at_the_address_in_use_while_the_box_is_empty()
+    public void Browse_opens_at_the_address_chosen_before_while_the_box_is_empty()
     {
-        using var inUse = new TempDir();
-        Assert.Equal(inUse.Path, FolderCheck.BrowseStart("", inUse.Path));
-        Assert.Equal(inUse.Path, FolderCheck.BrowseStart("  ", inUse.Path));
+        using var before = new TempDir();
+        Assert.Equal(before.Path, FolderCheck.BrowseStart("", before.Path));
+        Assert.Equal(before.Path, FolderCheck.BrowseStart("  ", before.Path));
     }
 
     [Fact]
-    public void What_was_just_picked_comes_before_the_address_in_use()
+    public void What_the_box_says_comes_first()
     {
         using var picked = new TempDir();
-        using var inUse = new TempDir();
-        Assert.Equal(picked.Path, FolderCheck.BrowseStart(" " + picked.Path + " ", inUse.Path));
+        using var before = new TempDir();
+        Assert.Equal(picked.Path, FolderCheck.BrowseStart(" " + picked.Path + " ", before.Path));
     }
 
     [Theory]
@@ -53,18 +53,18 @@ public class BrowseStartTests
     [InlineData("half a name")]
     [InlineData(".")] // is there, but where depends on who asks
     [InlineData(@"\\")]
-    public void A_box_with_no_folder_in_it_opens_at_the_address_in_use(string typed)
+    public void A_box_with_no_folder_in_it_opens_at_the_address_chosen_before(string typed)
     {
-        using var inUse = new TempDir();
-        Assert.Equal(inUse.Path, FolderCheck.BrowseStart(typed, inUse.Path));
+        using var before = new TempDir();
+        Assert.Equal(before.Path, FolderCheck.BrowseStart(typed, before.Path));
     }
 
     [Fact]
     public void A_last_backslash_is_left_out_so_that_the_folder_is_named()
     {
-        using var inUse = new TempDir();
-        Assert.Equal(inUse.Path, FolderCheck.BrowseStart("", inUse.Path + @"\"));
-        Assert.Equal(inUse.Path, FolderCheck.BrowseStart(inUse.Path + @"\\", ""));
+        using var before = new TempDir();
+        Assert.Equal(before.Path, FolderCheck.BrowseStart("", before.Path + @"\"));
+        Assert.Equal(before.Path, FolderCheck.BrowseStart(before.Path + @"\\", ""));
         Assert.Equal(@"C:\", FolderCheck.BrowseStart("", @"C:\"));
     }
 
@@ -85,7 +85,7 @@ public class BrowseStartTests
         try
         {
             // Would wait for ever without the limit.
-            var look = Task.Run(() => FolderCheck.BrowseStart(@"\\a\typed", @"\\b\in-use", TimeSpan.FromMilliseconds(100),
+            var look = Task.Run(() => FolderCheck.BrowseStart(@"\\a\typed", @"\\b\before", TimeSpan.FromMilliseconds(100),
                 _ => { never.Wait(); return true; }));
             Assert.Equal("", await look.WaitAsync(TimeSpan.FromSeconds(20)));
         }
@@ -96,19 +96,19 @@ public class BrowseStartTests
     }
 
     [Fact]
-    public async Task A_dead_address_in_the_box_leaves_the_one_in_use()
+    public async Task A_dead_address_in_the_box_leaves_the_one_chosen_before()
     {
         using var never = new ManualResetEventSlim();
         try
         {
-            // The one in use is asked at the same time, not after the limit.
-            var look = Task.Run(() => FolderCheck.BrowseStart(@"\\a\typed", @"\\b\in-use", TimeSpan.FromSeconds(3), folder =>
+            // The other one is asked at the same time, not after the limit.
+            var look = Task.Run(() => FolderCheck.BrowseStart(@"\\a\typed", @"\\b\before", TimeSpan.FromSeconds(3), folder =>
             {
                 if (folder == @"\\a\typed") never.Wait();
-                Thread.Sleep(400); // a share takes a moment
+                Thread.Sleep(100); // a share takes a moment
                 return true;
             }));
-            Assert.Equal(@"\\b\in-use", await look.WaitAsync(TimeSpan.FromSeconds(20)));
+            Assert.Equal(@"\\b\before", await look.WaitAsync(TimeSpan.FromSeconds(20)));
         }
         finally
         {

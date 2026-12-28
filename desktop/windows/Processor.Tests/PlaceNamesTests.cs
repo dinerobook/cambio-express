@@ -50,6 +50,18 @@ public class PlaceNamesTests
     [InlineData(@"\\BOPC\Out", "an address set on this computer")]
     public void Only_whether_it_is_the_usual_one_is_said(string path, string said) => Assert.Equal(said, PlaceNames.At(path));
 
+    /// <summary>Owner, 2026-12-28: he picked a folder, chose "Use this
+    /// address", opened Change address again, and the path was not there.</summary>
+    [Theory]
+    [InlineData(@"D:\Files", true, @"D:\Files")] // chosen just now
+    [InlineData(@"D:\Files", false, @"D:\Files")] // chosen and saved another day
+    [InlineData(@"\\10.5.48.2\XMLGateway\BOOutBox", true, @"\\10.5.48.2\XMLGateway\BOOutBox")] // the usual one, but chosen by hand
+    [InlineData(@"\\10.5.48.2\XMLGateway\BOOutBox", false, "")] // nobody chose it: not written anywhere
+    [InlineData(@"\\10.5.48.2\xmlgateway\boOutBox\", false, "")]
+    [InlineData("", false, "")]
+    public void Change_address_shows_what_a_person_chose_and_not_the_one_the_program_came_with(string path, bool chosen, string shown) =>
+        Assert.Equal(shown, PlaceNames.ToShow(path, ProcessorSettings.DefaultWatchFolder, chosen));
+
     /// <summary>The log file is the last gate: whoever writes to it.</summary>
     [Fact]
     public void The_log_file_never_holds_an_address()

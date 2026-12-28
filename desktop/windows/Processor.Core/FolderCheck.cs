@@ -20,18 +20,18 @@ public static class FolderCheck
     public sealed record Result(bool Ok, string Message, int Files);
 
     /// <summary>Where Browse opens, so that the person sees what was chosen
-    /// before (owner, 2026-12-28): at the address in the box, else at the one
-    /// in use. "" when neither can be opened within <see cref="BrowseTimeout"/>:
+    /// before (owner, 2026-12-28): at the address in the box, else at that
+    /// one. "" when neither can be opened within <see cref="BrowseTimeout"/>:
     /// Windows' own window would hang on it.</summary>
-    public static string BrowseStart(string typed, string inUse) =>
-        BrowseStart(typed, inUse, BrowseTimeout, Directory.Exists);
+    public static string BrowseStart(string typed, string before) =>
+        BrowseStart(typed, before, BrowseTimeout, Directory.Exists);
 
     /// <param name="exists">Is the folder there? May take as long as Windows likes.</param>
-    internal static string BrowseStart(string typed, string inUse, TimeSpan timeout, Func<string, bool> exists)
+    internal static string BrowseStart(string typed, string before, TimeSpan timeout, Func<string, bool> exists)
     {
         var clock = Stopwatch.StartNew();
         // Both asked at once, so that two dead addresses take no longer than one.
-        var asked = new[] { typed, inUse }.Select(Bare).Where(Path.IsPathFullyQualified)
+        var asked = new[] { typed, before }.Select(Bare).Where(Path.IsPathFullyQualified)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Select(folder => (folder, there: Task.Run(() => exists(folder)))).ToList();
         foreach (var (folder, there) in asked)

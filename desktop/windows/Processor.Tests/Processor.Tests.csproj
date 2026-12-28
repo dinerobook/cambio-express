@@ -5,6 +5,8 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <!-- ChangeAddressTests makes the Manager's own controls. -->
+    <UseWindowsForms>true</UseWindowsForms>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
 
@@ -16,6 +18,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../Processor.Core/Processor.Core.csproj" />
+    <ProjectReference Include="../Manager/Manager.csproj" />
   </ItemGroup>
 
 </Project>

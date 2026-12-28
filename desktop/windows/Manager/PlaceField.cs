@@ -5,7 +5,8 @@ namespace DineroBook.Manager;
 /// <summary>
 /// Where the register (or the back office) is read, in Advanced settings: Check
 /// and Change address, but never the address itself (owner, 2026-12-27). It
-/// says only whether it is the usual one. Browse alone starts at it.
+/// says only whether it is the usual one. "Change address" shows one that a
+/// person chose (<see cref="PlaceNames.ToShow"/>).
 /// </summary>
 internal sealed class PlaceField : Stack
 {
@@ -16,6 +17,7 @@ internal sealed class PlaceField : Stack
     private readonly AppButton _change = new("Change address…");
     private readonly Label _result = Theme.Result();
     private string _address;
+    private bool _chosen;
 
     /// <summary>Another address than before.</summary>
     public event EventHandler? AddressChanged;
@@ -51,10 +53,18 @@ internal sealed class PlaceField : Stack
             var address = PlaceNames.IsUsual(value, _usual) ? _usual : value.Trim();
             if (address == _address) return;
             _address = address;
+            _chosen = false;
             _result.Text = "";
             ShowWhere();
             AddressChanged?.Invoke(this, EventArgs.Empty);
         }
+    }
+
+    /// <summary>The address from the settings: nobody chose it just now.</summary>
+    public void Load(string address)
+    {
+        Address = address;
+        _chosen = false;
     }
 
     public bool CanChange
@@ -66,10 +76,17 @@ internal sealed class PlaceField : Stack
 
     private void Change()
     {
-        using var dialog = new AddressForm(_name, _address);
-        if (dialog.ShowDialog(FindForm()) != DialogResult.OK) return;
-        Address = dialog.Address;
-        _result.Text = dialog.Note;
+        using var dialog = ChangeWindow();
+        if (dialog.ShowDialog(FindForm()) == DialogResult.OK) Choose(dialog.Address, dialog.Note);
+    }
+
+    internal AddressForm ChangeWindow() => new(_name, PlaceNames.ToShow(_address, _usual, _chosen));
+
+    internal void Choose(string address, string note)
+    {
+        Address = address;
+        _chosen = true;
+        _result.Text = note;
     }
 
     /// <summary>Can it be read from this computer? Says so under the buttons.</summary>
@@ -98,13 +115,13 @@ internal sealed class PlaceField : Stack
 
 /// <summary>
 /// "Change address": another place to read, for the rare computer where it is
-/// not the usual one. The box starts empty, and Browse starts at the address
-/// in use, so that the person sees what was chosen before (owner, 2026-12-28).
+/// not the usual one. The box and Browse show what was chosen before (owner,
+/// 2026-12-28); while nobody chose one, the box is empty.
 /// </summary>
 internal sealed class AddressForm : Form
 {
-    private readonly string _inUse;
-    private readonly TextBox _box = new() { AccessibleName = "New address", PlaceholderText = @"\\computer\folder" };
+    private readonly string _before;
+    private readonly TextBox _box = new() { AccessibleName = "Address", PlaceholderText = @"\\computer\folder" };
     private readonly AppButton _browse = new("Browse…");
     private readonly AppButton _use = new("Use this address", main: true) { Enabled = false };
     private readonly Label _problem = Theme.Result();
@@ -116,10 +133,10 @@ internal sealed class AddressForm : Form
     /// <summary>Something to know about it, or "".</summary>
     public string Note { get; private set; } = "";
 
-    /// <param name="inUse">The address read now, also one chosen a moment ago and not saved yet.</param>
-    public AddressForm(string name, string inUse)
+    /// <param name="before">The address chosen before, also a moment ago and not saved yet; "" when nobody chose one.</param>
+    public AddressForm(string name, string before)
     {
-        _inUse = inUse;
+        _before = before;
         Text = "Change address: " + name;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
@@ -131,10 +148,11 @@ internal sealed class AddressForm : Form
         var cancel = new AppButton("Cancel") { DialogResult = DialogResult.Cancel };
         var col = Theme.Stack(
             Theme.Wrapping("Change it only when DineroBook support asks you to.", margin: Theme.Pad(0, 0, 0, 14)),
-            Theme.Field("New address", "Type it, or find it with Browse.", _box, _browse),
+            Theme.Field("Address", "Type it, or find it with Browse.", _box, _browse),
             _problem,
             Theme.Buttons(_use, cancel),
-            Theme.Wrapping("With the box empty, Browse opens at the address in use now. Nothing changes until you choose Save settings.",
+            Theme.Wrapping((before.Length > 0 ? "The box shows the address chosen before. " : "No other address is chosen. ")
+                           + "Nothing changes until you choose Save settings.",
                 Theme.Small, Theme.Muted, Theme.Pad(0, 10, 0, 0)));
         col.Dock = DockStyle.Top;
         var page = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Padding = Theme.Pad(24, 20, 24, 16) };
@@ -154,10 +172,15 @@ internal sealed class AddressForm : Form
             await BrowseAsync();
         };
         _use.Click += (_, _) => Take(_box.Text);
-        Shown += (_, _) => _box.Focus();
+        _box.Text = before;
+        Shown += (_, _) =>
+        {
+            _box.Focus();
+            _box.SelectAll(); // typing puts another in its place
+        };
     }
 
-    /// <summary>Opens at what the box says, else at the address in use.</summary>
+    /// <summary>Opens at what the box says, else at the address chosen before.</summary>
     private async Task BrowseAsync()
     {
         // A flag, not Browse switched off: that would move the keyboard on to
@@ -165,26 +188,33 @@ internal sealed class AddressForm : Form
         if (_looking) return;
         _looking = true;
         var typed = _box.Text;
-        var look = Task.Run(() => FolderCheck.BrowseStart(typed, _inUse));
+        var look = Task.Run(() => FolderCheck.BrowseStart(typed, _before));
         if (await Task.WhenAny(look, Task.Delay(400)) != look && _box.Text == typed) _problem.Text = "Looking for the address…";
         var start = await look;
         _looking = false;
         // Closed while it looked, or typing after all: no window over that.
         if (IsDisposed || !Visible || _box.Text != typed) return;
-        _problem.Text = start.Length > 0 ? "" : "Browse could not open the address in use now, so it opened on the desktop.";
-        using var dialog = new FolderBrowserDialog
-        {
-            Description = "Find the new address",
-            UseDescriptionForTitle = true,
-            ShowNewFolderButton = false,
-            SelectedPath = start,
-            // Said, or Windows opens at the last place, which may be the share that is down.
-            InitialDirectory = start.Length > 0 ? "" : Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
-        };
+        _problem.Text = start.Length > 0 || typed.Trim().Length + _before.Length == 0
+            ? "" : "Browse could not open this address, so it opened on the desktop.";
+        using var dialog = BrowseWindow(start);
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
         _box.Text = dialog.SelectedPath;
         _use.Focus();
     }
+
+    /// <summary>Windows' own window. From <c>SelectedPath</c> it takes the
+    /// folder above and writes the name in its box. A whole drive or share has
+    /// none above, and without a first place Windows opens at the last one,
+    /// which may be a share that is down.</summary>
+    internal static FolderBrowserDialog BrowseWindow(string start) => new()
+    {
+        Description = "Find the new address",
+        UseDescriptionForTitle = true,
+        ShowNewFolderButton = false,
+        SelectedPath = start,
+        InitialDirectory = start.Length == 0 ? Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)
+            : Path.GetDirectoryName(start) is null ? start : "",
+    };
 
     private void Take(string address)
     {

@@ -420,8 +420,8 @@ internal sealed class MainForm : Form
     private void LoadSettingsIntoForm()
     {
         var settings = _setup.LoadSettings();
-        _register.Address = settings.WatchFolder;
-        _backOffice.Address = settings.BoInBoxFolder;
+        _register.Load(settings.WatchFolder);
+        _backOffice.Load(settings.BoInBoxFolder);
         _readBoInBox.Checked = settings.ReadBoInBox;
         _api.Text = settings.ApiUrl;
         _deleteFromOutbox.Checked = settings.DeleteFromOutbox;
