@@ -584,13 +584,15 @@ def _same_name(value: str | None) -> str:
     return " ".join((value or "").split()).lower()
 
 
-def _logins_without_a_record(db: Session) -> dict[int, list[User]]:
-    """By store: the live logins, own and from other stores, with no
-    row there. Two cheap queries, empty once every login has one."""
+def _logins_without_a_record(db: Session) -> dict[int, list[int]]:
+    """By store: the ids of the live logins, own and from other stores,
+    with no row there. Two cheap queries, empty once every login has
+    one. Ids, not the logins: a session that holds every login of the
+    platform goes through all of them again at each store's commit."""
     live = (User.deleted_at.is_(None), User.role.in_(_LINKABLE_ROLES),
             StoreEmployee.id.is_(None))
     own = (
-        db.query(User.store_id, User)
+        db.query(User.store_id, User.id)
         .outerjoin(StoreEmployee, and_(
             StoreEmployee.user_id == User.id,
             StoreEmployee.store_id == User.store_id,
@@ -599,7 +601,7 @@ def _logins_without_a_record(db: Session) -> dict[int, list[User]]:
         .order_by(User.id).all()
     )
     from_others = (
-        db.query(StoreMember.store_id, User)
+        db.query(StoreMember.store_id, User.id)
         .join(User, User.id == StoreMember.user_id)
         .outerjoin(StoreEmployee, and_(
             StoreEmployee.user_id == StoreMember.user_id,
@@ -608,9 +610,9 @@ def _logins_without_a_record(db: Session) -> dict[int, list[User]]:
         .filter(*live)
         .order_by(User.id).all()
     )
-    out: dict[int, list[User]] = {}
-    for sid, user in [*own, *from_others]:
-        out.setdefault(int(sid), []).append(user)
+    out: dict[int, list[int]] = {}
+    for sid, uid in [*own, *from_others]:
+        out.setdefault(int(sid), []).append(int(uid))
     return out
 
 
@@ -707,10 +709,12 @@ def give_every_login_a_record(
     for record, user in stale:
         record.email = (user.email or "").strip()[:255]
     db.commit()
-    for store_id, logins in _logins_without_a_record(db).items():
-        ids = [int(u.id) for u in logins]
+    for store_id, ids in _logins_without_a_record(db).items():
         try:
-            _give_records(db, store_id, logins)
+            _give_records(
+                db, store_id,
+                db.query(User).filter(User.id.in_(ids)).order_by(User.id).all(),
+            )
             db.commit()
         except Exception as exc:
             db.rollback()
