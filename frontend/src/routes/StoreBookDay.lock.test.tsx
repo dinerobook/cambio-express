@@ -198,7 +198,7 @@ describe("Store daily book day stepper position", () => {
     expect(screen.getByText("No suma al total")).toBeInTheDocument();
     expect(screen.getByText("Ventas de combustible")).toBeInTheDocument();
     expect(screen.getByText("Fuel take")).toBeInTheDocument();
-    expect(screen.getByLabelText("Galones")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Galones")).not.toBeInTheDocument();
     expect(screen.getByText("Caja $15.00")).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "Distinto de la caja." })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Reabrir" })).toBeInTheDocument();
