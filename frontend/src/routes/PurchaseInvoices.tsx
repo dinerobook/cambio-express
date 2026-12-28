@@ -325,7 +325,7 @@ function Lead({ tab, toVerify, owed }: {
       </p>
     );
   }
-  if (tab === "not_paid" && owed && owed.rows.length > 0) {
+  if (tab === "not_paid" && owed) {
     // One vendor's credit does not pay another, so it is no part of
     // what the store has to find the money for.
     const toPay = owed.rows.filter((v) => v.total > 0);

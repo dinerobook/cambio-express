@@ -157,7 +157,6 @@ function FinishForm({ line, left, reading, onChange, onNext, onNotItem, onClose 
 
   function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    e.stopPropagation(); // never the invoice form behind the popup
     setAsked(true);
     if (gap != null) return toWrongBox(e.currentTarget);
     (left > 0 ? onNext : onClose)();
@@ -244,7 +243,6 @@ function NewItemForm({ draft, onChange, nameOf, onAdd, onClose, busy, onBusy }: 
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    e.stopPropagation(); // never the invoice form behind the popup
     setAsked(true);
     if (busy || known) return;
     // Its department and price may wait; a name and a number make it one.

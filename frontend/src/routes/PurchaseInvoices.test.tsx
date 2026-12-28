@@ -64,7 +64,7 @@ const OPEN = invoiceRow({
 const PAID = invoiceRow({
   id: 2, invoice_number: "INV-200", vendor_name: "McLane", status: "paid",
   paid_how: "check", check_number: "1042", paid_on: "2026-10-05",
-  verified_at: "2026-10-05T15:00:00Z", was_verified: true,
+  verified_at: "2026-10-05T15:00:00Z",
 });
 const MCLANE: VendorOwed = {
   vendor_id: 3, vendor_name: "McLane", invoices: 3, total: 1150, next_due: "2026-10-20",
@@ -155,6 +155,9 @@ describe("the list", () => {
   it("a tab is a question to the server, with how many it holds", async () => {
     open();
     expect(tab(/^To verify/)).toHaveTextContent("1");
+    // What waits for somebody stands out, the others do not.
+    const waits = (name: RegExp) => tab(name).querySelector("[data-todo]") != null;
+    expect([/^All/, /^To verify/, /^Not paid/, /^Check/].map(waits)).toEqual([false, true, true, false]);
     await userEvent.click(tab(/^Check/));
     expect(lastQuery()).toMatchObject({ tab: "check", page: 1 });
     await userEvent.click(tab(/^To verify/));
@@ -248,11 +251,14 @@ describe("the list", () => {
 
 describe("what is owed", () => {
   it("lists vendors with what is owed, and opens one to its invoices", async () => {
+    // Its credit takes up its bill: nothing of it is due.
+    owed.data!.rows.push({ vendor_id: 5, vendor_name: "Frito", invoices: 2, total: 0, next_due: "2026-10-01" });
     open("/purchase-invoices?tab=not_paid");
     expect(screen.getByText(/You owe/, { selector: "p" })).toHaveTextContent(
       "You owe $1,150.00, next due Oct 20, 2026.",
     );
     expect(rowOf("McLane")).toHaveTextContent("3 invoices");
+    expect(button("Pay Frito")).toBeInTheDocument();
     await userEvent.click(button("Show the invoices of McLane"));
     expect(rowOf("CM-8")).toHaveTextContent("Sent back");
     await userEvent.click(rowOf("CM-8"));
@@ -286,6 +292,7 @@ describe("what is owed", () => {
     const dialog = within(await screen.findByRole("dialog", { name: "Pay McLane" }));
     unpaid = ALL_UNPAID();
     act(() => readAgain());
+    expect(dialog.queryByText(/Not paid back yet/)).toBeNull();
     expect(dialog.getAllByRole("checkbox").map((c) => (c as HTMLInputElement).checked))
       .toEqual([true, false, false]);
     // The credit of the same vendor may come off it.
@@ -315,6 +322,7 @@ describe("what is owed", () => {
     await userEvent.click(button("Pay McLane"));
     const dialog = within(await screen.findByRole("dialog", { name: "Pay McLane" }));
     expect(dialog.getByRole("button", { name: "Save, $1,150.00 paid" })).toBeEnabled();
+    expect(dialog.getAllByText(/Sent back/)).toHaveLength(1); // of the three
     await userEvent.click(dialog.getByRole("checkbox", { name: /INV-7/ }));
     await userEvent.type(dialog.getByLabelText("Check number (optional)"), "1043");
     await userEvent.dblClick(dialog.getByRole("button", { name: "Save, $1,134.50 paid" }));
@@ -344,7 +352,7 @@ describe("what is owed", () => {
     for (const tick of dialog.getAllByRole("checkbox")) await userEvent.click(tick);
     expect(dialog.getByRole("button", { name: "Tick an invoice" })).toBeDisabled();
     // Nor by Enter in a box.
-    fireEvent.submit(dialog.getByLabelText("Paid on").closest("form")!);
+    expect(fireEvent.submit(dialog.getByLabelText("Paid on").closest("form")!)).toBe(false);
     expect(payInvoices).not.toHaveBeenCalled();
     await userEvent.click(dialog.getAllByRole("checkbox")[1]);
     await userEvent.click(dialog.getByRole("button", { name: "Save, $15.50 paid" }));
@@ -388,6 +396,34 @@ describe("what is owed", () => {
     expect(await dialog.findByText("The month is closed.")).toBeInTheDocument();
     // Paid or corrected by somebody else: what it lists is read again.
     expect(refetch).toHaveBeenCalled();
+    // Tried once more, and it goes; the old reason is gone meanwhile.
+    let answer = () => {};
+    payInvoices.mockReturnValue(new Promise<void>((done) => { answer = done; }));
+    await userEvent.click(dialog.getByRole("button", { name: /^Save/ }));
+    await waitFor(() => expect(payInvoices).toHaveBeenCalledTimes(2));
+    // Not a second time while it is on its way.
+    expect(dialog.getByRole("button", { name: /^Save/ })).toBeDisabled();
+    expect(dialog.queryByText("The month is closed.")).toBeNull();
+    answer();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    // A payment that cannot be taken back says why.
+    unpayInvoices.mockRejectedValue(new ApiError(409, "Somebody changed it.", null));
+    await userEvent.click(button("Undo"));
+    expect(await screen.findByText("Somebody changed it.")).toBeInTheDocument();
+  });
+
+  it("deleting one says what stays: more of it when it is in the stock already", async () => {
+    for (const [row, said] of [
+      [OPEN, /and its lines\? This cannot/], [PAID, /Your stock and what its items cost stay/],
+      [invoiceRow({ ...PAID, verified_at: null, was_verified: true }), /Your stock and what its items cost stay/],
+    ] as const) {
+      list.data!.rows = [row];
+      signInAs({ also: ["purchases.delete"] });
+      const { unmount } = open();
+      await userEvent.click(screen.getByRole("button", { name: /^Delete/ }));
+      expect(await screen.findByRole("dialog")).toHaveTextContent(said);
+      unmount();
+    }
   });
 
   it("a vendor who owes the store pays it, and is no part of what the store owes", async () => {

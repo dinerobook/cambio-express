@@ -77,6 +77,15 @@ describe("useScanner", () => {
     expect(screen.getByLabelText(/Cost/)).toHaveValue("20.50");
   });
 
+  it("a number typed by hand, with a look at the paper in it, is none", () => {
+    open();
+    screen.getByLabelText(/Cost/).focus();
+    keys("049000010008", "", 5, { 6: 1500 });
+    clock -= 4600; // 400 ms after the last key
+    keys("", "Enter");
+    expect(onScan).not.toHaveBeenCalled();
+  });
+
   it("presses no button with its Enter", () => {
     open();
     screen.getByRole("button", { name: "Verify anyway" }).focus();
@@ -107,6 +116,20 @@ describe("useScanner", () => {
     keys("012345678905");
     expect(onScan.mock.calls).toEqual([["AB12345", 20.5], ["012345678905", 20.5]]);
     expect(onStart).toHaveBeenCalledTimes(2);
+    // The scanner holds Shift down for a capital.
+    clock += 5000;
+    for (const key of ["Shift", "K", "Shift", "L", "1", "2", "3", "4", "Enter"]) {
+      const event = new KeyboardEvent("keydown", { key, bubbles: true });
+      Object.defineProperty(event, "timeStamp", { value: clock += 5 });
+      fireEvent(document.body, event);
+    }
+    expect(onScan).toHaveBeenLastCalledWith("KL1234", 20.5);
+    onScan.mockClear();
+    // Four digits make a code of it; with three it is a word typed fast.
+    keys("AB1234");
+    expect(onScan).toHaveBeenLastCalledWith("AB1234", 20.5);
+    keys("ABC123");
+    expect(onScan).toHaveBeenCalledTimes(1);
   });
 
   it("the paper's own number goes into its empty box, an item's never", () => {

@@ -708,8 +708,14 @@ describe("the scan box", () => {
       await user.click(dialog.getByRole("button", { name: "Add to invoice" }));
       expect(dialog.getByText("Type the item's name.")).toBeInTheDocument();
       expect(dialog.getByText("Scan or type its number.")).toBeInTheDocument();
+      await waitFor(() => expect(field(dialog, "Item name")).toHaveFocus());
+      // One of the two is not enough.
+      await user.type(field(dialog, "Number under its barcode"), "102{Enter}");
+      expect(dialog.getByText("Type the item's name.")).toBeInTheDocument();
+      await user.clear(field(dialog, "Number under its barcode"));
+      await user.type(field(dialog, "Item name"), "Lids{Enter}");
+      expect(dialog.getByText("Scan or type its number.")).toBeInTheDocument();
       expect(lookupScanCode).not.toHaveBeenCalled();
-      await user.type(field(dialog, "Item name"), "Lids");
       pause();
       await user.keyboard(`${COLA}{Enter}`);
       expect(field(dialog, "Number under its barcode")).toHaveValue(COLA);
@@ -1543,7 +1549,8 @@ describe("new items", () => {
     const fill = async (code: string, name: string, more: boolean) => {
       const dialog = await popup();
       expect(await dialog.findByText(code)).toBeInTheDocument();
-      expect(dialog.queryByText("1 more after this one") != null).toBe(more);
+      expect(dialog.queryByText(/ more after this one/)?.textContent)
+        .toBe(more ? "1 more after this one" : undefined);
       // The cursor is in its first box, also of the next one.
       expect(field(dialog, "Item name")).toHaveValue("");
       await waitFor(() => expect(field(dialog, "Item name")).toHaveFocus());
@@ -1996,7 +2003,7 @@ describe("a saved invoice", () => {
   it("verified: only Close, and a payment changes nothing it vouched for", async () => {
     const user = start();
     updateInvoice.mockResolvedValue(answer({ verified_at: "2026-10-02T15:00:00Z" }));
-    openSaved({ verified_at: "2026-10-02T15:00:00Z", verified_by: "Omar", was_verified: true });
+    openSaved({ verified_at: "2026-10-02T15:00:00Z", verified_by: "Omar" });
     expect(screen.getByText(/^Verified by Omar, Oct 2/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
     expect(button("Close")).toBeInTheDocument();
@@ -2045,7 +2052,7 @@ describe("a saved invoice", () => {
   it("verified, then corrected: it is verified again in the same press", async () => {
     updateInvoice.mockResolvedValue(answer({ verified_at: "2026-10-03T15:00:00Z" }));
     const user = start();
-    openSaved({ verified_at: "2026-10-02T15:00:00Z", was_verified: true });
+    openSaved({ verified_at: "2026-10-02T15:00:00Z" });
     await type(user, quantity("Cola 12oz"), "3");
     expect(screen.getByText("Changed, verify again")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
@@ -2061,7 +2068,7 @@ describe("a saved invoice", () => {
   it("an item added to a verified one: only that one comes in", async () => {
     updateInvoice.mockResolvedValue(answer({ verified_at: "2026-10-03T15:00:00Z" }));
     const user = start();
-    openSaved({ verified_at: "2026-10-02T15:00:00Z", was_verified: true });
+    openSaved({ verified_at: "2026-10-02T15:00:00Z" });
     await scan(user, MILK.pos_code);
     await type(user, box("Milk: cost"), "2.50");
     // What it had cost is today's price book for the new one alone.
@@ -2076,7 +2083,7 @@ describe("a saved invoice", () => {
     updateInvoice.mockResolvedValue(answer({ verified_at: "2026-10-03T15:00:00Z" }));
     const user = start();
     openSaved({
-      verified_at: "2026-10-02T15:00:00Z", was_verified: true, paper_total: 38.7,
+      verified_at: "2026-10-02T15:00:00Z", paper_total: 38.7,
       lines: [invoiceLine(), invoiceLine({
         id: 2, item_id: 10, item_name: "Milk", item_pos_code: MILK.pos_code,
         buy_unit: "each", units_per_case: null, quantity: 1, unit_cost: 2.1,
@@ -2091,7 +2098,7 @@ describe("a saved invoice", () => {
 
   it("a verified one has no Save to finish a new item later with", async () => {
     const user = start();
-    openSaved({ verified_at: "2026-10-02T15:00:00Z", was_verified: true });
+    openSaved({ verified_at: "2026-10-02T15:00:00Z" });
     await scan(user, NEW);
     await user.click(button("Save and verify"));
     expect(await screen.findByText("Finish 1 new item first.")).toBeInTheDocument();
@@ -2102,7 +2109,7 @@ describe("a saved invoice", () => {
     const user = start();
     const moves = /^What you verified before is in the stock already/;
     const { unmount } = openSaved({
-      verified_at: "2026-10-02T15:00:00Z", was_verified: true });
+      verified_at: "2026-10-02T15:00:00Z" });
     expect(screen.queryByText(moves)).toBeNull();
     await type(user, quantity("Cola 12oz"), "3");
     expect(screen.getByText(moves)).toBeInTheDocument();
@@ -2123,7 +2130,7 @@ describe("a saved invoice", () => {
   it("without the Verify box a correction goes back to To verify", async () => {
     signInAs({ without: ["purchases_verify.update"] });
     const user = start();
-    openSaved({ verified_at: "2026-10-02T15:00:00Z", was_verified: true });
+    openSaved({ verified_at: "2026-10-02T15:00:00Z" });
     await type(user, quantity("Cola 12oz"), "3");
     expect(screen.queryByRole("button", { name: "Save and verify" })).toBeNull();
     await user.click(button("Save"));
@@ -2179,7 +2186,7 @@ describe("a saved invoice", () => {
   it("a scan too many, taken back, changes nothing", async () => {
     const user = start();
     openSaved({
-      verified_at: "2026-10-02T15:00:00Z", was_verified: true,
+      verified_at: "2026-10-02T15:00:00Z",
       lines: [
         invoiceLine({ id: 1 }),
         invoiceLine({ id: 2, item_id: MILK.id, item_name: "Milk", item_pos_code: MILK.pos_code }),
