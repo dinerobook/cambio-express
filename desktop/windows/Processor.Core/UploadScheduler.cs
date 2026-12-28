@@ -35,6 +35,10 @@ public sealed class TrackedFile
     public bool DayFinal { get; internal set; }
 
     public DateTimeOffset FirstSeen { get; }
+
+    /// <summary>It was taken in an earlier run and goes once more: every new
+    /// file goes before it.</summary>
+    public bool Again { get; internal init; }
     public int Failures { get; internal set; }
     public DateTimeOffset NextTryAt { get; internal set; }
     public string LastError { get; internal set; } = "";
@@ -42,6 +46,9 @@ public sealed class TrackedFile
     /// <summary>Another file went through after this one failed: what is
     /// wrong is this file, not DineroBook or the network.</summary>
     public bool OthersWentThrough { get; internal set; }
+
+    /// <summary>It started afresh once, after an outage.</summary>
+    internal bool StartedAfresh { get; set; }
 }
 
 /// <summary>
@@ -76,7 +83,7 @@ public sealed class TrackedFile
 /// the events' own start and end times.
 /// </para>
 /// </summary>
-public sealed class UploadScheduler(bool inOrder = true)
+public sealed class UploadScheduler(bool inOrder = true, Func<string, bool>? again = null)
 {
     /// <summary>False: every file goes as soon as it is listed (the
     /// service's inbox).</summary>
@@ -107,7 +114,7 @@ public sealed class UploadScheduler(bool inOrder = true)
             present.Add(snap.Name);
             if (!_files.TryGetValue(snap.Name, out var f))
             {
-                var added = new TrackedFile(snap, now);
+                var added = new TrackedFile(snap, now) { Again = again?.Invoke(snap.Name) ?? false };
                 // A whole file in the inbox: ready at once.
                 if (!InOrder && snap.Length > 0) added.Stage = FileStage.Ready;
                 _files[snap.Name] = added;
@@ -188,9 +195,11 @@ public sealed class UploadScheduler(bool inOrder = true)
         bool Due(TrackedFile f) => f.Stage == FileStage.Ready || (f.Stage == FileStage.Retrying && f.NextTryAt <= now);
         if (!InOrder)
         {
-            // As they came: the oldest file first, every one due now.
+            // As they came: the oldest file first, every one due now; the
+            // ones that go again after every new one.
             return _files.Values.Where(Due)
                 .OrderBy(f => probe ? f.Failures : 0)
+                .ThenBy(f => f.Again)
                 .ThenBy(f => f.Snapshot.LastWriteUtc)
                 .ThenBy(f => f.Name, StringComparer.OrdinalIgnoreCase)
                 .Take(slots)
@@ -283,16 +292,20 @@ public sealed class UploadScheduler(bool inOrder = true)
 
     /// <summary>DineroBook took a file: the ones that failed before it did
     /// not fail because nothing gets through. After an outage they did: they
-    /// start afresh and go now, not once their own wait is over.</summary>
+    /// start afresh and go now, not once their own wait is over. Once: a file
+    /// that fails again and again while others go through is itself what is
+    /// wrong, and the thousands that go once more after a start would call
+    /// every few such files an outage and end it, for hours.</summary>
     public void WentThrough(DateTimeOffset now, bool afterOutage)
     {
         foreach (var f in _files.Values.Where(f => f.Failures > 0 && !f.OthersWentThrough))
         {
-            if (!afterOutage)
+            if (!afterOutage || f.StartedAfresh)
             {
                 f.OthersWentThrough = true;
                 continue;
             }
+            f.StartedAfresh = true;
             f.Failures = 0;
             if (f.Stage == FileStage.Retrying) f.NextTryAt = now;
         }

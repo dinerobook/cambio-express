@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Microsoft.Extensions.Logging;
 
 namespace DineroBook.Processor;
@@ -26,8 +27,12 @@ namespace DineroBook.Processor;
 /// second later (or the register has taken it by then).</item>
 /// <item>The copy is written beside the inbox and moved in whole, then the
 /// name goes in that day's <c>state\collected\YYYY-MM-DD.txt</c>
-/// (<see cref="DailyLedger"/>), so a file is never copied twice — not after
-/// a restart, and not when it stays in BOOutbox.</item>
+/// (<see cref="DailyLedger"/>). A file that stays in BOOutbox is copied once
+/// a run.</item>
+/// <item>Every start takes every file in the folder once more (owner,
+/// 2026-12-28): the server alone keeps a file from counting twice. The ones
+/// the ledger knows stand in a line of their own, are taken after the new
+/// ones, and only <see cref="RepeatsAhead"/> wait in the inbox at a time.</item>
 /// <item>The watcher is checked on every pass and made again, at most every
 /// <see cref="WatcherRetryEvery"/> (30 s), when it failed, when the share
 /// came back after being unreachable (a watcher on a dropped share is dead
@@ -66,6 +71,10 @@ public sealed class OutboxCollector : IDisposable
     public static readonly TimeSpan StillFor = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan RetryDownEvery = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan RepeatProblemLogEvery = TimeSpan.FromMinutes(30);
+    /// <summary>Files that go once more are copied only while fewer than this
+    /// many wait in the inbox. The sender takes about 7 in 5 seconds; a start
+    /// must not copy 87,000 files at once onto a store's old disk.</summary>
+    public const int RepeatsAhead = 200;
     /// <summary>With this many files failing at once (a full disk), the rest
     /// are not named one by one.</summary>
     public const int FailingFilesNamed = 20;
@@ -82,7 +91,19 @@ public sealed class OutboxCollector : IDisposable
     private readonly TimeSpan _copyTimeout;
 
     private readonly Dictionary<string, Candidate> _candidates = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Every file ever copied: which ones are not new.</summary>
     private DailyLedger? _collected;
+    /// <summary>The files copied since this start, and whether they had been
+    /// copied in an earlier run too: none goes twice in a run. The sender asks
+    /// it from its own thread (<see cref="GoesAgain"/>).</summary>
+    private readonly ConcurrentDictionary<string, bool> _taken = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Files to copy once more, in turn. Apart from the candidates,
+    /// which every pass looks through: this can be 87,000 names for hours.</summary>
+    private readonly Queue<string> _again = new();
+    private readonly HashSet<string> _inAgain = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>"Send to DineroBook" as last seen. Off, files are collected to
+    /// be taken away by hand, and none comes back.</summary>
+    private bool _sending;
     private IOutboxWatcher? _watcher;
     private string _watching = "";
     private readonly HashSet<string> _watcherSaw = new(StringComparer.OrdinalIgnoreCase);
@@ -112,8 +133,10 @@ public sealed class OutboxCollector : IDisposable
     /// <summary>Files given up on as busy, said once each.</summary>
     private readonly HashSet<string> _toldBusy = new(StringComparer.OrdinalIgnoreCase);
 
-    private sealed class Candidate(DateTimeOffset firstSeen)
+    private sealed class Candidate(DateTimeOffset firstSeen, bool again)
     {
+        /// <summary>Copied in an earlier run: it goes once more.</summary>
+        public bool Again { get; } = again;
         public DateTimeOffset FirstSeen { get; } = firstSeen;
         public DateTimeOffset NextTry { get; set; } = firstSeen;
         /// <summary>Why it cannot be copied ("" while nothing failed).</summary>
@@ -167,7 +190,7 @@ public sealed class OutboxCollector : IDisposable
     public bool Opening { get; private set; }
 
     /// <summary>Files seen in the folder and not yet copied.</summary>
-    public int Pending => _candidates.Count;
+    public int Pending => _candidates.Count + _again.Count;
 
     public int CopiedCount { get; private set; }
     public int DeletedCount { get; private set; }
@@ -179,6 +202,10 @@ public sealed class OutboxCollector : IDisposable
     /// <summary>Completes when the watcher notices something; the service
     /// waits on it next to the time <see cref="RunOnce"/> returns.</summary>
     public Task Noticed => _watcher?.Noticed ?? Task.Delay(Timeout.Infinite);
+
+    /// <summary>The sender asks: a copy of a file that was copied in an
+    /// earlier run too, so every new file goes before it.</summary>
+    public bool GoesAgain(string name) => _taken.TryGetValue(name, out var again) && again;
 
     private DateTimeOffset Now => _steady.Now;
 
@@ -202,6 +229,7 @@ public sealed class OutboxCollector : IDisposable
             _source = settings.WatchFolder;
             Opening = true;
             _candidates.Clear();
+            ForgetAgain();
             _listedBefore.Clear();
             _toldBusy.Clear();
             _nextScanAt = DateTimeOffset.MinValue;
@@ -210,6 +238,15 @@ public sealed class OutboxCollector : IDisposable
         if (!settings.DeletesOriginals && Problem.StartsWith("Could not delete", StringComparison.Ordinal))
         {
             Clear("Files are no longer deleted from the register.");
+        }
+        if (_sending != settings.SendToDineroBook)
+        {
+            _sending = settings.SendToDineroBook;
+            foreach (var name in _candidates.Where(kv => kv.Value.Again).Select(kv => kv.Key).ToList()) _candidates.Remove(name);
+            ForgetAgain();
+            // Turned on it is as after a start: every file once more.
+            _taken.Clear();
+            _nextScanAt = DateTimeOffset.MinValue;
         }
         _folderAnswers = null;
         _askedAgain = false;
@@ -236,9 +273,11 @@ public sealed class OutboxCollector : IDisposable
             _nextScanAt = Now + (backlog && poll < ProcessorEngine.BacklogSweepEvery ? ProcessorEngine.BacklogSweepEvery : poll);
         }
 
+        NextToGoAgain(now);
+
         var began = Now;
         foreach (var name in _candidates.Where(kv => kv.Value.NextTry <= now)
-                     .OrderByDescending(kv => kv.Value.FirstSeen).Select(kv => kv.Key).ToList())
+                     .OrderBy(kv => kv.Value.Again).ThenByDescending(kv => kv.Value.FirstSeen).Select(kv => kv.Key).ToList())
         {
             if (Now - began >= PassLimit) break;
             // Down: every other file would only wait for its time limit too.
@@ -266,17 +305,60 @@ public sealed class OutboxCollector : IDisposable
     }
 
     /// <summary>A name the watcher (or a listing) reported.</summary>
-    internal void Notice(string name, DateTimeOffset now)
+    /// <param name="inbox">What waits in the inbox, when it was just listed.</param>
+    private void Notice(string name, DateTimeOffset now, HashSet<string>? inbox = null)
     {
         if (!FileNames.Sendable(name) || name.StartsWith('.')) return;
-        if (_candidates.ContainsKey(name) || Known(name)) return;
-        _candidates[name] = new Candidate(now);
+        if (_candidates.ContainsKey(name) || _inAgain.Contains(name) || _taken.ContainsKey(name)) return;
+        if (inbox?.Contains(name) ?? File.Exists(Path.Combine(_paths.Inbox, name)))
+        {
+            // Its copy from an earlier run still waits to be sent.
+            _taken[name] = false;
+        }
+        else if (!_collected!.Contains(name))
+        {
+            _candidates[name] = new Candidate(now, again: false);
+        }
+        else if (_sending)
+        {
+            _inAgain.Add(name);
+            _again.Enqueue(name);
+        }
     }
 
-    /// <summary>Copied before (now or in an earlier run), or waiting in the
-    /// inbox to be sent.</summary>
-    private bool Known(string name) =>
-        _collected!.Contains(name) || File.Exists(Path.Combine(_paths.Inbox, name));
+    /// <summary>The next files that go once more, as many as there is room for.</summary>
+    private void NextToGoAgain(DateTimeOffset now)
+    {
+        if (_again.Count == 0) return;
+        // An inbox that cannot be read has no room: the new files say what is wrong.
+        var room = RepeatsAhead - (Inbox(RepeatsAhead)?.Count ?? RepeatsAhead) - _candidates.Values.Count(c => c.Again);
+        for (; room > 0 && _again.TryDequeue(out var name); room--)
+        {
+            _inAgain.Remove(name);
+            _candidates[name] = new Candidate(now, again: true);
+        }
+    }
+
+    private void ForgetAgain()
+    {
+        _again.Clear();
+        _inAgain.Clear();
+    }
+
+    /// <summary>The names waiting in the inbox to be sent, no more than
+    /// <paramref name="most"/>; null when it cannot be read.</summary>
+    private HashSet<string>? Inbox(int most = int.MaxValue)
+    {
+        try
+        {
+            Directory.CreateDirectory(_paths.Inbox);
+            return Directory.EnumerateFiles(_paths.Inbox).Take(most).Select(p => Path.GetFileName(p)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
 
     private void Scan(DateTimeOffset now)
     {
@@ -307,6 +389,8 @@ public sealed class OutboxCollector : IDisposable
         }
         var watching = _watcher is { Alive: true };
         var listed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        // Listed once: asking for each of 87,000 names would keep a new file waiting.
+        var inbox = Inbox();
         foreach (var f in listing)
         {
             listed.Add(f.Name);
@@ -314,11 +398,11 @@ public sealed class OutboxCollector : IDisposable
             // New since the last listing, which itself came after this
             // watcher started, and the watcher has not said a word about it.
             if (watching && _watcherListed && !_listedBefore.Contains(f.Name) && !_watcherSaw.Contains(f.Name)
-                && !_candidates.ContainsKey(f.Name) && !Known(f.Name))
+                && !_candidates.ContainsKey(f.Name) && !_taken.ContainsKey(f.Name))
             {
                 _unreported.TryAdd(f.Name, now);
             }
-            Notice(f.Name, now);
+            Notice(f.Name, now, inbox);
         }
         _listedBefore = listed;
         if (watching) _watcherListed = true;
@@ -410,6 +494,7 @@ public sealed class OutboxCollector : IDisposable
                 return;
             case Outcome.Gone:
                 _candidates.Remove(name);
+                if (candidate.Again) return; // nothing is missed
                 MissedCount++;
                 _log.LogWarning("{File} left the register before it could be copied (another program took it first).", name);
                 return;
@@ -424,11 +509,14 @@ public sealed class OutboxCollector : IDisposable
         try
         {
             Directory.CreateDirectory(_paths.Inbox);
+            // Before the sender can see the copy.
+            _taken[name] = candidate.Again;
             File.Move(incoming, Path.Combine(_paths.Inbox, name), overwrite: true);
-            _collected!.Add(name, _time.GetUtcNow(), "copied");
+            if (!candidate.Again) _collected!.Add(name, _time.GetUtcNow(), "copied");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            _taken.TryRemove(name, out _);
             CannotCopy(name, candidate, $"Could not copy {name} into this computer's temp folder: {Faults.Describe(ex)} Trying again.");
             return;
         }
@@ -450,6 +538,16 @@ public sealed class OutboxCollector : IDisposable
     private void CannotCopy(string name, Candidate candidate, string message)
     {
         var now = Now;
+        if (candidate.Again)
+        {
+            // It was copied once: to the back of the line at the next listing.
+            // 200 such files would leave no room for the rest.
+            _candidates.Remove(name);
+            if (_logged.TryGetValue("again", out var at) && now - at < RepeatProblemLogEvery) return;
+            _logged["again"] = now;
+            _log.LogWarning("{Message}", message);
+            return;
+        }
         candidate.NextTry = now + TimeSpan.FromSeconds(5);
         candidate.Copy = null;
         Problem = message;

@@ -358,12 +358,14 @@ internal sealed class MainForm : Form
         _tips.SetToolTip(_send,
             "On: every file is sent to DineroBook.\n"
             + "Off: files are only collected in the temp folder.\n"
-            + "Nothing is sent and no connection is needed. Turned on again, the files waiting there are sent.");
+            + "Nothing is sent and no connection is needed. Turned on again, the files waiting there are sent,\n"
+            + "then every file still at the register once more.");
         _tips.SetToolTip(_openTemp, "The files copied from the register and not sent yet.");
         _openTemp.Click += (_, _) => OpenFolder(_paths.Inbox);
         _tips.SetToolTip(_deleteFromOutbox,
             "Every file is copied to this computer the moment the register finishes it, and sent from there.\n"
             + "On: the original is deleted from the register once the copy is safe, the way Modisoft's service works.\n"
+            + "The older files still there go too: each is copied once more, then deleted.\n"
             + "Off: the register is only read. Keep it off while Modisoft or another back office reads the same files.");
         _tips.SetToolTip(_deleteFromInbox,
             "On: a copy is deleted as soon as DineroBook has the file.\n"
@@ -728,7 +730,8 @@ internal sealed class MainForm : Form
             var apiChanged = !string.Equals(settings.ApiUrl.TrimEnd('/'), apiText, StringComparison.OrdinalIgnoreCase);
             if (_deleteFromOutbox.Checked && !settings.DeleteFromOutbox
                 && MessageBox.Show(this,
-                    "Each file will be deleted from the register once it is copied to this computer.\n\n"
+                    "Each file will be deleted from the register once it is copied to this computer. "
+                    + "The older files still there go too: each is copied once more, then deleted.\n\n"
                     + "Modisoft or any other back office that reads the same files will stop seeing them. "
                     + "Only do this when DineroBook is the only program reading them.\n\nDelete files from the register?",
                     Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
@@ -885,7 +888,8 @@ internal sealed class MainForm : Form
                 + "The lists of files already copied and sent are deleted"
                 + (_paths.IsCustom ? "" : " (the service is stopped meanwhile and started again)") + ". "
                 + "A file still at the register or in the temp folder is sent once more; "
-                + "DineroBook answers \"duplicate\" for the ones it already has, so nothing is counted twice.",
+                + "DineroBook answers \"duplicate\" for the ones it already has, so nothing is counted twice. "
+                + "New sales wait their turn behind them: with thousands of files that can take hours.",
                 Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
         {
             return;

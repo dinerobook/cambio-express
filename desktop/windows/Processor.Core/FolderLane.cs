@@ -49,7 +49,8 @@ public sealed class FolderLane : IDisposable
         engine = new ProcessorEngine(paths, config(), folder(), uploaderFor, time, _log, version,
             inbox: paths.Inbox,
             onFinished: (file, delete) => InboxFiles.Finish(paths, file, delete, time.GetUtcNow(), time.LocalTimeZone),
-            source: () => new ProcessorEngine.SourceInfo(collector.Problem, collector.MissedCount, collector.Opening));
+            source: () => new ProcessorEngine.SourceInfo(collector.Problem, collector.MissedCount, collector.Opening),
+            goesAgain: collector.GoesAgain);
         _collector = collector;
         _engine = engine;
     }

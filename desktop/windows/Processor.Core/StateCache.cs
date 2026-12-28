@@ -10,7 +10,8 @@ namespace DineroBook.Processor;
 /// the service reads them all into memory at start.</item>
 /// <item>Clearing them is safe: DineroBook keeps one copy per file name, so a
 /// file still in BOOutbox or the temp folder that goes again comes back
-/// "duplicate" and is never counted twice.</item>
+/// "duplicate" and is never counted twice. Every file then counts as new, so
+/// a new sale waits its turn behind the ones still in the folder.</item>
 /// <item>Nothing else is touched: settings, the key, the logs, the temp
 /// folder with files still to send, and the archive all stay.</item>
 /// </list>

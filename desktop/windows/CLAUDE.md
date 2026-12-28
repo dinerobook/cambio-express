@@ -26,8 +26,12 @@ it first. A `.cs` file named below is in `Processor.Core/`.
 - Each file is copied to this computer's own inbox the moment it is
   complete (watcher plus listing) and sent from there: another back
   office (Modisoft) may take it away within seconds.
-- Never drop a file; the only "never again" is a 422 with a message
-  from the route itself (`UploadAnswers.cs`).
+- Never drop a file; only a 422 with a message from the route itself
+  (`UploadAnswers.cs`) is not tried again before the next start.
+- Every start sends every file still in the folder once more (owner,
+  2026-12-28): DineroBook keeps a file from counting twice, the lists
+  here only say which files are new. A new file always goes before
+  them; the cases are in the README, "When the service starts".
 - From the inbox every file goes at once as it came, no waiting and no
   business-day order: `BusinessDateReader.cs` (the contract test
   compares its event kinds with the server's) only orders a folder

@@ -14,7 +14,7 @@
     <RootNamespace>DineroBook.Processor.Service</RootNamespace>
     <Product>DineroBook Processor</Product>
     <Company>DineroBook</Company>
-    <Version>0.3.2</Version>
+    <Version>0.3.3</Version>
     <!-- No appsettings.json: everything comes from ProgramData. -->
     <UserSecretsId></UserSecretsId>
   </PropertyGroup>
