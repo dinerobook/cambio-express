@@ -100,9 +100,8 @@ Resolution order (R-1 added the per-USER layer on top):
    actions off); unmentioned resources fall through to the
    role's resolved grants. **This is a SECURITY boundary**, and
    the only per-person one: the old per-person module list
-   (`User.module_access`, which only hid nav) went on 2026-12-09
-   and its column is unused. The
-   "custom access" user (e.g. HR + money services but no
+   (`module_access`, which only hid nav) went on 2026-12-09.
+   The "custom access" user (e.g. HR + money services but no
    financials) is expressed here.
 2. Per-store role rules (domain matches) → **per-resource
    overlay**: they govern only the resources they mention. A
@@ -1055,7 +1054,7 @@ store switch. Code: `Services/owner_conversion.py`; tests:
 - **Live owners became Admins at boot** (`convert_owners_to_admins`,
   called from `init_db`, a no-op once none is left): Admin of their
   own store (`User.store_id`, else the lowest linked store) and an
-  Admin member of every other linked store; `module_access`,
+  Admin member of every other linked store;
   `store_role_id` and any per-user overlay cleared; an owner linked to
   nothing is switched off. One `convert_owner_to_admin` superadmin
   audit row per login names what changed, so it can be undone by hand.

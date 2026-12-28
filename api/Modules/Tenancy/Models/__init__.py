@@ -330,11 +330,6 @@ class User(Base):
     # under Settings → Profile. Read through
     # ``api.Modules.Auth.Services.profile.normalize_language``.
     language = Column(String(8), nullable=True)
-    # The old per-user module list (U-3). Unused since 2026-12-09 (owner: the per-person module list only
-    # hid menu items while the boxes still allowed the pages; access
-    # comes from the boxes alone). Kept: a column is never dropped
-    # from a running database without a backfill step.
-    module_access = Column(String(300), nullable=True)
     # Named access role (R-3). NULL = no role: the user runs on
     # their own overlay (or pure role defaults). Set means the
     # StoreRole owns this user's overlay and rewrites it whenever
@@ -375,11 +370,6 @@ class User(Base):
     # exactly the email people expect to get.
     notify_ticket_updates          = Column(Boolean, default=True)
     notify_ticket_updates_push     = Column(Boolean, default=True)
-    # notify_high_variance(_push) and notify_store_offline(_push) were
-    # switches for two alerts nothing ever sent; removed 2026-12-11.
-    # The four columns stay in tenancy_user until a later revision
-    # drops them (BACKLOG), so the release still running during the
-    # deploy can read its users.
     # New sign-in alert: someone signed in from a device this account
     # has not used before. Off until the person switches it on; NULL =
     # never chosen = off (``new_sign_in.wants_new_sign_in``).

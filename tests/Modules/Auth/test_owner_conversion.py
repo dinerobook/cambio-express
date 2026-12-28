@@ -31,12 +31,11 @@ def _make_store(slug, name):
         return s.id
 
 
-def _make_owner(username, home, linked, module_access=None):
+def _make_owner(username, home, linked):
     from api.Modules.Tenancy.Models import StoreOwnerLink, User
     with db_session():
         u = User(store_id=home, username=username, email=username,
-                 full_name="Old Owner", role="owner", is_active=True,
-                 module_access=module_access)
+                 full_name="Old Owner", role="owner", is_active=True)
         u.set_password("ownerpass123")
         db.session.add(u)
         db.session.flush()
@@ -60,7 +59,7 @@ def _user(uid):
         u = db.session.get(User, uid)
         return {
             "role": u.role, "store_id": u.store_id,
-            "is_active": u.is_active, "module_access": u.module_access,
+            "is_active": u.is_active,
             "store_role_id": u.store_role_id,
         }
 
@@ -96,8 +95,7 @@ def _audit_rows(uid):
 def test_owner_becomes_admin_of_every_store_it_owns(test_store_id):
     b = _make_store("conv-b", "Conv B")
     c = _make_store("conv-c", "Conv C")
-    uid = _make_owner("own1@x.com", test_store_id, [test_store_id, b, c],
-                      module_access="money_services")
+    uid = _make_owner("own1@x.com", test_store_id, [test_store_id, b, c])
 
     assert uid in _convert()
 
@@ -105,7 +103,6 @@ def test_owner_becomes_admin_of_every_store_it_owns(test_store_id):
     assert row["role"] == "admin"
     assert row["store_id"] == test_store_id
     assert row["is_active"] is True
-    assert row["module_access"] is None
     assert row["store_role_id"] is None
     assert _members(uid) == [(b, "admin"), (c, "admin")]
     # The links stay: they decide which stores share customers.

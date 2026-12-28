@@ -59,7 +59,7 @@ already on the row as `store_id`.
 | `bank_` | BankSync |
 | `hr_` | TimeClock |
 | `msb_` | Transfers, Customers, Batches, DailyBook, Monthly, ReturnChecks, CheckCashing, TVDisplay |
-| `retail_` | DayClose, StoreBook, Fuel, Lottery, PosImport, RetailPL, Catalog |
+| `retail_` | DayClose, StoreBook, Fuel, PosImport, RetailPL, Catalog |
 | `notify_` | Notifications |
 
 The map is `MODULE_PREFIX` in `api/Core/Schema.py`; the generated map of

@@ -10,8 +10,8 @@ For each owner login:
 
 - **Own store.** ``User.store_id`` if set, else the lowest store id
   it is linked to (``tenancy_store_owner_link``). The login becomes
-  ``role="admin"`` there. ``module_access`` and ``store_role_id`` are
-  cleared: an owner was never limited by them, an admin is.
+  ``role="admin"`` there. ``store_role_id`` is cleared: an owner was
+  never limited by it, an admin is.
 - **Every other linked store** gets a store member row with role
   ``admin`` (Auth INVARIANTS "Store members"), so the same login
   switches between its stores as before.
@@ -63,7 +63,6 @@ def _convert_one(db: Session, user: Any) -> str:
         linked[0] if linked else None
     )
     user.role = "admin"
-    user.module_access = None
     user.store_role_id = None
     if home is None:
         user.is_active = False

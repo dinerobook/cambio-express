@@ -56,8 +56,7 @@ AREAS: dict[str, str] = {
             "daily book, monthly P&L, returned checks, check cashing, the rate "
             "board.",
     "retail_": "C-store money: registers, departments, the Store daily "
-               "book, lottery, POS journal ingest, price book, vendors, "
-               "purchases.",
+               "book, POS journal ingest, price book, vendors, purchases.",
     "notify_": "In-app notifications: what a person dismissed on the "
                "top-bar bell. Never money, never a source of truth.",
 }
@@ -88,7 +87,6 @@ MODULE_PREFIX: dict[str, str] = {
     "DayClose": "retail_",
     "StoreBook": "retail_",
     "Fuel": "retail_",
-    "Lottery": "retail_",
     "PosImport": "retail_",
     "RetailPL": "retail_",
     "Catalog": "retail_",

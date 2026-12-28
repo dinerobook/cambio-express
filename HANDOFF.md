@@ -220,8 +220,8 @@ doubt, write it here rather than leaving it in chat.
    embedded in the YAML comments).
 
 **Phase 1 — The wedge (c-store back-office core):**
-6. Removed 2026-12-25 (owner: lottery is a department and a scan
-   code, no module for now). Was PRs #859 + #860 — Lottery
+6. Removed 2026-12-25, its tables on 2026-12-28 (owner: lottery is a
+   department and a scan code, no module for now). Was PRs #859 + #860 — Lottery
    management: game catalog, pack lifecycle
    (received→active→settled/returned, bins, opening tickets),
    day-close counts with sold/value math + uncounted-pack

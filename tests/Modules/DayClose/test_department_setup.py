@@ -234,7 +234,7 @@ def test_the_migration_seeds_the_starting_types_the_code_lists():
     spec.loader.exec_module(five)
     names = {kind: name for kind, _before, name in five._NAMES}
     assert tuple(
-        (k, names.get(k, n), five._BELONGS[k], mode, tax, inv,
-         neg or k in ("merchandise", "fuel"), margin, order)
-        for k, n, _g, mode, tax, inv, neg, margin, order in rows
+        (k, names.get(k, n), five._BELONGS[k], mode, tax,
+         neg or k in ("merchandise", "fuel"), order)
+        for k, n, _g, mode, tax, _inv, neg, _margin, order in rows
     ) == DEFAULT_DEPARTMENT_TYPES
