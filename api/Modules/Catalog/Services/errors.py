@@ -24,14 +24,16 @@ class GroupPriceQuestion(CatalogConflictError):
 
 
 class CountQuestion(CatalogConflictError):
-    """Goods on this invoice were counted on its own date: the person
+    """Goods on this invoice were counted the day they came: the person
     says whether they came after the count (``came_after_count``)."""
 
-    def __init__(self, item: str, more: int) -> None:
+    def __init__(self, item: str, more: int, day: date) -> None:
         super().__init__(
-            f'"{item}" was counted on the date of this invoice. Did these '
-            "goods come (or go back) before the count, or after?"
+            f'"{item}" was counted on {day.isoformat()}. Did these goods '
+            "come (or go back) before the count, or after?"
         )
+        # That day: today for an invoice dated ahead.
+        self.day = day
         self.item = item
         # How many other items on it were counted that day too.
         self.more = more

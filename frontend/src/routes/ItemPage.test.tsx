@@ -460,6 +460,16 @@ describe("ItemPage: a new item", () => {
     expect(screen.getByRole("button", { name: "+ Category" })).toBeInTheDocument();
   });
 
+  it.each([
+    [[], "You have no departments yet."],
+    [["departments.create"], "You have no departments yet. Whoever looks after them adds the first one."],
+  ])("a store without a department says what to do (without %j)", async (without, says) => {
+    signInAs({ without });
+    mockFetch(routes({ "GET /api/v2/dayclose/departments": { body: { departments: [] } } }));
+    open("/price-book/new");
+    expect(await screen.findByText(says)).toBeInTheDocument();
+  });
+
   it("shows the server's reason when a save is refused", async () => {
     mockFetch(routes({
       [`POST ${API}/items`]: {

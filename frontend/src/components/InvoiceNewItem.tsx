@@ -45,15 +45,18 @@ export function FinishButton({ line, open, onFinish, className }: {
 
 /** What the store calls it, where it belongs and what it sells at.
  *  `children` come after the name. */
-function Boxes({ item, onChange, gap, children }: {
+function Boxes({ item, onChange, gap, startsLower = false, children }: {
   item: NewItemPart;
   onChange: (change: Partial<NewItemPart>) => void;
   /** The one that is asked for now. */
   gap: NewItemGap | "wrongPrice" | null;
+  /** The cursor starts in a box of `children`, not on the name. */
+  startsLower?: boolean;
   children?: ReactNode;
 }) {
   const loaded = useDepartments();
   const departments = loaded.data?.departments ?? [];
+  const canPick = departments.length > 0 || canDo("departments.create");
   return (
     <>
       <Field
@@ -62,7 +65,7 @@ function Boxes({ item, onChange, gap, children }: {
       >
         <Input
           type="text" value={item.name} maxLength={160} autoComplete="off"
-          autoFocus // also of the next one, in the same popup
+          autoFocus={!startsLower} // also of the next one, in the same popup
           onChange={(e) => onChange({ name: e.target.value })}
         />
       </Field>
@@ -73,8 +76,11 @@ function Boxes({ item, onChange, gap, children }: {
           onRetry={() => { void loaded.refetch(); }}
         />
       )}
+      {loaded.data != null && !canPick && (
+        <p className={`ds-muted ${styles.note}`}>{t("item.departmentsByOthers")}</p>
+      )}
       <div className={styles.pair}>
-        {(departments.length > 0 || canDo("departments.create")) && (
+        {canPick && (
           <Field
             label={t("dept.colDepartment")}
             error={gap === "department" ? t("invForm.departmentNeeded") : undefined}
@@ -186,9 +192,10 @@ function FinishForm({ line, left, reading, onChange, onNext, onNotItem, onClose 
 export function InvoiceNewItem({
   draft, onChange, nameOf, onAdd, onClose, busy, onBusy, focusAfter,
 }: {
-  /** null = closed. The page holds it: a scan goes in its number. */
+  /** null = closed. The page holds it: a scan goes in its number, also
+   *  while a department of it is being saved. */
   draft: NewItemDraft | null;
-  onChange: (next: NewItemDraft) => void;
+  onChange: (change: Partial<NewItemDraft>) => void;
   /** The name of a new item on this invoice already. */
   nameOf: (code: string) => string;
   /** `typed`: what it is; null = its number is one that has a name. */
@@ -218,7 +225,7 @@ export function InvoiceNewItem({
 
 function NewItemForm({ draft, onChange, nameOf, onAdd, onClose, busy, onBusy }: {
   draft: NewItemDraft;
-  onChange: (next: NewItemDraft) => void;
+  onChange: (change: Partial<NewItemDraft>) => void;
   nameOf: (code: string) => string;
   onAdd: (found: ScanLookup, typed: NewItemPart | null) => void;
   onClose: () => void;
@@ -232,6 +239,8 @@ function NewItemForm({ draft, onChange, nameOf, onAdd, onClose, busy, onBusy }: 
   const name = draft.name.trim();
   const code = draft.code.trim();
   const known = had?.code === code ? had : null;
+  // Its name came from the search: what is asked is its number.
+  const [named] = useState(name !== "" && code === "");
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -257,7 +266,7 @@ function NewItemForm({ draft, onChange, nameOf, onAdd, onClose, busy, onBusy }: 
   return (
     <form onSubmit={onSubmit} className="ds-form" noValidate>
       <Boxes
-        item={draft} onChange={(change) => onChange({ ...draft, ...change })}
+        item={draft} onChange={onChange} startsLower={named}
         gap={asked && !name ? "name" : null}
       >
         <Field
@@ -267,9 +276,9 @@ function NewItemForm({ draft, onChange, nameOf, onAdd, onClose, busy, onBusy }: 
         >
           <Input
             type="text" value={draft.code} maxLength={80}
-            data-first-focus={draft.name && !draft.code ? "" : undefined}
+            autoFocus={named}
             autoComplete="off" autoCorrect="off" spellCheck={false}
-            onChange={(e) => onChange({ ...draft, code: e.target.value })}
+            onChange={(e) => onChange({ code: e.target.value })}
           />
         </Field>
       </Boxes>

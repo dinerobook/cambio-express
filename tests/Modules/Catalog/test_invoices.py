@@ -745,6 +745,26 @@ def test_the_purchases_box_alone_can_pick_a_vendor(client, test_store_id):
     assert client.get("/api/v2/catalog/items", headers=h).status_code == 403
 
 
+def test_who_adds_a_department_or_an_item_reads_what_its_form_asks(
+    client, test_store_id,
+):
+    """The popup that adds a department also opens on an item and on a
+    vendor's invoice, for people without the Day close box."""
+    api = "/api/v2/dayclose"
+    asks = (f"{api}/departments", f"{api}/department-types",
+            f"{api}/departments/suggest?name=Beer")
+    for boxes, expected in (
+        ({"purchases": {"read": True}, "departments": {"create": True}},
+         [200, 200, 200]),
+        ({"catalog": {"read": True}}, [200, 403, 403]),
+        ({"day_close": {"read": True}}, [200, 200, 200]),
+        ({"time_clock": {"read": True}}, [403, 403, 403]),
+    ):
+        _c, token = make_employee_client(test_store_id, permissions=boxes)
+        h = _headers(token)
+        assert [client.get(url, headers=h).status_code for url in asks] == expected, boxes
+
+
 def test_a_price_change_names_no_product(client, test_store_id):
     """An item's name was offered to every store's catalog again on each
     price change, also when nobody had changed the name."""

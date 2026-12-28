@@ -6,6 +6,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 
 import { Alert } from "./Alert";
 import { Button, type ButtonTone } from "./Button";
+import { FieldContext } from "./fieldContext";
 
 import styles from "./Modal.module.css";
 
@@ -190,7 +191,12 @@ export function Modal({
                 </button>
               </Dialog.Close>
             </div>
-            <div className={styles.body} ref={trackScroll}>{children}</div>
+            <div className={styles.body} ref={trackScroll}>
+              {/* Opened from inside a <Field> ("+ New department" in its
+                  list), a popup's boxes are not that field's: its error
+                  is not theirs. */}
+              <FieldContext.Provider value={null}>{children}</FieldContext.Provider>
+            </div>
             {actions && (
               // A caller that already wrapped its buttons in
               // <ModalActions> gets one bar, not a bar inside a bar

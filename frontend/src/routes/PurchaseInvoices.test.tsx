@@ -218,6 +218,12 @@ describe("the list", () => {
     expect(button(/^Invoice dates:/)).toHaveTextContent("Jan 1, 2026 – Jan 31, 2026");
   });
 
+  it("a search in some days finds nothing: other words, or all dates", () => {
+    list = { data: { rows: [], total: 0, page: 1, total_pages: 0, counts: NONE } };
+    open("/purchase-invoices?q=pepsi&start=2026-01-01&end=2026-01-31");
+    expect(screen.getByText('Try other words, or choose "All dates".')).toBeInTheDocument();
+  });
+
   it.each(["start=2026-01-01", "start=x&end=2026-01-31"])("half a range in the address is all dates: %s", (search) => {
     open(`/purchase-invoices?${search}`);
     expect(lastQuery()).toMatchObject({ start: "", end: "" });
@@ -259,6 +265,37 @@ describe("what is owed", () => {
     open("/purchase-invoices?tab=not_paid&start=2026-10-01&end=2026-10-31");
     expect(lastQuery()).toMatchObject({ tab: "not_paid", start: "2026-10-01", end: "2026-10-31" });
     expect(screen.getByText("INV-200")).toBeInTheDocument();
+  });
+
+  it("one that was searched for is paid from there, only that one ticked", async () => {
+    list = { data: { ...list.data!, rows: [OPEN] } };
+    open("/purchase-invoices?tab=not_paid&q=INV-100");
+    // What the store owes in all is not what is listed.
+    expect(screen.queryByText(/You owe/, { selector: "p" })).toBeNull();
+    await userEvent.click(within(rowOf("INV-100")).getByRole("button", { name: "Pay McLane" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Pay McLane" }));
+    expect(dialog.getAllByRole("checkbox").map((c) => (c as HTMLInputElement).checked))
+      .toEqual([true, false, false]);
+    // The credit of the same vendor may come off it.
+    await userEvent.click(dialog.getByRole("checkbox", { name: /CM-8/ }));
+    await userEvent.click(dialog.getByRole("button", { name: "Save, $1,134.50 paid" }));
+    await waitFor(() => expect(payInvoices).toHaveBeenCalledWith(
+      expect.objectContaining({ invoice_ids: [1, 8], total: 1134.5 }),
+    ));
+    expect(await screen.findByText("2 invoices of McLane paid.")).toBeInTheDocument();
+  });
+
+  it("a credit that was searched for is got back; who may only look has no button", async () => {
+    const credit = invoiceRow({ id: 8, invoice_number: "CM-8", vendor_name: "McLane", total: -100 });
+    list = { data: { ...list.data!, rows: [credit] } };
+    const { unmount } = open("/purchase-invoices?tab=not_paid&q=CM-8");
+    await userEvent.click(button("Got it back: McLane"));
+    const dialog = within(await screen.findByRole("dialog", { name: "McLane owes you" }));
+    expect(dialog.getByRole("button", { name: "Save, $100.00 received" })).toBeEnabled();
+    unmount();
+    signInAs({ without: ["purchases.update"] });
+    open("/purchase-invoices?tab=not_paid&q=CM-8");
+    expect(screen.queryByRole("button", { name: /Got it back/ })).toBeNull();
   });
 
   it("one check pays the ticked ones, what went back comes off it", async () => {

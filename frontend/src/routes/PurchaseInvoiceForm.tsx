@@ -209,7 +209,7 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
   const [turned, setTurned] = useState(0);
   // The server asks: one much like it is saved already.
   const [same, setSame] = useState<Asked<ReturnType<typeof sameInvoiceQuestion>>>(null);
-  // An item counted on the invoice's own date: asked at Verify.
+  // An item counted the day its goods came: asked at Verify.
   const [counted, setCounted] = useState<Asked<ReturnType<typeof countQuestion>>>(null);
   const [addingVendor, setAddingVendor] = useState(false);
 
@@ -818,7 +818,7 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
             name: counted?.more
               ? t("invForm.countedMore", { name: counted.item, count: counted.more })
               : counted?.item ?? "",
-            date: formatDate(invoiceDate),
+            date: formatDate(counted?.date ?? ""),
           })}
         </p>
       </Modal>

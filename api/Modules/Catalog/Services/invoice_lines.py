@@ -298,7 +298,8 @@ def put_in_stock(
     ]
     if same_day and answer is None:
         names = db.query(PriceBookItem.name).filter(PriceBookItem.id.in_(same_day))
-        raise CountQuestion(min(str(name) for (name,) in names), len(same_day) - 1)
+        raise CountQuestion(
+            min(str(name) for (name,) in names), len(same_day) - 1, day)
     for line in fresh:
         count = counts.get(int(line.shelf_item_id))
         if count is not None and (

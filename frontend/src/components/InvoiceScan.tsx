@@ -334,7 +334,8 @@ export function InvoiceScan({
         )}
       </div>
       <InvoiceNewItem
-        draft={fresh} onChange={setFresh} nameOf={nameOf}
+        draft={fresh} nameOf={nameOf}
+        onChange={(change) => setFresh((cur) => cur && { ...cur, ...change })}
         onAdd={addFresh} onClose={() => setFresh(null)}
         busy={adding} onBusy={setAdding}
         focusAfter={() => {

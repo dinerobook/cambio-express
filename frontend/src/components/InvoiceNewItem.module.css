@@ -22,3 +22,6 @@
   font-family: var(--db-font-mono);
   overflow-wrap: anywhere;
 }
+
+/* The form's own gap stands around it. */
+.note { margin: 0; }

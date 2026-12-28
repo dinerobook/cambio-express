@@ -3,6 +3,8 @@ import { useState } from "react";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
+import { Field } from "./Field";
+import { Input } from "./Input";
 import { Modal, ModalActions, ConfirmDialog } from "./Modal";
 
 describe("<Modal>", () => {
@@ -25,6 +27,24 @@ describe("<Modal>", () => {
     expect(dialog).toBeInTheDocument();
     expect(screen.getByText("Hello")).toBeInTheDocument();
     expect(screen.getByText("Body content")).toBeInTheDocument();
+  });
+
+  it("opened from a field that is wrong, its own boxes are not wrong", () => {
+    render(
+      <Field label="Department" error="Pick one" required>
+        <Input aria-label="outside" />
+        <Modal open onClose={() => {}} title="Add a department">
+          <Field label="Name"><Input /></Field>
+          <Input aria-label="Code" />
+        </Modal>
+      </Field>,
+    );
+    expect(screen.getByLabelText("outside")).toHaveAttribute("aria-invalid", "true");
+    for (const box of [screen.getByLabelText("Name"), screen.getByLabelText("Code")]) {
+      expect(box).not.toHaveAttribute("aria-invalid");
+      expect(box).not.toHaveAttribute("aria-required");
+      expect(box).not.toHaveAttribute("aria-describedby");
+    }
   });
 
   it("aria-labelledby wires the dialog to the title node id", () => {

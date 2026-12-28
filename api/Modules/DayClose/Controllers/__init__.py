@@ -248,6 +248,13 @@ def _close_row(c: RegisterClose) -> RegisterCloseRow:
 # ── Departments ────────────────────────────────────────────
 
 
+def _may_ask(claims: dict[str, Any], *others: tuple[str, str]) -> None:
+    """Day close reads, and whoever has a box of ``others``: their own
+    form shows it."""
+    if not any(has_permission(claims, area, action) for area, action in others):
+        require_permission(claims, "day_close", "read")
+
+
 @router.get("/department-types", response_model=DepartmentTypeListResponse)
 def list_department_types_route(
     db: Session = Depends(get_db),
@@ -256,7 +263,7 @@ def list_department_types_route(
     """The types and the rules behind them, for the department form and
     picker: one list for every store."""
     resolve_store_scope(claims)
-    require_permission(claims, "day_close", "read")
+    _may_ask(claims, ("departments", "create"))
     return DepartmentTypeListResponse(
         types=[type_row(t) for t in list_types(db)], groups=group_rows(db),
     )
@@ -268,10 +275,9 @@ def list_departments_route(
     claims: dict[str, Any] = Depends(get_principal),
 ) -> DepartmentListResponse:
     sid = resolve_store_scope(claims)
-    # A new item on a purchase invoice picks its department from this
-    # list: a person with only the Purchases box needs it too.
-    if not has_permission(claims, "purchases", "read"):
-        require_permission(claims, "day_close", "read")
+    # An item, also a new one on a purchase invoice, picks its
+    # department from this list.
+    _may_ask(claims, ("purchases", "read"), ("catalog", "read"))
     return DepartmentListResponse(departments=_department_rows(
         db, sid, list_departments(db, sid),
         may_place=has_permission(claims, "chart_of_accounts", "update"),
@@ -288,7 +294,7 @@ def suggest_department_route(
 ) -> DepartmentSuggestionResponse:
     """What a department called this is (null = a person has to say)."""
     resolve_store_scope(claims)
-    require_permission(claims, "day_close", "read")
+    _may_ask(claims, ("departments", "create"))
     said = suggest(name, list_types(db))
     return DepartmentSuggestionResponse(
         type_group=said.type_group, is_negative_sales=said.negative,

@@ -181,7 +181,7 @@ def _refused(exc: Exception) -> HTTPException:
     if isinstance(exc, CountQuestion):
         return HTTPException(status_code=409, detail={
             "code": "counted_same_day", "message": str(exc),
-            "item": exc.item, "more": exc.more,
+            "item": exc.item, "more": exc.more, "date": exc.day.isoformat(),
         })
     if isinstance(exc, SameInvoiceQuestion):
         return HTTPException(status_code=409, detail={

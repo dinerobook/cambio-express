@@ -421,8 +421,8 @@ def test_an_invoice_of_the_day_of_the_count_asks_once(client, h, vendor):
     _count(item, 10)
     line = {"item_id": item["id"], "quantity": 4, "unit_cost": 1}
     asked = _buy(client, h, vendor, "2026-12-01", "a", line, status=409)
-    assert (asked["code"], asked["item"], asked["more"]) == (
-        "counted_same_day", "Item 1", 0)
+    assert (asked["code"], asked["item"], asked["more"], asked["date"]) == (
+        "counted_same_day", "Item 1", 0, "2026-12-01")
     # Nothing was saved, and an item nobody counted asks nothing.
     assert _call(client, h, "get", "/invoices")["total"] == 0
     _buy(client, h, vendor, "2026-12-01", "b", {**line, "item_id": other["id"]})
@@ -527,7 +527,9 @@ def test_dated_ahead_and_counted_today_is_asked_about(
     _call(client, h, "post", f"/items/{item['id']}/count", quantity=34)
     line = {"item_id": item["id"], "quantity": 24, "unit_cost": 1}
     asked = _buy(client, h, vendor, day, "a", line, status=409)
-    assert asked["code"] == "counted_same_day"
+    # The day it asks about is the count's, not the paper's.
+    today = _today(test_store_id, 0).isoformat()
+    assert (asked["code"], asked["date"]) == ("counted_same_day", today)
     _buy(client, h, vendor, day, "a", line, came_after_count=came_after)
     assert _stock(client, h, item)["on_hand"] == left
 

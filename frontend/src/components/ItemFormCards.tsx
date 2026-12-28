@@ -104,7 +104,8 @@ export function ItemDetailsCard({
             rows={departments ?? []}
             addLabel={t("item.addDepartment")}
             onAdd={canDo("departments.create") ? () => onAdd("department") : undefined}
-            hint={noDepartments ? t("item.noDepartments") : undefined}
+            hint={!noDepartments ? undefined
+              : t(canDo("departments.create") ? "item.noDepartments" : "item.departmentsByOthers")}
           />
           <Pick
             label={t("item.category")} value={d.categoryId}

@@ -297,14 +297,18 @@ export function groupPriceQuestion(
   return asked && { group: asked.group ?? "", count: asked.count ?? 0 };
 }
 
-/** Verifying an invoice whose goods were counted on its own date asks if
- *  they came after the count (409 `counted_same_day`): the item, and
- *  how many more there are. */
+/** Verifying an invoice whose goods were counted the day they came asks
+ *  if they came after the count (409 `counted_same_day`): the item, how
+ *  many more there are, and that day. */
 export function countQuestion(
   err: unknown,
-): { item: string; more: number } | null {
-  const asked = questionOf<{ item: string; more: number }>(err, "counted_same_day");
-  return asked && { item: asked.item ?? "", more: asked.more ?? 0 };
+): { item: string; more: number; date: string } | null {
+  const asked = questionOf<{ item: string; more: number; date: string }>(
+    err, "counted_same_day",
+  );
+  return asked && {
+    item: asked.item ?? "", more: asked.more ?? 0, date: asked.date ?? "",
+  };
 }
 
 export interface SameInvoice {

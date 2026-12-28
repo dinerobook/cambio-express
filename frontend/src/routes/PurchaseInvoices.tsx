@@ -75,7 +75,10 @@ export default function PurchaseInvoices() {
   const navigate = useNavigate();
   const { search: here } = useLocation();
   const [pendingRemove, setPendingRemove] = useState<InvoiceRow | null>(null);
-  const [paying, setPaying] = useState<VendorOwed | null>(null);
+  // A vendor's invoices, or one of them that was looked for.
+  const [paying, setPaying] = useState<
+    { vendor: VendorOwed | InvoiceRow; only?: number } | null
+  >(null);
 
   const data = invoices.data;
   // Saving brings the person back to the list they came from.
@@ -147,6 +150,14 @@ export default function PurchaseInvoices() {
       csv: (inv) => csvMoney(inv.total),
     },
   ];
+  if (tab === "not_paid") {
+    columns.push({
+      key: "pay", header: "", label: "", align: "right",
+      render: (inv) => (
+        <PayButton owed={inv} onPay={() => setPaying({ vendor: inv, only: inv.id })} />
+      ),
+    });
+  }
   if (canDelete) {
     columns.push({
       key: "actions", header: "", label: "", align: "right",
@@ -185,7 +196,9 @@ export default function PurchaseInvoices() {
   </>;
   // Both are the kit's table in the same place, so the search box
   // keeps its cursor when a search swaps one for the other.
-  const table = perVendor ? owedTable({ owed, toolbar: search, onPay: setPaying, onOpen: open }) : (
+  const table = perVendor ? owedTable({
+    owed, toolbar: search, onPay: (vendor) => setPaying({ vendor }), onOpen: open,
+  }) : (
     <DataTable
       toolbar={search}
       columns={columns}
@@ -201,7 +214,8 @@ export default function PurchaseInvoices() {
       errorMessage={t("inv.loadFailed")}
       onRetry={() => { void invoices.refetch(); }}
       emptyTitle={t(narrowed ? "inv.noMatch" : "inv.nothingHere")}
-      emptyBody={t(filters.params.q ? "inv.noMatchBody"
+      emptyBody={t(filters.params.q && dated ? "inv.noMatchThoseDays"
+        : filters.params.q ? "inv.noMatchBody"
         : dated ? "inv.noneThoseDays"
         : tab === "to_verify" ? "inv.allVerified" : "inv.nonePaidSo")}
       sort={filters.sort}
@@ -250,20 +264,24 @@ export default function PurchaseInvoices() {
             ))}
           </TabsBar>
           <Card>
-            <Lead tab={tab} toVerify={data?.counts.to_verify} owed={owed.data} />
+            {/* What is owed in all is said over all of it only. */}
+            <Lead
+              tab={tab} toVerify={data?.counts.to_verify}
+              owed={perVendor ? owed.data : undefined}
+            />
             {table}
           </Card>
         </>
       )}
       {paying && (
         <PayVendor
-          vendor={paying} onClose={() => setPaying(null)}
+          vendor={paying.vendor} only={paying.only} onClose={() => setPaying(null)}
           onPaid={(ids) => {
             setPaying(null);
             purchasesChanged(qc);
             toast({
               message: tn("inv.vendorPaid", ids.length, fmtNumber, {
-                vendor: paying.vendor_name,
+                vendor: paying.vendor.vendor_name,
               }),
               tone: "success", duration: 9000,
               action: { label: t("bell.undo"), onClick: () => { void takeBack(ids); } },
@@ -324,6 +342,24 @@ function Lead({ tab, toVerify, owed }: {
   return null;
 }
 
+/** Pays a vendor, or one invoice; or the vendor paid the store. */
+function PayButton({ owed, onPay }: {
+  owed: Pick<VendorOwed, "vendor_name" | "total">;
+  onPay: () => void;
+}) {
+  return (
+    <Button
+      size="sm" perm="purchases.update"
+      aria-label={owed.total < 0
+        ? `${t("inv.gotBack")}: ${owed.vendor_name}`
+        : t("inv.payVendor", { vendor: owed.vendor_name })}
+      onClick={onPay}
+    >
+      {t(owed.total < 0 ? "inv.gotBack" : "inv.pay")}
+    </Button>
+  );
+}
+
 /** The vendors with something unpaid; a row opens to its invoices. */
 function owedTable({ owed, toolbar, onPay, onOpen }: {
   owed: ReturnType<typeof useVendorsOwed>;
@@ -359,17 +395,7 @@ function owedTable({ owed, toolbar, onPay, onOpen }: {
     },
     {
       key: "pay", header: "", label: "", align: "right",
-      render: (v) => (
-        <Button
-          size="sm" perm="purchases.update"
-          aria-label={v.total < 0
-            ? `${t("inv.gotBack")}: ${v.vendor_name}`
-            : t("inv.payVendor", { vendor: v.vendor_name })}
-          onClick={() => onPay(v)}
-        >
-          {t(v.total < 0 ? "inv.gotBack" : "inv.pay")}
-        </Button>
-      ),
+      render: (v) => <PayButton owed={v} onPay={() => onPay(v)} />,
     },
   ];
   return (

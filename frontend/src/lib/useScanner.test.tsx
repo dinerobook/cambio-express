@@ -36,7 +36,8 @@ function Page() {
 }
 
 /** Keys `pause` ms apart, typed into what has the cursor. `stops`: how
- *  long it stopped after that many of them. */
+ *  long it stopped after that many of them. A figure that is marked is
+ *  typed over. */
 let clock = 1000;
 function keys(
   text: string, end = "Enter", pause = 5, stops: Record<number, number> = {},
@@ -50,7 +51,9 @@ function keys(
     if (!goesOn) continue;
     if (key === "Enter" && el instanceof HTMLButtonElement) fireEvent.click(el);
     if (key.length === 1 && (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)) {
-      fireEvent.input(el, { target: { value: el.value + key } });
+      const marked = i === 0 && el.value !== "" && el.selectionStart === 0
+        && el.selectionEnd === el.value.length;
+      fireEvent.input(el, { target: { value: marked ? key : el.value + key } });
     }
   }
   clock += 5000;
@@ -158,6 +161,26 @@ describe("useScanner", () => {
     keys("041383090219", "Enter", 5, { 1: 2000, 5: 2000 });
     expect(onScan).toHaveBeenCalledTimes(1);
     expect(number).toHaveValue("041383090219");
+  });
+
+  it("and what it was typed over is back, as it was before the first of them", () => {
+    open();
+    const stops = { 1: 90, 3: 2000, 5: 400, 6: 1500, 9: 1200 };
+    const cost = screen.getByLabelText<HTMLInputElement>(/Cost/);
+    cost.focus();
+    cost.select();
+    keys("049000010008", "Enter", 5, stops);
+    expect(onScan.mock.calls).toEqual([["049000010008", 20.5]]);
+    expect(cost).toHaveValue("20.50");
+    expect(screen.getByText("cost 20.5")).toBeInTheDocument();
+    // A paper number that is there already is no empty box for a scan.
+    const number = screen.getByLabelText<HTMLInputElement>("Number");
+    fireEvent.input(number, { target: { value: "INV-7" } });
+    number.focus();
+    number.select();
+    keys("049000010008", "Enter", 5, stops);
+    expect(onScan).toHaveBeenCalledTimes(2);
+    expect(number).toHaveValue("INV-7");
   });
 
   it("nor do two, and the paper's own number still stays in its box", () => {

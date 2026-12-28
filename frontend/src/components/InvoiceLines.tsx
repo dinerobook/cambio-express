@@ -149,7 +149,8 @@ export function InvoiceLines({
   // was: also its cost, which is kept finer than the box shows it.
   const onScanStart = useCallback(() => {
     const start = { lines: now.current };
-    starts.current = [...starts.current.slice(-3), start];
+    // On a slow computer one scan is as many starts as it has digits.
+    starts.current = [...starts.current.slice(-15), start];
     return start;
   }, []);
   const taken = useCallback((code: string, before: ScanStart | undefined) => {

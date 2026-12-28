@@ -18,8 +18,10 @@ import { t, useT } from "../i18n";
 /** "Pay Coca-Cola": one payment for the invoices ticked. A store pays a
  *  vendor's week with one check, and what went back comes off it. When
  *  more went back than came in, the vendor pays the store. */
-export function PayVendor({ vendor, onClose, onPaid }: {
-  vendor: VendorOwed;
+export function PayVendor({ vendor, only, onClose, onPaid }: {
+  vendor: Pick<VendorOwed, "vendor_id" | "vendor_name" | "total">;
+  /** The one that is ticked when it opens; not given = all of them. */
+  only?: number;
   onClose: () => void;
   onPaid: (ids: number[]) => void;
 }) {
@@ -33,7 +35,7 @@ export function PayVendor({ vendor, onClose, onPaid }: {
     >
       {unpaid.data ? (
         <PayForm
-          rows={unpaid.data.rows} all={unpaid.data.total}
+          rows={unpaid.data.rows} all={unpaid.data.total} only={only}
           onClose={onClose} onPaid={onPaid}
           onRefused={() => { void unpaid.refetch(); }}
         />
@@ -47,8 +49,9 @@ export function PayVendor({ vendor, onClose, onPaid }: {
   );
 }
 
-function PayForm({ rows, all, onClose, onPaid, onRefused }: {
+function PayForm({ rows, all, only, onClose, onPaid, onRefused }: {
   rows: InvoiceRow[];
+  only: number | undefined;
   /** How many there are; the oldest due come first, a page of them. */
   all: number;
   onClose: () => void;
@@ -57,7 +60,9 @@ function PayForm({ rows, all, onClose, onPaid, onRefused }: {
   onRefused: () => void;
 }) {
   const hasDailyBook = useHasDailyBook();
-  const [left, setLeft] = useState<ReadonlySet<number>>(new Set());
+  const [left, setLeft] = useState<ReadonlySet<number>>(() => new Set(
+    only == null ? [] : rows.map((inv) => inv.id).filter((id) => id !== only),
+  ));
   const [payment, setPayment] = useState<Payment>({
     how: "check", checkNumber: "", fromRegister: true, paidOn: todayIso(),
   });
