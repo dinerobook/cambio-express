@@ -4,7 +4,9 @@ that read a day back out of them (G-7).
 Ingest is replace-by-report: a report's rows are deleted by its key
 (store, family, business date, begin date + time, report periods —
 ``MovementHeader.key``) and written again, so a re-sent or
-regenerated file never doubles anything. Nothing here writes a book:
+regenerated file never doubles anything. Of several copies the one the
+register sent last counts, whichever arrives last (``sent_later``;
+every case: ``SCENARIOS.md`` of this module). Nothing here writes a book:
 the Daily book (``StoreBook/Services/register_day``) and the Fuel book
 read their figures from these tables.
 
@@ -25,8 +27,9 @@ twice.
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
-from datetime import date, time
+from datetime import date, datetime, time
 from typing import Any
 
 from sqlalchemy import and_
@@ -79,19 +82,48 @@ def is_shift_report(model: Any) -> Any:
     )
 
 
+# The register's own file name, e.g. MSM340YYMMDDHHMMSS<number>.xml: the
+# report, three figures for the format, the moment it wrote the file and
+# a number that grows with every file it writes.
+_REGISTER_FILE = re.compile(
+    r"[A-Z]{3}[0-9]{3}([0-9]{12})([0-9]+)\.xml", re.IGNORECASE,
+)
+
+
+def _sent(filename: str) -> tuple[datetime, int] | None:
+    """When the register wrote the file, as its name says; None for a
+    name that is not the register's."""
+    m = _REGISTER_FILE.fullmatch(filename)
+    if m is None:
+        return None
+    try:
+        return datetime.strptime(m[1], "%y%m%d%H%M%S"), int(m[2])
+    except ValueError:
+        return None
+
+
+def sent_later(filename: str, than: str) -> bool:
+    """True when the register sent ``filename`` after ``than``. The
+    time decides, the number only within one second: a new register
+    starts its numbers over. False when either name does not say."""
+    a, b = _sent(filename), _sent(than)
+    return a is not None and b is not None and a > b
+
+
 def ingest_movement_report(
     db: Session, store_id: int, report: MovementReport, *, source_file: str,
-) -> int:
-    """Replace one report's rows. Returns the rows written (0 for TPM).
-    The caller commits."""
+) -> bool:
+    """Replace one report's rows. False, and nothing changed, when the
+    rows held are from a copy the register sent later than this one
+    (owner, 2026-12-28). The caller commits."""
     model = FAMILY_MODELS.get(report.family)
     if model is None:
-        return 0
-    (
-        db.query(model)
-        .filter_by(store_id=store_id, **report.header.key())
-        .delete(synchronize_session=False)
-    )
+        return True
+    held = db.query(model).filter_by(store_id=store_id, **report.header.key())
+    copy = held.with_entities(model.source_file).first()
+    if copy is not None and sent_later(copy[0], source_file):
+        return False
+    held.delete(synchronize_session=False)
     header = report.header.columns()
     for seq, row in enumerate(report.rows, 1):
         db.add(model(
@@ -102,7 +134,7 @@ def ingest_movement_report(
             **row,
         ))
     db.flush()
-    return len(report.rows)
+    return True
 
 
 # ── Day summaries ──────────────────────────────────────────
@@ -205,5 +237,5 @@ def msm_roles(rows: list[Any]) -> list[str]:
 __all__ = [
     "DAY_REPORT_PERIOD", "FAMILY_MODELS", "FuelGradeDay",
     "day_report_rows", "ingest_movement_report", "is_day_report", "msm_roles",
-    "summarise_fuel",
+    "sent_later", "summarise_fuel",
 ]

@@ -569,7 +569,9 @@ def stage_journal_file(
     A movement report (G-7) is staged the same way, marked
     ``event_kind="movement"``, and its rows replace that report's
     rows in the movement tables at once — a re-sent report under a
-    new filename never doubles them. It never feeds a day total."""
+    new filename never doubles them, and an older copy that arrives
+    after a newer one is only kept as a file (``sent_later``). It never
+    feeds a day total."""
     filename = clean_upload_name(filename, content)
 
     existing = (
@@ -604,10 +606,11 @@ def stage_journal_file(
             event_kind = MOVEMENT_KIND
             business_date = report.header.business_date
             new_period = _is_new_day_period(db, store_id, report.header)
-            ingest_movement_report(
+            counts = ingest_movement_report(
                 db, store_id, report, source_file=filename,
             )
-            if new_period:
+            # An older copy, come late, dates nothing either.
+            if counts and new_period:
                 redate_day = business_date
         else:
             try:

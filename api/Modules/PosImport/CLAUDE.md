@@ -61,6 +61,12 @@ transaction behind.
   drop the others.
 - Only the dates a day was or is shown on are rebuilt. The drawer count
   and its note stay on the date they were typed on.
+- **A day close report is sent more than once** (the register sends the
+  last closes again under new file names): its rows are replaced, never
+  added, and the copy the register SENT last counts, whichever arrives
+  last (`sent_later` in `Services/movement_ingest.py`; owner,
+  2026-12-28). Every case and its test:
+  [`SCENARIOS.md`](SCENARIOS.md).
 - **Training mode is no sale** (`counts_toward_sales`, and its SQL twin
   in `Services/transactions.py`): the transaction is listed, no total counts
   it. Change both together.
