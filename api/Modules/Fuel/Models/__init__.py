@@ -12,8 +12,7 @@ on that day. Every number a person types is nullable: NULL means
 register's figure"; a typed number is kept over the register's.
 
 Gallons are a measure, not money: Float, like the register's own
-``sales_volume`` and the daily book's ``fuel_gallons``. Money is
-integer cents.
+``sales_volume``. Money is integer cents.
 """
 from __future__ import annotations
 

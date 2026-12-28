@@ -45,7 +45,7 @@ from api.Modules.StoreBook.Requests import (
     StoreBookRestoreRequest, StarterLineRow, StoreBookTotals, StoreBookUpdateRequest,
 )
 from api.Modules.StoreBook.Services import (
-    COUNT_FIELDS, DayLockedError, StoreBookError, column_totals,
+    DayLockedError, StoreBookError, column_totals,
     entry_for_reading, get_or_create_entry, month_summary, originals_for, over_short_cents,
     restore_original, set_lock, typed_zeros, update_entry,
 )
@@ -185,10 +185,6 @@ def _day_payload(db: Session, entry: StoreDailyEntry) -> StoreBookDayResponse:
             **own_values(db, store_id, entry),
             **worked.values,
         },
-        counts={
-            key: float(getattr(entry, key, 0) or 0)
-            for key in COUNT_FIELDS
-        },
         # A day before the register Daily book was switched on, or a
         # store with it switched off, shows no register figure (P16 part
         # 2), whatever an earlier pull left.
@@ -265,9 +261,6 @@ def storebook_month_route(
             db, store_id, first, last,
         ),
         total_sales_cents=sum(r["sales_cents"] for r in rows),
-        total_fuel_gallons=round(
-            sum(float(e.fuel_gallons or 0) for e in entries), 3,
-        ),
         total_fuel_cents=sum(
             int(e.fuel_amount_cents or 0) for e in entries
         ),
@@ -598,7 +591,6 @@ def storebook_update_route(
 
     values: dict[str, Any] = {}
     values.update(body.values or {})
-    values.update(body.counts or {})
     if body.notes is not None:
         values["notes"] = body.notes
     try:

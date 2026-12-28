@@ -248,7 +248,6 @@ def test_a_day_close_fills_every_register_line():
         figures = register_day(db.session, sid, DAY)
         assert figures.ready and figures.problem == ""
         assert figures.values == expected(sid)
-        assert figures.counts == {"fuel_gallons": 200.0}
         assert figures.unmapped == []
 
 
@@ -537,7 +536,6 @@ def test_pull_fills_empty_boxes_and_records_the_register_figure():
         assert is_pending(entry, register_day(db.session, sid, DAY))
         pull_register_day(db.session, entry)
         assert get_cents(entry, _line(sid, "lottery_sell")) == 30_000
-        assert entry.fuel_gallons == 200.0
         assert originals_for(entry) == expected(sid)
         assert not is_pending(entry, register_day(db.session, sid, DAY))
 
@@ -552,14 +550,12 @@ def test_pull_never_replaces_a_number_somebody_typed():
         lottery, lotto = _line(sid, "lottery_sell"), _line(sid, "lotto_sell")
         entry = get_or_create_entry(db.session, sid, DAY)
         update_entry(db.session, entry, {
-            lottery: 31_000, "fuel_amount": 61_000, "fuel_gallons": 5,
+            lottery: 31_000, "fuel_amount": 61_000,
         })
         pull_register_day(db.session, entry)
         assert get_cents(entry, lottery) == 31_000
         assert originals_for(entry)[lottery] == 30_000
-        # The gallons belong to the money box the operator kept.
         assert entry.fuel_amount_cents == 61_000
-        assert entry.fuel_gallons == 5
         # A box nobody touched took the register's number.
         assert get_cents(entry, lotto) == 8_000
 
@@ -691,7 +687,6 @@ def test_the_register_route_fills_the_day(client, test_store_id):
         assert body["originals"] == expected(test_store_id)
         fee = _line(test_store_id, "money_order_fee")
     assert body["values"][fee] == 300
-    assert body["counts"]["fuel_gallons"] == 200.0
     assert body["register_day"]["pending"] is False
     assert body["totals"]["sales_cents"] == 222_000
 

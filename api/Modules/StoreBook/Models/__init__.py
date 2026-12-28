@@ -42,7 +42,6 @@ from api.Core.Clock import utc_now
 # * ``default_off``: off until the store switches it on.
 # * ``in_total`` False: shown, never added into its column (refunds,
 #   discounts and coupons are already taken off Taxable / Non tax).
-# * ``gallons_field``: the gallons box beside fuel.
 #
 # The register fills a line only while it is on (``lines.off_lines``).
 FIELD_GROUPS: list[dict] = [
@@ -60,8 +59,7 @@ FIELD_GROUPS: list[dict] = [
                 {"key": "sales_tax", "label": "Sales tax"},
             ]},
             {"key": "fuel_sales", "label": "Fuel sales", "fields": [
-                {"key": "fuel_amount", "label": "Fuel sales",
-                 "gallons_field": "fuel_gallons"},
+                {"key": "fuel_amount", "label": "Fuel sales"},
             ]},
             {"key": "cash_in", "label": "Cash in", "fields": [
                 {"key": "pay_ins", "label": "Pay-ins", "default_off": True},
@@ -159,6 +157,11 @@ RETIRED_FIELDS: tuple[str, ...] = (
 RETIRED_COUNT_FIELDS: tuple[str, ...] = (
     "money_order_count", "money_transfer_count", "bill_pay_count",
     "coupon_count", "atm_withdrawal_count", "atm_rejected_count",
+    # The gallons beside Fuel sales (owner, 2026-12-28): the Fuel book
+    # has them by grade. Unlike the others it was not emptied: the days
+    # before keep theirs in the table, and their register figure (in
+    # thousandths, never money) in ``StoreDailyEntryOriginal``.
+    "fuel_gallons",
 )
 
 
@@ -172,20 +175,7 @@ def _money_field_keys() -> list[str]:
     return keys
 
 
-def _count_field_keys() -> list[str]:
-    """The boxes beside a money box that hold gallons — NOT money, so
-    they never take part in the cents math."""
-    keys: list[str] = []
-    for column in FIELD_GROUPS:
-        for section in column["sections"]:
-            for field in section["fields"]:
-                if field.get("gallons_field"):
-                    keys.append(field["gallons_field"])
-    return keys
-
-
 MONEY_FIELDS: tuple[str, ...] = tuple(_money_field_keys())
-COUNT_FIELDS: tuple[str, ...] = tuple(_count_field_keys())
 
 # Which column each money field belongs to — drives the three
 # running totals in the page header.
@@ -253,18 +243,6 @@ LINE_SOURCES: tuple[str, ...] = ("entry", "formula", "carry")
 WORKED_SOURCES: frozenset[str] = frozenset({"formula", "carry"})
 
 
-# The gallons box that sits beside a money box, by money key. A
-# register import that fills the money fills its companion too.
-GALLONS_FIELD = "fuel_gallons"
-FIELD_COMPANION: dict[str, str] = {
-    field["key"]: field["gallons_field"]
-    for column in FIELD_GROUPS
-    for section in column["sections"]
-    for field in section["fields"]
-    if field.get("gallons_field")
-}
-
-
 def _money(name: str) -> Column:
     return Column(BigInteger, nullable=False, default=0)
 
@@ -309,13 +287,9 @@ class StoreDailyEntry(Base):
     paid_out_purchases_cents  = _money("paid_out_purchases")
     safe_drop_cents           = _money("safe_drop")
 
-    # ── Volume (not money) ─────────────────────────────────
-    # Gallons is volume, not money: float, same rationale as the
-    # fuel volumes in the POS import.
-    fuel_gallons           = Column(Float, nullable=False, default=0.0)
-
-    # The retired lines (``RETIRED_FIELDS``) are left out on purpose:
-    # their columns keep the database default 0 until they are dropped.
+    # The retired lines (``RETIRED_FIELDS``, ``RETIRED_COUNT_FIELDS``)
+    # are left out on purpose: a new day gets the database default 0 in
+    # their columns until they are dropped.
 
     notes      = Column(Text, nullable=False, default="")
     updated_at = Column(DateTime, default=utc_now)
@@ -668,10 +642,10 @@ def line_id_of(key: str) -> int | None:
 __all__ = [
     "ACCOUNT_CATEGORIES", "BUILTIN_CATEGORY", "BUILTIN_CODES",
     "COLUMN_CATEGORY", "LINE_SOURCES", "WORKED_SOURCES",
-    "ALWAYS_ON_FIELDS", "COUNT_FIELDS", "DEFAULT_OFF_FIELDS", "FIELD_COLUMN",
+    "ALWAYS_ON_FIELDS", "DEFAULT_OFF_FIELDS", "FIELD_COLUMN",
     "LINE_LABELS",
     "DepartmentPastLine",
-    "FIELD_COMPANION", "FIELD_GROUPS", "GALLONS_FIELD", "NOT_IN_TOTAL_FIELDS",
+    "FIELD_GROUPS", "NOT_IN_TOTAL_FIELDS",
     "RETIRED_COUNT_FIELDS", "RETIRED_FIELDS",
     "LINE_KEY_PREFIX", "MONEY_FIELDS", "PAYMENT_PLACES", "StarterLine", "StoreBookAccount",
     "StoreBookLine", "StorePaymentType", "StoreRegisterBookStart",

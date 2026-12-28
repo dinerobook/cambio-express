@@ -30,7 +30,7 @@ vi.mock("../api/storebook", async (importOriginal) => ({
 
 
 const sheet = (is_locked: boolean) => ({
-  store_id: 1, entry_date: DAY, values: {}, counts: {}, originals: {}, typed_zeros: [],
+  store_id: 1, entry_date: DAY, values: {}, originals: {}, typed_zeros: [],
   notes: "", layout: [], is_locked,
   locked_at: is_locked ? `${DAY}T20:00:00` : null,
 });
@@ -182,7 +182,7 @@ describe("Store daily book day stepper position", () => {
               { key: "refunds", label: "Refunds", default_off: true, in_total: false },
             ] },
             { key: "fuel_sales", label: "Fuel sales", fields: [
-              { key: "fuel_amount", label: "Fuel take", gallons_field: "fuel_gallons" },
+              { key: "fuel_amount", label: "Fuel take" },
             ] },
           ],
         }],

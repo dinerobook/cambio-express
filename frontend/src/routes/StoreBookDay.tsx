@@ -12,7 +12,7 @@ import {
 import {
   InfoTip,
   Alert, Button, ButtonLink, Card, ConfirmDialog, Disclosure, ErrorState,
-  Field, InfoList, InfoRow, Input, MoneyInput, PageShell, PageSkeleton,
+  Field, InfoList, InfoRow, MoneyInput, PageShell, PageSkeleton,
   PeriodStepper, Pill, Textarea, useToast,
 } from "../components/ui";
 import {
@@ -94,23 +94,20 @@ const PAID_OUT_SECTION = "paid_out";
  *  on a second try, and a later one waits for its own save. */
 type SentBox = {
   key: string;
-  /** Saved together with the boxes of the same row (fuel's gallons
-   *  beside its money). */
-  row: string;
   stamp: number | undefined;
-  kind: "notes" | "count" | "money";
+  kind: "notes" | "money";
   /** null: left empty, so it takes the register's figure. */
   value: string | number | null;
 };
 
 function bodyOf(boxes: SentBox[]): Parameters<typeof updateStoreBookDay>[1] {
-  const of = (kind: SentBox["kind"]) => boxes.filter((b) => b.kind === kind);
-  const pairs = (list: SentBox[]) => Object.fromEntries(
-    list.map((b) => [b.key, b.value == null ? null : Number(b.value)]));
+  const money = boxes.filter((b) => b.kind === "money");
   const body: Parameters<typeof updateStoreBookDay>[1] = {};
-  for (const b of of("notes")) body.notes = String(b.value);
-  if (of("money").length) body.values = pairs(of("money"));
-  if (of("count").length) body.counts = pairs(of("count"));
+  for (const b of boxes) if (b.kind === "notes") body.notes = String(b.value);
+  if (money.length) {
+    body.values = Object.fromEntries(
+      money.map((b) => [b.key, b.value == null ? null : Number(b.value)]));
+  }
   return body;
 }
 
@@ -141,10 +138,8 @@ export default function StoreBookDay() {
   const groupIdBase = useId();
 
   // Local edit buffer. MoneyInput is a controlled number field, so
-  // money is held in dollars; counts stay strings. A box is saved
-  // when the cursor leaves its row.
+  // money is held in dollars. A box is saved when the cursor leaves it.
   const [money, setMoney] = useState<Record<string, number>>({});
-  const [counts, setCounts] = useState<Record<string, string>>({});
   const [notes, setNotes] = useState("");
   // Money boxes a person typed 0 in: an empty one takes the register's
   // figure, a 0 is theirs and stays (owner, 2026-12-24).
@@ -152,7 +147,6 @@ export default function StoreBookDay() {
   // The same buffer as it is this very moment, for a save.
   const typed = useRef({
     money: {} as Record<string, number>,
-    counts: {} as Record<string, string>,
     zeros: NO_ZEROS,
     notes: "",
   });
@@ -179,7 +173,7 @@ export default function StoreBookDay() {
   // Boxes whose save never reached the server and that are still
   // unsaved: sent again with the next save, whichever box that is for.
   const failed = useRef(new Set<string>());
-  // Boxes the server said no to: sent again only with their own row,
+  // Boxes the server said no to: sent again only by themselves,
   // so one bad figure never keeps the others from saving.
   const refused = useRef(new Set<string>());
   const hydratedFor = useRef<string | null>(null);
@@ -208,11 +202,6 @@ export default function StoreBookDay() {
     typed.current.zeros = next;
     setZeros(next);
   }
-  function typeCount(key: string, text: string) {
-    touch(key);
-    typed.current.counts = { ...typed.current.counts, [key]: text };
-    setCounts(typed.current.counts);
-  }
   function typeNotes(text: string) {
     touch(NOTES_KEY);
     typed.current.notes = text;
@@ -239,9 +228,6 @@ export default function StoreBookDay() {
     typed.current = {
       money: Object.fromEntries(Object.entries(data.values).map(([k, v]) => [
         k, typing.has(k) ? was.money[k] ?? 0 : centsToDollars(v)])),
-      counts: Object.fromEntries(Object.entries(data.counts).map(([k, v]) => [
-        k, typing.has(k) ? was.counts[k] ?? ""
-          : v || data.typed_zeros.includes(k) ? String(v) : ""])),
       zeros: new Set([
         ...data.typed_zeros.filter((k) => !typing.has(k)),
         ...[...was.zeros].filter((k) => typing.has(k)),
@@ -250,7 +236,6 @@ export default function StoreBookDay() {
     };
      
     setMoney(typed.current.money);
-    setCounts(typed.current.counts);
     setZeros(typed.current.zeros);
     setNotes(typed.current.notes);
     if (fresh) {
@@ -320,24 +305,14 @@ export default function StoreBookDay() {
 
   /** The boxes in `keys` as they read now. */
   function boxesNow(keys: string[]): SentBox[] {
-    const { money: m, counts: c, notes: n, zeros: z } = typed.current;
-    const rowOf = new Map<string, string>();
-    for (const column of data?.layout ?? []) {
-      for (const section of column.sections) {
-        for (const f of section.fields) {
-          if (f.gallons_field) rowOf.set(f.gallons_field, f.key);
-        }
-      }
-    }
+    const { money: m, notes: n, zeros: z } = typed.current;
     return keys.map((key) => {
-      const box = { key, row: rowOf.get(key) ?? key, stamp: dirty.current.get(key) };
+      const box = { key, stamp: dirty.current.get(key) };
       if (key === NOTES_KEY) return { ...box, kind: "notes", value: n };
-      return data && Object.hasOwn(data.counts, key)
-        ? { ...box, kind: "count", value: c[key] ? Number(c[key]) || 0 : null }
-        : {
-          ...box, kind: "money",
-          value: m[key] || z.has(key) ? dollarsToCents(m[key] ?? 0) : null,
-        };
+      return {
+        ...box, kind: "money",
+        value: m[key] || z.has(key) ? dollarsToCents(m[key] ?? 0) : null,
+      };
     });
   }
 
@@ -379,14 +354,11 @@ export default function StoreBookDay() {
     } catch (err) {
       const said = isRefusal(err);
       const lockedMeanwhile = err instanceof ApiError && err.status === 409;
-      // One bad figure among them: each row goes on its own, so it
+      // One bad figure among them: each box goes on its own, so it
       // holds back no other.
-      const rows = [...new Set(boxes.map((b) => b.row))];
-      if (said && !lockedMeanwhile && rows.length > 1) {
+      if (said && !lockedMeanwhile && boxes.length > 1) {
         let done = true;
-        for (const row of rows) {
-          done = await send(boxes.filter((b) => b.row === row), asked) && done;
-        }
+        for (const box of boxes) done = await send([box], asked) && done;
         return done;
       }
       if (shown.current !== day) {
@@ -420,10 +392,6 @@ export default function StoreBookDay() {
   function takePreviousClosing(cents: number) {
     typeMoney(OPENING_BALANCE, centsToDollars(cents));
     void save([OPENING_BALANCE]);
-  }
-
-  function saveRow(f: StoreBookField) {
-    void save(f.gallons_field ? [f.key, f.gallons_field] : [f.key]);
   }
 
   /** Take the register's day close onto the sheet. `quiet` is the
@@ -706,10 +674,6 @@ export default function StoreBookDay() {
                             // figure) is never typed.
                             readOnly={readOnly || isWorked(f)}
                             value={money[f.key] ?? 0}
-                            gallonsValue={
-                              f.gallons_field
-                                ? counts[f.gallons_field] ?? "" : ""
-                            }
                             original={data.originals[f.key]}
                             fed={registerLines.has(f.key)}
                             expected={
@@ -733,8 +697,7 @@ export default function StoreBookDay() {
                                 || data.originals[f.key] != null
                                 ? (z) => typeZero(f.key, z) : undefined
                             }
-                            onCompanion={typeCount}
-                            onCommit={() => saveRow(f)}
+                            onCommit={() => { void save([f.key]); }}
                             onRestore={() => { void onRestore(f.key); }}
                             brands={brandsByLine[f.key]}
                           />
@@ -791,17 +754,16 @@ function headingRepeats(section: StoreBookSheet["layout"][number]["sections"][nu
 }
 
 
-/** One line of the sheet: its name on the left, the money box (with
- *  the gallons box beside fuel) on the right, and under them the
- *  register's figure when the register reported one. */
+/** One line of the sheet: its name on the left, the money box on the
+ *  right, and under it the register's figure when the register
+ *  reported one. */
 function BookRow({
-  field, readOnly, value, gallonsValue, original, fed, expected, previous,
-  onUsePrevious, deptSum, onMoney, zeroTyped, onZeroTyped, onCompanion, onCommit, onRestore, brands,
+  field, readOnly, value, original, fed, expected, previous,
+  onUsePrevious, deptSum, onMoney, zeroTyped, onZeroTyped, onCommit, onRestore, brands,
 }: {
   field: StoreBookField;
   readOnly: boolean;
   value: number;
-  gallonsValue: string;
   /** Cents the register reported; undefined on a hand-typed line. */
   original?: number;
   /** The register fills this line: its figure shows, 0.00 when it
@@ -821,7 +783,6 @@ function BookRow({
   /** A 0 a person typed stands in the box (it is not empty). */
   zeroTyped: boolean;
   onZeroTyped?: (typed: boolean) => void;
-  onCompanion: (key: string, v: string) => void;
   onCommit: () => void;
   onRestore: () => void;
   /** Cards / Gas POS cards: the day's card brands, read only. */
@@ -850,48 +811,23 @@ function BookRow({
           <span className={styles.rowNote}>{t("sbDay.worked")}</span>
         )}
       </span>
-      <div
-        className={styles.rowInputs}
-        onBlur={(e) => {
-          // Moving between the gallons box and the money box of the
-          // same line is not leaving the line.
-          if (!e.currentTarget.contains(e.relatedTarget)) onCommit();
-        }}
-      >
-        {/* The kit input is as wide as its box, so each companion
-            gets a box of its own width. */}
-        {field.gallons_field && (
-          <div className={styles.gallonsBox}>
-            <Input
-              type="number" step="0.001" inputMode="decimal"
-              aria-label={t("sbDay.gallons")}
-              value={gallonsValue}
-              disabled={readOnly}
-              onChange={(e) => onCompanion(field.gallons_field!, e.target.value)}
-            />
-            <span className={styles.gallonsUnit} aria-hidden="true">
-              {t("sbDay.gal")}
-            </span>
-          </div>
-        )}
-        <div className={styles.moneyBox}>
-          <MoneyInput
-            aria-label={label}
-            aria-describedby={
-              hasRegister || expected != null || previous != null
-                ? captionId : undefined
-            }
-            value={value}
-            onChange={onMoney}
-            zeroTyped={zeroTyped}
-            onZeroTyped={onZeroTyped}
-            // A refund day's sale, a coupon line: the minus stays.
-            allowNegative
-            disabled={readOnly}
-            fullWidth
-            dense
-          />
-        </div>
+      <div className={styles.moneyBox} onBlur={onCommit}>
+        <MoneyInput
+          aria-label={label}
+          aria-describedby={
+            hasRegister || expected != null || previous != null
+              ? captionId : undefined
+          }
+          value={value}
+          onChange={onMoney}
+          zeroTyped={zeroTyped}
+          onZeroTyped={onZeroTyped}
+          // A refund day's sale, a coupon line: the minus stays.
+          allowNegative
+          disabled={readOnly}
+          fullWidth
+          dense
+        />
       </div>
       {hasRegister && (
         <RegisterFigure

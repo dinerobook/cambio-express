@@ -175,9 +175,9 @@
 }
 
 /* ── One line ──────────────────────────────────────────────────
-   A ledger row: the name on the left, the boxes on the right, the
-   money boxes of a column in one straight edge. The register's
-   figure sits under the boxes, right-aligned with them. */
+   A ledger row: the name on the left, the money box on the right, the
+   boxes of a column in one straight edge. The register's figure sits
+   under the box, right-aligned with it. */
 
 .row {
   display: grid;
@@ -203,68 +203,20 @@
   color: var(--db-text-muted);
 }
 
-.rowInputs {
-  display: flex;
-  justify-content: flex-end;
-  align-items: center;
-  gap: 0.4rem;
-  min-width: 0;
-}
-
 .moneyBox {
-  flex: 0 0 auto;
   width: 8.75rem;
   min-width: 0;
 }
 
-/* The gallons box beside the fuel amount. */
-.gallonsBox {
-  flex: 0 0 auto;
-  min-width: 0;
-  width: 7.5rem;
-  position: relative;
-}
-
-/* Two boxes on one line: the unit stays in sight inside its box, typed
-   or not, the way the money box keeps its "$". */
-.gallonsUnit {
-  position: absolute;
-  inset: 0 auto 0 0.6rem;
-  display: flex;
-  align-items: center;
-  font-size: 0.85rem;
-  color: var(--db-text-muted);
-  pointer-events: none;
-}
-
-.gallonsBox input {
-  padding-left: 2.4rem;
-  padding-right: 0.6rem;
-  text-align: right;
-  font-family: var(--db-font-mono);
-}
-
 /* A narrow column (a small laptop with three columns): the name goes
-   on top and the boxes take the full width, instead of squeezing the
-   name into a sliver beside them. */
+   on top and the box takes the full width, instead of squeezing the
+   name into a sliver beside it. */
 @container (max-width: 20rem) {
   .row {
     grid-template-columns: minmax(0, 1fr);
   }
-  .rowInputs {
-    justify-content: stretch;
-  }
   .moneyBox {
-    flex: 1 1 auto;
     width: auto;
-  }
-}
-
-/* A line with two boxes (fuel) needs that sooner: on a phone its name
-   had no room for a whole word. */
-@container (max-width: 22.5rem) {
-  .row:has(.gallonsBox) {
-    grid-template-columns: minmax(0, 1fr);
   }
 }
 

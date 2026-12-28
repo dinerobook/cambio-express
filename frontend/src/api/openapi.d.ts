@@ -20762,14 +20762,14 @@ export interface components {
          * StoreBookDayResponse
          * @description One day's sheet.
          *
-         *     `values` and `counts` are keyed by field key; `originals` holds
+         *     `values` is keyed by field key; `originals` holds
          *     only the fields an import supplied, so the SPA renders the
          *     register's figure exactly where there is one. `register_day` is null
          *     for a store without the register feed.
          */
         StoreBookDayResponse: {
             /** Counts */
-            counts: {
+            counts?: {
                 [key: string]: number;
             };
             /** Entry Date */
@@ -20813,8 +20813,6 @@ export interface components {
              * @default false
              */
             default_off: boolean;
-            /** Gallons Field */
-            gallons_field?: string | null;
             /**
              * In Total
              * @default true
@@ -20984,8 +20982,6 @@ export interface components {
             sales_checks: components["schemas"]["StoreBookSalesCheck"][];
             /** Total Fuel Cents */
             total_fuel_cents: number;
-            /** Total Fuel Gallons */
-            total_fuel_gallons: number;
             /** Total Sales Cents */
             total_sales_cents: number;
             /** Year */
