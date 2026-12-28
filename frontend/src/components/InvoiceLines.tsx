@@ -2,6 +2,7 @@ import {
   memo, useCallback, useEffect, useId, useMemo, useRef, useState,
   type KeyboardEvent, type ReactNode,
 } from "react";
+import { flushSync } from "react-dom";
 
 import { useDepartments, type Department } from "../api/dayclose";
 import type { ScanLookup } from "../api/catalog";
@@ -83,8 +84,10 @@ export function InvoiceLines({
     setLines(next);
   }, [setLines]);
 
-  const onFound = useCallback((found: ScanLookup, back: boolean, times: number) => {
-    const next = addScan(now.current, found, back, times);
+  const onFound = useCallback((
+    found: ScanLookup, back: boolean, times: number, box: boolean,
+  ) => {
+    const next = addScan(now.current, found, back, times, box);
     const [line] = next;
     put(next);
     setSaid({
@@ -166,7 +169,9 @@ export function InvoiceLines({
     const next = boxes[boxes.indexOf(e.target) + 1];
     if (next == null) scan.current?.focus();
     else {
-      next.focus();
+      // Marked once the box shows its plain number ("20.40" is "20.4"
+      // there): a browser lets go of the mark when the text changes.
+      flushSync(() => next.focus());
       if (next instanceof HTMLInputElement) next.select();
     }
   }, []);

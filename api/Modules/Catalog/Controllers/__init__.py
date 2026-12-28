@@ -125,7 +125,7 @@ from api.Modules.Catalog.Services import (
     update_vendor,
 )
 from api.Core.Money import to_cents
-from api.Modules.Catalog.Services.barcodes import shown_code
+from api.Modules.Catalog.Services.barcodes import inside_box, shown_code
 from api.Modules.Catalog.Services.errors import GroupPriceQuestion
 from api.Modules.Catalog.Services.item_costs import purchases_query
 from api.Modules.Catalog.Services.item_lists import (
@@ -798,6 +798,14 @@ def lookup_product_route(
 ) -> ScanLookupResponse:
     sid = resolve_store_scope(claims)
     _require_picker(claims)
+    row = _scanned(db, sid, code)
+    inner = inside_box(code)
+    if inner is not None and row.item is None and row.register_item is None:
+        row.box_of = _scanned(db, sid, inner)
+    return row
+
+
+def _scanned(db: Session, sid: int, code: str) -> ScanLookupResponse:
     found = lookup_scan_code(db, sid, code)
     sold = (
         sold_as(db, sid, code)

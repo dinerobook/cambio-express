@@ -307,6 +307,20 @@ export function countQuestion(
   return asked && { item: asked.item ?? "", more: asked.more ?? 0 };
 }
 
+export interface SameInvoice {
+  invoice_id: number; number: string; date: string; total: number;
+}
+
+/** Saving an invoice that looks like one saved already asks if it is the
+ *  same paper (409 `same_invoice`): that one. */
+export function sameInvoiceQuestion(err: unknown): SameInvoice | null {
+  const asked = questionOf<SameInvoice>(err, "same_invoice");
+  return asked?.invoice_id == null ? null : {
+    invoice_id: asked.invoice_id, number: asked.number ?? "",
+    date: asked.date ?? "", total: asked.total ?? 0,
+  };
+}
+
 /** The box of an invoice the server refused it for, or null: the same
  *  number of the same vendor twice, a vendor deleted meanwhile. */
 export function refusedBox(err: unknown): "number" | "vendor" | null {
@@ -365,7 +379,8 @@ export type ModisoftImportReport = components["schemas"]["ModisoftImportResponse
 export type ImportIssue = components["schemas"]["ImportIssueRow"];
 
 /** What a scanned code is: this store's item (any spelling of the
- *  barcode) and/or the shared product. Read-only. */
+ *  barcode) and/or the shared product; of a whole box's barcode, what
+ *  is in it (`box_of`). Read-only. */
 export function lookupScanCode(code: string): Promise<ScanLookup> {
   const qs = new URLSearchParams({ code });
   return api<ScanLookup>(`/api/v2/catalog/products/lookup?${qs}`);

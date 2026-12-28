@@ -1,10 +1,10 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 
 import {
-  countQuestion, createInvoice, purchasesChanged, refusedBox, updateInvoice,
-  useInvoice, useVendors,
+  countQuestion, createInvoice, purchasesChanged, refusedBox,
+  sameInvoiceQuestion, updateInvoice, useInvoice, useVendors,
   type InvoiceDetail, type InvoiceWrite, type Vendor,
 } from "../api/catalog";
 import { useDepartments } from "../api/dayclose";
@@ -24,10 +24,11 @@ import {
   formatDate, formatDateTime, isIsoDay, todayIso,
 } from "../lib/datetime";
 import { fmtMoney2, fmtNumber, fmtQuantity } from "../lib/formatters";
+import { couldBe, dateDoubt } from "../lib/invoiceDates";
 import {
-  addsUpTo, explainGap, isCharge, isUsed, lineBody, lineFromDetail,
-  lineProblem, needsCaseSize, newItemGap, newItemLines, pieces, signedPaper,
-  type LineDraft,
+  addsUpTo, explainGap, isCharge, isCredit, isUsed, lineBody, lineFromDetail,
+  lineProblem, MOST_LINES, needsCaseSize, newItemGap, newItemLines, pieces,
+  signedPaper, signedTax, taxInItsBox, type LineDraft,
 } from "../lib/invoiceLines";
 import {
   paymentBody, useHasDailyBook, type PaidHow, type Payment,
@@ -77,7 +78,18 @@ export default function PurchaseInvoiceForm() {
   );
 }
 
-type Refused = Partial<Record<"vendor" | "number" | "date" | "paidOn", string>>;
+type Refused = Partial<Record<
+  "vendor" | "number" | "date" | "paidOn" | "dueDate", string
+>>;
+
+/** What the person answered the server's questions with, and what they
+ *  pressed. */
+interface Said {
+  verify: boolean; cameAfter?: boolean; anotherPaper?: boolean;
+  /** The paper says what the items add up to. */
+  paperSays?: number;
+}
+type Asked<T> = (NonNullable<T> & { said: Said }) | null;
 
 function paymentOf(invoice: InvoiceDetail | null): Payment {
   return {
@@ -104,6 +116,7 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
   const toastApiError = useApiErrorToast();
   const hasDailyBook = useHasDailyBook();
   const canVerify = hasPermission("purchases_verify", "update");
+  const canEdit = hasPermission("purchases", "update");
   // Vendors are the price book's: adding one from here needs its Edit
   // right, the same as on the Price book page.
   const canAddVendor = hasPermission("catalog", "update");
@@ -122,8 +135,11 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
   const [lines, setLines] = useState<LineDraft[]>(
     () => existing?.lines.map((l) => lineFromDetail(l, verified)) ?? [],
   );
-  const [tax, setTax] = useState(existing?.tax ?? 0);
+  const [taxTyped, setTax] = useState(
+    () => taxInItsBox(existing?.tax ?? 0, existing?.paper_total ?? null, lines),
+  );
   const [paper, setPaper] = useState<number | null>(existing?.paper_total ?? null);
+  const paperBox = useRef<HTMLDivElement>(null);
   const [dueDate, setDueDate] = useState(existing?.due_date ?? "");
   const [notes, setNotes] = useState(existing?.notes ?? "");
 
@@ -134,10 +150,26 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
   const [checked, setChecked] = useState<Checked>("no");
   // A scan is on its way, or put nothing on the invoice yet.
   const [scanWaiting, setScanWaiting] = useState<Waiting>("");
-  // The paper says something else than the lines: asked before Verify.
-  const [unequal, setUnequal] = useState(false);
+  // Asked before Verify: a date that is unusual, a paper all of which
+  // went back, one that says something else than the lines, or whose
+  // total nobody typed.
+  const [asking, setAsking] = useState<
+    "date" | "back" | "unequal" | "untyped" | null
+  >(null);
+  // The date somebody said is right, or verified before.
+  const [sureOf, setSureOf] = useState(
+    verified || existing?.was_verified ? existing.invoice_date : "",
+  );
+  // It all went back: somebody said so, or it was verified like that.
+  const [sureBack, setSureBack] = useState(
+    () => (verified || existing?.was_verified === true) && isCredit(lines),
+  );
+  // "No, it came in": the switch beside the scan box starts over too.
+  const [turned, setTurned] = useState(0);
+  // The server asks: one much like it is saved already.
+  const [same, setSame] = useState<Asked<ReturnType<typeof sameInvoiceQuestion>>>(null);
   // An item counted on the invoice's own date: asked at Verify.
-  const [counted, setCounted] = useState<ReturnType<typeof countQuestion>>(null);
+  const [counted, setCounted] = useState<Asked<ReturnType<typeof countQuestion>>>(null);
   const [addingVendor, setAddingVendor] = useState(false);
 
   const paid: Payment = dayTyped ? payment : {
@@ -146,6 +178,7 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
       ? invoiceDate : todayIso(),
   };
   const used = lines.filter(isUsed);
+  const tax = signedTax(taxTyped, used);
   const adds = addsUpTo(used, tax);
   const owed = paper == null ? null : signedPaper(paper, used, adds);
   const gap = owed == null ? 0 : cents(owed - adds);
@@ -193,7 +226,8 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
       });
       return false;
     }
-    setUnequal(false);
+    setAsking(null);
+    setSame(null);
     setCounted(null);
     return true;
   }
@@ -204,14 +238,35 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
     showFirstError();
   }
 
-  function press(verify: boolean) {
+  /** "Sent back" was on for goods that came in: all of it is turned,
+   *  also the minus a save gave the paper's own figures. */
+  function cameIn() {
+    changeLines(lines.map((l) => ({ ...l, sentBack: false })));
+    setTax(Math.abs(taxTyped));
+    setPaper((cur) => cur && Math.abs(cur));
+    setTurned((n) => n + 1);
+    toast({ message: t("invForm.cameInNow"), tone: "success", duration: 8000 });
+  }
+
+  /** `sure`: what the person just said is right. */
+  function press(verify: boolean, sure: { date?: boolean; back?: boolean } = {}) {
+    const dated = sure.date || sureOf === invoiceDate;
+    const wentBack = sure.back || sureBack;
     setChecked(verify ? "verify" : "save");
     if (!vendorId) return stop(null, { vendor: t("invForm.vendorNeeded") });
     if (!number.trim()) return stop(null, { number: t("invForm.numberNeeded") });
     if (!isIsoDay(invoiceDate)) return stop(null, { date: t("invForm.dateNeeded") });
+    if (!couldBe(invoiceDate)) return stop(null, { date: t("invForm.dateWrong") });
     if (paid.how !== "open" && !isIsoDay(paid.paidOn)
       && (paid.how !== "" || paid.paidOn)) {
       return stop(null, { paidOn: t("invForm.dateNeeded") });
+    }
+    if (paid.how !== "open" && paid.paidOn && !couldBe(paid.paidOn)) {
+      return stop(null, { paidOn: t("invForm.dateWrong") });
+    }
+    if (dueDate && !couldBe(dueDate)) return stop(null, { dueDate: t("invForm.dateWrong") });
+    if (used.length > MOST_LINES) {
+      return stop(t("invForm.tooManyLines", { most: fmtNumber(MOST_LINES) }));
     }
     if (used.some(lineProblem)) return stop(t("invForm.lineMissing"));
     if (scanWaiting) {
@@ -222,36 +277,46 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
       const open = newItemLines(used).filter((l) => newItemGap(l, departments) != null);
       if (open.length > 0) return stop(tn("invForm.finishFirst", open.length, fmtNumber));
       if (used.some(needsCaseSize)) return stop(t("invForm.caseSizeFirst"));
-      if (gap !== 0) {
+      const ask = !dated && dateDoubt(invoiceDate) != null ? "date"
+        : !wentBack && isCredit(used) ? "back"
+        : owed == null ? "untyped" : gap !== 0 ? "unequal" : null;
+      if (ask != null) {
         setError(null);
         setRefused({});
-        return setUnequal(true);
+        return setAsking(ask);
       }
     }
-    void save(verify);
+    void save({ verify });
   }
 
-  /** `cameAfter`: the answer about goods counted on this day. */
-  async function save(verify: boolean, cameAfter?: boolean) {
+  async function save(said: Said) {
+    const { verify, cameAfter } = said;
     setBusy(true);
     setError(null);
     setRefused({});
-    const paper_total = owed;
+    // Goods sent back scanned first look like a credit memo. It is one
+    // once it adds up, a person verifies it, or it was one before; until
+    // then the figures are what stands in their boxes.
+    const settled = verify || gap === 0 || (paper ?? 0) < 0
+      || (existing?.paper_total ?? 0) < 0;
     const figures = {
       vendor_id: Number(vendorId), invoice_number: number.trim(),
-      invoice_date: invoiceDate, tax, paper_total,
+      invoice_date: invoiceDate, tax: settled ? tax : taxTyped,
+      paper_total: said.paperSays ?? (settled ? owed : paper),
     };
     const rest = { due_date: dueDate || null, notes: notes.trim() };
     const answer = cameAfter == null ? {} : { came_after_count: cameAfter };
+    const another_paper = said.anotherPaper ?? false;
     const counting = verify ? { verify: true, ...answer } : {};
     try {
       const result = existing == null
         ? await createInvoice({
           ...figures, ...rest, ...paymentBody(paid, hasDailyBook), ...counting,
-          verify, lines: lineBodies,
+          verify, another_paper, lines: lineBodies,
         } satisfies InvoiceWrite)
         : await updateInvoice(existing.id, {
           ...rest, clear_due_date: !dueDate, ...counting,
+          ...(another_paper ? { another_paper } : {}),
           // Changed since this page was opened: refused, not written over.
           seen_at: existing.updated_at,
           ...(figuresChanged || !verified ? figures : {}),
@@ -259,14 +324,17 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
           ...(paymentChanged ? paymentBody(paid, hasDailyBook) : {}),
         });
       purchasesChanged(qc);
+      setSame(null);
       setCounted(null);
       say(result.invoice.id, result.invoice.verified_at != null, verify, result.prices_to_check);
       const list = (cameFrom as { list?: string } | null)?.list ?? "";
       guard.proceed(() => navigate(`/purchase-invoices${list}`));
     } catch (err) {
-      const asked = countQuestion(err);
-      setCounted(asked);
-      if (asked == null) refuse(err);
+      const twin = sameInvoiceQuestion(err);
+      const goods = countQuestion(err);
+      setSame(twin && { ...twin, said });
+      setCounted(goods && { ...goods, said });
+      if (twin == null && goods == null) refuse(err);
     } finally {
       setBusy(false);
     }
@@ -302,7 +370,7 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
       // A corrected one was verified before: there is no going back to
       // what stood on it then.
       ...(verified || existing?.was_verified
-        || !hasPermission("purchases", "update") ? {} : {
+        || !canEdit ? {} : {
         action: {
           label: t("bell.undo"),
           onClick: () => {
@@ -317,6 +385,8 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
   }
 
   const known = vendors.data?.vendors ?? [];
+  const vendorName = known.find((v) => String(v.id) === vendorId)?.name
+    ?? existing?.vendor_name ?? "";
   const title = existing == null ? t("invForm.newCrumb")
     : `${existing.vendor_name} ${existing.invoice_number}`;
   const leave = (label: string) => (
@@ -397,18 +467,21 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
         </Card>
         <Card>
           <InvoiceLines
-            lines={lines} setLines={changeLines} checked={checked}
+            key={turned} lines={lines} setLines={changeLines} checked={checked}
             onWaiting={setScanWaiting} onScan={takeScan} onAdded={added}
           />
         </Card>
         <Card>
           <div className={styles.rest}>
             <MoneyInput
-              label={t("invForm.tax")} value={tax} onChange={setTax}
+              label={t("invForm.tax")} value={taxTyped} onChange={setTax}
               placeholder="0.00" allowNegative fullWidth
             />
-            <Field label={t("invForm.dueDate")}>
-              <DateInput value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+            <Field label={t("invForm.dueDate")} error={refused.dueDate}>
+              <DateInput
+                value={dueDate}
+                onChange={(e) => { setDueDate(e.target.value); clear("dueDate"); }}
+              />
             </Field>
             <Field label={t("invForm.notes")}>
               <Textarea
@@ -429,7 +502,7 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
               )}
               <InvoiceBar
                 lines={lines} adds={adds} paper={owed} typed={paper}
-                onPaper={setPaper}
+                paperBox={paperBox} onPaper={setPaper}
                 onTurn={(line) => changeLines(lines.map((l) => (
                   l.key === line.key ? { ...l, sentBack: !l.sentBack } : l
                 )))}
@@ -468,17 +541,132 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
         }}
       />
       <Modal
-        open={unequal} size="sm" title={gapWords(gap)}
-        onClose={() => setUnequal(false)}
+        open={asking === "date"} size="sm" title={t("invForm.dateAskTitle")}
+        onClose={() => setAsking(null)}
         actions={(
           <ModalActions>
             <Button
               tone="secondary"
-              onClick={() => { setUnequal(false); void save(true); }}
+              onClick={() => {
+                setAsking(null);
+                setSureOf(invoiceDate);
+                press(true, { date: true });
+              }}
+            >
+              {t("invForm.dateRight")}
+            </Button>
+            <Button
+              data-first-focus
+              onClick={() => {
+                setAsking(null);
+                stop(null, { date: t("invForm.dateAsPrinted") });
+              }}
+            >
+              {t("invForm.dateChange")}
+            </Button>
+          </ModalActions>
+        )}
+      >
+        <p className={styles.ask}>
+          {t(invoiceDate > todayIso() ? "invForm.dateAhead" : "invForm.dateOld", {
+            date: formatDate(invoiceDate),
+          })}
+        </p>
+      </Modal>
+      <Modal
+        open={same != null} disabled={busy} size="sm"
+        title={t("invForm.sameTitle")} onClose={() => setSame(null)}
+        actions={(
+          <ModalActions>
+            <Button
+              tone="secondary" disabled={busy}
+              onClick={() => { if (same) void save({ ...same.said, anotherPaper: true }); }}
+            >
+              {t("invForm.sameNo")}
+            </Button>
+            <Button
+              disabled={busy} data-first-focus
+              onClick={() => {
+                const twin = same;
+                setSame(null);
+                guard.confirmLeave(() => (canEdit
+                  ? navigate(`/purchase-invoices/${twin?.invoice_id}`, { state: cameFrom })
+                  : navigate(`/purchase-invoices?q=${encodeURIComponent(twin?.number ?? "")}`)));
+              }}
+            >
+              {t(canEdit ? "invForm.sameYes" : "invForm.sameYesList")}
+            </Button>
+          </ModalActions>
+        )}
+      >
+        <p className={styles.ask}>
+          {t("invForm.sameBody", {
+            vendor: vendorName, number: same?.number ?? "",
+            date: formatDate(same?.date ?? ""), total: fmtMoney2(same?.total ?? 0),
+          })}
+        </p>
+      </Modal>
+      <Modal
+        open={asking === "back"} size="sm" title={t("invForm.backTitle")}
+        onClose={() => setAsking(null)}
+        actions={(
+          <ModalActions>
+            <Button
+              tone="secondary"
+              onClick={() => {
+                setAsking(null);
+                setSureBack(true);
+                press(true, { date: true, back: true });
+              }}
+            >
+              {t("invForm.backYes")}
+            </Button>
+            <Button data-first-focus onClick={() => { setAsking(null); cameIn(); }}>
+              {t("invForm.backNo")}
+            </Button>
+          </ModalActions>
+        )}
+      >
+        <p className={styles.ask}>{t("invForm.backBody")}</p>
+      </Modal>
+      <Modal
+        open={asking === "untyped"} size="sm"
+        title={t("invForm.untypedTitle", { adds: fmtMoney2(adds) })}
+        onClose={() => setAsking(null)}
+        actions={(
+          <ModalActions>
+            <Button
+              tone="secondary"
+              onClick={() => { setAsking(null); void save({ verify: true, paperSays: adds }); }}
+            >
+              {t("invForm.untypedYes", { adds: fmtMoney2(adds) })}
+            </Button>
+            <Button
+              data-first-focus
+              onClick={() => {
+                setAsking(null);
+                window.setTimeout(() => paperBox.current?.querySelector("input")?.focus(), 0);
+              }}
+            >
+              {t("invForm.untypedNo")}
+            </Button>
+          </ModalActions>
+        )}
+      >
+        <p className={styles.ask}>{t("invForm.untypedBody")}</p>
+      </Modal>
+      <Modal
+        open={asking === "unequal"} size="sm" title={gapWords(owed ?? 0, adds)}
+        onClose={() => setAsking(null)}
+        actions={(
+          <ModalActions>
+            <Button
+              tone="secondary"
+              onClick={() => { setAsking(null); void save({ verify: true }); }}
             >
               {t("invForm.verifyAnyway")}
             </Button>
-            <Button data-first-focus onClick={() => setUnequal(false)}>
+            <Button data-first-focus onClick={() => setAsking(null)}>
               {t("invForm.lookAtItems")}
             </Button>
           </ModalActions>
@@ -498,11 +686,14 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
           <ModalActions>
             <Button
               tone="secondary" disabled={busy}
-              onClick={() => { void save(true, false); }}
+              onClick={() => { if (counted) void save({ ...counted.said, cameAfter: false }); }}
             >
               {t("invForm.countedBefore")}
             </Button>
-            <Button disabled={busy} onClick={() => { void save(true, true); }}>
+            <Button
+              disabled={busy}
+              onClick={() => { if (counted) void save({ ...counted.said, cameAfter: true }); }}
+            >
               {t("invForm.countedAfter")}
             </Button>
           </ModalActions>

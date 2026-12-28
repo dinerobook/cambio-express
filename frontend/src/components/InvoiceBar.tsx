@@ -1,3 +1,5 @@
+import type { RefObject } from "react";
+
 import { fmtMoney2 } from "../lib/formatters";
 import { explainGap, isUsed, type LineDraft } from "../lib/invoiceLines";
 import { gapSentence, gapWords } from "../lib/invoiceWords";
@@ -10,7 +12,9 @@ import { t, useT } from "../i18n";
 // paper, always in sight at the bottom of the page: the one check that
 // says every line was typed right.
 
-export function InvoiceBar({ lines, adds, paper, typed, onPaper, onTurn }: {
+export function InvoiceBar({
+  lines, adds, paper, typed, paperBox, onPaper, onTurn,
+}: {
   lines: LineDraft[];
   /** The lines and the tax. */
   adds: number;
@@ -18,6 +22,8 @@ export function InvoiceBar({ lines, adds, paper, typed, onPaper, onTurn }: {
   paper: number | null;
   /** The figure as it stands in the box. */
   typed: number | null;
+  /** Holds that box, for the page to put the cursor in. */
+  paperBox: RefObject<HTMLDivElement | null>;
   onPaper: (paper: number | null) => void;
   /** Puts a line on the other side: sent back, or received. */
   onTurn: (line: LineDraft) => void;
@@ -33,12 +39,14 @@ export function InvoiceBar({ lines, adds, paper, typed, onPaper, onTurn }: {
         <span className={styles.label}>{t("invForm.addsUpTo")}</span>
         <strong className={styles.amount}>{fmtMoney2(adds)}</strong>
       </div>
-      <MoneyInput
-        label={t("invForm.paperTotal")} value={typed ?? 0} placeholder="0.00"
-        zeroTyped={typed === 0} allowNegative fullWidth
-        onZeroTyped={(zero) => onPaper(zero ? 0 : null)}
-        onChange={(n) => { if (n !== 0) onPaper(n); }}
-      />
+      <div ref={paperBox}>
+        <MoneyInput
+          label={t("invForm.paperTotal")} value={typed ?? 0} placeholder="0.00"
+          zeroTyped={typed === 0} allowNegative fullWidth
+          onZeroTyped={(zero) => onPaper(zero ? 0 : null)}
+          onChange={(n) => { if (n !== 0) onPaper(n); }}
+        />
+      </div>
       <div
         className={styles.say} role="status"
         data-state={paper == null || none ? undefined : fits ? "fits" : "off"}
@@ -47,7 +55,7 @@ export function InvoiceBar({ lines, adds, paper, typed, onPaper, onTurn }: {
           {none ? t("invForm.noItems")
             : paper == null ? t("invForm.typePaper")
               : fits ? <><span aria-hidden="true">✓ </span>{t("invForm.matches")}</>
-                : gapWords(gap)}
+                : gapWords(paper, adds)}
         </strong>
         {why != null && !none && (
           <span>

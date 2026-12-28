@@ -22,7 +22,7 @@ from api.Core.Database.lock_store import lock_store
 from api.Core.Money import to_cents
 from api.Core.Sorting import order_by_slug
 from api.Modules.Catalog.Models import (
-    ItemCategory, PriceBookItem, PriceGroup, PurchaseInvoiceLine, Vendor,
+    ItemCategory, PriceBookItem, PriceGroup, Vendor,
 )
 from api.Modules.Catalog.Services.barcodes import (
     code_in_full, near_codes, normalize_scan_code,
@@ -40,9 +40,11 @@ from api.Modules.Catalog.Services.item_lists import (
 from api.Modules.Catalog.Services.prices import By, set_price_and_cost
 from api.Modules.Catalog.Services.products import items_by_barcode, link_item
 from api.Modules.Catalog.Services.register_items import sold_as_they_are
+from api.Modules.Catalog.Services.search import item_says
 from api.Modules.Catalog.Services.stock import (
-    Stock, forget_counts, keep_shelves, shelves,
+    Stock, forget_counts, holds_now, keep_shelves, shelves,
 )
+from api.Modules.Catalog.Services.waiting_lines import forget_deleted
 from api.Modules.DayClose.Models import Department
 
 # Column slugs the price book sorts by (``?sort=``); anything else =
@@ -85,12 +87,9 @@ def items_query(
               PriceBookItem.is_active.is_(True),
           )
     )
-    needle = q.strip()
-    if needle:
-        query = query.filter(
-            PriceBookItem.name.ilike(f"%{needle}%")
-            | PriceBookItem.pos_code.like(f"{needle}%")
-        )
+    words = item_says(q)
+    if words is not None:
+        query = query.filter(words)
     for column, wanted in (
         (PriceBookItem.department_id, department_id),
         (PriceBookItem.vendor_id, vendor_id),
@@ -478,13 +477,8 @@ def update_item(
     if pack_is[0] != pack_was[0]:
         part_ways(db, shared)
     elif pack_is != pack_was:
-        # It always held that many: what was bought of it did too.
-        db.query(PurchaseInvoiceLine).filter_by(
-            item_id=item.id, shelf_item_id=pack_is[0],
-        ).update(
-            {PurchaseInvoiceLine.shelf_units: pack_is[1]},
-            synchronize_session="fetch",
-        )
+        db.flush()
+        holds_now(db, item)
     # The carton of another now, its own cost taken off: as a new carton
     # without one, it says nothing about what the singles cost.
     emptied = not costs and pack_is[0] not in (None, pack_was[0])
@@ -527,7 +521,8 @@ def update_item(
 def delete_item(db: Session, store_id: int, item_id: int) -> PriceBookItem:
     """Take an item off the price book. Past sales keep its cost and
     past invoices its name; an item sold together with it, or a carton
-    that holds it, stands alone. Nobody follows its stock any more."""
+    that holds it, stands alone. Nobody follows its stock any more. An
+    invoice nobody verified yet has it as a new item from now on."""
     lock_store(db, store_id)
     item = live_item(db, store_id, item_id)
     if item.pack_of_item_id is None:
@@ -539,6 +534,7 @@ def delete_item(db: Session, store_id: int, item_id: int) -> PriceBookItem:
     part_ways(db, [item, *_free_packs(db, item)])
     item.is_active = False
     keep_shelves(db, store_id, was)
+    forget_deleted(db, item)
     return item
 
 

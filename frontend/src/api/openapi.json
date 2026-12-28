@@ -15164,6 +15164,10 @@
       "InvoiceLineRow": {
         "additionalProperties": false,
         "properties": {
+          "boxed": {
+            "title": "Boxed",
+            "type": "boolean"
+          },
           "buy_unit": {
             "enum": [
               "each",
@@ -15312,6 +15316,7 @@
           "new_price",
           "buy_unit",
           "units_per_case",
+          "boxed",
           "is_return",
           "quantity",
           "unit_cost",
@@ -15323,6 +15328,11 @@
       "InvoiceLineWrite": {
         "additionalProperties": false,
         "properties": {
+          "boxed": {
+            "default": false,
+            "title": "Boxed",
+            "type": "boolean"
+          },
           "buy_unit": {
             "default": "each",
             "enum": [
@@ -15691,6 +15701,11 @@
       "InvoiceUpdateRequest": {
         "additionalProperties": false,
         "properties": {
+          "another_paper": {
+            "default": false,
+            "title": "Another Paper",
+            "type": "boolean"
+          },
           "came_after_count": {
             "anyOf": [
               {
@@ -15764,7 +15779,7 @@
                 "items": {
                   "$ref": "#/components/schemas/InvoiceLineWrite"
                 },
-                "maxItems": 300,
+                "maxItems": 1000,
                 "type": "array"
               },
               {
@@ -15905,6 +15920,11 @@
       "InvoiceWriteRequest": {
         "additionalProperties": false,
         "properties": {
+          "another_paper": {
+            "default": false,
+            "title": "Another Paper",
+            "type": "boolean"
+          },
           "came_after_count": {
             "anyOf": [
               {
@@ -15951,7 +15971,7 @@
             "items": {
               "$ref": "#/components/schemas/InvoiceLineWrite"
             },
-            "maxItems": 300,
+            "maxItems": 1000,
             "title": "Lines",
             "type": "array"
           },
@@ -26234,6 +26254,16 @@
       "ScanLookupResponse": {
         "additionalProperties": false,
         "properties": {
+          "box_of": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScanLookupResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "code": {
             "title": "Code",
             "type": "string"

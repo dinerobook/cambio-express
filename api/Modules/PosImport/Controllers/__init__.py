@@ -363,6 +363,7 @@ def item_movement_route(
     from sqlalchemy import func as _f
 
     from api.Modules.Catalog.Services.register_items import items_sold
+    from api.Modules.Catalog.Services.search import code_says
     from api.Modules.PosImport.Models import PosItemDaySale
 
     base = (
@@ -383,8 +384,9 @@ def item_movement_route(
     needle = q.strip().lower()
     if needle:
         base = base.having(
-            _f.lower(_f.max(PosItemDaySale.description)).contains(needle)
-            | PosItemDaySale.pos_code.startswith(needle),
+            _f.lower(_f.max(PosItemDaySale.description)).contains(
+                needle, autoescape=True)
+            | code_says(PosItemDaySale.pos_code, needle),
         )
     rows = base.all()
 

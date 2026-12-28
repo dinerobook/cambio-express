@@ -28,6 +28,9 @@ export interface LineDraft {
   price: number;
   /** What was bought: the quantity and the cost count that. */
   unit: BuyUnit;
+  /** Its box was scanned: it is by the case for that, not because a
+   *  person said so. A loose one of it is no case. */
+  boxed?: boolean;
   /** How many a case holds. */
   caseSize: string;
   quantity: string;
@@ -86,7 +89,8 @@ const fromBook = (line: LineDraft): LineDraft =>
 export function withUnit(line: LineDraft, unit: BuyUnit): LineDraft {
   if (unit === line.unit) return line;
   const size = num(line.caseSize);
-  const next = { ...line, unit };
+  // Now a person says how it is bought, no box that was scanned.
+  const next = { ...line, unit, boxed: false };
   if (!line.typed) return fromBook(next);
   if (!(size > 0)) return next;
   return { ...next, cost: unit === "each" ? line.cost / size : line.cost * size };
@@ -150,6 +154,9 @@ export function costOfOne(line: LineDraft): number | null {
 /** An empty charge is no line. */
 export const isUsed = (l: LineDraft) =>
   !isCharge(l) || l.name.trim() !== "" || lineTotal(l) > 0;
+
+/** The server takes no more on one invoice (``MAX_INVOICE_LINES``). */
+export const MOST_LINES = 1000;
 
 /** More than this is a barcode scanned into the box. */
 const MOST = 1_000_000;
@@ -231,28 +238,44 @@ function newLine(found: ScanLookup, sentBack: boolean): LineDraft {
 }
 
 /** What was scanned (`times`: that often) goes on top: one more on the
- *  line it has already, or a new line. */
+ *  line it has already, or a new line. `box`: its whole box was scanned,
+ *  so that is a case, also of an item bought by the piece so far. */
 export function addScan(
   lines: LineDraft[], found: ScanLookup, sentBack: boolean, times = 1,
+  box = false,
 ): LineDraft[] {
   const { item } = found;
   // Added to the price book since its code was scanned: it is that item.
   const now = item == null ? lines : lines.map((l) => (
     isNew(l) && l.code === item.pos_code ? becomes(l, item) : l
   ));
-  const had = now.find((l) => l.sentBack === sentBack && (
+  const fresh = item != null
+    ? itemLine(item, sentBack)
+    : withKnown(newLine(found, sentBack), now);
+  const line = box ? inCases(fresh) : fresh;
+  const same = now.filter((l) => l.sentBack === sentBack && (
     item != null ? l.itemId === item.id : isNew(l) && l.code === found.code
   ));
+  const had = same.find((l) => l.unit === line.unit)
+    ?? (box ? undefined : same.find((l) => !l.boxed));
   if (had) {
     return [
       { ...had, quantity: String(cents(num(had.quantity) + times)) },
       ...now.filter((l) => l !== had),
     ];
   }
-  const line = item != null
-    ? itemLine(item, sentBack)
-    : withKnown(newLine(found, sentBack), now);
   return [{ ...line, quantity: String(times) }, ...now];
+}
+
+/** A box of it, bought by the piece so far. How many are in it is not
+ *  known yet: what one costs is not what the box does. */
+function inCases(line: LineDraft): LineDraft {
+  if (line.unit === "case") return line;
+  const known = num(line.caseSize) > 0;
+  return {
+    ...withUnit(known ? line : { ...line, cost: 0, typed: false }, "case"),
+    boxed: true,
+  };
 }
 
 /** Received and sent back: what was typed about the new item stays. */
@@ -268,8 +291,9 @@ function withKnown(line: LineDraft, lines: LineDraft[]): LineDraft {
 function becomes(line: LineDraft, item: PriceBookItem): LineDraft {
   const fresh = itemLine(item, line.sentBack);
   // What was typed about it stays; the rest is the price book's now.
-  return line.typed || line.caseSize ? fromBook({
+  return line.typed || line.caseSize || line.boxed ? fromBook({
     ...fresh, key: line.key, quantity: line.quantity, unit: line.unit,
+    boxed: line.boxed,
     caseSize: line.caseSize, cost: line.cost, typed: line.typed,
   }) : { ...fresh, key: line.key, quantity: line.quantity };
 }
@@ -301,6 +325,7 @@ export function lineFromDetail(line: SavedLine, counted: boolean): LineDraft {
     departmentId: line.new_department_id,
     price: line.new_price ?? 0,
     unit: line.buy_unit,
+    boxed: line.boxed,
     caseSize: size != null && size > 1 ? String(size) : line.units_per_case ? "1" : "",
     quantity: String(line.quantity),
     cost: derived ? line.unit_cost : line.line_total / line.quantity,
@@ -322,6 +347,7 @@ export function lineBody(line: LineDraft): InvoiceLineWrite {
     new_price: fresh && line.price > 0 ? line.price : null,
     buy_unit: line.unit,
     units_per_case: line.unit === "case" && size >= 1 ? size : null,
+    boxed: line.unit === "case" && line.boxed === true,
     is_return: line.sentBack,
     quantity: num(line.quantity),
     unit_cost: cents(line.cost),
@@ -336,15 +362,38 @@ export function addsUpTo(lines: LineDraft[], tax: number): number {
   return cents(lines.reduce((sum, l) => sum + lineAmount(l), 0) + tax);
 }
 
-/** The total of the paper as money owed. A credit memo is often printed
- *  without its minus: 47.08 for goods sent back is −47.08. */
+/** A credit memo: something went back and no goods came. A fee for
+ *  taking them back may stand on it. */
+export function isCredit(lines: LineDraft[]): boolean {
+  const used = lines.filter(isUsed);
+  return used.some((l) => l.sentBack)
+    && used.every((l) => l.sentBack || isCharge(l))
+    && addsUpTo(used, 0) <= 0;
+}
+
+/** Its tax and its total as money owed. A credit memo is often printed
+ *  without a minus anywhere: 47.08 for goods sent back is −47.08, and
+ *  so is the tax in it. */
+export function signedTax(typed: number, lines: LineDraft[]): number {
+  return isCredit(lines) ? -Math.abs(typed) || 0 : typed;
+}
+
 export function signedPaper(
   typed: number, lines: LineDraft[], adds: number,
 ): number {
   const paper = cents(typed);
-  if (!(paper > 0) || !(adds < 0)) return paper;
-  const allBack = lines.filter(isUsed).every((l) => l.sentBack);
-  return allBack || cents(paper + adds) === 0 ? -paper : paper;
+  if (!(paper > 0)) return paper;
+  return isCredit(lines) || cents(paper + adds) === 0 ? -paper : paper;
+}
+
+/** The saved tax back in its box. A figure stands there as it was saved,
+ *  its minus too. But where nobody typed the total yet, the minus may be
+ *  ours: goods sent back were scanned first, and it goes again when those
+ *  that came are. */
+export function taxInItsBox(
+  tax: number, paper: number | null, lines: LineDraft[],
+): number {
+  return paper == null && isCredit(lines) ? Math.abs(tax) : tax;
 }
 
 /** What explains the difference to the paper: a line or two that come
@@ -354,18 +403,22 @@ export type GapReason =
   | { kind: "is"; lines: { line: LineDraft; one: boolean }[] }
   | { kind: "wentBack" | "cameIn"; line: LineDraft };
 
-/** `gap`: the paper minus the lines, so plus = something is missing. */
+/** `gap`: the paper minus the lines, so plus = something is missing, and
+ *  on a credit memo minus is: more went back than stands here. */
 export function explainGap(lines: LineDraft[], gap: number): GapReason | null {
   const is: { line: LineDraft; one: boolean }[] = [];
   const turned: { kind: "wentBack" | "cameIn"; line: LineDraft }[] = [];
   const off = Math.abs(gap);
   if (off === 0) return null;
+  // The side the paper is about, and whether too much stands on it.
+  const back = isCredit(lines);
+  const tooMuch = back ? gap > 0 : gap < 0;
   for (const line of lines) {
     const total = lineTotal(line);
     if (total === 0) continue;
-    if (!line.sentBack && cents(line.cost) === off) {
+    if (line.sentBack === back && cents(line.cost) === off) {
       is.push({ line, one: true });
-    } else if (!line.sentBack && gap < 0 && total === off) {
+    } else if (line.sentBack === back && tooMuch && total === off) {
       is.push({ line, one: false });
     } else if (cents(2 * total) === off && line.sentBack === (gap > 0)) {
       turned.push({ kind: gap > 0 ? "cameIn" : "wentBack", line });

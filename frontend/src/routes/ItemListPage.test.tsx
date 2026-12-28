@@ -211,6 +211,17 @@ describe("ItemListPage: scanning", () => {
     expect(callsTo(calls, IN_SODA)).toHaveLength(0);
   });
 
+  it("a box's own barcode puts nothing in, and offers no new item", async () => {
+    const calls = mock({ [`GET ${API}/products/lookup`]: {
+      body: scanOf({ box_of: { ...scanOf({ item: TWIX }), box_of: null } }),
+    } });
+    open();
+    await scan("10040000000015");
+    expect(await screen.findByText("This is the barcode of a whole box. Scan one of the items in it.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add it as a new item" })).toBeNull();
+    expect(callsTo(calls, IN_SODA)).toHaveLength(0);
+  });
+
   it("tells the new price a group gives", async () => {
     mock({ [`GET ${API}/products/lookup`]: { body: scanOf({ item: TWIX }) } });
     open("/price-book/groups/5");

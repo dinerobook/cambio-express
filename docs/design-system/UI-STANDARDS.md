@@ -26,7 +26,7 @@ the kit first, then use it — never hand-roll one in a route.
 | Two-to-four **modes that change what's below** (not a boolean) | radio group or `<TabsButton>` segmented control | — |
 | One of two-to-four **values of a field** that is not a boolean, where seeing every option is the point ("In" / "Out" / "Don't show" for a department that waits on the Chart of accounts; "Not paid yet" / "Cash" / "Check" / "Bank") | `<SegmentedControl>` (real buttons with `aria-pressed`, a named group; an `icon` stands before the word, never instead of it; `tone: "warning"` for the side that takes away) | a two-option `<Select>`; a page's own button pair |
 | Free text | `<Field>` + `<Input>` / `<Textarea>` | raw inputs |
-| Money | `<MoneyInput>` — reads as money ("1,250.50") when not being typed in, the plain number while typing (owner, 2026-12-17) | raw number inputs |
+| Money | `<MoneyInput>` — reads as money ("1,250.50") when not being typed in, the plain number while typing (owner, 2026-12-17); after Tab all of it is marked, so typing replaces it | raw number inputs |
 | Date | `<DateInput>` | raw `type="date"` |
 | A **period** a page reads (from – to) | `<DateRangePicker>` (presets this / last month, quarter, year, last 30 days + two calendars; periods from `lib/dateRanges.ts`, the store's day). A list the server caps passes a shared preset list that fits (`DAY_LIST_PRESETS`: today, yesterday, last 7 / 30 days, this / last month; `LONG_LIST_PRESETS` adds quarters and years) and `maxDays`; the page checks its range with `rangeProblem` and shows it as the Dates field's error, never a "Could not load" (the register's lists: `RegisterRangeField`) | two loose `<DateInput>`s; a page's own preset list |
 | A **range of days to act on** where some days are locked (Developer → Files → Delete files: days not booked yet, the open day and later) | two `<DateInput isDayDisabled>` in `<Field>`s: the calendars grey the locked days out, a locked day typed by hand is the field's `error`, and the server re-checks the range | `<DateRangePicker>` (its presets would hold locked days); a page's own calendar |
@@ -107,7 +107,8 @@ draws the rest, the same on every screen:
 - **Every control shows keyboard focus**: the money box draws it on its
   `$` + input frame (`.ds-money:focus-within`), a Switch on its track.
 - **A date box shows its calendar mark** (`DateInput`), so it reads as
-  a picker, not a text box.
+  a picker, not a text box. The calendar opens by itself only on a box
+  that is fine: over one with an error it would hide the reason.
 - **A password box has an eye** (owner, 2026-12-09, after the PaceUI
   study): every password is the kit `<PasswordInput>` (show / hide,
   `aria-pressed`), never a bare `<Input type="password">`

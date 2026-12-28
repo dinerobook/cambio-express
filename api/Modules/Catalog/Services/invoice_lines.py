@@ -7,6 +7,8 @@
   (``new_code``, with the name, department and price typed so far). The
   item is made when the invoice is verified, once per code however many
   lines have it. Made somewhere else meanwhile: the line is that item's.
+* An item deleted while its goods wait on an unverified invoice is such
+  a code again (``waiting_lines.py``).
 * The goods go on a shelf when the invoice is verified
   (``shelf_item_id``: the item's own, or its single's for a carton).
   Empty = never verified yet. Goods once on a shelf stay on that one,
@@ -19,6 +21,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any, Iterable
 
 from sqlalchemy.orm import Session
@@ -28,7 +31,7 @@ from api.Core.Money import to_cents
 from api.Modules.Catalog.Models import (
     PriceBookItem, PurchaseInvoice, PurchaseInvoiceLine, Vendor,
 )
-from api.Modules.Catalog.Services.barcodes import keys_of
+from api.Modules.Catalog.Services.barcodes import clean_code, keys_of
 from api.Modules.Catalog.Services.errors import (
     CatalogConflictError, CatalogNotFoundError, CountQuestion,
 )
@@ -37,6 +40,7 @@ from api.Modules.Catalog.Services.prices import By
 from api.Modules.Catalog.Services.products import lookup_scan_codes
 from api.Modules.Catalog.Services.register_items import sold_as_they_are
 from api.Modules.Catalog.Services.stock import counted_on_day
+from api.Modules.Catalog.Services.waiting_lines import as_new
 from api.Modules.DayClose.Models import Department
 
 
@@ -54,7 +58,7 @@ def _items_of(
     if wanted - set(items):
         raise CatalogNotFoundError("Item not found.")
     codes = [
-        "" if line.get("item_id") else str(line.get("new_code") or "").strip()
+        "" if line.get("item_id") else clean_code(line.get("new_code"))
         for line in lines
     ]
     known = _sold(db, store_id, codes)
@@ -103,7 +107,7 @@ def build_lines(
         unit_cost_cents = to_cents(line.get("unit_cost") or 0)
         line_total, price = line.get("line_total"), line.get("new_price")
         was = on_shelf.get(int(item.id)) if item is not None else None
-        code = "" if item is not None else str(line.get("new_code") or "").strip()
+        code = "" if item is not None else clean_code(line.get("new_code"))
         out.append(PurchaseInvoiceLine(
             store_id=store_id,
             item_id=item.id if item is not None else None,
@@ -122,6 +126,7 @@ def build_lines(
             quantity=quantity,
             buy_unit="case" if by_case else "each",
             units_per_case=line.get("units_per_case") if by_case else None,
+            boxed=(by_case and bool(line.get("boxed"))) or None,
             is_return=bool(line.get("is_return")),
             unit_cost_cents=unit_cost_cents,
             # The printed extended amount wins when keyed; otherwise
@@ -131,6 +136,8 @@ def build_lines(
                 else round(quantity * unit_cost_cents)
             ),
         ))
+    for line in as_new(out):
+        line.item_gone = True
     return out
 
 
@@ -216,7 +223,7 @@ def make_new_items(
     vendor = db.get(Vendor, invoice.vendor_id)
     of_line: list[tuple[NewItem, PriceBookItem]] = []
     made: list[PriceBookItem] = []
-    missing = 0
+    missing: list[NewItem] = []
     sold = sold_by_now(db, invoice)
     for new in new_items(db, invoice):
         item = next((
@@ -224,7 +231,7 @@ def make_new_items(
             if str(line.new_code) in sold
         ), None)
         if item is None and not new.finished(departments):
-            missing += 1
+            missing.append(new)
         elif item is None:
             item = create_item(db, store_id, {
                 "pos_code": new.code, "name": new.name,
@@ -235,10 +242,19 @@ def make_new_items(
             made.append(item)
         if item is not None:
             of_line.append((new, item))
+    gone = next((
+        new for new in missing if any(line.item_gone for line in new.lines)
+    ), None)
+    if gone is not None:
+        # The page shows an ordinary line: it has no boxes to finish.
+        raise CatalogConflictError(
+            f'"{gone.name}" was deleted from the price book. Press Remove '
+            "on its line and scan it again: it is a new item now."
+        )
     if missing:
         raise CatalogConflictError(
-            "Finish 1 new item first." if missing == 1
-            else f"Finish {missing} new items first."
+            "Finish 1 new item first." if len(missing) == 1
+            else f"Finish {len(missing)} new items first."
         )
     for new, item in of_line:
         for line in new.lines:
@@ -249,6 +265,11 @@ def make_new_items(
 
 
 # ── The shelf ──────────────────────────────────────────────
+
+# What was said about the count of a day no longer holds: the invoice has
+# another date now. Older than every count, so read as an answer it says
+# "before".
+_ASK_AGAIN = datetime(1970, 1, 1)
 
 
 def check_cases(invoice: PurchaseInvoice) -> None:
@@ -270,6 +291,7 @@ def put_on_shelves(
     known = {} if moved else {
         line.shelf: line.came_after_count_at
         for line in lines if line.shelf_item_id is not None
+        and line.came_after_count_at != _ASK_AGAIN
     }
     fresh: dict[int, list[PurchaseInvoiceLine]] = {}
     for line in lines:
@@ -294,15 +316,24 @@ def put_on_shelves(
             line.came_after_count_at = now if answer else None
 
 
+def ask_again(invoice: PurchaseInvoice) -> None:
+    """Its date changed while it is not verified: the count of the new
+    one is asked about when it is. The goods stay on the shelf they went
+    on, as they do when both are done in one save."""
+    for line in invoice.lines:
+        if line.shelf_item_id is not None:
+            line.came_after_count_at = _ASK_AGAIN
+
+
 def off_the_shelves(invoice: PurchaseInvoice) -> None:
-    """Its date changed while it is not verified: where its goods go,
-    and the count of that day, are asked again when it is."""
+    """Verifying it is undone: its goods never were on a shelf."""
     for line in invoice.lines:
         line.shelf_item_id = line.shelf_units = line.came_after_count_at = None
+    as_new(invoice.lines)
 
 
 __all__ = [
-    "NewItem", "build_lines", "check_cases", "live_departments",
+    "NewItem", "ask_again", "build_lines", "check_cases", "live_departments",
     "make_new_items", "new_items", "off_the_shelves", "put_on_shelves",
     "sold_by_now", "to_finish",
 ]

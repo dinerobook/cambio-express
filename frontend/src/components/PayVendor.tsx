@@ -5,7 +5,7 @@ import {
 } from "../api/catalog";
 import { apiErrorMessage } from "../lib/api";
 import { formatDate, isIsoDay, todayIso } from "../lib/datetime";
-import { fmtMoney2 } from "../lib/formatters";
+import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import { paymentBody, useHasDailyBook, type Payment } from "../lib/invoicePayment";
 import { cents } from "../lib/itemPrice";
 import { PaymentFields } from "./PaymentFields";
@@ -33,7 +33,8 @@ export function PayVendor({ vendor, onClose, onPaid }: {
     >
       {unpaid.data ? (
         <PayForm
-          rows={unpaid.data.rows} onClose={onClose} onPaid={onPaid}
+          rows={unpaid.data.rows} all={unpaid.data.total}
+          onClose={onClose} onPaid={onPaid}
           onRefused={() => { void unpaid.refetch(); }}
         />
       ) : unpaid.isError ? (
@@ -46,8 +47,10 @@ export function PayVendor({ vendor, onClose, onPaid }: {
   );
 }
 
-function PayForm({ rows, onClose, onPaid, onRefused }: {
+function PayForm({ rows, all, onClose, onPaid, onRefused }: {
   rows: InvoiceRow[];
+  /** How many there are; the oldest due come first, a page of them. */
+  all: number;
   onClose: () => void;
   onPaid: (ids: number[]) => void;
   /** The list may be an old one: paid or corrected by somebody else. */
@@ -112,6 +115,11 @@ function PayForm({ rows, onClose, onPaid, onRefused }: {
           </div>
         ))}
       </div>
+      {all > rows.length && (
+        <p className={`ds-muted ${styles.note}`}>
+          {t("inv.paySome", { shown: fmtNumber(rows.length), all: fmtNumber(all) })}
+        </p>
+      )}
       <PaymentFields
         value={payment} ways={["check", "cash", "bank"]}
         question={t(toUs ? "inv.howGotBack" : "inv.howPay")}

@@ -977,7 +977,7 @@ class TestInvoicesToVerify:
         ).json()["vendor"]["id"]
         resp = client.post("/api/v2/catalog/invoices", headers=admin, json={
             "vendor_id": vendor, "invoice_number": number,
-            "invoice_date": "2026-11-03", "paper_total": 50,
+            "invoice_date": "2026-11-03", "paper_total": 50 + int(number),
         })
         assert resp.status_code == 201, resp.text
         return resp.json()["invoice"]["id"]

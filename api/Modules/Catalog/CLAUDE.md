@@ -19,6 +19,11 @@
 > `frontend/src/routes/SuperadminProducts.tsx` and
 > `frontend/src/api/catalog.ts`.
 
+**Before a change here: `SCENARIOS.md` beside this file.** Every scenario
+of products and invoices, what is right, and the test that holds it. A
+new case is a row there first. Then plant a fault in the changed code:
+a test nobody can make red holds nothing.
+
 ## Two tables: the product and the store's item
 - `retail_product` is shared by every store: code, name, size.
   `retail_price_book_item` is the store's own: price, cost, department,
@@ -79,7 +84,31 @@ Two steps, like the paper: somebody enters it, somebody compares it.
 - **Save refuses nothing that is only unfinished**: a new item without
   its price, a case without its size, an item list that does not add up.
   Verify asks for each, one at a time. A difference with the paper's
-  total is asked about, never blocked.
+  total is asked about, never blocked; so is a total nobody typed.
+- **The same paper twice counts twice**: the very same number of a vendor
+  is refused; one written another way (`_bare`), or the same day and
+  total under another number, is asked about (409 `same_invoice`,
+  `another_paper` on a yes). A correction is asked only about what it
+  changes.
+- **A date**: a year that cannot be is refused (`_day_of`, `couldBe`);
+  more than half a year old, or ahead, Verify asks once (`dateDoubt`).
+- **Nothing to pay is not "Not paid yet"** (`is_to_pay`): free goods, $0.
+  A credit memo printed without a minus is one all the same, its tax too,
+  also with a fee for taking the goods back on it (`isCredit`,
+  `signedPaper`, `signedTax`): once it adds up or is verified. **Saved
+  with its minus, it keeps it**: opened again its boxes show what was
+  saved, and no plain Save makes a bill of it. An unfinished paper is
+  saved as typed: goods sent back that were scanned first make no credit
+  (only a tax whose total nobody typed yet loses the minus again,
+  `taxInItsBox`). On a credit, goods sent back that nobody scanned yet
+  are "missing", not "too much" (`gapWords`). An invoice all of which
+  went back is asked about once at Verify: "Sent back" left on for a
+  delivery matches the paper and takes its goods off the stock.
+- **An item deleted while its goods wait is a new item again** on that
+  invoice (`Services/waiting_lines.py`), filled from the deleted one;
+  goods that only went back bring nothing back. A page that still
+  shows the item has no box for what is missing: it says to remove the
+  line and scan it again.
 - **A verified invoice that is changed is to be verified again**: its
   vendor, number, date, tax, total or lines. Payment, due date and notes
   are outside it. Changed and verified in one save it never stops
@@ -87,6 +116,10 @@ Two steps, like the paper: somebody enters it, somebody compares it.
 - **The total is the paper's.** Nobody types a subtotal: the lines and
   the tax add up beside it, and the difference is explained where it can
   be ("That is one case of Cola", `explainGap`).
+- **A loose piece is no case**: the box of an item bought by the piece
+  scanned first, then one piece, is two lines (`boxed`, kept on the
+  line, so also after a Save). Where a person
+  said "by the case", the next scan is one more case.
 - **One box takes everything in**: a scan, a typed number, or a part of
   the name picked from the list. The same item twice is two; the last
   one scanned stands on top. "Sent back" turns the next scans round,
@@ -110,6 +143,14 @@ Two steps, like the paper: somebody enters it, somebody compares it.
   keeps the invoice as its boxes were filled from it, whatever is read
   again behind them. A phone in the stockroom and the desk can have one
   invoice open.
+- **A code is read as it is printed** (`clean_code`): dashes, blanks and
+  a missing check digit are the paper's; a code the store made up (with
+  letters, or under 8 digits) keeps its dash. Every search asks
+  `Services/search.py` (`item_says`; `code_says` for the register's sales,
+  Item movement and Transactions), which finds a code halfway too.
+  **The barcode on a box** (14 digits, first digit 1 to 8, `inside_box`)
+  names what is in it: a case of that item on an invoice, nothing anywhere
+  else, never an item of its own unless a person saves it so.
 - **A short barcode (UPC-E, 8 digits on a can) becomes the item of its
   12 digits** (`code_in_full`), from an invoice or by hand: the register
   sends the 12, so under the 8 its sales would never leave the stock.
@@ -139,8 +180,8 @@ Two steps, like the paper: somebody enters it, somebody compares it.
   the costs it had, today and on every day before (`part_ways`,
   `_keep_costs`), and the case its own lines say. Such a cost is not
   worked out anew. It remembers its invoice, the day that one's cost
-  began (`ItemCost.kept_from`: it is as old as it was, also once the
-  invoice is deleted) and whose lines said it (`kept_items`). When one
+  began (`ItemCost.kept_from`, `kept_bill`: it is as old as it was, also
+  once the invoice is deleted) and whose lines said it (`kept_items`). When one
   of those lines is corrected or taken back, the wrong figure goes with
   it on every day, for whoever that invoice says a cost of itself and
   for no other item on it (`settle_invoice`). One it says none of (not
@@ -183,12 +224,17 @@ Two steps, like the paper: somebody enters it, somebody compares it.
   so a store without a timezone is asked for it before its first count.
   Goods counted on the date of their invoice: the person says once
   at Verify whether they came (or went back) before the count or after
-  it (409 `counted_same_day`); the answer is the line's own. An invoice dated
-  ahead adds on its day. **Setting an item up another way never changes
+  it (409 `counted_same_day`); the answer is the line's own, and asked
+  again when the date moves (`_ASK_AGAIN`). The goods stay on the shelf
+  they went on, also when the item was deleted, linked or taken off
+  since: a date corrected in one save or in two is the same. An invoice
+  dated ahead adds on its day. **Setting an item up another way never changes
   how many are left** (`keep_shelves`: a new scan code, a carton linked,
   taken off or deleted, and the shelf of any item whose barcode the code
-  may be read as, `_near`); only the number a carton holds does, as a
-  correction. A line of an invoice says whose shelf its goods went on
+  may be read as, `_near`): what sold the old way stays on the count, item
+  by item (`sold_then`). Only the number a carton holds changes it, as a
+  correction (`holds_now`): of what came and what sold on this shelf, and
+  of nothing it sold while it stood alone. A line of an invoice says whose shelf its goods went on
   (`shelf_item_id`, `shelf_units`), so one corrected or deleted later
   takes them off that shelf and no other. Low = at the number or under it.
 - **A carton is its own item** with its own code and price

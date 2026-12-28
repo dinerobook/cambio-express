@@ -22,7 +22,7 @@ from __future__ import annotations
 
 from sqlalchemy import (
     JSON, BigInteger, Boolean, Column, ColumnElement, Date, DateTime, Float,
-    ForeignKey, Index, Integer, String, UniqueConstraint, false, true,
+    ForeignKey, Index, Integer, String, UniqueConstraint, and_, false, true,
 )
 from sqlalchemy.ext.hybrid import hybrid_property
 from sqlalchemy.orm import relationship
@@ -256,9 +256,12 @@ class ItemCost(Base):
         Integer, ForeignKey("retail_purchase_invoice.id"), nullable=True, index=True,
     )
     # Kept from when the item shared one cost with a carton or single it
-    # has parted from: the day that invoice's cost began, and the items
-    # whose lines on it said so. Not worked out anew; NULL = not kept.
+    # has parted from: the day that invoice's cost began, which one it
+    # was (its id, also once it is deleted: of two of one day the newer
+    # one counts), and the items whose lines on it said so. Not worked
+    # out anew; NULL = not kept.
     kept_from  = Column(Date, nullable=True)
+    kept_bill  = Column(Integer, nullable=True)
     kept_items = Column(JSON(none_as_null=True), nullable=True)
     # A carton's, from the day it was linked: the single (its id) whose
     # cost it goes by, worked out again with that one's for as long as
@@ -290,8 +293,11 @@ class ItemCount(Base):
     counted_at = Column(DateTime, nullable=False, default=utc_now)
     # The store's own day it was counted on.
     counted_on = Column(Date, nullable=False)
-    # Sold since the count under a scan code or a carton the item no
-    # longer has.
+    # Sold since the count, but not by what the register's codes say of
+    # the items on the shelf today: [item, singles in one, how many of
+    # it] (``stock.keep_shelves``; ``sold_before`` = in singles, of a
+    # count made before 2026-12-27).
+    sold_then   = Column(JSON(none_as_null=True), nullable=True)
     sold_before = Column(Float, nullable=False, default=0.0, server_default="0")
     user_name  = Column(String(120), nullable=False, default="", server_default="")
 
@@ -414,9 +420,23 @@ class PurchaseInvoice(Base):
     def _total_cents(cls) -> ColumnElement[int]:
         return cls.subtotal_cents + cls.tax_cents + cls.other_cents
 
+    @hybrid_property
+    def is_to_pay(self) -> bool:
+        """Not paid yet, and there is something to pay: a paper of free
+        goods only comes to nothing."""
+        return self.status == "open" and self.total_cents != 0
+
+    @is_to_pay.inplace.expression
+    @classmethod
+    def _is_to_pay(cls) -> ColumnElement[bool]:
+        return and_(cls.status == "open", cls.total_cents != 0)
+
 
 class PurchaseInvoiceLine(Base):
     __tablename__ = "retail_purchase_invoice_line"
+    # Not stored: the page that is being saved still shows it as an item
+    # that was deleted meanwhile.
+    item_gone = False
     id         = Column(Integer, primary_key=True)
     store_id   = Column(Integer, ForeignKey("tenancy_store.id"), nullable=False, index=True)
     invoice_id = Column(
@@ -443,6 +463,9 @@ class PurchaseInvoiceLine(Base):
     # count that; ``units_per_case`` is how many a case holds.
     buy_unit        = Column(String(8), nullable=False, default="each", server_default="each")
     units_per_case  = Column(Integer, nullable=True)
+    # By the case because its box was scanned, not because a person said
+    # so: the next loose piece of it is no case. Only the page asks.
+    boxed           = Column(Boolean, nullable=True)
     # Goods that went back to the vendor.
     is_return       = Column(Boolean, nullable=False, default=False, server_default=false())
     # Set when these goods came after a count made on the same day: they

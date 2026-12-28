@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import PurchaseInvoiceForm from "./PurchaseInvoiceForm";
 import type { InvoiceDetail, ScanLookup } from "../api/catalog";
@@ -20,6 +20,8 @@ import { renderRouteWithGuard, signInAs } from "../test/renderRoute";
 //   - What a save sends: the whole body of a new one, only what changed
 //     of a verified one.
 //   - How it was paid, with the day that follows the invoice's.
+//   - Asked, never refused: a paper much like one saved, a date ahead or
+//     long ago. Refused at its box: a year that cannot be.
 
 const useInvoice = vi.fn();
 const createInvoice = vi.fn();
@@ -29,6 +31,7 @@ const createVendor = vi.fn();
 const useItemsNamed = vi.fn();
 const purchasesChanged = vi.fn();
 let vendorList: { id: number; name: string }[] = [];
+let departmentsFailed = false;
 let features: string[] | undefined;
 
 vi.mock("../api/catalog", async (importOriginal) => {
@@ -52,7 +55,7 @@ vi.mock("../api/dayclose", async (importOriginal) => {
     ...real,
     useDepartments: () => ({
       data: { departments: [{ id: 2, name: "Drinks" }, { id: 4, name: "Snacks" }] },
-      isError: false,
+      isError: departmentsFailed,
     }),
   };
 });
@@ -61,6 +64,12 @@ vi.mock("../api/account", async (importOriginal) => {
   const real = await importOriginal<typeof import("../api/account")>();
   return { ...real, useSessionStatus: () => ({ data: features && { features } }) };
 });
+
+// What the server takes is 1,000: so many boxes are slow to read here.
+const MOST = 6;
+vi.mock("../lib/invoiceLines", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../lib/invoiceLines")>(), MOST_LINES: 6,
+}));
 
 const COLA = "012345678905";
 const MILK = { ...ITEM, id: 10, pos_code: "041383090219", name: "Milk", cost: 2.1, price: 3.49, case_size: null, case_cost: null };
@@ -121,10 +130,13 @@ async function header(user: ReturnType<typeof userEvent.setup>) {
 }
 
 beforeEach(() => {
+  // The day of the papers below: a date long ago is asked about.
+  vi.setSystemTime(new Date("2026-10-02T18:00:00Z"));
   vi.spyOn(Event.prototype, "timeStamp", "get").mockImplementation(keyClock);
   setLanguage("en");
   signInAs();
   features = undefined;
+  departmentsFailed = false;
   vendorList = [{ id: 3, name: "Coca-Cola Bottling" }];
   useInvoice.mockReset().mockReturnValue(loaded(undefined));
   createInvoice.mockReset().mockResolvedValue(answer());
@@ -137,6 +149,8 @@ beforeEach(() => {
       code, item: code === COLA ? ITEM : code === MILK.pos_code ? MILK : null,
     })));
 });
+
+afterEach(() => { vi.useRealTimers(); });
 
 describe("entering a paper invoice", () => {
   it("scans, types what the paper says and saves it all", async () => {
@@ -191,6 +205,22 @@ describe("entering a paper invoice", () => {
     expect(toast).toBeInTheDocument();
     await user.click(button("Undo"));
     await waitFor(() => expect(updateInvoice).toHaveBeenCalledWith(8, { verify: false }));
+  });
+
+  it("counts what came only: no charge, and nothing that went back", async () => {
+    createInvoice.mockResolvedValue(answer({ id: 8, verified_at: "2026-10-02T15:00:00Z" }));
+    const user = start();
+    openNew();
+    await header(user);
+    await scan(user, COLA);
+    await user.click(button("+ Delivery, deposit or other charge"));
+    await user.type(await screen.findByLabelText("What the charge is for"), "Delivery");
+    await user.type(box("Delivery: cost"), "4.5");
+    await user.click(button("Sent back"));
+    await scan(user, MILK.pos_code);
+    await user.type(box("Total on the paper"), "22.80");
+    await user.click(button("Save and verify"));
+    expect(await screen.findByText("Verified. 24 pieces received.")).toBeInTheDocument();
   });
 
   it("offers no Undo to a person who may not change an invoice", async () => {
@@ -296,6 +326,10 @@ describe("entering a paper invoice", () => {
     await user.click(button("Save"));
     expect(await screen.findByText("The month is closed.")).toBeInTheDocument();
     expect(quantity("Cola 12oz")).toHaveValue("1");
+    // Pressed again: the old refusal does not stand there meanwhile.
+    createInvoice.mockReturnValueOnce(new Promise(() => {}));
+    await user.click(button("Save"));
+    await waitFor(() => expect(screen.queryByText("The month is closed.")).toBeNull());
   });
 });
 
@@ -322,11 +356,25 @@ describe("the scan box", () => {
     await user.type(scanBox(), "col");
     expect(await screen.findByRole("option", { name: /Cola 12oz/ }))
       .toHaveAttribute("aria-selected", "true");
+    // Asked once the typing stopped: not at every letter.
+    const asked = useItemsNamed.mock.calls.filter(([, ask]) => ask).map(([name]) => name);
+    expect(new Set(asked)).toEqual(new Set(["col"]));
     await user.keyboard("{ArrowDown}{Enter}");
     expect(quantity("Milk")).toHaveValue("1");
     expect(scanBox()).toHaveValue("");
     expect(scanBox()).toHaveFocus();
     expect(lookupScanCode).not.toHaveBeenCalled();
+  });
+
+  it("two letters are enough, one is not", async () => {
+    useItemsNamed.mockReturnValue({ data: { rows: [ITEM] }, isLoading: false, isError: false });
+    const user = start();
+    openNew();
+    await user.type(scanBox(), "c");
+    await act(() => new Promise((done) => { setTimeout(done, 350); }));
+    expect(screen.queryByRole("option", { name: /Cola 12oz/ })).toBeNull();
+    await user.type(scanBox(), "o");
+    expect(await screen.findByRole("option", { name: /Cola 12oz/ })).toBeInTheDocument();
   });
 
   it("says when no item has that name", async () => {
@@ -351,6 +399,27 @@ describe("the scan box", () => {
     await user.click(button("One more of Cola 12oz"));
     await user.keyboard(`${COLA}{Enter}`);
     await waitFor(() => expect(quantity("Cola 12oz")).toHaveValue("3"));
+  });
+
+  it("a number typed on a button is typed here; a letter, or a vendor's name, is not", async () => {
+    vendorList = [...vendorList, { id: 4, name: "7up Bottling" }];
+    const user = start();
+    openNew();
+    const back = button("Sent back");
+    back.focus();
+    await user.keyboard("a");
+    expect(back).toHaveFocus();
+    await user.keyboard("{Control>}5{/Control}");
+    expect(back).toHaveFocus();
+    pause();
+    await user.keyboard("7");
+    expect(scanBox()).toHaveFocus();
+    expect(scanBox()).toHaveValue("7");
+    // The vendor picker finds its vendors by their first letter or digit.
+    box("Vendor").focus();
+    pause();
+    await user.keyboard("7");
+    expect(box("Vendor")).toHaveFocus();
   });
 
   it("takes a scan while the cursor is in a cost, and leaves the cost alone", async () => {
@@ -510,6 +579,391 @@ describe("the scan box", () => {
   });
 });
 
+describe("a credit memo", () => {
+  it("printed without a minus anywhere still takes all of it off", async () => {
+    const user = start();
+    openNew();
+    await header(user);
+    await user.click(button("Sent back"));
+    await scan(user, COLA);
+    await user.type(box("Tax on the paper"), "1.65");
+    await user.type(box("Total on the paper"), "22.05");
+    expect(await screen.findByText("Matches the paper")).toBeInTheDocument();
+    await user.click(button("Save and verify"));
+    await user.click(await screen.findByRole("button", { name: "Yes, it went back" }));
+    await waitFor(() => expect(createInvoice).toHaveBeenCalledTimes(1));
+    expect(createInvoice.mock.calls[0][0])
+      .toMatchObject({ tax: -1.65, paper_total: -22.05, verify: true });
+  });
+
+  it("the switch was left on Sent back for a delivery: one press turns all of it", async () => {
+    const user = start();
+    openNew();
+    await header(user);
+    await user.click(button("Sent back"));
+    await scan(user, COLA);
+    await scan(user, MILK.pos_code);
+    await user.type(box("Tax on the paper"), "1.65");
+    await user.type(box("Total on the paper"), "24.15");
+    // Nothing else says so: its total matches.
+    expect(await screen.findByText("Matches the paper")).toBeInTheDocument();
+    await user.click(button("Save and verify"));
+    const title = "Did all of this go back to the vendor?";
+    await user.click(within(await screen.findByRole("dialog", { name: title }))
+      .getByRole("button", { name: "No, it came in" }));
+    expect(createInvoice).not.toHaveBeenCalled();
+    expect(await screen.findByText(/^Every item says it came in now\./)).toBeInTheDocument();
+    expect(button("Received")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("Matches the paper")).toBeInTheDocument();
+    await scan(user, COLA);                       // the next one came in too
+    await type(user, box("Total on the paper"), "44.55");
+    await user.click(button("Save and verify"));
+    await waitFor(() => expect(createInvoice).toHaveBeenCalledTimes(1));
+    const body = createInvoice.mock.calls[0][0];
+    expect(body).toMatchObject({ tax: 1.65, paper_total: 44.55, verify: true });
+    expect(body.lines.map((l: { is_return: boolean }) => l.is_return)).toEqual([false, false]);
+  });
+
+  it("is not made of a paper whose goods sent back were scanned first", async () => {
+    const user = start();
+    openNew();
+    await header(user);
+    await user.click(button("Sent back"));
+    await scan(user, COLA);
+    await user.type(box("Tax on the paper"), "1.65");
+    await user.type(box("Total on the paper"), "60");
+    await user.click(button("Save"));
+    await waitFor(() => expect(createInvoice).toHaveBeenCalledTimes(1));
+    expect(createInvoice.mock.calls[0][0]).toMatchObject({ tax: 1.65, paper_total: 60 });
+  });
+
+  // What is on it: 2 cases sent back, $40.80.
+  const memo = (tax: number, paper_total: number | null, over = {}) => openSaved({
+    tax, paper_total, total: paper_total ?? tax - 40.8,
+    lines: [invoiceLine({ is_return: true })], ...over,
+  });
+  const sent = async () => {
+    await waitFor(() => expect(updateInvoice).toHaveBeenCalledTimes(1));
+    const { tax, paper_total } = updateInvoice.mock.calls[0][1];
+    return [tax, paper_total];
+  };
+
+  it("saved first, verified by somebody else: asked, and its minuses turn too", async () => {
+    const user = start();
+    memo(-1.65, -42.45);
+    await user.click(button("Save and verify"));
+    await user.click(await screen.findByRole("button", { name: "No, it came in" }));
+    await user.click(button("Save and verify"));
+    expect(await sent()).toEqual([1.65, 42.45]);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("a save refused after the answer leaves no question open", async () => {
+    updateInvoice.mockRejectedValueOnce(new ApiError(500, "down", {}));
+    const user = start();
+    memo(-1.65, -42.45);
+    await user.click(button("Save and verify"));
+    await user.click(await screen.findByRole("button", { name: "Yes, it went back" }));
+    await waitFor(() => expect(updateInvoice).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    // And it is not asked again.
+    await user.click(button("Save and verify"));
+    await waitFor(() => expect(updateInvoice).toHaveBeenCalledTimes(2));
+  });
+
+  it("verified as one before: not asked again", async () => {
+    const user = start();
+    memo(-1.65, -42.45, { was_verified: true });
+    await user.click(button("Save and verify"));
+    expect(await sent()).toEqual([-1.65, -42.45]);
+  });
+
+  it.each([
+    ["one that matches", -1.65, -42.45],
+    ["one verified though it does not, then undone", -1.65, -42],
+    ["a minus typed on a bill whose goods are not all here", -1.65, 88],
+  ])("a note leaves its money as it was saved: %s", async (_what, tax, total) => {
+    const user = start();
+    memo(tax, total);
+    await user.type(box("Notes (optional)"), "left at the door");
+    await user.click(button("Save"));
+    expect(await sent()).toEqual([tax, total]);
+  });
+
+  it("one more cost typed on it does not make it a bill", async () => {
+    const user = start();
+    signInAs({ without: ["purchases_verify.update"] });
+    memo(-1.65, -42.45, { verified_at: "2026-10-02T15:00:00Z" });
+    await type(user, box("Cola 12oz: cost"), "20.80");
+    await type(user, box("Tax on the paper"), "1.70");
+    await type(user, box("Total on the paper"), "42.50");
+    await user.click(button("Save"));
+    expect(await sent()).toEqual([-1.7, -42.5]);
+  });
+
+  it("no total typed, and the goods that came are scanned after: no credit", async () => {
+    const user = start();
+    memo(-1.65, null);
+    expect(box("Tax on the paper")).toHaveValue("1.65");
+    for (let n = 0; n < 3; n++) await scan(user, COLA);
+    await user.type(box("Total on the paper"), "22.05");
+    expect(await screen.findByText("Matches the paper")).toBeInTheDocument();
+    await user.click(button("Save"));
+    expect(await sent()).toEqual([1.65, 22.05]);
+  });
+
+  it("a minus from the paper stays when the goods that came are scanned", async () => {
+    const user = start();
+    memo(-1.65, 18.75);
+    for (let n = 0; n < 3; n++) await scan(user, COLA);
+    expect(await screen.findByText("Matches the paper")).toBeInTheDocument();
+    await user.click(button("Save"));
+    expect(await sent()).toEqual([-1.65, 18.75]);
+  });
+
+  it("goods sent back that are not scanned yet are missing", async () => {
+    const user = start();
+    memo(0, -61.2);
+    expect(screen.getByText("$20.40 is missing")).toBeInTheDocument();
+    expect(screen.getByText("That is one case of Cola 12oz.")).toBeInTheDocument();
+    await user.click(button("Save and verify"));
+    await user.click(await screen.findByRole("button", { name: "Yes, it went back" }));
+    expect(await screen.findByRole("dialog", { name: "$20.40 is missing" })).toBeInTheDocument();
+    expect(updateInvoice).not.toHaveBeenCalled();
+  });
+});
+
+describe("the barcode on the box", () => {
+  const COLA_BOX = "10012345678902";
+  const NEW_BOX = "10070000000019";
+  const boxes = () => lookupScanCode.mockImplementation((code: string) => {
+    const inside = code === COLA_BOX ? COLA : code === NEW_BOX ? NEW : null;
+    const one = (c: string) => scanOf({ code: c, item: c === COLA ? { ...ITEM, case_size: null } : null });
+    return Promise.resolve(inside == null
+      ? { ...one(code), box_of: null } : { ...scanOf({ code }), box_of: one(inside) });
+  });
+
+  it("is a case of what is in it, also of one bought by the piece so far", async () => {
+    boxes();
+    const user = start();
+    openNew();
+    await header(user);
+    await scan(user, COLA);                 // no case known: each
+    await scan(user, COLA_BOX);
+    await scan(user, COLA_BOX);
+    await scan(user, COLA);
+    expect(lines()).toHaveLength(2);
+    expect(lines()[0]).toHaveTextContent("Cola 12oz");
+    await user.click(button("Save"));
+    await waitFor(() => expect(createInvoice).toHaveBeenCalled());
+    expect(createInvoice.mock.calls[0][0].lines).toEqual([
+      expect.objectContaining({ item_id: 9, buy_unit: "each", quantity: 2 }),
+      expect.objectContaining({ item_id: 9, buy_unit: "case", quantity: 2 }),
+    ]);
+  });
+
+  it("saved and opened again, a loose piece is still no case", async () => {
+    const piece = { ...ITEM, case_size: null, case_cost: null };
+    lookupScanCode.mockResolvedValue(scanOf({ code: COLA, item: piece }));
+    const user = start();
+    const line = { item_case_size: null, item_case_cost: null, quantity: 1, units_per_case: 24 };
+    const { unmount } = openSaved({ lines: [invoiceLine({ ...line, boxed: true })] });
+    await scan(user, COLA);
+    expect(lines()).toHaveLength(2);
+    await user.click(button("Save"));
+    await waitFor(() => expect(updateInvoice).toHaveBeenCalled());
+    expect(updateInvoice.mock.calls[0][1].lines).toEqual([
+      expect.objectContaining({ buy_unit: "each", quantity: 1, boxed: false }),
+      expect.objectContaining({ buy_unit: "case", quantity: 1, boxed: true }),
+    ]);
+    unmount();
+    // By the case because a person said so: one more is one more case.
+    openSaved({ lines: [invoiceLine({ ...line, boxed: false })] });
+    await scan(user, COLA);
+    expect(lines()).toHaveLength(1);
+    expect(quantity("Cola 12oz")).toHaveValue("2");
+  });
+
+  it("nobody sells it yet: the new item has its own barcode, not the box's", async () => {
+    boxes();
+    const user = start();
+    openNew();
+    await header(user);
+    await scan(user, NEW_BOX);
+    await user.click(button("Save"));
+    await waitFor(() => expect(createInvoice).toHaveBeenCalled());
+    expect(createInvoice.mock.calls[0][0].lines)
+      .toEqual([expect.objectContaining({ new_code: NEW, buy_unit: "case", quantity: 1 })]);
+  });
+});
+
+describe("the same paper twice", () => {
+  const SAME = new ApiError(409, "same", { detail: {
+    code: "same_invoice", invoice_id: 41, number: "INV 01", date: "2026-10-01", total: 20.4,
+  } });
+  async function entered() {
+    const user = start();
+    openNew();
+    await header(user);
+    await scan(user, COLA);
+    await user.type(box("Total on the paper"), "20.4");
+    return user;
+  }
+
+  it("shows the one there is, and opens it", async () => {
+    createInvoice.mockRejectedValueOnce(SAME);
+    const user = await entered();
+    await user.click(button("Save"));
+    const dialog = await screen.findByRole("dialog", { name: "Is it the same paper?" });
+    expect(dialog).toHaveTextContent(
+      "Coca-Cola Bottling INV 01 of Oct 1, 2026 for $20.40 is saved already.",
+    );
+    await user.click(within(dialog).getByRole("button", { name: "Same paper, open it" }));
+    // What was typed is not thrown away without a word.
+    await user.click(await screen.findByRole("button", { name: /^Leave/ }));
+    await leftFor("/purchase-invoices/41");
+    expect(createInvoice).toHaveBeenCalledTimes(1);
+  });
+
+  it("goes back to the list with who may not open it", async () => {
+    signInAs({ without: ["purchases.update"] });
+    createInvoice.mockRejectedValueOnce(SAME);
+    const user = await entered();
+    await user.click(button("Save"));
+    const dialog = await screen.findByRole("dialog", { name: "Is it the same paper?" });
+    expect(within(dialog).queryByRole("button", { name: "Same paper, open it" })).toBeNull();
+    await user.click(within(dialog).getByRole("button", {
+      name: "Same paper, back to the list",
+    }));
+    await user.click(await screen.findByRole("button", { name: /^Leave/ }));
+    await leftFor("/purchase-invoices");
+  });
+
+  it("another one is saved, as it was pressed, with every answer kept", async () => {
+    createInvoice.mockRejectedValueOnce(SAME)
+      .mockRejectedValueOnce(new ApiError(409, "counted", {
+        detail: { code: "counted_same_day", item: "Cola 12oz", more: 0 },
+      }))
+      .mockResolvedValueOnce(answer({ verified_at: "2026-10-02T15:00:00Z" }));
+    const user = await entered();
+    await user.click(button("Save and verify"));
+    await user.click(await screen.findByRole("button", { name: "No, save this one too" }));
+    await user.click(await screen.findByRole("button", { name: "After I counted" }));
+    await waitFor(() => expect(createInvoice).toHaveBeenCalledTimes(3));
+    expect(createInvoice.mock.calls.map(([body]) => [
+      body.verify, body.another_paper, body.came_after_count,
+    ])).toEqual([[true, false, undefined], [true, true, undefined], [true, true, true]]);
+  });
+
+  it("closed, nothing is saved and all of it is still there", async () => {
+    createInvoice.mockRejectedValueOnce(SAME);
+    const user = await entered();
+    await user.click(button("Save"));
+    await screen.findByRole("dialog");
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(lines()).toHaveLength(1);
+    await user.click(button("Save"));
+    await waitFor(() => expect(createInvoice).toHaveBeenCalledTimes(2));
+    expect(createInvoice.mock.calls[1][0]).toMatchObject({ another_paper: false });
+  });
+
+  it("a correction asks the same", async () => {
+    updateInvoice.mockRejectedValueOnce(SAME);
+    const user = start();
+    openSaved();
+    await type(user, box("Invoice number"), "INV-01");
+    await user.click(button("Save"));
+    await user.click(await screen.findByRole("button", { name: "No, save this one too" }));
+    await waitFor(() => expect(updateInvoice).toHaveBeenCalledTimes(2));
+    expect(updateInvoice.mock.calls[0][1]).not.toHaveProperty("another_paper");
+    expect(updateInvoice.mock.calls[1][1]).toMatchObject({
+      invoice_number: "INV-01", another_paper: true,
+    });
+  });
+});
+
+describe("the date on the paper", () => {
+  async function dated(on: string) {
+    const user = start();
+    openNew();
+    await header(user);
+    fireEvent.change(box("Invoice date"), { target: { value: on } });
+    await scan(user, COLA);
+    await user.type(box("Total on the paper"), "20.4");
+    return user;
+  }
+
+  it.each(["2000-01-01", "2027-10-03"])("%s is the first or last that can be", async (on) => {
+    const user = await dated(on);
+    await user.click(button("Save"));
+    await waitFor(() => expect(createInvoice).toHaveBeenCalledTimes(1));
+  });
+
+  it.each(["1999-12-31", "2062-10-01"])("%s cannot be", async (on) => {
+    const user = await dated(on);
+    await user.click(button("Save"));
+    expect(await screen.findByText("This date cannot be right. Check the year.")).toBeInTheDocument();
+    expect(box("Invoice date")).toHaveAttribute("aria-invalid", "true");
+    expect(createInvoice).not.toHaveBeenCalled();
+    fireEvent.change(box("Invoice date"), { target: { value: "2026-10-01" } });
+    expect(screen.queryByText("This date cannot be right. Check the year.")).toBeNull();
+  });
+
+  it("a due date and a payment day are held to the same", async () => {
+    const user = await dated("2026-10-01");
+    fireEvent.change(box("Due date (optional)"), { target: { value: "2062-10-01" } });
+    await user.click(button("Save"));
+    expect(await screen.findByText("This date cannot be right. Check the year.")).toBeInTheDocument();
+    fireEvent.change(box("Due date (optional)"), { target: { value: "" } });
+    await waitFor(() => expect(
+      screen.queryByText("This date cannot be right. Check the year.")).toBeNull());
+    await user.click(button("Check"));
+    fireEvent.change(box("Paid on"), { target: { value: "2062-10-01" } });
+    await user.click(button("Save"));
+    expect(await screen.findByText("This date cannot be right. Check the year.")).toBeInTheDocument();
+    expect(createInvoice).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["2026-10-09", "That day has not come yet"],
+    ["2026-03-01", "more than half a year ago"],
+  ])("%s is asked about before it counts", async (on, why) => {
+    const user = await dated(on);
+    await user.click(button("Save and verify"));
+    const dialog = await screen.findByRole("dialog", { name: "Is this date right?" });
+    expect(dialog).toHaveTextContent(why);
+    await user.click(within(dialog).getByRole("button", { name: "Change the date" }));
+    expect(await screen.findByText("Pick the date printed on the invoice.")).toBeInTheDocument();
+    expect(createInvoice).not.toHaveBeenCalled();
+    // Said once that it is right, not asked again.
+    createInvoice.mockRejectedValueOnce(new ApiError(500, "down", null));
+    await user.click(button("Save and verify"));
+    await user.click(await screen.findByRole("button", { name: "The date is right" }));
+    await waitFor(() => expect(createInvoice).toHaveBeenCalledTimes(1));
+    await user.click(button("Save and verify"));
+    await waitFor(() => expect(createInvoice).toHaveBeenCalledTimes(2));
+  });
+
+  it("only Verify asks, and the total is asked about after it", async () => {
+    const user = await dated("2026-03-01");
+    await user.click(button("Save"));
+    await waitFor(() => expect(createInvoice).toHaveBeenCalledTimes(1));
+    openSaved({ invoice_date: "2026-03-01", total: 50, paper_total: 50 });
+    await user.click(button("Save and verify"));
+    await user.click(await screen.findByRole("button", { name: "The date is right" }));
+    expect(await screen.findByRole("button", { name: "Verify anyway" })).toBeInTheDocument();
+    expect(updateInvoice).not.toHaveBeenCalled();
+  });
+
+  it("one verified before is not asked about again", async () => {
+    const user = start();
+    openSaved({ invoice_date: "2026-03-01", was_verified: true });
+    await user.click(button("Save and verify"));
+    await waitFor(() => expect(updateInvoice).toHaveBeenCalledTimes(1));
+  });
+});
+
 describe("the lines", () => {
   it("says what one costs, what it cost before and the margin", async () => {
     const user = start();
@@ -522,6 +976,26 @@ describe("the lines", () => {
     expect(line).toHaveTextContent("margin 50%");
     await user.selectOptions(box("Cola 12oz: bought by"), "each");
     expect(screen.queryByLabelText("Cola 12oz: how many in a case")).toBeNull();
+  });
+
+  it("asks how many are in a case, and says what one costs then", async () => {
+    const user = start();
+    openNew();
+    await header(user);
+    await scan(user, MILK.pos_code);
+    await type(user, box("Milk: cost"), "0");
+    await user.selectOptions(box("Milk: bought by"), "case");
+    const line = quantity("Milk").closest("li")!;
+    // One thing asked at a time: the cost first.
+    expect(line).toHaveTextContent("Type the cost or the total from the paper");
+    await type(user, box("Milk: cost"), "24");
+    expect(line).toHaveTextContent("Type how many are in a case");
+    await type(user, box("Milk: how many in a case"), "12");
+    expect(line).toHaveTextContent("One costs $2.00");
+    await user.click(button("Save"));
+    await waitFor(() => expect(createInvoice.mock.calls[0][0].lines).toEqual([
+      expect.objectContaining({ item_id: 10, buy_unit: "case", units_per_case: 12, unit_cost: 24 }),
+    ]));
   });
 
   it("one less and one more, and never less than one", async () => {
@@ -579,6 +1053,9 @@ describe("the lines", () => {
     await user.click(box("Cola 12oz: cost"));
     await user.keyboard("{Enter}");
     expect(box("Cola 12oz: total")).toHaveFocus();
+    // What is typed there takes the place of what stood in it.
+    const { selectionStart, selectionEnd, value } = box("Cola 12oz: total");
+    expect([selectionStart, selectionEnd]).toEqual([0, value.length]);
     await user.keyboard("{Enter}");
     expect(scanBox()).toHaveFocus();
   });
@@ -588,6 +1065,8 @@ describe("the lines", () => {
     openNew();
     await header(user);
     await user.click(button("+ Delivery, deposit or other charge"));
+    // Ready to type what it is for.
+    await waitFor(() => expect(box("What the charge is for")).toHaveFocus());
     await user.type(await screen.findByLabelText("What the charge is for"), "Delivery");
     await user.type(box("Delivery: cost"), "4.5");
     await user.click(button("Save"));
@@ -596,6 +1075,18 @@ describe("the lines", () => {
         item_id: null, new_code: "", description: "Delivery", quantity: 1, unit_cost: 4.5,
       }),
     ]));
+  });
+
+  it("a charge without a word is removed as a charge", async () => {
+    const user = start();
+    openNew();
+    await user.click(button("+ Delivery, deposit or other charge"));
+    await user.type(box("Charge: cost"), "4.5");
+    await user.click(button("Remove Charge"));
+    expect(await screen.findByText("Charge removed.")).toBeInTheDocument();
+    await scan(user, NEW);
+    await user.click(button(`Remove ${NEW}`));
+    expect(await screen.findByText(`${NEW} removed.`)).toBeInTheDocument();
   });
 
   it("a charge nobody filled in is not on the invoice", async () => {
@@ -673,6 +1164,27 @@ describe("new items", () => {
     expect(screen.queryByRole("button", { name: "Remove Cola 12oz" })).toBeNull();
     await user.click(button("Save"));
     expect(button("Remove Cola 12oz")).toBeInTheDocument();
+  });
+
+  it("nothing else on the page: no button to show only these", async () => {
+    const user = start();
+    openNew();
+    await scan(user, NEW);
+    expect(screen.getByText("1 new item to finish")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Show only these" })).toBeNull();
+    await scan(user, COLA);
+    expect(button("Show only these")).toBeInTheDocument();
+    expect(screen.queryByText("Could not load the departments.")).toBeNull();
+  });
+
+  it("says so when the departments did not load, to who needs one", async () => {
+    departmentsFailed = true;
+    const user = start();
+    openNew();
+    await scan(user, COLA);
+    expect(screen.queryByText("Could not load the departments.")).toBeNull();
+    await scan(user, NEW);
+    expect(screen.getByText("Could not load the departments.")).toBeInTheDocument();
   });
 
   it("one department for all of them, and only them on the page", async () => {
@@ -784,6 +1296,67 @@ describe("against the paper", () => {
       .toMatchObject({ verify: true, paper_total: 20.4 }));
   });
 
+  it("nothing is compared with a paper whose total nobody typed: asked too", async () => {
+    const user = start();
+    openNew();
+    await header(user);
+    await scan(user, COLA);
+    await user.click(button("Save and verify"));
+    const title = "Does the paper say $20.40?";
+    const dialog = await screen.findByRole("dialog", { name: title });
+    await user.click(within(dialog).getByRole("button", { name: "Type the total" }));
+    await waitFor(() => expect(box("Total on the paper")).toHaveFocus());
+    expect(createInvoice).not.toHaveBeenCalled();
+    await user.click(button("Save and verify"));
+    await user.click(await screen.findByRole("button", { name: "Yes, $20.40" }));
+    await waitFor(() => expect(createInvoice).toHaveBeenCalledTimes(1));
+    expect(createInvoice.mock.calls[0][0]).toMatchObject({ verify: true, paper_total: 20.4 });
+  });
+
+  it("nothing refused before stands behind a question", async () => {
+    const user = start();
+    openNew();
+    await header(user);
+    await scan(user, COLA);
+    await type(user, quantity("Cola 12oz"), "0");
+    await user.click(button("Save and verify"));
+    const missing = /^Something is missing on a line/;
+    expect(await screen.findByText(missing)).toBeInTheDocument();
+    await type(user, quantity("Cola 12oz"), "1");
+    await user.click(button("Save and verify"));
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    expect(screen.queryByText(missing)).toBeNull();
+  });
+
+  it("a refused save leaves no question open", async () => {
+    createInvoice.mockRejectedValueOnce(new ApiError(500, "down", {}));
+    const user = start();
+    openNew();
+    await header(user);
+    await scan(user, COLA);
+    await user.click(button("Save and verify"));
+    await user.click(await screen.findByRole("button", { name: "Yes, $20.40" }));
+    await waitFor(() => expect(createInvoice).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(button("Save and verify")).toBeEnabled();
+  });
+
+  it("the paper's answer outlives the questions after it", async () => {
+    createInvoice.mockRejectedValueOnce(new ApiError(409, "counted", {
+      detail: { code: "counted_same_day", item: "Cola 12oz", more: 0 },
+    }));
+    const user = start();
+    openNew();
+    await header(user);
+    await scan(user, COLA);
+    await user.click(button("Save and verify"));
+    await user.click(await screen.findByRole("button", { name: "Yes, $20.40" }));
+    await user.click(await screen.findByRole("button", { name: "Before I counted" }));
+    await waitFor(() => expect(createInvoice).toHaveBeenCalledTimes(2));
+    expect(createInvoice.mock.calls[1][0])
+      .toMatchObject({ paper_total: 20.4, came_after_count: false });
+  });
+
   it("asks if goods counted that day came before the count", async () => {
     createInvoice.mockRejectedValueOnce(new ApiError(409, "counted", {
       detail: { code: "counted_same_day", item: "Cola 12oz", more: 2 },
@@ -823,6 +1396,20 @@ describe("how it was paid", () => {
     }));
   });
 
+  it("a day that was typed stays, however it is paid then", async () => {
+    const user = start();
+    openNew();
+    await user.click(button("Check"));
+    fireEvent.change(box("Paid on"), { target: { value: "2026-09-28" } });
+    await user.click(button("Cash"));
+    fireEvent.change(box("Invoice date"), { target: { value: "2026-10-01" } });
+    expect(box("Paid on")).toHaveValue("2026-09-28");
+    // Emptied, then paid another way: as if none was typed.
+    fireEvent.change(box("Paid on"), { target: { value: "" } });
+    await user.click(button("Check"));
+    expect(box("Paid on")).toHaveValue("2026-10-01");
+  });
+
   it("asks which cash, and sends no check number with it", async () => {
     const user = start();
     openNew();
@@ -852,6 +1439,18 @@ describe("how it was paid", () => {
     }));
   });
 
+  it("asks for a day that was taken out", async () => {
+    const user = start();
+    openNew();
+    await header(user);
+    await scan(user, COLA);
+    await user.click(button("Bank"));
+    fireEvent.change(box("Paid on"), { target: { value: "" } });
+    await user.click(button("Save"));
+    expect(box("Paid on")).toHaveAttribute("aria-invalid", "true");
+    expect(createInvoice).not.toHaveBeenCalled();
+  });
+
   it("asks for a half-typed day", async () => {
     const user = start();
     openNew();
@@ -861,6 +1460,11 @@ describe("how it was paid", () => {
     fireEvent.change(box("Paid on"), { target: { value: "2026-1" } });
     await user.click(button("Save"));
     expect(screen.getByText("Pick the day.")).toBeInTheDocument();
+    // Not paid after all: nobody asks for the day any more.
+    fireEvent.change(box("Paid on"), { target: { value: "2062-10-02" } });
+    await user.click(button("Not paid yet"));
+    await user.click(button("Save"));
+    await waitFor(() => expect(createInvoice).toHaveBeenCalledTimes(1));
   });
 });
 
@@ -1051,6 +1655,32 @@ describe("a saved invoice", () => {
     useInvoice.mockReturnValue(loaded(invoiceDetail(), { isError: true }));
     renderRouteWithGuard(<PurchaseInvoiceForm />, { path: PATH, at: "/purchase-invoices/5" });
     expect(quantity("Cola 12oz")).toHaveValue("2");
+  });
+});
+
+describe("a very long invoice", () => {
+  const fees = (length: number) => openSaved({
+    lines: Array.from({ length }, (_, n) => invoiceLine({
+      id: n + 1, item_id: null, item_name: "", item_pos_code: "",
+      description: "Fee", buy_unit: "each", units_per_case: null,
+    })),
+  });
+
+  it("holds as many as it says", async () => {
+    const user = start();
+    fees(MOST);
+    fireEvent.change(box("Notes (optional)"), { target: { value: "x" } });
+    await user.click(button("Save"));
+    await waitFor(() => expect(updateInvoice).toHaveBeenCalledTimes(1));
+  });
+
+  it("says how many lines one holds, and saves nothing cut off", async () => {
+    const user = start();
+    fees(MOST + 1);
+    fireEvent.change(box("Notes (optional)"), { target: { value: "x" } });
+    await user.click(button("Save"));
+    expect(await screen.findByText(/^One invoice holds at most 6 lines\./)).toBeInTheDocument();
+    expect(updateInvoice).not.toHaveBeenCalled();
   });
 });
 

@@ -28,7 +28,7 @@ const NONE: InvoiceCounts = { all: 0, to_verify: 0, not_paid: 0, cash: 0, check:
 type Answer<T> = { data?: T; isLoading?: boolean; isError?: boolean };
 let list: Answer<InvoiceList>;
 let owed: Answer<{ rows: VendorOwed[]; total: number }>;
-let unpaid: Answer<{ rows: InvoiceList["rows"] }>;
+let unpaid: Answer<{ rows: InvoiceList["rows"]; total: number }>;
 
 vi.mock("../api/catalog", async (importOriginal) => {
   const real = await importOriginal<typeof import("../api/catalog")>();
@@ -91,6 +91,7 @@ beforeEach(() => {
         invoiceRow({ id: 7, invoice_number: "INV-7", total: 15.5 }),
         invoiceRow({ id: 8, invoice_number: "CM-8", total: -100 }),
       ],
+      total: 3,
     },
   };
 });
@@ -106,6 +107,29 @@ describe("the list", () => {
     expect(first).toHaveTextContent("$1,234.50");
     expect(rowOf("INV-200")).toHaveTextContent("Check 1042");
     expect(rowOf("INV-200")).toHaveTextContent("Verified");
+  });
+
+  it("free goods only: nothing to pay, and no due date", () => {
+    list.data!.rows = [invoiceRow({
+      invoice_number: "FREE", total: 0, paper_total: 0, due_date: "2026-10-20",
+    })];
+    open();
+    expect(rowOf("FREE")).toHaveTextContent("Nothing to pay");
+    expect(rowOf("FREE")).not.toHaveTextContent("Due");
+  });
+
+  it("saved before its costs were typed: what is owed is not known yet", () => {
+    list.data!.rows = [
+      invoiceRow({ invoice_number: "BARE", total: 0, paper_total: null, due_date: "2026-10-20" }),
+      invoiceRow({
+        id: 6, invoice_number: "DONE", total: 0, paper_total: null,
+        verified_at: "2026-10-02T15:00:00Z",
+      }),
+    ];
+    open();
+    expect(rowOf("BARE")).toHaveTextContent("No total yet");
+    expect(rowOf("BARE")).toHaveTextContent("Due");
+    expect(rowOf("DONE")).toHaveTextContent("Nothing to pay");
   });
 
   it("asks for the newest first, a page at a time, and sorts by a header", async () => {
@@ -126,6 +150,16 @@ describe("the list", () => {
     await userEvent.click(tab(/^To verify/));
     expect(lastQuery()).toMatchObject({ tab: "to_verify" });
     expect(screen.getByText("Its goods are not in stock yet.")).toBeInTheDocument();
+  });
+
+  it("a tab there is not is All; an empty one says what that means", async () => {
+    list.data = { ...list.data!, rows: [], total: 0 };
+    open("/purchase-invoices?tab=nonsense");
+    expect(lastQuery()).toMatchObject({ tab: "" });
+    await userEvent.click(tab(/^Cash/));
+    expect(screen.getByText("No invoice was paid this way.")).toBeInTheDocument();
+    await userEvent.click(tab(/^To verify/));
+    expect(screen.getByText("Everything is verified.")).toBeInTheDocument();
   });
 
   it("opens an invoice by its row, from the keyboard too", async () => {
@@ -222,12 +256,40 @@ describe("what is owed", () => {
     fireEvent.change(dialog.getByLabelText("Paid on"), { target: { value: "2026-10-06" } });
     for (const tick of dialog.getAllByRole("checkbox")) await userEvent.click(tick);
     expect(dialog.getByRole("button", { name: "Tick an invoice" })).toBeDisabled();
+    // Nor by Enter in a box.
+    fireEvent.submit(dialog.getByLabelText("Paid on").closest("form")!);
+    expect(payInvoices).not.toHaveBeenCalled();
     await userEvent.click(dialog.getAllByRole("checkbox")[1]);
     await userEvent.click(dialog.getByRole("button", { name: "Save, $15.50 paid" }));
     await waitFor(() => expect(payInvoices).toHaveBeenCalledWith({
       invoice_ids: [7], paid_how: "cash", check_number: "",
       paid_on: "2026-10-06", paid_from_register: false, total: 15.5,
     }));
+  });
+
+  it("from the bank: no check number, and no cash of the register", async () => {
+    open("/purchase-invoices?tab=not_paid");
+    await userEvent.click(button("Pay McLane"));
+    const dialog = within(await screen.findByRole("dialog"));
+    await userEvent.type(dialog.getByLabelText("Check number (optional)"), "1043");
+    await userEvent.click(dialog.getByRole("button", { name: "Bank" }));
+    await userEvent.click(dialog.getByRole("button", { name: /^Save/ }));
+    await waitFor(() => expect(payInvoices).toHaveBeenCalledWith(expect.objectContaining({
+      paid_how: "bank", check_number: "", paid_from_register: false,
+    })));
+  });
+
+  it("says so when a vendor has more than fit in the popup", async () => {
+    const user = userEvent.setup();
+    const { unmount } = open("/purchase-invoices?tab=not_paid");
+    await user.click(button("Pay McLane"));
+    expect(await screen.findByRole("dialog")).not.toHaveTextContent("The first");
+    unmount();
+    unpaid.data!.total = 1240;
+    open("/purchase-invoices?tab=not_paid");
+    await user.click(button("Pay McLane"));
+    expect(await screen.findByRole("dialog"))
+      .toHaveTextContent("The first 3 of 1,240. Pay these, then the rest.");
   });
 
   it("a refused payment keeps the popup and says why", async () => {
@@ -243,7 +305,7 @@ describe("what is owed", () => {
 
   it("a vendor who owes the store pays it, and is no part of what the store owes", async () => {
     const credit = { vendor_id: 4, vendor_name: "Frito", invoices: 1, total: -13.2, next_due: null };
-    unpaid = { data: { rows: [invoiceRow({ id: 9, invoice_number: "CM-9", total: -13.2 })] } };
+    unpaid = { data: { rows: [invoiceRow({ id: 9, invoice_number: "CM-9", total: -13.2 })], total: 1 } };
     owed = { data: { rows: [MCLANE, credit], total: 1136.8 } };
     const { unmount } = open("/purchase-invoices?tab=not_paid");
     expect(screen.getByText(/You owe/, { selector: "p" })).toHaveTextContent("You owe $1,150.00");

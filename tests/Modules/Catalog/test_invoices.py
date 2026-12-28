@@ -169,6 +169,7 @@ def test_invoice_list_filters_and_delete(client, test_store_id):
             "vendor_id": vendor["id"], "invoice_number": number,
             "invoice_date": "2026-08-22", "status": status,
             "paid_on": "2026-08-22" if status == "paid" else None,
+            "paper_total": 5, "another_paper": True,
         }).status_code == 201
 
     body = client.get(
@@ -358,7 +359,7 @@ def test_invoice_update_validation_and_conflicts(client, test_store_id):
     v1 = _mk_vendor(client, h, "Vendor One")
     v2 = _mk_vendor(client, h, "Vendor Two")
     _mk_invoice(client, h, v1["id"], "A-1")
-    b = _mk_invoice(client, h, v1["id"], "B-1")
+    b = _mk_invoice(client, h, v1["id"], "B-1", another_paper=True)
     url = f"/api/v2/catalog/invoices/{b['id']}"
     assert client.put(url, headers=h,
                       json={"invoice_number": "A-1"}).status_code == 409
@@ -489,7 +490,8 @@ def test_invoice_list_tabs_and_a_bad_tab(client, test_store_id):
     vendor = _mk_vendor(client, h)
     _mk_invoice(client, h, vendor["id"], "OPEN-1")
     _mk_invoice(client, h, vendor["id"], "PAID-1", status="paid",
-                paid_on="2026-08-21", paid_how="check", check_number="1042")
+                paid_on="2026-08-21", paid_how="check", check_number="1042",
+                another_paper=True)
     for tab, found in (
         ("", ["PAID-1", "OPEN-1"]), ("check", ["PAID-1"]), ("cash", []),
         ("not_paid", ["OPEN-1"]), ("to_verify", ["PAID-1", "OPEN-1"]),
@@ -642,7 +644,7 @@ def test_an_invoice_keeps_whether_the_register_paid_it(client, test_store_id):
 
     def add(number, **over):
         resp = client.post("/api/v2/catalog/invoices", headers=h, json={
-            **body, "invoice_number": number, **over,
+            **body, "invoice_number": number, "another_paper": True, **over,
         })
         assert resp.status_code == 201, resp.text
         return resp.json()["invoice"]

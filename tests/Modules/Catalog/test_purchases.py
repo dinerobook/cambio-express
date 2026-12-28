@@ -69,6 +69,7 @@ def _buy(client, h, vendor, on, *lines, status=201, **fields):
     return _call(
         client, h, "post", "/invoices", status, vendor_id=vendor["id"],
         invoice_number=str(next(_number)), invoice_date=on, lines=list(lines),
+        another_paper=True,
         **fields,
     )
 

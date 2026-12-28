@@ -17,13 +17,14 @@ of what verifying is.
 """
 from __future__ import annotations
 
+from datetime import date, timedelta
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from sqlalchemy.orm import Session
 
 from api.Core.Audit import audit_operator, operator_display_name
-from api.Core.Clock import iso_or_none, parse_iso_day
+from api.Core.Clock import iso_or_none, parse_iso_day, utc_now
 from api.Core.Database import get_db
 from api.Core.Money import to_cents, to_dollars
 from api.Core.Pagination import PaginationParams, paginate, pagination_dep
@@ -44,6 +45,7 @@ from api.Modules.Catalog.Requests import (
 )
 from api.Modules.Catalog.Services.errors import (
     CatalogConflictError, CatalogNotFoundError, CountQuestion,
+    SameInvoiceQuestion,
 )
 from api.Modules.Catalog.Services.invoice_lines import (
     live_departments, sold_by_now, to_finish,
@@ -130,6 +132,7 @@ def _line_row(
         ),
         buy_unit=line.buy_unit,
         units_per_case=line.units_per_case,
+        boxed=bool(line.boxed),
         is_return=bool(line.is_return),
         quantity=float(line.quantity or 0),
         unit_cost=line.unit_cost,
@@ -180,10 +183,31 @@ def _refused(exc: Exception) -> HTTPException:
             "code": "counted_same_day", "message": str(exc),
             "item": exc.item, "more": exc.more,
         })
+    if isinstance(exc, SameInvoiceQuestion):
+        return HTTPException(status_code=409, detail={
+            "code": "same_invoice", "message": str(exc),
+            "invoice_id": exc.invoice_id, "number": exc.number,
+            "date": exc.day.isoformat(), "total": to_dollars(exc.total_cents),
+        })
     return HTTPException(status_code=409, detail=str(exc))
 
 
 _REFUSALS = (CatalogNotFoundError, CatalogConflictError)
+
+
+# No vendor's paper says one of these: the year was typed wrong. The
+# page has the same (``couldBe``, lib/invoiceDates.ts).
+_FIRST_DAY = date(2000, 1, 1)
+_DAYS_AHEAD = 366
+
+
+def _day_of(raw: str, field: str) -> date:
+    day = parse_iso_day(raw, field=field)
+    if not _FIRST_DAY <= day <= utc_now().date() + timedelta(days=_DAYS_AHEAD):
+        raise HTTPException(status_code=422, detail={
+            "field": field, "message": "This date cannot be right. Check the year.",
+        })
+    return day
 
 
 def _changes(
@@ -194,7 +218,7 @@ def _changes(
     out = body.model_dump(exclude={"seen_at"})
     for name in ("invoice_date", "due_date", "paid_on"):
         if out[name] is not None:
-            out[name] = parse_iso_day(out[name], field=name)
+            out[name] = _day_of(out[name], name)
     if out["due_date"] is None and not out.pop("clear_due_date", False):
         out.pop("due_date")
     for name in ("paid_on", "paper_total"):
@@ -287,7 +311,7 @@ def pay_invoices_route(
     try:
         paid = pay_invoices(db, sid, body.invoice_ids, {
             "paid_how": body.paid_how,
-            "paid_on": parse_iso_day(body.paid_on, field="paid_on"),
+            "paid_on": _day_of(body.paid_on, "paid_on"),
             "check_number": body.check_number,
             "paid_from_register": body.paid_from_register,
         }, total_cents=None if body.total is None else to_cents(body.total))

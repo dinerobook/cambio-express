@@ -296,9 +296,9 @@ def _begins(
     date (one dated ahead: when it was verified), and once more on the
     day it was verified unless a newer one had begun by then. The newest
     is the one whose cost began last. ``kept``: what the single kept from
-    invoices it shared once; those came on their days too. (One deleted
-    since is older than any other of its day.) The same whenever it is
-    asked: nothing here looks at today."""
+    invoices it shared once; those came on their days too, also one that
+    was deleted since. The same whenever it is asked: nothing here looks
+    at today."""
     days_of = _in_order(bills, zone)
     first = [row[0] for row in days_of]
     out: list[_Begins] = []
@@ -310,7 +310,7 @@ def _begins(
         days = [began]
         later = [
             row for row in kept
-            if (row.kept_from, row.invoice_id or 0) > (began, int(bill.invoice.id))
+            if (row.kept_from, row.kept_bill or 0) > (began, int(bill.invoice.id))
         ]
         newer = [*first[i + 1:], *(row.kept_from for row in later)]
         if counted > began and all(day > counted for day in newer):
@@ -333,18 +333,30 @@ def _goes_on(
     """Somebody took a typed cost away (the box emptied, or a deleted
     item added again without one). No cost typed is no cost of 0: from
     there on the item costs what the newest invoice of a day until then
-    says, one verified later too: its cost is the item's from its date."""
+    says, one verified later too: its cost is the item's from its date.
+    Where what it cost from that moment on was kept, an older one says
+    nothing, and a newer one comes after it."""
+    tick, rows = timedelta(microseconds=1), list(rows)
+    kept = {
+        (row.from_date, row.set_at): (row.kept_from, row.kept_bill or 0)
+        for row in rows if row.kept_from is not None
+    }
     out: list[_Begins] = []
     for row in rows:
         if row.invoice_id is None and not row.cost_cents and row.follows is None:
             by_then = [
-                bill for began, _, bill in _in_order(bills, zone)
-                if began <= row.from_date
+                (began, int(bill.invoice.id), bill)
+                for began, _, bill in _in_order(bills, zone) if began <= row.from_date
             ]
-            if by_then:
-                out.append((
-                    row.from_date, row.set_at + timedelta(microseconds=1), by_then[-1],
-                ))
+            if not by_then:
+                continue
+            began, bill_id, bill = by_then[-1]
+            at, newer = row.set_at + tick, False
+            while (there := kept.get((row.from_date, at))) is not None:
+                newer = newer or there > (began, bill_id)
+                at += tick
+            if not newer:
+                out.append((row.from_date, at, bill))
     return out
 
 
@@ -358,8 +370,9 @@ def _follow(db: Session, item: PriceBookItem, cents: int, says: int | None) -> N
     ))
 
 
-def _place(row: ItemCost) -> tuple[date, datetime, int]:
-    return (row.from_date, row.set_at, int(row.id or 0))
+def _place(row: ItemCost) -> tuple[date, datetime, float]:
+    """The last one counts; one just made is the newest there is."""
+    return (row.from_date, row.set_at, row.id or float("inf"))
 
 
 def _in_force(rows: list[ItemCost], today: date) -> ItemCost | None:
@@ -396,15 +409,18 @@ def _followed(
 
 def _undecide(
     item: PriceBookItem, gone: list[ItemCost], rows: list[ItemCost],
-    right: dict[int, int],
+    right: dict[int, int], says: Container[int],
 ) -> None:
-    """The price was decided at a cost no invoice says any more (it was
+    """The price was decided at a cost no invoice ``says`` any more (it was
     typed wrong, or the invoice was deleted): it counts as decided at
     the cost before that one. None before, or one the price is no good
     for either = never decided. A cost typed on a carton with the wrong
     number in it was the ``right`` one all along."""
     decided = int(item.price_cost_cents or 0)
-    if decided == 0 or decided in {int(row.cost_cents) for row in rows}:
+    if (
+        decided == 0 or decided in says
+        or decided in {int(row.cost_cents) for row in rows}
+    ):
         return
     if right.get(decided):
         item.price_cost_cents = decided_at(item, right[decided])
@@ -501,7 +517,9 @@ def settle_costs(
             have = [row for row in rows if _worked_out(row)]
             want = {
                 (day, at, int(bill.invoice.id), bill.bought.cost_of(pack_size(item)))
-                for day, at, bill in (*begins, *_goes_on(rows, own, zone))
+                for day, at, bill in (*begins, *_goes_on(
+                    (row for row in rows if row.id not in goes), own, zone,
+                ))
             }
             same = [row for row in have if (
                 row.from_date, row.set_at, int(row.invoice_id), int(row.cost_cents),
@@ -595,6 +613,13 @@ def settle_costs(
                 _undecide(
                     item, [r for r in of_item[item_id] if r.invoice_id is not None],
                     rows, right.get(item_id, {}),
+                    {
+                        *(bill.bought.cost_of(pack_size(item)) for bill in newest_first),
+                        # Those only the single keeps, of what left it.
+                        *(int(row.cost_cents) * pack_size(item)
+                          for row in after.get(root, of_item[root])
+                          if row.invoice_id is not None),
+                    },
                 )
                 bought = now is not None and now.invoice_id is not None
                 if set_price_and_cost(
@@ -680,10 +705,11 @@ def _cost_rows(
 class _Was:
     """A cost an item had, and what said so."""
 
-    place: tuple[date, datetime, int]
+    place: tuple[date, datetime, float]
     cents: int
     invoice_id: int | None
     kept_from: date | None
+    kept_bill: int | None
     kept_items: list[int] | None
 
 
@@ -725,7 +751,8 @@ def _keep_costs(
             row = ItemCost(
                 store_id=store_id, item_id=item_id, from_date=day, set_at=set_at,
                 cost_cents=before.cents, invoice_id=before.invoice_id,
-                kept_from=before.kept_from, kept_items=before.kept_items,
+                kept_from=before.kept_from, kept_bill=before.kept_bill,
+                kept_items=before.kept_items,
             )
             db.add(row)
             db.flush()
@@ -743,10 +770,16 @@ def part_ways(db: Session, items: list[PriceBookItem]) -> None:
     store_id, zone = int(items[0].store_id), cost_zone(db, int(items[0].store_id))
     family = {int(item.id): family_root(item) for item in items}
     root = func.coalesce(PriceBookItem.pack_of_item_id, PriceBookItem.id)
+    # The invoices that say a cost of a family (as ``_bills`` reads them:
+    # not all free, not only sent back), and the items on each.
     on: set[tuple[int, int]] = set()
     said: dict[int, list[int]] = {}
-    for its, item_id, invoice_id in (
-        db.query(root, PriceBookItem.id, PurchaseInvoiceLine.invoice_id)
+    for its, item_id, invoice_id, costs_it in (
+        db.query(
+            root, PriceBookItem.id, PurchaseInvoiceLine.invoice_id,
+            and_(PurchaseInvoiceLine.is_return.is_(False),
+                 PurchaseInvoiceLine.line_total_cents > 0),
+        )
           .select_from(PurchaseInvoiceLine)
           .join(PriceBookItem, PriceBookItem.id == PurchaseInvoiceLine.item_id)
           .filter(
@@ -755,9 +788,11 @@ def part_ways(db: Session, items: list[PriceBookItem]) -> None:
           .distinct()
           .order_by(PriceBookItem.id)
     ):
-        on.add((int(its), int(invoice_id)))
-        if int(item_id) in family:
-            said.setdefault(int(invoice_id), []).append(int(item_id))
+        if costs_it:
+            on.add((int(its), int(invoice_id)))
+        its_items = said.setdefault(int(invoice_id), [])
+        if int(item_id) in family and int(item_id) not in its_items:
+            its_items.append(int(item_id))
     costs = _cost_rows(db, items)
     came = {
         int(invoice.id): _came_on(invoice, zone)
@@ -775,18 +810,17 @@ def part_ways(db: Session, items: list[PriceBookItem]) -> None:
         for row in rows:
             if row.follows is not None and not row.cost_cents:
                 continue                        # it says nothing
-            kept_from, kept_items = row.kept_from, row.kept_items
-            if kept_from is None and row.invoice_id is not None:
-                kept_from = came[int(row.invoice_id)]
-                kept_items = said.get(int(row.invoice_id), [])
+            kept = row.kept_from, row.kept_bill, row.kept_items
+            if row.kept_from is None and row.invoice_id is not None:
+                bill = int(row.invoice_id)
+                kept = came[bill], bill, said.get(bill, [])
             was[item_id].append(_Was(
-                _place(row), int(row.cost_cents), row.invoice_id,
-                kept_from, kept_items,
+                _place(row), int(row.cost_cents), row.invoice_id, *kept,
             ))
             if (row.follows is not None and left) or (
                 _worked_out(row) and (family[item_id], int(row.invoice_id)) not in on
             ):
-                row.kept_from, row.kept_items = kept_from, kept_items
+                row.kept_from, row.kept_bill, row.kept_items = kept
     db.flush()
     # One that joined another single goes by that one (``join_cost``).
     apart = {
@@ -864,7 +898,7 @@ def _made_one(db: Session, item: PriceBookItem, by: By) -> list[_Bill]:
     goes: set[int] = set()
     for row in (row for of in rows.values() for row in of):
         if row.follows == root and row.item_id == item.id:      # it is back
-            row.kept_from = row.kept_items = None
+            row.kept_from = row.kept_bill = row.kept_items = None
         elif row.kept_from is not None and (
             row.invoice_id in theirs
             or (row.kept_items and set(row.kept_items) <= set(rows))

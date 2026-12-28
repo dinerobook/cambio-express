@@ -2,7 +2,7 @@
  * calendar (DateInput, DateRangePicker). Global, scoped under
  * `.db-calendar` on the popover that holds the DayPicker. */
 
-.db-calendar .rdp {
+.db-calendar .rdp-root {
   --rdp-accent-color: var(--db-accent);
   --rdp-accent-background-color: var(--db-neon-glow-15);
   --rdp-background-color: var(--db-surface-2);
@@ -52,7 +52,8 @@
   font-weight: 600;
 }
 
-.db-calendar .rdp-today:not(.rdp-selected .rdp-day_button) {
+/* Not on the blank cell a second month leaves for it. */
+.db-calendar .rdp-today:not(.rdp-outside) {
   border: 1px solid var(--db-accent);
 }
 

@@ -527,6 +527,9 @@ class ScanLookupResponse(BaseModel):
     product: UniversalProductRow | None
     # The register sells it and the price book does not have it.
     register_item: RegisterItemRow | None
+    # The barcode of a whole box: what is in it, looked up the same way.
+    # Never beside an item: a carton may be sold under its own code.
+    box_of: "ScanLookupResponse | None" = None
 
 
 # ── Modisoft price book import ─────────────────────────────
@@ -595,6 +598,8 @@ class InvoiceLineWrite(BaseModel):
     # What was bought: quantity and unit cost count that.
     buy_unit:    Literal["each", "case"] = "each"
     units_per_case: int | None = Field(None, ge=1, le=1_000_000)
+    # Its box was scanned: a loose piece scanned next is no case.
+    boxed:       bool = False
     # Sent back to the vendor; the figures stay plus.
     is_return:   bool = False
     # Capped apart: their product, and what one of a big case comes to,
@@ -606,6 +611,10 @@ class InvoiceLineWrite(BaseModel):
 
 
 PaidHow = Literal["cash", "check", "bank"]
+
+# The page counts them too (``MOST_LINES``, lib/invoiceLines.ts). The
+# longest of 51 real ones had 47.
+MAX_INVOICE_LINES = 1_000
 
 
 class InvoiceWriteRequest(BaseModel):
@@ -627,7 +636,7 @@ class InvoiceWriteRequest(BaseModel):
     # Paid from the register's cash (already in its payouts).
     paid_from_register: bool = False
     lines:          list[InvoiceLineWrite] = Field(
-        default_factory=list, max_length=300,
+        default_factory=list, max_length=MAX_INVOICE_LINES,
     )
     # It matches the paper: its goods, costs and money count from now.
     # Needs the Verify box.
@@ -635,6 +644,9 @@ class InvoiceWriteRequest(BaseModel):
     # Goods of it were counted on its date: did they come after the
     # count? Asked (409 ``counted_same_day``) while it is not said.
     came_after_count: bool | None = None
+    # One much like it is saved already (409 ``same_invoice``): the
+    # person looked, and it is another paper.
+    another_paper: bool = False
 
 
 class InvoiceUpdateRequest(BaseModel):
@@ -656,13 +668,14 @@ class InvoiceUpdateRequest(BaseModel):
     paid_from_register: bool | None = None
     # Present = replace the full line set; absent = leave lines alone.
     lines:          list[InvoiceLineWrite] | None = Field(
-        None, max_length=300,
+        None, max_length=MAX_INVOICE_LINES,
     )
     # True = it matches the paper, false = take that back (both need the
     # Verify box). Absent: a verified invoice that changed is to be
     # verified again.
     verify:         bool | None = None
     came_after_count: bool | None = None
+    another_paper: bool = False
     # The ``updated_at`` the page was opened at: an invoice changed since
     # is refused (409), not written over. Absent = not asked.
     seen_at:        str | None = Field(None, max_length=40)
@@ -689,6 +702,7 @@ class InvoiceLineRow(BaseModel):
     new_price: float | None
     buy_unit: Literal["each", "case"]
     units_per_case: int | None
+    boxed: bool
     is_return: bool
     quantity: float
     unit_cost: float

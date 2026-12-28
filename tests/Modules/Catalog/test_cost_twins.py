@@ -74,12 +74,18 @@ class Twins:
             for n, quantity, cents, *back in spec
         ]
 
+    @property
+    def gone(self):
+        """The first store's carton is deleted: goods of it that come now
+        are a new item's, which the other store has no twin of."""
+        return not self.items[0][1].is_active
+
     def spec(self):
         out = [
             (name, self.dice.randint(1, 9), self.dice.randint(50, 900) * size)
             for name, size in self.dice.choice([
                 [("one", 1)], [("ten", 10)], *[[("one", 1), ("ten", 10)]] * 2,
-            ])
+            ][:1 if self.gone else None])
         ]
         name, quantity, cents = out[-1]
         odd = self.dice.random()
@@ -101,12 +107,15 @@ class Twins:
             db.session.commit()
             return int(saved.invoice.id)
         self.did.append(f"invoice {len(self.bills)}, {back} days back: {spec} {verify}")
-        self.bills[len(self.did)] = {"ids": self.both(do), "ok": verify}
+        self.bills[len(self.did)] = {
+            "ids": self.both(do), "ok": verify, "spec": spec}
 
     def change(self, key, **fields):
         spec = fields.pop("spec", None)
         self.both(lambda shop, i: shop.change(self.bills[key]["ids"][i], **fields, **(
             {"lines": self.lines(i, spec)} if spec else {})))
+        if spec:
+            self.bills[key]["spec"] = spec
         self.did.append(f"{key} changed: {spec} {fields}")
 
     def step(self):
@@ -151,7 +160,9 @@ class Twins:
         elif what == "undo" and self.bills[key]["ok"]:
             self.change(key, verify=False)
             self.bills[key]["ok"] = False
-        elif what == "verify" and not self.bills[key]["ok"]:
+        elif what == "verify" and not self.bills[key]["ok"] and not (
+            self.gone and any(line[0] == "ten" for line in self.bills[key]["spec"])
+        ):
             self.change(key, verify=True)
             self.bills[key]["ok"] = True
         elif what == "delete":
@@ -289,11 +300,12 @@ def test_a_carton_keeps_its_past_with_a_single_that_has_none(shop):
     assert _by_day(shop, ten) == [*before[2:], 4500, 6000]
 
 
-def test_a_kept_cost_goes_on_after_its_invoice_is_deleted(shop):
+@pytest.mark.parametrize("ago", [8, 5])
+def test_a_kept_cost_goes_on_after_its_invoice_is_deleted(shop, ago):
     """An old invoice of the single verified after it takes over from
-    neither: it was older then and is now."""
+    neither: it was older then and is now, be it by an hour."""
     one, ten = _pack(shop)
-    old = _bill(shop, 8, one, 1.0, verify=False)
+    old = _bill(shop, ago, one, 1.0, verify=False)
     new = _bill(shop, 5, ten, 20.0)
     shop.change(old, verify=True)
     shop.clock.now += timedelta(days=3)
@@ -303,6 +315,133 @@ def test_a_kept_cost_goes_on_after_its_invoice_is_deleted(shop):
     assert before[-2:] == [200, 200]
     _bill(shop, 0, one, 3.0)
     assert _by_day(shop, one) == [*before[:-1], 300]
+
+
+@pytest.mark.parametrize("then", ["taken off", "on another single"])
+def test_a_carton_bought_before_it_was_linked_and_then_its_paper_corrected(shop, then):
+    """Bought at 20.00, linked the day after, away again the day after
+    that; the paper said 30.00. It is 30.00 on the day it was linked too,
+    not only on those before and after."""
+    one, ten, other = (_made(shop, code) for code in "123")
+    bill = _bill(shop, 3, ten, 20.0)
+    shop.clock.now += timedelta(days=1)
+    shop.update(ten, pack_of_item_id=one.id, pack_units=10)
+    assert (one.cost_cents, ten.cost_cents) == (200, 2000)
+    shop.clock.now += timedelta(days=1)
+    # Typed after that paper: it wins over what the carton brings.
+    shop.update(other, cost=4)
+    shop.update(ten, pack_of_item_id=None if then == "taken off" else other.id)
+    today = 2000 if then == "taken off" else 4000
+    assert (_by_day(shop, ten)[-6:], ten.cost_cents) == ([2000] * 5 + [today], today)
+    shop.change(bill, lines=[_line(ten, 30.0)], verify=True)
+    today = 3000 if then == "taken off" else 4000
+    assert (_by_day(shop, ten)[-6:], ten.cost_cents) == ([3000] * 5 + [today], today)
+    # The single is on no paper: nothing else says what it cost.
+    assert one.cost_cents == 200
+
+
+@pytest.mark.parametrize("ago", [5, 0])
+def test_an_older_paper_of_the_same_day_verified_after_they_parted(shop, ago):
+    """Two of one day, the first one typed is the older one."""
+    one, ten = _pack(shop)
+    old = _bill(shop, ago, one, 1.0, verify=False)
+    _bill(shop, ago, ten, 20.0)
+    shop.clock.now += timedelta(days=1)
+    shop.update(ten, pack_of_item_id=None)
+    before = _by_day(shop, one)
+    shop.clock.now += timedelta(days=1)
+    shop.change(old, verify=True)
+    assert (one.cost_cents, _by_day(shop, one)[:-1]) == (200, before[1:])
+
+
+def test_the_cost_box_of_a_carton_emptied(shop):
+    """What was typed on it goes, on its single and the other carton
+    too; what the invoice says stands again, from today on."""
+    one, ten = _pack(shop)
+    more = _made(shop, "3", pack_of_item_id=one.id, pack_units=20)
+    _bill(shop, 3, one, 2.0)
+    shop.clock.now += timedelta(days=1)
+    shop.update(ten, cost=30)
+    assert [i.cost_cents for i in (one, ten, more)] == [300, 3000, 6000]
+    shop.clock.now += timedelta(days=1)
+    shop.update(ten, cost=0)
+    assert [i.cost_cents for i in (one, ten, more)] == [200, 2000, 4000]
+    assert [_by_day(shop, i)[-3:] for i in (one, ten, more)] == [
+        [200, 300, 200], [2000, 3000, 2000], [4000, 6000, 4000]]
+    _bill(shop, 9, one, 5.0)        # of long ago: worked out once more
+    assert [_by_day(shop, i)[-3:] for i in (one, ten, more)] == [
+        [200, 300, 200], [2000, 3000, 2000], [4000, 6000, 4000]]
+
+
+@pytest.mark.parametrize("ago, costs", [(8, 200), (2, 100)])
+@pytest.mark.parametrize("again", [False, True])
+def test_a_cost_taken_away_then_parted_then_another_invoice(shop, ago, costs, again):
+    """The cost box emptied, so the newest invoice's (2.00) counts. The
+    carton is taken off (once more than once), then another invoice of
+    the single is verified: an older one changes nothing, a newer one
+    does."""
+    one, ten = _pack(shop)
+    late = _bill(shop, ago, one, 1.0, verify=False)
+    _bill(shop, 5, ten, 20.0)
+    shop.update(one, cost=9)
+    shop.clock.now += timedelta(minutes=5)
+    shop.update(one, cost=0)
+    assert one.cost_cents == 200
+    shop.update(ten, pack_of_item_id=None)
+    if again:
+        shop.update(ten, pack_of_item_id=one.id, pack_units=10)
+        shop.update(ten, pack_of_item_id=None)
+    before = _by_day(shop, one)
+    shop.clock.now += timedelta(minutes=5)
+    shop.change(late, verify=True)
+    assert (one.cost_cents, _by_day(shop, one)[-1]) == (costs, costs)
+    if ago == 8:
+        assert _by_day(shop, one)[-5:] == before[-5:]
+    shop.clock.now += timedelta(days=1)
+    _bill(shop, 9, one, 5.0)        # of long ago: worked out once more
+    assert (one.cost_cents, _by_day(shop, one)[-1]) == (costs, costs)
+
+
+@pytest.mark.parametrize("back", ["undone", "deleted"])
+def test_a_cost_taken_away_then_parted_then_its_own_paper_taken_back(shop, back):
+    """The paper with both on it (1.93 each) goes. The box was emptied, so
+    the older one of the single (1.00) says what it costs: not nothing."""
+    one, ten = _pack(shop)
+    _bill(shop, 8, one, 1.0)
+    both = _bill(shop, 5, one, 1.2, _line(ten, 20.0))
+    assert one.cost_cents == 193            # 21.20 for 11
+    shop.update(one, cost=9)
+    shop.clock.now += timedelta(minutes=5)
+    shop.update(one, cost=0)
+    shop.update(ten, pack_of_item_id=None)
+    assert one.cost_cents == 193
+    shop.clock.now += timedelta(minutes=5)
+    if back == "undone":
+        shop.change(both, verify=False)
+    else:
+        _delete(shop, both)
+    assert (one.cost_cents, _by_day(shop, one)[-1]) == (100, 100)
+
+
+def test_a_kept_cost_that_goes_holds_up_no_older_paper(shop):
+    """The box was emptied on Monday. A paper of the carton, verified on
+    Tuesday, said 2.00 for Monday too, and that was kept when they parted.
+    It is of Tuesday and the single is on it: Monday costs what the older
+    paper says."""
+    one, ten = _pack(shop)
+    old = _bill(shop, 8, one, 1.0, verify=False)
+    bill = _bill(shop, 5, ten, 20.0, verify=False)
+    shop.update(one, cost=9)
+    shop.clock.now += timedelta(minutes=5)
+    shop.update(one, cost=0)
+    shop.clock.now += timedelta(days=1)
+    shop.change(bill, verify=True)
+    shop.update(ten, pack_of_item_id=None)
+    shop.change(old, verify=True)
+    assert _by_day(shop, one)[-2:] == [200, 200]
+    shop.change(bill, verify=True, invoice_date=shop.clock.today,
+                lines=[_line(ten, 20.0), _line(one, 3.0)])
+    assert _by_day(shop, one)[-3:] == [100, 100, 300]
 
 
 def test_what_a_carton_kept_elsewhere_holds_up_no_invoice_of_its_single(shop):
@@ -566,6 +705,50 @@ def test_a_cost_typed_on_a_new_carton_beats_an_older_invoice(shop, since):
     assert _to_check(shop) == {"1"}          # 28.0 % was kept, now 20.0
     # As one linked first and typed after: whom it is bought from too.
     assert ten.vendor_id == more.vendor_id == one.vendor_id == shop.vendor
+
+
+@pytest.mark.parametrize("of", ["its single", "a carton taken off since"])
+def test_a_price_to_check_stays_when_another_invoice_is_saved(shop, of):
+    """Its cost was the invoice's this morning and typed higher on the
+    other carton at noon. The invoice still says what the price was
+    decided at, so free goods that come after lunch decide nothing."""
+    one = _made(shop, "1", price=9)
+    if of == "its single":
+        _bill(shop, 1, one, 3.6)
+    else:
+        old = _made(shop, "4", pack_of_item_id=one.id, pack_units=10)
+        _bill(shop, 1, old, 36)
+        shop.update(old, pack_of_item_id=None)
+    ten = _made(shop, "2", price=60, pack_of_item_id=one.id, pack_units=10)
+    more = _made(shop, "3", price=200, pack_of_item_id=one.id, pack_units=20)
+    assert (ten.cost_cents, _to_check(shop)) == (3600, set())
+    shop.update(more, cost=90)
+    assert (ten.cost_cents, _to_check(shop)) == (4500, {"1", "2"})
+    _bill(shop, 0, one, 0)
+    assert (ten.cost_cents, _to_check(shop)) == (4500, {"1", "2"})
+
+
+@pytest.mark.parametrize("beside", ["two free cans", "a can sent back"])
+def test_a_carton_taken_off_moves_no_other_carton(shop, beside):
+    """A 24-pack at 10.00 with cans beside it that cost nothing. The can
+    costs 0.42, the 12-pack 12/24 of 10.00, or 12/26 with two cans free.
+    That stays, not 12 x 0.42, also when the can comes free once more."""
+    one = _made(shop, "1", price=2)
+    case = _made(shop, "3", price=15, pack_of_item_id=one.id, pack_units=24)
+    free = beside == "two free cans"
+    can = _line(one, 0, 2) if free else {**_line(one, .42), "is_return": True}
+    _bill(shop, 6, case, 10.0, can)
+    shop.clock.now += timedelta(days=1)
+    pack = _made(shop, "2", price=7, pack_of_item_id=one.id, pack_units=12)
+    costs = 462 if free else 500            # 1000 x 12 / 26, or / 24
+    assert pack.cost_cents == costs
+    shop.clock.now += timedelta(days=2)
+    shop.update(case, pack_of_item_id=None)
+    before = _by_day(shop, pack)
+    assert (before[-3:], pack.cost_cents) == ([costs] * 3, costs)
+    shop.clock.now += timedelta(days=1)
+    _bill(shop, 0, one, 0)
+    assert (_by_day(shop, pack)[-4:], pack.cost_cents) == ([costs] * 4, costs)
 
 
 def test_a_new_price_for_the_whole_group_is_decided_beside_the_new_cost(shop):

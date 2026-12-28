@@ -274,6 +274,7 @@ def _run(seed: int, clock: Clock, steps: int = 16) -> None:
     def save(write, **fields):
         """Save; asked about a count, answer. → (saved, asked, said)"""
         said = dice.random() < .5
+        fields["another_paper"] = True      # of one day and total, by chance
         try:
             saved = write(fields)
             db.session.commit()
@@ -457,9 +458,49 @@ FEW = ("10000016", "100100000006", "77")
 MAY_REFUSE = ("add", "join")
 
 
+class NothingToDo(Exception):
+    """The store has nothing of the kind a step is about."""
+
+
+# What a person would write in a notebook of the shelves. The test never
+# asks the app whose shelf something is on: a count that reads the app's
+# own answer agrees with every mistake in it.
+@dataclass
+class Counted:
+    """The last count of a shelf (its single item's)."""
+    at: datetime
+    day: date
+    quantity: int
+
+
+@dataclass
+class Goods:
+    """What one invoice put away when it was verified."""
+    # Item → whose shelf it went on, and how many single ones it is.
+    on: dict[int, tuple[int, int]] = field(default_factory=dict)
+    # Shelf → when the person said they came after its count (None: they
+    # were there, or nobody had to be asked).
+    after: dict[int, datetime | None] = field(default_factory=dict)
+    verified: int = 0       # how often
+
+
+@dataclass
+class Sold:
+    item: int
+    shelf: int
+    quantity: int
+    units: int
+    at: datetime
+
+
 class Shop:
     """A store whose items are made, changed, joined, sold and deleted
-    between its invoices. What is done to one never harms the other."""
+    between its invoices. What is done to one never harms the other.
+
+    ``sure``: every step is one that can be done, mostly on what the step
+    before it was about."""
+
+    sure = False
 
     def __init__(self, seed: int, clock: Clock) -> None:
         from api.Modules.Catalog.Models import Vendor
@@ -468,6 +509,13 @@ class Shop:
         self.dice, self.clock, self.number = random.Random(seed), clock, 0
         self.codes = CODES if seed % 2 else FEW
         self.made_up: set[str] = set()
+        # Items and invoices the step before, and this one, were about.
+        self.near: tuple[set[int], set[int]] = (set(), set())
+        self.now_at: tuple[set[int], set[int]] = (set(), set())
+        # The notebook: shelf → its count, invoice → its goods, the sales.
+        self.counts: dict[int, Counted] = {}
+        self.goods: dict[int, Goods] = {}
+        self.sales: list[Sold] = []
         store = Store(name=f"S{seed}", slug=f"s{seed}", plan="basic",
                       business_type="cstore", timezone="America/Chicago")
         db.session.add(store)
@@ -499,14 +547,34 @@ class Shop:
         same = (i for c, i in have.items() if self.product(c) == self.product(code))
         return have.get(code) or next(same, None)
 
-    def any_item(self, *, only=lambda _item: True):
-        live = [i for i in self.items().values() if i.is_active and only(i)]
-        return self.dice.choice(live) if live else None
+    def one_of(self, rows: list, kind: int):
+        if not rows:
+            raise NothingToDo
+        near = [row for row in rows if int(row.id) in self.near[kind]]
+        if self.sure and near and self.dice.random() < .8:
+            rows = near
+        return self.dice.choice(rows)
 
-    def any_invoice(self) -> int | None:
+    def any_item(self, *, only=lambda _item: True):
+        item = self.one_of(
+            [i for i in self.items().values() if i.is_active and only(i)], 0)
+        self.now_at[0].update({int(item.id), int(item.pack_of_item_id or item.id)})
+        self.now_at[1].update(
+            int(b.id) for b in self.invoices()
+            if any(line.item_id == item.id for line in b.lines))
+        return item
+
+    def invoices(self) -> list:
         from api.Modules.Catalog.Models import PurchaseInvoice
-        ids = [i for (i,) in db.session.query(PurchaseInvoice.id).filter_by(store_id=self.sid)]
-        return int(self.dice.choice(ids)) if ids else None
+        return db.session.query(PurchaseInvoice).filter_by(
+            store_id=self.sid).order_by(PurchaseInvoice.id).all()
+
+    def any_invoice(self, *, only=lambda _invoice: True) -> int:
+        bill = self.one_of([
+            b for b in self.invoices() if not self.sure or only(b)], 1)
+        self.now_at[1].add(int(bill.id))
+        self.now_at[0].update(int(x.item_id) for x in bill.lines if x.item_id)
+        return int(bill.id)
 
     def seen(self) -> dict[int, dict[str, object]]:
         """Everything a page shows of each item."""
@@ -538,6 +606,29 @@ class Shop:
             }
         return out
 
+    def came(self) -> dict[int, float]:
+        """What verified invoices brought to each shelf since it was
+        counted, what went back taken off."""
+        came = dict.fromkeys(self.counts, 0.0)
+        for bill in self.invoices() if came else ():
+            if bill.verified_at is None or bill.invoice_date > self.clock.today:
+                continue
+            goods = self.goods[int(bill.id)]
+            for line in bill.lines:
+                shelf, units = goods.on[int(line.item_id)]
+                if (count := self.counts.get(shelf)) is None:
+                    continue
+                after = goods.after[shelf]
+                if bill.invoice_date > count.day or (
+                    bill.invoice_date == count.day
+                    and after is not None and after > count.at
+                ):
+                    pieces = line.quantity * units
+                    if line.buy_unit == "case":
+                        pieces *= line.units_per_case
+                    came[shelf] += -pieces if line.is_return else pieces
+        return came
+
     def goods_cost(self) -> int:
         from api.Modules.RetailPL.Services import automatic_pl
         return automatic_pl(
@@ -545,21 +636,95 @@ class Shop:
 
     # What is done.
     def save(self, write, **fields):
+        """An invoice written: each shelf moves by what it says came, and
+        a count is asked about when it must be, and only then."""
         from api.Modules.Catalog.Services.errors import CountQuestion
+        fields["another_paper"] = True
+        was = {int(b.id): (b.invoice_date, b.verified_at) for b in self.invoices()}
+        gone = {int(i.id) for i in self.items().values() if not i.is_active}
+        asked, said = 0, False
         try:
             saved = write(fields)
-        except CountQuestion:
+        except CountQuestion as question:
             db.session.rollback()
-            saved = write({**fields, "came_after_count": self.dice.random() < .5})
+            asked, said = question.more + 1, self.dice.random() < .5
+            saved = write({**fields, "came_after_count": said})
         db.session.commit()
+        day, counted = was.get(int(saved.invoice.id), (None, None))
+        assert asked == self.put_away(
+            saved, said, gone, moved=day != saved.invoice.invoice_date,
+            undone=counted is not None and fields.get("verify") is False), "asked"
+        self.on_the_shelves()
+        self.on_the_books()
         return saved
+
+    def put_away(
+        self, saved, said: bool, gone: set[int], *, moved: bool, undone: bool,
+    ) -> int:
+        """Into the notebook: goods go on a shelf the first time their
+        invoice is verified and stay on it, whatever is done to the item,
+        the date or the other lines. A deleted item (``gone``) this save
+        made again is a new one, on a shelf of its own. How many shelves
+        were counted on its date, and nobody said yet whether these came
+        before or after?"""
+        bill = saved.invoice
+        goods = self.goods.setdefault(int(bill.id), Goods())
+        if undone and goods.verified == 1:      # as if it never was
+            self.goods[int(bill.id)] = Goods()
+            return 0
+        items = {int(x.item_id): x.item for x in bill.lines if x.item_id is not None}
+        goods.on = {i: where for i, where in goods.on.items() if i in items
+                    and not (i in gone and items[i].is_active)}
+        still = {} if moved else goods.after
+        goods.after = {s: still[s] for s, _ in goods.on.values() if s in still}
+        if not saved.verified_now:
+            return 0
+        goods.verified += 1
+        for item_id, item in items.items():
+            goods.on.setdefault(item_id, (
+                (int(item.pack_of_item_id), int(item.pack_units))
+                if item.pack_of_item_id else (item_id, 1)))
+        asked = 0
+        for shelf in {s for s, _ in goods.on.values()} - set(goods.after):
+            count = self.counts.get(shelf)
+            that_day = count is not None and count.day == bill.invoice_date
+            goods.after[shelf] = self.clock.now if that_day and said else None
+            asked += that_day
+        return asked
+
+    def on_the_shelves(self) -> None:
+        """How many are left: what was counted, and since then what came
+        and what was sold."""
+        now, came = self.seen(), self.came()
+        for item in self.items().values():
+            shelf = int(item.pack_of_item_id or item.id)
+            if item.is_active and (count := self.counts.get(shelf)) is not None:
+                sold = sum(x.quantity * x.units for x in self.sales
+                           if x.shelf == shelf and x.at > count.at)
+                assert now[int(item.id)]["on hand"] == pytest.approx(
+                    count.quantity + came[shelf] - sold), ("on hand", int(item.id))
+
+    def on_the_books(self) -> None:
+        """The cost of goods is what the verified papers say, and what
+        came in on one is in the price book, or was till it was deleted."""
+        from api.Modules.Catalog.Models import PurchaseInvoice
+        bills = db.session.query(PurchaseInvoice).filter_by(store_id=self.sid).all()
+        assert self.goods_cost() == sum(
+            int(b.total_cents) for b in bills if b.verified_at is not None)
+        for bill in bills:
+            for line in bill.lines:
+                came_in = not line.is_return and line.quantity > 0
+                if bill.verified_at is not None:
+                    assert line.item_id is not None and not line.new_code
+                elif came_in and bill.first_verified_at is None:
+                    assert line.new_code or line.item.is_active, "goods of a deleted item"
 
     def other_way(self, code: str) -> str:
         """The same product, maybe written another way."""
         return self.dice.choice([
             way for ways in WAYS if code in ways
             for way in ways if self.product(way) == self.product(code)
-        ])
+        ] or [code])
 
     def others_stay(self, before, but: int | None = None) -> None:
         """What was done to one item moved no other one's shelf, price or
@@ -596,28 +761,36 @@ class Shop:
         return self.save(
             lambda f: update_invoice(db.session, self.sid, invoice_id, f), **fields)
 
-    def do_bill(self) -> None:
-        """Verified, then undone or deleted: as if it never was."""
-        from api.Modules.Catalog.Services.invoices import create_invoice, delete_invoice
+    def enter(self, verify: bool) -> int:
+        from api.Modules.Catalog.Services.invoices import create_invoice
         self.number += 1
-        before, cost = self.seen(), self.goods_cost()
-        parted = {int(i.id): i.pack_of_item_id for i in self.items().values()}
-        saved = self.save(
+        return int(self.save(
             lambda f: create_invoice(db.session, self.sid, f, created_by=None),
-            vendor_id=self.vendor, invoice_number=str(self.number), verify=True,
+            vendor_id=self.vendor, invoice_number=str(self.number), verify=verify,
             invoice_date=self.clock.today - timedelta(days=self.dice.choice([0, 0, 1, 2, 5, -1])),
             lines=self.lines(),
-        )
+        ).invoice.id)
+
+    def do_bill(self) -> None:
+        """Verified, then undone or deleted: as if it never was."""
+        from api.Modules.Catalog.Models import PriceBookItem
+        from api.Modules.Catalog.Services.invoices import delete_invoice
+        before, cost = self.seen(), self.goods_cost()
+        parted = {int(i.id): i.pack_of_item_id for i in self.items().values()}
+        bill = self.enter(verify=True)
+        family = {i.pack_of_item_id or i.id for i in self.items().values()
+                  if i.id in self.goods[bill].on}
         # The price of an item it made was typed on it.
         for item_id, one in self.seen().items():
             if one["live"] and not before.get(item_id, {"live": False})["live"]:
                 assert one["to check"] == (one["cost"] >= one["price"] > 0)
-        bill, undone = int(saved.invoice.id), self.dice.random() < .6
+        undone = self.dice.random() < .6
         if undone:
             self.change(bill, verify=False)
         else:
             delete_invoice(db.session, self.sid, bill)
             db.session.commit()
+            del self.goods[bill]
         now = self.seen()
         # An item it made or brought back stays; a deleted carton brought
         # back is an item of its own, so the case it shared with its family
@@ -626,89 +799,204 @@ class Shop:
                 if not was["live"] and now[i]["live"]} - {None}
         for item_id, was in before.items():
             if item_id in left or parted[item_id] in left:
-                was["case"] = now[item_id]["case"]
+                was["case"] = self.case_of(db.session.get(PriceBookItem, item_id))
+            # A price somebody kept under its cost is asked about once
+            # more, when that cost went and came back.
+            if (parted[item_id] or item_id) in family and (
+                now[item_id]["cost"] >= now[item_id]["price"] > 0
+            ):
+                was["to check"] |= now[item_id]["to check"]
         assert {i: now[i] for i, was in before.items() if was["live"]} == {
             i: was for i, was in before.items() if was["live"]}
         assert self.goods_cost() == cost
         if undone:
-            self.change(bill, verify=True)
+            self.verify(bill)
 
     def do_verify(self) -> None:
-        if (bill := self.any_invoice()) is not None:
-            self.change(bill, verify=True)
+        self.verify(self.any_invoice(only=lambda b: b.verified_at is None))
+
+    def verify(self, invoice_id: int, **fields) -> None:
+        """An item deleted while its goods wait is a new one again, and
+        one that had no department is asked for it, as any new item."""
+        from api.Modules.Catalog.Models import PurchaseInvoice
+        from api.Modules.Catalog.Services.errors import CatalogConflictError
+        invoice = db.session.get(PurchaseInvoice, invoice_id)
+        new = [x for x in invoice.lines if x.new_code and self.item(str(x.new_code)) is None]
+        # Said on one line of an item, it is said.
+        said = {self.product(str(x.new_code)) for x in new if x.new_department_id}
+        bare = [x for x in new if self.product(str(x.new_code)) not in said]
+        if bare:
+            codes = {self.product(str(x.new_code)) for x in bare}
+            with pytest.raises(CatalogConflictError, match=f"^Finish {len(codes)} new item"):
+                self.change(invoice_id, verify=True, **fields)
+            db.session.rollback()
+            for line in bare:
+                line.new_department_id = self.dice.choice(self.departments)
+            db.session.commit()
+        self.change(invoice_id, verify=True, **fields)
 
     def do_correct(self) -> None:
-        if (bill := self.any_invoice()) is not None:
-            self.change(bill, lines=self.lines(), verify=self.dice.choice([None, True]))
+        verify = self.dice.choice([None, True])
+        now = self.change(self.any_invoice(), lines=self.lines(), verify=verify).invoice
+        # Changed, it counts again once somebody has compared it.
+        assert (now.verified_at is not None) is bool(verify)
+
+    def do_date(self) -> None:
+        """The date was typed wrong. What was counted on the new one is
+        asked about, whatever was said of the old one: at once, or when
+        it is verified after a plain save."""
+        from api.Modules.Catalog.Models import PurchaseInvoice
+        bill = self.any_invoice()
+        row = db.session.get(PurchaseInvoice, bill)
+        shelves = {
+            self.goods[bill].on.get(int(x.item_id), (x.item.pack_of_item_id or x.item_id,))[0]
+            for x in row.lines if x.item_id is not None}
+        counted = [c.day for shelf, c in self.counts.items() if shelf in shelves]
+        day = self.dice.choice([d for d in (
+            *counted * 2, self.clock.today - timedelta(days=3),
+            self.clock.today + timedelta(days=1)) if d != row.invoice_date])
+        if self.dice.random() < .5:
+            self.verify(bill, invoice_date=day)
+        else:
+            self.change(bill, invoice_date=day)
+            self.verify(bill)
+
+    def do_undo(self) -> None:
+        self.change(self.any_invoice(
+            only=lambda b: b.verified_at is not None), verify=False)
+
+    def do_drop(self) -> None:
+        """An invoice deleted, verified or not."""
+        from api.Modules.Catalog.Services.invoices import delete_invoice
+        bill = self.any_invoice()
+        delete_invoice(db.session, self.sid, bill)
+        db.session.commit()
+        del self.goods[bill]
+
+    def do_pay(self) -> None:
+        """How it was paid is about money alone: no item knows of it."""
+        from api.Modules.Catalog.Services.invoice_payments import (
+            owed_by_vendor, pay_invoices, unpay_invoices,
+        )
+        def owed() -> int:
+            return sum(row.total_cents for row in owed_by_vendor(db.session, self.sid))
+
+        bill = self.any_invoice()
+        self.change(bill, status="open")
+        before, cost, was = self.seen(), self.goods_cost(), owed()
+        invoice = pay_invoices(
+            db.session, self.sid, [bill],
+            {"paid_on": self.clock.today, "paid_how": "check", "check_number": "7"})[0]
+        db.session.commit()
+        assert owed() == was - invoice.total_cents
+        if self.dice.random() < .5:
+            unpay_invoices(db.session, self.sid, [bill])
+            db.session.commit()
+            assert owed() == was
+        assert (self.seen(), self.goods_cost()) == (before, cost)
+
+    def do_vendor(self) -> None:
+        """A vendor deleted, and added again before the next delivery."""
+        from api.Modules.Catalog.Services import create_vendor, delete_vendor
+        before, cost = self.seen(), self.goods_cost()
+        delete_vendor(db.session, self.sid, self.vendor)
+        db.session.commit()
+        if self.invoices():
+            self.change(self.any_invoice(), vendor_id=self.vendor, notes="its vendor is gone")
+        back = create_vendor(db.session, self.sid, {"name": "Frio"})
+        db.session.commit()
+        assert int(back.id) == self.vendor
+        assert (self.seen(), self.goods_cost()) == (before, cost)
 
     def do_count(self) -> None:
         from api.Modules.Catalog.Services.stock import count_item
         for item in (self.any_item(), self.any_item()):
-            if item is not None:
-                count_item(db.session, item, self.dice.randint(0, 90), by_name="x")
+            shelf, quantity = int(item.pack_of_item_id or item.id), self.dice.randint(0, 90)
+            self.counts[shelf] = Counted(self.clock(), self.clock.today, quantity)
+            count_item(db.session, item, quantity, by_name="x", at=self.clock.now)
         db.session.commit()
 
     def do_type(self) -> None:
-        if (item := self.any_item()) is not None:
-            case = (self.dice.choice([12, 24, None]), self.dice.choice([None, 2000]))
-            cost = self.dice.choice([0, *(self.dice.randint(50, 900),) * 4])
-            self.update(item, cost=cost / 100, case_size=case[0],
-                        case_cost=case[1] / 100 if case[1] else None, case_discount=None)
-            now = self.seen()
-            assert now[int(item.id)]["case"] == (*case, None)
-            if cost:
-                assert now[int(item.id)]["cost"] == cost
-            else:       # nor has its carton or single one of its own
-                costs = self.by_invoices(item)
-                assert {one: now[one]["cost"] for one in costs} == costs
+        item = self.any_item()
+        case = (self.dice.choice([12, 24, None]), self.dice.choice([None, 2000]))
+        cost = self.dice.choice([0, *(self.dice.randint(50, 900),) * 4])
+        self.update(item, cost=cost / 100, case_size=case[0],
+                    case_cost=case[1] / 100 if case[1] else None, case_discount=None)
+        now = self.seen()
+        assert now[int(item.id)]["case"] == (*case, None)
+        if cost:
+            assert now[int(item.id)]["cost"] == cost
+        else:       # nor has its carton or single one of its own
+            costs = self.by_invoices(item)
+            assert {one: now[one]["cost"] for one in costs} == costs
 
     def do_words(self) -> None:
         """Its name, department and scan code are no figure."""
-        if (item := self.any_item()) is not None:
-            before, code = self.seen(), str(item.pos_code)
-            self.update(item, name="Other words", pos_code=f"800{item.id}",
-                        department_id=self.dice.choice(self.departments))
-            assert self.seen() == before
-            self.update(item, pos_code=code)
-            assert self.seen() == before
+        item, before = self.any_item(), self.seen()
+        code = str(item.pos_code)
+        self.update(item, name="Other words", pos_code=f"800{item.id}",
+                    department_id=self.dice.choice(self.departments))
+        assert self.seen() == before
+        self.update(item, pos_code=code)
+        assert self.seen() == before
+
+    def free(self, code: str, item=None) -> bool:
+        """``item`` may have the code: it is nobody's, live or deleted,
+        or its own barcode written another way."""
+        here = self.item(code)
+        return here is item if here is not None else self.item(code, live=False) is None
 
     def do_recode(self) -> None:
         """A new scan code: its own shelf and every other stays."""
         from api.Modules.Catalog.Services.errors import CatalogConflictError
-        code = self.dice.choice(self.codes)
-        if (item := self.any_item()) is not None:
-            before = self.seen()
-            # Another live one's, or a deleted one's, unless this is the
-            # live one of that barcode.
-            here = self.item(code)
-            taken = here is not item if here is not None else (
-                self.item(code, live=False) is not None)
-            try:
-                self.update(item, pos_code=code)
-            except CatalogConflictError:
-                db.session.rollback()
-                assert taken
-            else:
-                assert not taken
-            self.others_stay(before)
+        item, before = self.any_item(), self.seen()
+        code = self.dice.choice(self.or_another([
+            c for c in self.codes if not self.sure
+            or (c != item.pos_code and self.free(c, item))]))
+        free = self.free(code, item)
+        try:
+            self.update(item, pos_code=code)
+        except CatalogConflictError:
+            db.session.rollback()
+            assert not free
+        else:
+            assert free
+        self.others_stay(before)
 
-    def do_join(self) -> None:
-        """A carton and its single: what is on the shelf stays there."""
-        carton = self.any_item(only=lambda i: i.pack_of_item_id is None)
-        single = self.any_item(only=lambda i: i is not carton)
-        if carton is not None and single is not None:
-            single_id = int(single.id)
-            before = self.seen()[single_id]
-            self.update(carton, pack_of_item_id=single_id, pack_units=self.dice.choice([2, 10]))
-            assert self.seen()[single_id]["on hand"] == before["on hand"]
+    def do_join(self, of: set[int] | None = None) -> None:
+        """A carton and its single, both of these: what is on the shelf
+        stays there."""
+        singles = {i.pack_of_item_id for i in self.items().values()}
+        carton = self.any_item(only=lambda i: i.pack_of_item_id is None and not (
+            self.sure and i.id in singles) and (of is None or i.id in of))
+        single = self.any_item(only=lambda i: i is not carton and not (
+            self.sure and i.pack_of_item_id is not None) and (of is None or i.id in of))
+        single_id = int(single.id)
+        before = self.seen()[single_id]
+        self.update(carton, pack_of_item_id=single_id, pack_units=self.dice.choice([2, 10]))
+        self.counts.pop(int(carton.id), None)
+        assert self.seen()[single_id]["on hand"] == before["on hand"]
+
+    def do_units(self) -> None:
+        """How many a carton holds was typed wrong: it always held that
+        many, for what was bought of it and what was sold."""
+        carton = self.any_item(only=lambda i: i.pack_of_item_id is not None)
+        item_id, single = int(carton.id), int(carton.pack_of_item_id)
+        units = self.dice.choice([n for n in (2, 10, 12) if n != carton.pack_units])
+        self.update(carton, pack_units=units)
+        for goods in self.goods.values():
+            if goods.on.get(item_id, (0, 0))[0] == single:
+                goods.on[item_id] = (single, units)
+        for sale in self.sales:
+            if (sale.item, sale.shelf) == (item_id, single):
+                sale.units = units
 
     def do_part(self) -> None:
         carton = self.any_item(only=lambda i: i.pack_of_item_id is not None)
-        if carton is not None:
-            before = self.seen()
-            before[int(carton.id)]["on hand"] = None
-            self.update(carton, pack_of_item_id=None)
-            self.others_stay(before)
+        before = self.seen()
+        before[int(carton.id)]["on hand"] = None
+        self.update(carton, pack_of_item_id=None)
+        self.others_stay(before)
 
     def do_sell(self) -> None:
         """However the register writes it, it leaves its own shelf."""
@@ -718,9 +1006,8 @@ class Shop:
         from api.Modules.PosImport.Services.transaction_lines import (
             list_transaction_lines,
         )
-        if (item := self.any_item()) is None:
-            return
-        before, code, n = self.seen(), str(item.pos_code), self.dice.randint(1, 5)
+        item, before, n = self.any_item(), self.seen(), self.dice.randint(1, 5)
+        code = str(item.pos_code)
         ways = next((ways for ways in WAYS if code in ways), ())
         if not any(c != code and c in ways for c in self.items()):
             code = self.dice.choice([code, *ways, *(ways[:1] * 3)])
@@ -748,6 +1035,8 @@ class Shop:
         total.quantity += n
         db.session.commit()
         shelf = int(item.pack_of_item_id or item.id)
+        self.sales.append(Sold(
+            int(item.id), shelf, n, int(item.pack_units or 1), self.clock.now))
         for other in self.items().values():
             was = before[int(other.id)]
             if was["on hand"] is not None and int(other.pack_of_item_id or other.id) == shelf:
@@ -762,8 +1051,7 @@ class Shop:
         """A price changed at the register is the item's, however the
         register writes its code; no other one's."""
         from api.Modules.Catalog.Services.register_prices import take_register_prices
-        if (item := self.any_item()) is None:
-            return
+        item = self.any_item()
         code, price = self.other_way(str(item.pos_code)), self.dice.randint(100, 900)
         if any(c != item.pos_code and self.product(c) == self.product(code)
                for c in self.items()):
@@ -799,20 +1087,22 @@ class Shop:
 
     def do_delete(self) -> None:
         from api.Modules.Catalog.Services.items import delete_item
-        if (item := self.any_item()) is not None:
-            before, item_id = self.seen(), int(item.id)
-            for other in self.items().values():
-                if other.pack_of_item_id == item_id:    # it stands alone now
-                    before[int(other.id)]["on hand"] = None
-            delete_item(db.session, self.sid, item_id)
-            db.session.commit()
-            self.others_stay(before, but=item_id)
+        item, before = self.any_item(), self.seen()
+        item_id = int(item.id)
+        for other in self.items().values():
+            if other.pack_of_item_id == item_id:    # it stands alone now
+                before[int(other.id)]["on hand"] = None
+        self.counts.pop(item_id, None)
+        delete_item(db.session, self.sid, item_id)
+        db.session.commit()
+        self.others_stay(before, but=item_id)
 
     def do_add(self) -> None:
         from api.Modules.Catalog.Services.errors import CatalogConflictError
         from api.Modules.Catalog.Services.item_costs import cost_in_force
         from api.Modules.Catalog.Services.items import create_item
-        code = self.dice.choice(self.codes)
+        code = self.dice.choice(
+            self.or_another(self.not_sold()) if self.sure else self.codes)
         before, here = self.seen(), self.item(code)
         gone, price, cost = self.item(code, live=False), 300, self.dice.choice([0, 150])
         if gone is not None and gone.price_cents and self.dice.random() < .5:
@@ -839,19 +1129,54 @@ class Shop:
 
     def by_invoices(self, item) -> dict[int, int]:
         """What an item costs that nobody ever typed a cost on, nor on
-        its carton or single."""
-        from api.Modules.Catalog.Models import ItemCost
-        from api.Modules.Catalog.Services.item_costs import (
-            family_of, family_root, settle_costs,
-        )
-        family = family_of(db.session, item)
-        for one in family:
-            db.session.query(ItemCost).filter_by(item_id=one.id).delete()
-            one.cost_cents = 0
-        settle_costs(db.session, self.sid, {family_root(item)})
-        costs = {int(one.id): int(one.cost_cents) for one in family}
-        db.session.rollback()
-        return costs
+        its carton or single: what the newest paper came to for one,
+        times what it holds."""
+        holds = self.holds(item)
+        cents, ones, _ = next(iter(self.bought(holds)), (0, 1, None))
+        return {one: int(cents * units / ones + .5) for one, units in holds.items()}
+
+    def holds(self, item) -> dict[int, int]:
+        """An item, its single and that one's cartons: how many singles."""
+        root = item.pack_of_item_id or item.id
+        return {int(i.id): int(i.pack_units) if i.pack_of_item_id else 1
+                for i in self.items().values() if (i.pack_of_item_id or i.id) == root}
+
+    def bought(self, holds: dict[int, int]) -> list[tuple]:
+        """The verified papers they were paid for on, newest first: the
+        money, the singles it bought, the paper. Goods sent back and
+        papers where all was free say nothing. Added up here, not asked."""
+        out = []
+        for bill in self.invoices():
+            if bill.verified_at is None:
+                continue
+            verified = bill.first_verified_at.replace(tzinfo=ZoneInfo("UTC"))
+            came = min(bill.invoice_date, verified.astimezone(TEXAS).date())
+            cents, ones = 0, 0.0
+            for line in bill.lines:
+                if line.item_id in holds and not line.is_return:
+                    cents += line.line_total_cents
+                    ones += line.quantity * holds[line.item_id] * (
+                        line.units_per_case if line.buy_unit == "case" else 1)
+            if cents:
+                out.append(((came, bill.invoice_date, int(bill.id)), cents, ones, bill))
+        return [row[1:] for row in sorted(out, key=lambda row: row[0], reverse=True)]
+
+    def case_of(self, item) -> tuple:
+        """Its case, its price and the discount: as the newest paper that
+        bought one says, unless a person typed it after that."""
+        holds = self.holds(item)
+        typed = (item.typed_case_size, item.typed_case_cost_cents,
+                 item.typed_case_discount_cents)
+        for cents, ones, bill in self.bought(holds):
+            lines = [x for x in bill.lines if x.item_id == item.id
+                     and not x.is_return and x.buy_unit == "case" and x.unit_cost_cents]
+            if lines:
+                if item.typed_case_at and item.typed_case_at > bill.first_verified_at:
+                    return typed
+                size, asked = lines[-1].units_per_case, lines[-1].unit_cost_cents
+                paid = int(cents * size * holds[int(item.id)] / ones + .5)
+                return size, max(asked, paid), asked - paid if paid < asked else None
+        return typed
 
     def found(self) -> None:
         """One barcode is one item, and it is found however it is written."""
@@ -859,6 +1184,10 @@ class Shop:
         from api.Modules.Catalog.Services.stock import shelves, stock_of
         live = [self.product(c) for c, i in self.items().items() if i.is_active]
         assert len(live) == len(set(live)), "two items of one barcode"
+        for item in self.items().values():
+            if item.is_active:
+                assert self.case_of(item) == (
+                    item.case_size, item.case_cost_cents, item.case_discount_cents)
         every = [code for ways in WAYS for code in ways]
         for code, known in lookup_scan_codes(db.session, self.sid, every).items():
             assert known.item is self.item(code), code
@@ -868,27 +1197,81 @@ class Shop:
         for one, stock in together.items():
             alone = stock_of(db.session, self.sid, stock.item)
             assert alone.on_hand == stock.on_hand, ("one by one", one)
+        followed = {int(i.pack_of_item_id or i.id) for i in live}
+        assert set(together) == followed & set(self.counts), "counted"
 
     def update(self, item, **fields) -> None:
         from api.Modules.Catalog.Services.items import update_item
         update_item(db.session, self.sid, int(item.id), fields)
         db.session.commit()
 
-    def step(self) -> str:
+    # What a step needs.
+    def or_another(self, codes: list[str]) -> list[str]:
+        """These, or one nobody ever had."""
+        if not codes:
+            codes = [f"4{len(self.codes)}"]
+            self.codes += tuple(codes)
+        return codes
+
+    def not_sold(self) -> list[str]:
+        """Codes to add; mostly those of what was just deleted."""
+        codes = [c for c in self.codes if self.item(c) is None]
+        gone = [c for c in codes if (
+            was := self.item(c, live=False)) is not None and int(was.id) in self.near[0]]
+        return gone if gone and self.dice.random() < .8 else codes
+
+    def ready(self) -> None:
+        """Two of everything, so that whatever the next step takes away,
+        the one after it has something to do."""
+        from api.Modules.Catalog.Services.stock import last_counts
+        for _ in range(60):
+            items = [i for i in self.items().values() if i.is_active]
+            cartons = {i.id for i in items if i.pack_of_item_id is not None}
+            alone = {i.id for i in items} - cartons - {i.pack_of_item_id for i in items}
+            bills = self.invoices()
+            waiting = [b for b in bills if b.verified_at is None]
+            # Of two singles: one of them may be deleted next.
+            packed = {i.pack_of_item_id for i in items} - {None}
+            if len(packed) < 2 and len(alone) >= 4:
+                self.do_join(of=alone)          # not one more on the same single
+            elif len(alone) < 4:
+                self.do_add()
+            elif len(items) > 12:
+                self.do_delete()
+            elif len(bills) > 7:
+                self.do_drop()
+            elif len(waiting) < 2:
+                self.enter(verify=False)
+            elif len(bills) - len(waiting) < 2:
+                self.do_verify()
+            elif len(last_counts(db.session, self.sid, {int(i.id) for i in items})) < 2:
+                self.do_count()
+            else:
+                return
+        raise AssertionError("never ready")
+
+    def step(self, do: str | None = None) -> str:
         from api.Modules.Catalog.Services.errors import CatalogConflictError
         from api.Modules.Catalog.Services.item_costs import family_root, settle_costs
         self.clock.now += timedelta(minutes=self.dice.choice([1, 30, 300, 1500]))
-        do = self.dice.choice([
+        do = do or self.dice.choice([
             "bill", "bill", "bill", "verify", "verify", "correct", "count", "count",
             "type", "words", "recode", "join", "part", "sell", "sell", "sell",
-            "price", "file", "delete", "delete", "add", "add",
+            "price", "file", "delete", "delete", "add", "add", "undo", "drop",
+            "pay", "vendor", "date", "units",
         ])
+        self.near, self.now_at = self.now_at, (set(), set())
         try:
             getattr(self, f"do_{do}")()
+        except NothingToDo:
+            assert not self.sure, f"{do}: nothing to do"
+            return f"{do} (nothing)"
         except CatalogConflictError as why:
             db.session.rollback()
-            assert do in MAY_REFUSE, f"{do}: {why}"
+            assert do in MAY_REFUSE and not self.sure, f"{do}: {why}"
             return f"{do} (refused)"
+        self.on_the_books()
+        self.on_the_shelves()
         # Worked out once more, it is the same.
         before = self.seen()
         settle_costs(db.session, self.sid, {family_root(i) for i in self.items().values()})
@@ -907,6 +1290,43 @@ def test_products_and_invoices_never_harm_each_other(seed, clock):
                 done.append(shop.step())
             except AssertionError as fault:
                 raise AssertionError(f"store {seed}, after {done}: {fault}") from fault
+
+
+STEPS = sorted(name[3:] for name in vars(Shop) if name.startswith("do_"))
+
+
+WALKS = 12      # as many stores share the pairs, so none grows large
+
+
+def _pairs(seed: int, part: int) -> list[tuple[str, str]]:
+    pairs = [(a, b) for a in STEPS for b in STEPS]
+    random.Random(seed).shuffle(pairs)
+    return pairs[part::WALKS]
+
+
+def test_no_two_steps_are_left_out():
+    assert len(STEPS) == 20
+    assert {pair for part in range(WALKS) for pair in _pairs(0, part)} == {
+        (a, b) for a in STEPS for b in STEPS}
+
+
+@pytest.mark.parametrize("seed", _seeds() if "VERIFY_SEEDS" in os.environ else [0])
+@pytest.mark.parametrize("part", range(WALKS))
+def test_whatever_is_done_after_whatever(part, seed, clock):
+    """Nothing is left to chance here: every thing one can do to a
+    product or an invoice, right after every other one, mostly to the
+    same one. Neither may have nothing to do, nor be refused."""
+    with db_session():
+        shop, done = Shop(1000 * seed + part, clock), []
+        shop.sure, shop.codes = True, CODES
+        for pair in _pairs(seed, part):
+            try:
+                shop.ready()
+                for do in pair:
+                    done.append(shop.step(do))
+            except AssertionError as fault:
+                raise AssertionError(
+                    f"part {part}, {pair} after {done}: {fault}") from fault
 
 
 # ── The days gone by ───────────────────────────────────────

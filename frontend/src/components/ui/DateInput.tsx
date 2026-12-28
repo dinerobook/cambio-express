@@ -68,7 +68,11 @@ export function DateInput({
             type="text"
             value={value}
             onChange={onChange}
-            onFocus={() => !disabled && setOpen(true)}
+            // Sent to a refused date: the reason under it is read first, a
+            // click opens the calendar over it.
+            onFocus={(e) => {
+              if (e.currentTarget.getAttribute("aria-invalid") !== "true") setOpen(true);
+            }}
             onClick={() => !disabled && setOpen(true)}
             placeholder={placeholder}
             required={required}

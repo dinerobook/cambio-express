@@ -1,5 +1,5 @@
 import {
-  useEffect, useId, useState,
+  useEffect, useId, useLayoutEffect, useRef, useState,
   type CSSProperties, type ReactNode,
 } from "react";
 
@@ -27,7 +27,9 @@ import { tokens } from "./tokens";
  *   - Not being typed in, an amount reads as money: "1,250.50",
  *     "800.00" (owner, 2026-12-17: a box showing "1250.5" reads as
  *     a typo to an older owner). While the box has focus it shows
- *     the plain number ("1250.5") so it edits easily.
+ *     the plain number ("1250.5") so it edits easily. All of it is
+ *     still marked when Tab went there, so typing takes its place:
+ *     30 typed on "20.40" is 30, never 20.430.
  *   - Empty input + `onChange` fires `0`.
  *   - Non-numeric characters are stripped before they reach the
  *     `onChange` handler, so the parent never receives garbage.
@@ -122,6 +124,13 @@ export function MoneyInput({
   const [draft, setDraft] = useState(() => zero ? "0" : formatDisplay(value));
   // Focused: the editable draft. Not focused: the amount as money.
   const [focused, setFocused] = useState(false);
+  // The browser marks what a box holds when Tab goes there, and lets go
+  // of it when the text changes, as "20.40" to "20.4" does.
+  const inner = useRef<HTMLInputElement>(null);
+  const marked = useRef(false);
+  useLayoutEffect(() => {
+    if (focused && marked.current) inner.current?.select();
+  }, [focused]);
 
   // Parse the current draft and compare to the prop value.  If
   // they already match numerically, leave the draft alone (the
@@ -177,6 +186,7 @@ export function MoneyInput({
           </span>
         )}
         <input
+          ref={inner}
           id={id}
           type="text"
           inputMode="decimal"
@@ -201,7 +211,11 @@ export function MoneyInput({
              "12.50" stays as "12.5").  Keeps the rendered value
              consistent with how value=12.5 would appear if we'd
              hydrated from the server. */
-          onFocus={() => setFocused(true)}
+          onFocus={(e) => {
+            const { value: text, selectionStart, selectionEnd } = e.currentTarget;
+            marked.current = selectionStart === 0 && selectionEnd === text.length;
+            setFocused(true);
+          }}
           onBlur={() => {
             setFocused(false);
             setDraft(zero ? "0" : formatDisplay(parseDraft(draft)));

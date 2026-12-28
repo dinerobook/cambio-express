@@ -115,6 +115,17 @@ describe("CountStock", () => {
     expect(counted(calls)).toEqual([{ quantity: 12 }]);
   });
 
+  it("a box's own barcode counts nothing", async () => {
+    const calls = open({ [`GET ${API}/products/lookup`]: {
+      body: scanOf({ box_of: { ...scanOf({ item: ITEM }), box_of: null } }),
+    } });
+    await scan("10012345678902");
+    expect(await screen.findByText(/whole box\. Scan one of the items in it/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Save count" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Add it as a new item" })).toBeNull();
+    expect(counted(calls)).toEqual([]);
+  });
+
   it("a scan right after Enter never lands in the count", async () => {
     const calls = open();
     await scan(ITEM.pos_code);

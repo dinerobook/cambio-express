@@ -37,6 +37,7 @@ from api.Core.Sorting import order_by_slug
 from api.Modules.Catalog.Models import PriceBookItem
 from api.Modules.Catalog.Services.item_costs import costs_by_day, held_on
 from api.Modules.Catalog.Services.register_items import items_sold
+from api.Modules.Catalog.Services.search import code_says
 from api.Modules.PosImport.Models import PosTransaction, PosTransactionLine
 from api.Modules.PosImport.Services.ingest import signed_quantity
 from api.Modules.PosImport.Services.naxml import (
@@ -211,8 +212,10 @@ def list_transaction_lines(
     needle = q.strip()
     if needle:
         query = query.filter(
-            func.lower(PosTransactionLine.description).contains(needle.lower())
-            | PosTransactionLine.pos_code.contains(needle),
+            func.lower(PosTransactionLine.description).contains(
+                needle.lower(), autoescape=True)
+            | PosTransactionLine.pos_code.contains(needle, autoescape=True)
+            | code_says(PosTransactionLine.pos_code, needle),
         )
 
     # Cost × quantity, only where the price book holds a cost. A

@@ -24,9 +24,14 @@ store's export (2026-11-18, two Modisoft price books): an 11-digit code
 is a UPC-A without its check digit (45 of 112 then matched the other
 store, none as typed) and a 10-digit code is a UPC-A without its
 leading zero and check digit (94 of 228 matched, none as typed).
+
+Papers print a barcode in groups ("0 12345-67890 5", "12345-67890"); no
+register code has a space or a dash in it (3,020 of them read on
+2026-12-27). So they are no part of a barcode (``clean_code``).
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Container, Iterable, Literal
 
@@ -68,8 +73,34 @@ def has_valid_check_digit(code: str) -> bool:
     return check_digit(code[:-1]) == int(code[-1])
 
 
-def normalize_scan_code(raw: object) -> ScanCode:
+_GROUPED = re.compile(r"[\s\-\u2010-\u2015\u2212]+")
+# A code of this many digits or more is a barcode; a shorter one may be
+# a store's own ("1-2").
+_BARCODE_FROM = 8
+
+
+def digits_typed(raw: object) -> str:
+    """The digits of a code that is still being typed, as far as they
+    go ("28400-724"); "" when it is no barcode yet, or none at all."""
     code = str(raw if raw is not None else "").strip()
+    bare = _GROUPED.sub("", code)
+    if not (bare.isascii() and bare.isdigit()):
+        return ""
+    return bare if bare == code or len(bare) >= SHARED_FROM else ""
+
+
+def clean_code(raw: object) -> str:
+    """The code as the register has it: the spaces and dashes a paper
+    prints a barcode's digits with are taken out. Any other code is as
+    it was typed."""
+    code = str(raw if raw is not None else "").strip()
+    bare = _GROUPED.sub("", code)
+    whole = len(bare) >= _BARCODE_FROM and bare.isascii() and bare.isdigit()
+    return bare if whole else code
+
+
+def normalize_scan_code(raw: object) -> ScanCode:
+    code = clean_code(raw)
     if not code:
         return ScanCode(code, "invalid", note="empty")
     if len(code) > MAX_CODE_LENGTH:
@@ -95,7 +126,7 @@ def short_barcode_in_full(raw: object) -> str | None:
     """The 12 digits a short barcode (UPC-E, the 8 digits on a can or a
     small pack) stands for; None when it is not one. A scanner reads the
     short one, a price book often has the long one."""
-    code = str(raw if raw is not None else "").strip()
+    code = clean_code(raw)
     if len(code) != 8 or not (code.isascii() and code.isdigit()) or code[0] not in "01":
         return None
     a, last = code[1:6], code[6]
@@ -128,7 +159,7 @@ def _short_ones(full: str) -> list[str]:
 def code_in_full(raw: object) -> str:
     """The code as the register sends it: a short barcode's 12 digits,
     any other code as it is."""
-    code = str(raw if raw is not None else "").strip()
+    code = clean_code(raw)
     return short_barcode_in_full(code) or code
 
 
@@ -141,6 +172,19 @@ def shown_code(key: str) -> str:
         if key.startswith("0" * zeros) and (digits != 8 or key[6] != "0"):
             return key[zeros:]
     return key
+
+
+def inside_box(raw: object) -> str | None:
+    """The barcode of what is in a box, from the barcode on the box; None
+    when it is not one. 14 digits that begin with 1 to 8 are a box of
+    one item: the item's own digits without its check digit, then the
+    box's (GS1 General Specifications 2.1.7). How many are in it is not
+    in there. 9 is goods sold by weight, 0 no box."""
+    code = clean_code(raw)
+    if len(code) != 14 or code[0] not in "12345678" or not has_valid_check_digit(code):
+        return None
+    body = "0" + code[1:13]
+    return shown_code(body + str(check_digit(body)))
 
 
 def _with_its_zeros(raw: str) -> str | None:
@@ -230,8 +274,8 @@ def whose_sales(
 
 __all__ = [
     "MAX_CODE_LENGTH", "SHARED_FROM", "ScanCode", "ScanKind", "check_digit",
-    "code_in_full", "has_valid_check_digit", "keys_of", "near_codes",
-    "normalize_scan_code",
+    "clean_code", "code_in_full", "has_valid_check_digit", "inside_box",
+    "keys_of", "near_codes", "normalize_scan_code",
     "short_barcode_in_full", "shown_code", "spellings", "whose_sales",
     "written",
 ]

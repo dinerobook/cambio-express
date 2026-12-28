@@ -15142,6 +15142,8 @@ export interface components {
         };
         /** InvoiceLineRow */
         InvoiceLineRow: {
+            /** Boxed */
+            boxed: boolean;
             /**
              * Buy Unit
              * @enum {string}
@@ -15184,6 +15186,11 @@ export interface components {
         };
         /** InvoiceLineWrite */
         InvoiceLineWrite: {
+            /**
+             * Boxed
+             * @default false
+             */
+            boxed: boolean;
             /**
              * Buy Unit
              * @default each
@@ -15318,6 +15325,11 @@ export interface components {
         };
         /** InvoiceUpdateRequest */
         InvoiceUpdateRequest: {
+            /**
+             * Another Paper
+             * @default false
+             */
+            another_paper: boolean;
             /** Came After Count */
             came_after_count?: boolean | null;
             /** Check Number */
@@ -15358,6 +15370,11 @@ export interface components {
         };
         /** InvoiceWriteRequest */
         InvoiceWriteRequest: {
+            /**
+             * Another Paper
+             * @default false
+             */
+            another_paper: boolean;
             /** Came After Count */
             came_after_count?: boolean | null;
             /**
@@ -19831,6 +19848,7 @@ export interface components {
         };
         /** ScanLookupResponse */
         ScanLookupResponse: {
+            box_of?: components["schemas"]["ScanLookupResponse"] | null;
             /** Code */
             code: string;
             item: components["schemas"]["ItemRow"] | null;

@@ -44,6 +44,7 @@
 /* Portalled and positioned by Radix; above the kit Modal; never
  * taller or wider than the room it has, so it always scrolls. */
 .popover {
+  box-sizing: border-box; /* its padding is part of that room */
   z-index: 200;
   max-height: var(--radix-popover-content-available-height);
   max-width: calc(100vw - 16px);
@@ -124,8 +125,13 @@
   justify-content: space-between;
   gap: 0.75rem;
   flex-wrap: wrap;
-  padding-top: 0.75rem;
+  padding: 0.75rem 0;
   border-top: 1px solid var(--db-border);
+  /* A low window scrolls the calendar; Apply stays in sight. */
+  position: sticky;
+  bottom: -0.75rem;
+  margin-bottom: -0.75rem;
+  background: var(--db-surface-2);
 }
 
 .picked {

@@ -6,6 +6,7 @@
    (z-index 100); as wide as the box and capped to the room
    Radix measures, so it can always be scrolled. */
 .popover {
+  box-sizing: border-box;
   z-index: 200;
   width: var(--radix-popover-trigger-width);
   max-width: calc(100vw - 1rem);

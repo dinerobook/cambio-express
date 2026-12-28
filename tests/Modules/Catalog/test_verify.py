@@ -60,10 +60,13 @@ _number = iter(range(1, 10_000))
 
 
 def _new(client, h, vendor, on, *lines, code=201, **fields):
+    """Another paper each time, also of the same day and total."""
     saved = _call(
-        client, h, "post", "/invoices", code, vendor_id=vendor,
-        invoice_number=str(next(_number)), invoice_date=on, lines=list(lines),
-        **fields,
+        client, h, "post", "/invoices", code, **{
+            "vendor_id": vendor, "invoice_number": str(next(_number)),
+            "invoice_date": on, "lines": list(lines), "another_paper": True,
+            **fields,
+        },
     )
     return saved["invoice"] if code == 201 else saved
 
@@ -85,7 +88,7 @@ def _new_line(code, name="", price=None, department=None, **more):
 def _as_sent(invoice, **changes):
     """The whole form, as the page sends it back."""
     kept = ("description", "new_code", "new_department_id", "new_price",
-            "buy_unit", "units_per_case", "is_return", "quantity",
+            "buy_unit", "units_per_case", "boxed", "is_return", "quantity",
             "unit_cost", "line_total", "item_id")
     return {
         **{k: invoice[k] for k in (
@@ -232,6 +235,28 @@ def test_a_case_is_as_the_newest_other_invoice_says(client, h, vendor, day):
     _call(client, h, "put", f"/items/{item['id']}", case_size=12)
     _call(client, h, "delete", f"/invoices/{wrong['id']}")
     assert _case(client, h, item)[0] == 12
+
+
+def test_a_line_changed_so_that_the_total_stays_is_another_paper(
+    client, h, vendor, day,
+):
+    """Seven for 10.00 and seven for 10.01 are 1.43 each both ways: only
+    the totals of the lines say that something was corrected."""
+    one, two = _add(client, h, "1"), _add(client, h, "2")
+    lines = lambda first, second: [  # noqa: E731
+        _line(one, 7, 1.43, line_total=first), _line(two, 7, 1.43, line_total=second)]
+    bill = _new(client, h, vendor, day(), *lines(10, 10.01), verify=True)
+    assert _put(client, h, bill, lines=lines(10, 10.01))["verified_at"]
+    assert _put(client, h, bill, lines=lines(10.01, 10))["verified_at"] is None
+
+
+def test_a_charge_that_is_for_something_else_is_another_paper(client, h, vendor, day):
+    item = _add(client, h, "1")
+    lines = lambda words: [  # noqa: E731
+        _line(item), {"description": words, "quantity": 1, "unit_cost": 4}]
+    bill = _new(client, h, vendor, day(), *lines("Deposit"), verify=True)
+    assert _put(client, h, bill, lines=lines("Deposit"))["verified_at"]
+    assert _put(client, h, bill, lines=lines("Delivery"))["verified_at"] is None
 
 
 def test_undo_leaves_a_price_under_its_cost_on_the_list(client, h, vendor, day):

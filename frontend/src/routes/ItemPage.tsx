@@ -19,6 +19,7 @@ import {
   type ItemDraft,
 } from "../lib/itemForm";
 import { marginOf } from "../lib/itemPrice";
+import { scanTrouble } from "../lib/scanWords";
 import { showFirstError } from "../lib/showFirstError";
 import { useDirtyBaseline, useUnsavedGuard } from "../lib/useUnsavedGuard";
 import {
@@ -84,7 +85,9 @@ interface Notice { tone: AlertTone; text: string }
 
 /** What a lookup says about a code the store does not sell yet. */
 function noticeOf(found: ScanLookup): Notice {
-  if (found.kind === "invalid") return { tone: "error", text: t("item.scanBad") };
+  if (found.kind === "invalid" || found.box_of != null) {
+    return { tone: "error", text: scanTrouble(found) };
+  }
   return found.product
     ? { tone: "success", text: t("item.scanKnown") }
     : { tone: "warning", text: t("item.scanUnknown") };
@@ -192,6 +195,11 @@ function ItemForm({ existing, arrived }: {
         guard.confirmLeave(() => navigate(
           `${LIST}/${theirs.id}`, { state: { ...keep, found: true } satisfies ItemArrival },
         ));
+      } else if (found.box_of != null) {
+        // Not put in: an item is sold by its own barcode. The next scan
+        // takes its place.
+        setNotice(noticeOf(found));
+        scanBox.current?.querySelector("input")?.select();
       } else if (existing) {
         if (found.kind === "invalid") setNotice(noticeOf(found));
         else {

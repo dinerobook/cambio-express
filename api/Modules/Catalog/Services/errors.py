@@ -1,4 +1,5 @@
 """What a Catalog service refuses; the Controllers answer 404 / 409."""
+from datetime import date
 
 
 class CatalogNotFoundError(Exception):
@@ -36,7 +37,23 @@ class CountQuestion(CatalogConflictError):
         self.more = more
 
 
+class SameInvoiceQuestion(CatalogConflictError):
+    """One much like it is saved already: is it the same paper typed
+    again, or another one (``another_paper``)?"""
+
+    def __init__(
+        self, invoice_id: int, number: str, day: date, total_cents: int,
+    ) -> None:
+        super().__init__(
+            f'Invoice "{number}" of this vendor looks like the same paper.'
+        )
+        self.invoice_id = invoice_id
+        self.number = number
+        self.day = day
+        self.total_cents = total_cents
+
+
 __all__ = [
     "CatalogConflictError", "CatalogNotFoundError", "CountQuestion",
-    "GroupPriceQuestion",
+    "GroupPriceQuestion", "SameInvoiceQuestion",
 ]

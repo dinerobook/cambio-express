@@ -105,7 +105,8 @@ def vendor(client, h):
 
 def _buy(client, h, vendor, on, number, *lines, status=201, **fields):
     return _call(client, h, "post", "/invoices", status, vendor_id=vendor["id"],
-                 invoice_number=number, invoice_date=on, lines=list(lines), **fields)
+                 invoice_number=number, invoice_date=on, lines=list(lines),
+                 another_paper=True, **fields)
 
 
 def test_a_new_store_has_no_stock_until_somebody_counts(client, h, test_store_id):
@@ -473,6 +474,21 @@ def test_a_deleted_carton_keeps_what_it_sold(client, h, test_store_id, vendor):
     assert _stock(client, h, pack)["on_hand"] == 100
 
 
+def test_the_stock_of_one_department(client, h, test_store_id):
+    from tests.Modules.Catalog.test_verify import _department
+    soda, snacks = (_department(test_store_id, n) for n in ("Soda", "Snacks"))
+    for code, department in (("1", soda), ("2", snacks), ("3", None)):
+        item = client.post(f"{API}/items", headers=h, json={
+            "pos_code": code, "name": code, "price": 2, "department_id": department,
+        }).json()["item"]
+        client.post(f"{API}/items/{item['id']}/count", headers=h, json={"quantity": 3})
+    names = lambda more: [  # noqa: E731
+        r["name"] for r in client.get(f"{API}/stock{more}", headers=h).json()["rows"]]
+    assert names("") == ["1", "2", "3"]
+    assert (names(f"?department_id={soda}"), names(f"?department_id={snacks}")) == (
+        ["1"], ["2"])
+
+
 def test_low_is_at_the_number_not_under_it(client, h, test_store_id):
     item, none_left = _add(client, h, "1", stock_min=10), _add(client, h, "2", stock_min=0)
     _count(item, 11)
@@ -547,16 +563,115 @@ def test_linking_a_carton_or_taking_it_off_keeps_the_stock(
     assert left() == 90
     _sell(test_store_id, "2", _on(7), 1)
     assert left() == 80
-    # How many it holds was typed wrong: 5 cartons sold and 2 bought are
-    # 5 singles less each.
+    # How many it holds was typed wrong: the 2 bought and the 4 that sold
+    # off this shelf are 5 each, 100 + 10 - 20. The one it sold while it
+    # stood alone never was on it.
     # The page sends the code with it, as it was.
     _call(client, h, "put", url, pack_units=5, pos_code="2")
-    assert left() == 95
+    assert left() == 90
     # Deleted, and its code added as an item of its own.
     _call(client, h, "delete", url)
-    assert left() == 95
+    assert left() == 90
     assert _add(client, h, "2")["pack_of_item_id"] is None
-    assert left() == 95
+    assert left() == 90
+
+
+@pytest.mark.parametrize("away", ["", "recoded", "taken off", "recoded, taken off"])
+@pytest.mark.parametrize("alone", [0, 3])
+def test_a_wrong_number_in_a_carton_is_corrected_for_what_sold_off_its_shelf(
+    client, h, test_store_id, alone, away,
+):
+    """Whatever its scan code was and wherever it was in between; what it
+    sold before it was linked is none of this shelf's business."""
+    pack, carton = _add(client, h, "1"), _add(client, h, "2")
+    url, link = f"/items/{carton['id']}", {"pack_of_item_id": pack["id"], "pack_units": 10}
+    _count(pack, 100)
+    if alone:
+        _sell(test_store_id, "2", _on(5), alone)
+    _call(client, h, "put", url, **link)
+    _sell(test_store_id, "2", _on(6), 4)
+    if "recoded" in away:
+        _call(client, h, "put", url, pos_code="7")
+    if "taken off" in away:
+        _call(client, h, "put", url, pack_of_item_id=None)
+        _sell(test_store_id, "7" if "recoded" in away else "2", _on(6, 15), 2)
+        _call(client, h, "put", url, **{**link, "pack_units": 6})
+    left = lambda: _stock(client, h, pack)["on_hand"]
+    assert left() == 60                 # no link or code moved any
+    _call(client, h, "put", url, pack_units=12)
+    assert left() == 100 - 4 * 12
+    _sell(test_store_id, "7" if "recoded" in away else "2", _on(7), 1)
+    assert left() == 100 - 5 * 12
+    # A new scan code and the right number in one save: the code moves
+    # nothing, the number does.
+    _call(client, h, "put", url, pos_code="9", pack_units=8)
+    assert left() == 100 - 5 * 8
+
+
+def test_a_new_scan_code_and_a_new_single_in_one_save(client, h, test_store_id):
+    """The new code was sold while it was nobody's: not off this shelf."""
+    pack, carton = _add(client, h, "1"), _add(client, h, "2")
+    _count(pack, 100)
+    _sell(test_store_id, "7", _on(5), 3)
+    _sell(test_store_id, "2", _on(5), 2)
+    url, left = f"/items/{carton['id']}", lambda: _stock(client, h, pack)["on_hand"]
+    _call(client, h, "put", url, pos_code="7", pack_of_item_id=pack["id"], pack_units=10)
+    assert left() == 100
+    _sell(test_store_id, "7", _on(6), 1)
+    assert left() == 90
+    _call(client, h, "put", url, pos_code="8", pack_of_item_id=None)
+    _sell(test_store_id, "8", _on(6, 20), 1)
+    assert left() == 90
+
+
+def test_a_number_corrected_on_another_single_moves_the_first_ones_shelf_not(
+    client, h, vendor,
+):
+    """Two cartons of 10 came while it hung on the first single."""
+    first, second, carton = (_add(client, h, code) for code in "123")
+    _count(first, 100)
+    _count(second, 50)
+    url = f"/items/{carton['id']}"
+    _call(client, h, "put", url, pack_of_item_id=first["id"], pack_units=10)
+    _buy(client, h, vendor, str(_on(5).date()), "A1",
+         {"item_id": carton["id"], "quantity": 2, "unit_cost": 5}, verify=True)
+    left = lambda: [_stock(client, h, i)["on_hand"] for i in (first, second)]
+    assert left() == [120, 50]              # 100 + 2 x 10
+    _call(client, h, "put", url, pack_of_item_id=second["id"], pack_units=10)
+    _call(client, h, "put", url, pack_units=12)
+    assert left() == [120, 50]
+
+
+def test_a_number_corrected_is_that_cartons_alone(client, h, test_store_id):
+    """Two cartons sold under codes they no longer have."""
+    single, ten, five = (_add(client, h, code) for code in "123")
+    _count(single, 200)
+    for box, units in ((ten, 10), (five, 5)):
+        _call(client, h, "put", f"/items/{box['id']}",
+              pack_of_item_id=single["id"], pack_units=units)
+    _sell(test_store_id, "2", _on(5), 3)
+    _sell(test_store_id, "3", _on(5), 4)
+    for box, code in ((ten, "8"), (five, "9")):
+        _call(client, h, "put", f"/items/{box['id']}", pos_code=code)
+    assert _stock(client, h, single)["on_hand"] == 150      # 200 - 3x10 - 4x5
+    _call(client, h, "put", f"/items/{ten['id']}", pack_units=12)
+    assert _stock(client, h, single)["on_hand"] == 144      # 200 - 3x12 - 4x5
+
+
+def test_a_count_of_before_keeps_what_sold_before_it_was_kept_item_by_item(
+    client, h, test_store_id,
+):
+    """``sold_before``: in singles, all there was to say until then."""
+    from api.Modules.Catalog.Models import ItemCount
+    item = _add(client, h, "1")
+    _count(item, 100)
+    row = db.session.query(ItemCount).filter_by(item_id=item["id"]).one()
+    row.sold_before = 7
+    db.session.commit()
+    _sell(test_store_id, "1", _on(5), 2)
+    assert _stock(client, h, item)["on_hand"] == 100 - 7 - 2
+    _call(client, h, "put", f"/items/{item['id']}", pos_code="5")
+    assert _stock(client, h, item)["on_hand"] == 100 - 7 - 2
 
 
 def test_an_invoice_deleted_after_its_carton_was_linked_or_taken_off(

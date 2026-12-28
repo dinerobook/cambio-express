@@ -11,14 +11,18 @@
   vendor, number, date, tax, total or lines. How it was paid, its due
   date and its notes change nothing it counts. Changed and verified in
   one save it never stops counting.
+* **The same paper is not typed twice**: one with the same number is
+  refused, one that looks like it is asked about (``_ask_if_same``).
 * **The total is the paper's** once a person typed it; the lines may
   come to something else (shown, never blocked). Not typed, it is what
   the lines and the tax add up to.
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Any
+from unicodedata import normalize
 
 from sqlalchemy import case, func, or_
 from sqlalchemy.orm import Query, Session, contains_eager, selectinload
@@ -31,10 +35,11 @@ from api.Modules.Catalog.Models import (
     INVOICE_STATUSES, PriceBookItem, PurchaseInvoice, PurchaseInvoiceLine, Vendor,
 )
 from api.Modules.Catalog.Services.errors import (
-    CatalogConflictError, CatalogNotFoundError,
+    CatalogConflictError, CatalogNotFoundError, SameInvoiceQuestion,
 )
 from api.Modules.Catalog.Services.invoice_lines import (
-    build_lines, check_cases, make_new_items, off_the_shelves, put_on_shelves,
+    ask_again, build_lines, check_cases, make_new_items, off_the_shelves,
+    put_on_shelves,
 )
 from api.Modules.Catalog.Services.item_costs import (
     drop_invoice_costs, said_by, settle_invoice,
@@ -54,7 +59,7 @@ INVOICE_SORT_COLUMNS: dict[str, Any] = {
 # The tabs of the invoice list; none = every invoice.
 INVOICE_TABS: dict[str, Any] = {
     "to_verify": PurchaseInvoice.verified_at.is_(None),
-    "not_paid":  PurchaseInvoice.status == "open",
+    "not_paid":  PurchaseInvoice.is_to_pay,
     "cash":      PurchaseInvoice.paid_how == "cash",
     "check":     PurchaseInvoice.paid_how == "check",
     "bank":      PurchaseInvoice.paid_how == "bank",
@@ -89,9 +94,9 @@ def invoices_query(
     needle = q.strip()
     if needle:
         query = query.filter(or_(
-            PurchaseInvoice.invoice_number.ilike(f"%{needle}%"),
-            PurchaseInvoice.check_number.ilike(f"%{needle}%"),
-            Vendor.name.ilike(f"%{needle}%"),
+            PurchaseInvoice.invoice_number.icontains(needle, autoescape=True),
+            PurchaseInvoice.check_number.icontains(needle, autoescape=True),
+            Vendor.name.icontains(needle, autoescape=True),
         ))
     return order_by_slug(
         query, INVOICE_SORT_COLUMNS, sort, direction,
@@ -128,6 +133,43 @@ def _invoice_number_taken(
     if exclude_id is not None:
         q = q.filter(PurchaseInvoice.id != exclude_id)
     return q.first() is not None
+
+
+# What a paper prints before its number. A single n only as in "N° 12".
+_WORDS = "invoice|inv|bill|number|num|no"
+
+
+def _bare(number: str) -> str:
+    """A number without what one person types and the next leaves out:
+    "INV-0012", "Invoice 12" and "#12" of a vendor may be one paper."""
+    # "Nº" and "№" are "No".
+    bare = re.sub(r"[\W_]+", " ", normalize("NFKC", number).lower()).lstrip()
+    bare = re.sub(rf"^(?:(?:{_WORDS}|n) )+(?=.)", "", bare)
+    bare = re.sub(rf"^(?:(?:{_WORDS}) ?)+(?=\d)", "", bare).replace(" ", "")
+    return re.sub(r"(?<!\d)0+(?=\d)", "", bare)
+
+
+def _ask_if_same(
+    db: Session, invoice: PurchaseInvoice, *, numbered: bool, summed: bool,
+) -> None:
+    """The same paper typed twice counts twice. One of this vendor that
+    has the same number but for its marks and zeros (``numbered``: this
+    save gave it its number), or another number and the same date and
+    total (``summed``), is asked about."""
+    others = db.query(
+        PurchaseInvoice.id, PurchaseInvoice.invoice_number,
+        PurchaseInvoice.invoice_date, PurchaseInvoice.total_cents,
+    ).filter(
+        PurchaseInvoice.store_id == invoice.store_id,
+        PurchaseInvoice.vendor_id == invoice.vendor_id,
+        PurchaseInvoice.id != invoice.id,
+    ).order_by(PurchaseInvoice.invoice_date.desc(), PurchaseInvoice.id.desc())
+    number, total = _bare(str(invoice.invoice_number)), int(invoice.total_cents)
+    for row_id, theirs, day, cents in others:
+        if (numbered and number and _bare(theirs) == number) or (
+            summed and total and (day, int(cents)) == (invoice.invoice_date, total)
+        ):
+            raise SameInvoiceQuestion(int(row_id), str(theirs), day, int(cents))
 
 
 def live_invoice(db: Session, store_id: int, invoice_id: int) -> PurchaseInvoice:
@@ -284,8 +326,10 @@ def create_invoice(
     invoice.lines = build_lines(db, store_id, fields.get("lines") or [])
     _put_money(invoice, fields)
     db.add(invoice)
+    db.flush()
+    if not fields.get("another_paper"):
+        _ask_if_same(db, invoice, numbered=True, summed=True)
     if not fields.get("verify"):
-        db.flush()
         return Saved(invoice)
     made = _verify(db, invoice, by_name, fields.get("came_after_count"))
     db.flush()
@@ -318,6 +362,8 @@ def update_invoice(
     counted = invoice.verified_at is not None
     was = said_by(invoice) if counted else {}
     paper = _paper(invoice)
+    numbered = (int(invoice.vendor_id), str(invoice.invoice_number))
+    summed = (int(invoice.vendor_id), invoice.invoice_date, int(invoice.total_cents))
     # (vendor, number) is unique per store, so the duplicate check
     # runs on the pair the invoice ENDS UP with whenever either
     # side changes — moving an invoice to a vendor that already has
@@ -361,6 +407,13 @@ def update_invoice(
             db, store_id, changes["lines"], before=invoice.lines,
         )
     _put_money(invoice, changes)
+    if not changes.get("another_paper"):
+        _ask_if_same(
+            db, invoice, numbered=numbered != (vendor_id, number),
+            summed=summed != (
+                vendor_id, invoice.invoice_date, int(invoice.total_cents),
+            ),
+        )
 
     changed = _paper(invoice) != paper
     verify = changes.get("verify")
@@ -373,7 +426,7 @@ def update_invoice(
     elif counted and (changed or verify is False):
         _take_back(invoice, undone=not changed)
     if moved and invoice.verified_at is None:
-        off_the_shelves(invoice)
+        ask_again(invoice)
     db.flush()
     now = said_by(invoice) if invoice.verified_at is not None else {}
     changed_costs = settle_invoice(

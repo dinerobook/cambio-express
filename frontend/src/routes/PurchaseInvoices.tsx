@@ -41,15 +41,26 @@ const TABS: [tab: string, count: keyof InvoiceCounts, label: MessageKey][] = [
   ["bank", "bank", "inv.bank"],
 ];
 
-/** "Not paid yet", "Check 1042". Before they were asked: "Paid". */
+/** Saved before its costs were typed: what is owed is not known yet. */
+const hasNoTotal = (inv: InvoiceRow) =>
+  inv.total === 0 && inv.paper_total == null && inv.verified_at == null;
+
+/** "Not paid yet", "Check 1042". Before they were asked: "Paid". Free
+ *  goods only: there is nothing to pay. */
 function paidWord(inv: InvoiceRow): string {
-  if (inv.status !== "paid") return t("inv.notPaidYet");
+  if (inv.status !== "paid") {
+    return t(inv.total !== 0 ? "inv.notPaidYet"
+      : hasNoTotal(inv) ? "inv.noTotalYet" : "inv.nothingToPay");
+  }
   if (inv.paid_how === "check") {
     return inv.check_number ? t("inv.checkNumbered", { number: inv.check_number }) : t("inv.check");
   }
   return t(inv.paid_how === "cash" ? "inv.cash"
     : inv.paid_how === "bank" ? "inv.bank" : "inv.paid");
 }
+
+const isOwed = (inv: InvoiceRow) =>
+  inv.status !== "paid" && (inv.total !== 0 || hasNoTotal(inv));
 
 export default function PurchaseInvoices() {
   useT(); // re-render on a language switch
@@ -116,8 +127,10 @@ export default function PurchaseInvoices() {
       key: "paid", header: t("inv.paid"),
       render: (inv) => (
         <>
-          <Pill tone={inv.status === "paid" ? "info" : "warning"}>{paidWord(inv)}</Pill>
-          {inv.status !== "paid" && inv.due_date && (
+          <Pill tone={isOwed(inv) ? "warning" : inv.status === "paid" ? "info" : "neutral"}>
+            {paidWord(inv)}
+          </Pill>
+          {isOwed(inv) && inv.due_date && (
             <span className={styles.small}>
               {t("inv.due", { date: formatDate(inv.due_date) })}
             </span>
