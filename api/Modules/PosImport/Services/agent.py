@@ -70,6 +70,10 @@ from api.Modules.PosImport.Services.naxml import (
     name_events,
     parse_pjr_events,
 )
+from api.Modules.PosImport.Services.reporting_date import (
+    Period,
+    load_periods,
+)
 
 KEY_PREFIX = "pak_"
 MAX_AGENT_FILE_BYTES = 4 * 1024 * 1024
@@ -285,37 +289,14 @@ def booked_days(db: Session, store_id: int, days: list[date]) -> set[date]:
     }
 
 
-def _is_new_day_period(db: Session, store_id: int, header) -> bool:
-    """True when ``header`` is a closed business-day period no report
-    of this store has stated yet (checked before the report is
-    stored) — the moment a booked day's dates can change."""
-    from api.Modules.PosImport.Services.movement_ingest import (
-        DAY_REPORT_PERIOD, FAMILY_MODELS,
-    )
-
-    if (
-        header.primary_report_period != DAY_REPORT_PERIOD
-        # A shift close (a part of the day) dates nothing.
-        or header.secondary_report_period != 0
-        or header.end_date is None or header.end_time is None
-        or header.end_date.year >= 2100
-    ):
-        return False
-    for model in FAMILY_MODELS.values():
-        if model is None:
-            continue
-        if db.query(model.id).filter_by(
-            store_id=store_id,
-            business_date=header.business_date,
-            begin_date=header.begin_date,
-            begin_time=header.begin_time,
-            end_date=header.end_date,
-            end_time=header.end_time,
-            primary_report_period=DAY_REPORT_PERIOD,
-            secondary_report_period=0,
-        ).first() is not None:
-            return False
-    return True
+def _stated_periods(db: Session, store_id: int, day: date) -> set[Period]:
+    """The closed periods the store's day reports state for BusinessDate
+    ``day``. A booked day's dates change only when these do: a new end
+    is stated, or the last report with another end is replaced."""
+    return {
+        p for p in load_periods(db, store_id, day, day)
+        if p.business_date == day
+    }
 
 
 def file_events(f: PosJournalFile) -> list[PjrEvent]:
@@ -605,12 +586,9 @@ def stage_journal_file(
         if report is not None:
             event_kind = MOVEMENT_KIND
             business_date = report.header.business_date
-            new_period = _is_new_day_period(db, store_id, report.header)
-            counts = ingest_movement_report(
-                db, store_id, report, source_file=filename,
-            )
-            # An older copy, come late, dates nothing either.
-            if counts and new_period:
+            periods = _stated_periods(db, store_id, business_date)
+            ingest_movement_report(db, store_id, report, source_file=filename)
+            if _stated_periods(db, store_id, business_date) != periods:
                 redate_day = business_date
         else:
             try:

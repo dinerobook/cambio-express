@@ -83,8 +83,8 @@ def is_shift_report(model: Any) -> Any:
 
 
 # The register's own file name, e.g. MSM340YYMMDDHHMMSS<number>.xml: the
-# report, three figures for the format, the moment it wrote the file and
-# a number that grows with every file it writes.
+# report, three figures (340 in every real file seen), the moment it
+# wrote the file and a number that grows with every file it writes.
 _REGISTER_FILE = re.compile(
     r"[A-Z]{3}[0-9]{3}([0-9]{12})([0-9]+)\.xml", re.IGNORECASE,
 )

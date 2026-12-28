@@ -13,7 +13,7 @@ from api.Modules.PosImport.Services import stage_journal_file
 from api.Modules.PosImport.Services.movement_ingest import sent_later
 from tests._app import db, db_session
 from tests.Modules.PosImport.movement_fixtures import (
-    mcm, mcm_detail, movement_doc, msm,
+    ism, mcm_detail, movement_doc, msm, tpm,
 )
 from tests.Modules.PosImport.test_agent import (
     _admin, _agent_upload, _issue_key,
@@ -171,6 +171,51 @@ def test_an_older_copy_with_another_end_dates_nothing(test_store_id):
         ]
 
 
+def test_a_newer_copy_with_another_end_dates_the_day_again(
+    client, test_store_id,
+):
+    """An older copy of the items, of a period still open, is the first
+    item report to arrive and splits a booked day in two. The newer item
+    report puts the dates right, though the departments had stated the
+    right end all along."""
+    from tests.Modules.PosImport.test_reporting_date import (
+        _closes, _sale_at, _setup,
+    )
+
+    h, key = _setup(client, test_store_id)
+    begin = {"business_date": "2025-12-05", "begin_time": "14:00:00"}
+    still_open = {**begin, "end_date": "2025-12-05", "end_time": "22:00:00"}
+    closed = {**begin, "end_date": "2025-12-06", "end_time": "14:00:00"}
+    _agent_upload(client, key, "PJR-a.xml", _sale_at(
+        "2025-12-05 20:00:00", "2025-12-05"))
+    _agent_upload(client, key, "PJR-b.xml", _sale_at(
+        "2025-12-06 13:00:00", "2025-12-05", amount="5.00"))
+    _agent_upload(client, key, "PJR-c.xml", _sale_at(
+        "2025-12-06 20:00:00", "2025-12-06"))
+    _agent_upload(client, key, "MCM340251206140030000201.xml", _mcm("410.00", **closed))
+    right = _closes(client, h, "2025-12-05"), _closes(client, h, "2025-12-06")
+    assert right[0] == [] and right[1] != []
+    _agent_upload(client, key, "ISM340251205220030000102.xml", ism(**still_open))
+    _agent_upload(client, key, "ISM340251206140031000202.xml", ism(**closed))
+    assert (
+        _closes(client, h, "2025-12-05"), _closes(client, h, "2025-12-06"),
+    ) == right
+
+
+def test_the_tank_report_dates_nothing(test_store_id):
+    with db_session():
+        tank = stage_journal_file(
+            db.session, test_store_id,
+            filename="TPM340251206235930000100.xml", content=tpm().encode(),
+        )
+        assert tank.redate_day is None and tank.file.parse_error == ""
+        first = stage_journal_file(
+            db.session, test_store_id, filename=AT_CLOSE,
+            content=_mcm("400.00").encode(),
+        )
+        assert first.redate_day == date(2025, 12, 5)
+
+
 def test_another_report_is_never_an_older_copy(client, agent_key):
     _agent_upload(client, agent_key, NIGHT_1, _mcm("410.00"))
     shift = "MCM340251206140000000060.xml"
@@ -237,11 +282,15 @@ def test_the_names_letters_may_be_small():
     assert not sent_later(NIGHT_1.lower(), NIGHT_1)
 
 
-def test_the_daily_book_stays_at_the_newer_copy(client, test_store_id):
+@pytest.mark.parametrize("typed", [None, 12_345])
+def test_the_daily_book_stays_at_the_newer_copy(test_store_id, typed):
     """The register's figures stand in the day's boxes; an older copy
-    of the department report comes in and the sheet does not move."""
+    of the department report comes in and the sheet does not move. A
+    figure a person typed stays whichever copy arrives."""
     from api.Modules.PosImport.Services.agent import fill_daily_book
-    from api.Modules.StoreBook.Services import find_entry, get_cents
+    from api.Modules.StoreBook.Services import (
+        find_entry, get_cents, get_or_create_entry, update_entry,
+    )
     from api.Modules.StoreBook.Services.register_day import register_day
     from tests.Modules.StoreBook.test_register_day import (
         DAY, DEPARTMENTS, _flag_on, _header, _line, _seed_reports,
@@ -278,18 +327,27 @@ def test_the_daily_book_stays_at_the_newer_copy(client, test_store_id):
         _flag_on(test_store_id)
         _setup_departments(test_store_id)
         _seed_reports(test_store_id, families=("TLM", "MSM", "FGM"))
-        db.session.commit()
-        send("MCM340260915030000000907.xml", 1_000)
-        entry = find_entry(db.session, test_store_id, DAY)
-        assert entry is not None
         line = _line(test_store_id, DEPARTMENTS["36"][1])
-        newer = get_cents(entry, line)
-        assert newer == DEPARTMENTS["36"][2] + 1_000
-        send("MCM340260914235930000101.xml", 0)
-        db.session.refresh(entry)
-        assert get_cents(entry, line) == newer
-        assert register_day(
-            db.session, test_store_id, DAY,
-        ).values[line] == newer
+        if typed is not None:
+            update_entry(
+                db.session, get_or_create_entry(db.session, test_store_id, DAY),
+                {line: typed},
+            )
+        db.session.commit()
+        newer = DEPARTMENTS["36"][2] + 1_000
+        for name, change in (
+            ("MCM340260915030000000907.xml", 1_000),
+            ("MCM340260914235930000101.xml", 0),
+        ):
+            send(name, change)
+            entry = find_entry(db.session, test_store_id, DAY)
+            assert entry is not None
+            db.session.refresh(entry)
+            assert get_cents(entry, line) == (
+                newer if typed is None else typed
+            )
+            assert register_day(
+                db.session, test_store_id, DAY,
+            ).values[line] == newer
 
 
