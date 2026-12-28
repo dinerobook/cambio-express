@@ -11,7 +11,6 @@ import { goalOf, type Follows, type ItemDraft } from "../lib/itemForm";
 import {
   costFromCase, marginOf, priceForMargin, suggestedPrice,
 } from "../lib/itemPrice";
-import { scanTrouble } from "../lib/scanWords";
 import {
   Alert, AppLink, Button, Card, Checkbox, Disclosure, Field, InfoList,
   InfoRow, Input, MoneyInput, Section, Select,
@@ -501,9 +500,7 @@ function ItemFinder({ label, hint, code: own, picked, onPick, onClear }: {
     try {
       const found = await lookupScanCode(typed);
       const { item } = found;
-      if (item == null) {
-        setError(found.box_of != null ? scanTrouble(found) : t("item.linkedMissing"));
-      }
+      if (item == null) setError(t("item.linkedMissing"));
       else if (item.pos_code === own.trim()) setError(t("item.linkedSelf"));
       else {
         onPick(item);

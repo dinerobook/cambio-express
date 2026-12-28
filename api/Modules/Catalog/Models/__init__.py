@@ -21,8 +21,8 @@ columns in this module, ever.
 from __future__ import annotations
 
 from sqlalchemy import (
-    JSON, BigInteger, Boolean, Column, ColumnElement, Date, DateTime, Float,
-    ForeignKey, Index, Integer, String, UniqueConstraint, and_, false, true,
+    BigInteger, Boolean, Column, ColumnElement, Date, DateTime, Float, ForeignKey,
+    Index, Integer, String, UniqueConstraint, and_, false, true,
 )
 from sqlalchemy.ext.hybrid import hybrid_property
 from sqlalchemy.orm import relationship
@@ -144,12 +144,6 @@ class PriceBookItem(Base):
     # Vendor's discount per case (Modisoft "Case Discount"). The unit
     # cost after it is cost_cents. NULL = not tracked.
     case_discount_cents = Column(BigInteger, nullable=True)
-    # The case as a person or a file last said it, and when. The three
-    # above are this or what an invoice says (``item_costs.py``).
-    typed_case_size = Column(Integer, nullable=True)
-    typed_case_cost_cents = Column(BigInteger, nullable=True)
-    typed_case_discount_cents = Column(BigInteger, nullable=True)
-    typed_case_at   = Column(DateTime, nullable=True)
     # Gilbarco's item fields (Passport manual, p. 14-91 to 14-94;
     # owner, 2026-12-25). "" = printed as the name.
     receipt_name    = Column(String(160), nullable=False, default="", server_default="")
@@ -251,27 +245,11 @@ class ItemCost(Base):
     item_id    = Column(Integer, ForeignKey("retail_price_book_item.id"), nullable=False)
     from_date  = Column(Date, nullable=False)
     cost_cents = Column(BigInteger, nullable=False)
-    # The purchase invoice it came from; NULL = typed or imported.
+    # The purchase invoice that said it; NULL = typed, imported, or of
+    # an invoice that was deleted since.
     invoice_id = Column(
         Integer, ForeignKey("retail_purchase_invoice.id"), nullable=True, index=True,
     )
-    # Kept from when the item shared one cost with a carton or single it
-    # has parted from: the day that invoice's cost began, which one it
-    # was (its id, also once it is deleted: of two of one day the newer
-    # one counts), and the items whose lines on it said so. Not worked
-    # out anew; NULL = not kept.
-    kept_from  = Column(Date, nullable=True)
-    kept_bill  = Column(Integer, nullable=True)
-    kept_items = Column(JSON(none_as_null=True), nullable=True)
-    # A carton's, from the day it was linked: the single (its id) whose
-    # cost it goes by, worked out again with that one's for as long as
-    # the carton holds it.
-    follows    = Column(Integer, nullable=True)
-    # A single's, typed on a carton of it: which one, how much, and how
-    # many it holds; worked out again when that number is corrected.
-    typed_item  = Column(Integer, nullable=True)
-    typed_cents = Column(BigInteger, nullable=True)
-    typed_units = Column(Integer, nullable=True)
     set_at     = Column(DateTime, nullable=False, default=utc_now)
     __table_args__ = (
         Index("ix_retail_item_cost_item_id_from_date", "item_id", "from_date"),
@@ -293,11 +271,8 @@ class ItemCount(Base):
     counted_at = Column(DateTime, nullable=False, default=utc_now)
     # The store's own day it was counted on.
     counted_on = Column(Date, nullable=False)
-    # Sold since the count, but not by what the register's codes say of
-    # the items on the shelf today: [item, singles in one, how many of
-    # it] (``stock.keep_shelves``; ``sold_before`` = in singles, of a
-    # count made before 2026-12-27).
-    sold_then   = Column(JSON(none_as_null=True), nullable=True)
+    # Sold since the count, in singles, under a scan code the item no
+    # longer has, or before it was linked (``stock.keep_shelves``).
     sold_before = Column(Float, nullable=False, default=0.0, server_default="0")
     user_name  = Column(String(120), nullable=False, default="", server_default="")
 
@@ -392,8 +367,8 @@ class PurchaseInvoice(Base):
     # back to NULL.
     verified_at      = Column(DateTime, nullable=True)
     verified_by_name = Column(String(120), nullable=False, default="", server_default="")
-    # When it counted for the first time; a correction keeps it. A cost
-    # typed by hand since then stays (``item_costs.py``).
+    # When it counted for the first time; a correction keeps it, an Undo
+    # of that first time takes it off.
     first_verified_at = Column(DateTime, nullable=True)
     __table_args__ = (
         UniqueConstraint("store_id", "vendor_id", "invoice_number"),
@@ -463,9 +438,6 @@ class PurchaseInvoiceLine(Base):
     # count that; ``units_per_case`` is how many a case holds.
     buy_unit        = Column(String(8), nullable=False, default="each", server_default="each")
     units_per_case  = Column(Integer, nullable=True)
-    # By the case because its box was scanned, not because a person said
-    # so: the next loose piece of it is no case. Only the page asks.
-    boxed           = Column(Boolean, nullable=True)
     # Goods that went back to the vendor.
     is_return       = Column(Boolean, nullable=False, default=False, server_default=false())
     # Set when these goods came after a count made on the same day: they

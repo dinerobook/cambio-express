@@ -356,7 +356,7 @@ describe("who may do what", () => {
     await userEvent.click(within(rowOf("INV-200")).getByRole("button", { name: "Delete" }));
     const dialog = await screen.findByRole("dialog", { name: "Delete this invoice?" });
     // A verified one also takes its goods back.
-    expect(dialog).toHaveTextContent("Its goods leave the stock");
+    expect(dialog).toHaveTextContent("Its goods leave the stock. What its items cost and sell for stays as it is.");
     expect(deleteInvoice).not.toHaveBeenCalled();
     await userEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(deleteInvoice).toHaveBeenCalledWith(2));

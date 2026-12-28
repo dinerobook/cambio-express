@@ -116,10 +116,10 @@ Two steps, like the paper: somebody enters it, somebody compares it.
 - **The total is the paper's.** Nobody types a subtotal: the lines and
   the tax add up beside it, and the difference is explained where it can
   be ("That is one case of Cola", `explainGap`).
-- **A loose piece is no case**: the box of an item bought by the piece
-  scanned first, then one piece, is two lines (`boxed`, kept on the
-  line, so also after a Save). Where a person
-  said "by the case", the next scan is one more case.
+- **A roll and the can in it are two items** (owner, 2026-12-27), each
+  with its own barcode, price, margin, cost and stock. What is scanned is
+  what the paper prints; nothing looks for a can inside a box. A person
+  may still link the two (`pack_of_item_id`, below).
 - **One box takes everything in**: a scan, a typed number, or a part of
   the name picked from the list. The same item twice is two; the last
   one scanned stands on top. "Sent back" turns the next scans round,
@@ -148,9 +148,6 @@ Two steps, like the paper: somebody enters it, somebody compares it.
   letters, or under 8 digits) keeps its dash. Every search asks
   `Services/search.py` (`item_says`; `code_says` for the register's sales,
   Item movement and Transactions), which finds a code halfway too.
-  **The barcode on a box** (14 digits, first digit 1 to 8, `inside_box`)
-  names what is in it: a case of that item on an invoice, nothing anywhere
-  else, never an item of its own unless a person saves it so.
 - **A short barcode (UPC-E, 8 digits on a can) becomes the item of its
   12 digits** (`code_in_full`), from an invoice or by hand: the register
   sends the 12, so under the 8 its sales would never leave the stock.
@@ -162,51 +159,44 @@ Two steps, like the paper: somebody enters it, somebody compares it.
 - **A line is bought by the case or each**: its quantity and cost count
   that, and a scan counts one case. How many are in a case is the item's
   own number, filled in on the line and open there.
-- **A cost has a date** (`Services/item_costs.py`, `ItemCost`). An
-  invoice's cost begins on the invoice's date by itself, no box to tick;
-  a sale of March is costed at March's cost. Today's cost is the newest
-  invoice's; a cost typed by hand since that one was first verified wins. So an
-  older invoice typed late never changes today's. The invoice rows are
-  worked out from all of an item's verified invoices at each save
-  (`settle_costs`), never patched one by one: the order they were typed
-  in, a correction or a deletion cannot leave a wrong cost behind.
-- **An item's case (how many it holds, its price, its discount) goes by
-  the rule of the cost** (`_settle_case`): as the newest verified invoice
-  that bought one by the case says, unless a person typed it since that
-  one was first verified (`typed_case_*`, `type_case`). Worked out anew at
-  every change, so an invoice taken back or corrected leaves nothing
-  behind. Whatever else writes a case (the Modisoft file) writes both.
-- **Taking a carton off its single** (or deleting the single) leaves each
-  the costs it had, today and on every day before (`part_ways`,
-  `_keep_costs`), and the case its own lines say. Such a cost is not
-  worked out anew. It remembers its invoice, the day that one's cost
-  began (`ItemCost.kept_from`, `kept_bill`: it is as old as it was, also
-  once the invoice is deleted) and whose lines said it (`kept_items`). When one
-  of those lines is corrected or taken back, the wrong figure goes with
-  it on every day, for whoever that invoice says a cost of itself and
-  for no other item on it (`settle_invoice`). One it says none of (not
-  on it, all free, sent back) has nothing else to go by: its cost stays.
-- **From the day a carton is linked it costs what its single does**
-  (`join_cost`), whatever that one's cost comes from: a row that
-  `follows` the single, worked out again with the single's own.
-  **A cost that is sent was typed by a person; the server never guesses.**
+- **A cost has a date** (`Services/item_costs.py`, `ItemCost`). Verify
+  writes it (`put_costs`), from the invoice's date on by itself, no box to
+  tick; a sale of March is costed at March's cost. **The cost of a day is
+  the newest verified invoice's, by its own date**, unless the store said
+  its own since that one was first verified: a person typed it, or an
+  invoice left it that was undone or deleted (`_right`, the one rule, for
+  today and every day before). It is worked out anew from what was said,
+  never from how it stood, so a corrected invoice is as if it had been
+  right at once. An older invoice, typed late or corrected, changes
+  nothing today; one verified before its own date is as old as that day.
+  The rule is asked of the single, once for all its cartons
+  (`_put_family`): what one of them cost before it was linked is no word
+  on the others.
+- **The invoice writes to the price book once, at Verify; nothing takes
+  it back** (owner, 2026-12-27: "invoice se price book ka koi lena dena
+  nahi honga", "human mistake ko human mistake hi rehne do"). Undone or
+  deleted, or an item taken off it, the cost and the case stay, the
+  store's own from then on (`leave_costs`), and the person types the
+  right one. Only its goods and
+  its money go. Corrected and verified again, it says its cost anew in its
+  old place. **No column, table or sum that repairs what a person typed
+  wrong**: there were 13 such columns once, and they are gone.
+- **An item's case** (how many it holds, its price, its discount) is
+  written at Verify too (`_put_case`), unless a newer invoice bought it by
+  the case, also one of the same day. Bought by the piece says nothing
+  about the case.
+- **A carton that a person linked to its single shares one cost with it**:
+  bought or typed on either, both have it, each by how many it holds
+  (`share_cost`). Linked, given another number, or its cost box emptied, it
+  costs what the singles in it do, unless its own cost was typed in the
+  same save. What was paid is what the invoices say, so with another
+  number, or linked to a single that has no cost yet, they say it anew
+  (`put_again`). Taken off, or its single deleted, each keeps what it has.
+- **A cost that is sent was typed by a person; the server never guesses.**
   What the item page fills in itself (single x units, or the last item's
   cost with "Repeat last values") it does not send for a carton, and of
-  an open item it sends only what was changed on it (`changesOf`), so a cost that moved meanwhile is not typed back.
-  One that is typed on a carton is written down on its **single**, as so
-  much for so many (`typed_item`, `typed_cents`, `typed_units`), and the
-  carton goes by that: never a second copy on the carton. Typed in the
-  very save that links it or corrects its number, it is as if it was
-  linked first and typed after. A deleted carton added again under the
-  same single with another number is brought back and then corrected, by
-  the same code as on its page (`create_item` ends in `update_item`): the
-  number was always that, for its cost, its past and the stock. Before
-  that day the invoices of its single say what it cost, and where there
-  are none it keeps what it had. Taken off, the row stays as it stands;
-  put back, it follows again. So a carton that was away leaves no trace:
-  `tests/Modules/Catalog/test_cost_twins.py` holds such a store against
-  one where nobody touched the link. **Never guess who shared a cost, or
-  since when, from who is linked now**: the rows say it.
+  an open item it sends only what was changed on it (`changesOf`), so a
+  cost that moved meanwhile is not typed back.
 - **Nothing scanned is lost**: the invoice is not saved while a scan is
   on its way or could not be looked up; an unknown code scanned twice is
   two, and a scan counts wherever the cursor is, changes no box it was
@@ -231,12 +221,11 @@ Two steps, like the paper: somebody enters it, somebody compares it.
   dated ahead adds on its day. **Setting an item up another way never changes
   how many are left** (`keep_shelves`: a new scan code, a carton linked,
   taken off or deleted, and the shelf of any item whose barcode the code
-  may be read as, `_near`): what sold the old way stays on the count, item
-  by item (`sold_then`). Only the number a carton holds changes it, as a
-  correction (`holds_now`): of what came and what sold on this shelf, and
-  of nothing it sold while it stood alone. A line of an invoice says whose shelf its goods went on
-  (`shelf_item_id`, `shelf_units`), so one corrected or deleted later
-  takes them off that shelf and no other. Low = at the number or under it.
+  may be read as, `_near`): what sold the old way stays on the count
+  (`sold_before`). Only the number a carton holds changes it, as a
+  correction of what came of it (`holds_now`). A line of an invoice says
+  whose shelf its goods went on (`shelf_item_id`, `shelf_units`), so one
+  corrected or deleted later takes them off that shelf and no other. Low = at the number or under it.
 - **A carton is its own item** with its own code and price
   (`pack_of_item_id`, `pack_units`); it shares the single's stock and
   cost, counted in singles, bought or typed by hand (`share_cost`).
@@ -271,10 +260,8 @@ Two steps, like the paper: somebody enters it, somebody compares it.
 - Deleting is `catalog.delete`, off for every store until the platform
   turns it on. A deleted item comes back when its barcode is added again,
   by hand or by an invoice, as if it were new: a cost, case or price
-  decision typed before is none of its own any more (`forget_cost`).
-- **No cost typed is no cost of 0**: the box emptied, or an item added
-  again without one, costs what its newest verified invoice says, one
-  verified later too, from its date (`_goes_on`).
+  decision typed before is none of its own any more. Added without a
+  cost, it has none until one is typed or an invoice is verified.
 - **One barcode is one item**, however it is written: first zeros, check
   digit, the short 8 digits or the 12 they stand for (`keys_of`, the one
   rule; `spellings` is its other side, and each must be found from the

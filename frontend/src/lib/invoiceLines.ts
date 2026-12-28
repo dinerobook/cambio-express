@@ -28,9 +28,6 @@ export interface LineDraft {
   price: number;
   /** What was bought: the quantity and the cost count that. */
   unit: BuyUnit;
-  /** Its box was scanned: it is by the case for that, not because a
-   *  person said so. A loose one of it is no case. */
-  boxed?: boolean;
   /** How many a case holds. */
   caseSize: string;
   quantity: string;
@@ -89,8 +86,7 @@ const fromBook = (line: LineDraft): LineDraft =>
 export function withUnit(line: LineDraft, unit: BuyUnit): LineDraft {
   if (unit === line.unit) return line;
   const size = num(line.caseSize);
-  // Now a person says how it is bought, no box that was scanned.
-  const next = { ...line, unit, boxed: false };
+  const next = { ...line, unit };
   if (!line.typed) return fromBook(next);
   if (!(size > 0)) return next;
   return { ...next, cost: unit === "each" ? line.cost / size : line.cost * size };
@@ -238,26 +234,22 @@ function newLine(found: ScanLookup, sentBack: boolean): LineDraft {
 }
 
 /** What was scanned (`times`: that often) goes on top: one more on the
- *  line it has already, or a new line. `box`: its whole box was scanned,
- *  so that is a case, also of an item bought by the piece so far. */
+ *  line it has already, or a new line. */
 export function addScan(
   lines: LineDraft[], found: ScanLookup, sentBack: boolean, times = 1,
-  box = false,
 ): LineDraft[] {
   const { item } = found;
   // Added to the price book since its code was scanned: it is that item.
   const now = item == null ? lines : lines.map((l) => (
     isNew(l) && l.code === item.pos_code ? becomes(l, item) : l
   ));
-  const fresh = item != null
+  const line = item != null
     ? itemLine(item, sentBack)
     : withKnown(newLine(found, sentBack), now);
-  const line = box ? inCases(fresh) : fresh;
   const same = now.filter((l) => l.sentBack === sentBack && (
     item != null ? l.itemId === item.id : isNew(l) && l.code === found.code
   ));
-  const had = same.find((l) => l.unit === line.unit)
-    ?? (box ? undefined : same.find((l) => !l.boxed));
+  const had = same.find((l) => l.unit === line.unit) ?? same[0];
   if (had) {
     return [
       { ...had, quantity: String(cents(num(had.quantity) + times)) },
@@ -265,17 +257,6 @@ export function addScan(
     ];
   }
   return [{ ...line, quantity: String(times) }, ...now];
-}
-
-/** A box of it, bought by the piece so far. How many are in it is not
- *  known yet: what one costs is not what the box does. */
-function inCases(line: LineDraft): LineDraft {
-  if (line.unit === "case") return line;
-  const known = num(line.caseSize) > 0;
-  return {
-    ...withUnit(known ? line : { ...line, cost: 0, typed: false }, "case"),
-    boxed: true,
-  };
 }
 
 /** Received and sent back: what was typed about the new item stays. */
@@ -291,9 +272,8 @@ function withKnown(line: LineDraft, lines: LineDraft[]): LineDraft {
 function becomes(line: LineDraft, item: PriceBookItem): LineDraft {
   const fresh = itemLine(item, line.sentBack);
   // What was typed about it stays; the rest is the price book's now.
-  return line.typed || line.caseSize || line.boxed ? fromBook({
+  return line.typed || line.caseSize ? fromBook({
     ...fresh, key: line.key, quantity: line.quantity, unit: line.unit,
-    boxed: line.boxed,
     caseSize: line.caseSize, cost: line.cost, typed: line.typed,
   }) : { ...fresh, key: line.key, quantity: line.quantity };
 }
@@ -325,7 +305,6 @@ export function lineFromDetail(line: SavedLine, counted: boolean): LineDraft {
     departmentId: line.new_department_id,
     price: line.new_price ?? 0,
     unit: line.buy_unit,
-    boxed: line.boxed,
     caseSize: size != null && size > 1 ? String(size) : line.units_per_case ? "1" : "",
     quantity: String(line.quantity),
     cost: derived ? line.unit_cost : line.line_total / line.quantity,
@@ -347,7 +326,6 @@ export function lineBody(line: LineDraft): InvoiceLineWrite {
     new_price: fresh && line.price > 0 ? line.price : null,
     buy_unit: line.unit,
     units_per_case: line.unit === "case" && size >= 1 ? size : null,
-    boxed: line.unit === "case" && line.boxed === true,
     is_return: line.sentBack,
     quantity: num(line.quantity),
     unit_cost: cents(line.cost),

@@ -6,7 +6,8 @@
   it is owed and can be paid all the same.
 * Verified, every item on it costs what the bill says from the bill's
   date on (``item_costs.py``) and its goods are on the shelf
-  (``invoice_lines.py``).
+  (``invoice_lines.py``). Undone or deleted, its goods are off the shelf
+  again; the price book stays as it is (owner, 2026-12-27).
 * **A verified invoice that is changed is to be verified again**: its
   vendor, number, date, tax, total or lines. How it was paid, its due
   date and its notes change nothing it counts. Changed and verified in
@@ -32,7 +33,7 @@ from api.Core.Database.lock_store import lock_store
 from api.Core.Money import to_cents
 from api.Core.Sorting import order_by_slug
 from api.Modules.Catalog.Models import (
-    INVOICE_STATUSES, PriceBookItem, PurchaseInvoice, PurchaseInvoiceLine, Vendor,
+    INVOICE_STATUSES, PurchaseInvoice, PurchaseInvoiceLine, Vendor,
 )
 from api.Modules.Catalog.Services.errors import (
     CatalogConflictError, CatalogNotFoundError, SameInvoiceQuestion,
@@ -41,9 +42,7 @@ from api.Modules.Catalog.Services.invoice_lines import (
     ask_again, build_lines, check_cases, make_new_items, off_the_shelves,
     put_on_shelves,
 )
-from api.Modules.Catalog.Services.item_costs import (
-    drop_invoice_costs, said_by, settle_invoice,
-)
+from api.Modules.Catalog.Services.item_costs import leave_costs, put_costs
 from api.Modules.Catalog.Services.items import live_vendor
 from api.Modules.Catalog.Services.prices import decided_at
 
@@ -268,8 +267,8 @@ def _paper(invoice: PurchaseInvoice) -> tuple[Any, ...]:
 def _verify(
     db: Session, invoice: PurchaseInvoice, by_name: str,
     answer: bool | None, *, moved: bool = False,
-) -> list[PriceBookItem]:
-    """The items it made."""
+) -> list[int]:
+    """The items that cost something else now."""
     made = make_new_items(db, invoice, by_name)
     check_cases(invoice)
     put_on_shelves(db, invoice, answer, moved=moved)
@@ -277,19 +276,18 @@ def _verify(
     invoice.verified_by_name = by_name[:120]
     if invoice.first_verified_at is None:
         invoice.first_verified_at = invoice.verified_at
-    return made
-
-
-def _new_prices(items: list[PriceBookItem]) -> None:
-    """The price of a new item was typed on the invoice, beside what the
-    item costs there: it is decided."""
-    for item in items:
+    changed = put_costs(db, invoice, by_name)
+    for item in made:
+        # Its price was typed on the invoice, beside what it costs there:
+        # it is decided.
         item.price_cost_cents = decided_at(item, int(item.cost_cents or 0))
+    return changed
 
 
-def _take_back(invoice: PurchaseInvoice, *, undone: bool) -> None:
+def _take_back(db: Session, invoice: PurchaseInvoice, *, undone: bool) -> None:
     """To be verified again. ``undone``: the person pressed Undo; was it
     the first time, it is as if it never was verified."""
+    leave_costs(db, invoice)
     if undone and invoice.first_verified_at == invoice.verified_at:
         invoice.first_verified_at = None
         off_the_shelves(invoice)
@@ -331,12 +329,7 @@ def create_invoice(
         _ask_if_same(db, invoice, numbered=True, summed=True)
     if not fields.get("verify"):
         return Saved(invoice)
-    made = _verify(db, invoice, by_name, fields.get("came_after_count"))
-    db.flush()
-    changed_costs = settle_invoice(
-        db, invoice, {}, said_by(invoice), by_name=by_name,
-    )
-    _new_prices(made)
+    changed_costs = _verify(db, invoice, by_name, fields.get("came_after_count"))
     return Saved(invoice, changed_costs, verified_now=True)
 
 
@@ -360,7 +353,6 @@ def update_invoice(
     # A changed line alone does not touch the invoice's own row.
     invoice.updated_at = utc_now()
     counted = invoice.verified_at is not None
-    was = said_by(invoice) if counted else {}
     paper = _paper(invoice)
     numbered = (int(invoice.vendor_id), str(invoice.invoice_number))
     summed = (int(invoice.vendor_id), invoice.invoice_date, int(invoice.total_cents))
@@ -418,21 +410,16 @@ def update_invoice(
     changed = _paper(invoice) != paper
     verify = changes.get("verify")
     verified_now = bool(verify) and (changed or not counted)
-    made: list[PriceBookItem] = []
+    changed_costs: list[int] = []
     if verified_now:
-        made = _verify(
+        changed_costs = _verify(
             db, invoice, by_name, changes.get("came_after_count"), moved=moved,
         )
     elif counted and (changed or verify is False):
-        _take_back(invoice, undone=not changed)
+        _take_back(db, invoice, undone=not changed)
     if moved and invoice.verified_at is None:
         ask_again(invoice)
     db.flush()
-    now = said_by(invoice) if invoice.verified_at is not None else {}
-    changed_costs = settle_invoice(
-        db, invoice, was, now, moved=moved, by_name=by_name,
-    )
-    _new_prices(made)
     return Saved(
         invoice, changed_costs, verified_now=verified_now,
         taken_back=counted and invoice.verified_at is None,
@@ -440,11 +427,12 @@ def update_invoice(
 
 
 def delete_invoice(
-    db: Session, store_id: int, invoice_id: int, *, by_name: str = "",
+    db: Session, store_id: int, invoice_id: int,
 ) -> PurchaseInvoice:
+    """Its goods are off the shelf with it; the price book stays."""
     lock_store(db, store_id)
     invoice = live_invoice(db, store_id, invoice_id)
-    drop_invoice_costs(db, invoice, by_name)
+    leave_costs(db, invoice, for_good=True)
     db.delete(invoice)
     db.flush()
     return invoice

@@ -1,4 +1,4 @@
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -652,29 +652,6 @@ describe("ItemPage: an item the store has", () => {
     await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await screen.findByText("the price book");
     expect(body(calls, `PUT ${API}/items/9`)).toMatchObject({ linked_item_id: 12 });
-  });
-
-  it("a box's own barcode is not the item's, unless a person saves it", async () => {
-    const found = scanOf({ box_of: { ...scanOf({ item: ITEM }), box_of: null } });
-    const calls = mockFetch(routes({ [`GET ${API}/products/lookup`]: { body: found } }));
-    open("/price-book/9");
-    await screen.findByRole("heading", { level: 1 });
-    await userEvent.type(box("Linked item"), "10012345678902{Enter}");
-    expect(await screen.findByText("This is the barcode of a whole box. Scan one of the items in it.")).toBeInTheDocument();
-    cleanup();
-
-    open("/price-book/new");
-    await scan("10012345678902");
-    expect(await screen.findByText("This is the barcode of a whole box. Scan one of the items in it.")).toBeInTheDocument();
-    // The cursor is still there and the next scan takes its place.
-    await userEvent.keyboard("049000006346{Enter}");
-    expect(scanBox()).toHaveValue("049000006346");
-    await userEvent.clear(scanBox());
-    // A store may sell the box itself.
-    await fillItem("10012345678902", "Box of cola", "20");
-    await userEvent.click(screen.getByRole("button", { name: "Save item" }));
-    await screen.findByText("the price book");
-    expect(body(calls, `POST ${API}/items`)).toMatchObject({ name: "Box of cola" });
   });
 
   it("must a quantity be typed only where one may be", async () => {

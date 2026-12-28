@@ -14,7 +14,7 @@ does not apply is left out on purpose, not forgotten:
    person without the box, another store, two people at once.
 2. **What the paper is**: usual, nothing to pay, a credit, a fee only,
    one delivery on two papers, half a case, a very long one, typed twice.
-3. **What the code is**: scanned, typed as printed, short, on the box,
+3. **What the code is**: scanned, typed as printed, short, a roll's,
    the store's own, nobody's, somebody else's, one of a deleted item.
 4. **When**: dated before, on and after the day of a count; an old year,
    a wrong year, ahead; before Verify, after it, after Undo.
@@ -43,12 +43,8 @@ Written `File: title`, a test is a page test (`File.test.tsx`).
 | The same in Transactions and Item movement | The sale is found, however the register wrote the code | `test_a_sale_is_found_however_its_code_is_typed` |
 | The short 8 digits of a can | Is the item of its 12 digits | `test_a_short_barcode_becomes_the_item_the_register_sells` `test_the_short_barcode_and_its_twelve_digits_are_one_item` |
 | 8 digits the store made itself | Stay as they are | `test_a_code_the_store_made_is_kept_as_it_is_sold` `test_a_code_the_store_made_is_no_short_barcode` |
-| The barcode on the box is scanned | A case of what is in it | `test_a_box_says_what_is_in_it` `test_scanning_a_box_finds_what_is_in_it` `PurchaseInvoiceForm: is a case of what is in it, also of one bought by the piece so far` `invoiceLines: a box of one bought by the piece never costs what one piece does` |
-| An item bought by the piece so far: its box, then a loose one of it, or the other way round, also saved and opened in between | One case and one piece, on two lines. (An item bought by the case, or never yet: each scan is a case) | `invoiceLines: in whatever order they are scanned, a loose one is no case` `invoiceLines: where a person said it is by the case, the next one is a case` `PurchaseInvoiceForm: saved and opened again, a loose piece is still no case` `test_a_line_remembers_that_its_box_was_scanned` |
-| The same, and nobody sells the item yet | The new item has its own barcode, not the box's | `PurchaseInvoiceForm: nobody sells it yet: the new item has its own barcode, not the box's` |
-| Its box is on the invoice, then it is added to the price book, then a loose one is scanned | The box stays a case of it, the loose one a piece | `invoiceLines: a box scanned before its item was in the price book stays a box` |
-| The box is sold under its own barcode | It is that item | `test_a_box_sold_under_its_own_barcode_is_that_item` |
-| A box barcode at a count, in a category, on the item page | Changes nothing, and says why | `CountStock: a box's own barcode counts nothing` `ItemListPage: a box's own barcode puts nothing in, and offers no new item` `ItemPage: a box's own barcode is not the item's, unless a person saves it` |
+| A roll and the can in it are both sold, each with its own barcode | Two items: each its own price, margin, cost and stock. A scan of one is never the other | `test_a_roll_and_its_can_are_two_items` `invoiceLines: a roll and the can in it have two codes: two items, two lines` |
+| A person said the item is bought by the case | The next scan is one more case | `invoiceLines: where a person said it is by the case, the next one is a case` |
 | Two barcodes that share 11 digits | Stay two items | `test_two_barcodes_with_the_same_11_digits_stay_two_items` |
 | One barcode, written two ways | One item, never two | `test_one_barcode_is_one_item_however_it_is_typed` `test_two_items_of_one_barcode_each_keep_their_own_sales` |
 | A code of zeros | One item, once | `test_a_code_of_zeros_is_an_item_once` |
@@ -119,13 +115,13 @@ Written `File: title`, a test is a page test (`File.test.tsx`).
 |---|---|---|
 | Saved, not verified | Owed; in no stock, cost or profit | `test_nothing_counts_before_verify_and_everything_at_once_after` `test_an_invoice_counts_once_it_is_verified` |
 | Verified | Stock, cost and profit at once; twice is once | `test_nothing_counts_before_verify_and_everything_at_once_after` `PurchaseInvoiceForm: a double click saves once` |
-| Undo | As if it never was, the case too | `test_undo_takes_all_of_it_back` `test_undo_takes_a_wrong_case_back_too` |
+| Undo | Its goods are off the shelf, its money out of the profit. The price book stays as it is, cost and case too | `test_undo_takes_the_goods_off_and_leaves_the_price_book` |
 | A verified one is changed | To be verified again; its old figures are out | `test_a_changed_invoice_is_to_be_verified_again` `test_changed_and_verified_in_one_save` |
 | Two lines are corrected and the total stays | To be verified again all the same | `test_a_line_changed_so_that_the_total_stays_is_another_paper` |
 | A charge turns out to be for something else | To be verified again, the money the same | `test_a_charge_that_is_for_something_else_is_another_paper` |
 | Saved again as it was, or its lines in another order | Still verified | `test_the_order_of_the_lines_is_the_same_paper` |
 | How it was paid changes | Still verified | `test_how_it_was_paid_is_no_part_of_verify` |
-| Deleted before or after Verify | All of it goes | `test_deleted_before_or_after_verify` `test_changing_and_deleting_an_invoice` |
+| Deleted before or after Verify | Its goods and its money go; the price book stays | `test_deleted_before_or_after_verify` `test_correcting_or_deleting_an_invoice_takes_no_cost_back` |
 | Two people have it open | The second is told, nothing is written over | `test_an_invoice_changed_meanwhile_is_not_written_over` `PurchaseInvoiceForm: changed by somebody else meanwhile: says so, and stays` |
 | Scanned while it is being saved | Said so, not lost in silence | `PurchaseInvoiceForm: says so when something is scanned while the invoice is being saved` |
 
@@ -178,27 +174,28 @@ Written `File: title`, a test is a page test (`File.test.tsx`).
 |---|---|---|
 | Both are sold | One shelf, counted in singles | `test_a_carton_takes_its_singles` |
 | Either is bought | One cost, shared | `test_a_carton_and_its_single_share_one_cost` |
-| Linked or taken off | No shelf and no past cost moves | `test_linking_a_carton_or_taking_it_off_keeps_the_stock` `test_a_carton_that_was_away_leaves_no_trace` |
-| How many it holds was typed wrong | Corrected everywhere, for what came and what sold on this shelf; not for what it sold before it was linked | `test_how_many_a_carton_holds_was_typed_wrong` `test_a_wrong_number_in_a_carton_is_corrected_for_what_sold_off_its_shelf` |
+| Linked or taken off | No shelf moves; each keeps the cost and case it had, today and before | `test_linking_a_carton_or_taking_it_off_keeps_the_stock` `test_what_shared_a_cost_keeps_it_on_every_day_before` `test_a_carton_taken_off_leaves_each_its_cost` `test_a_carton_taken_off_leaves_each_its_case` |
+| Linked to another single | Costs what that one does from today; the first one stays as it was | `test_a_carton_moved_to_another_single_costs_what_that_one_does` |
+| Linked, then an invoice of either is corrected or comes late | Both go together, as the single says. What the carton cost before it was linked is no word on the single | `test_a_carton_linked_after_its_invoice_goes_with_its_single` `test_an_older_invoice_corrected_never_throws_the_newer_one_back` |
+| The carton was bought first, then linked to a single that has no cost | The carton's invoice says both; corrected, both follow | `test_a_carton_brings_its_invoice_to_a_single_without_a_cost` |
+| The carton costs 12.34, one of the ten 1.23 | 12.34 stays 12.34, bought or typed, whatever is corrected since | `test_a_carton_costs_to_the_cent_what_was_paid_for_it` `test_a_cost_typed_on_a_carton_stays_when_its_invoice_is_corrected` |
+| How many it holds was typed wrong | What was bought keeps what was paid for it, the carton or the single; the other is worked out from it. What it sold since the count is counted by the new number | `test_a_number_typed_wrong_leaves_what_was_paid` `test_how_many_a_carton_holds_was_typed_wrong` `test_a_wrong_number_in_a_carton_is_corrected` `test_a_number_corrected_on_another_single_moves_the_first_ones_shelf_not` |
 | The invoice is deleted after it was linked or taken off | Comes off the shelf it went on | `test_an_invoice_deleted_after_its_carton_was_linked_or_taken_off` |
-| Its cost was kept from a shared invoice that is deleted since, another one of the same day is there | The newer of the two still counts; no past day moves later | `test_a_kept_cost_goes_on_after_its_invoice_is_deleted` |
 
 ## Cost, and prices to check
 | What happens | What is right | Test |
 |---|---|---|
 | Old stock at the old cost, new stock dearer | Each day has its own cost | `test_an_invoice_changes_the_cost_of_its_items` `test_a_random_store_is_what_the_paper_says` |
 | An older invoice typed late | Today's cost stays | `test_an_older_invoice_typed_late_leaves_todays_cost` |
-| In whatever order they are typed | The same costs | `test_the_order_they_were_typed_in_never_matters` |
+| A day gone by | The rule of today: the newest invoice of that day, or what was typed after it. An older one never takes a day from it | `test_the_days_gone_by_are_the_newest_invoices` `test_an_invoice_verified_late_says_what_it_cost_from_its_date` |
+| Dated ahead, and verified today | Says the cost from today, as an invoice of today; what is delivered or typed after it is newer | `test_an_invoice_dated_ahead_and_one_of_today` `test_an_invoice_dated_ahead_never_beats_a_later_typed_cost` |
+| The newest invoice, whatever is done to an older one | It says what the item costs today, and its case | `test_the_newest_invoice_is_todays_cost` `test_a_case_is_as_the_newest_invoice_by_the_case_says` `test_the_newest_invoice_by_the_case_says_the_case` |
+| A date typed wrong made an invoice the newest, and is corrected | Today's cost is what it is without it: the newest of the others, or what was typed after it | `test_an_invoice_moved_behind_another_gives_the_lead_back` |
 | A cost typed by hand | Stays until a newer invoice | `test_an_invoice_beats_an_older_typed_cost_and_a_typed_one_stays` |
-| Bought alone, then linked, then away again, then its paper corrected | The right figure on every day, the linked ones too | `test_a_carton_bought_before_it_was_linked_and_then_its_paper_corrected` |
-| An older paper of the same day verified after the two parted | Today's cost stays | `test_an_older_paper_of_the_same_day_verified_after_they_parted` |
-| The cost box of a carton emptied | What was typed goes, on its single and the other cartons too | `test_the_cost_box_of_a_carton_emptied` |
-| A carton taken off while another hangs on the same single, bought beside free cans or cans sent back | The other one keeps its cost on every day, also after the next invoice | `test_a_carton_taken_off_moves_no_other_carton` |
-| The number of a carton is corrected on another single, or beside another carton | Only what this one brought and sold on this shelf | `test_a_number_corrected_on_another_single_moves_the_first_ones_shelf_not` `test_a_number_corrected_is_that_cartons_alone` |
-| The cost box emptied, the carton taken off, then an older invoice verified | Today's cost stays; a newer one's counts | `test_a_cost_taken_away_then_parted_then_another_invoice` |
-| The same, and that paper is taken back or corrected later | The older paper's cost counts from there on, never nothing | `test_a_cost_taken_away_then_parted_then_its_own_paper_taken_back` `test_a_kept_cost_that_goes_holds_up_no_older_paper` |
+| An invoice was wrong and is undone or deleted | The cost it wrote stays: a person's mistake is the person's to correct, by typing the right one. Undone or deleted is the same; an older invoice does not bring its own back | `test_a_wrong_cost_is_the_persons_to_correct` `test_what_a_wrong_invoice_left_is_the_stores_own_cost` `test_a_deleted_older_invoice_is_never_todays_cost` `test_what_a_deleted_invoice_left_is_moved_by_no_older_one` |
+| It was wrong and is corrected, then verified again | The right cost, from its own date on | `test_a_corrected_invoice_keeps_its_place` `test_the_leading_invoice_corrected_still_leads` `test_the_leading_invoice_corrected_is_right_on_every_day` |
+| The cost box is emptied by hand | No cost, until somebody types one or an invoice is verified. A carton costs what the singles in it do | `test_a_cost_taken_off_by_hand_is_none` `test_a_carton_linked_with_its_cost_taken_off_costs_what_its_singles_do` |
 | The cost went up | The price does not change by itself; it is listed until decided | `test_a_cost_that_went_up_is_listed_until_decided` |
-| It went up twice in a day (an invoice, then typed), and another invoice is saved | Still listed: nobody decided | `test_a_price_to_check_stays_when_another_invoice_is_saved` |
 | A price group | One row, one decision | `test_a_price_group_is_one_row_and_one_decision` |
 | The register sells at another price | Listed until its first sale at the new one | `test_a_price_not_yet_at_the_register_is_listed` |
 
@@ -232,17 +229,28 @@ a count by hand after every step (`VERIFY_SEEDS=0-200` runs more stores).
 | What happens | Test |
 |---|---|
 | Each of the 20 things one can do to a product or an invoice, right after each other one, mostly to the same item or invoice: all 400 pairs, none of them refused or with nothing to do. The test keeps its own notebook (counted, came, sold) and asks the app nothing | `test_whatever_is_done_after_whatever` `test_no_two_steps_are_left_out` |
-| Random stores: products made, joined, recoded, sold and deleted between invoices | `test_products_and_invoices_never_harm_each_other` |
+| Random stores: products made, joined, recoded, sold and deleted between invoices. After each Verify the cost of every item is what a notebook of its own says | `test_products_and_invoices_never_harm_each_other` |
 | Random stores against a paper that shares no code with the app | `test_a_random_store_is_what_the_paper_says` |
 
 ## Known, and left as they are
 - The computer dies before Save: what was typed is gone (there is no draft).
-- One item has one barcode; a second one is another item.
-- A price kept under its cost comes to Prices to check once more after an
-  invoice that moved that cost was undone.
+- One item has one barcode; a second one is another item. A paper that
+  prints the code of the outer box is typed or scanned by the item's own.
+- An invoice that is undone or deleted takes no cost, case or price back
+  (owner, 2026-12-27: "human mistake ko human mistake hi rehne do"). Nor
+  does an item taken off a verified one.
+- A case typed on the item is the invoice's again when the newest invoice
+  that bought it by the case is corrected and verified.
+- An invoice saved before costs had dates (25 December 2026) says its cost
+  only when it is corrected, and knows of no other one of that time. No
+  store has one.
+- A price kept at a cost that was typed wrong counts as decided at it.
+- A carton's number is corrected for what came of it since it was linked;
+  what it sold before that is on the count. A new count puts it right.
 - An item with "Cashier types the price" that is deleted while its goods
   wait comes back with a price of its own: tick the box again.
-- A cost is in whole cents: a carton under half a cent a piece costs 0.
+- A cost is in whole cents: bought at under half a cent a piece, the single
+  keeps the cost it had and the carton gets its own.
 - A box of mixed items is one line with words, or typed item by item.
 - An invoice paid and then corrected to another total stays paid: the
   person changes how it was paid.

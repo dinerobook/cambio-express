@@ -15142,8 +15142,6 @@ export interface components {
         };
         /** InvoiceLineRow */
         InvoiceLineRow: {
-            /** Boxed */
-            boxed: boolean;
             /**
              * Buy Unit
              * @enum {string}
@@ -15186,11 +15184,6 @@ export interface components {
         };
         /** InvoiceLineWrite */
         InvoiceLineWrite: {
-            /**
-             * Boxed
-             * @default false
-             */
-            boxed: boolean;
             /**
              * Buy Unit
              * @default each
@@ -19848,7 +19841,6 @@ export interface components {
         };
         /** ScanLookupResponse */
         ScanLookupResponse: {
-            box_of?: components["schemas"]["ScanLookupResponse"] | null;
             /** Code */
             code: string;
             item: components["schemas"]["ItemRow"] | null;

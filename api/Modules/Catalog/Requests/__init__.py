@@ -527,9 +527,6 @@ class ScanLookupResponse(BaseModel):
     product: UniversalProductRow | None
     # The register sells it and the price book does not have it.
     register_item: RegisterItemRow | None
-    # The barcode of a whole box: what is in it, looked up the same way.
-    # Never beside an item: a carton may be sold under its own code.
-    box_of: "ScanLookupResponse | None" = None
 
 
 # ── Modisoft price book import ─────────────────────────────
@@ -598,8 +595,6 @@ class InvoiceLineWrite(BaseModel):
     # What was bought: quantity and unit cost count that.
     buy_unit:    Literal["each", "case"] = "each"
     units_per_case: int | None = Field(None, ge=1, le=1_000_000)
-    # Its box was scanned: a loose piece scanned next is no case.
-    boxed:       bool = False
     # Sent back to the vendor; the figures stay plus.
     is_return:   bool = False
     # Capped apart: their product, and what one of a big case comes to,
@@ -702,7 +697,6 @@ class InvoiceLineRow(BaseModel):
     new_price: float | None
     buy_unit: Literal["each", "case"]
     units_per_case: int | None
-    boxed: bool
     is_return: bool
     quantity: float
     unit_cost: float

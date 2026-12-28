@@ -3846,7 +3846,7 @@ export const es: Record<MessageKey, string> = {
   "inv.emptyView": "No hay facturas registradas.",
   "inv.deleteTitle": "¿Eliminar esta factura?",
   "inv.deleteMessage": "¿Eliminar la factura {number} y sus líneas? No se puede deshacer.",
-  "inv.deleteVerified": "¿Eliminar la factura {number}? Su mercancía sale de las existencias y los artículos vuelven al costo de antes. No se puede deshacer.",
+  "inv.deleteVerified": "¿Eliminar la factura {number}? Su mercancía sale de las existencias. El costo y el precio de sus artículos se quedan igual. No se puede deshacer.",
 
   // ── Purchase invoice form ──────────────────────────────────
   "invForm.loadFailed": "No se pudo cargar la factura.",
@@ -3988,7 +3988,7 @@ export const es: Record<MessageKey, string> = {
   "invForm.dateWrong": "Esta fecha no puede ser correcta. Revise el año.",
   "invForm.tooManyLines": "Una factura lleva como máximo {most} líneas. Guarde el resto como otra factura, con un 2 después de su número.",
   "invForm.dateAskTitle": "¿Es correcta esta fecha?",
-  "invForm.dateAhead": "Esta factura tiene fecha del {date}. Ese día aún no llega: su mercancía y sus costos cuentan desde entonces.",
+  "invForm.dateAhead": "Esta factura tiene fecha del {date}. Ese día aún no llega: su mercancía cuenta desde entonces.",
   "invForm.dateOld": "Esta factura tiene fecha del {date}, hace más de medio año. Su mercancía y sus costos cuentan desde ese día.",
   "invForm.dateRight": "La fecha es correcta",
   "invForm.dateChange": "Cambiar la fecha",
@@ -4362,7 +4362,6 @@ export const es: Record<MessageKey, string> = {
   "item.scanHere": "Este artículo ya está en su tienda. Cambie lo que necesite y guarde.",
   "item.scanKnown": "Nuevo en su tienda. Ya pusimos el nombre. Elija el departamento y escriba su precio.",
   "item.scanUnknown": "Nadie ha agregado este código todavía. Escriba el nombre, el departamento y el precio.",
-  "item.scanBox": "Este es el código de una caja completa. Escanee uno de los artículos que trae.",
   "item.scanBad": "Esto no es un código. Escanéelo otra vez o escriba los dígitos bajo el código de barras.",
   "item.repeat": "Repetir los últimos valores",
   "item.repeatNote": "El siguiente artículo empieza igual al que acaba de guardar.",

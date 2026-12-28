@@ -21,11 +21,6 @@ BEFORE = (
     "VARCHAR, quantity FLOAT, buy_unit VARCHAR, is_return BOOLEAN, "
     "unit_cost_cents BIGINT, line_total_cents BIGINT, shelf_item_id INTEGER, "
     "shelf_units INTEGER)",
-    "CREATE TABLE retail_price_book_item (id INTEGER PRIMARY KEY, "
-    "case_size INTEGER, case_cost_cents INTEGER, case_discount_cents INTEGER)",
-    "INSERT INTO retail_price_book_item VALUES (11, 24, 2600, 200), (12, NULL, NULL, NULL)",
-    "CREATE TABLE retail_item_cost (id INTEGER PRIMARY KEY)",
-    "INSERT INTO retail_item_cost VALUES (1)",
     "INSERT INTO tenancy_user VALUES (1, 'sam@x.com', 'Sam'), (2, 'ann@x.com', '')",
     # Adds up; typed total; freight; a credit with a discount; no date.
     "INSERT INTO retail_purchase_invoice VALUES "
@@ -51,9 +46,7 @@ def _module():
 
 
 def test_every_old_invoice_is_verified_as_of_its_save(monkeypatch):
-    from api.Modules.Catalog.Models import (
-        ItemCost, PriceBookItem, PurchaseInvoice, PurchaseInvoiceLine,
-    )
+    from api.Modules.Catalog.Models import PurchaseInvoice, PurchaseInvoiceLine
     m = _module()
     with sa.create_engine("sqlite://").begin() as conn:
         for sql in BEFORE:
@@ -64,12 +57,7 @@ def test_every_old_invoice_is_verified_as_of_its_save(monkeypatch):
         m.upgrade()
         conn.execute(sa.text(
             f"UPDATE {m.INVOICE} SET verified_at = NULL WHERE id = 1"))
-        conn.execute(sa.text(f"UPDATE {m.ITEM} SET case_size = 240 WHERE id = 11"))
         m.upgrade()             # a second run verifies nothing by itself
-        assert conn.execute(sa.text(
-            "SELECT typed_case_size, typed_case_cost_cents, typed_case_discount_cents, "
-            f"typed_case_at IS NULL FROM {m.ITEM} ORDER BY id"
-        )).all() == [(24, 2600, 200, 0), (None, None, None, 0)]
         assert conn.execute(sa.text(totals)).all() == was
         rows = conn.execute(sa.text(
             "SELECT id, subtotal_cents, other_cents, total_typed, paid_how, "
@@ -92,14 +80,9 @@ def test_every_old_invoice_is_verified_as_of_its_save(monkeypatch):
             (3, "Other charges", 0, 250, None, None, ""),
             (4, "Other charges", 1, 50, None, None, ""),
         ]
-        # No cost of before is one that was only kept, or goes by another.
-        assert conn.execute(sa.text(
-            f"SELECT kept_from, kept_items, follows FROM {m.COST}"
-        )).one() == (None, None, None)
         # The columns are the models' own.
         for table, model in (
             (m.INVOICE, PurchaseInvoice), (m.LINE, PurchaseInvoiceLine),
-            (m.ITEM, PriceBookItem), (m.COST, ItemCost),
         ):
             made = {c["name"]: c for c in sa.inspect(conn).get_columns(table)}
             for column in m._new_columns()[table]:

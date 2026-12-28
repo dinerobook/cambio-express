@@ -33,39 +33,6 @@ describe("a scanned item", () => {
       .toMatchObject({ unit: "each", caseSize: "", cost: 0.85 });
   });
 
-  it("a box of one bought by the piece never costs what one piece does", () => {
-    const box = (lines: LineDraft[], what: ReturnType<typeof scanOf>) =>
-      addScan(lines, what, false, 1, true)[0];
-    // Nobody sells it yet: 50 cents a piece was typed, by the piece.
-    const piece = withCost(withUnit(addScan([], unknown(), false)[0], "each"), 0.5);
-    expect(box([piece], unknown())).toMatchObject({
-      unit: "case", caseSize: "", cost: 0, typed: false, code: piece.code,
-    });
-    const known = withCaseSize(piece, "10");
-    expect(box([known], unknown())).toMatchObject({ unit: "case", caseSize: "10", cost: 5 });
-    // An item: what the price book says, once it says how many.
-    const bread = scanOf({ item: { ...ITEM, case_size: null, case_cost: null } });
-    const cases = box(addScan([], bread, false), bread);
-    expect(cases).toMatchObject({ unit: "case", caseSize: "", cost: 0 });
-    expect(withCaseSize(cases, "10").cost).toBe(8.5);
-  });
-
-  it("a box scanned before its item was in the price book stays a box", () => {
-    const piece = withUnit(addScan([], unknown(), false)[0], "each");
-    const boxed = addScan([piece], unknown(), false, 1, true);
-    const spark = scanOf({ code: "070000000012", item: {
-      ...ITEM, id: 77, name: "Spark", pos_code: "070000000012", cost: 0.5,
-      case_size: null, case_cost: null,
-    } });
-    const lines = addScan(boxed, spark, false);         // a loose one
-    expect(lines.map((l) => [l.itemId, l.unit, l.quantity])).toEqual([
-      [77, "each", "2"], [77, "case", "1"],
-    ]);
-    // Only its box was scanned so far: a loose one is a line of its own.
-    expect(addScan([boxed[0]], spark, false).map((l) => [l.unit, l.quantity]))
-      .toEqual([["each", "1"], ["case", "1"]]);
-  });
-
   it("asks for the case the first time it is bought", () => {
     const never = { ...ITEM, case_size: null, case_cost: null, cost: 0 };
     const [line] = addScan([], scanOf({ item: never }), false);
@@ -93,32 +60,27 @@ describe("a scanned item", () => {
   });
 });
 
-describe("a scanned box", () => {
+describe("by the case, or each", () => {
   const each = scanOf({ item: { ...ITEM, case_size: null } });
-  const some = (lines: LineDraft[]) => lines.map((l) => [l.unit, l.quantity]);
-
-  it("counts cases, and leaves the pieces bought singly alone", () => {
-    const one = addScan(addScan([], each, false), each, false, 3, true);
-    expect(some(one)).toEqual([["case", "3"], ["each", "1"]]);
-    expect(some(addScan(one, each, false))).toEqual([["each", "2"], ["case", "3"]]);
-    expect(some(addScan(one, each, false, 1, true))).toEqual([["case", "4"], ["each", "1"]]);
-  });
-
-  it("in whatever order they are scanned, a loose one is no case", () => {
-    const box = addScan([], each, false, 1, true);
-    const both = addScan(box, each, false);
-    expect(some(both)).toEqual([["each", "1"], ["case", "1"]]);
-    expect(some(addScan(both, each, false, 1, true))).toEqual([["case", "2"], ["each", "1"]]);
-  });
 
   it("the same way of buying picked again changes nothing", () => {
-    const box = withCost(addScan([], each, false, 1, true)[0], 20);
-    expect(withUnit(box, "case")).toBe(box);
+    const line = withCost(cola(), 20);
+    expect(withUnit(line, "case")).toBe(line);
   });
 
   it("where a person said it is by the case, the next one is a case", () => {
     const now = [withUnit(addScan([], each, false)[0], "case")];
-    expect(some(addScan(now, each, false))).toEqual([["case", "2"]]);
+    expect(addScan(now, each, false).map((l) => [l.unit, l.quantity]))
+      .toEqual([["case", "2"]]);
+  });
+
+  it("a roll and the can in it have two codes: two items, two lines", () => {
+    const can = { ...ITEM, id: 20, name: "Snuff can", pos_code: "070000000029", cost: 3 };
+    const roll = { ...ITEM, id: 21, name: "Snuff roll", pos_code: "070000000036", cost: 14 };
+    let lines = addScan([], scanOf({ item: can }), false);
+    lines = addScan(lines, scanOf({ item: roll }), false);
+    lines = addScan(lines, scanOf({ item: can }), false);
+    expect(lines.map((l) => [l.name, l.quantity])).toEqual([["Snuff can", "2"], ["Snuff roll", "1"]]);
   });
 });
 
@@ -194,7 +156,7 @@ describe("a code the store does not sell", () => {
     expect(lineBody(line)).toEqual({
       item_id: null, description: "070000000012", new_code: "",
       new_department_id: null, new_price: null, buy_unit: "each",
-      units_per_case: null, boxed: false, is_return: false, quantity: 2,
+      units_per_case: null, is_return: false, quantity: 2,
       unit_cost: 4.5, line_total: 9,
     });
   });
@@ -269,7 +231,6 @@ describe("a saved line", () => {
       saved({ quantity: 3, unit_cost: 11.33, line_total: 34 }),
       saved({ buy_unit: "each", units_per_case: null, quantity: 5, unit_cost: 0.85, line_total: 4.25 }),
       saved({ is_return: true }),
-      saved({ boxed: true }),
       saved({ units_per_case: 1 }),
       saved({ item_id: null, item_name: "", item_pos_code: "", item_case_size: null, item_case_cost: null, item_cost: null, item_price: null, description: "Fuel charge", buy_unit: "each", units_per_case: null, quantity: 1, unit_cost: 2.21, line_total: 2.21 }),
       saved({ item_id: null, item_name: "", item_pos_code: "", item_case_size: null, item_case_cost: null, item_cost: null, item_price: null, description: "Spark", new_code: "070000000012", new_department_id: 2, new_price: 2.49, units_per_case: 12 }),
@@ -279,7 +240,7 @@ describe("a saved line", () => {
         description: line.description, new_code: line.new_code,
         new_department_id: line.new_department_id, new_price: line.new_price,
         buy_unit: line.buy_unit, units_per_case: line.units_per_case,
-        boxed: line.boxed, is_return: line.is_return, quantity: line.quantity,
+        is_return: line.is_return, quantity: line.quantity,
         unit_cost: line.unit_cost, line_total: line.line_total,
       });
     }

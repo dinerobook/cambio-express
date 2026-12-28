@@ -15,7 +15,6 @@ import {
 } from "../lib/itemLists";
 import { marginOf } from "../lib/itemPrice";
 import { hasPermission } from "../lib/permissions";
-import { scanTrouble } from "../lib/scanWords";
 import { useInTurn } from "../lib/useInTurn";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
 import { ItemListModal } from "../components/ItemLists";
@@ -131,8 +130,8 @@ function ItemsOfList({ kind, row }: { kind: ItemListKind; row: ItemListRow }) {
       const found = await lookupScanCode(wanted);
       item = found.item;
       if (!item) {
-        setNotice(found.kind === "invalid" || found.box_of != null
-          ? { tone: "error", text: scanTrouble(found) }
+        setNotice(found.kind === "invalid"
+          ? { tone: "error", text: t("item.scanBad") }
           : {
             tone: "warning", scan: found,
             text: t("itemList.notInBook", { code: wanted }),

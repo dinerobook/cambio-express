@@ -132,7 +132,6 @@ def _line_row(
         ),
         buy_unit=line.buy_unit,
         units_per_case=line.units_per_case,
-        boxed=bool(line.boxed),
         is_return=bool(line.is_return),
         quantity=float(line.quantity or 0),
         unit_cost=line.unit_cost,
@@ -427,9 +426,7 @@ def delete_invoice_route(
     sid = resolve_store_scope(claims)
     require_permission(claims, "purchases", "delete")
     try:
-        invoice = delete_invoice(
-            db, sid, invoice_id, by_name=operator_display_name(claims),
-        )
+        invoice = delete_invoice(db, sid, invoice_id)
     except _REFUSALS as exc:
         raise _refused(exc)
     audit_operator(

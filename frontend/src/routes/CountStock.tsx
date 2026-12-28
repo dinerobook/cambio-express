@@ -9,7 +9,6 @@ import {
 import { apiErrorMessage } from "../lib/api";
 import { fmtQuantity } from "../lib/formatters";
 import type { ItemArrival } from "../lib/itemForm";
-import { scanTrouble } from "../lib/scanWords";
 import {
   countTotal, ONE, packKey, type Counts,
 } from "../lib/stockCount";
@@ -136,8 +135,8 @@ export default function CountStock() {
     try {
       const found = await lookupScanCode(wanted);
       if (!found.item) {
-        setNotice(found.kind === "invalid" || found.box_of != null
-          ? { tone: "error", text: `${wanted}: ${scanTrouble(found)}` }
+        setNotice(found.kind === "invalid"
+          ? { tone: "error", text: `${wanted}: ${t("item.scanBad")}` }
           : {
             tone: "warning", scan: found,
             text: t("itemList.notInBook", { code: wanted }),

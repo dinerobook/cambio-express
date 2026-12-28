@@ -3,11 +3,10 @@
 The list of every scenario, with what is right and the test that holds
 it, is ``api/Modules/Catalog/SCENARIOS.md``. These are the ones the
 rules of the other files did not ask for by themselves: how a paper
-prints a code, the barcode on the box, the same paper twice, a wrong
-year, a paper that comes to nothing, an item deleted while its goods
-wait, credits, deposits and fees.
+prints a code, the same paper twice, a wrong year, a paper that comes to
+nothing, an item deleted while its goods wait, credits, deposits and
+fees.
 """
-import random
 import time
 from datetime import datetime, timedelta
 from urllib.parse import quote
@@ -15,9 +14,7 @@ from urllib.parse import quote
 import pytest
 
 from api.Core.Clock import utc_now
-from api.Modules.Catalog.Services.barcodes import (
-    check_digit, clean_code, inside_box, normalize_scan_code,
-)
+from api.Modules.Catalog.Services.barcodes import clean_code
 from tests._modules import give_admin_boxes
 from tests.Modules.Catalog.test_stock import _sell
 from tests.Modules.Catalog.test_verify import (  # noqa: F401
@@ -30,7 +27,6 @@ PRINTED = (
     "28400-72468", "28400 72468", "0 28400 72468 5", "0-28400-72468-5",
     "028400-724685", "28400\u201372468", "00028400724685", "2840072468", UPC,
 )
-BOX = "10028400724682"      # a box of them
 
 
 def _look(client, h, code):
@@ -152,49 +148,6 @@ def test_a_percent_sign_in_a_search_is_a_percent_sign(client, h, vendor, day, ty
     _save(client, h, vendor, day(1), "a_b 100%")
     found = _call(client, h, "get", f"/invoices?q={quote(typed)}")["rows"]
     assert [row["invoice_number"] for row in found] == ["a_b 100%"]
-
-
-# ── The barcode on the box ─────────────────────────────────
-
-
-def test_a_box_says_what_is_in_it():
-    """Digits 2 to 13 are the item's own without its check digit; the
-    first one is only a number for the box (GS1 General Specifications)."""
-    assert inside_box(BOX) == UPC
-    assert inside_box("1 00 28400 72468 2") == UPC
-    dice = random.Random(1)
-    for _ in range(500):
-        body = "".join(dice.choice("0123456789") for _ in range(11))
-        item = body + str(check_digit(body))
-        for first in "12345678":
-            box = f"{first}0{body}"
-            box += str(check_digit(box))
-            assert normalize_scan_code(inside_box(box)).key == item.zfill(14)
-    # By weight, no box, a wrong check digit, an item's own barcode.
-    for other in ("90028400724688", "00028400724685", "10028400724683", UPC, "1", ""):
-        assert inside_box(other) is None
-
-
-def test_scanning_a_box_finds_what_is_in_it(client, h):
-    assert _look(client, h, BOX)["box_of"] == {
-        **_look(client, h, UPC), "code": UPC, "item": None}
-    chips = _add(client, h, UPC, name="Chips", case_size=8)
-    found = _look(client, h, BOX)
-    assert (found["item"], found["box_of"]["item"]["id"]) == (None, chips["id"])
-    # The item's own barcode is no box.
-    assert _look(client, h, UPC)["box_of"] is None
-
-
-def test_a_box_sold_under_its_own_barcode_is_that_item(client, h, test_store_id):
-    _add(client, h, UPC, name="Chips")
-    box = _add(client, h, BOX, name="Box of chips")
-    found = _look(client, h, BOX)
-    assert (found["item"]["id"], found["box_of"]) == (box["id"], None)
-    # Not in the price book, but the register sells it as it is.
-    _call(client, h, "delete", f"/items/{box['id']}")
-    _sell(test_store_id, BOX, utc_now())
-    found = _look(client, h, BOX)
-    assert found["register_item"] is not None and found["box_of"] is None
 
 
 # ── The same paper twice ───────────────────────────────────
@@ -635,19 +588,6 @@ def test_half_a_case(client, h, vendor, day):
     _new(client, h, vendor, day(), {**line, "is_return": True}, verify=True,
          came_after_count=True)
     assert _on_hand(client, h, item) == 10
-
-
-def test_a_line_remembers_that_its_box_was_scanned(client, h, vendor, day):
-    """Read again it says so; by the piece there is no box."""
-    item = _add(client, h, UPC)
-    line = _line(item, 1, 24, buy_unit="case", units_per_case=24)
-    bill = _new(client, h, vendor, day(), {**line, "boxed": True}, line,
-                {**_line(item, 1, 2), "boxed": True})
-    assert [row["boxed"] for row in bill["lines"]] == [True, False, False]
-    # Nothing Verify vouches for: it stays verified without it.
-    done = _put(client, h, bill, verify=True)
-    again = [{**row, "boxed": False} for row in _as_sent(done)["lines"]]
-    assert _put(client, h, done, lines=again)["verified_at"] is not None
 
 
 def test_an_item_is_renamed_recoded_and_repriced_while_its_paper_waits(

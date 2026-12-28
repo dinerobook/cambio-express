@@ -31,8 +31,7 @@ from api.Modules.Catalog.Services.errors import (
     CatalogConflictError, CatalogNotFoundError, GroupPriceQuestion,
 )
 from api.Modules.Catalog.Services.item_costs import (
-    case_now, family_of, family_root, forget_cost, join_cost, part_ways,
-    settle_costs, share_cost, type_case,
+    family_root, put_again, share_cost,
 )
 from api.Modules.Catalog.Services.item_lists import (
     find_row, others_at_another_price, price_group,
@@ -250,7 +249,6 @@ _MONEY = {
 
 def _put(item: PriceBookItem, fields: dict[str, Any]) -> None:
     """The fields that were sent, on the item."""
-    case = case_now(item)
     for key in _PLAIN:
         if key in fields:
             setattr(item, key, fields[key])
@@ -261,8 +259,6 @@ def _put(item: PriceBookItem, fields: dict[str, Any]) -> None:
         if key in fields:
             value = fields[key]
             setattr(item, column, None if value is None else to_cents(value))
-    if case_now(item) != case:
-        type_case(item)
     if "nacs_code" in fields:
         item.nacs_code = str(fields["nacs_code"] or "").strip() or None
     if "receipt_name" in fields:
@@ -305,15 +301,19 @@ def _roots(item: PriceBookItem, fields: dict[str, Any]) -> set[int]:
     return found
 
 
-def _free_packs(db: Session, item: PriceBookItem) -> list[PriceBookItem]:
+def _free_packs(db: Session, item: PriceBookItem) -> None:
     """What holds this item stands alone: the item is deleted, or it
     becomes a carton itself (only deleted ones hold it then)."""
-    packs = db.query(PriceBookItem).filter_by(
+    for pack in db.query(PriceBookItem).filter_by(
         store_id=item.store_id, pack_of_item_id=item.id,
-    ).all()
-    for pack in packs:
+    ):
         pack.pack_of_item_id = pack.pack_units = None
-    return packs
+
+
+def _cost_in_singles(db: Session, store_id: int, fields: dict[str, Any]) -> int:
+    """What the singles in a carton cost now."""
+    single = live_item(db, store_id, int(fields["pack_of_item_id"]))
+    return int(single.cost_cents or 0) * int(fields.get("pack_units") or 0)
 
 
 def _price_the_group(
@@ -343,9 +343,7 @@ def create_item(
     the item still links to a shared product that already exists, but
     never creates one under that name (Services/products.py).
 
-    A cost that is sent was typed. A carton without one costs what its
-    single does; its own is typed on it once it is there, and so is the
-    right number in one that was deleted: one road with ``update_item``."""
+    A carton without a cost of its own costs what its single does."""
     lock_store(db, store_id)
     pos_code, code_format = _code(fields)
     name = _name(fields)
@@ -360,37 +358,22 @@ def create_item(
             f'An item with scan code "{item.pos_code}" already exists.'
         )
     _check_links(db, store_id, fields, int(item.id) if item is not None else None)
-    shared: list[PriceBookItem] = []
-    came_back, pack_was = item is not None, item and item.pack_of_item_id
-    costs = to_cents(fields.get("cost") or 0)
-    typed = costs > 0
-    then: dict[str, Any] = {}
-    if fields.get("pack_of_item_id") is not None:
-        if typed:
-            then["cost"], typed = fields["cost"], False
-        units = fields.get("pack_units")
-        if pack_was == fields["pack_of_item_id"] and units != item.pack_units:
-            then["pack_units"] = units
-            fields = {**fields, "pack_units": item.pack_units}
-        single = live_item(db, store_id, int(fields["pack_of_item_id"]))
-        costs = int(single.cost_cents or 0) * int(fields.get("pack_units") or 0)
+    costs = typed = to_cents(fields.get("cost") or 0)
+    if not typed and fields.get("pack_of_item_id") is not None:
+        costs = _cost_in_singles(db, store_id, fields)
     if item is None:
         item = PriceBookItem(store_id=store_id, pos_code=pos_code)
         near = _near(db, store_id, pos_code)
+        was = shelves(db, store_id, _roots(item, fields) | near)
     else:
         near = _near(db, store_id, pos_code, str(item.pos_code))
-    was = shelves(db, store_id, _roots(item, fields) | near)
-    if came_back:
+        was = shelves(db, store_id, _roots(item, fields) | near)
         # A deleted item of this code comes back with what was typed
-        # now: nothing typed on it before stays behind. What its invoices
-        # say still holds where nothing is typed.
-        shared = family_of(db, item)
+        # now: nothing it had before stays behind.
         blank = PriceBookItem.__table__.columns
         for key in (*_PLAIN, *_TEXT, *_MONEY.values(), "nacs_code", "receipt_name"):
             default = blank[key].default
             setattr(item, key, None if default is None else default.arg)
-        type_case(item)
-        item.typed_case_at = None
         item.price_cost_cents = 0       # nobody decided this price yet
         if costs:
             item.cost_cents = 0         # decided now, be it the same again
@@ -405,23 +388,15 @@ def create_item(
     db.add(item)
     if not set_price_and_cost(
         db, item, by=by, price_cents=to_cents(fields.get("price") or 0),
-        cost_cents=costs, dated=typed,
+        cost_cents=costs,
     ):
         db.flush()
-    if came_back and not typed:
-        forget_cost(db, item)
     if item.pack_of_item_id is not None:
         _free_packs(db, item)
-    if item.pack_of_item_id is None or item.pack_of_item_id != pack_was:
-        part_ways(db, shared)
-    if item.pack_of_item_id is not None:
-        join_cost(db, item, by)
+        if typed:
+            share_cost(db, item, by)
     keep_shelves(db, store_id, was)
     link_item(db, item, source=source, named=share_name)
-    db.flush()
-    if then:
-        update_item(db, store_id, int(item.id), then, by=by)
-    # Last: a price is decided beside what the others cost from now on.
     _price_the_group(
         db, item, by, agreed=bool(fields.get("price_whole_group")),
     )
@@ -443,7 +418,6 @@ def update_item(
     named = not re.fullmatch(r"Item \d+", name_was)
     # A new scan code or another single changes nothing on the shelf.
     was: dict[int, Stock] = {}
-    shared: list[PriceBookItem] = []
     relinked = (
         changes.get("pack_of_item_id", item.pack_of_item_id)
         != item.pack_of_item_id
@@ -452,7 +426,6 @@ def update_item(
     if recoded or relinked:
         near = _near(db, store_id, code_was, _code(changes)[0]) if recoded else set()
         was = shelves(db, store_id, _roots(item, changes) | near)
-        shared = family_of(db, item)
     if "pos_code" in changes:
         pos_code, code_format = _code(changes)
         if recoded:
@@ -471,35 +444,37 @@ def update_item(
     costs = to_cents(changes["cost"]) if "cost" in changes else cost_was
     if changes.get("pack_of_item_id") is not None and pack_was[0] is None:
         forget_counts(db, item)
-        shared += _free_packs(db, item)
+        _free_packs(db, item)
     _put(item, changes)
     pack_is = (item.pack_of_item_id, item.pack_units)
-    if pack_is[0] != pack_was[0]:
-        part_ways(db, shared)
-    elif pack_is != pack_was:
+    if pack_is[0] == pack_was[0] and pack_is != pack_was:
         db.flush()
         holds_now(db, item)
-    # The carton of another now, its own cost taken off: as a new carton
-    # without one, it says nothing about what the singles cost.
-    emptied = not costs and pack_is[0] not in (None, pack_was[0])
-    if pack_is[0] is not None and pack_is != pack_was and not emptied:
-        join_cost(db, item, by)
-    # As if it was linked first, and its cost typed after.
-    typed = "cost" in changes and costs != int(item.cost_cents or 0)
+    # A carton that was linked, or holds another number now, costs what
+    # the singles in it do, unless its own cost was typed with it. So does
+    # one whose cost box was emptied. Where the single has no cost yet,
+    # the carton brings its own. Another number in it, or a single with no
+    # cost, and an invoice said the cost: it says it again, for both.
+    moved = pack_is != pack_was
+    share = "cost" in changes and (costs != cost_was or moved)
+    linked = pack_is[0] != pack_was[0]
+    if moved and not share and pack_is[0] is not None and not (
+        linked and _cost_in_singles(db, store_id, changes)
+    ) and put_again(db, item, by, linked=linked):
+        costs, moved = int(item.cost_cents or 0), False
+    if pack_is[0] is not None and (moved or share) and not (share and costs):
+        in_singles = _cost_in_singles(db, store_id, dict(
+            pack_of_item_id=pack_is[0], pack_units=pack_is[1],
+        ))
+        costs, share = in_singles or costs, not in_singles
     set_price_and_cost(
-        db, item, by=by,
+        db, item, by=by, cost_cents=costs,
         price_cents=(
             to_cents(changes["price"]) if "price" in changes else price_was
         ),
-        cost_cents=costs if typed or emptied else int(item.cost_cents or 0),
-        dated=not costs or pack_is[0] is None,      # else ``share_cost`` does
     )
-    if emptied:
-        join_cost(db, item, by)
-    elif typed:
+    if share:
         share_cost(db, item, by)
-        if not costs:       # what its invoices say
-            settle_costs(db, store_id, {family_root(item)}, by=by)
     keep_shelves(db, store_id, was)
     # A new code (or a first real name) may now match a shared
     # product; an item saved before the catalog existed links here.
@@ -531,7 +506,7 @@ def delete_item(db: Session, store_id: int, item_id: int) -> PriceBookItem:
         store_id=store_id, linked_item_id=item.id,
     ).update({PriceBookItem.linked_item_id: None}, synchronize_session=False)
     was = shelves(db, store_id, _near(db, store_id, str(item.pos_code)))
-    part_ways(db, [item, *_free_packs(db, item)])
+    _free_packs(db, item)
     item.is_active = False
     keep_shelves(db, store_id, was)
     forget_deleted(db, item)

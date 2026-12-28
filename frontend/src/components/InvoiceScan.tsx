@@ -58,8 +58,7 @@ export function InvoiceScan({
   /** Which way the next scan goes. */
   sentBack: boolean;
   onSentBack: (back: boolean) => void;
-  /** `box`: the barcode was the whole box's; `found` is what is in it. */
-  onFound: (found: ScanLookup, sentBack: boolean, times: number, box: boolean) => void;
+  onFound: (found: ScanLookup, sentBack: boolean, times: number) => void;
   /** Something scanned is not on the invoice yet: it must not be saved
    *  without it. */
   onWaiting: (waiting: Waiting) => void;
@@ -131,7 +130,7 @@ export function InvoiceScan({
     void inTurn(async () => onFound({
       code: item.pos_code, kind: "custom", note: "", item, product: null,
       register_item: null,
-    }, sentBack, 1, false));
+    }, sentBack, 1));
   }
 
   // ── By its code ──
@@ -147,7 +146,7 @@ export function InvoiceScan({
         if (found.kind === "invalid") {
           miss(wanted, back, t("item.scanBad"), false, times);
         } else {
-          onFound(found.box_of ?? found, back, times, found.box_of != null);
+          onFound(found, back, times);
         }
       } catch (err) {
         miss(wanted, back, apiErrorMessage(err, t("item.findFailed")), true, times);

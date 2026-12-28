@@ -126,7 +126,6 @@ def build_lines(
             quantity=quantity,
             buy_unit="case" if by_case else "each",
             units_per_case=line.get("units_per_case") if by_case else None,
-            boxed=(by_case and bool(line.get("boxed"))) or None,
             is_return=bool(line.get("is_return")),
             unit_cost_cents=unit_cost_cents,
             # The printed extended amount wins when keyed; otherwise

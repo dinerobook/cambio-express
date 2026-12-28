@@ -23,10 +23,11 @@ Nothing is stored but the counts: a day booked again, or an invoice
 corrected, is right by itself. Setting an item up another way (a new scan
 code, a carton linked or taken off) never changes how many are left
 (``keep_shelves``): what sold under the old way stays on the
-count (``sold_then``), and what came in stays on the shelf it was put
+count (``sold_before``), and what came in stays on the shelf it was put
 on (``PurchaseInvoiceLine.shelf_item_id``). How many a carton holds is a
-fact about it: corrected, it is right for what came and what sold on this
-shelf, and for nothing it sold while it stood alone (``holds_now``).
+fact about it: corrected, it is right for what came of it on this shelf
+(``holds_now``) and what sold under the code it has now; what stays on the
+count was counted by the old number.
 """
 from __future__ import annotations
 
@@ -64,20 +65,9 @@ class Stock:
     item: PriceBookItem
     count: ItemCount
     received: float = 0.0
-    # (Item, singles in one of it) → how many of it were sold.
-    sales: dict[tuple[int, int], float] = field(default_factory=dict)
+    sold: float = 0.0
     # The cartons (and other packs) that hold it.
     packs: list[PriceBookItem] = field(default_factory=list)
-
-    @property
-    def sold(self) -> float:
-        return float(self.count.sold_before or 0) + sum(
-            quantity * units for (_, units), quantity in self.sales.items()
-        )
-
-    def add_sale(self, item_id: int, units: int, quantity: float) -> None:
-        key = (item_id, units)
-        self.sales[key] = self.sales.get(key, 0.0) + quantity
 
     @property
     def on_hand(self) -> float:
@@ -196,11 +186,11 @@ def _add_sold(db: Session, store_id: int, stocks: dict[int, Stock]) -> None:
     from api.Modules.PosImport.Services.naxml import LINE_STATUS_NORMAL
     from api.Modules.PosImport.Services.transactions import counts_toward_sales
 
-    # Register code → the shelf, the item and how many singles. Asked
+    # Register code → the shelf it is sold off and how many singles. Asked
     # of every live item, so a shelf is the same whichever are asked for
     # and an item nobody counted keeps its sales too.
     mine = {
-        str(member.pos_code): (stock, int(member.id), pack_size(member))
+        str(member.pos_code): (stock, pack_size(member))
         for stock in stocks.values() for member in (*stock.packs, stock.item)
     }
     near = near_codes(mine)
@@ -220,7 +210,7 @@ def _add_sold(db: Session, store_id: int, stocks: dict[int, Stock]) -> None:
     until: date | None = None
     for day in sorted({s.count.counted_on for s in stocks.values()}, reverse=True):
         # Every line around the day, by the minute.
-        of_day = [c for c, (s, *_) in by_code.items() if s.count.counted_on == day]
+        of_day = [c for c, (s, _) in by_code.items() if s.count.counted_on == day]
         lines = (
             db.query(
                 PosTransactionLine.pos_code, PosTransactionLine.quantity,
@@ -244,9 +234,9 @@ def _add_sold(db: Session, store_id: int, stocks: dict[int, Stock]) -> None:
             found = by_code.get(code)
             if found is None or found[0].count.counted_on != day or at is None:
                 continue
-            stock, item_id, units = found
+            stock, units = found
             if at > utc_to_local(stock.count.counted_at, zone):
-                stock.add_sale(item_id, units, signed_quantity(quantity, amount))
+                stock.sold += signed_quantity(quantity, amount) * units
         # Whole days after that, each read once: they count for every
         # item counted on this day or before.
         days = db.query(
@@ -262,16 +252,8 @@ def _add_sold(db: Session, store_id: int, stocks: dict[int, Stock]) -> None:
         for code, quantity in days.group_by(PosItemDaySale.pos_code):
             found = by_code.get(code)
             if found is not None and found[0].count.counted_on <= day:
-                found[0].add_sale(found[1], found[2], float(quantity or 0))
+                found[0].sold += float(quantity or 0) * found[1]
         until = day + _AROUND
-
-
-def _sold_then(count: ItemCount) -> dict[tuple[int, int], float]:
-    out: dict[tuple[int, int], float] = {}
-    for item_id, units, quantity in count.sold_then or ():
-        key = (int(item_id), int(units))
-        out[key] = out.get(key, 0.0) + float(quantity)
-    return out
 
 
 def _stocks(
@@ -283,7 +265,8 @@ def _stocks(
     )
     stocks = {
         int(item.id): Stock(
-            item, counts[int(item.id)], sales=_sold_then(counts[int(item.id)]),
+            item, counts[int(item.id)],
+            sold=float(counts[int(item.id)].sold_before or 0),
         )
         for item in items if int(item.id) in counts
     }
@@ -389,35 +372,23 @@ def shelves(
 
 def keep_shelves(db: Session, store_id: int, was: dict[int, Stock]) -> None:
     """After an item was set up another way: ``was`` is what the shelves
-    were before, and they still are, item by item."""
+    were before, and they still are."""
     for item_id, now in shelves(db, store_id, set(was)).items():
-        then, sold = _sold_then(now.count), was[item_id].sales
-        kept = {
-            key: then.get(key, 0.0) + sold.get(key, 0.0) - now.sales.get(key, 0.0)
-            for key in {**then, **sold, **now.sales}
-        }
-        now.count.sold_then = [
-            [*key, quantity] for key, quantity in sorted(kept.items()) if quantity
-        ] or None
+        now.count.sold_before = (
+            float(now.count.sold_before or 0) + was[item_id].sold - now.sold
+        )
     db.flush()
 
 
 def holds_now(db: Session, carton: PriceBookItem) -> None:
-    """How many it holds was typed wrong: it always held as many as it
-    says now, for what came and what sold on its single's shelf."""
-    store_id, single, units = (
-        int(carton.store_id), int(carton.pack_of_item_id), pack_size(carton),
-    )
+    """How many it holds was typed wrong: what came of it held as many as
+    it says now. What it sold is counted by that number anyway."""
     db.query(PurchaseInvoiceLine).filter_by(
-        item_id=carton.id, shelf_item_id=single,
-    ).update({PurchaseInvoiceLine.shelf_units: units}, synchronize_session="fetch")
-    count = last_counts(db, store_id, [single]).get(single)
-    if count is not None and count.sold_then:
-        count.sold_then = [
-            [item_id, units if item_id == carton.id else held, quantity]
-            for item_id, held, quantity in count.sold_then
-        ]
-    db.flush()
+        item_id=carton.id, shelf_item_id=carton.pack_of_item_id,
+    ).update(
+        {PurchaseInvoiceLine.shelf_units: pack_size(carton)},
+        synchronize_session="fetch",
+    )
 
 
 def forget_counts(db: Session, item: PriceBookItem) -> int:

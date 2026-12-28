@@ -15164,10 +15164,6 @@
       "InvoiceLineRow": {
         "additionalProperties": false,
         "properties": {
-          "boxed": {
-            "title": "Boxed",
-            "type": "boolean"
-          },
           "buy_unit": {
             "enum": [
               "each",
@@ -15316,7 +15312,6 @@
           "new_price",
           "buy_unit",
           "units_per_case",
-          "boxed",
           "is_return",
           "quantity",
           "unit_cost",
@@ -15328,11 +15323,6 @@
       "InvoiceLineWrite": {
         "additionalProperties": false,
         "properties": {
-          "boxed": {
-            "default": false,
-            "title": "Boxed",
-            "type": "boolean"
-          },
           "buy_unit": {
             "default": "each",
             "enum": [
@@ -26254,16 +26244,6 @@
       "ScanLookupResponse": {
         "additionalProperties": false,
         "properties": {
-          "box_of": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ScanLookupResponse"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "code": {
             "title": "Code",
             "type": "string"

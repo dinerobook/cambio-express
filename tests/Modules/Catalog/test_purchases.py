@@ -4,6 +4,7 @@ an item cost on which day, and the price to look at when a cost goes up.
 * cost of one = the item's lines / the single items on them, free goods
   averaged in; goods sent back and an all-free item change no cost;
 * an older invoice typed late never changes today's cost;
+* an invoice undone, corrected or deleted takes no cost back;
 * a carton and its single share one cost;
 * a price changes only when a person says so, and the register still
   selling at the old one does not undo it.
@@ -176,22 +177,28 @@ def test_an_invoice_beats_an_older_typed_cost_and_a_typed_one_stays(
     assert _item(client, h, item)["cost"] == 1.4
 
 
-def test_changing_and_deleting_an_invoice(client, h, day, vendor):
+def test_correcting_or_deleting_an_invoice_takes_no_cost_back(
+    client, h, day, vendor,
+):
+    """What an item costs is the person's to correct (owner, 2026-12-27)."""
     a, b = _add(client, h, "1", cost=1), _add(client, h, "2")
     first = _buy(client, h, vendor, day(9), _each(a, 1, 1.1))
     saved = _buy(client, h, vendor, day(3), _each(a, 1, 1.5))
     url = f"/invoices/{saved['invoice']['id']}"
-    # The line was for another item.
+    # The line was for another item: that one costs it now too.
     changed = _call(client, h, "put", url, lines=[_each(b, 1, 1.5)])
-    assert changed["items_cost_updated"] == 2
-    assert (_item(client, h, a)["cost"], _item(client, h, b)["cost"]) == (1.1, 1.5)
+    assert changed["items_cost_updated"] == 1
+    assert (_item(client, h, a)["cost"], _item(client, h, b)["cost"]) == (1.5, 1.5)
     # Moved to an earlier date: its cost begins then.
     _call(client, h, "put", url, invoice_date=day(20))
     assert _cost_on(b, day(20)) == 150
     _call(client, h, "delete", url)
-    assert _item(client, h, b)["cost"] == 0
     _call(client, h, "delete", f"/invoices/{first['invoice']['id']}")
-    assert _item(client, h, a)["cost"] == 1
+    assert (_item(client, h, a)["cost"], _item(client, h, b)["cost"]) == (1.5, 1.5)
+    assert (_cost_on(a, day(9)), _cost_on(b, day(20))) == (110, 150)
+    # The next one verified says what it costs, of whatever date it is.
+    _buy(client, h, vendor, day(12), _each(a, 1, 1.2))
+    assert _item(client, h, a)["cost"] == 1.2
 
 
 def test_the_purchases_of_an_item(client, h, day, vendor):
@@ -347,9 +354,9 @@ def test_the_leading_invoice_corrected_still_leads(client, h, vendor, day):
     assert _item(client, h, item)["cost"] == 2.5
     _again(client, h, bill, _each(item, cost=2.5), invoice_date=day(9))
     assert _item(client, h, item)["cost"] == 2.5
-    # Taken off the invoice: back to what was typed.
+    # Taken off the invoice: it stays as it is.
     _again(client, h, bill)
-    assert _item(client, h, item)["cost"] == 1
+    assert _item(client, h, item)["cost"] == 2.5
 
 
 def _from_before_costs_had_dates(item, cost_cents, since):
@@ -375,11 +382,12 @@ def test_invoices_from_before_costs_had_dates(client, h, vendor, day):
     _again(client, h, old, _each(item, 10, 1.0), notes="paid",
            invoice_date=day(100))
     assert _item(client, h, item)["cost"] == 1.5
-    # Really corrected, or an older one typed late: its days, not today.
+    # Really corrected, it is the only one that says a cost (SCENARIOS,
+    # "Known"). The next delivery is newer.
     _again(client, h, old, _each(item, 10, 1.1))
-    assert _item(client, h, item)["cost"] == 1.5
-    _buy(client, h, vendor, day(60), _each(item, 1, 0.9))
-    assert _item(client, h, item)["cost"] == 1.5
+    assert _item(client, h, item)["cost"] == 1.1
+    _buy(client, h, vendor, day(1), _each(item, 1, 1.6))
+    assert _item(client, h, item)["cost"] == 1.6
 
 
 def test_the_case_follows_a_correction_at_the_same_cost(client, h, vendor, day):
@@ -392,19 +400,6 @@ def test_the_case_follows_a_correction_at_the_same_cost(client, h, vendor, day):
     _call(client, h, "put", f"/items/{item['id']}", case_size=6)
     _again(client, h, bill, _case(item, 2, 12, 12), notes="paid")
     assert _item(client, h, item)["case_size"] == 6
-
-
-def test_a_first_cost_typed_wrong_is_no_rise(client, h, vendor, day):
-    item = _add(client, h, "1", price=3)
-    bill = _buy(client, h, vendor, day(2), _each(item, cost=0.5))
-    _again(client, h, bill, _each(item, cost=1.5))
-    assert _call(client, h, "get", "/price-checks")["costs_up"] == []
-    # Deleted, and the next one is the first.
-    _call(client, h, "delete", f"/invoices/{bill['invoice']['id']}")
-    _buy(client, h, vendor, day(1), _each(item, cost=1.8))
-    assert _call(client, h, "get", "/price-checks")["costs_up"] == []
-    _buy(client, h, vendor, day(), _each(item, cost=2.2))
-    assert len(_call(client, h, "get", "/price-checks")["costs_up"]) == 1
 
 
 def test_a_typed_cost_is_the_cartons_too(client, h):
@@ -423,11 +418,10 @@ def test_a_typed_cost_is_the_cartons_too(client, h):
     # Saved with the cost it has: nothing moves.
     _call(client, h, "put", f"/items/{single['id']}", cost=4.2, name="Box")
     assert _item(client, h, carton)["cost"] == 42
-    # Another number in it: 42 was typed on the carton and stays. What is
-    # typed on the single goes by the number.
+    # Another number in it: as its page says, so many singles.
     _call(client, h, "put", f"/items/{carton['id']}", pack_units=20)
-    assert _item(client, h, carton)["cost"] == 42
-    assert _item(client, h, single)["cost"] == 2.1
+    assert _item(client, h, carton)["cost"] == 84
+    assert _item(client, h, single)["cost"] == 4.2
     _call(client, h, "put", f"/items/{single['id']}", cost=3)
     _call(client, h, "put", f"/items/{carton['id']}", pack_units=30)
     assert _item(client, h, carton)["cost"] == 90
@@ -444,19 +438,19 @@ def _put(client, h, saved, **fields):
     return _call(client, h, "put", f"/invoices/{saved['invoice']['id']}", **fields)
 
 
-def test_the_newest_invoice_left_takes_over(client, h, vendor, day):
+def test_the_newest_invoice_is_todays_cost(client, h, vendor, day):
     """Typed today at 1.00, then two bills of some days ago: the state
     of every new store."""
     def item_with(code, *bills):
         item = _add(client, h, code, cost=1)
         return item, [_buy(client, h, vendor, day(back), _case(item, 1, cost, 10))
                       for back, cost in bills]
-    # The newer one deleted: the other one is the newest now.
+    # The newer one deleted: it stays as it is.
     a, (newer, _) = item_with("1", (3, 20), (5, 30))
     assert _cost(client, h, a) == 2
     _call(client, h, "delete", f"/invoices/{newer['invoice']['id']}")
     now = _item(client, h, a)
-    assert (now["cost"], now["case_cost"]) == (3, 30)
+    assert (now["cost"], now["case_cost"]) == (2, 20)
     # An older one moved past the other.
     b, (first, _) = item_with("2", (5, 20), (3, 30))
     assert _cost(client, h, b) == 3
@@ -470,14 +464,22 @@ def test_the_newest_invoice_left_takes_over(client, h, vendor, day):
 
 
 def test_an_invoice_dated_ahead_and_one_of_today(client, h, vendor, day):
+    """Dated ahead, it is as old as the day somebody had it in hand: what
+    is delivered after that is newer."""
     item = _add(client, h, "1")
     ahead = _buy(client, h, vendor, day(-10), _each(item, 1, 5))
-    _buy(client, h, vendor, day(), _each(item, 1, 3))
     assert _cost(client, h, item) == 5
-    _again(client, h, ahead, _each(item, 1, 4))
-    assert _cost(client, h, item) == 4
-    _call(client, h, "delete", f"/invoices/{ahead['invoice']['id']}")
+    today = _buy(client, h, vendor, day(), _each(item, 1, 3))
     assert _cost(client, h, item) == 3
+    _again(client, h, ahead, _each(item, 1, 4))
+    assert _cost(client, h, item) == 3
+    # Undone, what it wrote stays, and an older one changes nothing. The
+    # next newest does.
+    _call(client, h, "put", f"/invoices/{today['invoice']['id']}", verify=False)
+    _buy(client, h, vendor, day(1), _each(item, 1, 2))
+    assert _cost(client, h, item) == 3
+    _buy(client, h, vendor, day(), _each(item, 1, 6))
+    assert _cost(client, h, item) == 6
 
 
 def test_the_order_they_were_typed_in_never_matters(client, h, vendor, day):
@@ -493,48 +495,35 @@ def test_the_order_they_were_typed_in_never_matters(client, h, vendor, day):
         assert _cost_on(item, day(6)) == bills[last][1] * 100
 
 
-def test_a_price_kept_at_a_wrong_cost_is_not_decided(client, h, vendor, day):
-    item = _add(client, h, "1", price=1.49, cost=1)
-    bill = _buy(client, h, vendor, day(5), _each(item, 1, 10))
-    _call(client, h, "post", f"/items/{item['id']}/price", price=None)
-    assert _checks(client, h)["costs_up"] == []
-    _again(client, h, bill, _each(item, 1, 1.0))
-    assert _checks(client, h)["costs_up"] == []
-    _buy(client, h, vendor, day(1), _each(item, 1, 1.45))
-    [row] = _checks(client, h)["costs_up"]
-    assert (row["cost_was"], row["cost"]) == (1, 1.45)
-
-
 def test_how_many_a_carton_holds_was_typed_wrong(client, h, vendor, day):
     single = _add(client, h, "1", cost=5)
     carton = _add(client, h, "2")
     _buy(client, h, vendor, day(1), _each(carton, 1, 60))
-    # Linked after it was bought: the invoice says what both cost.
+    # Linked after it was bought: the singles in it, from today on.
     url = f"/items/{carton['id']}"
     _call(client, h, "put", url, pack_of_item_id=single["id"], pack_units=10)
-    assert (_cost(client, h, single), _cost(client, h, carton)) == (6, 60)
+    assert (_cost(client, h, single), _cost(client, h, carton)) == (5, 50)
     _call(client, h, "put", url, pack_units=12)
     assert (_cost(client, h, single), _cost(client, h, carton)) == (5, 60)
-    assert _cost_on(single, day(1)) == 500
+    assert _cost_on(carton, day(1)) == 6000
     # Typed at the same time: what was typed counts.
     _call(client, h, "put", url, pack_units=10, cost=70)
     assert (_cost(client, h, single), _cost(client, h, carton)) == (7, 70)
 
 
-def test_a_carton_taken_off_leaves_the_single_its_cost(client, h, vendor, day):
+def test_a_carton_taken_off_leaves_each_its_cost(client, h, vendor, day):
     single = _add(client, h, "1")
     carton = _add(client, h, "2", pack_of_item_id=single["id"], pack_units=10)
     bill = _buy(client, h, vendor, day(5), _each(carton, 1, 60))
     _call(client, h, "put", f"/items/{carton['id']}", pack_of_item_id=None)
     _again(client, h, bill, _each(carton, 1, 80))
     assert (_cost(client, h, single), _cost(client, h, carton)) == (6, 80)
-    # Its own invoice, and gone again.
+    # Its own invoice says its own cost, and leaves it there.
     own = _buy(client, h, vendor, day(1), _each(single, 1, 6.5))
     assert _cost(client, h, single) == 6.5
     _call(client, h, "delete", f"/invoices/{own['invoice']['id']}")
-    assert _cost(client, h, single) == 6
     _call(client, h, "delete", f"/invoices/{bill['invoice']['id']}")
-    assert (_cost(client, h, single), _cost(client, h, carton)) == (6, 0)
+    assert (_cost(client, h, single), _cost(client, h, carton)) == (6.5, 80)
 
 
 def test_a_deleted_carton_whose_single_becomes_a_carton(client, h, vendor, day):
@@ -622,14 +611,13 @@ def test_an_invoice_dated_ahead_never_beats_a_later_typed_cost(
     assert _item(client, h, item)["cost"] == 1.4
 
 
-def test_an_older_invoice_saved_after_one_dated_ahead(client, h, day, vendor):
-    """Both begin today. The newest is the one dated ahead, and the cost
-    typed since that one stays."""
+def test_an_invoice_of_today_after_one_dated_ahead(client, h, day, vendor):
+    """Both begin today, and it was compared after a cost was typed."""
     item = _add(client, h, "1")
     _buy(client, h, vendor, day(-1), _each(item, 1, 1.3))
     _call(client, h, "put", f"/items/{item['id']}", cost=1.4)
     _buy(client, h, vendor, day(), _each(item, 1, 1.1))
-    assert _item(client, h, item)["cost"] == 1.4
+    assert _item(client, h, item)["cost"] == 1.1
 
 
 def test_a_cost_typed_in_the_evening_begins_that_day(
@@ -652,3 +640,22 @@ def test_a_carton_never_holds_one(client, h):
     carton = _add(client, h, "2", pack_of_item_id=single["id"], pack_units=10)
     assert "2 or more" in _call(
         client, h, "put", f"/items/{carton['id']}", 409, pack_units=1)
+
+
+@pytest.mark.parametrize("off", ["deleted", "undone", "line"])
+def test_a_deleted_older_invoice_is_never_todays_cost(client, h, day, vendor, off):
+    """The 7 of an older invoice that is gone is no cost a person typed:
+    the next old invoice typed late does not bring it to today."""
+    item, other = _add(client, h, "1"), _add(client, h, "2")
+    _buy(client, h, vendor, day(5), _each(item, cost=5))
+    late = _buy(client, h, vendor, day(8), _each(item, cost=7), _each(other))["invoice"]
+    assert _item(client, h, item)["cost"] == 5
+    if off == "deleted":
+        _call(client, h, "delete", f"/invoices/{late['id']}")
+    elif off == "undone":
+        _call(client, h, "put", f"/invoices/{late['id']}", verify=False)
+    else:
+        _call(client, h, "put", f"/invoices/{late['id']}", lines=[_each(other)])
+    assert _item(client, h, item)["cost"] == 5
+    _buy(client, h, vendor, day(12), _each(item, cost=3))
+    assert _item(client, h, item)["cost"] == 5

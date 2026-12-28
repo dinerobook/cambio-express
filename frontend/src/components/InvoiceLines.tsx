@@ -85,9 +85,9 @@ export function InvoiceLines({
   }, [setLines]);
 
   const onFound = useCallback((
-    found: ScanLookup, back: boolean, times: number, box: boolean,
+    found: ScanLookup, back: boolean, times: number,
   ) => {
-    const next = addScan(now.current, found, back, times, box);
+    const next = addScan(now.current, found, back, times);
     const [line] = next;
     put(next);
     setSaid({

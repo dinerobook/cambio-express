@@ -3842,7 +3842,7 @@ export const en = {
   "inv.emptyView": "No invoices on file.",
   "inv.deleteTitle": "Delete this invoice?",
   "inv.deleteMessage": "Delete invoice {number} and its lines? This cannot be undone.",
-  "inv.deleteVerified": "Delete invoice {number}? Its goods leave the stock, and items go back to what they cost before it. This cannot be undone.",
+  "inv.deleteVerified": "Delete invoice {number}? Its goods leave the stock. What its items cost and sell for stays as it is. This cannot be undone.",
 
   // ── Purchase invoice form ──────────────────────────────────
   "invForm.loadFailed": "Could not load the invoice.",
@@ -3984,7 +3984,7 @@ export const en = {
   "invForm.dateWrong": "This date cannot be right. Check the year.",
   "invForm.tooManyLines": "One invoice holds at most {most} lines. Save the rest as a second invoice, with 2 after its number.",
   "invForm.dateAskTitle": "Is this date right?",
-  "invForm.dateAhead": "This invoice is dated {date}. That day has not come yet: its goods and costs count from then on.",
+  "invForm.dateAhead": "This invoice is dated {date}. That day has not come yet: its goods count from then on.",
   "invForm.dateOld": "This invoice is dated {date}, more than half a year ago. Its goods and costs count from that day on.",
   "invForm.dateRight": "The date is right",
   "invForm.dateChange": "Change the date",
@@ -4358,7 +4358,6 @@ export const en = {
   "item.scanHere": "This item is in your store. Change what you need, then save.",
   "item.scanKnown": "New to your store. We filled in the name. Choose the department and type your price.",
   "item.scanUnknown": "Nobody has added this code yet. Type the name, department and price.",
-  "item.scanBox": "This is the barcode of a whole box. Scan one of the items in it.",
   "item.scanBad": "This is not a scan code. Scan it again, or type the digits under the barcode.",
   "item.repeat": "Repeat last values",
   "item.repeatNote": "The next item starts like the one you just saved.",

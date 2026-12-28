@@ -174,19 +174,6 @@ def shown_code(key: str) -> str:
     return key
 
 
-def inside_box(raw: object) -> str | None:
-    """The barcode of what is in a box, from the barcode on the box; None
-    when it is not one. 14 digits that begin with 1 to 8 are a box of
-    one item: the item's own digits without its check digit, then the
-    box's (GS1 General Specifications 2.1.7). How many are in it is not
-    in there. 9 is goods sold by weight, 0 no box."""
-    code = clean_code(raw)
-    if len(code) != 14 or code[0] not in "12345678" or not has_valid_check_digit(code):
-        return None
-    body = "0" + code[1:13]
-    return shown_code(body + str(check_digit(body)))
-
-
 def _with_its_zeros(raw: str) -> str | None:
     """9 to 11 digits that are a whole UPC-A but for the zeros it begins
     with: people skip the small one left of the bars, Excel drops all."""
@@ -274,7 +261,7 @@ def whose_sales(
 
 __all__ = [
     "MAX_CODE_LENGTH", "SHARED_FROM", "ScanCode", "ScanKind", "check_digit",
-    "clean_code", "code_in_full", "has_valid_check_digit", "inside_box",
+    "clean_code", "code_in_full", "has_valid_check_digit",
     "keys_of", "near_codes", "normalize_scan_code",
     "short_barcode_in_full", "shown_code", "spellings", "whose_sales",
     "written",
