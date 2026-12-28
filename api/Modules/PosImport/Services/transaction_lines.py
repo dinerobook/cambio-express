@@ -29,13 +29,15 @@ from __future__ import annotations
 from datetime import date
 from typing import Any
 
-from sqlalchemy import and_, case, func
-from sqlalchemy.orm import Session
+from sqlalchemy import Subquery, and_, case, func
+from sqlalchemy.orm import Session, aliased
 
 from api.Core.Money import to_dollars
 from api.Core.Sorting import order_by_slug
 from api.Modules.Catalog.Models import PriceBookItem
 from api.Modules.Catalog.Services.item_costs import costs_by_day, held_on
+from api.Modules.Catalog.Services.register_items import items_sold
+from api.Modules.Catalog.Services.search import code_says
 from api.Modules.PosImport.Models import PosTransaction, PosTransactionLine
 from api.Modules.PosImport.Services.ingest import signed_quantity
 from api.Modules.PosImport.Services.naxml import (
@@ -111,6 +113,38 @@ SORTS: dict[str, Any] = {
 }
 
 
+def _written_another_way(
+    db: Session, store_id: int, start: date, end: date,
+) -> Subquery | None:
+    """The codes of these days that are no live item's own, but a sale of
+    one whose barcode the price book writes another way, or of a deleted
+    one; each with its item. One row a code, so the query looks each
+    line's up once: a price book may have thousands (codes without their
+    check digit)."""
+    codes = db.query(PosTransactionLine.pos_code).outerjoin(PriceBookItem, and_(
+        PriceBookItem.store_id == PosTransactionLine.store_id,
+        PriceBookItem.pos_code == PosTransactionLine.pos_code,
+        PriceBookItem.is_active.is_(True),
+    )).filter(
+        PosTransactionLine.store_id == store_id,
+        PosTransactionLine.reporting_date >= start,
+        PosTransactionLine.reporting_date <= end,
+        PosTransactionLine.pos_code != "",
+        PosTransactionLine.is_fuel.is_(False),
+        PriceBookItem.id.is_(None),
+    ).group_by(PosTransactionLine.pos_code)
+    found = items_sold(db, store_id, [str(code) for (code,) in codes], live=False)
+    if not found:
+        return None
+    return codes.with_entities(
+        PosTransactionLine.pos_code.label("code"),
+        case(
+            {code: int(item.id) for code, item in found.items()},
+            value=PosTransactionLine.pos_code,
+        ).label("item_id"),
+    ).subquery()
+
+
 def list_transaction_lines(
     db: Session, store_id: int, start: date, end: date, *,
     q: str = "", department: str = "", show: str = "",
@@ -132,18 +166,32 @@ def list_transaction_lines(
     page = max(1, int(page or 1))
 
     costs = costs_by_day(db, store_id)
+    item_id: Any = PriceBookItem.id
+    item_cost: Any = PriceBookItem.cost_cents
+    others = _written_another_way(db, store_id, start, end)
+    other = aliased(PriceBookItem)
+    if others is not None:
+        item_id = func.coalesce(item_id, other.id)
+        item_cost = func.coalesce(item_cost, other.cost_cents)
     # An item saved without its first dated cost has the one it has.
-    cost = func.coalesce(costs.c.cost_cents, PriceBookItem.cost_cents)
-    query = (
+    cost = func.coalesce(costs.c.cost_cents, item_cost)
+    query: Any = (
         db.query(PosTransactionLine, PosTransaction, cost)
         .join(PosTransaction, PosTransaction.id == PosTransactionLine.transaction_id)
         .outerjoin(PriceBookItem, and_(
             PriceBookItem.store_id == PosTransactionLine.store_id,
             PriceBookItem.pos_code == PosTransactionLine.pos_code,
+            PriceBookItem.is_active.is_(True),
             PosTransactionLine.pos_code != "",
         ))
-        .outerjoin(costs, held_on(
-            costs, PriceBookItem.id, PosTransactionLine.reporting_date,
+    )
+    if others is not None:
+        query = query.outerjoin(
+            others, others.c.code == PosTransactionLine.pos_code,
+        ).outerjoin(other, other.id == others.c.item_id)
+    query = (
+        query.outerjoin(costs, held_on(
+            costs, item_id, PosTransactionLine.reporting_date,
         ))
         .filter(
             PosTransactionLine.store_id == store_id,
@@ -164,8 +212,10 @@ def list_transaction_lines(
     needle = q.strip()
     if needle:
         query = query.filter(
-            func.lower(PosTransactionLine.description).contains(needle.lower())
-            | PosTransactionLine.pos_code.contains(needle),
+            func.lower(PosTransactionLine.description).contains(
+                needle.lower(), autoescape=True)
+            | PosTransactionLine.pos_code.contains(needle, autoescape=True)
+            | code_says(PosTransactionLine.pos_code, needle),
         )
 
     # Cost × quantity, only where the price book holds a cost. A

@@ -1,0 +1,323 @@
+# Products and vendor invoices: every scenario, and the test that holds it
+
+> `tests/Modules/Catalog/test_scenarios_table.py` fails when a test named
+> here is gone. **Changing Purchases, the price book, cost or stock: find
+> your rows first.** A case that is not here is written here, with what is
+> right, before its code. The rules themselves are in `CLAUDE.md` beside
+> this file. (Owner, 2026-12-27: "testing mein har possible scenario check
+> ho".)
+
+**How a new case is found.** Walk this list for every change; one that
+does not apply is left out on purpose, not forgotten:
+
+1. **Who**: a new store with nothing in it, one with months behind it, a
+   person without the box, another store, two people at once.
+2. **What the paper is**: usual, nothing to pay, a credit, a fee only,
+   one delivery on two papers, half a case, a very long one, typed twice.
+3. **What the code is**: scanned, typed as printed, short, a roll's,
+   the store's own, nobody's, somebody else's, one of a deleted item.
+4. **When**: dated before, on and after the day of a count; an old year,
+   a wrong year, ahead; before Verify, after it, changed since.
+5. **What happens in between**: the item renamed, recoded, priced,
+   deleted, added again, linked as a carton, sold, counted; the vendor or
+   the department deleted; somebody else saved it.
+6. **After the first save**: saved again as it was, corrected,
+   deleted, paid, not paid after all, pressed twice.
+7. **The sums**: shelf = last count + came (each line once) − sold; cost of goods = the
+   verified papers; owed = what is not paid. Counted by hand, not by the
+   code under test: a test that asks the app whose shelf something is on
+   agrees with every mistake in it.
+8. **Every button in its two or three ways**: one save or two, in this
+   order or the other, by the person who may and the one who may not.
+
+Written `File: title`, a test is a page test (`File.test.tsx`).
+
+## The code
+| What happens | What is right | Test |
+|---|---|---|
+| Typed as the paper prints it: dashes, blanks, no check digit | It is that item | `test_a_code_typed_as_the_paper_prints_it_is_that_item` |
+| A new item is made from a printed code | It gets the code the register sells | `test_an_item_made_from_a_printed_code_is_what_the_register_sells` |
+| As long as there is room for | Kept; one longer is refused | `test_the_longest_code_there_is_room_for` |
+| The store made the code up, with a dash | It keeps the dash | `test_a_code_the_store_made_keeps_its_dash` |
+| Search in the price book, Stock, Purchases | Finds it however it is typed, halfway too | `test_the_price_book_and_the_stock_find_a_code_however_it_is_typed` `test_a_store_code_with_a_dash_is_not_the_one_without` `test_a_percent_sign_in_a_search_is_a_percent_sign` |
+| The same in Transactions and Item movement | The sale is found, however the register wrote the code | `test_a_sale_is_found_however_its_code_is_typed` |
+| The short 8 digits of a can | Is the item of its 12 digits | `test_a_short_barcode_becomes_the_item_the_register_sells` `test_the_short_barcode_and_its_twelve_digits_are_one_item` |
+| 8 digits the store made itself | Stay as they are | `test_a_code_the_store_made_is_kept_as_it_is_sold` `test_a_code_the_store_made_is_no_short_barcode` |
+| Such a code, and beside it an item typed in without its first zero, whose 12 digits read as that code | The register's 12 digits are the item's that only lacks the zero | `test_twelve_digits_are_the_item_that_lacks_a_zero_before_a_made_up_code` |
+| A roll and the can in it are both sold, each with its own barcode | Two items: each its own price, margin, cost and stock. A scan of one is never the other | `test_a_roll_and_its_can_are_two_items` `invoiceLines: a roll and the can in it have two codes: two items, two lines` |
+| A person said the item is bought by the case | The next scan is one more case | `invoiceLines: where a person said it is by the case, the next one is a case` |
+| Two barcodes that share 11 digits | Stay two items | `test_two_barcodes_with_the_same_11_digits_stay_two_items` |
+| One barcode, written two ways | One item, never two | `test_one_barcode_is_one_item_however_it_is_typed` `test_two_items_of_one_barcode_each_keep_their_own_sales` |
+| A code of zeros | One item, once | `test_a_code_of_zeros_is_an_item_once` |
+
+## Everything a person does there
+A button that is missing breaks no test, so this list was walked first to
+last in the browser. A new thing to do is a row here, with where its
+button is.
+
+| What happens: a person | Where its button is, by scanner and by hand | Test |
+|---|---|---|
+| Starts an invoice | Purchases, "+ Add invoice"; an empty store has it in the middle | `PurchaseInvoices: an empty store is told the first step, not shown empty tabs` |
+| Its vendor is not there | "+ New vendor" in the picker; who may not add one reads who does | `PurchaseInvoiceForm: adds the vendor from the vendor picker and picks it` `PurchaseInvoiceForm: a store without a vendor hears who adds the first one` |
+| Puts an item in | "Scan" or "By hand"; a scan, a number or a part of the name | `PurchaseInvoiceForm: scans everything first, only how many; then the list with the costs` `PurchaseInvoiceForm: finds an item by a part of its name and takes the first with Enter` |
+| The item is new | "Add as a new item" on its line, while scanning and in the list; no barcode: "+ New item" on both | `PurchaseInvoiceForm: a new item is told what it is while scanning, or put in by hand` `PurchaseInvoiceForm: the button on its line asks what it is, and says what one makes` |
+| Its department is not there | "+ New department" in the popup and in "one department for all"; also the store's very first. Who may not add one reads who does; who may needs no other box for that popup | `test_who_adds_a_department_or_an_item_reads_what_its_form_asks` `PurchaseInvoiceForm: adds the department it belongs to, and picks it` `PurchaseInvoiceForm: offers a new department to who may add one, also the very first` |
+| An item is added on its own page, its department is not there | "+ Department" beside the picker, like "+ Category", "+ Group" and "+ Vendor" | `ItemPage: adds the department it belongs to, and picks it` `ItemPage: who may not add a department has no button for it` `ItemPage: a store without a department says what to do (without %j)` |
+| A delivery, a deposit, or a paper with one amount | "+ Delivery, deposit or other charge" in the list | `PurchaseInvoiceForm: writes a delivery or a deposit as a charge` |
+| Goods go back | "Sent back" over the scan box | `PurchaseInvoiceForm: puts goods sent back on a line of their own, off the total` |
+| Says how it was paid, now or later | On the invoice; under Not paid, several of one vendor at once, and Undo; one that was searched for there, on its row | `PurchaseInvoiceForm: not paid yet, until told otherwise; a check with its number` `PurchaseInvoices: one check pays the ticked ones, what went back comes off it` `PurchaseInvoices: one that was searched for is paid from there, only that one ticked` `PurchaseInvoices: a credit that was searched for is got back; who may only look has no button` |
+| Verifies | "Save and verify"; To verify and the bell list what waits | `PurchaseInvoiceForm: verifies at once, and says how many pieces came` |
+| A cost went up | "Check them" on the message, to Prices to check | `PurchaseInvoiceForm: goes on to the prices to check, for who may change them` |
+| A cost was typed wrong and is verified | The item's name on the invoice opens the item's page | `PurchaseInvoiceForm: says that a change moves neither the stock nor a cost` |
+| Looks for an old invoice | Tabs, search by vendor, number or check, dates, sorting, CSV | `test_invoice_list_tabs_and_a_bad_tab` `test_invoice_list_of_some_days` `PurchaseInvoices: some days only: the list, the address and the CSV ask for them` `PurchaseInvoices: some days there ask for invoices, not for vendors` `PurchaseInvoices: a search in some days finds nothing: other words, or all dates` |
+| May only look | Opens it to read, no box and no Save | `PurchaseInvoiceForm: sees what came, how many and for how much; no box and no Save` |
+| Takes one away | "Delete" in the list | `PurchaseInvoices: Delete is its own box, and asks first` |
+
+## Step by step
+| What happens | What is right | Test |
+|---|---|---|
+| A new invoice, by scanner | The paper; then everything scanned, only how many of each and a count to hold against the paper; then the list, costs filled in | `PurchaseInvoiceForm: scans everything first, only how many; then the list with the costs` |
+| A new invoice, by hand | The paper, then the list at once | `PurchaseInvoiceForm: by hand there is the list at once` |
+| Vendor, number or date missing, or a paid day | Asked before the items, one at a time, at its box | `PurchaseInvoiceForm: asks for the vendor, the number and the day, one after the other` |
+| Scanned before anybody pressed Scan | On the invoice; the box the cursor was in keeps what was typed | `PurchaseInvoiceForm: a scan before anybody pressed Scan is on the invoice` |
+| Back to the paper, on again; from the list back to scanning | Nothing typed or scanned is gone | `PurchaseInvoiceForm: back to the paper and on again: nothing scanned is gone` |
+| Next is pressed while a scan is on its way, or one failed | The first arrives in the list, the second still asks | `PurchaseInvoiceForm: Next does not leave a scan behind that is on its way, or that failed` |
+| One item scanned many times | Looked up once; taken off and scanned again, looked up again | `PurchaseInvoiceForm: asks once what a code is, however often it is scanned` |
+| Goods sent back, or a charge, while scanning | What went back is counted apart; a charge waits in the list | `PurchaseInvoiceForm: counts what goes back apart, and has no place for a charge` |
+| A saved invoice is opened | Whole, no steps; "Scan many at once" is there too | `PurchaseInvoiceForm: a saved one opens whole, and can be scanned on to` |
+
+## Scanning and typing
+| What happens | What is right | Test |
+|---|---|---|
+| The same item scanned twice | Two, the last one scanned on top | `invoiceLines: scanned again counts one more and comes back on top` |
+| An item the price book does not have, and nothing to scan | "+ New item": its name and number typed, then a line like a scanned one, with "Bought by" | `PurchaseInvoiceForm: goes on the invoice with its name, and on to the boxes of its line` `PurchaseInvoiceForm: asks for what is missing, and a scan goes in its number` |
+| A number is scanned into it while its new department is being saved | The number stays, and the department is picked | `PurchaseInvoiceForm: a number scanned while its department is being saved stays` |
+| Something is scanned while its number is looked up | The next item, not its number | `PurchaseInvoiceForm: a scan while its number is looked up is the next item` |
+| The number typed there is an item's already, or the lookup fails | Told whose it is, nothing made twice; asked again | `PurchaseInvoiceForm: says whose number it is, and makes nothing twice` `PurchaseInvoiceForm: another number after that is asked anew; no answer keeps the popup` |
+| It was scanned before it is named by hand | Its line gets the name, not one more | `PurchaseInvoiceForm: names a line that was scanned already, and counts no second one` |
+| An unknown code scanned twice | One new item, two of it | `PurchaseInvoiceForm: a code nobody sells yet is a line at once, twice is two` |
+| No scanner | A part of the name finds it | `PurchaseInvoiceForm: finds an item by a part of its name and takes the first with Enter` |
+| Scanned while the cursor is in a cost or on a button | Counts, and changes no box | `PurchaseInvoiceForm: takes a scan while the cursor is in a cost, and leaves the cost alone` `PurchaseInvoiceForm: takes a scan while the cursor is on a button` |
+| A number typed while the cursor is on a button | Goes into the scan box; a letter does not, nor a number on the vendor picker that has such a vendor | `PurchaseInvoiceForm: a number typed on a button is typed here; a letter, or a vendor's name, is not` |
+| A click into a cost that has one, another typed | The new one alone; a second click puts the cursor in it | `PurchaseInvoiceForm: a click into a figure marks it: the new one takes its place` |
+| Tab or Enter to a cost that has one, another typed | The new one alone: 30 on 20.40 is 30, never 20.430 | `MoneyInput: what is typed after Tab takes the place of %s` `PurchaseInvoiceForm: Enter goes on to the next box, then back to the scan box` |
+| Scanned while a popup asks something | Answers nothing; the item goes on | `PurchaseInvoiceForm: answers none: the item goes on, and nothing is verified` |
+| Scanned faster than the answers come | In the order scanned | `PurchaseInvoiceForm: puts them on in the order they were scanned, however slow the first is` |
+| The internet drops for a scan | The scan waits; nothing is saved without it | `PurchaseInvoiceForm: loses no scan whose lookup failed` `PurchaseInvoiceForm: does not save while a scan is on its way` |
+| A new item's popup is open, one scan is answered while the next is coming in | Both count | `PurchaseInvoiceForm: counts a scan that is answered while the next one is on its way in` |
+| "+ New item" is closed again | The cursor is back where it was, the name still in the box | `PurchaseInvoiceForm: closed again, the cursor is back where it was` `Modal: to the box the page names` |
+| The computer is too busy to tell a scan from typing | The whole code all the same, never half of it; the figure it was typed over is back, and nothing answered meanwhile is lost | `useScanner: nor does a computer so slow that it stops at every few digits: the box has all of it` `useScanner: and what it was typed over is back, as it was before the first of them` `useScanner: the same with the cursor on a button first, which sends it to a box: it stops %s` `useScanner: nor behind a figure that was just typed: the figure stays, also one that would fit the code` `PurchaseInvoiceForm: a computer that stops at every digit leaves the cost, and what was answered meanwhile` |
+| The scanner stops inside a code | One whole barcode | `PurchaseInvoiceForm: a scanner that stops in the middle still scans one whole barcode` `useScanner: a stop after %i digits does not cut a code in half` `useScanner: a short code has no digit to check it by: in the scan box all of it counts` |
+| A barcode lands in a price, cost or count box | Refused as a number | `PurchaseInvoiceForm: a barcode is no price` `CountStock: refuses a barcode in a count box` |
+| Leaving with typed work, also a scan not yet on | Asks first | `PurchaseInvoiceForm: asks before typed work is left, also a scan not yet on it` |
+| A line taken off by mistake | Undo puts it back where it was | `PurchaseInvoiceForm: removes a line, and Undo puts it back where it was` |
+
+## What a paper holds
+| What happens | What is right | Test |
+|---|---|---|
+| Bought by the case, or each | Pieces and the cost of one follow | `test_two_cases_and_a_free_one` `test_bought_by_the_piece_leaves_the_case_alone` |
+| Half a case | Half its pieces, the same cost | `test_half_a_case` |
+| A free case beside a paid one | The cost is shared over both | `test_two_cases_and_a_free_one` |
+| A vendor's discount | Only in the cost; no box for it | `test_a_case_with_no_discount_says_none` `test_invoice_line_total_keyed_amount_wins_and_unlinked_cost_skipped` |
+| The total of a line does not divide evenly | Keeps its cents | `invoiceLines: a total from the paper that does not divide keeps its cents` |
+| Another size of case than last time | That is the size now; the old invoice keeps its own | `test_another_size_of_case_next_time` |
+| No size of the case known | Save keeps it, Verify asks | `test_verify_asks_how_many_are_in_a_case_and_save_does_not` |
+| A delivery fee, a split-case fee | A charge: in the cost of goods, in no item's cost | `PurchaseInvoiceForm: writes a delivery or a deposit as a charge` `test_a_deposit_charged_and_given_back_is_in_no_cost` |
+| A deposit charged, or given back | The same, with its sign | `test_a_deposit_charged_and_given_back_is_in_no_cost` |
+| Goods sent back on the same paper | A line of its own, off the total and off the shelf | `PurchaseInvoiceForm: puts goods sent back on a line of their own, off the total` `test_goods_sent_back_and_free_goods_change_no_cost` |
+| Everything went back, printed without a minus | The total and the tax are minus all the same | `invoiceLines: reads a credit memo printed without its minus` `PurchaseInvoiceForm: printed without a minus anywhere still takes all of it off` |
+| "Sent back" was left on, and the whole delivery is scanned under it | Verify asks if all of it went back, though the total matches; "No, it came in" turns every line, the tax and the total | `PurchaseInvoiceForm: the switch was left on Sent back for a delivery: one press turns all of it` `PurchaseInvoiceForm: saved first, verified by somebody else: asked, and its minuses turn too` `PurchaseInvoiceForm: verified as one before: not asked again` |
+| Goods went back, with a fee for taking them back | Still a credit | `invoiceLines: is one with a fee for taking the goods back on it` |
+| Goods sent back are scanned first, saved, the rest scanned later | No credit: tax and total are plus, as typed; a minus the paper has stays | `PurchaseInvoiceForm: is not made of a paper whose goods sent back were scanned first` `PurchaseInvoiceForm: no total typed, and the goods that came are scanned after: no credit` `PurchaseInvoiceForm: a minus from the paper stays when the goods that came are scanned` |
+| A credit memo is opened again, a note or a cost is typed, plain Save | Still a credit memo, never a bill to pay | `PurchaseInvoiceForm: a note leaves its money as it was saved: %s` `PurchaseInvoiceForm: one more cost typed on it does not make it a bill` |
+| Not all that went back is scanned yet | "$20.40 is missing", with the case it may be | `PurchaseInvoiceForm: goods sent back that are not scanned yet are missing` `invoiceLines: goods sent back that nobody scanned yet are missing, not too much` |
+| A credit with no goods | Money only: no shelf, no cost | `test_a_credit_without_goods_moves_nothing` |
+| The vendor owes the store | Said so, and no part of what is owed | `PurchaseInvoices: a vendor who owes the store pays it, and is no part of what the store owes` |
+| Saved before any cost or total was typed | "No total yet", with its due date | `PurchaseInvoices: saved before its costs were typed: what is owed is not known yet` |
+| Free goods only, $0 | "Nothing to pay", owed by nobody | `test_a_paper_that_comes_to_nothing_is_owed_by_nobody` `PurchaseInvoices: free goods only: nothing to pay, and no due date` |
+| One delivery on two papers | Two invoices that add up | `test_one_delivery_on_two_papers_adds_up` |
+| Only the paper's total typed, no items | Saved | `PurchaseInvoiceForm: keeps an invoice with only the paper's total` |
+| A very long paper | 1,000 lines are one invoice; more is said, never cut | `test_a_thousand_lines_are_one_invoice` `test_the_page_and_the_server_know_the_same_most_lines` `PurchaseInvoiceForm: says how many lines one holds, and saves nothing cut off` |
+| Figures no column holds, letters, NaN | Refused with a sentence | `test_money_past_what_the_database_holds_is_refused` `test_a_number_no_column_holds_is_refused` `test_the_most_a_line_may_be_is_saved` |
+
+## Its number, its date, its total
+| What happens | What is right | Test |
+|---|---|---|
+| The very same number of a vendor again | Refused, whatever is answered | `test_the_very_same_number_is_refused_whatever_is_answered` `test_the_same_number_in_other_letters_is_the_same_bill` |
+| Typed another way ("INV-12", "12", "Bill 12", "INV-A12" and "A12") | "Is it the same paper?" | `test_a_number_typed_another_way_is_asked_about` `test_a_number_with_letters_typed_another_way_is_asked_about` |
+| Only much like it ("INV-13", "CR-12", "NOVA-7" and "VA-7") | Another paper, nothing asked | `test_another_number_is_another_paper` `test_the_letters_of_a_number_are_its_own` |
+| Another number, the same day and total | Asked too | `test_the_same_day_and_total_under_another_number_is_asked_about` |
+| Nothing is answered yet | Nothing is made or verified | `test_the_question_verifies_and_makes_nothing` `PurchaseInvoiceForm: closed, nothing is saved and all of it is still there` |
+| "Same paper, open it" / "No, save this one too" | Opens that one / saves with every answer kept | `PurchaseInvoiceForm: shows the one there is, and opens it` `PurchaseInvoiceForm: opens it for who may only look, too` `PurchaseInvoiceForm: another one is saved, as it was pressed, with every answer kept` |
+| A correction | Asked only about what it changes | `test_a_correction_is_asked_only_about_what_it_changes` |
+| Its paper deleted, the number typed again | Free again | `test_a_number_is_free_again_once_its_paper_is_deleted` |
+| A year that cannot be (1999, 2062) | Refused at its box | `test_a_year_that_cannot_be_is_refused` `PurchaseInvoiceForm: a due date and a payment day are held to the same` |
+| More than half a year old, or ahead | Saved; Verify asks once | `test_an_old_paper_and_one_dated_ahead_are_saved` `PurchaseInvoiceForm: only Verify asks, and the total is asked about after it` |
+| It does not add up to the paper | Says by how much and which line it may be; Verify asks | `PurchaseInvoiceForm: says what the difference is, and changes it` `PurchaseInvoiceForm: asks before it verifies one that does not add up` |
+| Nobody typed the paper's total | Verify asks if the paper says the same | `PurchaseInvoiceForm: nothing is compared with a paper whose total nobody typed: asked too` `PurchaseInvoiceForm: the paper's answer outlives the questions after it` |
+
+## Save, Verify, and after
+| What happens | What is right | Test |
+|---|---|---|
+| Saved, not verified | Owed; in no stock, cost or profit | `test_nothing_counts_before_verify_and_everything_at_once_after` `test_an_invoice_counts_once_it_is_verified` |
+| Verified | Stock, cost and profit at once; twice is once | `test_nothing_counts_before_verify_and_everything_at_once_after` `PurchaseInvoiceForm: a double click saves once` |
+| A verified one is changed | To be verified again, its money out of the profit till then. The stock and the price book stay as they are, now and at the next Verify, and the page says so | `test_a_changed_invoice_is_to_be_verified_again` `test_changed_and_verified_in_one_save` `test_changed_after_verify_the_stock_and_the_price_book_stay` `PurchaseInvoiceForm: says that a change moves neither the stock nor a cost` |
+| Two lines are corrected and the total stays | To be verified again all the same | `test_a_line_changed_so_that_the_total_stays_is_another_paper` |
+| A charge turns out to be for something else | To be verified again, the money the same | `test_a_charge_that_is_for_something_else_is_another_paper` |
+| Saved again as it was, or its lines in another order | Still verified | `test_the_order_of_the_lines_is_the_same_paper` |
+| How it was paid changes | Still verified | `test_how_it_was_paid_is_no_part_of_verify` |
+| Deleted before or after Verify | Its money goes; the stock and the price book stay | `test_deleted_before_or_after_verify` `test_after_verify_nothing_done_to_an_invoice_moves_the_stock` `test_after_verify_an_invoice_moves_no_cost` |
+| Two people have it open | The second is told, nothing is written over | `test_an_invoice_changed_meanwhile_is_not_written_over` `PurchaseInvoiceForm: changed by somebody else meanwhile: says so, and stays` |
+| An item is added to a verified one | Only that one comes in, and only it says a cost | `test_an_item_added_after_verify_goes_in_at_the_next_one` `PurchaseInvoiceForm: an item added to a verified one: only that one comes in` |
+| Only goods sent back are left on a verified one | Not asked if all of it went back: nothing on it moves now | `PurchaseInvoiceForm: nothing on it goes in now: not asked if all of it went back` |
+| Thousands of invoices, tens of thousands of stores | The list and its search read their own store alone, the newest page from an index | `test_the_list_reads_its_own_store_only` `test_every_old_invoice_is_verified_as_of_its_save` |
+| Scanned while it is being saved | Said so, not lost in silence | `PurchaseInvoiceForm: says so when something is scanned while the invoice is being saved` |
+
+## A new item on a paper
+| What happens | What is right | Test |
+|---|---|---|
+| Nobody sells the code yet | A line at once, an item at Verify, its price decided | `test_a_new_code_becomes_an_item_when_the_invoice_is_verified` |
+| Name, price or department missing | Save keeps it; Verify says what is missing | `PurchaseInvoiceForm: Save keeps them as they are; Verify asks for what is missing` `test_a_price_of_nothing_and_a_deleted_department_are_unfinished` |
+| The button on its line | Asks its name, department and price, and says the margin; "Finish later" keeps what was typed | `PurchaseInvoiceForm: the button on its line asks what it is, and says what one makes` |
+| Several new ones | One popup after the other, round to the first; one department for all | `PurchaseInvoiceForm: one after the other, down the list and round to the first` `PurchaseInvoiceForm: one department for all of them` |
+| Scanned while that popup is open | The next item; the name stays, on both its lines | `PurchaseInvoiceForm: a scan while its popup is open is the next item, not its name` |
+| New on an invoice that is verified | Asked at the next Verify; no word of a Save that is not there | `PurchaseInvoiceForm: a verified one has no Save to finish a new item later with` |
+| The register sold it already | Its name and price are filled in | `test_the_registers_words_for_a_code_the_price_book_does_not_have` |
+| It is a bag or a cup nobody sells | A charge, until Undo | `PurchaseInvoiceForm: is not an item we sell: a charge, until Undo` |
+| Somebody adds it to the price book meanwhile | The line is that item's | `test_an_item_made_elsewhere_meanwhile` `test_a_new_code_that_became_an_item_is_not_new_when_it_is_read` |
+| Twice on the paper, spelled two ways, one sent back | One item | `test_one_item_from_two_spellings_received_and_sent_back` `test_two_lines_of_one_new_item_never_stop_verify` |
+| Three hundred new codes | Looked up as fast as one | `test_three_hundred_codes_are_looked_up_as_fast_as_one` |
+
+## The item changes while its paper waits, or after
+| What happens | What is right | Test |
+|---|---|---|
+| Renamed, recoded, priced | Still that item | `test_an_item_is_renamed_recoded_and_repriced_while_its_paper_waits` |
+| Its cost typed by hand meanwhile | Older than the invoice verified after it | `test_a_cost_typed_between_save_and_verify_is_older` |
+| Deleted before Verify | Its goods are not lost: a new item again | `test_goods_of_an_item_deleted_before_verify_are_not_lost` `test_a_deleted_item_without_a_department_is_finished_first` |
+| Deleted while the invoice is open on a page | The same; what is missing has no box there, so it says to remove the line and scan it again | `test_an_invoice_open_on_the_page_while_its_item_is_deleted` `test_the_page_that_still_shows_a_deleted_item_says_what_to_do` |
+| Deleted, with hundreds of others on the same papers | As fast as any other | `test_deleting_an_item_reads_its_own_lines_only` |
+| Deleted, and the paper only sent it back | Stays deleted | `test_what_only_went_back_brings_no_deleted_item_back` |
+| A carton linked, taken off, moved or deleted after Verify, then the date corrected | No shelf moves, and nothing is asked | `test_a_date_corrected_after_its_carton_was_set_up_another_way` |
+| Deleted after Verify | Stays deleted; the past stays | `test_an_item_deleted_after_verify_stays_deleted` `test_changed_and_verified_again_after_its_item_was_deleted` |
+| Verified, then more of it scanned under a code nobody knew, and that code given to it | Only what was scanned later goes in the stock and says the cost; what was in is not counted again | `test_a_code_that_turns_out_to_be_an_item_of_the_same_invoice` |
+| Added again after it was deleted | As new: no old cost, price or stock | `test_an_item_added_again_as_it_was_is_new_all_the_same` `test_a_deleted_item_an_invoice_brings_back_has_no_old_figure` |
+| It comes back dearer, its price typed beside the new cost | Decided: not under Prices to check | `test_the_price_typed_on_the_paper_is_decided_whatever_it_cost_before` |
+| It became a carton before Verify | Its goods go on the single's shelf | `test_an_item_that_became_a_carton_before_verify` |
+| Bought from one vendor, then from another | The item keeps its vendor; the new invoice says only its cost | `test_an_items_vendor_is_the_first_one_it_came_from` |
+| Its vendor was deleted | Its goods and its money still count | `test_a_vendor_deleted_while_its_paper_waits` `test_a_deleted_vendor_keeps_its_invoices` |
+| Its department was deleted | A new item is asked for one | `test_a_price_of_nothing_and_a_deleted_department_are_unfinished` |
+
+## Stock
+| What happens | What is right | Test |
+|---|---|---|
+| Nobody counted yet | No stock is shown, never a guess | `test_a_new_store_has_no_stock_until_somebody_counts` |
+| Sold after the count | Comes off once, by the minute | `test_every_sale_after_the_count_comes_off_once` |
+| Voids, fuel, training, a transaction left open | No sale | `test_what_is_not_a_sale` |
+| Verified | Its goods go in once, on top of the last count | `test_bought_since_the_count` |
+| Anything done to it after that: another quantity, by the piece, sent back, an item taken off, another date, Verify again, Delete | The stock stays, also when it was counted again since. What is wrong the person counts again | `test_after_verify_nothing_done_to_an_invoice_moves_the_stock` |
+| The same paper entered twice | Counts twice; the person counts the item again | `test_the_same_paper_entered_twice_counts_twice` |
+| An item that was forgotten, added after Verify, or taken off and put on again | It is new on the invoice: goes in at the next Verify; what is in already does not go in again | `test_an_item_added_after_verify_goes_in_at_the_next_one` `test_an_item_added_to_a_changed_invoice_is_asked_about` |
+| The invoice is of the day of the count | Asked at Verify: before or after? Only about what is not in yet | `test_an_invoice_of_the_day_of_the_count_asks_once` `test_each_item_keeps_its_own_answer` |
+| Counted between Save and Verify | Nothing counts twice | `test_counted_between_save_and_verify` |
+| Dated ahead | In the stock at Verify: the goods are here. Counted today: asked, as for an invoice of today, and today is the day it names | `test_an_invoice_dated_ahead_counts_at_verify` `test_dated_ahead_and_counted_today_is_asked_about` |
+| The invoices there were before this | Every shelf keeps its figure. One dated ahead goes in now, where it waited for its day | `test_what_came_since_a_count_is_written_on_it` |
+| Sold before its invoice is verified | Minus until then, right after | `test_sold_before_the_invoice_is_verified` |
+| A customer brings it back | One more; its cost is that day's | `test_brought_back_by_a_customer_after_the_cost_went_up` |
+| A new scan code, alone or with a new single in the same save | The shelf stays | `test_a_new_scan_code_keeps_the_stock` `test_a_new_scan_code_and_a_new_single_in_one_save` |
+| Down to its number | Low at the number, not under it | `test_low_is_at_the_number_not_under_it` |
+| No timezone set | Asked before the first count | `test_the_timezone_comes_before_the_first_count` `test_a_new_store_with_no_timezone` |
+
+## A carton and its single
+| What happens | What is right | Test |
+|---|---|---|
+| Both are sold | One shelf, counted in singles | `test_a_carton_takes_its_singles` |
+| Either is bought | One cost, shared | `test_a_carton_and_its_single_share_one_cost` |
+| Linked or taken off | No shelf moves; each keeps the cost and case it had, today and before | `test_linking_a_carton_or_taking_it_off_keeps_the_stock` `test_what_shared_a_cost_keeps_it_on_every_day_before` `test_a_carton_taken_off_leaves_each_its_cost` `test_a_carton_taken_off_leaves_each_its_case` |
+| Linked, to a first or another single | Costs what that one does from today; the one it was linked to stays as it was | `test_linking_a_carton` |
+| Linked to a single that has no cost, or whose cost box was emptied | The carton's cost is said for both, to the cent | `test_linking_a_carton` |
+| The carton costs 12.34, one of the ten 1.23 | 12.34 stays 12.34, bought or typed | `test_a_carton_costs_to_the_cent_what_was_paid_for_it` |
+| A price book file names the can and one of its cartons, or only cartons | What the file says of each is its cost; the ones it does not name cost what the can does, or else the first carton it names, whatever was in the file before | `test_a_file_says_what_a_can_and_its_cartons_cost` `test_the_same_file_says_the_same_whatever_came_before` |
+| How many it holds was typed wrong, and is put right | No cost moves: its page shows the one it has beside the new number, and the next cost anybody says is for both again. No shelf moves either: the new number counts from now on | `test_how_many_a_carton_holds_was_typed_wrong` `test_a_typed_cost_is_the_cartons_too` `ItemPage: sends a cost typed beside another number in the carton` `test_another_number_in_a_carton_moves_no_stock` `test_a_number_corrected_on_another_single_moves_the_first_ones_shelf_not` |
+| A deleted carton held an item that becomes a carton itself | It holds nothing any more: no carton is in a carton | `test_what_a_carton_may_hold` `test_a_deleted_carton_holds_no_carton` |
+| The invoice is deleted after it was linked or taken off | No shelf moves | `test_an_invoice_deleted_after_its_carton_was_linked_or_taken_off` |
+
+## Cost, and prices to check
+| What happens | What is right | Test |
+|---|---|---|
+| Verified the first time | Each item on it costs what the paper says, from the paper's date on, also when a cost was typed since that date. No other item's cost moves | `test_an_invoice_changes_the_cost_of_its_items` `test_a_cost_typed_before_the_paper_came_is_older_than_it` `test_an_invoice_beats_an_older_typed_cost_and_a_typed_one_stays` |
+| Old stock at the old cost, new stock dearer | Each day has its own cost | `test_an_invoice_verified_late_says_what_it_cost_from_its_date` `test_a_random_store_is_what_the_paper_says` |
+| Anything done to it after that: another date, an amount, a cost that was missing or free, an item taken off, Verify again, Delete | No cost and no case moves, on no day. What is wrong the person puts right on the item's page, and the page says so | `test_after_verify_an_invoice_moves_no_cost` `PurchaseInvoiceForm: says that a change moves neither the stock nor a cost` `test_a_wrong_cost_is_the_persons_to_correct` `test_the_case_is_said_once_too` `test_an_invoice_that_says_no_cost_is_no_newer_one` |
+| The invoice of the 22nd was really the 26th's, and one of the 24th said 2.00 meanwhile | 2.00 stays until the person types another | `test_a_date_that_was_wrong_leaves_the_cost_to_the_person` |
+| An item is added to a verified invoice (or put on it again) | With its goods Verify says its cost, for its carton or single too; the others stay | `test_after_verify_an_invoice_moves_no_cost` `test_a_carton_added_to_the_invoice_of_its_single_says_its_cost` |
+| An item is deleted and added again by hand, then an older invoice is verified | No invoice of before holds it back: its cost is that one's | `test_an_item_added_again_by_hand_is_a_new_one_for_an_older_invoice` |
+| An older invoice typed late | Says its own days; today's cost and case are the newer invoice's | `test_an_older_invoice_typed_late_leaves_todays_cost` `test_an_older_invoice_verified_late_does_not_change_today` `test_an_older_invoice_leaves_the_case_an_item_has` |
+| Typed in any order | Today's cost is the newest invoice's by its date; of one day, the one verified last | `test_the_newest_invoice_is_todays_cost` `test_the_order_they_were_typed_in_never_matters` |
+| Dated ahead, and verified today | Says the cost from today, as an invoice of today; what is delivered or typed after it is newer | `test_an_invoice_dated_ahead_and_one_of_today` `test_an_invoice_dated_ahead_never_beats_a_later_typed_cost` |
+| The paper comes to less than half a cent a piece | It says no cost | `test_an_invoice_that_says_no_cost_is_no_newer_one` |
+| An invoice deleted, then the next one verified | Says what the item costs today, whatever its date: the cost the deleted one left is the store's own | `test_after_verify_an_invoice_moves_no_cost` `test_a_deleted_older_invoice_is_never_todays_cost` |
+| A carton was bought on its own, then linked, and an older invoice of the single is typed late | The single decides: it is today's cost of both, unless a newer invoice of the single was there | `test_a_cartons_paper_from_before_it_was_one_holds_no_single_back` `test_an_older_paper_leaves_the_today_of_a_carton_linked_as_it_was` |
+| The same, and it is an older invoice of the carton itself | Its own newer one was there: today's cost stays | `test_a_cartons_newer_paper_is_newer_than_its_older_one` |
+| The cost box is emptied by hand | No cost, until somebody types one or the next invoice is verified, an older one too. A carton costs what the singles in it do | `test_a_cost_taken_off_by_hand_is_none` `test_a_carton_linked_with_its_cost_taken_off_costs_what_its_singles_do` `test_an_emptied_cost_is_filled_by_the_next_invoice` |
+| The cost went up | The price does not change by itself; it is listed until decided | `test_a_cost_that_went_up_is_listed_until_decided` |
+| A price group | One row, one decision | `test_a_price_group_is_one_row_and_one_decision` |
+| The register sells at another price | Listed until its first sale at the new one | `test_a_price_not_yet_at_the_register_is_listed` |
+
+## Paying
+| What happens | What is right | Test |
+|---|---|---|
+| Not paid yet, cash, check with its number, bank | Kept, and a tab for each | `PurchaseInvoiceForm: not paid yet, until told otherwise; a check with its number` `test_invoice_list_tabs_and_a_bad_tab` |
+| Something else is changed on an invoice that is paid | The payment stays as it was: how, day, check number, which cash | `PurchaseInvoiceForm: paid already (%s): another change leaves the payment as it was` |
+| Cash: from the register, or other cash | Only the register's is in the Daily book already, counted once | `test_only_cash_is_from_the_register_and_only_a_check_has_a_number` `test_an_invoice_paid_from_the_register_is_counted_once` |
+| One check for several papers | All or none, what went back taken off | `test_one_check_pays_several_invoices` `PurchaseInvoices: one check pays the ticked ones, what went back comes off it` |
+| Two vendors at once, or one paid already | Refused | `test_what_a_payment_refuses` |
+| The total was corrected while the popup was open | Refused, look again | `test_a_payment_is_of_the_total_the_person_saw` |
+| Not paid after all | Owed again, no check number left | `test_an_invoice_made_open_again_is_not_paid_from_the_register` `test_how_it_was_paid_is_no_part_of_verify` |
+| The bank feed has the same check | Counts once | `test_typed_and_bank_money_of_one_bill_counts_once` |
+
+## Who
+| What happens | What is right | Test |
+|---|---|---|
+| May enter, may not verify | Sees Save only; the bell tells who may | `test_verifying_is_a_box_of_its_own` `PurchaseInvoiceForm: without the Verify box a correction goes back to To verify` |
+| May only look | Opens an invoice to read it; no Add, no Pay, no boxes | `PurchaseInvoices: a reader reads and opens one: no Add, no Pay` `PurchaseInvoiceForm: sees what came, how many and for how much; no box and no Save` |
+| Without the price book, or its prices | Scans only; sends no price | `PurchaseInvoiceForm: asks for a scan only, from a person who may not see the price book` `PurchaseInvoiceForm: sends a price nobody typed to nobody who cannot change prices` |
+| Delete | A box of its own, off for a store | `test_delete_is_off_until_the_platform_gives_it` `PurchaseInvoices: Delete is its own box, and asks first` |
+| Another store's invoice, item, vendor | Not there | `test_another_stores_invoices_are_not_there` `test_another_stores_item_and_vendor_are_not_found` |
+| A brand-new store | The first step, not empty tabs | `PurchaseInvoices: an empty store is told the first step, not shown empty tabs` |
+| Who did it | In the audit log | `test_the_audit_says_who_verified_and_what_waits` |
+| In Spanish | Every word | `PurchaseInvoiceForm: reads in Spanish` |
+
+## Everything after everything
+No list is complete, so three tests do not go by one. They compare with
+a count by hand after every step (`VERIFY_SEEDS=0-200` runs more stores).
+
+| What happens | Test |
+|---|---|
+| Each of the 19 things one can do to a product or an invoice, right after each other one, mostly to the same item or invoice: all 361 pairs, none of them refused or with nothing to do. The test keeps its own notebook (counted, came, sold) and asks the app nothing | `test_whatever_is_done_after_whatever` `test_no_two_steps_are_left_out` |
+| Random stores: products made, joined, recoded, sold and deleted between invoices. After each step the cost of every item, on each of nine days, is what a notebook of what was said gives | `test_products_and_invoices_never_harm_each_other` |
+| Years of invoices, or one saved again and again: as fast as the first, and nothing piles up | `test_years_of_invoices_do_not_make_it_slow` `test_saving_it_again_and_again_adds_nothing` |
+| Random stores against a paper that shares no code with the app | `test_a_random_store_is_what_the_paper_says` |
+
+## Known, and left as they are
+- The computer dies before Save: what was typed is gone (there is no draft).
+- One item has one barcode; a second one is another item. A paper that
+  prints the code of the outer box is typed or scanned by the item's own.
+- An invoice puts its goods in the stock and says an item's cost and
+  case once, at its first Verify. A wrong date, amount or quantity put
+  right on it later reaches neither, and Delete takes nothing back: the
+  person counts the item again, or types its cost, on the item's page
+  (owner, 2026-12-28: "human error jo ha woo human hi theek kare"). The
+  days gone by keep the cost they had. An item taken off a verified
+  invoice and put back on it goes in the stock a second time.
+- An invoice saved before costs had dates (25 December 2026) says its cost
+  when it is verified again. No store has one.
+- A price kept at a cost that was typed wrong counts as decided at it.
+- Another number in a carton counts from now on: what came and what sold
+  by the old one stays. A new count puts it right.
+- An item with "Cashier types the price" that is deleted while its goods
+  wait comes back with a price of its own: tick the box again.
+- A cost is in whole cents: bought at under half a cent a piece, the single
+  keeps the cost it had and the carton gets its own.
+- A box of mixed items is one line with words, or typed item by item.
+- An invoice paid and then corrected to another total stays paid: the
+  person changes how it was paid.
+- Not tried: a real scanner at a real counter.

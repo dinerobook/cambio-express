@@ -1,0 +1,94 @@
+/* The scan box of a purchase invoice (InvoiceScan.tsx): the biggest box
+   on the page, green while goods come in, amber while they go back. */
+
+.row {
+  display: grid;
+  grid-template-columns: 15.5rem minmax(0, 1fr) auto;
+  gap: 0.7rem;
+  align-items: end;
+}
+
+.box {
+  min-width: 0;
+}
+
+.box > label {
+  display: block;
+  margin-bottom: 0.35rem;
+}
+
+.input {
+  position: relative;
+  display: block;
+}
+
+.input > svg {
+  position: absolute;
+  left: 0.9rem;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--db-text-muted);
+  pointer-events: none;
+}
+
+.row .input :global(.ds-input) {
+  min-height: 3.5rem;
+  padding-left: 3rem;
+  border: 2px solid var(--db-neon-glow-40);
+  font-size: 1.1rem;
+  text-overflow: ellipsis;
+}
+
+.row[data-back] .input :global(.ds-input) {
+  border-color: var(--db-tone-warning-border);
+}
+
+.row .input :global(.ds-input):focus {
+  border-color: var(--db-accent);
+}
+
+.row[data-back] .input :global(.ds-input):focus {
+  border-color: var(--db-warning);
+}
+
+.add {
+  min-height: 3.5rem !important; /* as tall as the box */
+}
+
+/* What the last scan did, and what goes in without one. */
+.below {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+/* The room is kept, so nothing below moves when the words come. */
+.said {
+  flex: 1 1 18rem;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 2.5rem;
+  color: var(--db-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.said strong {
+  color: var(--db-text);
+}
+
+@media (max-width: 48rem) {
+  .row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .row > :first-child {
+    grid-column: 1 / -1;
+  }
+
+  .row .input :global(.ds-input) {
+    padding-left: 2.8rem;
+  }
+}

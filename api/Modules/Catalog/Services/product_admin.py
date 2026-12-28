@@ -23,7 +23,7 @@ from sqlalchemy.orm import Query, Session
 from api.Core.Clock import utc_now
 from api.Core.Sorting import order_by_slug
 from api.Modules.Catalog.Models import PriceBookItem, Product
-from api.Modules.Catalog.Services.barcodes import normalize_scan_code
+from api.Modules.Catalog.Services.barcodes import clean_code, normalize_scan_code
 from api.Modules.Catalog.Services.errors import (
     CatalogConflictError, CatalogNotFoundError,
 )
@@ -45,8 +45,8 @@ def products_query(
     needle = q.strip()
     if needle:
         words = [
-            Product.name.ilike(f"%{needle}%"),
-            Product.gtin.like(f"%{needle.upper()}%"),
+            Product.name.icontains(needle, autoescape=True),
+            Product.gtin.contains(clean_code(needle).upper(), autoescape=True),
         ]
         # A barcode in another spelling (no check digit, no zeros).
         key = normalize_scan_code(needle).key

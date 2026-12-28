@@ -311,6 +311,7 @@ area or on the login's role:
 | `dashboard` | read | "my day" on the dashboard: today's register, transfers | every employee (role name) |
 | `dashboard_overview` | read | the store's numbers on the dashboard: the month, bank, batches | role admin |
 | `purchases` | create, read, update, delete | purchase invoices (vendor costs) | Price book Add / Edit (View alone does not carry over: the owner closed vendor costs to cashiers, 2026-12-08) |
+| `purchases_verify` | update | verify a purchase invoice, on top of `purchases` Add / Edit: its goods, costs and money count from then on. It adds the invoice's new items to the price book too, without the Price book's Edit | new (2026-12-26): the Admin's until ticked for others |
 
 **Access comes from the boxes, never from the role's name** (owner,
 2026-12-08: "jis ki permission duga woo dikhega bhale uska k role ka

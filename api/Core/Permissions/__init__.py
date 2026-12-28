@@ -80,6 +80,10 @@ RBAC_RESOURCES = [
     # The store's owners and their shares of the profit: private, so
     # who may see them is a box too (owner, 2026-12-23).
     "profit_split",
+    # Verify a purchase invoice (owner, 2026-12-26): its goods, costs
+    # and money count from then on, so the person who enters it need not
+    # be the one who may say it is right.
+    "purchases_verify",
 ]
 RBAC_ACTIONS = ["create", "read", "update", "delete"]
 
@@ -143,6 +147,8 @@ RBAC_RESOURCE_ACTIONS: dict[str, list[str]] = {
     "catalog": ["read", "update", "delete"],
     # Purchase invoices: list and open (read), add, change, delete.
     "purchases": ["create", "read", "update", "delete"],
+    # Verify one: a single switch, Admin by default.
+    "purchases_verify": ["update"],
     # Money services settings: see them (read), change them (update).
     "money_services": ["read", "update"],
     # Close / reopen a month: one switch, Admin by default.

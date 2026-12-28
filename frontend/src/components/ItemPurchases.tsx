@@ -35,6 +35,8 @@ export function ItemPurchases({ itemId }: { itemId: number }) {
             })
             : fmtQuantity(p.quantity)}
           {p.is_return && <>{" "}<Pill tone="warning">{t("bought.sentBack")}</Pill></>}
+          {/* Not checked with the paper, or changed since. */}
+          {p.to_verify && <>{" "}<Pill tone="warning">{t("inv.toVerify")}</Pill></>}
         </>
       ),
     },

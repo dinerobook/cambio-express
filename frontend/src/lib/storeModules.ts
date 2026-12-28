@@ -43,7 +43,7 @@ export const STORE_MODULE_GROUPS: StoreModuleGroup[] = [
     key: "retail",
     title: "perm.groupRetail",
     resources: [
-      "day_close", "catalog", "purchases", "departments",
+      "day_close", "catalog", "purchases", "purchases_verify", "departments",
       "chart_of_accounts", "retail_pl", "fuel_setup", "fuel_invoices",
       "register_connection",
     ],

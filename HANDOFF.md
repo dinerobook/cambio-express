@@ -314,12 +314,14 @@ in flight as the P2 series):**
   Catalog module: per-vendor invoice numbers, derived totals,
   optional price-book line links. (Since 2026-12-25 an invoice always
   sets the cost, by date: `api/Modules/Catalog/CLAUDE.md`.)
-- ✅ P3-2 — SPA: /purchase-invoices list (filters + mark-paid /
-  reopen / delete) and a full-page entry form whose line editor
-  resolves items by scan code; "Purchases" nav item in Daily
-  (module_price_book, admin only).
-- Future: AI-assisted invoice scanning (photograph the paper
-  invoice → drafted lines), payment/aging report.
+- ✅ P3-2 — SPA: /purchase-invoices list and a full-page entry form
+  that resolves items by scan code (module_price_book).
+- ✅ P3-3 — the owner's design from 51 real vendor papers (2026-12-26):
+  tabs, what is owed per vendor and one payment for several invoices,
+  new items on the invoice itself, the paper's total beside the lines,
+  and Verify, before which nothing counts.
+- No photo of the paper invoice (owner, 2026-12-26). Next, his words:
+  the web app updating the register (BOInBox).
 
 **U-track — simplified user hierarchy (owner-directed,
 2026-08-27):** the SINGLE-DASHBOARD principle: an owner logging

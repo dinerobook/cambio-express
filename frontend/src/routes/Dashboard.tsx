@@ -204,7 +204,11 @@ function AdminPanel({ d }: { d: AdminDashboard }) {
             label={t("dash.purchases30")}
             value={fmtMoney2(d.purchases.d30)}
             sub={
-              <AppLink to="/purchase-invoices" className="ds-link" style={{ color: tokens.accent }}>
+              <AppLink
+                to={d.purchases.open_count > 0
+                  ? "/purchase-invoices?tab=not_paid" : "/purchase-invoices"}
+                className="ds-link" style={{ color: tokens.accent }}
+              >
                 {d.purchases.open_count > 0
                   ? t("dash.openInvoices", {
                       count: fmtNumber(d.purchases.open_count),

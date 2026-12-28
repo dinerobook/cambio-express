@@ -35,6 +35,9 @@ export const RESOURCE_ACTIONS: Record<string, string[]> = {
   day_close: ["read", "update"],
   catalog: ["read", "update", "delete"],
   purchases: ["create", "read", "update", "delete"],
+  // "Save and verify" on a purchase invoice, on top of Add / Edit:
+  // Admin by default (owner, 2026-12-26).
+  purchases_verify: ["update"],
   day_lock: ["update"],
   // "Dismiss bank transactions" (already handled): Admin by default.
   bank_dismiss: ["update"],

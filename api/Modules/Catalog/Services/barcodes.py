@@ -24,11 +24,16 @@ store's export (2026-11-18, two Modisoft price books): an 11-digit code
 is a UPC-A without its check digit (45 of 112 then matched the other
 store, none as typed) and a 10-digit code is a UPC-A without its
 leading zero and check digit (94 of 228 matched, none as typed).
+
+Papers print a barcode in groups ("0 12345-67890 5", "12345-67890"); no
+register code has a space or a dash in it (3,020 of them read on
+2026-12-27). So they are no part of a barcode (``clean_code``).
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
-from typing import Literal
+from typing import Container, Iterable, Literal
 
 from api.Modules.Catalog.Models import CODE_LENGTH
 
@@ -68,8 +73,34 @@ def has_valid_check_digit(code: str) -> bool:
     return check_digit(code[:-1]) == int(code[-1])
 
 
-def normalize_scan_code(raw: object) -> ScanCode:
+_GROUPED = re.compile(r"[\s\-\u2010-\u2015\u2212]+")
+# A code of this many digits or more is a barcode; a shorter one may be
+# a store's own ("1-2").
+_BARCODE_FROM = 8
+
+
+def digits_typed(raw: object) -> str:
+    """The digits of a code that is still being typed, as far as they
+    go ("28400-724"); "" when it is no barcode yet, or none at all."""
     code = str(raw if raw is not None else "").strip()
+    bare = _GROUPED.sub("", code)
+    if not (bare.isascii() and bare.isdigit()):
+        return ""
+    return bare if bare == code or len(bare) >= SHARED_FROM else ""
+
+
+def clean_code(raw: object) -> str:
+    """The code as the register has it: the spaces and dashes a paper
+    prints a barcode's digits with are taken out. Any other code is as
+    it was typed."""
+    code = str(raw if raw is not None else "").strip()
+    bare = _GROUPED.sub("", code)
+    whole = len(bare) >= _BARCODE_FROM and bare.isascii() and bare.isdigit()
+    return bare if whole else code
+
+
+def normalize_scan_code(raw: object) -> ScanCode:
+    code = clean_code(raw)
     if not code:
         return ScanCode(code, "invalid", note="empty")
     if len(code) > MAX_CODE_LENGTH:
@@ -91,6 +122,47 @@ def normalize_scan_code(raw: object) -> ScanCode:
     return ScanCode(code, "custom", code.upper())
 
 
+def short_barcode_in_full(raw: object) -> str | None:
+    """The 12 digits a short barcode (UPC-E, the 8 digits on a can or a
+    small pack) stands for; None when it is not one. A scanner reads the
+    short one, a price book often has the long one."""
+    code = clean_code(raw)
+    if len(code) != 8 or not (code.isascii() and code.isdigit()) or code[0] not in "01":
+        return None
+    a, last = code[1:6], code[6]
+    if last in "012":
+        body = f"{a[:2]}{last}0000{a[2:]}"
+    elif last == "3":
+        body = f"{a[:3]}00000{a[3:]}"
+    elif last == "4":
+        body = f"{a[:4]}00000{a[4]}"
+    else:
+        body = f"{a}0000{last}"
+    full = f"{code[0]}{body}{code[7]}"
+    return full if has_valid_check_digit(full) else None
+
+
+def _short_ones(full: str) -> list[str]:
+    """The short barcodes that stand for these 12 digits."""
+    if len(full) != 12:
+        return []
+    a, b, end = full[1:6], full[6:11], full[11]
+    made = (
+        a[:2] + b[2:] + a[2], a[:3] + b[3:] + "3", a[:4] + b[4:] + "4", a + b[4:],
+    )
+    return [
+        code for code in (full[0] + body + end for body in made)
+        if short_barcode_in_full(code) == full
+    ]
+
+
+def code_in_full(raw: object) -> str:
+    """The code as the register sends it: a short barcode's 12 digits,
+    any other code as it is."""
+    code = clean_code(raw)
+    return short_barcode_in_full(code) or code
+
+
 def shown_code(key: str) -> str:
     """A shared product's key the way it is printed under its barcode:
     a GTIN-14 without the zeros that only pad it."""
@@ -102,15 +174,35 @@ def shown_code(key: str) -> str:
     return key
 
 
-def spellings(raw: object) -> list[str]:
-    """Every way a register may write this code: as it is, padded to 13
-    or 14, and a UPC-A without its first zeros or its check digit."""
+def _with_its_zeros(raw: str) -> str | None:
+    """9 to 11 digits that are a whole UPC-A but for the zeros it begins
+    with: people skip the small one left of the bars, Excel drops all."""
+    whole = raw.zfill(12)
+    if 9 <= len(raw) <= 11 and raw.isascii() and has_valid_check_digit(whole):
+        return whole
+    return None
+
+
+def keys_of(raw: object, own: Container[str] = ()) -> list[str]:
+    """The barcodes this code may stand for, the likeliest first: two
+    codes with one in common are one product. A short barcode is its 12
+    digits, unless the register sells it exactly as it is (``own``): a
+    store may make a code that reads like one."""
+    code = normalize_scan_code(raw)
+    full = None if code.raw in own else short_barcode_in_full(code.raw)
+    ways = (code.raw, _with_its_zeros(code.raw)) if full is None else (full,)
+    keys = [normalize_scan_code(way).key for way in ways if way is not None]
+    return [key for key in keys if key is not None]
+
+
+def written(raw: object) -> list[str]:
+    """Every way a register may write this very barcode: as it is, padded
+    to 13 or 14, a UPC-A without its first zeros or its check digit."""
     code = normalize_scan_code(raw)
     out = [code.raw]
     if code.kind == "gtin" and code.key is not None:
-        out += [code.key, code.key.lstrip("0")]
         out += [
-            code.key[zeros:] for zeros in (1, 2, 6)
+            code.key[zeros:] for zeros in range(7)
             if code.key.startswith("0" * zeros)
         ]
         if code.key.startswith("00"):
@@ -119,8 +211,60 @@ def spellings(raw: object) -> list[str]:
     return list(dict.fromkeys(c for c in out if c))
 
 
+def spellings(raw: object) -> list[str]:
+    """Those (``written``), then what the code may also stand for: a
+    short barcode and its 12 digits for each other, and 9 to 11 digits
+    for the 12 they are with their first zeros. The one is a spelling of
+    the other whichever is asked."""
+    code = normalize_scan_code(raw)
+    out = written(raw)
+    for whole in (short_barcode_in_full(code.raw), _with_its_zeros(code.raw)):
+        if whole is not None:
+            out += [*written(whole), *_short_ones(whole)]
+    if code.kind == "gtin" and code.key is not None and code.key.startswith("00"):
+        out += _short_ones(code.key[2:])
+    return list(dict.fromkeys(out))
+
+
+def near_codes(codes: Iterable[str]) -> set[str]:
+    """Every code that may be read as one of these, and every other that
+    one of those may be read as: two barcodes may both be written as the
+    same digits, where those are fewer than a whole one's 12."""
+    near = {way for code in codes for way in spellings(code)}
+    return near | {
+        way for code in near if len(code) < 12 for way in spellings(code)
+    }
+
+
+def whose_sales(
+    codes: Iterable[str], deleted: Iterable[str] = (),
+) -> dict[str, str]:
+    """Every code the register may send for these items → the one of them
+    it is a sale of. ``codes``: every item's own that may be meant, the
+    oldest first, and the ``deleted`` ones'. A code is its own item's;
+    one written another way is the item's of that barcode, be it typed
+    in without its first zeros; and a short barcode and its 12 digits
+    stand for each other where neither is somebody's own, a deleted
+    one's too: the register sends a real one's 12 digits, so the short
+    one is a code the store made. What no item there is may mean, is the
+    deleted one's."""
+    mine, gone = list(dict.fromkeys(codes)), list(dict.fromkeys(deleted))
+    out = {code: code for code in mine}
+    for items, ways in (
+        (mine, written), (gone, lambda code: [code]),
+        (mine, lambda code: written(_with_its_zeros(code) or code)),
+        (mine, spellings), (gone, written), (gone, spellings),
+    ):
+        for code in items:
+            for way in ways(code):
+                out.setdefault(way, code)
+    return out
+
+
 __all__ = [
     "MAX_CODE_LENGTH", "SHARED_FROM", "ScanCode", "ScanKind", "check_digit",
-    "has_valid_check_digit", "normalize_scan_code", "shown_code",
-    "spellings",
+    "clean_code", "code_in_full", "has_valid_check_digit",
+    "keys_of", "near_codes", "normalize_scan_code",
+    "short_barcode_in_full", "shown_code", "spellings", "whose_sales",
+    "written",
 ]

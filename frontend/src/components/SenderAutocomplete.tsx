@@ -1,9 +1,9 @@
-import { useRef, useState } from "react";
-import * as Popover from "@radix-ui/react-popover";
+import { useState } from "react";
 
 import { useCustomerSearch, type CustomerRow } from "../api/customers";
+import { useSuggestKeys } from "../lib/useSuggestKeys";
+import { SuggestHeader, SuggestList, SuggestRow, SuggestStatus } from "./SuggestList";
 import { Input } from "./ui";
-import styles from "./SenderAutocomplete.module.css";
 import { useT } from "../i18n";
 
 // Type-and-pick autocomplete for the sender name on the transfer
@@ -19,14 +19,6 @@ import { useT } from "../i18n";
 //  • Continuing to type without picking just updates
 //    `sender_name`, the customer_id stays null, and the upsert
 //    will fall back to phone-based lookup or create a new row.
-//
-// The list renders in a Radix Popover portal, the same way the shared
-// date field's calendar does (#935). It used to be an absolutely
-// positioned child of the field, so the next card on the form painted
-// over it and the matches could not be clicked (owner report
-// 2026-10-13). In the portal it sits above every card and any Modal,
-// flips above the field when there is no room below, and is never
-// clipped by a scrolling parent.
 
 interface Props {
   value: string;
@@ -44,8 +36,6 @@ export default function SenderAutocomplete({
 }: Props) {
   const t = useT();
   const [open, setOpen] = useState(false);
-  const [activeIdx, setActiveIdx] = useState(-1);
-  const anchorRef = useRef<HTMLDivElement>(null);
   const { data, isFetching } = useCustomerSearch(value);
 
   // Cap the dropdown so a noisy fuzzy result doesn't dominate
@@ -54,148 +44,79 @@ export default function SenderAutocomplete({
   const suggestions = (data?.suggestions ?? []).slice(0, 8 - matches.length);
   const all = [...matches, ...suggestions];
 
-  function handleKey(e: React.KeyboardEvent<HTMLInputElement>) {
-    if (!open || all.length === 0) return;
-    if (e.key === "ArrowDown") {
-      e.preventDefault();
-      setActiveIdx((i) => (i + 1) % all.length);
-    } else if (e.key === "ArrowUp") {
-      e.preventDefault();
-      setActiveIdx((i) => (i - 1 + all.length) % all.length);
-    } else if (e.key === "Enter" && activeIdx >= 0) {
-      e.preventDefault();
-      pick(all[activeIdx]);
-    } else if (e.key === "Escape") {
-      setOpen(false);
-      setActiveIdx(-1);
-    }
-  }
+  const showList = open && value.length >= 2;
+  const keys = useSuggestKeys({
+    rows: all, open, close: () => setOpen(false), pick,
+  });
 
   function pick(row: CustomerRow) {
     onPick(row);
     setOpen(false);
-    setActiveIdx(-1);
+    keys.unmark();
   }
 
-  const showList = open && value.length >= 2;
+  const row = (c: CustomerRow, i: number, key: string) => (
+    <SuggestRow
+      key={key}
+      name={c.full_name}
+      meta={(
+        <>
+          <span className="ds-mono">
+            {c.phone_country} {c.phone_number || "—"}
+          </span>
+          {c.home_store_name && (
+            <span> · {t("transfer.fromStore", { store: c.home_store_name })}</span>
+          )}
+        </>
+      )}
+      active={keys.active === i}
+      onMark={() => keys.mark(i)}
+      onPick={() => pick(c)}
+    />
+  );
 
   return (
-    <Popover.Root
+    <SuggestList
       open={showList}
       onOpenChange={(next) => {
         setOpen(next);
-        if (!next) setActiveIdx(-1);
+        if (!next) keys.unmark();
       }}
-    >
-      <Popover.Anchor asChild>
-        <div ref={anchorRef}>
-          <Input
-            type="text"
-            value={value}
-            onChange={(e) => {
-              onChange(e.target.value);
-              if (onClearPickedId) onClearPickedId();
-              setOpen(true);
-              setActiveIdx(-1);
-            }}
-            onFocus={() => setOpen(value.length >= 2)}
-            onKeyDown={handleKey}
-            autoComplete="off"
-            required={required}
-            role="combobox"
-            aria-autocomplete="list"
-            aria-expanded={showList}
-          />
-        </div>
-      </Popover.Anchor>
-      <Popover.Portal>
-        <Popover.Content
-          className={`${styles.popover} ds-popover`}
-          side="bottom"
-          align="start"
-          sideOffset={4}
-          collisionPadding={8}
-          // The caret stays in the name field so typing keeps working.
-          onOpenAutoFocus={(e) => e.preventDefault()}
-          onCloseAutoFocus={(e) => e.preventDefault()}
-          // A click back in the name field is not "outside".
-          onInteractOutside={(e) => {
-            if (anchorRef.current?.contains(e.target as Node)) e.preventDefault();
+      label={t("transfer.existingCustomers")}
+      box={(
+        <Input
+          type="text"
+          value={value}
+          onChange={(e) => {
+            onChange(e.target.value);
+            if (onClearPickedId) onClearPickedId();
+            setOpen(true);
+            keys.unmark();
           }}
-        >
-          <div role="listbox" aria-label={t("transfer.existingCustomers")}>
-            {isFetching && (
-              <p className={styles.status}>{t("transfer.searching")}</p>
-            )}
-            {!isFetching && all.length === 0 && (
-              <p className={styles.status}>{t("transfer.noCustomerMatches")}</p>
-            )}
-            {matches.length > 0 && (
-              <SectionHeader>{t("transfer.matches")}</SectionHeader>
-            )}
-            {matches.map((row, i) => (
-              <Row
-                key={`m-${row.id}`}
-                row={row}
-                active={activeIdx === i}
-                onMouseEnter={() => setActiveIdx(i)}
-                onClick={() => pick(row)}
-              />
-            ))}
-            {suggestions.length > 0 && (
-              <SectionHeader>{t("transfer.suggestions")}</SectionHeader>
-            )}
-            {suggestions.map((row, j) => {
-              const i = matches.length + j;
-              return (
-                <Row
-                  key={`s-${row.id}`}
-                  row={row}
-                  active={activeIdx === i}
-                  onMouseEnter={() => setActiveIdx(i)}
-                  onClick={() => pick(row)}
-                />
-              );
-            })}
-          </div>
-        </Popover.Content>
-      </Popover.Portal>
-    </Popover.Root>
-  );
-}
-
-function SectionHeader({ children }: { children: React.ReactNode }) {
-  return <p className={styles.header}>{children}</p>;
-}
-
-function Row({
-  row, active, onMouseEnter, onClick,
-}: {
-  row: CustomerRow;
-  active: boolean;
-  onMouseEnter: () => void;
-  onClick: () => void;
-}) {
-  const t = useT();
-  return (
-    <button
-      type="button"
-      role="option"
-      aria-selected={active}
-      className={styles.row}
-      data-active={active || undefined}
-      onMouseEnter={onMouseEnter}
-      onClick={onClick}
+          onFocus={() => setOpen(value.length >= 2)}
+          onKeyDown={keys.onKeyDown}
+          autoComplete="off"
+          required={required}
+          role="combobox"
+          aria-autocomplete="list"
+          aria-expanded={showList}
+        />
+      )}
     >
-      <span className={styles.name}>{row.full_name}</span>
-      <span className={styles.meta}>
-        <span className="ds-mono">
-          {row.phone_country} {row.phone_number || "—"}
-        </span>
-        {row.home_store_name && (
-          <span> · {t("transfer.fromStore", { store: row.home_store_name })}</span>
-        )}
-      </span>
-    </button>
+      {isFetching && (
+        <SuggestStatus>{t("transfer.searching")}</SuggestStatus>
+      )}
+      {!isFetching && all.length === 0 && (
+        <SuggestStatus>{t("transfer.noCustomerMatches")}</SuggestStatus>
+      )}
+      {matches.length > 0 && (
+        <SuggestHeader>{t("transfer.matches")}</SuggestHeader>
+      )}
+      {matches.map((c, i) => row(c, i, `m-${c.id}`))}
+      {suggestions.length > 0 && (
+        <SuggestHeader>{t("transfer.suggestions")}</SuggestHeader>
+      )}
+      {suggestions.map((c, j) => row(c, matches.length + j, `s-${c.id}`))}
+    </SuggestList>
   );
 }

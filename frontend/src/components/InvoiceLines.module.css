@@ -1,18 +1,80 @@
-/* The lines of a purchase invoice (InvoiceLines.tsx). */
+/* The items of a purchase invoice (InvoiceLines.tsx). */
+
+.tick {
+  color: var(--db-accent);
+  font-weight: 700;
+}
+
+/* ── New items to finish ── */
+
+.finish {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 1.1rem;
+  padding: 0.6rem 0.9rem;
+  border: 1px solid var(--db-tone-warning-border);
+  border-radius: var(--db-radius-lg);
+  background: var(--db-tone-warning-bg);
+}
+
+.finish > strong {
+  color: var(--db-warning);
+}
+
+.forAll {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.6rem;
+}
+
+.forAll :global(.ds-select) {
+  width: 12rem;
+}
+
+.start {
+  margin-left: auto;
+}
+
+/* ── The lines ── */
+
+/* Its own width decides, not the window's: a table where seven columns
+   fit, else a small card for each line. */
+.lines {
+  container-type: inline-size;
+}
 
 .columns {
   display: grid;
   grid-template-columns:
-    minmax(9rem, 1fr) 5rem 6.5rem 5rem 8.4rem 8.4rem 5.25rem;
-  gap: 0.6rem;
+    minmax(0, 1fr) 8.75rem 6.6rem 4.6rem 6.9rem 7.4rem 5.4rem;
+  gap: 0.7rem;
+  align-items: center;
+}
+
+/* The boxes stay in a row when one says what is wrong under it. */
+.columns:has(:global(.ds-field__error)) {
   align-items: start;
 }
 
 .head {
-  padding-bottom: 0.4rem;
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  /* As wide as a new item's frame, which passes under it. */
+  margin-inline: calc(-0.75rem - 1px);
+  padding: 0.5rem calc(0.75rem + 1px);
+  border-bottom: 1px solid var(--db-border);
+  background: var(--db-surface-2);
   color: var(--db-text-muted);
-  font-size: 0.85rem;
+  font-size: 0.92rem;
   font-weight: 600;
+}
+
+.right {
+  padding-right: 0.5rem;
+  text-align: right;
 }
 
 .list {
@@ -22,78 +84,126 @@
 }
 
 .line {
-  padding: 0.9rem 0 0.7rem;
-  border-top: 1px solid var(--db-border);
+  /* A line out of sight costs nothing, however long the invoice is. That
+     cuts off what stands outside it, so the edges leave room for the ring
+     around a box. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 5.5rem;
+  margin-inline: -0.4rem;
+  padding: 0.65rem 0.4rem;
+  border-bottom: 1px solid var(--db-border);
+  /* A line scrolled to stands clear of the bar with the totals. */
+  scroll-margin-bottom: 9rem;
 }
 
-.item {
-  display: flex;
-  flex-direction: column;
-  gap: 0.15rem;
+.line:last-child {
+  border-bottom: 0;
+}
+
+/* Two names of one motion: the same line scanned again shows it again. */
+.line[data-flash="0"] { animation: landed-a 200ms ease-out 3 alternate; }
+.line[data-flash="1"] { animation: landed-b 200ms ease-out 3 alternate; }
+
+@keyframes landed-a { from { background-color: var(--db-neon-glow-25); } }
+@keyframes landed-b { from { background-color: var(--db-neon-glow-25); } }
+
+/* Its frame stands outside the columns, so the boxes stay under the
+   names at the top and level with the lines around it. */
+.line[data-new] {
+  margin: 0.4rem calc(-0.75rem - 1px);
+  padding: 0.65rem 0.75rem 0.65rem calc(0.75rem - 3px);
+  border: 1px solid var(--db-tone-warning-border);
+  border-left: 4px solid var(--db-warning);
+  border-radius: var(--db-radius-md);
+  background: var(--db-tone-warning-bg);
+}
+
+.who {
+  display: grid;
+  gap: 0.2rem;
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
 .name {
+  color: var(--db-text);
   font-weight: 600;
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.6rem;
+}
+
+/* What is this number? The one thing a new line asks for. */
+.what {
+  justify-self: start;
+  margin-top: 0.25rem;
+}
+
+.tags > button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--db-text);
+  font: inherit;
+  font-size: 0.9rem;
+  text-decoration: underline;
+  cursor: pointer;
 }
 
 .code {
   color: var(--db-text-muted);
   font-family: var(--db-font-mono);
-  font-size: 0.85rem;
-}
-
-/* As tall as the boxes beside it. */
-.remove {
-  min-height: 2.6rem !important;
-}
-
-.under {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.35rem 1.5rem;
-  margin-top: 0.45rem;
   font-size: 0.9rem;
 }
 
-.one {
-  font-weight: 600;
+.reading {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.5rem;
+  margin: 0;
+  color: var(--db-text-muted);
+  font-size: 0.92rem;
+  line-height: 1.45;
 }
 
-.up,
-.down {
-  margin-left: 0.5rem;
+.reading strong {
+  color: var(--db-text);
+}
+
+/* After, not before: a part that wraps never begins with the dot. */
+.reading > span:not(:last-child)::after {
+  content: " ·";
+  color: var(--db-text-muted);
 }
 
 .up {
   color: var(--db-warning);
+  font-weight: 600;
 }
 
-.down {
-  color: var(--db-text-muted);
+/* Over the kit's own size and place of the text. */
+.number.number {
+  font-family: var(--db-font-mono);
+  text-align: right;
 }
 
-.lines + .add {
-  padding-top: 1rem;
-  border-top: 1px solid var(--db-border);
+.columns :global(.ds-select) {
+  padding-inline: 0.6rem 1.6rem !important;
 }
 
-.add [role="alert"],
-.add [role="status"] {
-  margin-top: 1rem;
+.remove {
+  min-height: 2.75rem;
+  padding-inline: 0.4rem !important;
 }
 
-.plain {
-  justify-self: end;
-  min-height: 3.25rem !important; /* as tall as the scan box */
-}
-
-/* On a wide screen one row of names heads the columns and each line
-   keeps its own for screen readers only. */
-@media (min-width: 60.0625rem) {
-  .line .columns :global(.ds-field__label) {
+/* One row of names heads the columns; each line keeps its own for
+   screen readers only. */
+@container (min-width: 51.01rem) {
+  .columns :global(.ds-field__label) {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -103,26 +213,57 @@
   }
 }
 
-/* Narrower, a line is a small card with a name on every box. */
-@media (max-width: 60rem) {
+@container (max-width: 51rem) {
   .head,
   .none {
     display: none;
   }
 
   .columns {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: start;
   }
 
-  .item {
-    grid-column: 1 / -1;
+  .who {
+    order: -2;
+    grid-column: 1 / 3;
   }
 
   .remove {
-    align-self: end;
+    order: -1;
+    justify-self: end;
   }
 
-  .plain {
-    justify-self: stretch;
+  .line {
+    padding-block: 0.9rem;
+    contain-intrinsic-size: auto 15rem;
+  }
+}
+
+@container (max-width: 30rem) {
+  .columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* The words take the whole width, Remove stands in their corner. */
+  .who {
+    grid-area: 1 / 1 / 2 / -1;
+    padding-right: 5rem;
+  }
+
+  .remove {
+    grid-area: 1 / 2;
+    align-self: start;
+  }
+
+  .total {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 40rem) {
+  .start {
+    width: 100%;
+    margin-left: 0;
   }
 }

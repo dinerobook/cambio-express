@@ -35,7 +35,7 @@ from api.Core.Clock import local_today, utc_now
 from api.Modules.Notifications.Models import BellDismissal
 from api.Modules.Notifications.Services.bell.sources import (
     bank, batches, check_cashing, daily_book, departments, payment_types,
-    price_checks, return_checks, store_invites,
+    price_checks, purchases, return_checks, store_invites,
 )
 from api.Modules.Notifications.Services.bell.types import (
     BellContext, BellItem, BellKind, BellSource, PersonalSource,
@@ -63,6 +63,7 @@ SOURCES: tuple[BellSource, ...] = (
     departments.MISSING,
     payment_types.UNPLACED,
     price_checks.COST_UP,
+    purchases.TO_VERIFY,
 )
 
 # Items about the person rather than the store (PersonalSource): no

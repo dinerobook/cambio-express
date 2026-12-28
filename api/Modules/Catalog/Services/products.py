@@ -24,7 +24,10 @@ from sqlalchemy import Table, insert as sa_insert
 from sqlalchemy.orm import Session
 
 from api.Modules.Catalog.Models import PriceBookItem, Product
-from api.Modules.Catalog.Services.barcodes import ScanCode, normalize_scan_code
+from api.Modules.Catalog.Services.barcodes import (
+    ScanCode, keys_of, normalize_scan_code, short_barcode_in_full, spellings,
+)
+from api.Modules.Catalog.Services.register_items import sold_as_they_are
 
 NAME_MAX = 160
 SIZE_MAX = 40
@@ -39,7 +42,7 @@ class ProductSeed:
     size: str = ""
 
 
-def _chunks(values: list[str]) -> Iterable[list[str]]:
+def _chunks(values: list[Any]) -> Iterable[list[Any]]:
     for i in range(0, len(values), _CHUNK):
         yield values[i:i + _CHUNK]
 
@@ -143,35 +146,98 @@ class ScanLookup:
     product: Product | None
 
 
-def lookup_scan_code(db: Session, store_id: int, raw: str) -> ScanLookup:
-    """What the price book knows about a scanned code. Read-only."""
-    code = normalize_scan_code(raw)
-    product = (
-        db.query(Product).filter(Product.gtin == code.key).first()
-        if code.key else None
+def items_by_barcode(
+    db: Session, store_id: int, raws: Iterable[str], *,
+    deleted: bool = False, but: int | None = None,
+) -> dict[str, PriceBookItem]:
+    """The store's item of each of these barcodes, by the code as it was
+    given, whichever way either is written: with or without its first
+    zeros or its check digit, a can's short one or its 12 digits. One
+    barcode is one item. ``deleted``: the deleted ones instead; ``but``:
+    not this one."""
+    ways = {raw: ways for raw in raws if len(ways := spellings(raw)) > 1}
+    there: dict[str, PriceBookItem] = {}
+    for part in _chunks(sorted({way for some in ways.values() for way in some})):
+        for item in db.query(PriceBookItem).filter(
+            PriceBookItem.store_id == store_id,
+            PriceBookItem.is_active.is_(not deleted),
+            PriceBookItem.pos_code.in_(part),
+        ).order_by(PriceBookItem.id):
+            if item.id != but:
+                there[str(item.pos_code)] = item
+    if not there:
+        return {}
+    own = sold_as_they_are(db, store_id, (*ways, *there))
+    found: dict[str, PriceBookItem] = {}
+    for raw, some in ways.items():
+        keys = set(keys_of(raw, own))
+        item = next((
+            there[way] for way in some
+            if way in there and not keys.isdisjoint(keys_of(way, own))
+        ), None)
+        if item is not None:
+            found[raw] = item
+    return found
+
+
+def lookup_scan_codes(
+    db: Session, store_id: int, raws: Iterable[str],
+) -> dict[str, ScanLookup]:
+    """What the price book knows about these scanned codes, by the code
+    as it was given. The shared product of a short barcode is looked up
+    by its 12 digits too. Read-only, and a handful of queries however
+    many codes there are."""
+    ways: dict[str, list[ScanCode]] = {}
+    for raw in raws:
+        full = short_barcode_in_full(raw)
+        ways[raw] = [
+            normalize_scan_code(one) for one in (raw, full) if one is not None
+        ]
+    codes = [code for both in ways.values() for code in both]
+    products = products_by_key(
+        db, (code.key for code in codes if code.key), deleted=True,
     )
-    item = None
-    if code.kind != "invalid":
-        item = (
-            db.query(PriceBookItem)
-              .filter_by(store_id=store_id, pos_code=code.raw, is_active=True)
-              .first()
+
+    def items_by(column: Any, wanted: set[Any]) -> dict[Any, PriceBookItem]:
+        found: dict[Any, PriceBookItem] = {}
+        for part in _chunks(sorted(wanted)):
+            for item in db.query(PriceBookItem).filter(
+                PriceBookItem.store_id == store_id,
+                PriceBookItem.is_active.is_(True), column.in_(part),
+            ).order_by(PriceBookItem.id):
+                found.setdefault(getattr(item, column.key), item)
+        return found
+
+    by_code = items_by(
+        PriceBookItem.pos_code, {both[0].raw for both in ways.values() if both[0].raw},
+    )
+    by_barcode = items_by_barcode(
+        db, store_id, [raw for raw, both in ways.items() if both[0].raw not in by_code],
+    )
+    # A code somebody made up, in other letters ("abc12", "ABC12").
+    by_product = items_by(PriceBookItem.product_id, {
+        int(products[code.key].id) for code in codes
+        if code.kind == "custom" and code.key in products
+    })
+
+    out: dict[str, ScanLookup] = {}
+    for raw, both in ways.items():
+        known = [products[code.key] for code in both if code.key in products]
+        item = by_code.get(both[0].raw) or by_barcode.get(raw)
+        if item is None and both[0].kind == "custom" and both[0].key in products:
+            item = by_product.get(products[both[0].key].id)
+        out[raw] = ScanLookup(
+            code=both[0], item=item,
+            product=next((product for product in known if product.is_active), None),
         )
-    if item is None and product is not None:
-        item = (
-            db.query(PriceBookItem)
-              .filter_by(
-                  store_id=store_id, product_id=product.id, is_active=True,
-              )
-              .order_by(PriceBookItem.id)
-              .first()
-        )
-    if product is not None and not product.is_active:
-        product = None
-    return ScanLookup(code=code, item=item, product=product)
+    return out
+
+
+def lookup_scan_code(db: Session, store_id: int, raw: str) -> ScanLookup:
+    return lookup_scan_codes(db, store_id, [raw])[raw]
 
 
 __all__ = [
-    "ProductSeed", "ScanLookup", "ensure_products", "link_item",
-    "lookup_scan_code", "products_by_key",
+    "ProductSeed", "ScanLookup", "ensure_products", "items_by_barcode",
+    "link_item", "lookup_scan_code", "lookup_scan_codes", "products_by_key",
 ]

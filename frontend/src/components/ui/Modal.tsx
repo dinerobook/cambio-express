@@ -1,9 +1,12 @@
 import { useT } from "../../i18n";
-import { isValidElement, type CSSProperties, type ReactNode } from "react";
+import {
+  isValidElement, useLayoutEffect, useRef, type CSSProperties, type ReactNode,
+} from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 
 import { Alert } from "./Alert";
 import { Button, type ButtonTone } from "./Button";
+import { FieldContext } from "./fieldContext";
 
 import styles from "./Modal.module.css";
 
@@ -47,6 +50,7 @@ export function ModalActions({ children }: { children: ReactNode }) {
 export function Modal({
   open, onClose, title, children, actions, size = "md",
   closeOnBackdrop = true, closeOnEscape = true, disabled = false,
+  focusAfter,
 }: {
   open: boolean;
   /** Called when the user dismisses via Escape / backdrop click.
@@ -75,8 +79,18 @@ export function Modal({
    *  suppressed so the user can't tear the modal out of a busy
    *  network round-trip. */
   disabled?: boolean;
+  /** Where the cursor goes when it closes, asked at that moment: the
+   *  box of what the popup just made. null, or not given = back to
+   *  what had it before, unless the page put it somewhere already. */
+  focusAfter?: () => HTMLElement | null;
 }) {
   const t = useT();
+  // What had the cursor before: noted here, for a box of the popup may
+  // take it (autoFocus) before the popup itself hears that it opened.
+  const cameFrom = useRef<Element | null>(null);
+  useLayoutEffect(() => {
+    if (open) cameFrom.current = document.activeElement;
+  }, [open]);
   return (
     <Dialog.Root
       open={open}
@@ -104,8 +118,11 @@ export function Modal({
               // The ✕ sits in the header, first in the DOM, so with no
               // field the first button of the body or the button row
               // (a confirm's Cancel) is picked, never the ✕.
+              // A question whose first button is the risky one names
+              // what has the focus itself (`data-first-focus`).
               const card = e.currentTarget as HTMLElement | null;
-              const first = card?.querySelector<HTMLElement>(FIRST_FIELD);
+              const first = card?.querySelector<HTMLElement>("[data-first-focus]")
+                ?? card?.querySelector<HTMLElement>(FIRST_FIELD);
               if (first) {
                 e.preventDefault();
                 first.focus();
@@ -120,6 +137,18 @@ export function Modal({
                   e.preventDefault();
                   button.focus();
                 }
+              }
+            }}
+            onCloseAutoFocus={(e) => {
+              e.preventDefault();
+              const next = focusAfter?.();
+              if (next != null) {
+                next.focus();
+                if (next instanceof HTMLInputElement) next.select();
+              } else if (document.activeElement === document.body
+                && cameFrom.current instanceof HTMLElement) {
+                // What opened it may be gone (a deleted row's button).
+                cameFrom.current.focus({ preventScroll: true });
               }
             }}
             onEscapeKeyDown={(e) => {
@@ -162,7 +191,12 @@ export function Modal({
                 </button>
               </Dialog.Close>
             </div>
-            <div className={styles.body} ref={trackScroll}>{children}</div>
+            <div className={styles.body} ref={trackScroll}>
+              {/* Opened from inside a <Field> ("+ New department" in its
+                  list), a popup's boxes are not that field's: its error
+                  is not theirs. */}
+              <FieldContext.Provider value={null}>{children}</FieldContext.Provider>
+            </div>
             {actions && (
               // A caller that already wrapped its buttons in
               // <ModalActions> gets one bar, not a bar inside a bar

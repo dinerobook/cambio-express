@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Any
 
-from sqlalchemy import func, or_
+from sqlalchemy import case, func, or_
 from sqlalchemy.orm import Session
 
 from api.Modules.RetailPL.Models import RetailPLBankLine, RetailPLEntry
@@ -427,28 +427,29 @@ def _name(money: Money, slug: str) -> str:
 
 
 def add_invoices(db: Session, store_id: int, out: RetailPL) -> None:
-    """Retail → Purchases, by invoice date, paid or not. One paid from
-    the register's cash is already in the Daily book's Purchases."""
+    """Retail → Purchases, by invoice date, paid or not, once verified.
+    One paid from the register's cash is already in the Daily book's
+    Purchases, verified or not."""
     from api.Modules.Catalog.Models import PurchaseInvoice as Inv
-    for ticked, total, count in (
-        db.query(
-            Inv.paid_from_register,
-            func.sum(Inv.subtotal_cents + Inv.tax_cents + Inv.other_cents),
-            func.count(Inv.id),
-        )
+    why = case(
+        (Inv.paid_from_register.is_(True), "paid_from_register"),
+        (Inv.verified_at.is_(None), "to_verify"),
+        else_="",
+    )
+    for reason, total, count in (
+        db.query(why, func.sum(Inv.total_cents), func.count(Inv.id))
         .filter(
             Inv.store_id == store_id,
             Inv.invoice_date >= out.d_from, Inv.invoice_date <= out.d_to,
         )
-        .group_by(Inv.paid_from_register)
+        .group_by(why).order_by(why)
     ):
         cents = int(total or 0)
         if not cents:
             continue
-        if ticked:
+        if reason:
             out.left_out.append(LeftOut(
-                key="invoices", name="", amount_cents=cents,
-                reason="paid_from_register",
+                key="invoices", name="", amount_cents=cents, reason=reason,
             ))
         else:
             out.cost.append(Line(

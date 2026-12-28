@@ -1,0 +1,10 @@
+/* A purchase invoice to look at (InvoiceView.tsx). */
+
+.item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.2rem 0.7rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

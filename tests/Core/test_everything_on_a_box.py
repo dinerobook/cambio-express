@@ -155,6 +155,27 @@ def test_purchase_invoices_are_their_own_box(client, test_store_id):
     assert "purchases" in resp.text
 
 
+def test_verifying_an_invoice_is_a_box_on_top_of_purchases():
+    from api.Core.Permissions import RBAC_RESOURCE_ACTIONS
+    from api.Core.Permissions.admin_modules import RESOURCE_MODULE
+    assert RBAC_RESOURCE_ACTIONS["purchases_verify"] == ["update"]
+    assert RESOURCE_MODULE["purchases_verify"] == "module_price_book"
+    assert "purchases_verify.update" not in RBAC_DEFAULTS["employee"]
+
+
+def test_who_enters_invoices_may_pick_a_department(client, test_store_id):
+    # A new item on an invoice asks for its department; the day close
+    # stays shut to this person.
+    perms = {"dashboard": {"read": True}, "day_close": {"read": False}}
+    emp_client, h = _employee(test_store_id, "box_pi_dept", perms={
+        **perms, "purchases": {"read": True, "create": True},
+    })
+    assert emp_client.get("/api/v2/dayclose/departments", headers=h).status_code == 200
+    assert emp_client.get("/api/v2/dayclose/day/2026-11-03", headers=h).status_code == 403
+    emp_client, h = _employee(test_store_id, "box_no_dept", perms=perms)
+    assert emp_client.get("/api/v2/dayclose/departments", headers=h).status_code == 403
+
+
 def test_the_purchases_copy_keeps_whoever_could_enter_invoices():
     from api.Core.Permissions.split_resources import LATER_WAVES, split_rows
     (_marker, splits), = [w for w in LATER_WAVES if "purchases" in w[1]]

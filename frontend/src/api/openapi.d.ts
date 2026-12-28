@@ -3107,6 +3107,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/catalog/invoices/owed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Owed Route */
+        get: operations["owed_route_catalog_invoices_owed_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/catalog/invoices/pay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Pay Invoices Route */
+        post: operations["pay_invoices_route_catalog_invoices_pay_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/catalog/invoices/unpay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Unpay Invoices Route */
+        post: operations["unpay_invoices_route_catalog_invoices_unpay_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/catalog/invoices/{invoice_id}": {
         parameters: {
             query?: never;
@@ -11133,7 +11184,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "daily_book.unlocked" | "daily_book.due_back" | "bank.to_check" | "batches.ach_review" | "return_checks.pending" | "check_cashing.ctr_due" | "departments.missing" | "payment_types.unplaced" | "price_book.cost_up" | "store_invite.pending";
+            kind: "daily_book.unlocked" | "daily_book.due_back" | "bank.to_check" | "batches.ach_review" | "return_checks.pending" | "check_cashing.ctr_due" | "departments.missing" | "payment_types.unplaced" | "price_book.cost_up" | "purchases.to_verify" | "store_invite.pending";
             /**
              * Urgency
              * @enum {string}
@@ -15122,8 +15173,12 @@ export interface components {
         };
         /** InvoiceDetail */
         InvoiceDetail: {
+            /** Check Number */
+            check_number: string;
             /** Due Date */
             due_date: string | null;
+            /** Entered By */
+            entered_by: string;
             /** Id */
             id: number;
             /** Invoice Date */
@@ -15134,26 +15189,39 @@ export interface components {
             line_count: number;
             /** Lines */
             lines: components["schemas"]["InvoiceLineRow"][];
+            /** New Items */
+            new_items: number;
             /** Notes */
             notes: string;
-            /** Other */
-            other: number;
             /** Paid From Register */
             paid_from_register: boolean;
+            /**
+             * Paid How
+             * @enum {string}
+             */
+            paid_how: "" | "cash" | "check" | "bank";
             /** Paid On */
             paid_on: string | null;
+            /** Paper Total */
+            paper_total: number | null;
             /** Status */
             status: string;
-            /** Subtotal */
-            subtotal: number;
             /** Tax */
             tax: number;
             /** Total */
             total: number;
+            /** Updated At */
+            updated_at: string;
             /** Vendor Id */
             vendor_id: number;
             /** Vendor Name */
             vendor_name: string;
+            /** Verified At */
+            verified_at: string | null;
+            /** Verified By */
+            verified_by: string;
+            /** Was Verified */
+            was_verified: boolean;
         };
         /** InvoiceLineRow */
         InvoiceLineRow: {
@@ -15166,20 +15234,32 @@ export interface components {
             description: string;
             /** Id */
             id: number;
+            /** In Stock */
+            in_stock: boolean;
             /** Is Return */
             is_return: boolean;
             /** Item Case Cost */
             item_case_cost: number | null;
             /** Item Case Size */
             item_case_size: number | null;
+            /** Item Cost */
+            item_cost: number | null;
             /** Item Id */
             item_id: number | null;
             /** Item Name */
             item_name: string;
             /** Item Pos Code */
             item_pos_code: string;
+            /** Item Price */
+            item_price: number | null;
             /** Line Total */
             line_total: number;
+            /** New Code */
+            new_code: string;
+            /** New Department Id */
+            new_department_id: number | null;
+            /** New Price */
+            new_price: number | null;
             /** Quantity */
             quantity: number;
             /** Unit Cost */
@@ -15210,6 +15290,15 @@ export interface components {
             /** Line Total */
             line_total?: number | null;
             /**
+             * New Code
+             * @default
+             */
+            new_code: string;
+            /** New Department Id */
+            new_department_id?: number | null;
+            /** New Price */
+            new_price?: number | null;
+            /**
              * Quantity
              * @default 1
              */
@@ -15224,6 +15313,7 @@ export interface components {
         };
         /** InvoiceListResponse */
         InvoiceListResponse: {
+            counts: components["schemas"]["InvoiceTabCounts"];
             /** Page */
             page: number;
             /** Rows */
@@ -15240,11 +15330,17 @@ export interface components {
             items_cost_updated: number;
             /** Prices To Check */
             prices_to_check: number;
+            /** Verified Now */
+            verified_now: boolean;
         };
         /** InvoiceRow */
         InvoiceRow: {
+            /** Check Number */
+            check_number: string;
             /** Due Date */
             due_date: string | null;
+            /** Entered By */
+            entered_by: string;
             /** Id */
             id: number;
             /** Invoice Date */
@@ -15253,31 +15349,69 @@ export interface components {
             invoice_number: string;
             /** Line Count */
             line_count: number;
+            /** New Items */
+            new_items: number;
             /** Notes */
             notes: string;
-            /** Other */
-            other: number;
             /** Paid From Register */
             paid_from_register: boolean;
+            /**
+             * Paid How
+             * @enum {string}
+             */
+            paid_how: "" | "cash" | "check" | "bank";
             /** Paid On */
             paid_on: string | null;
+            /** Paper Total */
+            paper_total: number | null;
             /** Status */
             status: string;
-            /** Subtotal */
-            subtotal: number;
             /** Tax */
             tax: number;
             /** Total */
             total: number;
+            /** Updated At */
+            updated_at: string;
             /** Vendor Id */
             vendor_id: number;
             /** Vendor Name */
             vendor_name: string;
+            /** Verified At */
+            verified_at: string | null;
+            /** Verified By */
+            verified_by: string;
+            /** Was Verified */
+            was_verified: boolean;
+        };
+        /**
+         * InvoiceTabCounts
+         * @description How many invoices each tab of the list has.
+         */
+        InvoiceTabCounts: {
+            /** All */
+            all: number;
+            /** Bank */
+            bank: number;
+            /** Cash */
+            cash: number;
+            /** Check */
+            check: number;
+            /** Not Paid */
+            not_paid: number;
+            /** To Verify */
+            to_verify: number;
         };
         /** InvoiceUpdateRequest */
         InvoiceUpdateRequest: {
+            /**
+             * Another Paper
+             * @default false
+             */
+            another_paper: boolean;
             /** Came After Count */
             came_after_count?: boolean | null;
+            /** Check Number */
+            check_number?: string | null;
             /**
              * Clear Due Date
              * @default false
@@ -15293,25 +15427,42 @@ export interface components {
             lines?: components["schemas"]["InvoiceLineWrite"][] | null;
             /** Notes */
             notes?: string | null;
-            /** Other */
-            other?: number | null;
             /** Paid From Register */
             paid_from_register?: boolean | null;
+            /** Paid How */
+            paid_how?: ("cash" | "check" | "bank") | null;
             /** Paid On */
             paid_on?: string | null;
+            /** Paper Total */
+            paper_total?: number | null;
+            /** Seen At */
+            seen_at?: string | null;
             /** Status */
             status?: string | null;
-            /** Subtotal */
-            subtotal?: number | null;
             /** Tax */
             tax?: number | null;
             /** Vendor Id */
             vendor_id?: number | null;
+            /**
+             * Verify
+             * @default false
+             */
+            verify: boolean;
         };
         /** InvoiceWriteRequest */
         InvoiceWriteRequest: {
+            /**
+             * Another Paper
+             * @default false
+             */
+            another_paper: boolean;
             /** Came After Count */
             came_after_count?: boolean | null;
+            /**
+             * Check Number
+             * @default
+             */
+            check_number: string;
             /** Due Date */
             due_date?: string | null;
             /** Invoice Date */
@@ -15326,27 +15477,21 @@ export interface components {
              */
             notes: string;
             /**
-             * Other
-             * @default 0
-             */
-            other: number;
-            /**
              * Paid From Register
              * @default false
              */
             paid_from_register: boolean;
+            /** Paid How */
+            paid_how?: ("cash" | "check" | "bank") | null;
             /** Paid On */
             paid_on?: string | null;
+            /** Paper Total */
+            paper_total?: number | null;
             /**
              * Status
              * @default open
              */
             status: string;
-            /**
-             * Subtotal
-             * @default 0
-             */
-            subtotal: number;
             /**
              * Tax
              * @default 0
@@ -15354,6 +15499,11 @@ export interface components {
             tax: number;
             /** Vendor Id */
             vendor_id: number;
+            /**
+             * Verify
+             * @default false
+             */
+            verify: boolean;
         };
         /** ItemChangeListResponse */
         ItemChangeListResponse: {
@@ -15471,6 +15621,8 @@ export interface components {
             line_total: number;
             /** Quantity */
             quantity: number;
+            /** To Verify */
+            to_verify: boolean;
             /** Unit Cost */
             unit_cost: number;
             /** Units Per Case */
@@ -17714,6 +17866,13 @@ export interface components {
             /** Units */
             units: number;
         };
+        /** PaidInvoicesResponse */
+        PaidInvoicesResponse: {
+            /** Invoices */
+            invoices: number;
+            /** Total */
+            total: number;
+        };
         /**
          * PasskeyRegisterBeginResponse
          * @description Step one of a WebAuthn registration: the browser options (a
@@ -17725,6 +17884,33 @@ export interface components {
             options_json: string;
             /** Register Token */
             register_token: string;
+        };
+        /**
+         * PayInvoicesRequest
+         * @description One payment for one or more invoices of a vendor.
+         */
+        PayInvoicesRequest: {
+            /**
+             * Check Number
+             * @default
+             */
+            check_number: string;
+            /** Invoice Ids */
+            invoice_ids: number[];
+            /**
+             * Paid From Register
+             * @default false
+             */
+            paid_from_register: boolean;
+            /**
+             * Paid How
+             * @enum {string}
+             */
+            paid_how: "cash" | "check" | "bank";
+            /** Paid On */
+            paid_on: string;
+            /** Total */
+            total?: number | null;
         };
         /**
          * PaystubResponse
@@ -18743,6 +18929,18 @@ export interface components {
             tender_variance: number;
         };
         /**
+         * RegisterItemRow
+         * @description What the register's newest sale says of a code.
+         */
+        RegisterItemRow: {
+            /** Department Id */
+            department_id: number | null;
+            /** Name */
+            name: string;
+            /** Price */
+            price: number | null;
+        };
+        /**
          * RejectLinesRequest
          * @description POST body for reject ("No, different"; "None of these" sends
          *     every entry the popup listed).
@@ -18982,7 +19180,7 @@ export interface components {
              * Reason
              * @enum {string}
              */
-            reason: "derived" | "subtotal" | "carried" | "fuel_invoices" | "lottery_line" | "typed" | "choice" | "paid_from_register" | "changed" | "real_commission";
+            reason: "derived" | "subtotal" | "carried" | "fuel_invoices" | "lottery_line" | "typed" | "choice" | "paid_from_register" | "to_verify" | "changed" | "real_commission";
         };
         /** RetailPLLine */
         RetailPLLine: {
@@ -19742,6 +19940,7 @@ export interface components {
             /** Note */
             note: string;
             product: components["schemas"]["UniversalProductRow"] | null;
+            register_item: components["schemas"]["RegisterItemRow"] | null;
         };
         /** SectionTotalsResponse */
         SectionTotalsResponse: {
@@ -23495,6 +23694,11 @@ export interface components {
             /** Size */
             size: string;
         };
+        /** UnpayInvoicesRequest */
+        UnpayInvoicesRequest: {
+            /** Invoice Ids */
+            invoice_ids: number[];
+        };
         /**
          * UnreadCountResponse
          * @description Nav-badge payload: total unread replies for the caller's
@@ -23594,6 +23798,19 @@ export interface components {
             /** Vendors */
             vendors: components["schemas"]["VendorRow"][];
         };
+        /** VendorOwedRow */
+        VendorOwedRow: {
+            /** Invoices */
+            invoices: number;
+            /** Next Due */
+            next_due: string | null;
+            /** Total */
+            total: number;
+            /** Vendor Id */
+            vendor_id: number;
+            /** Vendor Name */
+            vendor_name: string;
+        };
         /** VendorResponse */
         VendorResponse: {
             vendor: components["schemas"]["VendorRow"];
@@ -23661,6 +23878,13 @@ export interface components {
              * @default
              */
             phone: string;
+        };
+        /** VendorsOwedResponse */
+        VendorsOwedResponse: {
+            /** Rows */
+            rows: components["schemas"]["VendorOwedRow"][];
+            /** Total */
+            total: number;
         };
         /** VoidCheckBody */
         VoidCheckBody: {
@@ -29371,8 +29595,12 @@ export interface operations {
             query?: {
                 q?: string;
                 vendor_id?: number | null;
-                status?: string | null;
-                /** @description number, date, due, status or total; empty = newest first. */
+                tab?: string;
+                /** @description First invoice date. */
+                start?: string | null;
+                /** @description Last invoice date. */
+                end?: string | null;
+                /** @description vendor, date, due or total; empty = newest first. */
                 sort?: string;
                 dir?: string;
                 /** @description 1-based page number */
@@ -29434,6 +29662,113 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InvoiceResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    owed_route_catalog_invoices_owed_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorsOwedResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pay_invoices_route_catalog_invoices_pay_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayInvoicesRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaidInvoicesResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unpay_invoices_route_catalog_invoices_unpay_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UnpayInvoicesRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaidInvoicesResponse"];
                 };
             };
             /** @description Validation Error */

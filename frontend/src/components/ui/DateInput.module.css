@@ -34,6 +34,7 @@
    Modal (z-index 100) so a date field inside a dialog stays usable;
    capped to the room Radix measures so it can always be scrolled. */
 .popover {
+  box-sizing: border-box; /* its padding is part of that room */
   z-index: 200;
   max-height: var(--radix-popover-content-available-height);
   overflow-y: auto;

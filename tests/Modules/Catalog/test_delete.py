@@ -74,7 +74,7 @@ def test_a_deleted_vendor_keeps_its_invoices(client, test_store_id, h):
     item = _mk_item(client, h, "111", "Cola", vendor_id=vendor["id"])
     made = client.post("/api/v2/catalog/invoices", headers=h, json={
         "vendor_id": vendor["id"], "invoice_number": "A-1",
-        "invoice_date": "2026-08-20", "subtotal": 10.0,
+        "invoice_date": "2026-08-20",
         "lines": [{"item_id": item["id"], "description": "Cola",
                    "quantity": 2, "unit_cost": 5.0}],
     })

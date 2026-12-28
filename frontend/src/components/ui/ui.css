@@ -662,6 +662,27 @@
   animation: ds-fade-in var(--ds-dur-base) var(--ds-ease) both;
 }
 
+/* The form's own figures instead of the pill: as wide as they need. */
+.ds-form-actions__summary {
+  flex: 1 1 30rem;
+  min-width: 0;
+}
+
+/* The buttons stand at the bottom edge, so an error shown over the
+ * figures never moves Save from under the pointer. */
+.ds-form-actions:has(> .ds-form-actions__summary) {
+  align-items: flex-end;
+}
+
+/* No room for both in one row: the figures go over the buttons, across
+ * the whole bar, and the help bubble's corner stays with the buttons. */
+@media (max-width: 1024px) {
+  .ds-form-actions__summary {
+    flex: 0 0 calc(100% + 4.75rem);
+    margin-right: -4.75rem;
+  }
+}
+
 /* On a phone the pill shares a row with Cancel, so a bar with three
  * buttons takes two rows and not four. */
 @media (max-width: 640px) {

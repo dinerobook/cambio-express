@@ -10,7 +10,7 @@ LineSource = Literal["book", "invoices", "bank", "typed", "fuel", "estimate"]
 LeftOutReason = Literal[
     "derived", "subtotal", "carried", "fuel_invoices",
     "lottery_line", "typed", "choice", "paid_from_register",
-    "changed", "real_commission",
+    "to_verify", "changed", "real_commission",
 ]
 EntrySection = Literal["cost", "fuel", "income", "expense"]
 

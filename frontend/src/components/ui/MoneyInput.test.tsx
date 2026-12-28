@@ -191,6 +191,29 @@ describe("<MoneyInput>", () => {
     expect(input().value).toBe("34");
   });
 
+  it.each([20.4, 100, 1250.5, 20.43])("what is typed after Tab takes the place of %s", async (was) => {
+    function Two() {
+      const [v, setV] = useState(was);
+      return <><button type="button">Before</button><MoneyInput value={v} onChange={setV} label="Cost" /></>;
+    }
+    render(<Two />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Before" }));
+    // As a browser does it: marked, and then the cursor comes in.
+    input().setSelectionRange(0, input().value.length);
+    input().focus();
+    await user.keyboard("30");
+    expect(input().value).toBe("30");
+    await user.click(screen.getByRole("button", { name: "Before" }));
+    expect(input().value).toBe("30.00");
+  });
+
+  it("a click marks nothing: the figure is there to be corrected", async () => {
+    render(<MoneyInput value={20.43} onChange={() => {}} label="Cost" />);
+    await userEvent.click(input());
+    expect(input().selectionStart).toBe(input().selectionEnd);
+  });
+
   it("shows a negative value it is given", () => {
     render(<MoneyInput value={-7.25} onChange={() => {}} allowNegative label="Adjustments" />);
     expect(input().value).toBe("-7.25");

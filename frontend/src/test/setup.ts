@@ -68,7 +68,7 @@ export const TEST_ADMIN = {
     // The dashboard's two boxes (owner, 2026-12-08).
     "dashboard.read", "dashboard_overview.read",
     // Purchase invoices, their own box (owner, 2026-12-08).
-    "purchases.create", "purchases.read", "purchases.update",
+    "purchases.create", "purchases.read", "purchases.update", "purchases_verify.update",
   ],
 };
 

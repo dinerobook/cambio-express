@@ -63,6 +63,14 @@ def needs_a_look(
     )
 
 
+def decided_at(item: PriceBookItem, cost_cents: int) -> int:
+    """The item's price was decided beside this cost. 0 = it is no good
+    for it, so nobody did."""
+    return 0 if needs_a_look(
+        int(item.price_cents or 0), cost_cents, 0, item.margin_goal,
+    ) else cost_cents
+
+
 def cost_zone(db: Session, store_id: int) -> str:
     """The timezone costs are dated in. A new store that has not picked
     one yet reads US Central, not UTC: a cost typed at 8 PM would begin
@@ -91,7 +99,8 @@ def set_price_and_cost(
 ) -> bool:
     """Put a price and a cost on an item and note the change. Nothing
     changed = nothing noted. ``at`` = when it changed (now). A purchase
-    invoice writes the cost's own dates itself (``item_costs.py``).
+    invoice writes the cost's own dates itself (``item_costs.py``); a
+    deleted item it brings back has no cost from now on.
     ``looked=False``: the cost came from its carton or single, nobody
     looked at this item's price."""
     new = item.id is None
@@ -122,7 +131,7 @@ def set_price_and_cost(
         item.price_cost_cents = cost_cents
     if new:
         db.flush()
-    if cost_changed and by.source != "invoice":
+    if cost_changed and (by.source != "invoice" or not cost_cents):
         note_cost(db, item, cost_cents)
     db.add(PriceBookItemChange(
         store_id=item.store_id, item_id=item.id, changed_at=when,
@@ -145,6 +154,6 @@ def changes_query(db: Session, store_id: int, item_id: int) -> Query:
 
 
 __all__ = [
-    "By", "changes_query", "cost_today", "cost_zone", "margin", "needs_a_look", "note_cost",
-    "set_price_and_cost",
+    "By", "changes_query", "cost_today", "cost_zone", "decided_at", "margin",
+    "needs_a_look", "note_cost", "set_price_and_cost",
 ]

@@ -35,6 +35,90 @@ HEADER = [
 ]
 
 
+def test_a_code_is_a_spelling_of_the_other_whichever_is_asked():
+    """Stock starts from the item, the register's price and cost from the
+    code that was sold: they must find each other."""
+    from random import Random
+
+    from api.Modules.Catalog.Services.barcodes import (
+        check_digit, spellings, whose_sales,
+    )
+    dice = Random(7)
+    for _ in range(3000):
+        # Up to four zeros first, and short ones (UPC-E) among them.
+        body = "".join(dice.choice("0123456789") for _ in range(11))
+        body = body[dice.randrange(5):].zfill(11)
+        if dice.random() < .3:
+            body = "0" + body[1:3] + "00000" + body[8:]
+        full = body + str(check_digit(body))
+        for way in spellings(full):
+            if way.strip("0"):
+                assert full in spellings(way), (full, way)
+                assert whose_sales([way]).get(full) == way
+                assert whose_sales([full]).get(way) == full
+        # And however few digits are left of it, it is not found one way only.
+        for zeros in range(12 - len(full.lstrip("0")) + 1):
+            bare = full[zeros:]
+            assert (bare in spellings(full)) == (full in spellings(bare)), (full, bare)
+
+
+def test_a_sale_is_one_items_whoever_asks():
+    """Up to four items whose barcodes may be written alike, some of them
+    deleted. A shelf asks for one of them with those near it, Transactions
+    from the code that was sold, the stock list for all at once."""
+    from random import Random
+
+    from api.Modules.Catalog.Services.barcodes import (
+        check_digit, keys_of, near_codes, spellings, whose_sales,
+    )
+    dice, sets = Random(11), 0
+    for _ in range(4000):
+        body = ("0" * dice.choice([0, 0, 1, 1, 2, 3, 4]) + "".join(
+            dice.choice("0123") for _ in range(11)))[:11]
+        if dice.random() < .3:
+            body = "0" + body[1:3] + "00000" + body[8:]
+        full = body + str(check_digit(body))
+        near = [dice.choice([full, *spellings(full)])]
+        for _ in range(2):
+            near += [dice.choice(spellings(code)) for code in near for _ in range(2)]
+        items: list[str] = []
+        for code in dict.fromkeys(code for code in near if code.strip("0")):
+            if len(items) < 4 and all(
+                set(keys_of(code)).isdisjoint(keys_of(one)) for one in items
+            ):
+                items.append(code)
+        if len(items) < 2:
+            continue
+        sets += 1
+        gone = [code for code in items if dice.random() < .3]
+        live = [code for code in items if code not in gone]
+
+        def among(some):
+            return whose_sales(
+                [c for c in live if c in some], [c for c in gone if c in some])
+
+        everything = among(items)
+        for one in items:
+            shelf = among(near_codes([one]))
+            for way in spellings(one):
+                assert (shelf.get(way) == one) == (everything[way] == one), (items, way)
+                assert among(spellings(way))[way] == everything[way], (items, way)
+    assert sets > 500
+
+
+def test_twelve_digits_are_the_item_that_lacks_a_zero_before_a_made_up_code():
+    """The store made 04252614 itself, and its Cola was typed in without
+    the zero left of the bars. The register sends the Cola's 12 digits,
+    or 11 of them: the Cola's, though the other item is the older one."""
+    from api.Modules.Catalog.Services.barcodes import whose_sales
+    whose = whose_sales(["04252614", "42100005264"])
+    for sent in ("042100005264", "0042100005264", "04210000526", "42100005264"):
+        assert whose[sent] == "42100005264", sent
+    assert whose["04252614"] == "04252614"
+    # No Cola there: the short one stands for the 12.
+    assert whose_sales(["04252614"])["042100005264"] == "04252614"
+
+
 def _headers(token):
     return {"Authorization": f"Bearer {token}"}
 
@@ -322,13 +406,16 @@ def test_check_reports_and_writes_nothing(client, test_store_id):
     r = resp.json()
     assert r["applied"] is False
     assert r["rows_read"] == 8
-    assert r["items_new"] == 6
+    assert r["items_new"] == 5
     assert r["departments_new"] == ["Grocery", "Ice", "Soda"]
     assert r["products_new"] == 2  # the unnamed row never names one
     assert r["store_codes"] == 2
     issues = {i["code"]: i for i in r["issues"]}
     assert issues["invalid_code"]["count"] == 1
-    assert issues["duplicate_code"]["examples"] == [{"line": 7, "scan_code": "7"}]
+    # The same code again, and the same barcode written another way.
+    assert issues["duplicate_code"]["examples"] == [
+        {"line": 7, "scan_code": "7"}, {"line": 3, "scan_code": "04900000634"},
+    ]
     assert issues["no_name"]["count"] == 1
     assert issues["bad_number"]["count"] == 1
     assert issues["negative_number"]["examples"] == [{"line": 9, "scan_code": "8"}]
@@ -340,7 +427,7 @@ def test_import_creates_items_departments_and_products(client, test_store_id):
     from api.Modules.Audit.Models import OperatorAuditLog
     h = _admin(client, test_store_id)
     r = _post_import(client, h, _sample(), apply=True).json()
-    assert r["applied"] is True and r["items_new"] == 6
+    assert r["applied"] is True and r["items_new"] == 5
     items = _items(test_store_id)
     coke = items["049000006346"]
     assert coke == {
@@ -350,7 +437,7 @@ def test_import_creates_items_departments_and_products(client, test_store_id):
         "product_id": coke["product_id"], "source": "modisoft",
         "item_number": "C-1", "format": "upc",
     }
-    assert items["04900000634"]["product_id"] == coke["product_id"]
+    assert "04900000634" not in items
     assert items["7"]["taxable"] is False and items["7"]["format"] == "plu"
     assert items["7"]["name"] == "ICE BAG"  # first row wins
     assert items["012345678905"]["name"] == "Item 012345678905"
@@ -370,7 +457,7 @@ def test_reimport_changes_nothing(client, test_store_id):
     _post_import(client, h, _sample(), apply=True)
     r = _post_import(client, h, _sample(), apply=True).json()
     assert r["items_new"] == 0 and r["items_updated"] == 0
-    assert r["items_unchanged"] == 6 and r["departments_new"] == []
+    assert r["items_unchanged"] == 5 and r["departments_new"] == []
 
 
 def test_update_rules_zero_never_overwrites(client, test_store_id):
@@ -425,6 +512,59 @@ def test_a_file_changes_cartons_and_the_register_price_too(client, test_store_id
         assert [row.cost_cents for row in got.values()] == [700, 7000, 600, 5000]
         # The register still asks 2.00: that is no news.
         assert [got[i].register_price_cents for i in (single, other)] == [200, None]
+
+
+@pytest.mark.parametrize("said, want", [
+    # The can's own word goes for the carton the file does not name.
+    ({"can": 1, "ten": 12}, {"can": 100, "ten": 1200, "two": 200}),
+    # It said nothing new: neither does the other carton cost another.
+    ({"can": 5, "ten": 12}, {"can": 500, "ten": 1200, "two": 1000}),
+    # Only cartons: the first one the store made, for the can too.
+    ({"ten": 20, "two": 6}, {"can": 200, "ten": 2000, "two": 600}),
+    ({"two": 6}, {"can": 300, "ten": 3000, "two": 600}),
+])
+def test_a_file_says_what_a_can_and_its_cartons_cost(client, test_store_id, said, want):
+    """Each of them once: nobody costs something else for a moment."""
+    from api.Modules.Catalog.Models import ItemCost, PriceBookItem
+    h, codes = _admin(client, test_store_id), {"can": "100001", "ten": "100002", "two": "100003"}
+    ids = {}
+    for name, units in (("can", 1), ("ten", 10), ("two", 2)):
+        ids[name] = client.post("/api/v2/catalog/items", headers=h, json={
+            "pos_code": codes[name], "name": name, "price": 90, "cost": 5 * units,
+            **({"pack_of_item_id": ids["can"], "pack_units": units} if units > 1 else {}),
+        }).json()["item"]["id"]
+    with db_session():
+        before = db.session.query(ItemCost).count()
+    data = make_xlsx([HEADER, *(
+        _row(codes[name], name, unit_cost=cost, retail=90) for name, cost in said.items())])
+    for _ in range(2):
+        assert _post_import(client, h, data, apply=True).status_code == 200
+    with db_session():
+        now = {name: db.session.get(PriceBookItem, i).cost_cents for name, i in ids.items()}
+        assert now == want
+        was = {"can": 500, "ten": 5000, "two": 1000}
+        assert db.session.query(ItemCost).count() - before == sum(
+            want[name] != was[name] for name in want)
+
+
+def test_the_same_file_says_the_same_whatever_came_before(client, test_store_id):
+    """Only cartons named: the first one speaks for the can, also when it
+    is the other one whose cost is new."""
+    from api.Modules.Catalog.Models import PriceBookItem
+    h = _admin(client, test_store_id)
+    ids = {}
+    for name, units in (("can", 1), ("ten", 10), ("two", 2)):
+        ids[name] = client.post("/api/v2/catalog/items", headers=h, json={
+            "pos_code": f"10000{len(ids)}", "name": name, "price": 90, "cost": 5 * units,
+            **({"pack_of_item_id": ids["can"], "pack_units": units} if units > 1 else {}),
+        }).json()["item"]["id"]
+    for two in (6, 7):
+        data = make_xlsx([HEADER, _row("100001", "ten", unit_cost=20, retail=90),
+                          _row("100002", "two", unit_cost=two, retail=90)])
+        assert _post_import(client, h, data, apply=True).status_code == 200
+        with db_session():
+            assert [db.session.get(PriceBookItem, i).cost_cents for i in ids.values()] == [
+                200, 2000, 100 * two]
 
 
 def test_update_existing_off_leaves_items_alone(client, test_store_id):

@@ -46,6 +46,35 @@ describe("DateRangePicker — a list the server caps", () => {
   });
 });
 
+describe("DateRangePicker — a list that starts with everything", () => {
+  const show = (from: string, to: string) => {
+    const onChange = vi.fn();
+    render(<DateRangePicker
+      allDates value={{ from, to }} today={TODAY} aria-label="Dates" onChange={onChange}
+    />);
+    return onChange;
+  };
+
+  it("says All dates, and a period narrows it", async () => {
+    const onChange = show("", "");
+    const trigger = screen.getByRole("button", { name: "Dates: All dates" });
+    expect(trigger).toHaveTextContent("All dates");
+    await userEvent.click(trigger);
+    expect(screen.getByRole("button", { name: "All dates" })).toHaveAttribute("aria-pressed", "true");
+    // No day is picked yet: there is nothing to apply.
+    expect(screen.getByRole("button", { name: "Apply" })).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: "Last month" }));
+    expect(onChange).toHaveBeenCalledWith({ from: "2026-10-01", to: "2026-10-31" });
+  });
+
+  it("goes back to all of them", async () => {
+    const onChange = show("2026-11-01", "2026-11-30");
+    await userEvent.click(screen.getByRole("button", { name: /^Dates:/ }));
+    await userEvent.click(screen.getByRole("button", { name: "All dates" }));
+    expect(onChange).toHaveBeenCalledWith({ from: "", to: "" });
+  });
+});
+
 describe("DateRangePicker", () => {
   it("names a preset, else the two days", () => {
     const { unmount } = render(

@@ -47,12 +47,16 @@ from api.Core.Database.lock_store import lock_store
 from api.Modules.Catalog.Models import (
     ItemCost, PriceBookItem, PriceBookItemChange,
 )
-from api.Modules.Catalog.Services.barcodes import ScanCode, normalize_scan_code
-from api.Modules.Catalog.Services.item_costs import share_cost
+from api.Modules.Catalog.Services.barcodes import (
+    ScanCode, keys_of, normalize_scan_code,
+)
+from api.Modules.Catalog.Services.item_costs import family_root, share_cost
 from api.Modules.Catalog.Services.prices import By, cost_today
 from api.Modules.Catalog.Services.products import (
     NAME_MAX, ProductSeed, ensure_products, products_by_key,
 )
+from api.Modules.Catalog.Services.register_items import sold_as_they_are
+from api.Modules.Catalog.Services.stock import keep_shelves, last_counts, shelves
 from api.Core.Xlsx import Cell, XlsxError, iter_first_sheet
 from api.Modules.DayClose.Models import Department
 from api.Modules.DayClose.Services import create_department
@@ -414,19 +418,23 @@ def _share_costs(
     by_name: str,
 ) -> None:
     """A new cost in the file is the carton's and the single's alike,
-    but the file's own word on each (``stated``) comes first."""
+    but the file's own word on each (``stated``) comes first. One of
+    them speaks for the others: the single if the file names it, else
+    the first carton it names; what cost that already says nothing new."""
     db.expire_all()
     single = aliased(PriceBookItem)
     links = db.query(PriceBookItem).join(
         single, single.id == PriceBookItem.pack_of_item_id,
     ).filter(PriceBookItem.store_id == store_id).all()
-    said = {int(pack.id) for pack in links} | {
-        int(pack.pack_of_item_id) for pack in links
-    }
-    for item_id in sorted(said & recosted):
+    singles = {int(pack.pack_of_item_id) for pack in links}
+    packs = {int(pack.id) for pack in links}
+    spoke: set[int] = set()
+    for item_id in [*sorted(singles & stated), *sorted(packs & stated)]:
         item = db.get(PriceBookItem, item_id)
-        if item is not None:
-            share_cost(db, item, By("import", by_name), but=stated)
+        if item is not None and family_root(item) not in spoke:
+            spoke.add(family_root(item))
+            if item_id in recosted:
+                share_cost(db, item, By("import", by_name), but=stated)
 
 
 def run_import(
@@ -455,11 +463,13 @@ def run_import(
     # Two spellings of one barcode: the item in use is the one matched.
     ).order_by(PriceBookItem.is_active.desc(), PriceBookItem.id).all()
     by_code = {str(e.pos_code): e for e in existing}
+    own = sold_as_they_are(
+        db, store_id, [*(row.code.raw for row in unique), *by_code],
+    )
     by_key: dict[str, Any] = {}
     for e in existing:
-        key = normalize_scan_code(e.pos_code).key
-        if key and key not in by_key:
-            by_key[key] = e
+        for key in keys_of(e.pos_code, own):
+            by_key.setdefault(key, e)
 
     # Departments, by name ignoring case. One the store deleted is not
     # there for it: the file brings it back, as adding it by hand does.
@@ -514,6 +524,7 @@ def run_import(
             claimed.add(int(e.id))
 
     new_rows: list[dict[str, Any]] = []
+    made: set[str] = set()
     updates: list[dict[str, Any]] = []
     repriced: list[int] = []
     recosted: set[int] = set()
@@ -526,12 +537,25 @@ def run_import(
             departments.get(row.department.lower()) if row.department else None
         )
         match = by_code.get(row.code.raw)
-        if match is None and row.code.key:
-            other = by_key.get(row.code.key)
-            if other is not None and int(other.id) not in claimed:
+        if match is None or not match.is_active:
+            # One barcode written in two ways is one item, a live one
+            # before a deleted one.
+            ways = keys_of(row.code.raw, own)
+            other = next((by_key[key] for key in ways if key in by_key), None)
+            if other is not None and other is not match and (
+                match is None or other.is_active
+            ):
+                if int(other.id) in claimed:
+                    report.issue("duplicate_code").add(row.line, row.code.raw)
+                    continue
                 match = other
                 claimed.add(int(other.id))
                 report.matched_other_spelling += 1
+            elif match is None and not made.isdisjoint(ways):
+                report.issue("duplicate_code").add(row.line, row.code.raw)
+                continue
+            elif match is None:
+                made.update(ways)
         if match is not None:
             if not match.is_active:
                 # A whole file must not bring back what a person took
@@ -584,6 +608,8 @@ def run_import(
         })
 
     if apply:
+        # A new item takes no sale of long ago off another one's shelf.
+        was = shelves(db, store_id, set(last_counts(db, store_id))) if new_rows else {}
         if new_rows:
             db.execute(insert(PriceBookItem), new_rows)
         if updates:
@@ -593,6 +619,7 @@ def run_import(
             db, store_id, [str(row["pos_code"]) for row in new_rows], repriced,
             recosted, stated, now, by_name,
         )
+        keep_shelves(db, store_id, was)
     return report
 
 

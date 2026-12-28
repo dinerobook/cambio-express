@@ -1,0 +1,57 @@
+/* The totals of a purchase invoice, in the save bar (InvoiceBar.tsx). */
+
+.bar {
+  display: grid;
+  /* Room for $99,999.99, so a longer sum does not push the box a
+     person is typing in. */
+  grid-template-columns: minmax(8.2rem, auto) 10.5rem minmax(0, 1fr);
+  gap: 0.35rem 1.3rem;
+  align-items: center;
+}
+
+.label {
+  display: block;
+  color: var(--db-text-muted);
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+.amount {
+  font-family: var(--db-font-mono);
+  font-size: 1.3rem;
+  line-height: 1.6;
+}
+
+.say {
+  display: grid;
+  gap: 0.1rem;
+  min-width: 0;
+  color: var(--db-text-muted);
+  font-size: 0.95rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.say strong { font-size: 1.05rem; }
+.say[data-state="fits"] strong { color: var(--db-accent); }
+.say[data-state="off"] strong { color: var(--db-warning); }
+
+.say button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--db-text);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+@media (max-width: 40rem) {
+  .bar {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: 0.9rem;
+  }
+
+  .amount { font-size: 1.1rem; }
+  .say { grid-column: 1 / -1; }
+}

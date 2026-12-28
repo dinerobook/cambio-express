@@ -959,3 +959,50 @@ class TestPricesToCheck:
             emp, {"Authorization": f"Bearer {token}"})
         set_store_modules(on, "module_price_book", enabled=False)
         assert "price_book.cost_up" not in _kinds(client, admin)
+
+
+class TestInvoicesToVerify:
+    """Owner, 2026-12-26: a vendor invoice counts once somebody compared
+    it with the paper, so the ones that wait are said."""
+
+    @pytest.fixture
+    def on(self, on):
+        _override(on, "module_price_book", True)
+        return on
+
+    def _add(self, client, admin, number):
+        vendors = client.get("/api/v2/catalog/vendors", headers=admin).json()["vendors"]
+        vendor = vendors[0]["id"] if vendors else client.post(
+            "/api/v2/catalog/vendors", headers=admin, json={"name": "Core-Mark"},
+        ).json()["vendor"]["id"]
+        resp = client.post("/api/v2/catalog/invoices", headers=admin, json={
+            "vendor_id": vendor, "invoice_number": number,
+            "invoice_date": "2026-11-03", "paper_total": 50 + int(number),
+        })
+        assert resp.status_code == 201, resp.text
+        return resp.json()["invoice"]["id"]
+
+    def test_shows_until_the_last_one_is_verified(self, client, admin, on):
+        assert "purchases.to_verify" not in _kinds(client, admin)
+        ids = [self._add(client, admin, number) for number in ("1", "2")]
+        item = _item(client, admin, "purchases.to_verify")
+        assert (item["count"], item["urgency"], item["day"]) == (2, "due", None)
+        for invoice_id in ids:
+            resp = client.put(
+                f"/api/v2/catalog/invoices/{invoice_id}", headers=admin,
+                json={"verify": True},
+            )
+            assert resp.status_code == 200, resp.text
+        assert "purchases.to_verify" not in _kinds(client, admin)
+
+    def test_only_to_a_person_who_may_verify(self, client, admin, on):
+        from tests._modules import set_store_modules
+        self._add(client, admin, "1")
+        enters = {"purchases": {"create": True, "read": True, "update": True}}
+        emp, token = make_employee_client(on, permissions=enters)
+        assert "purchases.to_verify" not in _kinds(emp, _h(token))
+        emp, token = make_employee_client(
+            on, permissions={**enters, "purchases_verify": {"update": True}})
+        assert "purchases.to_verify" in _kinds(emp, _h(token))
+        set_store_modules(on, "module_price_book", enabled=False)
+        assert "purchases.to_verify" not in _kinds(client, admin)

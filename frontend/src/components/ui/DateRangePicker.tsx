@@ -38,11 +38,13 @@ const day = (iso: string) => new Date(`${iso}T00:00:00`);
  * periods are worked out from the store's day (`lib/dateRanges.ts`).
  * On a narrow screen one calendar shows and the presets sit above it.
  * A list the server caps names the periods that fit (`presets`) and
- * its cap (`maxDays`): a longer custom range cannot be applied.
+ * its cap (`maxDays`): a longer custom range cannot be applied. A list
+ * that starts with everything passes `allDates`: "All dates" comes first
+ * and is the empty range (`from` and `to` "").
  */
 export function DateRangePicker({
   value, onChange, today = todayIso(), "aria-label": ariaLabel,
-  presets = RANGE_PRESETS, maxDays,
+  presets = RANGE_PRESETS, maxDays, allDates = false,
 }: {
   value: IsoRange;
   onChange: (next: IsoRange) => void;
@@ -53,16 +55,21 @@ export function DateRangePicker({
   presets?: readonly RangePreset[];
   /** The longest range the page can read, in days. */
   maxDays?: number;
+  /** Offers "All dates", and takes an empty `value` for it. */
+  allDates?: boolean;
 }) {
   const lang = useLanguage();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<DateRange | undefined>();
-  const active = matchingPreset(value, today, presets);
+  const all = allDates && !value.from;
+  const active = all ? null : matchingPreset(value, today, presets);
+  const says = all ? t("range.all")
+    : active ? t(PRESET_LABELS[active]) : rangeLabel(value);
   const narrow = typeof window !== "undefined" && typeof window.matchMedia === "function"
     && window.matchMedia("(max-width: 40rem)").matches;
 
   function openChange(next: boolean) {
-    if (next) setDraft({ from: day(value.from), to: day(value.to) });
+    if (next) setDraft(all ? undefined : { from: day(value.from), to: day(value.to) });
     setOpen(next);
   }
 
@@ -82,7 +89,8 @@ export function DateRangePicker({
       <Popover.Trigger asChild>
         <button
           type="button" className={styles.trigger}
-          aria-label={ariaLabel ? `${ariaLabel}: ${rangeLabel(value)}` : undefined}
+          aria-label={ariaLabel
+            ? `${ariaLabel}: ${all ? says : rangeLabel(value)}` : undefined}
         >
           <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">
             <rect x="3" y="5" width="18" height="16" rx="2" />
@@ -90,7 +98,7 @@ export function DateRangePicker({
             <line x1="8" y1="3" x2="8" y2="7" />
             <line x1="16" y1="3" x2="16" y2="7" />
           </svg>
-          <span>{active ? t(PRESET_LABELS[active]) : rangeLabel(value)}</span>
+          <span>{says}</span>
         </button>
       </Popover.Trigger>
       <Popover.Portal>
@@ -101,6 +109,18 @@ export function DateRangePicker({
         >
           <div className={styles.body}>
             <ul className={styles.presets} aria-label={t("range.presets")}>
+              {allDates && (
+                <li>
+                  <button
+                    type="button"
+                    className={all ? styles.presetActive : styles.preset}
+                    aria-pressed={all}
+                    onClick={() => apply({ from: "", to: "" })}
+                  >
+                    {t("range.all")}
+                  </button>
+                </li>
+              )}
               {presets.map((p) => (
                 <li key={p}>
                   <button
@@ -121,7 +141,7 @@ export function DateRangePicker({
                 numberOfMonths={narrow ? 1 : 2}
                 selected={draft}
                 onSelect={setDraft}
-                defaultMonth={day(value.from)}
+                defaultMonth={day(all ? today : value.from)}
                 locale={lang === "es" ? es : undefined}
               />
               <div className={styles.footer}>

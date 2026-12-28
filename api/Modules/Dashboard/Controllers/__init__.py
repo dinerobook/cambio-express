@@ -417,7 +417,9 @@ def _purchases_block(
     db: Session, store_id: int, today: date,
 ) -> dict[str, Any]:
     """Purchase-invoice rollup (module_price_book). Totals are the
-    derived subtotal + tax + other, summed in SQL."""
+    derived subtotal + tax + other, summed in SQL. What was bought
+    counts once it is verified, as in the Retail P&L; what is owed is
+    owed before that too."""
     from datetime import timedelta
 
     from sqlalchemy import func
@@ -435,6 +437,7 @@ def _purchases_block(
             db.query(total_expr)
             .filter(
                 PurchaseInvoice.store_id == store_id,
+                PurchaseInvoice.verified_at.is_not(None),
                 PurchaseInvoice.invoice_date >= start,
                 PurchaseInvoice.invoice_date <= today,
             )
@@ -446,7 +449,7 @@ def _purchases_block(
         db.query(func.count(PurchaseInvoice.id), total_expr)
         .filter(
             PurchaseInvoice.store_id == store_id,
-            PurchaseInvoice.status == "open",
+            PurchaseInvoice.is_to_pay,
         )
         .one()
     )

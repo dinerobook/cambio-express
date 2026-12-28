@@ -7,14 +7,27 @@
 > `frontend/src/components/ItemLists.tsx` (categories, price groups:
 > their tab and popup), `frontend/src/routes/ItemListPage.tsx` with
 > `frontend/src/components/ItemPicker.tsx` (one of them, with its items),
+> `frontend/src/routes/PurchaseInvoices.tsx` with
+> `frontend/src/components/PayVendor.tsx` (the vendors' bills),
 > `frontend/src/routes/PurchaseInvoiceForm.tsx` with
-> `frontend/src/components/InvoiceLines.tsx` (a vendor's bill),
+> `frontend/src/components/InvoiceScan.tsx`,
+> `frontend/src/components/InvoiceNewItem.tsx`,
+> `frontend/src/components/InvoiceScanned.tsx`,
+> `frontend/src/components/DepartmentPicker.tsx`,
+> `frontend/src/components/InvoiceView.tsx` (who may only look),
+> `frontend/src/components/InvoiceLines.tsx` and
+> `frontend/src/lib/invoiceLines.ts` (one of them),
 > `frontend/src/components/StockTab.tsx`,
 > `frontend/src/routes/CountStock.tsx`,
 > `frontend/src/components/ItemStockCard.tsx` (how many are left),
 > `frontend/src/components/PriceChecksTab.tsx` (prices to check),
 > `frontend/src/routes/SuperadminProducts.tsx` and
 > `frontend/src/api/catalog.ts`.
+
+**Before a change here: `SCENARIOS.md` beside this file.** Every scenario
+of products and invoices, what is right, and the test that holds it. A
+new case is a row there first. Then plant a fault in the changed code:
+a test nobody can make red holds nothing.
 
 ## Two tables: the product and the store's item
 - `retail_product` is shared by every store: code, name, size.
@@ -64,24 +77,163 @@ nobody leaves the page to fill one:
   new items bring it when they agree, else the person types it. An item
   taken out keeps its price.
 
-## Purchases: cost, stock and the price (owner, 2026-12-25)
-- **A line is bought by the case or each** (`Services/invoices.py`): its
-  quantity and cost count that. One scan box under the lines: the same
-  code again adds one more. "Sent back" is a tick with plus figures; a
-  credit memo's total may be minus.
-- **A cost has a date** (`Services/item_costs.py`, `ItemCost`). An
-  invoice's cost begins on the invoice's date by itself, no box to tick;
-  a sale of March is costed at March's cost. Today's cost is the newest
-  invoice's; a cost typed by hand since that one was saved wins. So an
-  older invoice typed late never changes today's. The invoice rows are
-  worked out from all of an item's invoices at each save
-  (`settle_costs`), never patched one by one: the order they were typed
-  in, a correction or a deletion cannot leave a wrong cost behind.
-- **Taking a carton off its single** (or deleting the single) leaves each
-  the costs it had, as its own (`part_ways`).
+## Purchases: a vendor's paper invoice (owner, 2026-12-26)
+Two steps, like the paper: somebody enters it, somebody compares it.
+
+- **It counts once it is verified** (`Services/invoices.py`). Until then
+  its goods are not in stock, its costs are not the items' and the
+  Retail P&L names it under "Not counted"; it is owed and can be paid
+  all the same. Verify is a box of its own (`purchases_verify.update`)
+  on top of Purchases Add / Edit; the bell counts what waits
+  (`purchases.to_verify`).
+- **A new one goes in step by step** (owner, 2026-12-28: "manual dalo ya
+  scan kar k phir sub ek sath scan karne k bad table ajaye"): what the
+  paper says; then **Scan** (the scan box, how many of each and a new
+  item's button, no cost) or **By hand** (the list at once); then the
+  list with every cost filled in, and Save. A saved one opens whole. "Scan many at once" goes
+  back to the scanning at any time. The lines are one component through
+  all steps (`InvoiceLines`, `view`), so a scan counts at every step and a
+  lookup still on its way arrives in the next one. A code whose item is on
+  the invoice already is not looked up again.
+- **Save refuses nothing that is only unfinished**: a new item without
+  its price, a case without its size, an item list that does not add up.
+  Verify asks for each, one at a time. A difference with the paper's
+  total is asked about, never blocked; so is a total nobody typed.
+- **The same paper twice counts twice**: the very same number of a vendor
+  is refused; one written another way (`_bare`), or the same day and
+  total under another number, is asked about (409 `same_invoice`,
+  `another_paper` on a yes). A correction is asked only about what it
+  changes.
+- **A date**: a year that cannot be is refused (`_day_of`, `couldBe`);
+  more than half a year old, or ahead, Verify asks once (`dateDoubt`).
+- **Nothing to pay is not "Not paid yet"** (`is_to_pay`): free goods, $0.
+  A credit memo printed without a minus is one all the same, its tax too,
+  also with a fee for taking the goods back on it (`isCredit`,
+  `signedPaper`, `signedTax`): once it adds up or is verified. **Saved
+  with its minus, it keeps it**: opened again its boxes show what was
+  saved, and no plain Save makes a bill of it. An unfinished paper is
+  saved as typed: goods sent back that were scanned first make no credit
+  (only a tax whose total nobody typed yet loses the minus again,
+  `taxInItsBox`). On a credit, goods sent back that nobody scanned yet
+  are "missing", not "too much" (`gapWords`). An invoice all of which
+  went back is asked about once at Verify: "Sent back" left on for a
+  delivery matches the paper and takes its goods off the stock.
+- **An item deleted while its goods wait is a new item again** on that
+  invoice (`Services/waiting_lines.py`), filled from the deleted one;
+  goods that only went back bring nothing back. A page that still
+  shows the item has no box for what is missing: it says to remove the
+  line and scan it again.
+- **A verified invoice that is changed is to be verified again**: its
+  vendor, number, date, tax, total or lines. Till then it is out of the
+  Retail P&L; the stock and the price book stay as they are. Payment, due
+  date and notes are outside it. Changed and verified in one save it never
+  stops counting.
+- **The stock and the price book hear an invoice once, at its first
+  Verify** (owner, 2026-12-28: "invoice delete ho toh stock per koi asar
+  nahi hona chiya", "human error jo ha woo human hi theek kare. bs apni
+  functionality sahi chalni chiya"). Nothing done to it after that moves
+  either; the page says so while a verified one is being changed
+  (`invForm.movesNothing`). So there is no Undo on Verify: it would undo
+  neither. The same paper twice counts twice, once the person said it is
+  another one.
+- **The total is the paper's.** Nobody types a subtotal: the lines and
+  the tax add up beside it, and the difference is explained where it can
+  be ("That is one case of Cola", `explainGap`).
+- **A roll and the can in it are two items** (owner, 2026-12-27), each
+  with its own barcode, price, margin, cost and stock. What is scanned is
+  what the paper prints; nothing looks for a can inside a box. A person
+  may still link the two (`pack_of_item_id`, below).
+- **One box takes everything in**: a scan, a typed number, or a part of
+  the name picked from the list. The same item twice is two; the last
+  one scanned stands on top. "Sent back" turns the next scans round,
+  with plus figures on a line of its own.
+- **A code nobody sells yet is a line at once** (`new_code`), and becomes
+  an item at Verify (`Services/invoice_lines.py`, `make_new_items`). Its
+  line has one button, "Add as a new item": a popup asks its name,
+  department and price, then goes on to the next new one ("Next new
+  item"), and may be left for later. A department that is not there is
+  added there ("+ New department"). Verify opens the popup by itself. Its
+  boxes are filled from the register's newest sale of it where there is one
+  (`Services/register_items.py`). Until then nothing is in the price
+  book. A delivery, a deposit or a paper bag is a charge: a line with
+  words and no item, in the cost of goods and never in stock.
+- **Nobody needs a scanner** (owner, 2026-12-28): an item is found by a
+  part of its name or by its number, and one the price book does not have
+  goes in with "+ New item" (`InvoiceNewItem.tsx`): its name and number,
+  its department and price there or later. A number that is somebody's
+  says whose; it makes nothing twice.
+- **How it was paid** (`paid_how`): cash, check (with its number) or
+  bank; empty on an invoice paid before the question existed. Cash asks
+  which cash: only the register's own is already in the Daily book.
+  `Services/invoice_payments.py` lists what is owed per vendor and pays
+  several invoices of one vendor at once, all or none, what went back
+  taken off.
+- No photo of the paper (owner, 2026-12-26): it is scanned or typed.
+- **Every flow has its button** (owner, 2026-12-28: "koi flow miss nahi
+  ho functionality puri ho"): SCENARIOS.md "Everything a person does
+  there" lists them, by scanner and by hand. The list is asked by tab, by
+  words and by the invoice's date; who may only look opens an invoice to
+  read it; Verify leads on to the prices to check, and an item's name on
+  a verified invoice to its page, where a wrong cost is put right.
+- **Nobody writes over what somebody else saved**: the page sends when
+  the invoice it shows was last saved (`seen_at`), a payment the total
+  the person saw; changed since, the server refuses (409). The page
+  keeps the invoice as its boxes were filled from it, whatever is read
+  again behind them. A phone in the stockroom and the desk can have one
+  invoice open.
+- **A code is read as it is printed** (`clean_code`): dashes, blanks and
+  a missing check digit are the paper's; a code the store made up (with
+  letters, or under 8 digits) keeps its dash. Every search asks
+  `Services/search.py` (`item_says`; `code_says` for the register's sales,
+  Item movement and Transactions), which finds a code halfway too.
+- **A short barcode (UPC-E, 8 digits on a can) becomes the item of its
+  12 digits** (`code_in_full`), from an invoice or by hand: the register
+  sends the 12, so under the 8 its sales would never leave the stock.
+  One in ten of the 8-digit codes a store makes itself reads as one too:
+  a code the register sold as it is keeps its 8 digits, and a sale is
+  found under either (`whose_sales`).
+
+## Cost, stock and the price (owner, 2026-12-25)
+- **A line is bought by the case or each**: its quantity and cost count
+  that, and a scan counts one case. How many are in a case is the item's
+  own number, filled in on the line and open there.
+- **An invoice says what its items cost once: at its first Verify**
+  (`put_costs`; owner, 2026-12-28, for the third time: "item aur uski cost
+  ka invoice se koi lena dena nahi ha"). Scan the paper, change the cost
+  that differs, Verify: that is the item's cost from the paper's date on
+  (`Services/item_costs.py`, `ItemCost`; a sale of March is costed at
+  March's cost). After that nothing done to the invoice moves a cost or a
+  case, on no day: another date or amount, an item taken off, a second
+  Verify, Delete. **What a person typed wrong the person puts right on the
+  item's page. No column, table, sum or rule that repairs it**: there
+  were 13 such columns and 250 lines of them once.
+- **The last thing said counts**, and that is the whole rule: a cost typed
+  from today on, an invoice's from its own date on. Two cases need a word.
+  Typed after the paper's date but before its Verify: the paper is said
+  last, so it is today's cost too. A newer invoice of the item (for a
+  carton: its own or its single's) was verified already: an older one typed
+  late says its own days only, not today, and leaves the item's case. An
+  item an invoice makes or brings back always gets its cost there. A
+  deleted invoice's cost is the store's own, as if typed.
+- **An item's case** (how many it holds, its price, its discount) is
+  written with the cost (`_put_case`). Bought by the piece says nothing
+  about the case.
+- **A carton that a person linked to its single shares one cost with it**:
+  bought or typed on either, both have it, each by how many it holds
+  (`share_cost`). Linked, or its cost box emptied, it costs what the
+  singles in it do; a single without a cost takes the carton's. Another
+  number in it moves no cost: the page shows the one it has beside the
+  number. Taken off, or its single deleted, each keeps what it has.
+- **A cost that is sent was typed by a person; the server never guesses.**
+  What the item page fills in itself (single x units, or the last item's
+  cost with "Repeat last values") it does not send for a carton, and of
+  an open item it sends only what was changed on it (`changesOf`), so a
+  cost that moved meanwhile is not typed back.
 - **Nothing scanned is lost**: the invoice is not saved while a scan is
-  on its way or stands under the lines unanswered; an unknown code
-  scanned twice is two.
+  on its way or could not be looked up; an unknown code scanned twice is
+  two, and a scan counts wherever the cursor is, changes no box it was
+  typed into and answers no popup (`useScanner`). A scanner that stops
+  for a moment inside a code still gives the whole one, never half of it.
 - **No price changes by itself.** A higher cost puts the item under
   Price book → Prices to check with a price ending in 9
   (`Services/price_checks.py`): the person takes it, types another or
@@ -89,18 +241,19 @@ nobody leaves the page to fill one:
   tab lists prices the register does not have yet; that row goes with
   the first sale at the new price.
 - **Stock starts with a count** (`Services/stock.py`), item by item,
-  never the whole store: last count + bought since − sold since. Only
-  the counts are stored. Sales are matched to the count by the minute,
+  never the whole store: last count + bought since − sold since. Sales
+  are worked out from the register's lines, matched to the count by the minute,
   so a store without a timezone is asked for it before its first count.
-  Goods counted on the date of their invoice: the person says once
-  whether they came (or went back) before the count or after it (409
-  `counted_same_day`); the answer is the line's own. An invoice dated
-  ahead adds on its day. **Setting an item up another way never changes
-  how many are left** (`keep_shelves`: a new scan code, a carton linked,
-  taken off or deleted); only the number a carton holds does, as a
-  correction. A line of an invoice says whose shelf its goods went on
-  (`shelf_item_id`, `shelf_units`), so one corrected or deleted later
-  takes them off that shelf and no other. Low = at the number or under it.
+  **What came in is added to the count once** (`put_in_stock`,
+  `ItemCount.received`), when its line is verified for the first time
+  (`shelf_item_id` says that it is in, and whose stock it went in): not
+  what the count had already, a paper of before it. Of the very day of the
+  count, Verify asks: before the count, or after it (409
+  `counted_same_day`)? **Setting an item up another way never changes how
+  many are left** (`keep_shelves`: a new scan code, a carton linked, taken
+  off, deleted or holding another number, and the shelf of any item whose
+  barcode the code may be read as, `_near`): what sold the old way stays on
+  the count (`sold_before`). Low = at the number or under it.
 - **A carton is its own item** with its own code and price
   (`pack_of_item_id`, `pack_units`); it shares the single's stock and
   cost, counted in singles, bought or typed by hand (`share_cost`).
@@ -124,10 +277,37 @@ nobody leaves the page to fill one:
   not. The register adds no item.
 - Case → cost of one → margin is worked out on the page
   (`frontend/src/lib/itemPrice.ts`) and saved as plain figures. The case
-  fills the cost until a person typed another; a rebate never changes
-  the cost; a suggested price ends in 9.
-- A purchase invoice's unknown code opens a short popup (`NewItemModal`:
-  code, name, department, price); the vendor and the cost are on the
-  invoice, the rest waits on the item's page.
+  fills the cost until a person typed another. Who says it is worked out
+  from the boxes as they stand (`costOf`, `withChange`): the person, else
+  the case, else a carton's singles, else what the item came with; never
+  a figure half typed on the way. A rebate never changes the cost; a
+  suggested price ends in 9.
+- An item made by a purchase invoice, or brought back by one, has its
+  name, department, price, vendor and case from there; the rest waits on
+  the item's page. Its price was typed beside its cost, so it is decided.
 - Deleting is `catalog.delete`, off for every store until the platform
-  turns it on. A deleted item comes back when its code is added again.
+  turns it on. A deleted item comes back when its barcode is added again,
+  by hand or by an invoice, as if it were new: a cost, case or price
+  decision typed before is none of its own any more. Added without a
+  cost, it has none until one is typed or an invoice is verified.
+- **One barcode is one item**, however it is written: first zeros, check
+  digit, the short 8 digits or the 12 they stand for (`keys_of`, the one
+  rule; `spellings` is its other side, and each must be found from the
+  other). On one invoice the codes that read one way go first, whichever
+  was scanned first. Add, a new scan code, an invoice, a lookup and the
+  price file of another program all find the item that has it
+  (`items_by_barcode`), a live one before a deleted one. Two would share
+  out its stock and its sales. Only a short code the register sells as it is stands for itself:
+  the store made it up (`sold_as_they_are`). A new scan code is refused
+  where another item has the barcode, a deleted one too, unless this is
+  the live one of that barcode: then a deleted row with that very code
+  takes its old one (`_take_code`).
+- **Whose sale a register code is has one answer** (`whose_sales`): the
+  item whose own code it is, else the one written another way, else the
+  one typed in without its first zeros, else the one whose short 8 digits
+  or 12 it is, the older item first. A deleted item's own code comes before
+  the last two guesses: the register sends a real short barcode as its 12
+  digits, so the 8 are a code the store made. Which items may be meant at
+  all is `near_codes`. Stock, the register's price, the cost on
+  Transactions and Item movement all ask it (`items_sold`); none matches a
+  sale by the bare code.

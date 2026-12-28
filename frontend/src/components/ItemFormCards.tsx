@@ -5,14 +5,15 @@ import {
   type Vendor,
 } from "../api/catalog";
 import type { Department } from "../api/dayclose";
+import { canDo } from "../lib/access";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import { taxText } from "../lib/departmentTypes";
 import { goalOf, type Follows, type ItemDraft } from "../lib/itemForm";
 import {
-  cents, costFromCase, marginOf, priceForMargin, suggestedPrice,
+  costFromCase, marginOf, priceForMargin, suggestedPrice,
 } from "../lib/itemPrice";
 import {
-  Alert, AppLink, Button, Card, Checkbox, Disclosure, Field, InfoList,
+  Alert, Button, Card, Checkbox, Disclosure, Field, InfoList,
   InfoRow, Input, MoneyInput, Section, Select,
 } from "./ui";
 import styles from "./ItemFormCards.module.css";
@@ -35,34 +36,43 @@ const pct = (n: number) => `${n.toFixed(2)}%`;
 
 /** A picker with the button that adds a new row to its list. */
 function Pick({
-  label, value, onChange, rows, addLabel, onAdd, hint,
+  label, value, name, required = false, onChange, rows, addLabel, onAdd, hint,
 }: {
   label: string;
   value: string;
+  name?: string;
+  /** One must be picked: "Select" on top, not "None". */
+  required?: boolean;
   onChange: (next: string) => void;
   rows: { id: number; name: string }[];
   addLabel: string;
-  onAdd: () => void;
+  /** Left out for who may not add one: no button then. */
+  onAdd?: () => void;
   hint?: ReactNode;
 }) {
   return (
-    <div className={styles.pick}>
-      <Field label={label} hint={hint}>
-        <Select value={value} onChange={(e) => onChange(e.target.value)}>
-          <option value="">{t("pb.noneOption")}</option>
+    <div className={onAdd && styles.pick}>
+      <Field label={label} hint={hint} required={required}>
+        <Select
+          name={name} value={value} required={required}
+          onChange={(e) => onChange(e.target.value)}
+        >
+          <option value="">{t(required ? "common.selectPlaceholder" : "pb.noneOption")}</option>
           {rows.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
         </Select>
       </Field>
-      <Button tone="secondary" className={styles.pickAdd} onClick={onAdd}>
-        {addLabel}
-      </Button>
+      {onAdd && (
+        <Button tone="secondary" className={styles.pickAdd} onClick={onAdd}>
+          {addLabel}
+        </Button>
+      )}
     </div>
   );
 }
 
 // ── Item details ─────────────────────────────────────────────
 
-export type AddingList = "category" | "group" | "vendor";
+export type AddingList = "category" | "group" | "vendor" | "department";
 
 export function ItemDetailsCard({
   d, set, departments, categories, groups, vendors, isNew, onAdd,
@@ -87,27 +97,16 @@ export function ItemDetailsCard({
               onChange={(e) => set({ name: e.target.value })}
             />
           </Field>
-          <Field
-            label={t("dept.colDepartment")}
-            required={!noDepartments}
-            hint={noDepartments ? (
-              <>
-                {t("item.noDepartments")}{" "}
-                <AppLink to="/account/departments">{t("item.openDepartments")}</AppLink>
-              </>
-            ) : undefined}
-          >
-            <Select
-              name="item-department" value={d.departmentId}
-              required={!noDepartments}
-              onChange={(e) => set({ departmentId: e.target.value })}
-            >
-              <option value="">{t("common.selectPlaceholder")}</option>
-              {(departments ?? []).map((row) => (
-                <option key={row.id} value={row.id}>{row.name}</option>
-              ))}
-            </Select>
-          </Field>
+          <Pick
+            label={t("dept.colDepartment")} value={d.departmentId}
+            name="item-department" required={!noDepartments}
+            onChange={(departmentId) => set({ departmentId })}
+            rows={departments ?? []}
+            addLabel={t("item.addDepartment")}
+            onAdd={canDo("departments.create") ? () => onAdd("department") : undefined}
+            hint={!noDepartments ? undefined
+              : t(canDo("departments.create") ? "item.noDepartments" : "item.departmentsByOthers")}
+          />
           <Pick
             label={t("item.category")} value={d.categoryId}
             onChange={(categoryId) => set({ categoryId })}
@@ -218,15 +217,6 @@ export function PriceDetailsCard({
   const rebateMargin = d.caseRebate > 0 && units > 0
     ? marginOf(d.price, Math.max(d.cost - d.caseRebate / units, 0)) : null;
 
-  /** The case fills the cost of one, until a person typed another. */
-  function setCase(change: Partial<ItemDraft>) {
-    const next = { ...d, ...change };
-    const cost = costFromCase(
-      Number(next.caseSize), next.caseCost, next.caseDiscount,
-    );
-    const follows = d.cost === 0 || d.cost === fromCase;
-    set({ ...change, ...(cost != null && follows ? { cost } : {}) });
-  }
 
   const others = group == null ? 0
     : group.item_count - (savedPrice != null ? 1 : 0);
@@ -242,12 +232,12 @@ export function PriceDetailsCard({
             <Input
               type="text" inputMode="numeric" value={d.caseSize}
               placeholder={t("item.caseSizeExample")}
-              onChange={(e) => setCase({ caseSize: digits(e.target.value) })}
+              onChange={(e) => set({ caseSize: digits(e.target.value) })}
             />
           </Field>
           <MoneyInput
             label={t("pb.caseCost")} value={d.caseCost} fullWidth
-            onChange={(caseCost) => setCase({ caseCost })}
+            onChange={(caseCost) => set({ caseCost })}
           />
           <MoneyInput
             label={t("item.costOfOne")} value={d.cost} fullWidth
@@ -298,7 +288,7 @@ export function PriceDetailsCard({
             <MoneyInput
               label={t("pb.caseDiscount")} value={d.caseDiscount} fullWidth
               hint={t("item.discountHint")}
-              onChange={(caseDiscount) => setCase({ caseDiscount })}
+              onChange={(caseDiscount) => set({ caseDiscount })}
             />
             <MoneyInput
               label={t("item.caseRebate")} value={d.caseRebate} fullWidth
@@ -463,36 +453,22 @@ function LinkedItem({ d, set }: CardProps) {
 /** A carton of single packs: which item, and how many of it. The two
  *  share one stock; each has its own code, price and margin. */
 function PackOf({ d, set }: CardProps) {
-  // What one single costs, to fill the pack's cost from.
-  const [single, setSingle] = useState(0);
-  const costOf = (units: string) => cents(single * Number(units));
   return (
     <>
       <ItemFinder
         label={t("item.packOf")} hint={t("item.packOfHint")} code={d.code}
         picked={d.packId == null ? null : d.packName}
-        onPick={(item) => {
-          setSingle(item.cost);
-          set({ packId: item.id, packName: item.name, stockMin: "" });
-        }}
-        onClear={() => {
-          setSingle(0);
-          set({ packId: null, packName: "", packUnits: "" });
-        }}
+        onPick={(item) => set({
+          packId: item.id, packName: item.name, packCost: item.cost, stockMin: "",
+        })}
+        onClear={() => set({ packId: null, packName: "", packCost: 0, packUnits: "" })}
       />
       {d.packId != null && (
         <Field label={t("item.packUnits")} required>
           <Input
             type="text" inputMode="numeric" name="item-pack-units" value={d.packUnits}
             placeholder={t("item.packUnitsExample")}
-            onChange={(e) => {
-              const packUnits = digits(e.target.value);
-              const follows = d.cost === 0 || d.cost === costOf(d.packUnits);
-              set({
-                packUnits,
-                ...(single > 0 && follows ? { cost: costOf(packUnits) } : {}),
-              });
-            }}
+            onChange={(e) => set({ packUnits: digits(e.target.value) })}
           />
         </Field>
       )}
@@ -521,7 +497,8 @@ function ItemFinder({ label, hint, code: own, picked, onPick, onClear }: {
     setBusy(true);
     setError(null);
     try {
-      const { item } = await lookupScanCode(typed);
+      const found = await lookupScanCode(typed);
+      const { item } = found;
       if (item == null) setError(t("item.linkedMissing"));
       else if (item.pos_code === own.trim()) setError(t("item.linkedSelf"));
       else {

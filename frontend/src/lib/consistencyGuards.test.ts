@@ -403,6 +403,17 @@ describe("nothing overflows its box: pills and tables", () => {
     expect(bad).toEqual([]);
   });
 
+  it("keeps a popup inside the room Radix measured for it", () => {
+    // Its padding on top of that room pushed the date popup 17px off
+    // a phone's screen, the days and Apply with it (2026-12-27).
+    const capped = Object.entries(css).flatMap(([path, src]) => (
+      (src.match(/[^{}]*\{[^{}]*radix-popover-content-available[^{}]*\}/g) ?? [])
+        .map((rule) => ({ path, rule }))));
+    expect(capped.length).toBeGreaterThanOrEqual(3);
+    expect(capped.filter(({ rule }) => !rule.includes("box-sizing: border-box"))
+      .map(({ path }) => path)).toEqual([]);
+  });
+
   it("titles cards with the kit SectionTitle, never a page's own <h2> class", () => {
     // Eleven pages styled their own card heading (four font sizes,
     // two in capitals) until 2026-12-01. Left: the logged-out pages

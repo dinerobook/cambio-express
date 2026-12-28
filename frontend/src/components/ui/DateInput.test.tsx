@@ -1,9 +1,11 @@
 import { useState } from "react";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import { DateInput } from "./DateInput";
+import css from "./dayPicker.css?raw";
+import { Field } from "./Field";
 import { Modal } from "./Modal";
 
 // The shared date field:
@@ -37,6 +39,21 @@ describe("DateInput", () => {
     expect(screen.getByLabelText("Due date")).toHaveValue("2026-10-15");
     await waitFor(() =>
       expect(screen.queryByText("October 2026")).not.toBeInTheDocument());
+  });
+
+  it("sent to a refused date, the reason is not under the calendar", async () => {
+    render(<Field label="Paid on" error="Check the year."><Controlled initial="2062-10-07" /></Field>);
+    act(() => screen.getByRole("textbox").focus());
+    expect(screen.queryByText("October 2062")).toBeNull();
+    await userEvent.click(screen.getByRole("textbox"));
+    expect(screen.getByText("October 2062")).toBeInTheDocument();
+  });
+
+  it("the calendar's colors are ours: they sit on the class the library draws", () => {
+    render(<Controlled initial="2026-10-07" />);
+    act(() => screen.getByLabelText("Due date").focus());
+    const root = css.match(/\.db-calendar (\.[\w-]+) \{\s+--rdp-accent-color/)![1];
+    expect(document.querySelector(`.db-calendar ${root}`)).not.toBeNull();
   });
 
   it("still takes typed input", async () => {

@@ -83,14 +83,26 @@ def test_purchases_block_and_open_invoices(client, test_store_id):
             store_id=test_store_id, vendor_id=v.id,
             invoice_number="INV-1", invoice_date=today,
             subtotal_cents=3_000_00, tax_cents=300_00,
-            other_cents=79_43, status="open",
+            other_cents=79_43, status="open", verified_at=utc_now(),
+        ))
+        # Nobody compared this one with its paper: owed, not bought yet.
+        db.session.add(PurchaseInvoice(
+            store_id=test_store_id, vendor_id=v.id,
+            invoice_number="INV-3", invoice_date=today,
+            subtotal_cents=500_00, status="open",
+        ))
+        # Free goods only: nothing to pay.
+        db.session.add(PurchaseInvoice(
+            store_id=test_store_id, vendor_id=v.id,
+            invoice_number="INV-4", invoice_date=today, status="open",
+            verified_at=utc_now(),
         ))
         db.session.add(PurchaseInvoice(
             store_id=test_store_id, vendor_id=v.id,
             invoice_number="INV-2",
             invoice_date=today - timedelta(days=10),
             subtotal_cents=1_000_00, status="paid",
-            paid_on=today,
+            paid_on=today, verified_at=utc_now(),
         ))
         db.session.commit()
 
@@ -100,8 +112,8 @@ def test_purchases_block_and_open_invoices(client, test_store_id):
     assert purchases["today"] == 3379.43
     assert purchases["d7"] == 3379.43
     assert purchases["d15"] == 3379.43 + 1000.00
-    assert purchases["open_count"] == 1
-    assert purchases["open_total"] == 3379.43
+    assert purchases["open_count"] == 2
+    assert purchases["open_total"] == 3879.43
 
 
 def test_clocked_in_lists_open_shifts_only(client, test_store_id):

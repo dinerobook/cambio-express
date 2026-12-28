@@ -15,14 +15,17 @@ import { apiErrorMessage } from "../lib/api";
 import { formatTimestamp } from "../lib/datetime";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import {
-  bodyOf, draftOf, EMPTY_ITEM, repeatOf, type ItemArrival, type ItemDraft,
+  bodyOf, changesOf, draftOf, EMPTY_ITEM, repeatOf, withChange, type ItemArrival,
+  type ItemDraft,
 } from "../lib/itemForm";
 import { marginOf } from "../lib/itemPrice";
+import { showFirstError } from "../lib/showFirstError";
 import { useDirtyBaseline, useUnsavedGuard } from "../lib/useUnsavedGuard";
 import {
   ItemDetailsCard, ItemSummary, PosDetailsCard, PriceDetailsCard,
   type AddingList,
 } from "../components/ItemFormCards";
+import { DepartmentModal } from "../components/DepartmentModal";
 import { ItemListModal } from "../components/ItemLists";
 import { ItemPurchases } from "../components/ItemPurchases";
 import { ItemStockCard } from "../components/ItemStockCard";
@@ -123,11 +126,13 @@ function ItemForm({ existing, arrived }: {
   const groups = usePriceGroups();
   const vendors = useVendors();
 
-  const [d, setDraft] = useState(() => startOf(existing, arrived));
-  const set = (change: Partial<ItemDraft>) =>
-    setDraft((cur) => ({ ...cur, ...change }));
+  const [opened] = useState(() => startOf(existing, arrived));
+  const [d, setDraft] = useState(opened);
+  const set = (change: Partial<ItemDraft>) => setDraft((cur) => withChange(cur, change));
   // A code alone is no work to lose: the next scan replaces it.
-  const { dirty, markSaved } = useDirtyBaseline(existing ? d : { ...d, code: "" });
+  const { dirty, markSaved } = useDirtyBaseline(
+    { ...d, costFrom: null, packCost: 0, ...(existing ? {} : { code: "" }) },
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [groupAsk, setGroupAsk] = useState<
@@ -222,9 +227,9 @@ function ItemForm({ existing, arrived }: {
     setBusy(true);
     setError(null);
     try {
-      const body = bodyOf(d, wholeGroup);
       const { item } = existing
-        ? await updateItem(existing.id, body) : await createItem(body);
+        ? await updateItem(existing.id, changesOf(d, opened, wholeGroup))
+        : await createItem(bodyOf(d, wholeGroup));
       setGroupAsk(null);
       toast({
         message: t(existing ? "pb.itemSaved" : "pb.itemAdded", { name: item.name }),
@@ -247,6 +252,7 @@ function ItemForm({ existing, arrived }: {
       else {
         setGroupAsk(null);
         setError(apiErrorMessage(err, t("pb.saveFailed")));
+        showFirstError(form.current ?? undefined);
       }
     }
     setBusy(false);
@@ -354,7 +360,11 @@ function ItemForm({ existing, arrived }: {
             {existing && <ItemStockCard itemId={existing.id} />}
           </aside>
         </div>
-        {error && <Alert tone="error">{error}</Alert>}
+        {error && (
+          <div data-save-error tabIndex={-1}>
+            <Alert tone="error">{error}</Alert>
+          </div>
+        )}
         <FormActions guard={guard} sticky>
           <Button
             tone="secondary"
@@ -402,6 +412,17 @@ function ItemForm({ existing, arrived }: {
           set({ vendorId: String(vendor.id) });
           setAdding(null);
           void qc.invalidateQueries({ queryKey: ["catalog", "vendors"] });
+        }}
+      />
+      <DepartmentModal
+        open={adding === "department"}
+        existing={null} prefill={null}
+        departments={departments.data?.departments ?? []}
+        onClose={() => setAdding(null)}
+        onDone={(saved) => {
+          set({ departmentId: String(saved.id) });
+          setAdding(null);
+          void qc.invalidateQueries({ queryKey: ["dayclose"] });
         }}
       />
     </PageShell>

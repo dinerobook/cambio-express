@@ -24,11 +24,11 @@ the kit first, then use it — never hand-roll one in a route.
 | Boolean toggled **from a table row** | `<RowActions>` item ("Disable"/"Enable") | a Switch inside a table cell |
 | Enum (3+ meaningful values) | `<Select>` | radios for >2 options unless all options must be visible at once |
 | Two-to-four **modes that change what's below** (not a boolean) | radio group or `<TabsButton>` segmented control | — |
-| One of two-to-four **values of a field** that is not a boolean, where seeing every option is the point ("In" / "Out" / "Don't show" for a department that waits on the Chart of accounts) | `<SegmentedControl>` (real buttons with `aria-pressed`, a named group) | a two-option `<Select>`; a page's own button pair |
+| One of two-to-four **values of a field** that is not a boolean, where seeing every option is the point ("In" / "Out" / "Don't show" for a department that waits on the Chart of accounts; "Not paid yet" / "Cash" / "Check" / "Bank") | `<SegmentedControl>` (real buttons with `aria-pressed`, a named group; an `icon` stands before the word, never instead of it; `tone: "warning"` for the side that takes away) | a two-option `<Select>`; a page's own button pair |
 | Free text | `<Field>` + `<Input>` / `<Textarea>` | raw inputs |
-| Money | `<MoneyInput>` — reads as money ("1,250.50") when not being typed in, the plain number while typing (owner, 2026-12-17) | raw number inputs |
+| Money | `<MoneyInput>` — reads as money ("1,250.50") when not being typed in, the plain number while typing (owner, 2026-12-17); after Tab all of it is marked, so typing replaces it | raw number inputs |
 | Date | `<DateInput>` | raw `type="date"` |
-| A **period** a page reads (from – to) | `<DateRangePicker>` (presets this / last month, quarter, year, last 30 days + two calendars; periods from `lib/dateRanges.ts`, the store's day). A list the server caps passes a shared preset list that fits (`DAY_LIST_PRESETS`: today, yesterday, last 7 / 30 days, this / last month; `LONG_LIST_PRESETS` adds quarters and years) and `maxDays`; the page checks its range with `rangeProblem` and shows it as the Dates field's error, never a "Could not load" (the register's lists: `RegisterRangeField`) | two loose `<DateInput>`s; a page's own preset list |
+| A **period** a page reads (from – to) | `<DateRangePicker>` (presets this / last month, quarter, year, last 30 days + two calendars; periods from `lib/dateRanges.ts`, the store's day). A list the server caps passes a shared preset list that fits (`DAY_LIST_PRESETS`: today, yesterday, last 7 / 30 days, this / last month; `LONG_LIST_PRESETS` adds quarters and years) and `maxDays`; a list that shows everything until somebody asks for some days passes `allDates` ("All dates" first, an empty range; Purchases); the page checks its range with `rangeProblem` and shows it as the Dates field's error, never a "Could not load" (the register's lists: `RegisterRangeField`) | two loose `<DateInput>`s; a page's own preset list |
 | A **range of days to act on** where some days are locked (Developer → Files → Delete files: days not booked yet, the open day and later) | two `<DateInput isDayDisabled>` in `<Field>`s: the calendars grey the locked days out, a locked day typed by hand is the field's `error`, and the server re-checks the range | `<DateRangePicker>` (its presets would hold locked days); a page's own calendar |
 | Phone | `<PhoneField>` | — |
 | One of the store's own lists from Settings (money transfer companies, transfer countries) | `<StoreListField>` over `useTransferChoices()` | hard-coded options in the SPA |
@@ -107,7 +107,8 @@ draws the rest, the same on every screen:
 - **Every control shows keyboard focus**: the money box draws it on its
   `$` + input frame (`.ds-money:focus-within`), a Switch on its track.
 - **A date box shows its calendar mark** (`DateInput`), so it reads as
-  a picker, not a text box.
+  a picker, not a text box. The calendar opens by itself only on a box
+  that is fine: over one with an error it would hide the reason.
 - **A password box has an eye** (owner, 2026-12-09, after the PaceUI
   study): every password is the kit `<PasswordInput>` (show / hide,
   `aria-pressed`), never a bare `<Input type="password">`
@@ -137,7 +138,7 @@ draws the rest, the same on every screen:
 | A popup's size | the card never grows past the window: its max height is the whole card (`box-sizing: border-box`; before 2026-11-19 a long popup was ~3rem taller than the screen and lost its title and Save off the edges). Widths: `sm` / `md` / `lg` for confirms, short forms, long forms; `xl` for a wide grid of inputs (the daily book's Services table). Nothing inside a popup scrolls sideways except a table in its own wrapper |
 | A popup taller than the window | three parts: the header (title + ✕) and the button row stay put and only the body between them scrolls, with a scrollbar you can see. While more is below, the content fades into the button row and the row's edge darkens; once scrolled, a line runs under the header. Tab scrolls a field clear of a pinned row (`scroll-padding`). Never a popup whose last fields sit behind Save with nothing saying it scrolls (Add a department, owner's report 2026-11-19) |
 | A popup on a phone (≤480px) | a sheet from the bottom edge, full width, rounded on top, as tall as the screen allows — the same shape as the row-actions sheet |
-| Where focus lands in a popup | on the first field — not on a label's (i) button (its tip then covered the box) and not on a date box (its calendar then covered the buttons). No field: the first button; only a date box: the card. The kit does this; never set focus by hand |
+| Where focus lands in a popup | on the first field — not on a label's (i) button (its tip then covered the box) and not on a date box (its calendar then covered the buttons). No field: the first button; only a date box: the card. The kit does this; never set focus by hand. Closed, the cursor goes back to what had it before the popup (`<Modal>` remembers it), or to what `focusAfter` names; never to nowhere, where the next scan or key is lost. A question whose first button is the risky one ("Verify anyway"), or that has no safe one, names what gets the focus with `data-first-focus` |
 | Every button row in a popup | is `<ModalActions>` — a form shown only in popups (`BankRuleForm`, the daily book's box editors) uses it too, never `<FormActions>` or a page-local save row, so Save stays pinned. Passing `<ModalActions>` to `actions=` draws one row, not a row in a row |
 | Tabs inside a popup or a box | `<TabsBar wrap>`: they wrap onto a second line instead of hiding the last tab behind a 4px scrollbar (daily book `BoxTabs`) |
 | A page's tab strip on a phone | scrolls sideways, and `<TabsBar>` scrolls the open tab into view, so Settings → Billing never opens with "Billing" off-screen (QA, 2026-12-03) |
@@ -161,8 +162,8 @@ The only Adds that keep a page are forms that need the room:
 |---|---|
 | Transfer (`/transfers/new`, and its edit) | running money entry with the customer lookup |
 | ACH batch (`/batches/new`) | the batch picks its transfers from a list |
-| Purchase invoice (`/purchase-invoices/new`) | in the order of the paper: who, what (one scan box under the lines), how much |
-| Price book item (`/price-book/new`, and its edit) | scan, then what it is, what it costs and what the register does, with the profit beside it; a code an invoice does not know keeps a four-box popup |
+| Purchase invoice (`/purchase-invoices/new`) | step by step: what the paper says, everything on it scanned in one go (or "By hand"), then the list with its costs, tax and total |
+| Price book item (`/price-book/new`, and its edit) | scan, then what it is, what it costs and what the register does, with the profit beside it |
 | Returned-check batch (`/return-checks/batches/new`) | one row per check the bank sent back |
 | Role and staff role (`/team/roles/new`, `/superadmin/staff/roles/new`) | a whole permission grid, one card per part |
 | Check cashing customer / company (`/check-cashing/*/new`) | desk-app screens (`DeskPage`) |
@@ -287,11 +288,62 @@ How the popup is built:
 2026-12-17): when the thing a form needs is not set up yet, the form
 adds it in the list's OWN popup and carries on with it picked. The
 invoice's Vendor picker ends with "+ New vendor" (the Price book's
-`VendorModal`), and a line's unknown scan code offers "Add to price
-book" (its `NewItemModal`, starting from the code), both from
-`components/PriceBookForms.tsx` and both shown only to someone who may
-add there (`catalog.update`). Never a second copy of the form, and
-never "go to the other page first".
+`VendorModal`, `components/PriceBookForms.tsx`), shown only to someone
+who may add there (`catalog.update`); a department's picker with
+"+ New department" (`DepartmentPicker`, the Departments page's own
+`DepartmentModal`, `departments.create`). Who may not add one, in a store
+that has none, reads who does. Never a second copy of the form, and never
+"go to the other page first".
+
+**A flow is whole before it is done** (owner, 2026-12-28: "new product
+add karne ka button nahi dala toh flow complete nahi huwa na"): list
+everything a person does with the thing, each by scanner and by hand,
+and look for its button on every step where it can happen, not only on
+the last. A person who may only look opens it too, as a page to read
+(`InvoiceView`): no boxes, no dead end at a list whose rows do nothing.
+What is left to do somewhere else is one press away (a toast's
+`action`, "Check them").
+
+**Work that comes in one after the other never stops for one of them**
+(purchase invoice, owner 2026-12-26): a person with a scanner in the hand
+looks at the shelf, not at the screen. A code the store does not know is
+a line at once, marked "New item" with one button on it ("Add as a new
+item"), and they go on scanning; "3 new items to finish" stands over the
+lines, with "Finish them" (one popup after the other) and one department
+for all. No popup opens between two scans. Save keeps it unfinished; only
+the step that makes it count (Verify) asks for what is missing.
+
+**A long form that starts with a scanner goes step by step** (purchase
+invoice, owner 2026-12-28): first what identifies the thing, then two big
+buttons, "Scan" and "By hand", each with a line that says what it does;
+the scanning shows only what a scan needs (name, number, how many, and
+the one button of a new item), and the full list comes after "Next". Back loses nothing, the steps are said
+under the title ("Step 2: scan the items"), a scan counts at every step,
+and a saved record opens whole. Rows out of sight are not drawn
+(`content-visibility: auto` on the row, with room at its edges for a focus
+ring): the 500th scan is as quick as the first. Where the work is typing
+new figures over old ones, the first click into a figure marks all of it
+(`useMarkOnClick` on the form), as Tab does everywhere.
+
+**Whatever a scan does, a hand can do** (owner, 2026-12-28): the box's
+label stands over it, not only inside it, and says a name or a number
+works too. A search that finds nothing ends with the way on ("+ New item
+"Blue cup"", `SuggestList`'s `footer`), and the same button stands under
+the box, beside the other thing that has no barcode (a charge). Its popup
+insists only on what the line cannot be without (name, number); the
+cursor then goes to the first box of the new line.
+
+**A page a scanner is used on hears it everywhere** (`useScanner`,
+`src/lib/useScanner.ts`): a scanner types into whatever has the cursor
+and then presses Enter, so a scan used to end in the cost that was just
+typed, or pressed a popup's button. The hook takes every fast run of
+keys that ends in Enter, puts the box back as it was and hands the code
+over. A scanner without a wire may stop for a moment inside a code: what
+came before the stop belongs to it when the two together are a barcode
+(its check digit), so half a code never becomes an item. A question open
+at that moment is closed, not answered. A box that
+asks for the paper's own barcode (the invoice number) says so with
+`data-own-scan` and keeps it while it is empty.
 
 An Add popup never has a route of its own. An old `/new` address
 redirects to the list with the popup open (`NavigateToAdd` →
@@ -334,7 +386,11 @@ What the person gets, the same on every form:
   `note` prop holds the clean-state hint. Never hand-write the pill,
   a "you have unsaved edits" line, or a second save bar. On a phone
   the bar keeps clear of the round help button in the bottom-right
-  corner, so the main button is never under it.
+  corner, so the main button is never under it. A form saved on its
+  figures (a purchase invoice: what the lines add up to beside the
+  paper's total) hands them to `summary`: they hold the left side all
+  the time in place of the pill, the bar stays pinned, and Save does not
+  move when a figure or an error appears.
 - **Leaving inside the app** — sidebar, breadcrumb, Cancel link,
   back button, `navigate()` — is held by the one router blocker in
   `components/UnsavedChangesHost.tsx` (needs the data router in
@@ -696,7 +752,7 @@ keyboard navigation ourselves (that's where a11y bugs breed):
 | Tooltip | `@radix-ui/react-tooltip` | `<Tooltip>` / `<InfoTip>` |
 | Command palette | `cmdk` | `CommandPalette`, opened by Ctrl / ⌘ K or the top bar's `SearchButton` ("Search pages", with the key cap; the magnifier alone on a phone) |
 | Date picker | `react-day-picker` | `<DateInput>` / `<DateRangePicker>` (one calendar look: `ui/dayPicker.css`) |
-| Type-ahead list under a field | `@radix-ui/react-popover` (portal) | `SenderAutocomplete` (pattern) |
+| Type-ahead list under a field | `@radix-ui/react-popover` (portal) | `<SuggestList>` with `useSuggestKeys` (a sender's customers, an invoice's items) |
 | Form boolean controls | **native `<input>`** (deliberate — best form-library + a11y compat; do NOT swap for Radix Switch/Checkbox) | `<Checkbox>` / `<Switch>` |
 
 Anything that opens OVER the page (a calendar, a type-ahead list) renders
@@ -802,7 +858,7 @@ Known shared components, and what they own:
 | `STORE_MODULE_GROUPS` / `storeModuleOf` (`lib/storeModules.ts`) | a second list of which permission area or module belongs where. A store's work has four parts, the way its sidebar groups it: MSB, Retail, Money (bank and P&L, used by both) and Store (people, settings, reports). Every permission grid's sections and the superadmin store page's Modules tab (one tile per module, in an accordion per part) read this one table; a new area or flag joins a part here, and one no part names shows under Store (owner, 2026-12-04) |
 | `RolePill` (`components/RolePill.tsx`), `roleLabel` (`api/roles.ts`) | `<Pill tone={roleTone(r)}>{r}</Pill>` (it printed "admin" in lower case), a page-local `{ admin: "Admin", … }` map or an inline role-name ternary |
 | `RowActions` | inline row buttons (it handles the mobile sheet). One or two actions show inline; three or more keep the first non-destructive one as a button and put the rest behind "⋯" (`ROW_ACTIONS_OVERFLOW_AT`), destructive ones last in red under a line (owner, 2026-12-09: four buttons on every row read as noise). Tests reach any of them with `clickRowAction` (`src/test/rowActions.ts`) |
-| `TabsBar` / `TabsLink` / `TabsButton` | a hand-built tab strip |
+| `TabsBar` / `TabsLink` / `TabsButton` | a hand-built tab strip, or a number typed into a tab's word: `count` says how many rows are behind it, amber with `todo` while they wait for somebody |
 | `ConfirmDialog` | `window.confirm` |
 | `ConfirmDelete` | a page's own "Delete this …?" dialog, its busy flag, toast and error. `item` is the row waiting for a yes; a refusal ("2 packs are still in the store") shows inside the dialog, where the person is looking (owner's rule, one Delete everywhere, 2026-12-25) |
 | `ModalActions` | a `.modalActions` CSS class or an inline right-aligned button row inside a popup |

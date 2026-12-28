@@ -1,7 +1,10 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { useState } from "react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
+import { Field } from "./Field";
+import { Input } from "./Input";
 import { Modal, ModalActions, ConfirmDialog } from "./Modal";
 
 describe("<Modal>", () => {
@@ -26,6 +29,24 @@ describe("<Modal>", () => {
     expect(screen.getByText("Body content")).toBeInTheDocument();
   });
 
+  it("opened from a field that is wrong, its own boxes are not wrong", () => {
+    render(
+      <Field label="Department" error="Pick one" required>
+        <Input aria-label="outside" />
+        <Modal open onClose={() => {}} title="Add a department">
+          <Field label="Name"><Input /></Field>
+          <Input aria-label="Code" />
+        </Modal>
+      </Field>,
+    );
+    expect(screen.getByLabelText("outside")).toHaveAttribute("aria-invalid", "true");
+    for (const box of [screen.getByLabelText("Name"), screen.getByLabelText("Code")]) {
+      expect(box).not.toHaveAttribute("aria-invalid");
+      expect(box).not.toHaveAttribute("aria-required");
+      expect(box).not.toHaveAttribute("aria-describedby");
+    }
+  });
+
   it("aria-labelledby wires the dialog to the title node id", () => {
     render(
       <Modal open onClose={() => {}} title="Hello">x</Modal>,
@@ -46,6 +67,56 @@ describe("<Modal>", () => {
     );
     await user.keyboard("{Escape}");
     expect(onClose).toHaveBeenCalled();
+  });
+
+  describe("gives the cursor back when it closes", () => {
+    function Page({ focusAfter, onClosed, autoFocus }: {
+      focusAfter?: () => HTMLElement | null; onClosed?: () => void;
+      autoFocus?: boolean;
+    }) {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <button type="button" onClick={() => setOpen(true)}>Open it</button>
+          <input aria-label="Other" defaultValue="abc" />
+          <Modal
+            open={open} title="Popup" focusAfter={focusAfter}
+            onClose={() => { setOpen(false); onClosed?.(); }}
+          >
+            <input aria-label="Name" autoFocus={autoFocus} />
+          </Modal>
+        </>
+      );
+    }
+    const openAndClose = async () => {
+      const user = userEvent.setup();
+      await user.click(screen.getByRole("button", { name: "Open it" }));
+      expect(screen.getByLabelText("Name")).toHaveFocus();
+      await user.keyboard("{Escape}");
+      expect(screen.queryByRole("dialog")).toBeNull();
+    };
+    const other = () => screen.getByLabelText<HTMLInputElement>("Other");
+
+    it.each([false, true])("to what opened it (its box takes the cursor itself: %s)", async (autoFocus) => {
+      render(<Page autoFocus={autoFocus} />);
+      await openAndClose();
+      await waitFor(() => expect(screen.getByRole("button", { name: "Open it" })).toHaveFocus());
+    });
+
+    it("to the box the page names", async () => {
+      render(<Page focusAfter={other} />);
+      await openAndClose();
+      await waitFor(() => expect(other()).toHaveFocus());
+      expect(other().selectionEnd).toBe(3);
+    });
+
+    it("not away from where the page put it", async () => {
+      render(<Page onClosed={() => { setTimeout(() => other().focus()); }} />);
+      await openAndClose();
+      await waitFor(() => expect(other()).toHaveFocus());
+      await new Promise((done) => { setTimeout(done, 20); });
+      expect(other()).toHaveFocus();
+    });
   });
 
   it("has a visible ✕ that closes it, while the first field takes focus", async () => {

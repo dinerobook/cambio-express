@@ -238,7 +238,7 @@ Some interactions don't need a React wrapper. Attach these via
 | `.ds-btn` + `.ds-btn--{primary,secondary,danger,ghost}` | Already on `Button`. |
 | `.ds-input` | Focus glow. Already on `Input`/`Select`/`Textarea`. |
 | `.ds-link` | Underline-reveal on hover. Use on `<a>` elements outside button contexts. |
-| `.ds-popover` | Fade-scale-in on mount (200ms). Use on dropdowns / popovers (e.g. `SenderAutocomplete`). |
+| `.ds-popover` | Fade-scale-in on mount (200ms). Use on dropdowns / popovers (e.g. `SuggestList`). |
 | `.ds-skel` | Shimmer animation. Used inside `TableSkeleton`. |
 | `.ds-pill--pulse` | Subtle opacity pulse. Attach to `<Pill>` when state is "live updating" (rare). |
 

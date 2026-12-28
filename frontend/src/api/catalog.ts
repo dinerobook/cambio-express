@@ -81,6 +81,18 @@ export function useItems(params: ItemListQuery) {
   });
 }
 
+/** The items of a typed name, the first few of them (the scan box of a
+ *  purchase invoice). */
+export function useItemsNamed(name: string, enabled: boolean) {
+  return useQuery<ItemList>({
+    queryKey: ["catalog", "items", "named", name],
+    queryFn: () => fetchItemsPage({
+      q: name, page: 1, perPage: 8, departmentId: "", vendorId: "",
+    }),
+    enabled,
+  });
+}
+
 /** One item, for its page. Never from the cache: the page's boxes start
  *  from this answer, so an old one would be typed over a newer save. */
 export function useItem(id: number | null) {
@@ -285,14 +297,40 @@ export function groupPriceQuestion(
   return asked && { group: asked.group ?? "", count: asked.count ?? 0 };
 }
 
-/** Saving an invoice whose goods were counted on its own date asks if
- *  they came after the count (409 `counted_same_day`): the item, and
- *  how many more there are. */
+/** Verifying an invoice whose goods were counted the day they came asks
+ *  if they came after the count (409 `counted_same_day`): the item, how
+ *  many more there are, and that day. */
 export function countQuestion(
   err: unknown,
-): { item: string; more: number } | null {
-  const asked = questionOf<{ item: string; more: number }>(err, "counted_same_day");
-  return asked && { item: asked.item ?? "", more: asked.more ?? 0 };
+): { item: string; more: number; date: string } | null {
+  const asked = questionOf<{ item: string; more: number; date: string }>(
+    err, "counted_same_day",
+  );
+  return asked && {
+    item: asked.item ?? "", more: asked.more ?? 0, date: asked.date ?? "",
+  };
+}
+
+export interface SameInvoice {
+  invoice_id: number; number: string; date: string; total: number;
+}
+
+/** Saving an invoice that looks like one saved already asks if it is the
+ *  same paper (409 `same_invoice`): that one. */
+export function sameInvoiceQuestion(err: unknown): SameInvoice | null {
+  const asked = questionOf<SameInvoice>(err, "same_invoice");
+  return asked?.invoice_id == null ? null : {
+    invoice_id: asked.invoice_id, number: asked.number ?? "",
+    date: asked.date ?? "", total: asked.total ?? 0,
+  };
+}
+
+/** The box of an invoice the server refused it for, or null: the same
+ *  number of the same vendor twice, a vendor deleted meanwhile. */
+export function refusedBox(err: unknown): "number" | "vendor" | null {
+  if (!(err instanceof ApiError)) return null;
+  if (/^Invoice .* already exists/.test(err.message)) return "number";
+  return err.message.startsWith("Vendor not found") ? "vendor" : null;
 }
 
 export async function createVendor(body: VendorWrite): Promise<VendorResponse> {
@@ -374,13 +412,22 @@ export type InvoiceLineRow = components["schemas"]["InvoiceLineRow"];
 export type InvoiceList = components["schemas"]["InvoiceListResponse"];
 export type InvoiceWrite = components["schemas"]["InvoiceWriteRequest"];
 export type InvoiceUpdate = components["schemas"]["InvoiceUpdateRequest"];
+export type InvoiceCounts = components["schemas"]["InvoiceTabCounts"];
+export type VendorOwed = components["schemas"]["VendorOwedRow"];
 type InvoiceResponse = components["schemas"]["InvoiceResponse"];
+type VendorsOwed = components["schemas"]["VendorsOwedResponse"];
+type PayInvoices = components["schemas"]["PayInvoicesRequest"];
+type PaidInvoices = components["schemas"]["PaidInvoicesResponse"];
 
 export interface InvoiceListQuery {
   q: string;
   page: number;
-  vendorId: string;
-  status: string;
+  vendorId?: string;
+  /** "" = every invoice; to_verify, not_paid, cash, check, bank. */
+  tab: string;
+  /** The first and the last invoice date; both "" = all of them. */
+  start?: string;
+  end?: string;
   sort?: string;
   dir?: string;
   perPage?: number;
@@ -395,7 +442,9 @@ export function fetchInvoicesPage(params: InvoiceListQuery): Promise<InvoiceList
   if (params.dir) qs.set("dir", params.dir);
   if (params.q) qs.set("q", params.q);
   if (params.vendorId) qs.set("vendor_id", params.vendorId);
-  if (params.status) qs.set("status", params.status);
+  if (params.tab) qs.set("tab", params.tab);
+  if (params.start) qs.set("start", params.start);
+  if (params.end) qs.set("end", params.end);
   return api<InvoiceList>(`/api/v2/catalog/invoices?${qs}`);
 }
 
@@ -404,6 +453,40 @@ export function useInvoices(params: InvoiceListQuery) {
     queryKey: ["catalog", "invoices", params],
     queryFn: () => fetchInvoicesPage(params),
     placeholderData: (prev) => prev,
+  });
+}
+
+/** What each vendor is still owed, the next one due on top. */
+export function useVendorsOwed(enabled: boolean) {
+  return useQuery<VendorsOwed>({
+    queryKey: ["catalog", "invoices", "owed"],
+    queryFn: () => api<VendorsOwed>("/api/v2/catalog/invoices/owed"),
+    enabled,
+  });
+}
+
+/** A vendor's unpaid invoices, all of them, the first due on top. */
+export function useUnpaidInvoices(vendorId: number) {
+  return useQuery<InvoiceList>({
+    queryKey: ["catalog", "invoices", "unpaid", vendorId],
+    queryFn: () => fetchInvoicesPage({
+      q: "", page: 1, perPage: 200, tab: "not_paid", vendorId: String(vendorId),
+      sort: "due", dir: "asc",
+    }),
+  });
+}
+
+/** One payment for one invoice or several of one vendor. */
+export async function payInvoices(body: PayInvoices): Promise<PaidInvoices> {
+  return api<PaidInvoices>("/api/v2/catalog/invoices/pay", {
+    method: "POST", json: body,
+  });
+}
+
+/** Takes a payment back: they are not paid yet. */
+export async function unpayInvoices(ids: number[]): Promise<PaidInvoices> {
+  return api<PaidInvoices>("/api/v2/catalog/invoices/unpay", {
+    method: "POST", json: { invoice_ids: ids },
   });
 }
 

@@ -1,52 +1,68 @@
 """Purchase invoices: the vendor's bill, line by line.
 
-* A line was bought by the case or by the piece (``buy_unit``); its
-  quantity and unit cost count that, ``units_per_case`` how many a case
-  holds. Goods sent back (``is_return``) keep plus figures.
-* Every item on it costs what the bill says from the bill's date on
-  (``item_costs.py``).
-* An item counted on the bill's own date: were these goods on the shelf
-  by then, or did they come (or go back) after it? The person says it
-  once (``CountQuestion``,
-  ``came_after_count``), so stock never counts them twice. The answer
-  is each line's own: an item added later is asked about alone.
+* **An invoice counts once it is verified** (owner, 2026-12-26): a
+  person compared it with the paper. Until then its goods are not in
+  stock, its costs are not the items' and the Retail P&L waits for it;
+  it is owed and can be paid all the same.
+* Verified, every item on it costs what the bill says from the bill's
+  date on (``item_costs.py``) and its goods are in the stock
+  (``invoice_lines.put_in_stock``). Both hear it once: corrected or deleted
+  later, an invoice moves no cost and no stock, only what the
+  store owes and its Retail P&L (owner, 2026-12-28).
+* **A verified invoice that is changed is to be verified again**: its
+  vendor, number, date, tax, total or lines. How it was paid, its due
+  date and its notes change nothing it counts. Changed and verified in
+  one save it never stops counting.
+* **The same paper is not typed twice**: one with the same number is
+  refused, one that looks like it is asked about (``_ask_if_same``).
+* **The total is the paper's** once a person typed it; the lines may
+  come to something else (shown, never blocked). Not typed, it is what
+  the lines and the tax add up to.
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
-from datetime import datetime
-from typing import Any, Iterable
+from datetime import date
+from typing import Any
+from unicodedata import normalize
 
-from sqlalchemy import func
+from sqlalchemy import and_, case, func, or_
 from sqlalchemy.orm import Query, Session, selectinload
 
-from api.Core.Clock import utc_now
+from api.Core.Clock import iso_or_none, utc_now
 from api.Core.Database.lock_store import lock_store
 from api.Core.Money import to_cents
 from api.Core.Sorting import order_by_slug
 from api.Modules.Catalog.Models import (
-    INVOICE_STATUSES, PriceBookItem, PurchaseInvoice, PurchaseInvoiceLine,
+    INVOICE_STATUSES, ItemCost, PurchaseInvoice, PurchaseInvoiceLine, Vendor,
 )
 from api.Modules.Catalog.Services.errors import (
-    CatalogConflictError, CatalogNotFoundError, CountQuestion,
+    CatalogConflictError, CatalogNotFoundError, SameInvoiceQuestion,
 )
-from api.Modules.Catalog.Services.item_costs import (
-    drop_invoice_costs, lines_by_family, settle_costs,
+from api.Modules.Catalog.Services.invoice_lines import (
+    build_lines, check_cases, going_in, make_new_items, put_in_stock,
 )
+from api.Modules.Catalog.Services.item_costs import put_costs
 from api.Modules.Catalog.Services.items import live_vendor
-from api.Modules.Catalog.Services.stock import counted_on_day
+from api.Modules.Catalog.Services.prices import decided_at
 
 # Column slugs the invoice log sorts by (``?sort=``); anything else =
 # newest invoice date first.
 INVOICE_SORT_COLUMNS: dict[str, Any] = {
-    "number": PurchaseInvoice.invoice_number,
+    "vendor": func.lower(Vendor.name),
     "date":   PurchaseInvoice.invoice_date,
     "due":    PurchaseInvoice.due_date,
-    "status": PurchaseInvoice.status,
-    "total":  (
-        PurchaseInvoice.subtotal_cents + PurchaseInvoice.tax_cents
-        + PurchaseInvoice.other_cents
-    ),
+    "total":  PurchaseInvoice.total_cents,
+}
+
+# The tabs of the invoice list; none = every invoice.
+INVOICE_TABS: dict[str, Any] = {
+    "to_verify": PurchaseInvoice.verified_at.is_(None),
+    "not_paid":  PurchaseInvoice.is_to_pay,
+    "cash":      PurchaseInvoice.paid_how == "cash",
+    "check":     PurchaseInvoice.paid_how == "check",
+    "bank":      PurchaseInvoice.paid_how == "bank",
 }
 
 
@@ -55,31 +71,65 @@ def invoices_query(
     store_id: int,
     *,
     vendor_id: int | None = None,
-    status: str | None = None,
+    tab: str = "",
     q: str = "",
+    start: date | None = None,
+    end: date | None = None,
     sort: str = "",
     direction: str = "desc",
 ) -> Query:
     """Filtered invoice query for the shared ``paginate()`` helper,
     newest invoice date first unless ``sort`` names a column."""
+    needle = q.strip()
     query = (
         db.query(PurchaseInvoice)
+          .options(
+              selectinload(PurchaseInvoice.vendor),
+              selectinload(PurchaseInvoice.lines),
+          )
           .filter(PurchaseInvoice.store_id == store_id)
     )
+    # Only when it is asked about: the count of a long list reads the
+    # index alone then.
+    if needle or sort.strip() == "vendor":
+        # Its own store said too: else every store's vendors are read.
+        query = query.join(Vendor, and_(
+            Vendor.id == PurchaseInvoice.vendor_id, Vendor.store_id == store_id,
+        ))
     if vendor_id is not None:
         query = query.filter(PurchaseInvoice.vendor_id == vendor_id)
-    if status is not None:
-        query = query.filter(PurchaseInvoice.status == status)
-    needle = q.strip()
+    if tab in INVOICE_TABS:
+        query = query.filter(INVOICE_TABS[tab])
+    if start is not None:
+        query = query.filter(PurchaseInvoice.invoice_date >= start)
+    if end is not None:
+        query = query.filter(PurchaseInvoice.invoice_date <= end)
     if needle:
-        query = query.filter(
-            PurchaseInvoice.invoice_number.ilike(f"%{needle}%")
-        )
+        query = query.filter(or_(
+            PurchaseInvoice.invoice_number.icontains(needle, autoescape=True),
+            PurchaseInvoice.check_number.icontains(needle, autoescape=True),
+            Vendor.name.icontains(needle, autoescape=True),
+        ))
     return order_by_slug(
         query, INVOICE_SORT_COLUMNS, sort, direction,
         default=(PurchaseInvoice.invoice_date.desc(), PurchaseInvoice.id.desc()),
         tiebreak=(PurchaseInvoice.id.desc(),),
     )
+
+
+def tab_counts(db: Session, store_id: int) -> dict[str, int]:
+    """How many invoices each tab has, ``all`` of them first."""
+    row = db.query(
+        func.count(PurchaseInvoice.id),
+        *(func.sum(case((rule, 1), else_=0)) for rule in INVOICE_TABS.values()),
+    ).filter(PurchaseInvoice.store_id == store_id).one()
+    return dict(zip(("all", *INVOICE_TABS), (int(n or 0) for n in row)))
+
+
+def count_to_verify(db: Session, store_id: int) -> int:
+    return db.query(PurchaseInvoice.id).filter(
+        PurchaseInvoice.store_id == store_id, INVOICE_TABS["to_verify"],
+    ).count()
 
 
 def _invoice_number_taken(
@@ -97,94 +147,41 @@ def _invoice_number_taken(
     return q.first() is not None
 
 
-def _build_lines(
-    db: Session, store_id: int, lines: list[dict[str, Any]],
-    before: Iterable[PurchaseInvoiceLine] = (),
-) -> list[PurchaseInvoiceLine]:
-    """``before``: the lines these replace. Goods that were on it stay on
-    the shelf they went on, also when the item became a carton since."""
-    shelf_was = {
-        int(line.item_id): (line.shelf_item_id, line.shelf_units)
-        for line in before if line.item_id is not None
-    }
-    wanted = {int(line["item_id"]) for line in lines if line.get("item_id")}
-    items = {
-        int(item.id): item for item in db.query(PriceBookItem).filter(
-            PriceBookItem.store_id == store_id, PriceBookItem.id.in_(wanted),
-        )
-    }
-    if wanted - set(items):
-        raise CatalogNotFoundError("Item not found.")
-    out: list[PurchaseInvoiceLine] = []
-    for line in lines:
-        item = items.get(int(line["item_id"])) if line.get("item_id") else None
-        by_case = line.get("buy_unit") == "case"
-        units = line.get("units_per_case") if by_case else None
-        if by_case and item is not None and not units:
-            raise CatalogConflictError(
-                f'Type how many are in a case of "{item.name}".'
-            )
-        shelf, holds = shelf_was.get(int(item.id), (
-            item.pack_of_item_id, item.pack_units,
-        )) if item is not None else (None, None)
-        quantity = float(line.get("quantity") or 1.0)
-        unit_cost_cents = to_cents(line.get("unit_cost") or 0)
-        line_total = line.get("line_total")
-        out.append(PurchaseInvoiceLine(
-            store_id=store_id,
-            item_id=item.id if item is not None else None,
-            item=item,
-            shelf_item_id=shelf,
-            shelf_units=holds if shelf is not None else None,
-            description=str(line.get("description") or "").strip(),
-            quantity=quantity,
-            buy_unit="case" if by_case else "each",
-            units_per_case=units,
-            is_return=bool(line.get("is_return")),
-            unit_cost_cents=unit_cost_cents,
-            # The printed extended amount wins when keyed; otherwise
-            # quantity × unit cost.
-            line_total_cents=(
-                to_cents(line_total) if line_total is not None
-                else round(quantity * unit_cost_cents)
-            ),
-        ))
-    return out
+# What a paper prints before its number. A single n only as in "N° 12".
+_WORDS = "invoice|inv|bill|number|num|no"
 
 
-def _settled(invoice: PurchaseInvoice) -> dict[int, datetime | None]:
-    """Shelf → what an earlier save said about the count."""
-    return {
-        line.shelf: line.came_after_count_at
-        for line in invoice.lines if line.item is not None
-    }
+def _bare(number: str) -> str:
+    """A number without what one person types and the next leaves out:
+    "INV-0012", "Invoice 12" and "#12" of a vendor may be one paper."""
+    # "Nº" and "№" are "No".
+    bare = re.sub(r"[\W_]+", " ", normalize("NFKC", number).lower()).lstrip()
+    bare = re.sub(rf"^(?:(?:{_WORDS}|n) )+(?=.)", "", bare)
+    bare = re.sub(rf"^(?:(?:{_WORDS}) ?)+(?=\d)", "", bare).replace(" ", "")
+    return re.sub(r"(?<!\d)0+(?=\d)", "", bare)
 
 
-def _ask_about_the_count(
-    db: Session, invoice: PurchaseInvoice, answer: bool | None,
-    known: dict[int, datetime | None],
+def _ask_if_same(
+    db: Session, invoice: PurchaseInvoice, *, numbered: bool, summed: bool,
 ) -> None:
-    """Some of its goods were counted on its own date: did they come
-    after? ``known``: what an earlier save already settled."""
-    fresh: dict[int, list[PurchaseInvoiceLine]] = {}
-    for line in invoice.lines:
-        if line.item is None:
-            continue
-        root = line.shelf
-        line.came_after_count_at = known.get(root)
-        if root not in known:
-            fresh.setdefault(root, []).append(line)
-    counted = counted_on_day(
-        db, int(invoice.store_id), set(fresh), invoice.invoice_date,
-    ) if fresh else {}
-    if not counted:
-        return
-    if answer is None:
-        raise CountQuestion(min(counted.values()), len(counted) - 1)
-    now = utc_now()
-    for root in counted:
-        for line in fresh[root]:
-            line.came_after_count_at = now if answer else None
+    """The same paper typed twice counts twice. One of this vendor that
+    has the same number but for its marks and zeros (``numbered``: this
+    save gave it its number), or another number and the same date and
+    total (``summed``), is asked about."""
+    others = db.query(
+        PurchaseInvoice.id, PurchaseInvoice.invoice_number,
+        PurchaseInvoice.invoice_date, PurchaseInvoice.total_cents,
+    ).filter(
+        PurchaseInvoice.store_id == invoice.store_id,
+        PurchaseInvoice.vendor_id == invoice.vendor_id,
+        PurchaseInvoice.id != invoice.id,
+    ).order_by(PurchaseInvoice.invoice_date.desc(), PurchaseInvoice.id.desc())
+    number, total = _bare(str(invoice.invoice_number)), int(invoice.total_cents)
+    for row_id, theirs, day, cents in others:
+        if (numbered and number and _bare(theirs) == number) or (
+            summed and total and (day, int(cents)) == (invoice.invoice_date, total)
+        ):
+            raise SameInvoiceQuestion(int(row_id), str(theirs), day, int(cents))
 
 
 def live_invoice(db: Session, store_id: int, invoice_id: int) -> PurchaseInvoice:
@@ -211,6 +208,95 @@ class Saved:
 
     invoice: PurchaseInvoice
     cost_changed: list[int] = field(default_factory=list)
+    # This save verified it, or it is to be verified again since.
+    verified_now: bool = False
+    taken_back: bool = False
+
+
+def lines_cents(invoice: PurchaseInvoice) -> int:
+    """What the lines add up to, goods sent back taken off."""
+    return sum(line.signed_cents for line in invoice.lines)
+
+
+def _put_money(invoice: PurchaseInvoice, changes: dict[str, Any]) -> None:
+    total = int(invoice.total_cents)
+    if changes.get("tax") is not None:
+        invoice.tax_cents = to_cents(changes["tax"])
+    if "paper_total" in changes:
+        invoice.total_typed = changes["paper_total"] is not None
+        total = to_cents(changes["paper_total"])
+    invoice.other_cents = 0
+    invoice.subtotal_cents = (
+        total - int(invoice.tax_cents or 0) if invoice.total_typed
+        else lines_cents(invoice)
+    )
+
+
+def put_payment(invoice: PurchaseInvoice, changes: dict[str, Any]) -> None:
+    """How it was paid. Not paid = it came out of nothing yet; only cash
+    comes from the register, only a check has a number."""
+    status = str(changes.get("status") or invoice.status or "open")
+    if status not in INVOICE_STATUSES:
+        raise CatalogConflictError("Unknown invoice status.")
+    invoice.status = status
+    if status != "paid":
+        invoice.paid_on = None
+        invoice.paid_how = invoice.check_number = ""
+        invoice.paid_from_register = False
+        return
+    if "paid_on" in changes:
+        invoice.paid_on = changes["paid_on"]
+    if changes.get("paid_from_register") is not None:
+        invoice.paid_from_register = bool(changes["paid_from_register"])
+    if changes.get("paid_how"):
+        invoice.paid_how = changes["paid_how"]
+    elif invoice.paid_from_register and not invoice.paid_how:
+        invoice.paid_how = "cash"
+    if changes.get("check_number") is not None:
+        invoice.check_number = str(changes["check_number"]).strip()
+    if invoice.paid_how != "cash":
+        invoice.paid_from_register = False
+    if invoice.paid_how != "check":
+        invoice.check_number = ""
+
+
+def _paper(invoice: PurchaseInvoice) -> tuple[Any, ...]:
+    """What was compared with the paper. Another order of the lines is
+    the same paper, and so is an item's new name."""
+    return (
+        int(invoice.vendor_id), str(invoice.invoice_number),
+        invoice.invoice_date, int(invoice.tax_cents or 0),
+        int(invoice.total_cents),
+        sorted((
+            int(line.item_id or 0), str(line.new_code or ""),
+            "" if line.item_id else str(line.description or ""),
+            float(line.quantity or 0), str(line.buy_unit),
+            int(line.units_per_case or 0), bool(line.is_return),
+            int(line.unit_cost_cents or 0), int(line.line_total_cents or 0),
+        ) for line in invoice.lines),
+    )
+
+
+def _verify(
+    db: Session, invoice: PurchaseInvoice, by_name: str,
+    answer: bool | None,
+) -> list[int]:
+    """The price book and the stock hear what it says, once for each
+    line. Which items cost something else now."""
+    made = make_new_items(db, invoice, by_name)
+    check_cases(invoice)
+    fresh = going_in(invoice)
+    put_in_stock(db, invoice, fresh, answer)
+    invoice.verified_at = utc_now()
+    invoice.verified_by_name = by_name[:120]
+    if invoice.first_verified_at is None:
+        invoice.first_verified_at = invoice.verified_at
+    changed = put_costs(db, invoice, fresh, by_name)
+    for item in made:
+        # Its price was typed on the invoice, beside what it costs there:
+        # it is decided.
+        item.price_cost_cents = decided_at(item, int(item.cost_cents or 0))
+    return changed
 
 
 def create_invoice(
@@ -228,45 +314,52 @@ def create_invoice(
         raise CatalogConflictError(
             f'Invoice "{invoice_number}" already exists for this vendor.'
         )
-    status = str(fields.get("status") or "open")
-    if status not in INVOICE_STATUSES:
-        raise CatalogConflictError("Unknown invoice status.")
     invoice = PurchaseInvoice(
         store_id=store_id,
         vendor_id=vendor_id,
         invoice_number=invoice_number,
         invoice_date=fields["invoice_date"],
         due_date=fields.get("due_date"),
-        subtotal_cents=to_cents(fields.get("subtotal") or 0),
-        tax_cents=to_cents(fields.get("tax") or 0),
-        other_cents=to_cents(fields.get("other") or 0),
-        status=status,
-        # Not paid: it came out of nothing yet.
-        paid_on=fields.get("paid_on") if status == "paid" else None,
         notes=str(fields.get("notes") or "").strip(),
-        paid_from_register=(
-            status == "paid" and bool(fields.get("paid_from_register"))
-        ),
         created_by=created_by,
+        created_by_name=by_name[:120],
     )
-    invoice.lines = _build_lines(db, store_id, fields.get("lines") or [])
+    put_payment(invoice, fields)
+    invoice.lines = build_lines(db, store_id, fields.get("lines") or [])
+    _put_money(invoice, fields)
     db.add(invoice)
-    _ask_about_the_count(db, invoice, fields.get("came_after_count"), {})
     db.flush()
-    return Saved(invoice, settle_costs(
-        db, store_id, set(lines_by_family(invoice)), by_name=by_name,
-        bill_id=int(invoice.id),
-    ))
+    if not fields.get("another_paper"):
+        _ask_if_same(db, invoice, numbered=True, summed=True)
+    if not fields.get("verify"):
+        return Saved(invoice)
+    changed_costs = _verify(db, invoice, by_name, fields.get("came_after_count"))
+    return Saved(invoice, changed_costs, verified_now=True)
 
 
 def update_invoice(
     db: Session, store_id: int, invoice_id: int,
     changes: dict[str, Any], *, by_name: str = "",
+    seen_at: str | None = None,
 ) -> Saved:
     """PATCH-style update. ``lines`` replaces the full set when
-    present."""
+    present. ``verify``: it matches the paper; without it a verified one
+    that changed is to be verified again.
+    ``seen_at``: the ``updated_at`` the person's page was opened at. One
+    changed since is refused: the page would put back what it was."""
     lock_store(db, store_id)
     invoice = live_invoice(db, store_id, invoice_id)
+    if seen_at is not None and seen_at != iso_or_none(invoice.updated_at):
+        raise CatalogConflictError(
+            "This invoice was changed meanwhile. Open it again to see it "
+            "as it is now."
+        )
+    # A changed line alone does not touch the invoice's own row.
+    invoice.updated_at = utc_now()
+    counted = invoice.verified_at is not None
+    paper = _paper(invoice)
+    numbered = (int(invoice.vendor_id), str(invoice.invoice_number))
+    summed = (int(invoice.vendor_id), invoice.invoice_date, int(invoice.total_cents))
     # (vendor, number) is unique per store, so the duplicate check
     # runs on the pair the invoice ENDS UP with whenever either
     # side changes — moving an invoice to a vendor that already has
@@ -297,61 +390,60 @@ def update_invoice(
         )
     invoice.vendor_id = vendor_id
     invoice.invoice_number = number
-    known, was = _settled(invoice), lines_by_family(invoice)
-    moved = changes.get("invoice_date") not in (None, invoice.invoice_date)
-    if moved:
+    if changes.get("invoice_date") is not None:
         invoice.invoice_date = changes["invoice_date"]
-        known = {}
     if "due_date" in changes:
         invoice.due_date = changes["due_date"]
-    for money_field in ("subtotal", "tax", "other"):
-        if changes.get(money_field) is not None:
-            setattr(
-                invoice, f"{money_field}_cents",
-                to_cents(changes[money_field]),
-            )
-    if changes.get("status") is not None:
-        status = str(changes["status"])
-        if status not in INVOICE_STATUSES:
-            raise CatalogConflictError("Unknown invoice status.")
-        invoice.status = status
-        if status != "paid":
-            # Not paid: it did not come out of the register either.
-            invoice.paid_on = None
-            invoice.paid_from_register = False
-    if invoice.status == "paid" and "paid_on" in changes:
-        invoice.paid_on = changes["paid_on"]
     if changes.get("notes") is not None:
         invoice.notes = str(changes["notes"]).strip()
-    if changes.get("paid_from_register") is not None:
-        invoice.paid_from_register = (
-            invoice.status == "paid" and bool(changes["paid_from_register"])
-        )
+    put_payment(invoice, changes)
     if changes.get("lines") is not None:
-        invoice.lines = _build_lines(
+        invoice.lines = build_lines(
             db, store_id, changes["lines"], before=invoice.lines,
         )
-    _ask_about_the_count(db, invoice, changes.get("came_after_count"), known)
+    _put_money(invoice, changes)
+    if not changes.get("another_paper"):
+        _ask_if_same(
+            db, invoice, numbered=numbered != (vendor_id, number),
+            summed=summed != (
+                vendor_id, invoice.invoice_date, int(invoice.total_cents),
+            ),
+        )
+
+    changed = _paper(invoice) != paper
+    verified_now = bool(changes.get("verify")) and (changed or not counted)
+    changed_costs: list[int] = []
+    if verified_now:
+        changed_costs = _verify(
+            db, invoice, by_name, changes.get("came_after_count"),
+        )
+    elif counted and changed:
+        # Out of the Retail P&L till then. The stock and the price book
+        # stay as they are.
+        invoice.verified_at = None
+        invoice.verified_by_name = ""
     db.flush()
-    # What this save changed nothing about is left alone.
-    now = lines_by_family(invoice)
-    return Saved(invoice, settle_costs(db, store_id, {
-        root for root in {*was, *now} if moved or was.get(root) != now.get(root)
-    }, by_name=by_name, bill_id=int(invoice.id)))
+    return Saved(
+        invoice, changed_costs, verified_now=verified_now,
+        taken_back=counted and invoice.verified_at is None,
+    )
 
 
 def delete_invoice(
-    db: Session, store_id: int, invoice_id: int, *, by_name: str = "",
+    db: Session, store_id: int, invoice_id: int,
 ) -> PurchaseInvoice:
+    """The stock and the price book stay as they are."""
     lock_store(db, store_id)
     invoice = live_invoice(db, store_id, invoice_id)
-    drop_invoice_costs(db, invoice, by_name)
+    db.query(ItemCost).filter_by(invoice_id=invoice.id).update(
+        {ItemCost.invoice_id: None}, synchronize_session=False)
     db.delete(invoice)
     db.flush()
     return invoice
 
 
 __all__ = [
-    "Saved", "create_invoice", "delete_invoice", "invoices_query",
-    "live_invoice", "update_invoice",
+    "INVOICE_TABS", "Saved", "count_to_verify", "create_invoice",
+    "delete_invoice", "invoices_query", "lines_cents", "live_invoice",
+    "put_payment", "tab_counts", "update_invoice",
 ]

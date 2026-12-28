@@ -22,6 +22,7 @@ export const ITEM: PriceBookItem = {
 export function scanOf(over: Partial<ScanLookup> = {}): ScanLookup {
   return {
     code: "049000006346", kind: "gtin", note: "", item: null, product: null,
+    register_item: null,
     ...over,
   };
 }
