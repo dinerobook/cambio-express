@@ -18,7 +18,7 @@ namespace DineroBook.Processor;
 /// <list type="bullet">
 /// <item>read only — the engine never moves, renames, deletes or locks a
 /// Passport file (only the collector may delete one, and only when the store
-/// ticked "Delete files from XMLGateway");</item>
+/// turned on "Delete files from the register");</item>
 /// <item>a file goes up once its size and time held still across two
 /// polls;</item>
 /// <item>from the service's inbox every file goes the moment it is listed,
@@ -339,7 +339,7 @@ public sealed class ProcessorEngine
         if (!_folderOk || _status.State == ProcessorState.FolderUnavailable)
         {
             _folderOk = true;
-            ClearProblem($"The Passport folder {_watchFolder} can be read again.");
+            ClearProblem("The register can be read again.");
         }
         _schedule.Observe(pending, now);
         var backlog = _schedule.Files.Count(f => f.Stage is FileStage.Ready or FileStage.Retrying) > BacklogThreshold;
@@ -351,15 +351,15 @@ public sealed class ProcessorEngine
         _folderOk = false;
         if (_inbox is not null)
         {
-            Problem(ProcessorState.FolderUnavailable, $"Cannot read this computer's inbox {_watchFolder}: {error}", LogLevel.Error);
+            Problem(ProcessorState.FolderUnavailable, $"Cannot read this computer's temp folder: {error}", LogLevel.Error);
             return;
         }
         // A mapped drive letter (Z:) is the signed-in person's; the service never sees it.
         var hint = MissingDrive(_watchFolder)
-            ? " The service does not see mapped drive letters: choose the folder again in DineroBook Manager, which saves its network path."
+            ? " The service does not see mapped drive letters: choose the address again in DineroBook Manager, which saves its network path."
             : "";
         Problem(ProcessorState.FolderUnavailable,
-            $"Cannot open the Passport folder {_watchFolder}: {error}" + hint, LogLevel.Error);
+            OutboxCollector.CannotRead + $": {error}" + hint, LogLevel.Error);
     }
 
     /// <summary>Reads business days that are still needed. True when more
@@ -782,8 +782,8 @@ public sealed class ProcessorEngine
         }
         else
         {
-            _log.LogInformation("Settings: folder {Folder}; delete there {DeleteThere}; send {Send} to {Api}; delete temp copies {DeleteTemp}; key {Key}.",
-                cfg.Settings.WatchFolder, OnOff(cfg.Settings.DeleteFromOutbox), OnOff(cfg.Settings.SendToDineroBook), _status.ApiUrl,
+            _log.LogInformation("Settings: read at {Place}; delete there {DeleteThere}; send {Send} to {Api}; delete temp copies {DeleteTemp}; key {Key}.",
+                PlaceNames.At(cfg.Settings.WatchFolder), OnOff(cfg.Settings.DeleteFromOutbox), OnOff(cfg.Settings.SendToDineroBook), _status.ApiUrl,
                 OnOff(cfg.Settings.DeleteFromInbox), cfg.AgentKey is null ? "missing" : "saved");
         }
         if (cfg.Problem.Length > 0 && cfg.CanRun) _log.LogWarning("{Problem}", cfg.Problem);
@@ -798,8 +798,8 @@ public sealed class ProcessorEngine
             // With Send off the engine only collects, and says so itself.
             if (cfg.CanRun && cfg.Settings.SendToDineroBook)
             {
-                _log.LogInformation("Sending every file in {Folder} to {Api} for {Store}, as many at once as DineroBook's rate limit allows.",
-                    _inbox is null ? _watchFolder : $"{cfg.Settings.WatchFolder} (from its copies in {_inbox})", _status.ApiUrl,
+                _log.LogInformation("Sending every file to {Api} for {Store}, as many at once as DineroBook's rate limit allows.",
+                    _status.ApiUrl,
                     cfg.Settings.StoreName.Length > 0 ? cfg.Settings.StoreName : "this store");
                 ClearProblem("Ready to send.");
             }
@@ -854,11 +854,10 @@ public sealed class ProcessorEngine
     /// the server; an upload already on its way finishes.</summary>
     private void CollectOnly()
     {
-        var where = _inbox ?? _watchFolder;
         if (!_collectingOnly)
         {
             _collectingOnly = true;
-            _log.LogInformation("Sending to DineroBook is off: files are only collected in {Folder}.", where);
+            _log.LogInformation("Sending to DineroBook is off: files are only collected in the temp folder.");
         }
         var collected = 0;
         if (_inbox is not null)
@@ -884,7 +883,7 @@ public sealed class ProcessorEngine
         _status.Waiting = collected;
         _status.WaitingOn = "";
         _status.NextTryAt = null;
-        var off = $"Sending to DineroBook is off: {collected:N0} file(s) collected in {where}.";
+        var off = $"Sending to DineroBook is off: {collected:N0} file(s) collected in the temp folder.";
         if (string.IsNullOrEmpty(source.Problem)) SetState(ProcessorState.CollectOnly, off);
         else SourceDown(source.Problem, " " + off);
     }
@@ -936,7 +935,7 @@ public sealed class ProcessorEngine
         else
         {
             _status.NextTryAt = null;
-            SetState(ProcessorState.Idle, source.Opening ? "Opening the Passport folder…" : "Up to date.");
+            SetState(ProcessorState.Idle, source.Opening ? "Opening the register…" : "Up to date.");
         }
     }
 

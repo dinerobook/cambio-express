@@ -113,7 +113,7 @@ public sealed class PassportFolder : IPassportFolder
             }
             listing = _listing;
         }
-        return Wait(listing, _listTimeout, $"The folder {folder}");
+        return Wait(listing, _listTimeout, "The register");
     }
 
     public BusinessDay ReadDay(FileSnapshot file, bool complete) =>
@@ -176,7 +176,7 @@ public sealed class PassportFolder : IPassportFolder
     }
 
     private static FolderTimeoutException TimedOut(string what, TimeSpan timeout) =>
-        new($"{what} did not answer within {timeout.TotalSeconds:N0} seconds (is the network share down?)");
+        new($"{what} did not answer within {timeout.TotalSeconds:N0} seconds (is the network down?)");
 
     /// <summary>A call given up on may still fail later; its error is
     /// looked at so it is not reported as unobserved.</summary>

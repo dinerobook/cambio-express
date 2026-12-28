@@ -279,7 +279,7 @@ public class EngineTests
         using var rig = new Rig();
         rig.Folder.Put("PJR1.xml", Naxml.Sale(D), W0);
         rig.Folder.Put("PJR2.xml", Naxml.Sale(D), W0.AddSeconds(1));
-        rig.Folder.DayError = new FolderTimeoutException("PJR1.xml did not answer within 20 seconds (is the network share down?)");
+        rig.Folder.DayError = new FolderTimeoutException("PJR1.xml did not answer within 20 seconds (is the network down?)");
         await rig.Cycle();
         await rig.Cycle();
         Assert.Equal(ProcessorState.FolderUnavailable, rig.Engine.Status.State);
@@ -294,7 +294,7 @@ public class EngineTests
     public async Task A_listing_that_times_out_says_the_folder_is_unavailable()
     {
         using var rig = new Rig();
-        rig.Folder.ListError = new FolderTimeoutException(@"The folder \\10.5.48.2\XMLGateway\BOOutBox did not answer within 20 seconds (is the network share down?)");
+        rig.Folder.ListError = new FolderTimeoutException("The register did not answer within 20 seconds (is the network down?)");
         await rig.Cycle();
         Assert.Equal(ProcessorState.FolderUnavailable, rig.Engine.Status.State);
         Assert.Contains("did not answer within 20 seconds", rig.Engine.Status.Message);
@@ -755,7 +755,7 @@ public class EngineTests
         rig.Folder.ListError = new DirectoryNotFoundException("Could not find a part of the path.");
         await rig.Cycle();
         Assert.Equal(ProcessorState.FolderUnavailable, rig.Engine.Status.State);
-        Assert.Contains(@"\\10.5.48.2\XMLGateway\BOOutBox", rig.Engine.Status.Message);
+        Assert.StartsWith("Cannot read the register: Could not find a part of the path.", rig.Engine.Status.Message);
         Assert.DoesNotContain("drive letter", rig.Engine.Status.Message);
         rig.Folder.ListError = null;
         rig.Folder.Put("PJR1.xml", Naxml.Sale(D), W0);

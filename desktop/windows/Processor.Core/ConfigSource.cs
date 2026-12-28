@@ -158,7 +158,7 @@ public sealed class FileConfigSource(DataPaths paths, TimeProvider? time = null)
 /// <summary>
 /// The settings as the BOInBox lane sees them
 /// (<see cref="ProcessorSettings.ForBoInBox"/>), and
-/// <see cref="ProcessorState.Off"/> while "Read BOInBox too" is off, or
+/// <see cref="ProcessorState.Off"/> while "Send back office changes too" is off, or
 /// while it names the BOOutbox folder (its files would go twice).
 /// </summary>
 public sealed class BoInBoxConfigSource(IConfigSource machine) : IConfigSource
@@ -179,10 +179,10 @@ public sealed class BoInBoxConfigSource(IConfigSource machine) : IConfigSource
     private static EngineConfig For(EngineConfig cfg)
     {
         var settings = cfg.Settings.ForBoInBox();
-        if (!cfg.Settings.ReadBoInBox) return Off(settings, "BOInBox is off.");
+        if (!cfg.Settings.ReadBoInBox) return Off(settings, "The back office's changes are not read.");
         if (ProcessorSettings.SameFolder(settings.WatchFolder, cfg.Settings.WatchFolder))
         {
-            return Off(settings, "BOInBox is set to the same folder as BOOutBox, so it is not read. Choose its own folder in DineroBook Manager → Setup.");
+            return Off(settings, "The back office has the same address as the register, so it is not read. Give it its own in DineroBook Manager → Setup.");
         }
         return new EngineConfig(settings, cfg.ApiBase, cfg.AgentKey, cfg.State, cfg.Problem);
     }

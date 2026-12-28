@@ -184,12 +184,12 @@ public class EngineInboxTests
         var off = FixedConfig.Running();
         off.Settings.SendToDineroBook = false;
         rig.Config.Set(off);
-        rig.Source = new ProcessorEngine.SourceInfo("Cannot open the Passport folder X: gone [Windows 53]", Missed: 0);
+        rig.Source = new ProcessorEngine.SourceInfo("Cannot read the register: gone [Windows 53]", Missed: 0);
 
         await rig.Engine.RunCycleAsync(CancellationToken.None);
 
         Assert.Equal(ProcessorState.FolderUnavailable, rig.Engine.Status.State);
-        Assert.StartsWith("Cannot open the Passport folder X", rig.Engine.Status.Message);
+        Assert.StartsWith("Cannot read the register", rig.Engine.Status.Message);
         Assert.Contains("Sending to DineroBook is off", rig.Engine.Status.Message);
     }
 
@@ -212,14 +212,14 @@ public class EngineInboxTests
     public async Task A_Passport_folder_problem_shows_while_copied_files_still_go()
     {
         using var rig = new Rig();
-        rig.Source = new ProcessorEngine.SourceInfo("Cannot open the Passport folder X: gone", Missed: 2);
+        rig.Source = new ProcessorEngine.SourceInfo("Cannot read the register: gone", Missed: 2);
         rig.Folder.Put("PJR004.xml", Naxml.Sale(D), W0);
 
         await rig.Until(() => rig.Finished.Count == 1);
         await rig.Engine.RunCycleAsync(CancellationToken.None);
 
         Assert.Equal(ProcessorState.FolderUnavailable, rig.Engine.Status.State);
-        Assert.StartsWith("Cannot open the Passport folder X", rig.Engine.Status.Message);
+        Assert.StartsWith("Cannot read the register", rig.Engine.Status.Message);
         Assert.Equal(2, rig.Engine.Status.MissedTotal);
         Assert.Equal(["PJR004.xml"], rig.Server.Uploads);
     }

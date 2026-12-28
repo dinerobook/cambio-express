@@ -9,7 +9,7 @@ namespace DineroBook.Manager;
 
 /// <summary>
 /// DineroBook Manager's window: Status (what the service is doing), Setup
-/// (connect, Passport folder, the service) and Log. Status and Log work for
+/// (connect, the register, the service) and Log. Status and Log work for
 /// anyone; Setup asks Windows for administrator rights.
 /// </summary>
 internal sealed class MainForm : Form
@@ -31,24 +31,11 @@ internal sealed class MainForm : Form
     private readonly Label _account = Theme.Wrapping();
     private readonly AppButton _connect = new("Connect…");
     private readonly AppButton _test = new("Test connection");
-    private readonly Label _testResult = Result();
-    private readonly TextBox _folder = new()
-    {
-        AccessibleName = "BOOutBox folder",
-        PlaceholderText = ProcessorSettings.DefaultWatchFolder,
-    };
-    private readonly AppButton _browse = new("Browse…") { AccessibleName = "Browse for the BOOutBox folder" };
-    private readonly AppButton _check = new("Check") { AccessibleName = "Check the BOOutBox folder" };
-    private readonly Label _folderResult = Result();
-    private readonly TextBox _boInBoxFolder = new()
-    {
-        AccessibleName = "BOInBox folder",
-        PlaceholderText = ProcessorSettings.DefaultBoInBoxFolder,
-    };
-    private readonly AppButton _browseBoInBox = new("Browse…") { AccessibleName = "Browse for the BOInBox folder" };
-    private readonly AppButton _checkBoInBox = new("Check") { AccessibleName = "Check the BOInBox folder" };
-    private readonly Label _boInBoxResult = Result();
-    /// <summary>The second folder (owner, 2026-12-25). Off by default.</summary>
+    private readonly Label _testResult = Theme.Result();
+    private readonly PlaceField _register = new(PlaceNames.Register, ProcessorSettings.DefaultWatchFolder);
+    private readonly PlaceField _backOffice = new(PlaceNames.BackOffice, ProcessorSettings.DefaultBoInBoxFolder);
+    /// <summary>What a back office writes for the register (owner,
+    /// 2026-12-25). Off by default.</summary>
     private readonly ToggleSwitch _readBoInBox = new();
     private readonly TextBox _api = new() { AccessibleName = "DineroBook address" };
     /// <summary>"Send to DineroBook": off, files are only collected in the
@@ -66,10 +53,10 @@ internal sealed class MainForm : Form
     private readonly AppButton _stop = new("Stop");
     private readonly AppButton _restart = new("Restart");
     private readonly AppButton _uninstall = new("Uninstall");
-    private readonly Label _serviceResult = Result();
+    private readonly Label _serviceResult = Theme.Result();
     private readonly AppButton _clearCache = new("Clear cache");
     private readonly Label _cacheSize = Theme.Wrapping(font: Theme.Small, color: Theme.Muted);
-    private readonly Label _cacheResult = Result();
+    private readonly Label _cacheResult = Theme.Result();
     private readonly ToolTip _tips = new() { AutoPopDelay = 20000 };
 
     // Log
@@ -229,20 +216,6 @@ internal sealed class MainForm : Form
         return banner;
     }
 
-    /// <summary>What a button did. Takes no room until it has something to
-    /// say, green or red by its mark.</summary>
-    private static Label Result()
-    {
-        var label = Theme.Wrapping(margin: Theme.Pad(0, 6, 0, 4));
-        label.Show(false);
-        label.TextChanged += (_, _) =>
-        {
-            label.Show(label.Text.Length > 0);
-            label.ForeColor = label.Text.Contains('✖') ? Theme.Bad.Ink : label.Text.Contains('✔') ? Theme.Good.Ink : Theme.Text;
-        };
-        return label;
-    }
-
     private static Card SetupCard(string title, StatePill? state, params Control[] content)
     {
         var card = new Card();
@@ -260,18 +233,15 @@ internal sealed class MainForm : Form
         var connect = SetupCard("1. Connect to DineroBook", _accountState,
             _account, Theme.Buttons(_connect, _test), _testResult);
 
-        var boInBox = Theme.Stack(
-            Theme.Field("BOInBox folder", @"Normally " + ProcessorSettings.DefaultBoInBoxFolder, _boInBoxFolder, _browseBoInBox, _checkBoInBox),
-            _boInBoxResult);
-        boInBox.Margin = Theme.Pad(0, 10, 0, 0);
-        boInBox.Show(false);
-        _readBoInBox.CheckedChanged += (_, _) => boInBox.Show(_readBoInBox.Checked);
-        var folders = SetupCard("2. Passport folders", null,
-            Theme.Field("BOOutBox folder", "What the register writes. Normally " + ProcessorSettings.DefaultWatchFolder, _folder, _browse, _check),
-            _folderResult,
+        // Neither says its address (owner, 2026-12-27).
+        _backOffice.Margin = Theme.Pad(0, 10, 0, 0);
+        _backOffice.Show(false);
+        _readBoInBox.CheckedChanged += (_, _) => _backOffice.Show(_readBoInBox.Checked);
+        var places = SetupCard("2. Register", null,
+            _register,
             Theme.Rule(),
-            Theme.Setting("Read BOInBox too", "What a back office writes for the register. Only read, never changed.", _readBoInBox),
-            boInBox);
+            Theme.Setting("Send back office changes too", "Item and price changes a back office sends to the register. Only read, never changed.", _readBoInBox),
+            _backOffice);
 
         var service = SetupCard("3. Windows service", _servicePill,
             _serviceState, Theme.Buttons(_install, _start, _stop, _restart, _uninstall), _serviceResult);
@@ -279,7 +249,7 @@ internal sealed class MainForm : Form
         var more = SetupCard("4. More settings", null,
             Theme.Setting("Send to DineroBook", "Off: files are only collected in the temp folder.", _send),
             Theme.Rule(),
-            Theme.Setting("Delete files from XMLGateway", "BOOutBox only, once copied. Keep off while Modisoft reads the same folder.", _deleteFromOutbox),
+            Theme.Setting("Delete files from the register", "Once copied. Keep off while Modisoft or another back office reads them too.", _deleteFromOutbox),
             Theme.Rule(),
             Theme.Setting("Delete files from the temp folder", "Once sent. Off: sent files are kept in the archive folder.", _deleteFromInbox),
             Theme.Rule(),
@@ -287,7 +257,7 @@ internal sealed class MainForm : Form
             Theme.Rule(),
             Theme.Buttons(_openTemp, _clearCache), _cacheSize, _cacheResult);
 
-        var cards = Theme.Stack(connect, folders, service, more);
+        var cards = Theme.Stack(connect, places, service, more);
         cards.Dock = DockStyle.Top;
         var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Padding = Theme.Pad(18, 18, 18, 4), TabIndex = 0 };
         scroll.Controls.Add(cards);
@@ -303,51 +273,36 @@ internal sealed class MainForm : Form
         var page = new Panel();
         page.Controls.Add(scroll);
         page.Controls.Add(footer);
-        foreach (var box in new[] { _folder, _boInBoxFolder, _api }) box.TextChanged += (_, _) => ShowUnsaved();
+        _api.TextChanged += (_, _) => ShowUnsaved();
+        foreach (var place in new[] { _register, _backOffice }) place.AddressChanged += (_, _) => ShowUnsaved();
         foreach (var on in new[] { _readBoInBox, _send, _deleteFromOutbox, _deleteFromInbox }) on.CheckedChanged += (_, _) => ShowUnsaved();
 
-        _tips.SetToolTip(_folder, "A mapped drive letter is saved as its network path: the service does not see drive letters.");
-        _tips.SetToolTip(_boInBoxFolder, "A mapped drive letter is saved as its network path: the service does not see drive letters.");
         _tips.SetToolTip(_readBoInBox,
             "On: item changes, fuel prices and report requests are copied and sent to DineroBook too,\n"
-            + "at the same time as the BOOutBox files. Neither folder waits for the other.\n"
-            + "Off: BOInBox is left alone.");
+            + "at the same time as the register's own files. Neither waits for the other.\n"
+            + "Off: they are left alone.");
         _tips.SetToolTip(_send,
             "On: every file is sent to DineroBook.\n"
-            + "Off: files are only collected in the temp folder (" + _paths.Inbox + ",\n"
-            + "BOInBox files in " + _paths.ForBoInBox().Inbox + ").\n"
+            + "Off: files are only collected in the temp folder.\n"
             + "Nothing is sent and no connection is needed. Turned on again, the files waiting there are sent.");
-        _tips.SetToolTip(_openTemp, _paths.Inbox);
+        _tips.SetToolTip(_openTemp, "The files copied from the register and not sent yet.");
         _openTemp.Click += (_, _) => OpenFolder(_paths.Inbox);
         _tips.SetToolTip(_deleteFromOutbox,
-            "Every file is copied to this computer the moment Passport finishes it, and sent from there.\n"
-            + "On: the original is deleted from BOOutbox once the copy is safe, the way Modisoft's service works.\n"
-            + "Off: BOOutbox is only read. Keep it off while Modisoft or another back office reads the same folder.");
+            "Every file is copied to this computer the moment the register finishes it, and sent from there.\n"
+            + "On: the original is deleted from the register once the copy is safe, the way Modisoft's service works.\n"
+            + "Off: the register is only read. Keep it off while Modisoft or another back office reads the same files.");
         _tips.SetToolTip(_deleteFromInbox,
-            "Temp folder: " + _paths.Inbox + "\n"
-            + "On: a copy is deleted as soon as DineroBook has the file.\n"
-            + "Off: it is kept in " + _paths.Archive + ", one folder a day.");
+            "On: a copy is deleted as soon as DineroBook has the file.\n"
+            + "Off: it is kept in the archive folder, one folder a day.");
 
-        _tips.SetToolTip(_install, "Runs as NetworkService and reads the Passport shares as this computer: no Windows password to type.");
+        _tips.SetToolTip(_install, "Runs as NetworkService and reads the register as this computer: no Windows password to type.");
         _tips.SetToolTip(_clearCache,
-            "Deletes the lists of files already copied and sent, of both folders (sent.txt, skipped.txt, collected\\*.txt).\n"
+            "Deletes the lists of files already copied and sent (sent.txt, skipped.txt, collected\\*.txt).\n"
             + "The service is stopped meanwhile and started again.\n"
             + "Settings, the key, the logs, files still to send and the archive stay.");
 
         _connect.Click += async (_, _) => await ConnectAsync();
         _test.Click += async (_, _) => await TestConnectionAsync();
-        _browse.Click += async (_, _) =>
-        {
-            await Task.Yield();
-            await BrowseAsync(_folder, _folderResult, ProcessorSettings.DefaultWatchFolder);
-        };
-        _check.Click += async (_, _) => await CheckOutBoxAsync();
-        _browseBoInBox.Click += async (_, _) =>
-        {
-            await Task.Yield();
-            await BrowseAsync(_boInBoxFolder, _boInBoxResult, ProcessorSettings.DefaultBoInBoxFolder);
-        };
-        _checkBoInBox.Click += async (_, _) => await CheckBoInBoxAsync();
         _save.Click += async (_, _) => await SaveSettingsAsync();
         _install.Click += async (_, _) => await InstallAsync();
         _start.Click += async (_, _) => await ServiceActionAsync("Starting…", ServiceControl.Start, "Started.");
@@ -399,13 +354,8 @@ internal sealed class MainForm : Form
     private void LoadSettingsIntoForm()
     {
         var settings = _setup.LoadSettings();
-        // Gilbarco's BOOutbox share unless the store saved another folder.
-        _folder.Text = string.IsNullOrWhiteSpace(settings.WatchFolder)
-            ? ProcessorSettings.DefaultWatchFolder
-            : settings.WatchFolder;
-        _boInBoxFolder.Text = string.IsNullOrWhiteSpace(settings.BoInBoxFolder)
-            ? ProcessorSettings.DefaultBoInBoxFolder
-            : settings.BoInBoxFolder;
+        _register.Address = settings.WatchFolder;
+        _backOffice.Address = settings.BoInBoxFolder;
         _readBoInBox.Checked = settings.ReadBoInBox;
         _api.Text = settings.ApiUrl;
         _deleteFromOutbox.Checked = settings.DeleteFromOutbox;
@@ -419,10 +369,10 @@ internal sealed class MainForm : Form
     private void ShowUnsaved()
     {
         var saved = _setup.LoadSettings();
-        var changed = !Same(_folder.Text, saved.WatchFolder)
+        var changed = !ProcessorSettings.SameFolder(_register.Address, saved.WatchFolder)
                       || !Same(_api.Text, saved.ApiUrl)
                       || _readBoInBox.Checked != saved.ReadBoInBox
-                      || _readBoInBox.Checked && !Same(_boInBoxFolder.Text, saved.BoInBoxFolder)
+                      || _readBoInBox.Checked && !ProcessorSettings.SameFolder(_backOffice.Address, saved.BoInBoxFolder)
                       || _send.Checked != saved.SendToDineroBook
                       || _deleteFromOutbox.Checked != saved.DeleteFromOutbox
                       || _deleteFromInbox.Checked != saved.DeleteFromInbox;
@@ -454,7 +404,7 @@ internal sealed class MainForm : Form
         var running = service.Status == ServiceControllerStatus.Running;
         _servicePill.Show(service.Describe(), running ? Theme.Good : service.Status is null or ServiceControllerStatus.Stopped ? Theme.Bad : Theme.Warn);
         _serviceState.Text = !service.Installed
-            ? "It reads the folders and sends the files, also when nobody is signed in to Windows."
+            ? "It reads the register and sends its files, also when nobody is signed in to Windows."
             : service.NeedsNewAccount
                 ? $"Installed by an older DineroBook Manager: choose Install / Update to run it as {ServiceControl.Account}."
                 : "It starts by itself with Windows.";
@@ -472,6 +422,8 @@ internal sealed class MainForm : Form
         _connect.Enabled = canWrite && !_busy;
         _save.Enabled = canWrite && !_busy;
         _readBoInBox.Enabled = canWrite && !_busy;
+        _register.CanChange = canWrite && !_busy;
+        _backOffice.CanChange = canWrite && !_busy;
         _deleteFromOutbox.Enabled = canWrite && !_busy;
         _deleteFromInbox.Enabled = canWrite && !_busy;
         _send.Enabled = canWrite && !_busy;
@@ -621,50 +573,6 @@ internal sealed class MainForm : Form
         });
     }
 
-    private async Task BrowseAsync(TextBox box, Label into, string usual)
-    {
-        using var dialog = new FolderBrowserDialog
-        {
-            Description = "Passport's folder, normally " + usual,
-            UseDescriptionForTitle = true,
-            ShowNewFolderButton = false,
-        };
-        // A share that does not answer must not freeze the window: it then
-        // starts at the top.
-        var typed = box.Text;
-        var there = Task.Run(() => Directory.Exists(typed));
-        if (await Task.WhenAny(there, Task.Delay(TimeSpan.FromSeconds(2))) == there && await there) dialog.InitialDirectory = typed;
-        if (dialog.ShowDialog(this) != DialogResult.OK) return;
-        var chosen = ServiceFolder.Resolve(dialog.SelectedPath, new WindowsDriveMap(), usual);
-        box.Text = chosen.Path;
-        into.Text = chosen.Ok ? chosen.Note : "✖ " + chosen.Problem;
-    }
-
-    private Task<FolderCheck.Result> CheckOutBoxAsync() =>
-        CheckFolderAsync(_folder, _folderResult, ProcessorSettings.DefaultWatchFolder);
-
-    private Task<FolderCheck.Result> CheckBoInBoxAsync() =>
-        CheckFolderAsync(_boInBoxFolder, _boInBoxResult, ProcessorSettings.DefaultBoInBoxFolder);
-
-    private static async Task<FolderCheck.Result> CheckFolderAsync(TextBox box, Label into, string usual)
-    {
-        var chosen = ServiceFolder.Resolve(box.Text, new WindowsDriveMap(), usual);
-        if (!chosen.Ok)
-        {
-            into.Text = "✖ " + chosen.Problem;
-            return new FolderCheck.Result(false, chosen.Problem, 0);
-        }
-        box.Text = chosen.Path;
-        into.Text = "Checking…";
-        var result = await Task.Run(() => FolderCheck.Check(chosen.Path, usual: usual));
-        into.Text = (result.Ok ? "✔ " : "✖ ") + result.Message +
-                             (chosen.Note.Length > 0 ? "\n" + chosen.Note : "") +
-                             (ServiceFolder.IsShare(chosen.Path)
-                                 ? "\nThis checks with your Windows login; the service reads the share as this computer (NetworkService)."
-                                 : "");
-        return result;
-    }
-
     private async Task SaveSettingsAsync()
     {
         await Task.Yield();
@@ -676,18 +584,18 @@ internal sealed class MainForm : Form
         await Busy(async () =>
         {
             var drives = new WindowsDriveMap();
-            var chosen = ServiceFolder.Resolve(_folder.Text, drives);
-            var chosenBoInBox = ServiceFolder.Resolve(_boInBoxFolder.Text, drives, ProcessorSettings.DefaultBoInBoxFolder);
+            var chosen = ServiceFolder.Resolve(_register.Address, drives);
+            var chosenBoInBox = ServiceFolder.Resolve(_backOffice.Address, drives);
             var problem = !chosen.Ok ? chosen.Problem
                 : !_readBoInBox.Checked ? ""
                 : !chosenBoInBox.Ok ? chosenBoInBox.Problem
                 : ProcessorSettings.SameFolder(chosen.Path, chosenBoInBox.Path)
-                    ? "BOOutBox and BOInBox are the same folder. Choose a folder of its own for each, or turn off \"Read BOInBox too\"."
+                    ? "The register and the back office have the same address. Give each its own, or turn off \"Send back office changes too\"."
                     : "";
             if (problem.Length == 0 && _deleteFromOutbox.Checked && ProcessorSettings.IsBoInBox(chosen.Path))
             {
-                problem = "The BOOutBox folder is set to BOInBox, where the register still has to read its files. "
-                          + "Choose the BOOutBox folder, or turn off \"Delete files from XMLGateway\".";
+                problem = "The register's address is the back office's, and the register still has to read what is there. "
+                          + "Change the register's address, or turn off \"Delete files from the register\".";
             }
             if (problem.Length > 0)
             {
@@ -696,11 +604,11 @@ internal sealed class MainForm : Form
             }
             // Both at once: a share that does not answer takes its full time.
             var checks = _readBoInBox.Checked
-                ? await Task.WhenAll(CheckOutBoxAsync(), CheckBoInBoxAsync())
-                : [await CheckOutBoxAsync()];
+                ? await Task.WhenAll(_register.CheckAsync(), _backOffice.CheckAsync())
+                : [await _register.CheckAsync()];
             var failed = checks.Where(c => !c.Ok).Select(c => c.Message).ToList();
             if (failed.Count > 0 && MessageBox.Show(this,
-                    string.Join("\n\n", failed) + "\n\nSave " + (failed.Count == 1 ? "this folder" : "these folders") + " anyway?", Text,
+                    string.Join("\n\n", failed) + "\n\nSave anyway?", Text,
                     MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
             {
                 return;
@@ -710,33 +618,33 @@ internal sealed class MainForm : Form
             var apiChanged = !string.Equals(settings.ApiUrl.TrimEnd('/'), apiText, StringComparison.OrdinalIgnoreCase);
             if (_deleteFromOutbox.Checked && !settings.DeleteFromOutbox
                 && MessageBox.Show(this,
-                    "Each file will be deleted from the Passport folder once it is copied to this computer.\n\n"
-                    + "Modisoft or any other back office reading the same folder will stop seeing the files. "
-                    + "Only do this when DineroBook is the only program reading them.\n\nDelete files from XMLGateway?",
+                    "Each file will be deleted from the register once it is copied to this computer.\n\n"
+                    + "Modisoft or any other back office that reads the same files will stop seeing them. "
+                    + "Only do this when DineroBook is the only program reading them.\n\nDelete files from the register?",
                     Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
             {
                 _deleteFromOutbox.Checked = false;
                 return;
             }
             settings.WatchFolder = chosen.Path;
-            // Off, the folder is kept as typed: nothing reads it.
+            // Off, the address is kept as given: nothing reads it.
             settings.BoInBoxFolder = chosenBoInBox.Path.Length > 0 ? chosenBoInBox.Path : ProcessorSettings.DefaultBoInBoxFolder;
             settings.ReadBoInBox = _readBoInBox.Checked;
             settings.ApiUrl = apiText;
             settings.DeleteFromOutbox = _deleteFromOutbox.Checked;
             settings.DeleteFromInbox = _deleteFromInbox.Checked;
             // Turned on again, whatever waits in the temp folder simply goes
-            // (owner, 2026-11-21): BOOutbox itself can hold files that are not
+            // (owner, 2026-11-21): the register's folder can hold files that are not
             // register files, and DineroBook keeps those aside (Developer tab)
             // without putting anything in its tables.
             settings.SendToDineroBook = _send.Checked;
             try
             {
                 _setup.SaveSettings(settings);
-                ManagerLog.Did($"Settings saved: BOOutBox {settings.WatchFolder}; BOInBox {settings.BoInBoxFolder}, read {settings.ReadBoInBox}; send {settings.SendToDineroBook} to {settings.ApiUrl}; delete in XMLGateway {settings.DeleteFromOutbox}, in the temp folder {settings.DeleteFromInbox}.");
+                ManagerLog.Did($"Settings saved: register read at {PlaceNames.At(settings.WatchFolder)}; back office at {PlaceNames.At(settings.BoInBoxFolder)}, read {settings.ReadBoInBox}; send {settings.SendToDineroBook} to {settings.ApiUrl}; delete from the register {settings.DeleteFromOutbox}, in the temp folder {settings.DeleteFromInbox}.");
                 _api.Text = apiText;
-                _folder.Text = settings.WatchFolder;
-                _boInBoxFolder.Text = settings.BoInBoxFolder;
+                _register.Address = settings.WatchFolder;
+                _backOffice.Address = settings.BoInBoxFolder;
                 ShowUnsaved();
                 MessageBox.Show(this,
                     "Saved. The service uses the new settings within a few seconds." +
@@ -866,7 +774,7 @@ internal sealed class MainForm : Form
                 "Clear the cache?\n\n"
                 + "The lists of files already copied and sent are deleted"
                 + (_paths.IsCustom ? "" : " (the service is stopped meanwhile and started again)") + ". "
-                + "A file still in a Passport folder or the temp folder is sent once more; "
+                + "A file still at the register or in the temp folder is sent once more; "
                 + "DineroBook answers \"duplicate\" for the ones it already has, so nothing is counted twice.",
                 Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
         {
@@ -953,7 +861,8 @@ internal sealed class MainForm : Form
         if (_logFiles.SelectedItem is not LogFile { Name: var name }) return;
         try
         {
-            var text = AtomicFile.TryReadShared(Path.Combine(_paths.Logs, name)) ?? "";
+            // An older version wrote the register's address in it.
+            var text = PlaceNames.Hide(AtomicFile.TryReadShared(Path.Combine(_paths.Logs, name)) ?? "");
             var lines = text.Split('\n');
             if (_onlyProblems.Checked)
             {

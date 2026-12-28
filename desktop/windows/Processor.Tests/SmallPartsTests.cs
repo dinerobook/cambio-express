@@ -22,12 +22,12 @@ public class SmallPartsTests
     }
 
     [Fact]
-    public void A_log_with_a_name_says_its_folder_first()
+    public void A_log_with_a_name_says_it_first()
     {
         var log = new ListLogger();
-        new SafeLogger(log, "BOInBox").LogInformation("Hello");
+        new SafeLogger(log, PlaceNames.BackOffice).LogInformation("Hello");
         new SafeLogger(log).LogInformation("Hello");
-        Assert.Equal(["[BOInBox] Hello", "Hello"], log.Lines.Select(l => l.Message));
+        Assert.Equal(["[Back office] Hello", "Hello"], log.Lines.Select(l => l.Message));
     }
 
     [Fact]
@@ -59,8 +59,8 @@ public class SmallPartsTests
         Assert.Empty(Directory.GetFiles(paths.Inbox));
         Assert.Empty(Directory.GetFiles(paths.ForBoInBox().Inbox));
         Assert.Empty(StateCache.Files(paths));
-        Assert.Equal("old store", File.ReadAllText(Path.Combine(aside.Folder, "BOOutBox", "A.xml")));
-        Assert.Equal("old store", File.ReadAllText(Path.Combine(aside.Folder, "BOInBox", "A.xml")));
+        Assert.Equal("old store", File.ReadAllText(Path.Combine(aside.Folder, "Register", "A.xml")));
+        Assert.Equal("old store", File.ReadAllText(Path.Combine(aside.Folder, "Back office", "A.xml")));
         Assert.EndsWith("7-20261225-100000", aside.Folder);
     }
 

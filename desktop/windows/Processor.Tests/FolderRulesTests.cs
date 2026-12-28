@@ -59,6 +59,7 @@ public class ServiceFolderTests
         Assert.True(r.Ok);
         Assert.Equal(saved, r.Path);
         Assert.Contains("network drive", r.Note);
+        Assert.DoesNotContain("XMLGateway", r.Note);
     }
 
     [Fact]
@@ -66,7 +67,7 @@ public class ServiceFolderTests
     {
         var r = ServiceFolder.Resolve(@"Y:\BOOutBox", Z);
         Assert.False(r.Ok);
-        Assert.Contains(@"\\10.5.48.2\XMLGateway\BOOutBox", r.Problem);
+        Assert.Contains(@"like \\computer\folder", r.Problem);
     }
 
     [Fact]
@@ -75,7 +76,7 @@ public class ServiceFolderTests
         var r = ServiceFolder.Resolve(@"C:\Passport\XMLGateway\BOOutbox", Z);
         Assert.True(r.Ok);
         Assert.Equal(@"C:\Passport\XMLGateway\BOOutbox", r.Path);
-        Assert.Contains("network share", r.Note);
+        Assert.Contains("on this computer", r.Note);
     }
 }
 
@@ -122,11 +123,11 @@ public class FolderCheckTests
     {
         var r = FolderCheck.Check("BOOutbox");
         Assert.False(r.Ok);
-        Assert.Contains(@"\\10.5.48.2\XMLGateway\BOOutBox", r.Message);
+        Assert.Contains(@"like \\computer\folder", r.Message);
     }
 
     [Fact]
-    public void Counts_every_file_and_names_the_newest()
+    public void Says_how_new_the_data_is_and_names_no_file()
     {
         using var dir = new TempDir();
         File.WriteAllText(dir.File("PJR1.xml"), "<a/>");
@@ -135,7 +136,8 @@ public class FolderCheckTests
         var r = FolderCheck.Check(dir.Path);
         Assert.True(r.Ok, r.Message);
         Assert.Equal(2, r.Files);
-        Assert.Contains("notes.txt", r.Message);
+        Assert.StartsWith("The register can be read. The newest data is from ", r.Message);
+        Assert.DoesNotContain("notes.txt", r.Message);
     }
 
     [Fact]
@@ -143,7 +145,8 @@ public class FolderCheckTests
     {
         var r = FolderCheck.Check(@"C:\no\such\folder\" + Guid.NewGuid());
         Assert.False(r.Ok);
-        Assert.Contains("[Windows 3]\nWhat to do: Check the folder's name", r.Message);
+        Assert.Contains("[Windows 3]\nWhat to do: The register's computer has nothing at this address.", r.Message);
+        Assert.DoesNotContain("such", r.Message);
     }
 }
 

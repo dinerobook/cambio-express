@@ -102,6 +102,20 @@ internal static class Theme
         return row;
     }
 
+    /// <summary>What a button did. Takes no room until it has something to
+    /// say, green or red by its mark.</summary>
+    public static Label Result()
+    {
+        var label = Wrapping(margin: Pad(0, 6, 0, 4));
+        label.Show(false);
+        label.TextChanged += (_, _) =>
+        {
+            label.Show(label.Text.Length > 0);
+            label.ForeColor = label.Text.Contains('✖') ? Bad.Ink : label.Text.Contains('✔') ? Good.Ink : Text;
+        };
+        return label;
+    }
+
     /// <summary>A thin line between two settings.</summary>
     public static Panel Rule() => new()
     {

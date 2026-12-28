@@ -33,7 +33,7 @@ namespace DineroBook.Processor;
 /// came back after being unreachable (a watcher on a dropped share is dead
 /// even when it says nothing), or when a listing finds a file it should
 /// have reported. Store PCs are often on Wi-Fi: the network drops.</item>
-/// <item>Only with "Delete files from XMLGateway" ticked
+/// <item>Only with "Delete files from the register" on
 /// (<see cref="ProcessorSettings.DeleteFromOutbox"/>) is the original deleted,
 /// after the copy is safe, the switch being asked before each one. A delete that fails is reported, never fatal.</item>
 /// <item>Every call to the share has a time limit (a dead share does not
@@ -97,6 +97,9 @@ public sealed class OutboxCollector : IDisposable
     private HashSet<string> _listedBefore = new(StringComparer.OrdinalIgnoreCase);
     private DateTimeOffset _nextWatcherTry = DateTimeOffset.MinValue;
     private DateTimeOffset _nextScanAt = DateTimeOffset.MinValue;
+    /// <summary>How the problem starts when the folder cannot be listed.</summary>
+    internal const string CannotRead = "Cannot read the register";
+
     private string _source = "";
     /// <summary>Problems in the log since things last worked, and when: the
     /// same one is written again only now and then, whichever file it is met
@@ -206,7 +209,7 @@ public sealed class OutboxCollector : IDisposable
         }
         if (!settings.DeletesOriginals && Problem.StartsWith("Could not delete", StringComparison.Ordinal))
         {
-            Clear("Files are no longer deleted from the Passport folder.");
+            Clear("Files are no longer deleted from the register.");
         }
         _folderAnswers = null;
         _askedAgain = false;
@@ -295,9 +298,9 @@ public sealed class OutboxCollector : IDisposable
         }
         _folderAnswers = true;
         Opening = false;
-        if (Problem.StartsWith("Cannot open the Passport folder", StringComparison.Ordinal))
+        if (Problem.StartsWith(CannotRead, StringComparison.Ordinal))
         {
-            Clear($"The Passport folder {_source} can be read again.");
+            Clear("The register can be read again.");
             // A watcher on a share that dropped is dead even when it said
             // nothing: make a new one.
             if (_watcher is not null) StopWatcher();
@@ -330,7 +333,7 @@ public sealed class OutboxCollector : IDisposable
     {
         var missed = _unreported.FirstOrDefault(kv => now - kv.Value >= WatcherGrace).Key;
         if (missed is null) return;
-        _log.LogWarning("The watcher on {Folder} did not report {File}; making a new one.", _watching, missed);
+        _log.LogWarning("The watcher did not report {File}; making a new one.", missed);
         StopWatcher();
     }
 
@@ -368,7 +371,7 @@ public sealed class OutboxCollector : IDisposable
                 return;
             }
             outcome = Outcome.Failed;
-            error = Faults.Describe(ex);
+            error = Faults.Describe(ex, _source);
         }
         catch (IOException ex) when (ProcessorEngine.IsSharingViolation(ex))
         {
@@ -378,7 +381,7 @@ public sealed class OutboxCollector : IDisposable
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             outcome = Outcome.Failed;
-            error = Faults.Describe(ex);
+            error = Faults.Describe(ex, _source);
         }
 
         var now = Now;
@@ -408,13 +411,13 @@ public sealed class OutboxCollector : IDisposable
             case Outcome.Gone:
                 _candidates.Remove(name);
                 MissedCount++;
-                _log.LogWarning("{File} left the Passport folder before it could be copied (another program took it first).", name);
+                _log.LogWarning("{File} left the register before it could be copied (another program took it first).", name);
                 return;
             case Outcome.Skip:
                 _candidates.Remove(name);
                 return;
             case Outcome.Failed:
-                CannotCopy(name, candidate, $"Could not copy {name} from the Passport folder: {error} Trying again.");
+                CannotCopy(name, candidate, $"Could not copy {name} from the register: {error} Trying again.");
                 return;
         }
 
@@ -426,7 +429,7 @@ public sealed class OutboxCollector : IDisposable
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            CannotCopy(name, candidate, $"Could not copy {name} into {_paths.Inbox}: {Faults.Describe(ex)} Trying again.");
+            CannotCopy(name, candidate, $"Could not copy {name} into this computer's temp folder: {Faults.Describe(ex)} Trying again.");
             return;
         }
         _candidates.Remove(name);
@@ -536,15 +539,15 @@ public sealed class OutboxCollector : IDisposable
             DeletedCount++;
             if (Problem.StartsWith("Could not delete", StringComparison.Ordinal))
             {
-                Clear("Files are being deleted from the Passport folder again.");
+                Clear("Files are being deleted from the register again.");
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // The copy is safe and goes to DineroBook either way; only the
             // tidy-up failed. Not tried again: the original stays.
-            Report($"Could not delete {name} from the Passport folder: {Faults.Describe(ex)} It was copied and will be sent; "
-                   + $"check that this computer may change files in {_source}, or untick \"Delete files from XMLGateway\".",
+            Report($"Could not delete {name} from the register: {Faults.Describe(ex, _source)} It was copied and will be sent; "
+                   + "check that this computer may change files there, or turn off \"Delete files from the register\" in Setup.",
                 LogLevel.Warning, "delete " + Faults.Code(ex));
         }
     }
@@ -555,7 +558,7 @@ public sealed class OutboxCollector : IDisposable
         if (_watcher is { Alive: true } && string.Equals(_watching, _source, StringComparison.OrdinalIgnoreCase)) return;
         if (_watcher is not null)
         {
-            _log.LogWarning("The watcher on {Folder} stopped; making a new one (the folder is listed every poll meanwhile).{Why}", _watching,
+            _log.LogWarning("The watcher stopped; making a new one (the register is listed every poll meanwhile).{Why}",
                 _watcher.Failure.Length > 0 ? " " + _watcher.Failure : "");
             StopWatcher();
             // Whatever arrived while it was down is found by a listing now.
@@ -571,7 +574,7 @@ public sealed class OutboxCollector : IDisposable
         catch (Exception ex)
         {
             // Never fatal, whatever Windows says: the folder is still listed.
-            why = " " + Faults.Describe(ex);
+            why = " " + Faults.Describe(ex, _source);
         }
         _watching = _source;
         _watcherSaw.Clear();
@@ -581,7 +584,7 @@ public sealed class OutboxCollector : IDisposable
         _nextScanAt = DateTimeOffset.MinValue;
         if (_watcher is null)
         {
-            var message = $"Could not watch {_source} just now; listing it every poll and trying the watcher again in {WatcherRetryEvery.TotalSeconds:N0} seconds.{why}";
+            var message = $"Could not watch the register just now; listing it every poll and trying the watcher again in {WatcherRetryEvery.TotalSeconds:N0} seconds.{why}";
             if (_lastWatchProblem is { } last && last.Message == message && now - last.At < RepeatProblemLogEvery) return;
             _lastWatchProblem = (message, now);
             _log.LogWarning("{Message}", message);
@@ -589,7 +592,7 @@ public sealed class OutboxCollector : IDisposable
         else
         {
             _lastWatchProblem = null;
-            _log.LogInformation("Watching {Folder}: each file is copied to {Inbox} the moment it is complete.", _source, _paths.Inbox);
+            _log.LogInformation("Watching the register: each file is copied to this computer the moment it is complete.");
         }
     }
 
@@ -632,7 +635,7 @@ public sealed class OutboxCollector : IDisposable
     }
 
     private void FolderDown(Exception ex, string hint) =>
-        Report($"Cannot open the Passport folder {_source}: {Faults.Describe(ex, _source)}" + hint, LogLevel.Error, "folder " + Faults.Code(ex));
+        Report(CannotRead + $": {Faults.Describe(ex, _source)}" + hint, LogLevel.Error, "folder " + Faults.Code(ex));
 
     /// <param name="what">The problem without the file it was met on.</param>
     private void Report(string message, LogLevel level, string what)

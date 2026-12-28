@@ -38,8 +38,7 @@ public static partial class Advice
     {
         var code = CodeOf(problem);
         return IsUnreachable(code)
-            ? "Check that the register's computer is on, and that this computer is on the same network as it, by cable or Wi-Fi. "
-              + "Nothing is lost: it carries on by itself."
+            ? Unreachable
             : Number(code) switch
             {
                 112 or 39 => DiskFull,
@@ -61,17 +60,17 @@ public static partial class Advice
         if (IsUnreachable(code)) return Unreachable;
         return Number(code) switch
         {
-            2 or 3 => "Check the folder's name in Setup, or choose it with Browse.",
-            67 => "Check the name of the computer and of the shared folder in Setup, or choose it with Browse. If the name is right, check that the Passport computer is on.",
-            5 or 65 => "The Passport computer does not let this computer into the folder. If Check works in Setup and the service still says this, the folder lets you in but not this computer. "
-                       + "Ask whoever looks after the Passport computer to let this computer read it.",
+            2 or 3 => "The register's computer has nothing at this address. In Setup choose Change address, then Browse.",
+            67 => "Check that the register's computer is on. If it is, its address is not right: in Setup choose Change address, then Browse.",
+            5 or 65 => "The register's computer does not let this computer in. If Check works in Setup and the service still says this, it lets you in but not this computer. "
+                       + "Ask whoever looks after the register's computer to let this computer read it.",
             1326 or 1327 or 1311 or 1331 or 1385 or 1907 =>
-                "The Passport computer refused the sign-in. Ask whoever looks after it to let this computer read the folder.",
-            1219 => "Windows is already connected to the Passport computer under another name. Restart this computer.",
-            1272 => "Windows on this computer does not open shared folders that ask for no sign-in. Leave that protection on. "
-                    + "Ask whoever looks after the Passport computer to let this computer sign in to the folder, or " + SendLog + ".",
-            384 => "The Passport computer shares its folder in an old, unsafe way (SMB1). Do not turn SMB1 on here. "
-                   + "Ask whoever looks after the Passport computer to turn on SMB2, or " + SendLog + ".",
+                "The register's computer refused the sign-in. Ask whoever looks after it to let this computer read it.",
+            1219 => "Windows is already connected to the register's computer under another name. Restart this computer.",
+            1272 => "Windows on this computer does not open another computer that asks for no sign-in. Leave that protection on. "
+                    + "Ask whoever looks after the register's computer to let this computer sign in, or " + SendLog + ".",
+            384 => "The register's computer can only be read in an old, unsafe way (SMB1). Do not turn SMB1 on here. "
+                   + "Ask whoever looks after the register's computer to turn on SMB2, or " + SendLog + ".",
             32 or 33 => Busy,
             112 or 39 => DiskFull,
             _ => "",
@@ -102,8 +101,8 @@ public static partial class Advice
     }
 
     private const string Unreachable =
-        "Check that the Passport computer is on, and that this computer is on the same network as it, by cable or Wi-Fi. "
-        + "Nothing is lost: it carries on by itself once the folder can be reached.";
+        "Check that the register's computer is on, and that this computer is on the same network as it, by cable or Wi-Fi. "
+        + "Nothing is lost: it carries on by itself.";
 
     private const string LookAtInternet =
         "Check that this computer has internet: open DineroBook in a browser. If that works, a firewall or antivirus may be stopping this program.";
@@ -131,8 +130,8 @@ public static partial class Advice
     [GeneratedRegex("^Could not delete ", RegexOptions.CultureInvariant)]
     private static partial Regex AboutDeleting();
 
-    /// <summary>Our own sentences about Passport's folder; the rest is about
+    /// <summary>Our own sentences about reading the register; the rest is about
     /// sending or this computer.</summary>
-    [GeneratedRegex(@"Cannot open the Passport folder|from the Passport folder|^Cannot read the folder ", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("Cannot read the register|from the register", RegexOptions.CultureInvariant)]
     private static partial Regex AboutFolder();
 }

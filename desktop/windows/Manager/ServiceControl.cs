@@ -16,7 +16,7 @@ namespace DineroBook.Manager;
 /// users can write to).
 /// <para>
 /// It always runs as NetworkService, like the owner's LdPosService: that
-/// account reaches the BOOutbox network share as this computer, so nobody
+/// account reaches the register's network share as this computer, so nobody
 /// types a Windows account name or password. An older install that ran as
 /// LocalService or a typed-in account moves to NetworkService on
 /// Install / Update.
