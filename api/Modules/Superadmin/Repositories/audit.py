@@ -27,6 +27,7 @@ NON_STORE_TARGETS: dict[str, str] = {
     "impersonate_user": "user",
     "impersonation_ended": "user",
     "maintenance_mode_toggle": "platform",
+    "new_advanced_code": "platform",
     "create_department_type": "department_type",
     "update_department_type": "department_type",
     "delete_department_type": "department_type",

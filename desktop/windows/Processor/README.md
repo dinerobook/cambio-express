@@ -6,8 +6,14 @@ Processor** is a Windows service (`DineroBookProcessor`) that sends
 every file Passport writes to its BOOutbox folder to DineroBook.
 It can read Passport's second folder, BOInBox, at the same time (see
 "Two folders side by side").
-**DineroBook Manager** is its window: connect, choose the folders,
-install and watch the service.
+**DineroBook Manager** is its window: connect to DineroBook, and
+install and look after the service. Everything else is behind
+**Advanced settings**, which opens with the superadmin's code.
+
+No screen and no log says where the register is read (owner,
+2026-12-27; see "What the screens and the log do not say"). This file
+uses Passport's own folder names; the switches are named here as the
+screen names them.
 
 It works the way the owner's LdPosService does (owner, 2026-11-19):
 BOOutbox is always a **network share**, the service runs as
@@ -25,7 +31,7 @@ flowchart TD
   B -. also read by .-> M[Modisoft / LdPosService]
   B --> W[Collector: watcher + a listing every 5 s]
   W -->|"nobody is writing it any more"| I[Copy to this PC's inbox<br/>state\inbox]
-  W -. "only if 'Delete files from XMLGateway' is on" .-> D[Delete the original from BOOutbox]
+  W -. "only if 'Delete files from the register' is on" .-> D[Delete the original from BOOutbox]
   I --> E[Engine: each file goes at once,<br/>as it came, many at a time]
   E --> S[(dinerobook.com<br/>POST /posimport/agent/upload)]
   S -->|200 accepted / duplicate| OK[sent.txt]
@@ -92,18 +98,18 @@ field there no longer matches the server.
   - with thousands of files waiting a pass stops after 1.5 seconds, so a
     file the watcher sees meanwhile is copied before the rest;
   - a file that leaves BOOutbox before it could be copied (another
-    program took it first) is logged and counted as **Missed** on the
-    Status tab.
+    program took it first) is written in the log.
 - **BOOutbox is not changed unless the store says so.** With
-  **Delete files from XMLGateway** off (the default), Passport's
-  files are only read. On (Setup → 4, after a warning), each
+  **Delete files from the register** off (the default), Passport's
+  files are only read. On (Advanced settings, after a warning), each
   original is deleted once its copy is safe — the way Modisoft's
   service works — for a store where DineroBook is the only program
   reading the folder. The switch is asked before each delete, so turned
   off, not one more goes, and nothing is ever deleted in a folder named
   BOInBox, even one typed in the BOOutBox box. A delete that fails (the share does not let this
-  PC change files) is reported on the Status tab; the copy is sent
-  anyway and the original stays.
+  PC change files) is written in the log, and the Manager says that
+  cleaning up does not work; the copy is sent anyway and the original
+  stays.
 - **Sends from the inbox at once, as files came** (owner, 2026-11-20).
   An inbox file is whole, so it goes the moment it lands (the collector
   wakes the sender): no business-day order, no waiting on another file,
@@ -112,8 +118,8 @@ field there no longer matches the server.
   once; the only limit is the server's (the pacer below), so a burst of
   10 files reaches the server within about 3 seconds.
   Once DineroBook accepted it (or refused it for good), its inbox copy
-  is dealt with as **Delete files from the temp folder** says (Setup →
-  4, `deleteFromInbox`, `InboxFiles`): on (the default) it is
+  is dealt with as **Delete files from the temp folder** says (Advanced
+  settings, `deleteFromInbox`, `InboxFiles`): on (the default) it is
   deleted; off, it is moved to `state\archive\YYYY-MM-DD\` (the
   PC's local day) and kept there as a backup. Moved, not left in the
   inbox, so the inbox only holds files still to send. A refused file is
@@ -129,11 +135,11 @@ field there no longer matches the server.
   (`patterns` and `maxConcurrentUploads` left in an older settings.json
   are ignored.)
 - **Send to DineroBook can be off: collect only** (owner, 2026-11-20).
-  The **Send to DineroBook** switch in Setup → 4 (`sendToDineroBook`,
-  on by default). Off, files are still copied into the temp folder
+  The **Send to DineroBook** switch in Advanced settings
+  (`sendToDineroBook`, on by default). Off, files are still copied into the temp folder
   (`state\inbox`) the moment they are complete, but nothing goes to the
-  server and no connection is needed. The Status tab says how many files
-  are collected, and **Open temp folder** shows them. The owner uses this
+  server and no connection is needed. The Windows service card says that
+  sending is turned off, and **Open temp folder** shows the files. The owner uses this
   to gather files from any Passport folder, BOInBox too (every file is
   copied, whatever its name). Turned on again, the files waiting in the
   temp folder are sent, with no question asked (owner, 2026-11-21).
@@ -157,8 +163,8 @@ field there no longer matches the server.
   away does not fail, it waits — the owner's LdPosService logs showed
   12–16 minutes. So every call has a time limit: listing the folder
   20 s, reading a file's business day 20 s, reading a file to send it
-  60 s, the Manager's **Check** 10 s. When one runs out the status says
-  "Cannot open the Passport folder … did not answer within N seconds",
+  60 s, the Manager's **Check** 10 s. When one runs out the log says
+  "Cannot read the register: … did not answer within N seconds",
   nothing is lost, and the next poll tries again. A listing still out
   when the next one is due is waited on again, never started twice, and
   no file is copied until the folder can be listed again, so a dead
@@ -173,8 +179,8 @@ field there no longer matches the server.
 
 BOInBox is what a back office (Modisoft, for example) writes for
 Passport to take in: item changes, fuel prices, report requests. With
-**Read BOInBox too** on (Setup → 2, `readBoInBox`, `boInBoxFolder`; off
-by default; owner, 2026-12-25) those files go to DineroBook as well.
+**Send back office changes too** on (Advanced settings, `readBoInBox`,
+`boInBoxFolder`; off by default; owner, 2026-12-25) those files go to DineroBook as well.
 They are shown in Developer → Files → BOInBox and book nothing.
 
 - **One service, two `FolderLane`s, nothing shared that can be waited
@@ -186,7 +192,7 @@ They are shown in Developer → Files → BOInBox and book nothing.
   at the same moment. `FolderLaneTests` stops one folder (dead share,
   uploads that never end, a 429) and checks the other keeps going.
 - **BOInBox is only read.** Nothing is ever written or deleted there;
-  "Delete files from XMLGateway" is about BOOutBox alone.
+  "Delete files from the register" is about BOOutBox alone.
 - A program writing there is not refused (it is another back office's
   file for the register). The copy is taken at once and kept when the
   file is still the same a second later, or gone by then; changed, it is
@@ -200,7 +206,7 @@ They are shown in Developer → Files → BOInBox and book nothing.
   (Modisoft's names do not repeat).
 - Turned on or off, or given another folder, it takes effect within a
   few seconds, with no restart.
-- In the log each line starts with `[BOOutBox]` or `[BOInBox]`
+- In the log each line starts with `[Register]` (BOOutBox) or `[Back office]` (BOInBox)
   ([Reading the log](#reading-the-log)).
 
 Each answer of `POST /api/v2/posimport/agent/upload` (and
@@ -234,28 +240,22 @@ BOOutbox share, `\\10.5.48.2\XMLGateway\BOOutBox` at Gilbarco sites
 2. **SmartScreen.** v1 is not signed, so Windows says "Windows
    protected your PC" the first time: **More info → Run anyway**.
 3. Open **DineroBookManager.exe** and choose **Restart as
-   administrator** (setup changes the computer; the Status and Log
-   tabs work without it).
-4. **Setup → 1. Connect.** On dinerobook.com (any device, signed in as
+   administrator** (setup changes the computer; looking works without
+   it).
+4. **1. Connect to DineroBook.** On dinerobook.com (any device, signed in as
    someone with the Register connection permission — the store's
    Admin), open **Account → Devices** and, under Register computers,
    press **Connect a computer**. It
-   shows a code and its barcode, good for 10 minutes and one use. In the
+   shows a code and its barcode, good for 10 minutes and one use, and
+   the store it is for. The Manager has no sign-in and asks for no
+   store: someone with several stores picks the store on DineroBook
+   (after signing in, or Switch store) and the code carries it. In the
    Manager choose **Connect…** and scan the barcode with the store's
    scanner (it types the code and presses Enter), or type the code.
    The Manager gets the store's upload key and keeps only that key. No
    username, no password. Connecting again revokes the computer's
    previous key.
-5. **Setup → 2. Passport folders**: both shares are filled in;
-   **Check**, turn on **Read BOInBox too** if wanted, then **Save
-   settings**. A PC that already had the service needs **Install /
-   Update** once before it can read BOInBox. Browsing to a mapped drive (`Z:\BOOutBox`)
-   saves its network path (`\\10.5.48.2\XMLGateway\BOOutBox`): the
-   service never sees the person's drive letters. The rest is under
-   **4. More settings** and is rarely changed: leave the DineroBook
-   address at `https://dinerobook.com`. **Save settings** is always at
-   the bottom of Setup, and green while something is not saved.
-6. **Setup → 3. Windows service**: **Install / Update**. It installs as
+5. **2. Windows service**: **Install / Update**. It installs as
    NetworkService, starts, and starts with Windows from then on
    (delayed start; Windows restarts it after 1 minute, again after 1,
    then every 5 if it stops).
@@ -280,10 +280,40 @@ BOOutbox share, `\\10.5.48.2\XMLGateway\BOOutBox` at Gilbarco sites
    Files. Every user may add files to ProgramData, and a file planted
    beside a program that starts with administrator rights would run
    with them too. Uninstall removes the task and the shortcut.
-7. **Status** says in one line whether everything is working and has a
-   card for each folder: its state in a word, today's count, what is
-   waiting and the last upload. **Test connection** checks the address and the key
-   without sending a file.
+
+   That is all a store does: both of Passport's shares are filled in.
+   When the service runs and something is wrong, a yellow box on this
+   card says what it is and what to do (`StatusWords.cs`, chosen by the
+   state and the code). **Test connection** checks the address and the
+   key without sending a file.
+
+### Advanced settings, for support
+
+**Advanced settings…** asks for a code (owner, 2026-12-27): one code
+for every store computer, which the superadmin sees in **Account →
+Devices → Advanced settings code** (a staff role can be given it too).
+It then adds two pages, **Advanced settings** and **Log**, until
+**Close advanced settings** or until the window closes.
+
+- **Register**: **Check**, **Change address…** (a mapped drive,
+  `Z:\BOOutBox`, is saved as its network path,
+  `\\10.5.48.2\XMLGateway\BOOutBox`: the service never sees the
+  person's drive letters) and **Send back office changes too**. A PC
+  that already had the service needs **Install / Update** once before
+  it can read BOInBox.
+- **Sending and files**: what is sent and deleted, the DineroBook
+  address (leave it at `https://dinerobook.com`), the temp folder and
+  Clear cache. **Save settings** is always at the bottom, and green
+  while something is not saved.
+
+The code is not in the program or on the computer: the Manager asks
+DineroBook whether it is right (`AdvancedCodeClient`,
+`POST /posimport/agent/advanced-code`, 10 tries a minute), so without
+internet they stay closed. When the saved DineroBook address cannot
+answer, the usual one is asked, because a wrong address is put right
+there. **Make a new code** on the same page ends the old one on every
+computer at once. It keeps a store's people out of the settings; it is
+not a lock against an administrator of that computer.
 
 ### The account the service runs as
 
@@ -292,9 +322,10 @@ the owner's LdPosService uses on store PCs. It reaches the BOOutbox
 share as this computer, so there is no Windows account or password to
 type, and nothing to redo when someone's password changes. An install
 made by an older Manager (Local Service or a typed-in account) moves to
-NetworkService on **Install / Update**; the Setup page says so. The
-folder **Check** in Setup runs as you, not the service: the Status tab
-says whether the service itself can read the share.
+NetworkService on **Install / Update**; the Windows service card says
+so. **Check** in Advanced settings runs as you, not the service: when the
+service itself cannot read the share, the card says "The register cannot
+be read right now", and the log says why.
 
 ### Moving from the Python agent
 
@@ -327,7 +358,7 @@ All under `%ProgramData%\DineroBook\Processor\`, set up by Install:
 | `state\logs\manager-YYYYMMDD.log` | What was done in DineroBook Manager that day and what failed (install, connect, save), kept the same way | the Manager, as administrator |
 | `state\running.txt` | There while the service runs; deleted by a normal stop, so a run that ended any other way is reported at the next start | the service |
 
-The four on/off settings (Read BOInBox too, Send to DineroBook and the
+The four on/off settings (Send back office changes too, Send to DineroBook and the
 two deletes) are switches (`ToggleSwitch`, a `CheckBox` drawn as a
 switch, owner 2026-11-20).
 
@@ -343,7 +374,7 @@ rules for Windows apps:
   real width; show or hide a part with `.Show(bool)`, not `Visible`;
 - with Windows' high contrast on, Windows' own colours are used.
 
-**Clear cache** (Setup → 4, `StateCache`). The three lists —
+**Clear cache** (Advanced settings, `StateCache`). The three lists —
 `sent.txt`, `skipped.txt` and `collected\*.txt` — only grow, and the
 service reads them all into memory when it starts. A line is about 60
 bytes (Passport names are 29 characters). A store writing 2,000 files a
@@ -356,17 +387,18 @@ starts it again.
 Settings, the key, the logs, the inbox (files still to send) and the
 archive stay. A file still in BOOutbox or the inbox goes once more, and
 DineroBook answers `duplicate` for the ones it already has, so nothing
-is counted twice. "Sent today" on the Status tab starts again from 0.
+is counted twice.
 
 ### Reading the log
 
 One problem is one line, with its code in square brackets behind the
-words (owner, 2026-12-25). The Log tab shows it; **Open log folder**
+words (owner, 2026-12-25). The Log page (behind the Advanced settings
+code) shows it; **Open log folder**
 finds the file to send us, and **Only problems** leaves out the rest.
 
 ```
-2026-12-25 09:14:02.118 ERROR [BOInBox] Cannot open the Passport folder \\10.5.48.2\XMLGateway\BOInBox: Access to the path is denied. [Windows 5]
-2026-12-25 09:15:40.310 WARN  [BOOutBox] Could not send PJR001.XML: DineroBook answered with an error [HTTP 500, request 3f0c…] Trying it again in 5 second(s); the other files go on.
+2026-12-25 09:14:02.118 ERROR [Back office] Cannot read the register: Access to the path is denied. [Windows 5]
+2026-12-25 09:15:40.310 WARN  [Register] Could not send PJR001.XML: DineroBook answered with an error [HTTP 500, request 3f0c…] Trying it again in 5 second(s); the other files go on.
 ```
 
 | Code | What it means |
@@ -386,9 +418,22 @@ finds the file to send us, and **Only problems** leaves out the rest.
 | `HTTP 500` and up, `request …` | DineroBook's own problem; the request number finds it in the server's log |
 | `timeout` | No answer within the time limit |
 
-The Manager says under a problem what to do about it (`Advice.cs`): on
-the Status tab in a yellow box, **What to do**, and below **Check**, **Test
+`[Register]` is BOOutBox and `[Back office]` is BOInBox.
+
+The Manager says under a problem what to do about it (`Advice.cs`): in
+the yellow box of the Windows service card, and below **Check**, **Test
 connection** and **Connect**. The log keeps to the one line.
+
+### What the screens and the log do not say
+
+Where the register is read is ours to know (owner, 2026-12-27). So no
+page, message or log line names BOOutBox, BOInBox, XMLGateway, Passport's
+folders or a network path: `PlaceNames.Hide` takes them out of whatever Windows or an
+older log says, and `PlaceNamesTests` reads our own sentences in the code.
+**Change address**, behind the code, takes a new one and does not show the
+one in use. Only `settings.json` on the computer holds it, since the
+service has to read it: the code locks the window, not that file, which
+an administrator of the computer can always open.
 
 A line that says "Unexpected error" also ends with where in the code it
 happened (`at OutboxCollector.Collect:312 < …`), which is why the two
@@ -412,7 +457,8 @@ key (revoke it in DineroBook too). The data folder stays.
 
 A damaged `settings.json` changes nothing: the service goes on with what it
 read before, or does nothing when it has just started, until someone looks at
-Setup and chooses **Save settings** (the damaged one is kept beside it).
+Advanced settings and chooses **Save settings** (the damaged one is kept
+beside it). Until then the code is asked at the usual DineroBook address.
 
 ## Testing without installing
 
@@ -443,7 +489,7 @@ dotnet publish desktop/windows/Manager/Manager.csproj -c Release -r win-x64 --se
 ## Rules for changes
 
 - Passport's files are read only (list, open, read, close) unless the
-  store turned on **Delete files from XMLGateway**; then only the
+  store turned on **Delete files from the register**; then only the
   collector deletes, and only after the copy is in the inbox and in
   the day's collected ledger. The engine never touches BOOutbox.
 - BOInBox is never written to and never deleted from, and the two
@@ -469,6 +515,9 @@ dotnet publish desktop/windows/Manager/Manager.csproj -c Release -r win-x64 --se
 - Every call to the Passport folder has a time limit (`PassportFolder`).
 - Setup that changes the machine (key, settings, service) needs
   administrator rights; viewing does not.
+- The first page holds what a store needs (Connect, Windows service);
+  anything else goes behind the Advanced settings code, which only the
+  server knows. No screen and no log says where the register is read.
 
 ## Not yet
 

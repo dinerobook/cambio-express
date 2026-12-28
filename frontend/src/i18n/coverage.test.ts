@@ -110,6 +110,8 @@ export const COVERED_FILES = [
   "routes/AccountNotifications.tsx",
   "routes/AccountSessions.tsx",
   "components/RegisterComputers.tsx",
+  "components/ManagerCode.tsx",
+  "components/AdvancedSettingsCode.tsx",
   "routes/AccountActivity.tsx",
   "routes/Departments.tsx",
   "components/AuditFilterFields.tsx",

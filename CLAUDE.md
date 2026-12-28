@@ -23,7 +23,7 @@
 > | [`frontend/`](frontend/CLAUDE.md) | design system, UI standards, OpenAPI types, the SPA checks CI runs |
 > | [`alembic/`](alembic/CLAUDE.md) | migrations and table naming |
 > | [`desktop/windows/`](desktop/windows/README.md) | the Check Desk Windows app (check cashing window + Excella scanner): its own logo and sign-in, refused without check cashing; MagTek's library is only ever called on its own thread, and nothing waits for it without a limit |
-> | [`desktop/windows/`](desktop/windows/CLAUDE.md) | DineroBook Processor, the Windows service that sends Passport's BOOutbox files (and its BOInBox files, when that is switched on), and DineroBook Manager; replaces `agent/` for new installs: what every change keeps, such as never a typed name or password, and deleting from BOOutbox only when the "Delete files from XMLGateway" switch is on; the whole description is `desktop/windows/Processor/README.md` |
+> | [`desktop/windows/`](desktop/windows/CLAUDE.md) | DineroBook Processor, the Windows service that sends Passport's BOOutbox files (and its BOInBox files, when that is switched on), and DineroBook Manager; replaces `agent/` for new installs: what every change keeps, such as never a typed name or password, and deleting from BOOutbox only when the "Delete files from the register" switch is on, and Advanced settings only with the superadmin's code; the whole description is `desktop/windows/Processor/README.md` |
 >
 > `tests/test_instruction_files.py` fails when a key rule disappears
 > from these files or a path they name stops existing. A new rule goes

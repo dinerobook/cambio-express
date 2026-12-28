@@ -263,7 +263,7 @@ public class FolderLaneTests
     }
 
     [Fact]
-    public async Task Delete_files_from_XMLGateway_never_deletes_in_BOInBox()
+    public async Task Delete_files_from_the_register_never_deletes_in_BOInBox()
     {
         using var rig = new Rig();
         rig.Set(delete: true);
@@ -285,7 +285,7 @@ public class FolderLaneTests
         rig.Start(dead: OutBox);
         rig.Put(InBox, "ITT001.XML");
         await rig.Until(() => rig.SentFrom(InBox) == 1, "running");
-        await rig.Until(() => ProcessorStatus.TryRead(rig.Paths.Status)?.Message == "Opening the Passport folder…", "not \"Up to date\" before the folder answered");
+        await rig.Until(() => ProcessorStatus.TryRead(rig.Paths.Status)?.Message == "Opening the register…", "not \"Up to date\" before the folder answered");
 
         var clock = Stopwatch.StartNew();
         await rig.Stop();
@@ -303,7 +303,7 @@ public class FolderLaneTests
 
         await rig.Until(() => rig.SentFrom(OutBox) == 1, "it goes as a BOOutBox file");
         var status = rig.Paths.ForBoInBox().Status;
-        await rig.Until(() => ProcessorStatus.TryRead(status)?.Message.Contains("same folder") == true, "and BOInBox says why");
+        await rig.Until(() => ProcessorStatus.TryRead(status)?.Message.Contains("same address") == true, "and BOInBox says why");
         Assert.Equal(0, rig.SentFrom(InBox));
     }
 }

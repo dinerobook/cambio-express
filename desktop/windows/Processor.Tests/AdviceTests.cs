@@ -7,13 +7,13 @@ namespace Processor.Tests;
 public class AdviceTests
 {
     [Theory]
-    [InlineData(@"Cannot open the Passport folder \\10.5.48.2\XMLGateway\BOOutBox: The network path was not found. [Windows 53]", "same network as it, by cable or Wi-Fi")]
-    [InlineData(@"Cannot open the Passport folder \\10.5.48.2\XMLGateway\BOInBox: It did not answer within 20 seconds. [timeout]", "same network as it, by cable or Wi-Fi")]
-    [InlineData(@"Cannot open the Passport folder \\x\y: Access to the path is denied. [Windows 5]", "let this computer read it")]
-    [InlineData(@"Cannot open the Passport folder \\x\y: You can't access this shared folder. [Windows 1272]", "Leave that protection on")]
-    [InlineData(@"Cannot open the Passport folder \\x\y: It's not secure. [Windows 384]", "Do not turn SMB1 on here")]
-    [InlineData("Could not copy A.XML from the Passport folder: Access is denied. [Windows 5] Trying again.", "let this computer read it")]
-    [InlineData(@"Could not copy A.XML into C:\x\inbox: There is not enough space on the disk. [Windows 112] Trying again.", "disk is full")]
+    [InlineData(@"Cannot read the register: The network path was not found. [Windows 53]", "same network as it, by cable or Wi-Fi")]
+    [InlineData(@"Cannot read the register: It did not answer within 20 seconds. [timeout]", "same network as it, by cable or Wi-Fi")]
+    [InlineData(@"Cannot read the register: Access to the path is denied. [Windows 5]", "let this computer read it")]
+    [InlineData(@"Cannot read the register: You can't access this shared folder. [Windows 1272]", "Leave that protection on")]
+    [InlineData(@"Cannot read the register: It's not secure. [Windows 384]", "Do not turn SMB1 on here")]
+    [InlineData("Could not copy A.XML from the register: Access is denied. [Windows 5] Trying again.", "let this computer read it")]
+    [InlineData(@"Could not copy A.XML into this computer's temp folder: There is not enough space on the disk. [Windows 112] Trying again.", "disk is full")]
     [InlineData("Could not send A.XML: No such host is known. [Windows 11001 HostNotFound] Trying it again in 5 second(s); the other files go on.", "has internet")]
     [InlineData("Could not send A.XML: The request timed out. [timeout] Trying it again.", "has internet")]
     [InlineData("Could not send A.XML: DineroBook answered with an error [HTTP 503, request 3f0c] Trying it again.", "Nothing to do here")]
@@ -28,7 +28,7 @@ public class AdviceTests
     [Fact]
     public void A_delete_that_is_refused_is_not_told_to_allow_reading()
     {
-        const string problem = "Could not delete A.XML from the Passport folder: Access is denied. [Windows 5] It was copied and will be sent; check that this computer may change files in X, or untick \"Delete files from XMLGateway\".";
+        const string problem = "Could not delete A.XML from the register: Access is denied. [Windows 5] It was copied and will be sent; check that this computer may change files there, or turn off \"Delete files from the register\" in Advanced settings.";
         Assert.Equal(problem, Advice.Under(problem));
     }
 

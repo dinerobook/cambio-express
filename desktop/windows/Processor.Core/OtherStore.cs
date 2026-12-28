@@ -24,7 +24,7 @@ public static class OtherStore
         var folder = Path.Combine(paths.State, "other-store",
             oldStoreId.ToString(CultureInfo.InvariantCulture) + "-" + at.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture));
         var files = 0;
-        foreach (var (lane, name) in new[] { (paths, "BOOutBox"), (paths.ForBoInBox(), "BOInBox") })
+        foreach (var (lane, name) in new[] { (paths, PlaceNames.Register), (paths.ForBoInBox(), PlaceNames.BackOffice) })
         {
             if (!Directory.Exists(lane.Inbox)) continue;
             var here = Directory.EnumerateFiles(lane.Inbox).ToList();

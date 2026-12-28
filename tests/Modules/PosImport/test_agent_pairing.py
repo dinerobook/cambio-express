@@ -73,6 +73,8 @@ def test_a_code_gives_a_working_key_and_is_audited(client, test_store_id):
     resp = _pair(client, made["code"])
     assert resp.status_code == 200, resp.text
     body = resp.json()
+    # The code names its store before it is used, for someone with several.
+    assert made["store_name"] == body["store_name"]
     assert body["key"].startswith("pak_")
     assert body["store_id"] == test_store_id
     assert body["store_name"]

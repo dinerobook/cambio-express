@@ -1,5 +1,5 @@
-/* Account → Devices → Register computers (RegisterComputers.tsx):
-   the connect code DineroBook Manager reads, big and plain. */
+/* A code for DineroBook Manager (ManagerCode.tsx), big and plain: it
+   is read off this screen or scanned. */
 
 .code {
   display: flex;
@@ -7,6 +7,14 @@
   align-items: flex-start;
   gap: 0.6rem;
   margin-top: 1.25rem;
+}
+
+.store {
+  margin: 0;
+  color: var(--db-text);
+  font-size: 1.25rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
 }
 
 .help {
@@ -23,8 +31,14 @@
   color: var(--db-text);
 }
 
-.until {
+.note {
   margin: 0;
   color: var(--db-text-muted);
   font-size: 0.95rem;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
 }

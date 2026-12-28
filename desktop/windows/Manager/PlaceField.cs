@@ -1,0 +1,185 @@
+using DineroBook.Processor;
+
+namespace DineroBook.Manager;
+
+/// <summary>
+/// Where the register (or the back office) is read, in Advanced settings: Check
+/// and Change address, but never the address itself (owner, 2026-12-27). It
+/// says only whether it is the usual one.
+/// </summary>
+internal sealed class PlaceField : Stack
+{
+    private readonly string _name;
+    private readonly string _usual;
+    private readonly Label _where = Theme.Wrapping(font: Theme.Small, color: Theme.Muted, margin: Padding.Empty);
+    private readonly AppButton _check = new("Check");
+    private readonly AppButton _change = new("Change address…");
+    private readonly Label _result = Theme.Result();
+    private string _address;
+
+    /// <summary>Another address than before.</summary>
+    public event EventHandler? AddressChanged;
+
+    /// <param name="name">"Register": what is read there.</param>
+    /// <param name="usual">Where it is on nearly every computer.</param>
+    public PlaceField(string name, string usual)
+    {
+        _name = name;
+        _usual = usual;
+        _address = usual;
+        _check.AccessibleName = "Check: " + name;
+        _change.AccessibleName = "Change address: " + name;
+        Controls.Add(Theme.Fill(
+            Theme.Stack(Theme.Wrapping(name, Theme.Strong, margin: Theme.Pad(0, 0, 0, 2)), _where), _check, _change));
+        Controls.Add(_result);
+        ShowWhere();
+        _check.Click += async (_, _) => await CheckAsync();
+        _change.Click += async (_, _) =>
+        {
+            // First back to the message loop, as for every dialog here (MainForm).
+            await Task.Yield();
+            Change();
+        };
+    }
+
+    /// <summary>Empty means the usual one.</summary>
+    public string Address
+    {
+        get => _address;
+        set
+        {
+            var address = PlaceNames.IsUsual(value, _usual) ? _usual : value.Trim();
+            if (address == _address) return;
+            _address = address;
+            _result.Text = "";
+            ShowWhere();
+            AddressChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    public bool CanChange
+    {
+        set => _change.Enabled = value;
+    }
+
+    private void ShowWhere() => _where.Text = "Read at " + PlaceNames.At(_address) + ".";
+
+    private void Change()
+    {
+        using var dialog = new AddressForm(_name, _usual);
+        if (dialog.ShowDialog(FindForm()) != DialogResult.OK) return;
+        Address = dialog.Address;
+        _result.Text = dialog.Note;
+    }
+
+    /// <summary>Can it be read from this computer? Says so under the buttons.</summary>
+    public async Task<FolderCheck.Result> CheckAsync()
+    {
+        var chosen = ServiceFolder.Resolve(_address, new WindowsDriveMap());
+        if (!chosen.Ok)
+        {
+            _result.Text = "✖ " + chosen.Problem;
+            return new FolderCheck.Result(false, chosen.Problem, 0);
+        }
+        Address = chosen.Path;
+        var asked = _address;
+        _result.Text = "Checking…";
+        var result = await Task.Run(() => FolderCheck.Check(chosen.Path, place: _name));
+        // Changed while it was being read: this says nothing about the new one.
+        if (_address != asked) return result;
+        _result.Text = (result.Ok ? "✔ " : "✖ ") + result.Message
+                       + (chosen.Note.Length > 0 ? "\n" + chosen.Note : "")
+                       + (ServiceFolder.IsShare(chosen.Path)
+                           ? "\nThis checks with your Windows login; the service reads it as this computer (NetworkService)."
+                           : "");
+        return result;
+    }
+}
+
+/// <summary>
+/// "Change address": another place to read, for the rare computer where it is
+/// not the usual one. The box starts empty: the address in use is not shown.
+/// </summary>
+internal sealed class AddressForm : Form
+{
+    private readonly string _usual;
+    private readonly TextBox _box = new() { AccessibleName = "New address", PlaceholderText = @"\\computer\folder" };
+    private readonly AppButton _use = new("Use this address", main: true) { Enabled = false };
+    private readonly Label _problem = Theme.Result();
+
+    /// <summary>What was chosen, as the service must see it.</summary>
+    public string Address { get; private set; } = "";
+
+    /// <summary>Something to know about it, or "".</summary>
+    public string Note { get; private set; } = "";
+
+    public AddressForm(string name, string usual)
+    {
+        _usual = usual;
+        Text = "Change address: " + name;
+        FormBorderStyle = FormBorderStyle.FixedDialog;
+        MaximizeBox = false;
+        MinimizeBox = false;
+        StartPosition = FormStartPosition.CenterParent;
+        Theme.Prepare(this);
+        ClientSize = new Size(Theme.Px(560), Theme.Px(330));
+
+        var browse = new AppButton("Browse…");
+        var back = new AppButton("Use the usual address");
+        var cancel = new AppButton("Cancel") { DialogResult = DialogResult.Cancel };
+        var col = Theme.Stack(
+            Theme.Wrapping("Change it only when DineroBook support asks you to.", margin: Theme.Pad(0, 0, 0, 14)),
+            Theme.Field("New address", "Type it, or find it with Browse.", _box, browse),
+            _problem,
+            Theme.Buttons(_use, back, cancel),
+            Theme.Wrapping("The address in use now is not shown. Nothing changes until you choose Save settings.",
+                Theme.Small, Theme.Muted, Theme.Pad(0, 10, 0, 0)));
+        col.Dock = DockStyle.Top;
+        var page = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Padding = Theme.Pad(24, 20, 24, 16) };
+        page.Controls.Add(col);
+        Controls.Add(page);
+        AcceptButton = _use;
+        CancelButton = cancel;
+
+        _box.TextChanged += (_, _) =>
+        {
+            _use.Enabled = _box.Text.Trim().Length > 0;
+            _problem.Text = "";
+        };
+        browse.Click += async (_, _) =>
+        {
+            await Task.Yield();
+            Browse();
+        };
+        _use.Click += (_, _) => Take(_box.Text);
+        back.Click += (_, _) => Take(_usual);
+        Shown += (_, _) => _box.Focus();
+    }
+
+    private void Browse()
+    {
+        using var dialog = new FolderBrowserDialog
+        {
+            Description = "Find the new address",
+            UseDescriptionForTitle = true,
+            ShowNewFolderButton = false,
+        };
+        if (dialog.ShowDialog(this) == DialogResult.OK) _box.Text = dialog.SelectedPath;
+    }
+
+    private void Take(string address)
+    {
+        var chosen = ServiceFolder.Resolve(address, new WindowsDriveMap());
+        var problem = !chosen.Ok ? chosen.Problem
+            : Path.IsPathFullyQualified(chosen.Path) ? ""
+            : @"Use the full network address, like \\computer\folder.";
+        if (problem.Length > 0)
+        {
+            _problem.Text = "✖ " + problem;
+            return;
+        }
+        Address = chosen.Path;
+        Note = chosen.Note;
+        DialogResult = DialogResult.OK;
+    }
+}

@@ -6,7 +6,7 @@ namespace DineroBook.Processor.Service;
 /// <list type="number">
 /// <item>BOOutBox, what the register writes for the back office;</item>
 /// <item>BOInBox, what a back office writes for the register, only read, and
-/// only while "Read BOInBox too" is on.</item>
+/// only while "Send back office changes too" is on.</item>
 /// </list>
 /// </summary>
 internal sealed class Worker(DataPaths paths, ILogger<Worker> hostLog) : BackgroundService
@@ -42,8 +42,8 @@ internal sealed class Worker(DataPaths paths, ILogger<Worker> hostLog) : Backgro
         // and a long timeout for a 4 MB file on a slow store connection.
         using var http = Http.Create(Http.UserAgent("dinerobook-processor", typeof(Worker).Assembly), TimeSpan.FromMinutes(2));
 
-        using var outbox = Lane("BOOutBox", paths, () => new FileConfigSource(paths), ServerContract.UploadPath);
-        using var inbox = Lane("BOInBox", paths.ForBoInBox(),
+        using var outbox = Lane(PlaceNames.Register, paths, () => new FileConfigSource(paths), ServerContract.UploadPath);
+        using var inbox = Lane(PlaceNames.BackOffice, paths.ForBoInBox(),
             () => new BoInBoxConfigSource(new FileConfigSource(paths)), ServerContract.BoInBoxUploadPath, othersMayWrite: true);
 
         log.LogInformation("DineroBook Processor {Version} started on {Computer} ({Windows}) as {Account}; its files are in {Folder}.",

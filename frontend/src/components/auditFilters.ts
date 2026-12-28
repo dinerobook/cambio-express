@@ -39,6 +39,7 @@ const ACTION_KEYS: Record<string, MessageKey> = {
   // superadmin and the team record, in plain words (audit
   // 2026-12-17, M5). A new platform action adds its row here.
   maintenance_mode_toggle: "audit.saMaintenance",
+  new_advanced_code: "audit.saAdvancedCode",
   disable_user: "audit.saDisableUser",
   enable_user: "audit.saEnableUser",
   reset_2fa: "audit.saReset2fa",

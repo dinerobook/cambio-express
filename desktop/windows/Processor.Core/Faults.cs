@@ -29,10 +29,18 @@ public static class Faults
     /// (a folder, a file, the network).</summary>
     public static string Describe(Exception ex) => WithCode(Message(ex), Code(ex));
 
-    /// <summary>As <see cref="Describe(Exception)"/>, where our own sentence
-    /// already names the path Windows repeats behind its words.</summary>
-    public static string Describe(Exception ex, string named) =>
-        Describe(ex).Replace($" : '{named}'", "", StringComparison.OrdinalIgnoreCase);
+    /// <summary>As <see cref="Describe(Exception)"/> without the folder Windows
+    /// names behind its words: our own sentence says what it is, and where it
+    /// is stays unsaid (<see cref="PlaceNames"/>).</summary>
+    public static string Describe(Exception ex, string folder)
+    {
+        folder = folder.TrimEnd('\\');
+        if (folder.Length == 0) return Describe(ex);
+        return Describe(ex)
+            .Replace($" : '{folder}'", "", StringComparison.OrdinalIgnoreCase)
+            .Replace($" '{folder}'", "", StringComparison.OrdinalIgnoreCase)
+            .Replace(folder + "\\", "", StringComparison.OrdinalIgnoreCase);
+    }
 
     /// <summary>For a failure nobody expected (a bug, a crash): also its
     /// type and where in our code it happened.</summary>

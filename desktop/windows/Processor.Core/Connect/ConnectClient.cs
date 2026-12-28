@@ -90,7 +90,8 @@ public sealed class ConnectClient(HttpClient http, Uri apiBase, RateWindow guard
             {
                 request.Headers.TryAddWithoutValidation(ServerContract.AgentKeyHeader, previousKey);
             }
-            request.Content = Body(code, label.Length <= ServerContract.MaxKeyLabelLength ? label : label[..ServerContract.MaxKeyLabelLength]);
+            request.Content = Body(("code", code),
+                ("label", label.Length <= ServerContract.MaxKeyLabelLength ? label : label[..ServerContract.MaxKeyLabelLength]));
             using var response = await http.SendAsync(request, ct).ConfigureAwait(false);
             if (Http.IsRedirect(response)) return ConnectResult.Fail(Faults.WithCode(Http.RedirectDetail(response), $"HTTP {(int)response.StatusCode}"));
             status = (int)response.StatusCode;
@@ -158,14 +159,14 @@ public sealed class ConnectClient(HttpClient http, Uri apiBase, RateWindow guard
         };
     }
 
-    private static ByteArrayContent Body(string code, string label)
+    /// <summary>A small JSON object of texts.</summary>
+    internal static ByteArrayContent Body(params (string Name, string Value)[] fields)
     {
         using var buffer = new MemoryStream();
         using (var w = new Utf8JsonWriter(buffer))
         {
             w.WriteStartObject();
-            w.WriteString("code", code);
-            w.WriteString("label", label);
+            foreach (var (name, value) in fields) w.WriteString(name, value);
             w.WriteEndObject();
         }
         var content = new ByteArrayContent(buffer.ToArray());

@@ -59,7 +59,7 @@ public sealed class RollingFileLoggerProvider : ILoggerProvider
             .Append(Faults.OneLine(message));
         if (exception is not null) line.Append(" | ").Append(Faults.Unexpected(exception));
         line.Append("\r\n");
-        var bytes = Encoding.UTF8.GetBytes(line.ToString());
+        var bytes = Encoding.UTF8.GetBytes(PlaceNames.Hide(line.ToString()));
 
         lock (_gate)
         {
