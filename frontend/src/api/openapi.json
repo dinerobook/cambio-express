@@ -15930,15 +15930,9 @@
             "title": "Vendor Id"
           },
           "verify": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Verify"
+            "default": false,
+            "title": "Verify",
+            "type": "boolean"
           }
         },
         "title": "InvoiceUpdateRequest",

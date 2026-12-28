@@ -301,6 +301,14 @@ with "Show only these" and one department for all. No popup opens
 between two scans. Save keeps it unfinished; only the step that makes it
 count (Verify) asks for what is missing.
 
+**Whatever a scan does, a hand can do** (owner, 2026-12-28): the box's
+label stands over it, not only inside it, and says a name or a number
+works too. A search that finds nothing ends with the way on ("+ New item
+"Blue cup"", `SuggestList`'s `footer`), and the same button stands under
+the box, beside the other thing that has no barcode (a charge). Its popup
+asks only what the line cannot be without (name, number); the cursor
+then goes to the first box of the new line.
+
 **A page a scanner is used on hears it everywhere** (`useScanner`,
 `src/lib/useScanner.ts`): a scanner types into whatever has the cursor
 and then presses Enter, so a scan used to end in the cost that was just

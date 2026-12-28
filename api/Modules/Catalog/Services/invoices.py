@@ -5,9 +5,10 @@
   stock, its costs are not the items' and the Retail P&L waits for it;
   it is owed and can be paid all the same.
 * Verified, every item on it costs what the bill says from the bill's
-  date on (``item_costs.py``) and its goods are on the shelf
-  (``invoice_lines.py``). Undone or deleted, its goods are off the shelf
-  again; the price book stays as it is (owner, 2026-12-27).
+  date on (``item_costs.py``) and its goods are in the stock
+  (``invoice_lines.put_in_stock``). Both hear it once: corrected or deleted
+  later, an invoice moves no cost and no stock, only what the
+  store owes and its Retail P&L (owner, 2026-12-28).
 * **A verified invoice that is changed is to be verified again**: its
   vendor, number, date, tax, total or lines. How it was paid, its due
   date and its notes change nothing it counts. Changed and verified in
@@ -33,16 +34,15 @@ from api.Core.Database.lock_store import lock_store
 from api.Core.Money import to_cents
 from api.Core.Sorting import order_by_slug
 from api.Modules.Catalog.Models import (
-    INVOICE_STATUSES, PurchaseInvoice, PurchaseInvoiceLine, Vendor,
+    INVOICE_STATUSES, ItemCost, PurchaseInvoice, PurchaseInvoiceLine, Vendor,
 )
 from api.Modules.Catalog.Services.errors import (
     CatalogConflictError, CatalogNotFoundError, SameInvoiceQuestion,
 )
 from api.Modules.Catalog.Services.invoice_lines import (
-    ask_again, build_lines, check_cases, make_new_items, off_the_shelves,
-    put_on_shelves,
+    build_lines, check_cases, make_new_items, put_in_stock,
 )
-from api.Modules.Catalog.Services.item_costs import leave_costs, put_costs
+from api.Modules.Catalog.Services.item_costs import put_costs
 from api.Modules.Catalog.Services.items import live_vendor
 from api.Modules.Catalog.Services.prices import decided_at
 
@@ -266,33 +266,23 @@ def _paper(invoice: PurchaseInvoice) -> tuple[Any, ...]:
 
 def _verify(
     db: Session, invoice: PurchaseInvoice, by_name: str,
-    answer: bool | None, *, moved: bool = False,
+    answer: bool | None,
 ) -> list[int]:
-    """The items that cost something else now."""
+    """The price book and the stock hear what it says, once for each
+    line. Which items cost something else now."""
     made = make_new_items(db, invoice, by_name)
     check_cases(invoice)
-    put_on_shelves(db, invoice, answer, moved=moved)
+    put_in_stock(db, invoice, answer)
     invoice.verified_at = utc_now()
     invoice.verified_by_name = by_name[:120]
     if invoice.first_verified_at is None:
         invoice.first_verified_at = invoice.verified_at
-    changed = put_costs(db, invoice, by_name)
+    changed = put_costs(db, invoice, by_name, made)
     for item in made:
         # Its price was typed on the invoice, beside what it costs there:
         # it is decided.
         item.price_cost_cents = decided_at(item, int(item.cost_cents or 0))
     return changed
-
-
-def _take_back(db: Session, invoice: PurchaseInvoice, *, undone: bool) -> None:
-    """To be verified again. ``undone``: the person pressed Undo; was it
-    the first time, it is as if it never was verified."""
-    leave_costs(db, invoice)
-    if undone and invoice.first_verified_at == invoice.verified_at:
-        invoice.first_verified_at = None
-        off_the_shelves(invoice)
-    invoice.verified_at = None
-    invoice.verified_by_name = ""
 
 
 def create_invoice(
@@ -339,8 +329,8 @@ def update_invoice(
     seen_at: str | None = None,
 ) -> Saved:
     """PATCH-style update. ``lines`` replaces the full set when
-    present. ``verify``: True = it matches the paper, False = take that
-    back, None = a plain save (a changed one is to be verified again).
+    present. ``verify``: it matches the paper; without it a verified one
+    that changed is to be verified again.
     ``seen_at``: the ``updated_at`` the person's page was opened at. One
     changed since is refused: the page would put back what it was."""
     lock_store(db, store_id)
@@ -386,8 +376,7 @@ def update_invoice(
         )
     invoice.vendor_id = vendor_id
     invoice.invoice_number = number
-    moved = changes.get("invoice_date") not in (None, invoice.invoice_date)
-    if moved:
+    if changes.get("invoice_date") is not None:
         invoice.invoice_date = changes["invoice_date"]
     if "due_date" in changes:
         invoice.due_date = changes["due_date"]
@@ -408,17 +397,17 @@ def update_invoice(
         )
 
     changed = _paper(invoice) != paper
-    verify = changes.get("verify")
-    verified_now = bool(verify) and (changed or not counted)
+    verified_now = bool(changes.get("verify")) and (changed or not counted)
     changed_costs: list[int] = []
     if verified_now:
         changed_costs = _verify(
-            db, invoice, by_name, changes.get("came_after_count"), moved=moved,
+            db, invoice, by_name, changes.get("came_after_count"),
         )
-    elif counted and (changed or verify is False):
-        _take_back(db, invoice, undone=not changed)
-    if moved and invoice.verified_at is None:
-        ask_again(invoice)
+    elif counted and changed:
+        # Out of the Retail P&L till then. The stock and the price book
+        # stay as they are.
+        invoice.verified_at = None
+        invoice.verified_by_name = ""
     db.flush()
     return Saved(
         invoice, changed_costs, verified_now=verified_now,
@@ -429,10 +418,11 @@ def update_invoice(
 def delete_invoice(
     db: Session, store_id: int, invoice_id: int,
 ) -> PurchaseInvoice:
-    """Its goods are off the shelf with it; the price book stays."""
+    """The stock and the price book stay as they are."""
     lock_store(db, store_id)
     invoice = live_invoice(db, store_id, invoice_id)
-    leave_costs(db, invoice, for_good=True)
+    db.query(ItemCost).filter_by(invoice_id=invoice.id).update(
+        {ItemCost.invoice_id: None}, synchronize_session=False)
     db.delete(invoice)
     db.flush()
     return invoice

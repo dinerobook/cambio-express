@@ -8,8 +8,13 @@ may hold a scanned code the store has no item for yet.
 
 Every invoice there is counted from the day it was saved, so it is
 verified as of then: no figure of a past month moves. "Other charges"
-becomes a line without an item; the invoice's total stays the same. A
-line says whose shelf its goods are on, the item's own too.
+becomes a line without an item; the invoice's total stays the same.
+
+Goods go in the stock once, when their invoice is verified: what came
+since an item was counted is written on that count (``received``), where
+it was worked out of the invoices on every read. A line in the stock says
+whose (``shelf_item_id``). ``shelf_units`` and ``came_after_count_at`` of
+a line are read here for the last time; the columns stay, unused.
 
 Additive and idempotent.
 
@@ -34,6 +39,7 @@ depends_on: Union[str, Sequence[str], None] = None
 
 INVOICE = "retail_purchase_invoice"
 LINE = "retail_purchase_invoice_line"
+COUNT = "retail_item_count"
 USER = "tenancy_user"
 
 
@@ -64,6 +70,9 @@ def _new_columns() -> dict[str, list[sa.Column]]:
             sa.Column("new_department_id", sa.Integer(), nullable=True),
             sa.Column("new_price_cents", sa.BigInteger(), nullable=True),
         ],
+        COUNT: [
+            sa.Column("received", sa.Float(), nullable=False, server_default="0"),
+        ],
     }
 
 
@@ -91,7 +100,7 @@ def _fill(now: datetime) -> None:
         "first_verified_at = created_at"
     ), {"now": now})
     op.execute(
-        f"UPDATE {LINE} SET shelf_item_id = item_id, shelf_units = 1 "
+        f"UPDATE {LINE} SET shelf_item_id = item_id "
         "WHERE item_id IS NOT NULL AND shelf_item_id IS NULL"
     )
     if _columns(USER):
@@ -102,20 +111,40 @@ def _fill(now: datetime) -> None:
         )
 
 
+def _fill_received() -> None:
+    """What the invoices brought since the newest count of each item."""
+    op.execute(
+        f"UPDATE {COUNT} SET received = COALESCE((SELECT SUM(line.quantity "
+        "* CASE WHEN line.buy_unit = 'case' THEN COALESCE(line.units_per_case, 1) "
+        "ELSE 1 END * COALESCE(line.shelf_units, 1) "
+        "* CASE WHEN line.is_return THEN -1 ELSE 1 END) "
+        f"FROM {LINE} AS line JOIN {INVOICE} AS bill ON bill.id = line.invoice_id "
+        f"WHERE line.store_id = {COUNT}.store_id "
+        f"AND line.shelf_item_id = {COUNT}.item_id AND bill.verified_at IS NOT NULL "
+        f"AND (bill.invoice_date > {COUNT}.counted_on "
+        f"OR (bill.invoice_date = {COUNT}.counted_on "
+        f"AND line.came_after_count_at >= {COUNT}.counted_at))), 0) "
+        f"WHERE id IN (SELECT MAX(id) FROM {COUNT} GROUP BY store_id, item_id)"
+    )
+
+
 def upgrade() -> None:
     now = datetime.now(timezone.utc).replace(tzinfo=None)
-    added = False
+    added = counted = False
     for table, columns in _new_columns().items():
         have = _columns(table)
         new = [c for c in columns if c.name not in have]
         if not have or not new:
             continue
         added = added or (table == INVOICE and len(new) == len(columns))
+        counted = counted or table == COUNT
         with op.batch_alter_table(table) as batch:
             for column in new:
                 batch.add_column(column)
     if added and _columns(LINE):
         _fill(now)
+    if counted and _columns(LINE):
+        _fill_received()
 
 
 def downgrade() -> None:

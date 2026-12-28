@@ -11,6 +11,7 @@ from __future__ import annotations
 import os
 import random
 import sys
+import time
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from types import SimpleNamespace
@@ -19,6 +20,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from tests._app import db, db_session
+from tests.Modules.Catalog._costs import cost_on
 
 TEXAS = ZoneInfo("America/Chicago")
 # Singles in one of each item: 1 is a single, 2 its carton, 3 alone.
@@ -51,63 +53,69 @@ class Clock:
         return _day(self.now)
 
 
-# (From which day, when it was said, the invoice or None for a person, what.)
-Word = tuple[date, datetime, "int | None", int]
-Live = dict[int, tuple[date, datetime, int]]     # verified invoice → its age
+@dataclass
+class Word:
+    """One thing said of what an item costs."""
+    since: date
+    nth: int
+    cents: int
+    bill: int | None        # the invoice that says it; None: the store
 
 
 class Said:
-    """Whatever was said of what an item costs, word for word."""
+    """Everything said of what an item costs, in the order it was said: by
+    a person from that day on, by an invoice once and from its own date
+    on. A day costs what was said last of the newest day before it."""
 
     def __init__(self, clock: Clock) -> None:
         self.clock = clock
         self.words: dict[int, list[Word]] = {}
 
-    def say(self, item: int, cents: int, who: int | None = None, *,
-            day: date | None = None, at: datetime | None = None) -> None:
-        self.words.setdefault(item, []).append(
-            (day or self.clock.today, at or self.clock.now, who, cents))
+    def on(self, item: int, day: date) -> int:
+        words = sorted(self.words.get(item, []), key=lambda w: (w.since, w.nth))
+        by_then = [w for w in words if w.since <= day]
+        return by_then[-1].cents if by_then else words[0].cents if words else 0
 
-    def paper(self, item: int, bill: int, cents: int, live: Live) -> None:
-        """An invoice was compared: it says it once, from its own date."""
-        self.words[item] = [w for w in self.words.get(item, []) if w[2] != bill]
-        day, first, _ = live[bill]
-        self.say(item, cents, bill, day=day, at=first)
+    def say(self, item: int, since: date, cents: int, bill: int | None = None) -> None:
+        nth = sum(map(len, self.words.values()))
+        self.words.setdefault(item, []).append(Word(since, nth, cents, bill))
 
-    def age(self, day: date, first: datetime, bill: int) -> tuple:
-        """From its own date on. Compared sooner than that: somebody had
-        the paper that day, so from then on."""
-        return min(day, _day(first)), first, bill
+    def type(self, item: int, cents: int, again: bool = False) -> None:
+        """The same as it was is nothing said, but of an item that is
+        added ``again``."""
+        if again or cents != self.on(item, self.clock.today):
+            self.say(item, self.clock.today, cents)
 
-    def leave(self, bill: int, live: Live, items=None, *, for_good: bool) -> None:
-        """It says nothing any more. What costs today what it said, the
-        store says from now on."""
-        for item in [i for i in self.words if items is None or i in items]:
-            if bill in live:    # it said so the day it was compared, too
-                for day, at in ((_day(live[bill][1]), live[bill][1]), (None, None)):
-                    now = self.on(day or self.clock.today, item, live)
-                    if now and now[2] == bill:
-                        self.say(item, now[3], bill, day=day, at=at)
-            if for_good:
-                self.words[item] = [
-                    (d, at, None if who == bill else who, what)
-                    for d, at, who, what in self.words[item]]
+    def invoice(
+        self, bill: int, day: date, family: dict[int, int], again: bool = False,
+    ) -> dict[int, bool]:
+        """A paper was compared: what it says of a single and its cartons.
+        Whose cost of today it is now; empty when it said so before."""
+        today, since = self.clock.today, min(day, self.clock.today)
+        here = [w for i in family for w in self.words.get(i, []) if w.bill is not None]
+        if any(w.bill == bill for w in here) and not again:
+            return {}
+        leads = {}
+        for item, cents in family.items():
+            if not cents:
+                continue
+            leads[item] = not self.on(item, today) or not any(w.since > since for w in here)
+            typed = [w.since for w in self.words.get(item, [])]
+            self.say(item, since, cents, bill)
+            if leads[item] and max(typed, default=since) > since:
+                self.say(item, today, cents)
+        return leads
 
-    def on(self, day: date, item: int, live: Live) -> Word | None:
-        """The word that holds on a day: the newest invoice's, unless the
-        store said its own after that one was compared. What it said
-        before, on a day the goods were there, held until then."""
-        words = sorted(self.words.get(item, []), key=lambda w: w[:2])
-        till = [w for w in words if w[0] <= day]
-        papers = [w for w in till if w[2] in live]
-        own = [w for w in till if w[2] not in live]
-        if not papers or not own:
-            return (papers or own or [None])[-1]
-        (since, compared, *_), typed = papers[-1], own[-1]
-        if typed[0] < since or (typed[0] == since and typed[1] < compared):
-            return papers[-1]
-        stands = typed[1] > compared or day < _day(compared)
-        return typed if typed[3] and stands else papers[-1]
+    def forget(self, bill: int) -> None:
+        """Deleted: what it said is the store's own now."""
+        for words in self.words.values():
+            for word in words:
+                if word.bill == bill:
+                    word.bill = None
+
+    def days(self, item: int) -> list[int]:
+        """Today first."""
+        return [self.on(item, self.clock.today - timedelta(days=n)) for n in range(DAYS)]
 
 
 @dataclass
@@ -120,10 +128,7 @@ class Bill:
     total_typed: int | None = None
     paid: str = ""                      # "", cash, register, check
     verified: bool = False
-    first: datetime | None = None       # when it first counted
-    # Item → when the person said its goods came after the count (None:
-    # they were on the shelf). An item not here was never asked about.
-    said: dict[int, datetime | None] = field(default_factory=dict)
+    put_away: set[int] = field(default_factory=set)     # items in the stock
 
     @property
     def cents(self) -> int:
@@ -132,10 +137,10 @@ class Bill:
         return self.tax + sum(
             -x["cents"] if x["back"] else x["cents"] for x in self.lines)
 
-    def came(self, shelf: int) -> int:
+    def came(self, item: int) -> int:
         return sum(
-            (-1 if x["back"] else 1) * x["n"] * x["case"] * HOLDS[x["item"]]
-            for x in self.lines if SHELF[x["item"]] == shelf
+            (-1 if x["back"] else 1) * x["n"] * x["case"] * HOLDS[item]
+            for x in self.lines if x["item"] == item
         )
 
 
@@ -145,87 +150,39 @@ class Paper:
     def __init__(self, clock: Clock) -> None:
         self.clock = clock
         self.bills: dict[int, Bill] = {}
-        self.counts: dict[int, tuple[int, date, datetime]] = {}
+        # Shelf → how many are on it, and the day it was counted. Once an
+        # invoice brought something, nothing it does moves this.
+        self.shelf: dict[int, int] = {}
+        self.counted: dict[int, date] = {}
         self.said = Said(clock)
-        # Item → day → what it cost. Only a cost typed and an invoice that
-        # was compared write here, so nothing else may move a day.
-        self.cost: dict[int, dict[date, int]] = {n: {} for n in HOLDS}
         # Item → its case (holds, price, discount).
         self.case: dict[int, tuple] = {n: (None, None, None) for n in HOLDS}
 
-    def on_hand(self, shelf: int) -> int | None:
-        if shelf not in self.counts:
-            return None
-        left, counted_on, counted_at = self.counts[shelf]
-        for bill in self.bills.values():
-            if not bill.verified or bill.day > self.clock.today:
-                continue
-            came = [v for i, v in bill.said.items() if SHELF[i] == shelf]
-            after = came and came[0] is not None and came[0] >= counted_at
-            if bill.day > counted_on or (bill.day == counted_on and after):
-                left += bill.came(shelf)
-        return left
-
-    def costs_on(self, item: int, day: date) -> int:
-        """A day nothing was written for costs what the one before did."""
-        known = [d for d in self.cost[item] if d <= day]
-        return self.cost[item][max(known)] if known else 0
-
     def type_cost(self, item: int, cents: int) -> None:
         """A person types a cost: its carton or single costs as much for
-        one. The same as it was is nothing said."""
+        one."""
         for n in HOLDS:
             if SHELF[n] == SHELF[item]:
-                costs = int(cents * HOLDS[n] / HOLDS[item] + 0.5)
-                self.said.say(n, costs)
-                self.cost[n][self.clock.today] = costs
+                self.said.type(n, int(cents * HOLDS[n] / HOLDS[item] + 0.5))
 
-    def live(self) -> Live:
-        return {b.id: self.age(b) for b in self.bills.values() if b.verified}
-
-    def costs(self, bill: Bill, before: Live) -> None:
-        """A paper was compared: every day costs what was said of it. A
-        single and its carton always go together."""
+    def costs(self, bill: Bill) -> None:
+        """A single and its carton always go together, the case too."""
         for shelf in set(SHELF.values()):
             here = [n for n in HOLDS if SHELF[n] == shelf]
             got = [x for x in bill.lines if SHELF[x["item"]] == shelf and not x["back"]]
             cents = sum(x["cents"] for x in got)
             units = sum(x["n"] * x["case"] * HOLDS[x["item"]] for x in got)
-            one = {n: int(cents * HOLDS[n] / units + 0.5) if units else 0 for n in here}
-            these = [n for n in here if one[n]]
-            self.said.leave(bill.id, before | {bill.id: self.age(bill)},
-                            set(here) - set(these), for_good=True)
-            for n in these:
-                self.said.paper(n, bill.id, one[n], self.live())
-            for n in these:
-                for back in range(DAYS):
-                    day = self.clock.today - timedelta(days=back)
-                    word = self.said.on(day, n, self.live())
-                    self.cost[n][day] = word[3] if word else 0
-            self.cases(bill, these, got, cents, units)
-
-    def age(self, bill: Bill) -> tuple:
-        return self.said.age(bill.day, bill.first, bill.id)
-
-    def stops(self, bill: Bill, live: Live) -> None:
-        """Undone, or changed and not compared again yet."""
-        self.said.leave(bill.id, live, for_good=False)
-        bill.verified = False
-
-    def cases(self, bill, these, got, cents, units) -> None:
-        """The case is as on the newest paper it was bought by the case
-        on, whoever said the cost."""
-        for n in these:
-            cased = [x for x in got if x["item"] == n and x["case"] > 1 and x["each"]]
-            if cased and not any(
-                b.verified and self.age(b) > self.age(bill) and any(
-                    x["item"] == n and x["case"] > 1 and x["cents"] and not x["back"]
-                    for x in b.lines) for b in self.bills.values()
-            ):
-                size, each = cased[-1]["case"], cased[-1]["each"]
-                paid = int(cents * size * HOLDS[n] / units + 0.5)
-                self.case[n] = (
-                    size, max(paid, each), each - paid if paid < each else None)
+            if not cents or not units:
+                continue
+            leads = self.said.invoice(bill.id, bill.day, {
+                n: int(cents * HOLDS[n] / units + 0.5) for n in here})
+            for n, todays in leads.items():
+                cased = [x for x in got if x["item"] == n and x["case"] > 1 and x["each"]]
+                if cased and (todays or self.case[n][0] is None):
+                    size, each = cased[-1]["case"], cased[-1]["each"]
+                    paid = int(cents * size * HOLDS[n] / units + 0.5)
+                    self.case[n] = (
+                        size, max(paid, each), each - paid if paid < each else None)
 
     def goods_cost(self) -> int:
         return sum(b.cents for b in self.bills.values()
@@ -239,25 +196,20 @@ class Paper:
         return sum(b.cents for b in self.bills.values() if not b.paid)
 
     # What a save does to it.
-    def verify(self, bill: Bill, moved: bool, came_after: bool) -> bool:
+    def verify(self, bill: Bill, came_after: bool) -> bool:
         """Was the person asked about a count?"""
-        if moved:
-            bill.said = {}
-        now, asked = self.clock.now, False
-        known = {SHELF[i]: v for i, v in bill.said.items()}
-        for item in {x["item"] for x in bill.lines}:
+        asked = False
+        for item in {x["item"] for x in bill.lines} - bill.put_away:
             shelf = SHELF[item]
-            if shelf in known:
-                bill.said[item] = known[shelf]
+            bill.put_away.add(item)
+            if shelf not in self.counted:
                 continue
-            count = self.counts.get(shelf)
-            ask = count is not None and count[1] == bill.day
-            asked = asked or ask
-            bill.said[item] = now if ask and came_after else None
-        before, bill.verified = self.live(), True
-        if bill.first is None:
-            bill.first = now
-        self.costs(bill, before)
+            that_day = self.counted[shelf] == bill.day
+            asked = asked or that_day
+            if self.counted[shelf] < bill.day or (that_day and came_after):
+                self.shelf[shelf] += bill.came(item)
+        bill.verified = True
+        self.costs(bill)
         return asked
 
 
@@ -331,7 +283,6 @@ def _run(seed: int, clock: Clock, steps: int = 16) -> None:
     from api.Modules.Catalog.Services.invoices import (
         create_invoice, delete_invoice, update_invoice,
     )
-    from api.Modules.Catalog.Services.item_costs import cost_in_force
     from api.Modules.Catalog.Services.items import update_item
     from api.Modules.Catalog.Services.stock import count_item, stock_of
     from api.Modules.RetailPL.Services import automatic_pl
@@ -358,7 +309,7 @@ def _run(seed: int, clock: Clock, steps: int = 16) -> None:
     for step in range(steps):
         clock.now += timedelta(minutes=dice.choice([1, 30, 300, 1500]))
         do = dice.choice(["new", "new", "change", "change", "verify", "verify",
-                          "undo", "delete", "count", "count", "typed", "pay"])
+                          "delete", "count", "count", "typed", "pay"])
         bills = list(paper.bills.values())
         bill = dice.choice(bills) if bills else None
         if do == "new" or (bill is None and do not in ("count", "typed")):
@@ -381,21 +332,17 @@ def _run(seed: int, clock: Clock, steps: int = 16) -> None:
             bill = Bill(saved.invoice.id, day, vendor, theirs, tax, typed, paid)
             paper.bills[bill.id] = bill
             if verify:
-                assert paper.verify(bill, False, said) == asked, (seed, done)
+                assert paper.verify(bill, said) == asked, (seed, done)
         elif do == "change":
             before = (bill.day, bill.cents, bill.tax, _sorted(bill.lines))
-            live = paper.live()
             fields: dict = {}
-            moved = False
             if dice.random() < .7:
                 ours, bill_lines = _lines(dice, ids)
                 fields["lines"] = ours
                 bill.lines = bill_lines
-                here = {x["item"] for x in bill_lines}
-                bill.said = {i: v for i, v in bill.said.items() if i in here}
+                bill.put_away &= {x["item"] for x in bill_lines}
             if dice.random() < .3:
                 day = clock.today - timedelta(days=dice.choice([0, 1, 3, -2]))
-                moved = day != bill.day
                 fields["invoice_date"] = bill.day = day
             if dice.random() < .3:
                 bill.total_typed = dice.choice([None, dice.randint(0, 9000)])
@@ -408,37 +355,26 @@ def _run(seed: int, clock: Clock, steps: int = 16) -> None:
             )
             changed = before != (bill.day, bill.cents, bill.tax, _sorted(bill.lines))
             if verify and (changed or not bill.verified):
-                assert paper.verify(bill, moved, said) == asked, (seed, done)
+                assert paper.verify(bill, said) == asked, (seed, done)
             elif changed:
-                paper.stops(bill, live)
-            if moved and not bill.verified:
-                bill.said = {}
+                bill.verified = False
         elif do == "verify":
             was = bill.verified
             _saved, asked, said = save(
                 lambda f: update_invoice(db.session, sid, bill.id, f), verify=True)
             if not was:
-                assert paper.verify(bill, False, said) == asked, (seed, done)
-        elif do == "undo":
-            # Undo is offered right after Verify; pressed later, it only
-            # takes the last Verify back.
-            row = update_invoice(db.session, sid, bill.id, {"verify": False})
-            db.session.commit()
-            if bill.verified and row.invoice.first_verified_at is None:
-                paper.stops(bill, paper.live())
-                bill.first, bill.said = None, {}
-            paper.stops(bill, paper.live())
+                assert paper.verify(bill, said) == asked, (seed, done)
         elif do == "delete":
             delete_invoice(db.session, sid, bill.id)
             db.session.commit()
-            paper.said.leave(bill.id, paper.live(), for_good=True)
+            paper.said.forget(bill.id)
             del paper.bills[bill.id]
         elif do == "count":
             n, left = dice.choice(list(HOLDS)), dice.randint(0, 90)
             count_item(db.session, db.session.get(PriceBookItem, ids[n]), left,
                        by_name="Sam")
             db.session.commit()
-            paper.counts[SHELF[n]] = (left, clock.today, clock.now)
+            paper.shelf[SHELF[n]], paper.counted[SHELF[n]] = left, clock.today
         elif do == "typed":
             n, cents = dice.choice(list(HOLDS)), dice.randint(50, 900)
             case = paper.case[n]
@@ -453,8 +389,7 @@ def _run(seed: int, clock: Clock, steps: int = 16) -> None:
             })
             db.session.commit()
             paper.case[n] = case
-            # The same again is nothing typed.
-            if cents != paper.costs_on(n, clock.today):
+            if cents != paper.said.on(n, clock.today):
                 paper.type_cost(n, cents)
         elif do == "pay":
             if bill.paid:
@@ -476,17 +411,16 @@ def _run(seed: int, clock: Clock, steps: int = 16) -> None:
         for n in HOLDS:
             item = db.session.get(PriceBookItem, ids[n])
             cost = int(item.cost_cents or 0)
-            for back in range(DAYS):
-                day = clock.today - timedelta(days=back)
-                held = cost_in_force(db.session, ids[n], day)
-                assert int(held.cost_cents if held else 0) == paper.costs_on(n, day), (
-                    "cost", n, day, where)
-            assert cost == paper.costs_on(n, clock.today), ("today", n, where)
+            assert [
+                cost_on(sid, ids[n], clock.today - timedelta(days=back))
+                for back in range(DAYS)
+            ] == paper.said.days(n), ("cost", n, where)
+            assert cost == paper.said.on(n, clock.today), ("today", n, where)
             assert (
                 item.case_size, item.case_cost_cents, item.case_discount_cents,
             ) == paper.case[n], ("case", n, where)
             stock = stock_of(db.session, sid, item)
-            assert (stock and stock.on_hand) == paper.on_hand(SHELF[n]), (
+            assert (stock and stock.on_hand) == paper.shelf.get(SHELF[n]), (
                 "stock", n, where)
         owed = sum(row.total_cents for row in owed_by_vendor(db.session, sid))
         assert owed == paper.owed(), ("owed", where)
@@ -538,21 +472,12 @@ class NothingToDo(Exception):
 # own answer agrees with every mistake in it.
 @dataclass
 class Counted:
-    """The last count of a shelf (its single item's)."""
+    """The last count of a shelf (its single item's), and what invoices
+    brought since."""
     at: datetime
     day: date
     quantity: int
-
-
-@dataclass
-class Goods:
-    """What one invoice put away when it was verified."""
-    # Item → whose shelf it went on, and how many single ones it is.
-    on: dict[int, tuple[int, int]] = field(default_factory=dict)
-    # Shelf → when the person said they came after its count (None: they
-    # were there, or nobody had to be asked).
-    after: dict[int, datetime | None] = field(default_factory=dict)
-    verified: int = 0       # how often
+    came: float = 0
 
 
 @dataclass
@@ -562,6 +487,7 @@ class Sold:
     quantity: int
     units: int
     at: datetime
+    code: str
 
 
 class Shop:
@@ -583,9 +509,10 @@ class Shop:
         # Items and invoices the step before, and this one, were about.
         self.near: tuple[set[int], set[int]] = (set(), set())
         self.now_at: tuple[set[int], set[int]] = (set(), set())
-        # The notebook: shelf → its count, invoice → its goods, the sales.
+        # The notebook: shelf → its count, invoice → the items of it that
+        # were put away, the sales.
         self.counts: dict[int, Counted] = {}
-        self.goods: dict[int, Goods] = {}
+        self.goods: dict[int, set[int]] = {}
         self.sales: list[Sold] = []
         # Item → what it cost when we last looked; and what was said of it.
         self.cost: dict[int, int] = {}
@@ -663,43 +590,21 @@ class Shop:
         ):
             costs.setdefault(int(row.item_id), []).append(
                 (row.from_date, int(row.cost_cents)))
-        days = [self.clock.today - timedelta(days=n) for n in range(9)]
+        days = [self.clock.today - timedelta(days=n) for n in range(DAYS)]
         out = {}
         for item in self.items().values():
             stock = stock_of(db.session, self.sid, item) if item.is_active else None
+            said = costs.get(int(item.id), [])
             out[int(item.id)] = {
                 "live": item.is_active, "price": item.price_cents,
                 "cost": item.cost_cents, "to check": int(item.id) in to_check,
                 "case": (item.case_size, item.case_cost_cents, item.case_discount_cents),
                 "on hand": stock.on_hand if stock else None,
                 "cost by day": [next((
-                    cents for since, cents in reversed(costs.get(int(item.id), []))
-                    if since <= day), None) for day in days],
+                    cents for since, cents in reversed(said) if since <= day
+                ), said[0][1] if said else 0) for day in days],
             }
         return out
-
-    def came(self) -> dict[int, float]:
-        """What verified invoices brought to each shelf since it was
-        counted, what went back taken off."""
-        came = dict.fromkeys(self.counts, 0.0)
-        for bill in self.invoices() if came else ():
-            if bill.verified_at is None or bill.invoice_date > self.clock.today:
-                continue
-            goods = self.goods[int(bill.id)]
-            for line in bill.lines:
-                shelf, units = goods.on[int(line.item_id)]
-                if (count := self.counts.get(shelf)) is None:
-                    continue
-                after = goods.after[shelf]
-                if bill.invoice_date > count.day or (
-                    bill.invoice_date == count.day
-                    and after is not None and after > count.at
-                ):
-                    pieces = line.quantity * units
-                    if line.buy_unit == "case":
-                        pieces *= line.units_per_case
-                    came[shelf] += -pieces if line.is_return else pieces
-        return came
 
     def goods_cost(self) -> int:
         from api.Modules.RetailPL.Services import automatic_pl
@@ -713,8 +618,6 @@ class Shop:
         from api.Modules.Catalog.Services.errors import CountQuestion
         fields["another_paper"] = True
         self.typed()
-        was = {int(b.id): (b.invoice_date, b.verified_at) for b in self.invoices()}
-        live = self.live()
         gone = {int(i.id) for i in self.items().values() if not i.is_active}
         asked, said = 0, False
         try:
@@ -724,84 +627,68 @@ class Shop:
             asked, said = question.more + 1, self.dice.random() < .5
             saved = write({**fields, "came_after_count": said})
         db.session.commit()
-        day, counted = was.get(int(saved.invoice.id), (None, None))
-        assert asked == self.put_away(
-            saved, said, gone, moved=day != saved.invoice.invoice_date,
-            undone=counted is not None and fields.get("verify") is False), "asked"
-        for i in gone:          # brought back, it is a new one: no cost
-            if next(x for x in self.items().values() if x.id == i).is_active:
-                self.said.say(i, 0)
-                self.cost[i] = 0
-        self.on_the_items(saved, live)
+        assert asked == self.put_away(saved, said, gone), "asked"
+        # Brought back, it is a new one: no cost.
+        back = {int(x.id) for x in self.items().values() if x.id in gone and x.is_active}
+        for i in back:
+            self.said.type(i, 0)
+            self.cost[i] = 0
+        self.on_the_items(saved, back)
         self.on_the_shelves()
         self.on_the_books()
         return saved
 
-    def put_away(
-        self, saved, said: bool, gone: set[int], *, moved: bool, undone: bool,
-    ) -> int:
-        """Into the notebook: goods go on a shelf the first time their
-        invoice is verified and stay on it, whatever is done to the item,
-        the date or the other lines. A deleted item (``gone``) this save
-        made again is a new one, on a shelf of its own. How many shelves
-        were counted on its date, and nobody said yet whether these came
-        before or after?"""
+    def put_away(self, saved, said: bool, gone: set[int]) -> int:
+        """Into the notebook: the goods of an item go on its shelf the
+        first time their line is verified, and that is all an invoice
+        does there. A deleted item (``gone``) this save made again is a
+        new one. How many shelves were counted on its date?"""
         bill = saved.invoice
-        goods = self.goods.setdefault(int(bill.id), Goods())
-        if undone and goods.verified == 1:      # as if it never was
-            self.goods[int(bill.id)] = Goods()
-            return 0
         items = {int(x.item_id): x.item for x in bill.lines if x.item_id is not None}
-        goods.on = {i: where for i, where in goods.on.items() if i in items
-                    and not (i in gone and items[i].is_active)}
-        still = {} if moved else goods.after
-        goods.after = {s: still[s] for s, _ in goods.on.values() if s in still}
+        put = self.goods.setdefault(int(bill.id), set())
+        put &= {i for i, item in items.items() if not (i in gone and item.is_active)}
         if not saved.verified_now:
             return 0
-        goods.verified += 1
-        for item_id, item in items.items():
-            goods.on.setdefault(item_id, (
-                (int(item.pack_of_item_id), int(item.pack_units))
-                if item.pack_of_item_id else (item_id, 1)))
-        asked = 0
-        for shelf in {s for s, _ in goods.on.values()} - set(goods.after):
-            count = self.counts.get(shelf)
-            that_day = count is not None and count.day == bill.invoice_date
-            goods.after[shelf] = self.clock.now if that_day and said else None
-            asked += that_day
-        return asked
+        asked = set()
+        for line in bill.lines:
+            if line.item_id is None or line.item_id in put:
+                continue
+            shelf = int(line.item.pack_of_item_id or line.item_id)
+            if (count := self.counts.get(shelf)) is None or bill.invoice_date < count.day:
+                continue
+            if bill.invoice_date == count.day:
+                asked.add(shelf)
+                if not said:
+                    continue
+            pieces = line.quantity * (line.item.pack_units or 1)
+            if line.buy_unit == "case":
+                pieces *= line.units_per_case
+            count.came += -pieces if line.is_return else pieces
+        put |= set(items)
+        return len(asked)
 
     def costs(self) -> dict[int, int]:
         return {int(i.id): int(i.cost_cents or 0) for i in self.items().values()}
 
-    def live(self) -> Live:
-        """Invoice → its age, of those that count."""
-        return {int(b.id): self.said.age(b.invoice_date, b.first_verified_at, int(b.id))
-                for b in self.invoices() if b.verified_at is not None}
-
     def typed(self) -> None:
         """What costs something else since we last looked, and by no
-        invoice: the store said so, of the whole family. A carton that
-        only follows its single says nothing of that one."""
-        now, items = self.costs(), self.items().values()
-        new = {i for i, cents in now.items() if cents != self.cost.get(i, 0)}
-        for item in items:
-            size, root = self.holds(item), int(item.pack_of_item_id or item.id)
-            mine = new & set(size)
-            follows = root not in new and all(now[i] == now[root] * size[i] for i in mine)
-            if mine and (item.id in new or not follows):
-                self.said.say(int(item.id), now[int(item.id)])
+        invoice: the store said so."""
+        now = self.costs()
+        for i, cents in now.items():
+            if cents != self.cost.get(i, 0):
+                self.said.type(i, cents)
         self.cost = now
 
     def drop(self, bill: int) -> None:
-        """An invoice deleted: what it said is the store's own now."""
+        """An invoice deleted: every item stays as it is."""
         from api.Modules.Catalog.Services.invoices import delete_invoice
         self.typed()
-        live = self.live()
+        before = self.seen()
         delete_invoice(db.session, self.sid, bill)
         db.session.commit()
-        self.said.leave(bill, live, for_good=True)
+        self.said.forget(bill)
         del self.goods[bill]
+        assert self.seen() == before, "deleted, and it moved an item"
 
     def on_paper(self, bill) -> dict[int, dict[int, int]]:
         """Single → what the invoice says each of its family costs. The
@@ -815,65 +702,40 @@ class Shop:
             cents = sum(x.line_total_cents for x in here)
             units = sum(x.quantity * (x.units_per_case if x.buy_unit == "case" else 1)
                         * size[x.item_id] for x in here)
-            paper = {i: c for i, n in size.items() if (c := int(cents * n / units + .5))}
-            if paper:
-                out[root] = paper
+            if cents:
+                out[root] = {i: int(cents * n / units + .5) for i, n in size.items()}
         return out
 
-    def on_the_items(self, saved, before: Live) -> None:
-        """What a verified invoice says its items cost, by hand. Nothing
-        else than Verify moves a cost."""
-        bill, was, now = int(saved.invoice.id), self.cost, self.costs()
-        if not saved.verified_now:
-            if bill in before and saved.invoice.verified_at is None:
-                self.said.leave(bill, before, for_good=False)
-            assert now == {**was, **{i: 0 for i in now if i not in was}}, "costs moved"
-            self.cost = now
-            return
-        paper = self.on_paper(saved.invoice)
-        told = {i for family in paper.values() for i in family}
-        self.said.leave(bill, before | {bill: self.live()[bill]},
-                        set(self.said.words) - told, for_good=True)
-        for family in paper.values():
-            self.said_of(bill, family, was, now)
-        assert {i: c for i, c in now.items() if i in was and i not in told} == {
-            i: c for i, c in was.items() if i not in told}, "not on it"
+    def on_the_items(self, saved, back: set[int]) -> None:
+        """What a verified invoice says its items cost, by hand, each one
+        once. Nothing else an invoice does moves a cost."""
+        now, bill = self.costs(), saved.invoice
+        want = {i: self.cost.get(i, 0) for i in now}
+        on_it = {int(x.item_id) for x in bill.lines if x.item_id and not x.is_return}
+        for family in self.on_paper(bill).values() if saved.verified_now else ():
+            leads = self.said.invoice(
+                int(bill.id), bill.invoice_date, family, bool(back & on_it & set(family)))
+            want.update({i: family[i] for i, todays in leads.items() if todays})
+        assert now == want, ("what they cost", now, want)
         self.cost = now
 
-    def said_of(self, bill: int, paper: dict[int, int], was, now) -> None:
-        """One family of an invoice: whoever says what a single costs says
-        it for its cartons too."""
-        size = {i: int(x.pack_units) if x.pack_of_item_id else 1
-                for x in self.items().values() if (i := int(x.id)) in paper}
-        root, today, live = min(size, key=lambda i: (size[i], i)), self.clock.today, self.live()
-        before = self.said.on(today, root, live)
-        for i, cents in paper.items():
-            self.said.paper(i, bill, cents, live)
-        word = self.said.on(today, root, live)
-        assert now[root] == word[3], ("the single", root, word, was, now)
-        for i in paper.keys() - {root}:
-            if word == before and word[2] != bill and was.get(i):
-                assert now[i] == was[i], ("nothing new was said", i, was, now)
-            elif word[2] == bill:
-                assert now[i] == paper[i], ("to the cent", i, now, paper)
-            else:
-                assert abs(now[i] * size[root] - word[3] * size[i]) * 2 <= (
-                    size[i] + size[root]), ("a carton and its single", size, now)
-            if self.said.on(today, i, live)[2:] != (word[2], now[i]):
-                self.said.say(i, now[i], word[2], at=max(word[1], max(
-                    w[1] for w in self.said.words[i])))
+    def on_every_day(self) -> None:
+        """What an item cost on each day is what was said of it."""
+        for i, now in self.seen().items():
+            assert now["cost by day"] == self.said.days(i), (
+                "the days", i, self.said.words.get(i))
 
     def on_the_shelves(self) -> None:
         """How many are left: what was counted, and since then what came
         and what was sold."""
-        now, came = self.seen(), self.came()
+        now = self.seen()
         for item in self.items().values():
             shelf = int(item.pack_of_item_id or item.id)
             if item.is_active and (count := self.counts.get(shelf)) is not None:
                 sold = sum(x.quantity * x.units for x in self.sales
                            if x.shelf == shelf and x.at > count.at)
                 assert now[int(item.id)]["on hand"] == pytest.approx(
-                    count.quantity + came[shelf] - sold), ("on hand", int(item.id))
+                    count.quantity + count.came - sold), ("on hand", int(item.id))
 
     def on_the_books(self) -> None:
         """The cost of goods is what the verified papers say, and what
@@ -943,9 +805,9 @@ class Shop:
         ).invoice.id)
 
     def do_bill(self) -> None:
-        """Verified, then undone or deleted: its goods are off the shelf
-        again and it costs nothing. The price book stays as it is: what
-        is wrong there is the person's to correct."""
+        """Verified, then deleted: it costs nothing. The stock and the
+        price book stay as they are: what is wrong there is the person's
+        to correct."""
         before, cost = self.seen(), self.goods_cost()
         bill = self.enter(verify=True)
         left = self.seen()
@@ -953,19 +815,9 @@ class Shop:
         for item_id, one in left.items():
             if one["live"] and not before.get(item_id, {"live": False})["live"]:
                 assert one["to check"] == (one["cost"] >= one["price"] > 0)
-        undone = self.dice.random() < .6
-        if undone:
-            self.change(bill, verify=False)
-        else:
+        if self.dice.random() < .4:
             self.drop(bill)
-        now = self.seen()
-        for item_id, one in left.items():
-            was = before.get(item_id)
-            assert now[item_id] == {
-                **one, "on hand": was["on hand"] if was and was["live"] else None}
-        assert self.goods_cost() == cost
-        if undone:
-            self.verify(bill)
+            assert (self.seen(), self.goods_cost()) == (left, cost)
 
     def do_verify(self) -> None:
         self.verify(self.any_invoice(only=lambda b: b.verified_at is None))
@@ -998,13 +850,13 @@ class Shop:
 
     def do_date(self) -> None:
         """The date was typed wrong. What was counted on the new one is
-        asked about, whatever was said of the old one: at once, or when
+        asked about where the goods are in no stock yet: at once, or when
         it is verified after a plain save."""
         from api.Modules.Catalog.Models import PurchaseInvoice
         bill = self.any_invoice()
         row = db.session.get(PurchaseInvoice, bill)
         shelves = {
-            self.goods[bill].on.get(int(x.item_id), (x.item.pack_of_item_id or x.item_id,))[0]
+            int(x.item.pack_of_item_id or x.item_id)
             for x in row.lines if x.item_id is not None}
         counted = [c.day for shelf, c in self.counts.items() if shelf in shelves]
         day = self.dice.choice([d for d in (
@@ -1015,10 +867,6 @@ class Shop:
         else:
             self.change(bill, invoice_date=day)
             self.verify(bill)
-
-    def do_undo(self) -> None:
-        self.change(self.any_invoice(
-            only=lambda b: b.verified_at is not None), verify=False)
 
     def do_drop(self) -> None:
         """An invoice deleted, verified or not."""
@@ -1134,71 +982,26 @@ class Shop:
         single_id = int(single.id)
         before, own = self.seen()[single_id], int(carton.cost_cents or 0)
         units = self.dice.choice([2, 10])
-        self.link(carton, single, units)
+        self.update(carton, pack_of_item_id=single_id, pack_units=units)
         self.counts.pop(int(carton.id), None)
         now = self.seen()
         assert now[single_id]["on hand"] == before["on hand"]
         # What the singles in it cost, or the other way round.
-        assert (now[single_id]["cost"], now[int(carton.id)]["cost"]) == (
-            (before["cost"], before["cost"] * units) if before["cost"]
-            else (int(own / units + .5), own))
-
-    def link(self, carton, single, units: int) -> None:
-        """A single without a cost takes the carton's: from the invoice
-        that said it, else the store says so now."""
-        self.typed()
-        i, live, bare = int(carton.id), self.live(), not single.cost_cents
-        had = {n: list(words) for n, words in self.said.words.items()}
-        word = self.said.on(self.clock.today, i, live)
-        self.update(carton, pack_of_item_id=int(single.id), pack_units=units)
-        if bare and carton.cost_cents:      # nobody typed the carton's
-            self.said.words[i] = had[i]
-        if bare and carton.cost_cents and word[2] in live:
-            said = [w for w in had[i] if w[2] in live]
-            bills = {w[2] for w in said}
-            for n, holds in self.holds(carton).items():
-                self.said.words[n] = had[i] if n == i else [
-                    w for w in had.get(n, []) if w[2] not in bills
-                ] + [(day, at, who, int(cents * holds / units + .5))
-                     for day, at, who, cents in said]
-
-    def says_again(self, root: int) -> None:
-        """A carton holds another number: each invoice says anew what one
-        costs. One the store typed since stays, and so many of it."""
-        now, live = self.seen(), self.live()
-        family = self.holds(next(i for i in self.items().values() if i.id == root))
-        for bill in self.invoices():
-            if int(bill.id) in live and any(
-                w[2] == bill.id for w in self.said.words.get(root, [])):
-                for i, cents in self.on_paper(bill).get(root, {}).items():
-                    self.said.paper(i, int(bill.id), cents, live)
-        word = self.said.on(self.clock.today, root, live)
-        cost = {i: now[i]["cost"] for i in family}
-        assert cost[root] == (word[3] if word else 0), ("a new number", word, cost)
-        for i, units in family.items():
-            if cost[root]:
-                assert abs(cost[i] - cost[root] * units) * 2 <= units + 1, (
-                    "a carton of another number", family, cost)
-        self.cost = self.costs()
+        one, many = now[single_id]["cost"], now[int(carton.id)]["cost"]
+        if before["cost"]:
+            assert (one, many) == (before["cost"], before["cost"] * units)
+        else:
+            assert many == own and abs(one * units - own) * 2 <= units + 1
 
     def do_units(self) -> None:
-        """How many a carton holds was typed wrong: what came of it held
-        that many. Where it sold some already, the shelf is counted anew."""
-        from api.Modules.Catalog.Services.stock import count_item
-        carton = self.any_item(only=lambda i: i.pack_of_item_id is not None)
-        item_id, single = int(carton.id), int(carton.pack_of_item_id)
+        """Another number in a carton: from now on. What came of it and
+        what it sold was counted, and nothing it cost moves."""
+        from api.Modules.Catalog.Services.items import update_item
+        carton, before = self.any_item(only=lambda i: i.pack_of_item_id is not None), self.seen()
         units = self.dice.choice([n for n in (2, 10, 12) if n != carton.pack_units])
-        self.update(carton, pack_units=units)
-        for goods in self.goods.values():
-            if goods.on.get(item_id, (0, 0))[0] == single:
-                goods.on[item_id] = (single, units)
-        self.says_again(single)
-        if (count := self.counts.get(single)) is not None and any(
-            x.item == item_id and x.at > count.at for x in self.sales
-        ):
-            self.counts[single] = Counted(self.clock(), self.clock.today, 50)
-            count_item(db.session, carton, 50, by_name="x", at=self.clock.now)
-            db.session.commit()
+        update_item(db.session, self.sid, int(carton.id), {"pack_units": units})
+        db.session.commit()
+        assert self.seen() == before
 
     def do_part(self) -> None:
         carton = self.any_item(only=lambda i: i.pack_of_item_id is not None)
@@ -1245,7 +1048,7 @@ class Shop:
         db.session.commit()
         shelf = int(item.pack_of_item_id or item.id)
         self.sales.append(Sold(
-            int(item.id), shelf, n, int(item.pack_units or 1), self.clock.now))
+            int(item.id), shelf, n, int(item.pack_units or 1), self.clock.now, code))
         for other in self.items().values():
             was = before[int(other.id)]
             if was["on hand"] is not None and int(other.pack_of_item_id or other.id) == shelf:
@@ -1254,7 +1057,7 @@ class Shop:
         # Transactions says what they cost, by the same rule.
         sold = list_transaction_lines(db.session, self.sid, day, day, q=code)
         [cost] = {row["cost"] for row in sold["rows"] if row["transaction_id"] == sale.id}
-        assert (cost or 0) == n * (before[int(item.id)]["cost by day"][0] or 0) / 100
+        assert (cost or 0) == n * before[int(item.id)]["cost by day"][0] / 100
 
     def do_price(self) -> None:
         """A price changed at the register is the item's, however the
@@ -1326,9 +1129,12 @@ class Shop:
         assert gone is None or int(made.id) in before, "not brought back"
         self.others_stay(before)
         # As new: no cost, price decision or stock of before.
+        if cost:
+            self.said.type(int(made.id), cost, again=True)
+            self.cost[int(made.id)] = cost
         now = self.seen()[int(made.id)]
         assert (now["price"], now["on hand"]) == (price, None)
-        assert (now["cost"], now["cost by day"][0] or 0) == (cost, cost)
+        assert (now["cost"], now["cost by day"][0]) == (cost, cost)
         assert (now["to check"], int(made.price_cost_cents or 0)) == (False, cost)
 
     def holds(self, item) -> dict[int, int]:
@@ -1381,6 +1187,7 @@ class Shop:
         the one after it has something to do."""
         from api.Modules.Catalog.Services.stock import last_counts
         for _ in range(60):
+            self.typed()
             items = [i for i in self.items().values() if i.is_active]
             cartons = {i.id for i in items if i.pack_of_item_id is not None}
             alone = {i.id for i in items} - cartons - {i.pack_of_item_id for i in items}
@@ -1412,7 +1219,7 @@ class Shop:
         do = do or self.dice.choice([
             "bill", "bill", "bill", "verify", "verify", "correct", "count", "count",
             "type", "words", "recode", "join", "part", "sell", "sell", "sell",
-            "price", "file", "delete", "delete", "add", "add", "undo", "drop",
+            "price", "file", "delete", "delete", "add", "add", "drop",
             "pay", "vendor", "date", "units",
         ])
         self.near, self.now_at = self.now_at, (set(), set())
@@ -1429,8 +1236,9 @@ class Shop:
         self.on_the_books()
         self.on_the_shelves()
         for item_id, one in self.seen().items():
-            assert (one["cost by day"][0] or 0) == one["cost"], ("today", item_id)
+            assert one["cost by day"][0] == one["cost"], ("today", item_id)
         self.found()
+        self.on_every_day()
         return do
 
 
@@ -1458,7 +1266,7 @@ def _pairs(seed: int, part: int) -> list[tuple[str, str]]:
 
 
 def test_no_two_steps_are_left_out():
-    assert len(STEPS) == 20
+    assert len(STEPS) == 19
     assert {pair for part in range(WALKS) for pair in _pairs(0, part)} == {
         (a, b) for a in STEPS for b in STEPS}
 
@@ -1512,12 +1320,82 @@ def _made(shop, code, **fields):
     item = create_item(db.session, shop.sid, {
         "pos_code": code, "name": code, "price": 50, **fields})
     db.session.commit()
+    shop.typed()
     return item
 
 
 def _by_day(shop, item):
     """What it cost, the oldest of nine days first."""
     return shop.seen()[int(item.id)]["cost by day"][::-1]
+
+
+def _pack(shop):
+    one = _made(shop, "1")
+    return one, _made(shop, "2", pack_of_item_id=one.id, pack_units=10)
+
+
+def test_an_invoice_verified_late_says_what_it_cost_from_its_date(shop):
+    item = _made(shop, "1", cost=1)
+    shop.clock.now += timedelta(days=5)
+    bill = _bill(shop, 1, item, 1.5, verify=False)
+    shop.clock.now += timedelta(days=4)
+    shop.change(bill, verify=True)
+    # Its own date was five days ago.
+    assert _by_day(shop, item) == [100] * 3 + [150] * 6
+
+
+def test_a_cost_typed_before_the_paper_came_is_older_than_it(shop):
+    """The can was typed in on Monday, the paper of last Friday is
+    verified on Wednesday: from Wednesday on it costs what that says."""
+    item = _made(shop, "1", cost=1)
+    shop.clock.now += timedelta(days=2)
+    _bill(shop, 5, item, 1.5)
+    assert _by_day(shop, item) == [150] * 6 + [100] * 2 + [150]
+    # Typed after the paper, it is the person's.
+    shop.clock.now += timedelta(hours=1)
+    shop.update(item, cost=1.4)
+    assert _by_day(shop, item)[-1] == 140
+
+
+@pytest.mark.parametrize("then", ["deleted", "amount", "earlier", "later"])
+def test_a_wrong_cost_is_the_persons_to_correct(shop, then):
+    """The single at ten times what it cost: whatever is done to the
+    invoice, the price book stays till somebody types the right one."""
+    one, ten = _pack(shop)
+    shop.update(one, cost=6)
+    shop.clock.now += timedelta(days=6)
+    bill = _bill(shop, 4, one, 70.0)
+    shop.clock.now += timedelta(days=1)
+    today = shop.clock.today
+    if then == "deleted":
+        shop.drop(bill)
+    elif then == "amount":
+        shop.change(bill, lines=[_line(one, 7.0)], verify=True)
+    else:
+        shop.change(bill, verify=True, invoice_date=today - timedelta(
+            days=7 if then == "earlier" else 1))
+    assert _by_day(shop, one) == [600] * 3 + [7000] * 6
+    assert _by_day(shop, ten) == [6000] * 3 + [70000] * 6
+    # Typed on either, it is right on both from today on.
+    shop.update(ten, cost=65)
+    assert (_by_day(shop, one)[-2:], _by_day(shop, ten)[-2:]) == (
+        [7000, 650], [70000, 6500])
+
+
+@pytest.mark.parametrize("parted", [False, True])
+def test_an_older_invoice_verified_late_does_not_change_today(shop, parted):
+    """The single's waits; the carton's of later on is verified. Parted
+    or not, today's cost is the later one's."""
+    one, ten = _pack(shop)
+    old = _bill(shop, 7, one, 1.0, verify=False)
+    _bill(shop, 2, ten, 20.0)
+    if parted:
+        shop.update(ten, pack_of_item_id=None)
+    shop.change(old, verify=True)
+    # What the single cost since came with the carton: that one's invoice
+    # is not on it any more, but the cost it left is.
+    assert _by_day(shop, one) == [100] * 6 + [200] * 3
+    assert ten.cost_cents == 2000
 
 
 @pytest.mark.parametrize("how", ["taken off", "single deleted"])
@@ -1531,7 +1409,7 @@ def test_what_shared_a_cost_keeps_it_on_every_day_before(shop, how):
     shop.change(late, verify=True)
     shop.clock.now += timedelta(days=3)
     before = _by_day(shop, one), _by_day(shop, ten)
-    assert before == ([None] * 2 + [100] * 2 + [150] * 5, [None] * 2 + [1000] * 2 + [1500] * 5)
+    assert before == ([100] * 4 + [150] * 5, [1000] * 4 + [1500] * 5)
     if how == "taken off":
         shop.update(ten, pack_of_item_id=None)
     else:
@@ -1540,354 +1418,87 @@ def test_what_shared_a_cost_keeps_it_on_every_day_before(shop, how):
     assert (_by_day(shop, one), _by_day(shop, ten)) == before
 
 
-def test_an_invoice_verified_late_says_what_it_cost_from_its_date(shop):
-    item = _made(shop, "1")
-    bill = _bill(shop, 1, item, 1.5, verify=False)
-    shop.clock.now += timedelta(days=4)
-    shop.change(bill, verify=True)
-    # Its own date was five days ago.
-    assert _by_day(shop, item) == [None] * 3 + [150] * 6
-
-
-def _pack(shop):
-    one = _made(shop, "1")
-    return one, _made(shop, "2", pack_of_item_id=one.id, pack_units=10)
-
-
-@pytest.mark.parametrize("then", ["undone", "deleted", "corrected"])
-def test_a_wrong_cost_is_the_persons_to_correct(shop, then):
-    """The single at ten times what it cost. Undone or deleted, the price
-    book stays; corrected and verified again, the invoice says it anew,
-    from its own date."""
-    one, ten = _pack(shop)
-    bill = _bill(shop, 4, one, 70.0)
+def test_linking_a_carton(shop):
+    """It costs what the singles in it do. A single without a cost, also
+    one whose box was emptied, takes it from the carton, to the cent."""
+    one, ten = _made(shop, "1", cost=5), _made(shop, "2")
+    _bill(shop, 2, ten, 60.0)
     shop.clock.now += timedelta(days=1)
-    if then == "undone":
-        shop.change(bill, verify=False)
-    elif then == "deleted":
-        shop.drop(bill)
-    else:
-        shop.change(bill, lines=[_line(one, 7.0)], verify=True)
-    cents = 700 if then == "corrected" else 7000
-    assert _by_day(shop, one)[-6:] == [cents] * 6
-    assert _by_day(shop, ten)[-6:] == [cents * 10] * 6
-    # Typed on either, it is right on both from today on.
-    shop.update(ten, cost=65)
-    assert (_by_day(shop, one)[-2:], _by_day(shop, ten)[-2:]) == (
-        [cents, 650], [cents * 10, 6500])
-
-
-@pytest.mark.parametrize("parted", [False, True])
-def test_an_older_invoice_verified_late_does_not_change_today(shop, parted):
-    """The single's waits; the carton's of later on is verified. Parted
-    or not, today's cost is the later one's."""
-    one, ten = _pack(shop)
-    old = _bill(shop, 7, one, 1.0, verify=False)
-    new = _bill(shop, 2, ten, 20.0)
-    if parted:
-        shop.update(ten, pack_of_item_id=None)
-    shop.change(old, verify=True)
-    assert _by_day(shop, one)[-8:] == [100] * 5 + [200] * 3
-    assert one.cost_cents == 200
-    # The carton's corrected is the carton's: what the single cost stays.
-    shop.change(new, lines=[_line(ten, 30.0)], verify=True)
-    assert _by_day(shop, ten)[-3:] == [3000] * 3
-    assert _by_day(shop, one)[-3:] == ([200] * 3 if parted else [300] * 3)
-
-
-def test_a_carton_moved_to_another_single_costs_what_that_one_does(shop):
-    """From the day it is moved; what the first one cost stays."""
-    one, ten = _pack(shop)
-    other = _made(shop, "3")
-    _bill(shop, 2, ten, 20.0)
-    bill = _bill(shop, 5, other, 4.0)
-    shop.update(ten, pack_of_item_id=None)
-    shop.update(ten, pack_of_item_id=other.id, pack_units=10)
-    before = _by_day(shop, one)
-    assert (ten.cost_cents, other.cost_cents) == (4000, 400)
-    shop.clock.now += timedelta(days=1)
-    _bill(shop, 0, other, 5.0)
-    assert (ten.cost_cents, other.cost_cents, one.cost_cents) == (5000, 500, 200)
-    shop.change(bill, lines=[_line(other, 6.0)], verify=True)
-    assert _by_day(shop, ten)[-7:] == [6000] * 3 + [2000] * 2 + [4000, 5000]
-    assert _by_day(shop, one)[:-1] == before[1:]
-
-
-# ── A single and its carton: one answer for both ───────────
-
-
-def _apart(shop, **carton):
-    return _made(shop, "1"), _made(shop, "2", **carton)
-
-
-def _link(shop, one, ten, units=10):
-    shop.link(ten, one, units)
-
-
-def test_a_carton_linked_after_its_invoice_goes_with_its_single(shop):
-    """Three stores of the reader's: whoever says what one costs says it
-    for the other, though each has a history of its own."""
-    # The single was typed since: the single's stays on both.
-    one, ten = _apart(shop)
-    bill = _bill(shop, 2, one, 1.0)
-    shop.clock.now += timedelta(hours=1)
-    shop.update(one, cost=1.2)
-    _link(shop, one, ten)
-    shop.change(bill, tax=1, verify=True)
-    assert (one.cost_cents, ten.cost_cents) == (120, 1200)
-    # The carton was bought before it was linked, and corrected after.
-    one, ten = _made(shop, "3"), _made(shop, "4")
-    bill = _bill(shop, 2, ten, 60.0)
-    shop.clock.now += timedelta(hours=1)
-    shop.update(one, cost=5)
-    _link(shop, one, ten)
-    shop.change(bill, tax=1, verify=True)
+    shop.update(ten, pack_of_item_id=one.id, pack_units=10)
     assert (one.cost_cents, ten.cost_cents) == (500, 5000)
-    # The carton has the newer invoice, the single's comes late.
-    one, ten = _made(shop, "5"), _made(shop, "6")
-    _bill(shop, 2, ten, 9.0)
-    shop.update(one, cost=1)
-    _link(shop, one, ten)
-    assert (one.cost_cents, ten.cost_cents) == (100, 1000)
-    _bill(shop, 4, one, 2.0)        # the only one that bought the single
-    assert (one.cost_cents, ten.cost_cents) == (200, 2000)
-
-
-@pytest.mark.parametrize("how", ["undone", "deleted"])
-def test_what_a_wrong_invoice_left_is_the_stores_own_cost(shop, how):
-    """The older one corrected says its own days; today's is what the
-    person sees on the item, and types right."""
-    item = _made(shop, "1")
-    old = _bill(shop, 5, item, 1.0)
-    shop.clock.now += timedelta(hours=1)
-    wrong = _bill(shop, 2, item, 20.0)
-    if how == "undone":
-        shop.change(wrong, verify=False)
-    else:
-        shop.drop(wrong)
-    shop.change(old, lines=[_line(item, 1.1)], verify=True)
-    assert _by_day(shop, item)[-6:] == [110] * 3 + [2000] * 3
-    # The next delivery says it again.
-    _bill(shop, 0, item, 1.2)
-    assert item.cost_cents == 120
-
-
-def test_a_number_typed_wrong_leaves_what_was_paid(shop):
-    """Bought as the carton: that is what a carton costs, however many it
-    holds. Bought by the piece: that is what one costs."""
-    one, ten = _pack(shop)
-    _bill(shop, 2, ten, 20.0)
-    assert one.cost_cents == 200
-    shop.update(ten, pack_units=12)
-    assert (one.cost_cents, ten.cost_cents) == (167, 2000)
-    _bill(shop, 1, one, 2.0)
-    assert ten.cost_cents == 2400
-    shop.update(ten, pack_units=10)
-    assert (one.cost_cents, ten.cost_cents) == (200, 2000)
-    # Typed together with the number, it is what the person says.
-    shop.update(ten, pack_units=5, cost=15)
-    assert (one.cost_cents, ten.cost_cents) == (300, 1500)
-    # Sent back only, nothing was paid for it there.
-    _bill(shop, 0, one, 4.0, {**_line(ten, 9.0), "is_return": True})
-    shop.update(ten, pack_units=10)
-    assert (one.cost_cents, ten.cost_cents) == (400, 4000)
-
-
-def test_the_newest_invoice_by_the_case_says_the_case(shop):
-    """An older one corrected, or one of the same day verified before,
-    puts its case back over nobody's."""
-    def by_case(cost, holds):
-        return {**_line(item, cost), "buy_unit": "case", "units_per_case": holds}
-    item = _made(shop, "1")
-    old = _bill(shop, 3, item, 24.0, verify=False)
-    first = _bill(shop, 1, item, 25.0, verify=False)
-    second = _bill(shop, 1, item, 26.0, verify=False)
-    for bill, holds in ((old, 6), (first, 12), (second, 24)):
-        shop.clock.now += timedelta(minutes=1)
-        shop.change(bill, lines=[by_case(24.0, holds)], verify=True)
-        assert item.case_size == holds
-    for bill in (old, first):
-        shop.change(bill, lines=[by_case(18.0, 3)], verify=True)
-        assert (item.case_size, item.case_cost_cents, item.cost_cents) == (24, 2400, 100)
-    shop.change(second, lines=[by_case(30.0, 30)], verify=True)
-    assert (item.case_size, item.case_cost_cents) == (30, 3000)
-
-
-def test_the_leading_invoice_corrected_is_right_on_every_day(shop):
-    """It took the lead back when the one after it was undone and another
-    was verified: its later days are corrected with it, none of them
-    falls back to what an invoice said that is gone."""
-    item = _made(shop, "1")
-    lead = _bill(shop, 6, item, 1.0)
-    shop.clock.now += timedelta(hours=1)
-    other = _bill(shop, 4, item, 3.0)
-    # It turns out to be older than the first one.
-    shop.change(other, invoice_date=shop.clock.today - timedelta(days=8), verify=True)
-    assert _by_day(shop, item)[-9:] == [300] * 2 + [100] * 7
-    shop.clock.now += timedelta(days=1)
-    shop.change(lead, lines=[_line(item, 1.5)], verify=True)
-    assert _by_day(shop, item)[-9:] == [300] + [150] * 8
-
-
-def test_an_invoice_moved_behind_another_gives_the_lead_back(shop):
-    """A date typed wrong: it led for a day. Corrected, today's cost is
-    what the newest of the others says, or what a person typed after it,
-    and the carton goes with it."""
-    one, ten = _pack(shop)
-    _bill(shop, 5, one, 1.0)
-    shop.clock.now += timedelta(hours=1)
-    ahead = _bill(shop, 1, one, 3.0)
-    assert ten.cost_cents == 3000
-    shop.change(ahead, invoice_date=shop.clock.today - timedelta(days=7), verify=True)
-    assert (one.cost_cents, ten.cost_cents) == (100, 1000)
-    shop.clock.now += timedelta(hours=1)
-    shop.update(one, cost=1.4)
-    shop.clock.now += timedelta(hours=1)
-    ahead = _bill(shop, 0, one, 3.0)
-    assert ten.cost_cents == 3000
-    shop.change(ahead, invoice_date=shop.clock.today - timedelta(days=9), verify=True)
-    assert (one.cost_cents, ten.cost_cents) == (140, 1400)
-
-
-def test_an_invoice_touches_only_the_items_on_it(shop):
-    """Another item's costs stay whose they are: corrected later, its own
-    invoice still knows that a person typed one since."""
-    one, two = _made(shop, "1"), _made(shop, "2")
-    first = _bill(shop, 3, one, 1.0)
-    shop.clock.now += timedelta(hours=1)
-    shop.update(one, cost=1.3)
-    _bill(shop, 1, two, 5.0)
-    shop.change(first, lines=[_line(one, 1.1)], verify=True)
-    assert _by_day(shop, one)[-4:] == [110] * 3 + [130]
-    assert two.cost_cents == 500
-    # Taken off it, what it said of this one stays, a cost of its own.
-    second = _bill(shop, 0, one, 2.0, _line(two, 6.0))
-    shop.change(second, lines=[_line(two, 6.0)], verify=True)
-    shop.change(first, lines=[_line(one, 1.2)], verify=True)
-    assert (one.cost_cents, two.cost_cents) == (200, 600)
-
-
-# ── What readers found ─────────────────────────────────────
-
-
-def _correct(shop, bill, **fields):
-    """Something that changes no figure of the item."""
-    shop.change(bill, verify=True, **(fields or {"tax": 1}))
-
-
-def test_an_older_invoice_corrected_never_throws_the_newer_one_back(shop):
-    """The carton was bought before it was linked: no word on the single."""
-    one, ten = _apart(shop)
-    shop.update(one, cost=1)
-    shop.clock.now += timedelta(hours=1)
-    older = _bill(shop, 5, one, 2.0)
-    _bill(shop, 2, ten, 30.0)
-    _link(shop, one, ten)
-    _correct(shop, older)
-    assert (one.cost_cents, ten.cost_cents) == (200, 2000)
+    assert _by_day(shop, ten)[-3:] == [6000, 6000, 5000]
+    other = _made(shop, "3", cost=2)
+    shop.update(ten, pack_of_item_id=other.id, pack_units=12)
+    assert (one.cost_cents, other.cost_cents, ten.cost_cents) == (500, 200, 2400)
+    shop.update(other, cost=0)
+    assert (other.cost_cents, ten.cost_cents) == (0, 0)
+    single, carton = _made(shop, "4", cost=1), _made(shop, "5")
+    _bill(shop, 2, carton, 38.65)
+    shop.update(single, cost=0)
+    shop.update(carton, pack_of_item_id=single.id, pack_units=10)
+    assert (single.cost_cents, carton.cost_cents) == (387, 3865)
 
 
 def test_a_carton_costs_to_the_cent_what_was_paid_for_it(shop):
     one, ten = _pack(shop)
     _bill(shop, 5, ten, 12.34)
-    other = _bill(shop, 2, one, 3.0)
-    _correct(shop, other, invoice_date=shop.clock.today - timedelta(days=7))
     assert (one.cost_cents, ten.cost_cents) == (123, 1234)
-    # Typed on the carton, too, though a single costs what it did.
-    shop.clock.now += timedelta(hours=1)
     shop.update(ten, cost=12.30)
-    _correct(shop, other)
     assert (one.cost_cents, ten.cost_cents) == (123, 1230)
 
 
-def test_a_cost_typed_on_a_carton_stays_when_its_invoice_is_corrected(shop):
-    one = _made(shop, "1")
-    case = _made(shop, "2", pack_of_item_id=one.id, pack_units=24)
-    bill = _bill(shop, 2, case, 15.60)
-    shop.clock.now += timedelta(hours=1)
-    shop.update(case, cost=15.50)           # one of them: 0.65, as before
-    _correct(shop, bill)
-    assert (one.cost_cents, case.cost_cents) == (65, 1550)
-
-
-def test_a_carton_brings_its_invoice_to_a_single_without_a_cost(shop):
-    """What was paid for the carton, corrected, is right on both; typed
-    on the carton since, the person's figure is on both."""
-    one, ten = _apart(shop)
-    bill = _bill(shop, 2, ten, 50.0)
-    shop.clock.now += timedelta(hours=1)
-    _link(shop, one, ten)
-    assert (one.cost_cents, ten.cost_cents) == (500, 5000)
-    shop.change(bill, lines=[_line(ten, 60.0)], verify=True)
-    assert (one.cost_cents, ten.cost_cents) == (600, 6000)
-    one, ten = _made(shop, "3"), _made(shop, "4")
-    bill = _bill(shop, 2, ten, 50.0)
-    shop.clock.now += timedelta(hours=1)
-    shop.update(ten, cost=55)
-    _link(shop, one, ten)
-    assert (one.cost_cents, ten.cost_cents) == (550, 5500)
-    _correct(shop, bill)
-    assert (one.cost_cents, ten.cost_cents) == (550, 5500)
-
-
-def test_a_new_number_in_one_carton_moves_nothing_else_on_the_invoice(shop):
-    one, ten = _pack(shop)
-    other = _made(shop, "3")
-    _bill(shop, 2, ten, 20.0, _line(other, 4.0))
-    shop.update(other, cost=0)
-    shop.update(ten, pack_units=5)
-    assert (one.cost_cents, ten.cost_cents, other.cost_cents) == (400, 2000, 0)
-
-
-def test_the_days_gone_by_are_the_newest_invoices(shop):
-    """An older one never takes a day from a newer one: corrected to have
-    the item, too, or verified late, or its cost typed over since."""
-    item, else_ = _made(shop, "1"), _made(shop, "2")
-    first = _bill(shop, 3, else_, 9.0)
-    shop.clock.now += timedelta(minutes=1)
+@pytest.mark.parametrize("how", ["a cent for a thousand", "free", "sent back"])
+def test_an_invoice_that_says_no_cost_has_not_said_one(shop, how):
+    """It is no newer one, and put right it says the cost: the first time."""
+    item = _made(shop, "1")
     _bill(shop, 3, item, 2.0)
-    _correct(shop, first, lines=[_line(else_, 9.0), _line(item, 1.0)])
-    assert _by_day(shop, item)[-4:] == [200] * 4
-    # It waits after a plain save, while an older one comes.
-    item = _made(shop, "3")
-    newer = _bill(shop, 2, item, 2.0)
-    shop.change(newer, lines=[_line(item, 2.5)])
-    _bill(shop, 6, item, 1.0)
-    shop.clock.now += timedelta(days=3)
-    shop.change(newer, verify=True)
-    assert _by_day(shop, item)[-9:] == [100] * 3 + [250] * 6
-    shop.update(item, cost=5)
-    newest = _bill(shop, 1, item, 3.0, verify=False)
-    shop.clock.now += timedelta(days=2)
-    shop.change(newest, verify=True)
-    assert _by_day(shop, item)[-4:] == [300, 500, 500, 300]
-    _correct(shop, newest, invoice_date=shop.clock.today - timedelta(days=12))
-    assert _by_day(shop, item)[-4:] == [250, 500, 500, 500]
-
-
-def test_what_a_deleted_invoice_left_is_moved_by_no_older_one(shop):
-    """An older one was verified after it: its turn does not come when
-    the newer one is deleted, nor when yet another one is corrected."""
-    item = _made(shop, "1")
-    first = _bill(shop, 7, item, 0.5)
-    newer = _bill(shop, 2, item, 2.0)
-    shop.clock.now += timedelta(hours=1)
-    _bill(shop, 5, item, 1.0)
-    shop.clock.now += timedelta(days=1)
-    shop.drop(newer)
-    _correct(shop, first)
+    bill = _bill(shop, 1, item, 1.0, verify=False)
+    shop.change(bill, verify=True, lines=[{
+        "a cent for a thousand": {
+            **_line(item, 0.01), "buy_unit": "case", "units_per_case": 1000},
+        "free": _line(item, 0),
+        "sent back": {**_line(item, 9.0), "is_return": True}}[how]])
     assert item.cost_cents == 200
+    _bill(shop, 2, item, 2.1)
+    assert item.cost_cents == 210
+    shop.change(bill, verify=True, lines=[_line(item, 2.5)])
+    assert _by_day(shop, item)[-4:] == [200, 210, 250, 250]
 
 
-def test_an_invoice_that_says_no_cost_is_no_newer_one(shop):
-    """A cent for a thousand of them is no cost."""
+def test_an_emptied_cost_is_filled_by_the_next_invoice(shop):
+    """Not by the one that said it before; an older one does, too."""
     item = _made(shop, "1")
-    first = _bill(shop, 5, item, 1.0)
-    lead = _bill(shop, 3, item, 2.0)
-    _bill(shop, 1, item, 0.01, verify=False)
-    shop.change(shop.invoices()[-1].id, lines=[
-        {**_line(item, 0.01), "buy_unit": "case", "units_per_case": 1000}], verify=True)
-    assert item.cost_cents == 200
-    for bill in (first, lead):
-        _correct(shop, bill)
-        assert item.cost_cents == 200
+    bill = _bill(shop, 1, item, 2.0)
+    shop.update(item, cost=0)
+    shop.change(bill, lines=[_line(item, 2.5)], verify=True)
+    assert item.cost_cents == 0
+    _bill(shop, 4, item, 1.5)
+    assert item.cost_cents == 150
+
+
+def test_saving_it_again_and_again_adds_nothing(shop):
+    from api.Modules.Catalog.Models import ItemCost
+    one, ten = _pack(shop)
+    shop.update(one, cost=1)
+    bill = _bill(shop, 3, one, 1.5)
+    kept = db.session.query(ItemCost).count()
+    for n in range(6):
+        shop.clock.now += timedelta(hours=1)
+        shop.change(bill, lines=[_line(one, 1.5 + n / 100)], verify=bool(n % 3))
+        shop.change(bill, verify=n % 2 == 0)
+        assert db.session.query(ItemCost).count() == kept
+        assert (one.cost_cents, ten.cost_cents) == (150, 1500)
+
+
+def test_years_of_invoices_do_not_make_it_slow(shop):
+    from api.Modules.Catalog.Models import ItemCost
+    one, ten = _pack(shop)
+    db.session.add_all(ItemCost(
+        store_id=shop.sid, item_id=item.id, cost_cents=100 + n % 7,
+        from_date=shop.clock.today - timedelta(days=n), set_at=shop.clock.now,
+    ) for n in range(1, 2000) for item in (one, ten))
+    db.session.commit()
+    start = time.monotonic()
+    _bill(shop, 0, one, 1.25)
+    assert (one.cost_cents, ten.cost_cents) == (125, 1250)
+    assert time.monotonic() - start < 3

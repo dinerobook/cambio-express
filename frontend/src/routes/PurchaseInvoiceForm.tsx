@@ -37,7 +37,6 @@ import { gapSentence, gapWords } from "../lib/invoiceWords";
 import { cents } from "../lib/itemPrice";
 import { hasPermission } from "../lib/permissions";
 import { showFirstError } from "../lib/showFirstError";
-import { useApiErrorToast } from "../lib/useApiErrorToast";
 import { useDirtyBaseline, useUnsavedGuard } from "../lib/useUnsavedGuard";
 import styles from "./PurchaseInvoiceForm.module.css";
 import { t, tn, useT } from "../i18n";
@@ -113,7 +112,6 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
   const { state: cameFrom } = useLocation();
   const qc = useQueryClient();
   const toast = useToast();
-  const toastApiError = useApiErrorToast();
   const hasDailyBook = useHasDailyBook();
   const canVerify = hasPermission("purchases_verify", "update");
   const canEdit = hasPermission("purchases", "update");
@@ -121,6 +119,9 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
   // right, the same as on the Price book page.
   const canAddVendor = hasPermission("catalog", "update");
   const verified = existing?.verified_at != null;
+  // Now, or before somebody changed it: its goods are in the stock and
+  // its costs in the price book, and nothing done here moves them.
+  const wasVerified = verified || existing?.was_verified === true;
 
   const [vendorId, setVendorId] = useState(
     existing != null ? String(existing.vendor_id) : "",
@@ -133,7 +134,7 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
   // The day it was paid follows the invoice's until somebody types one.
   const [dayTyped, setDayTyped] = useState(existing?.status === "paid");
   const [lines, setLines] = useState<LineDraft[]>(
-    () => existing?.lines.map((l) => lineFromDetail(l, verified)) ?? [],
+    () => existing?.lines.map((l) => lineFromDetail(l, wasVerified)) ?? [],
   );
   const [taxTyped, setTax] = useState(
     () => taxInItsBox(existing?.tax ?? 0, existing?.paper_total ?? null, lines),
@@ -158,11 +159,11 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
   >(null);
   // The date somebody said is right, or verified before.
   const [sureOf, setSureOf] = useState(
-    verified || existing?.was_verified ? existing.invoice_date : "",
+    wasVerified ? existing.invoice_date : "",
   );
   // It all went back: somebody said so, or it was verified like that.
   const [sureBack, setSureBack] = useState(
-    () => (verified || existing?.was_verified === true) && isCredit(lines),
+    () => wasVerified && isCredit(lines),
   );
   // "No, it came in": the switch beside the scan box starts over too.
   const [turned, setTurned] = useState(0);
@@ -326,7 +327,7 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
       purchasesChanged(qc);
       setSame(null);
       setCounted(null);
-      say(result.invoice.id, result.invoice.verified_at != null, verify, result.prices_to_check);
+      say(result.invoice.verified_at != null, verify, result.prices_to_check);
       const list = (cameFrom as { list?: string } | null)?.list ?? "";
       guard.proceed(() => navigate(`/purchase-invoices${list}`));
     } catch (err) {
@@ -348,16 +349,17 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
   }
 
   /** What the save did, on the list it goes back to. */
-  function say(id: number, counts: boolean, verify: boolean, toCheck: number) {
+  function say(counts: boolean, verify: boolean, toCheck: number) {
     if (!verify) {
       toast({
         message: counts ? t("invForm.saved")
-          : verified ? t("invForm.savedVerifyAgain") : t("invForm.savedToVerify"),
+          : wasVerified ? t("invForm.savedVerifyAgain") : t("invForm.savedToVerify"),
         tone: "success", duration: 6000,
       });
       return;
     }
-    const units = used.filter((l) => !isCharge(l) && !l.sentBack)
+    // Corrected, nothing came in with it.
+    const units = wasVerified ? 0 : used.filter((l) => !isCharge(l) && !l.sentBack)
       .reduce((sum, l) => sum + pieces(l), 0);
     toast({
       message: [
@@ -367,20 +369,6 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
           ? tn("invForm.pricesToCheck", toCheck, fmtNumber) : "",
       ].filter(Boolean).join(" "),
       tone: "success", duration: 9000,
-      // A corrected one was verified before: there is no going back to
-      // what stood on it then.
-      ...(verified || existing?.was_verified
-        || !canEdit ? {} : {
-        action: {
-          label: t("bell.undo"),
-          onClick: () => {
-            void updateInvoice(id, { verify: false }).then(() => {
-              purchasesChanged(qc);
-              toast({ message: t("invForm.unverified"), tone: "info" });
-            }).catch((err: unknown) => toastApiError(err, t("inv.updateFailed")));
-          },
-        },
-      }),
     });
   }
 
@@ -466,6 +454,9 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
           </div>
         </Card>
         <Card>
+          {wasVerified && (figuresChanged || !verified) && (
+            <Alert tone="info">{t("invForm.movesNothing")}</Alert>
+          )}
           <InvoiceLines
             key={turned} lines={lines} setLines={changeLines} checked={checked}
             onWaiting={setScanWaiting} onScan={takeScan} onAdded={added}

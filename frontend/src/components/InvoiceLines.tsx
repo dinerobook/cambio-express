@@ -85,9 +85,13 @@ export function InvoiceLines({
   }, [setLines]);
 
   const onFound = useCallback((
-    found: ScanLookup, back: boolean, times: number,
+    found: ScanLookup, back: boolean, times: number, named = "",
   ) => {
-    const next = addScan(now.current, found, back, times);
+    // Named by hand, a line that was scanned gets its name, not one more.
+    const nameless = named !== "" && now.current.some((l) => (
+      isNew(l) && l.code === found.code && l.sentBack === back));
+    const added = addScan(now.current, found, back, nameless ? 0 : times);
+    const next = named ? patchNewItem(added, found.code, { name: named }) : added;
     const [line] = next;
     put(next);
     setSaid({
@@ -96,8 +100,13 @@ export function InvoiceLines({
     });
     setHot((cur) => ({ key: line.key, n: (cur?.n ?? 0) + 1 }));
     setHidden((cur) => cur && new Set([...cur].filter((key) => key !== line.key)));
+    // Typed by hand, the rest is too: on to its first box.
+    if (named) setTimeout(() => list.current?.querySelector("input")?.focus());
     onAdded();
   }, [put, onAdded]);
+
+  const nameOf = useCallback((code: string) => (
+    now.current.find((l) => isNew(l) && l.code === code)?.name.trim() ?? ""), []);
 
   // A scan while the cursor is in a box of a line leaves the line as it
   // was: also its cost, which is kept finer than the box shows it.
@@ -205,7 +214,7 @@ export function InvoiceLines({
       <InvoiceScan
         ref={scan} sentBack={sentBack} onSentBack={setSentBack}
         onFound={onFound} onWaiting={onWaiting}
-        onScanStart={onScanStart} onScan={taken}
+        onScanStart={onScanStart} onScan={taken} onCharge={addCharge} nameOf={nameOf}
         said={said == null ? t("invForm.scanHelp") : (
           <>
             {said.fresh
@@ -280,11 +289,6 @@ export function InvoiceLines({
           </ol>
         </div>
       )}
-      <div>
-        <Button tone="secondary" onClick={addCharge}>
-          {t("invForm.addCharge")}
-        </Button>
-      </div>
     </Section>
   );
 }

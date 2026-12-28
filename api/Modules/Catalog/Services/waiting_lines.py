@@ -4,7 +4,7 @@ Verified as it was, their line would put them on the shelf of an item
 the price book no longer has: bought, paid for and nowhere to be seen.
 So the line is a new item's again, its code and boxes filled from the
 deleted one, and Verify makes it anew (``invoice_lines.make_new_items``).
-Goods that only went back need no item, and what is on a shelf already
+Goods that only went back need no item, and what is in the stock already
 stays the past it is.
 """
 from __future__ import annotations

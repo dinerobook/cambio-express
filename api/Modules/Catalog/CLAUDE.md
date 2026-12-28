@@ -10,6 +10,8 @@
 > `frontend/src/routes/PurchaseInvoices.tsx` with
 > `frontend/src/components/PayVendor.tsx` (the vendors' bills),
 > `frontend/src/routes/PurchaseInvoiceForm.tsx` with
+> `frontend/src/components/InvoiceScan.tsx`,
+> `frontend/src/components/InvoiceNewItem.tsx`,
 > `frontend/src/components/InvoiceLines.tsx` and
 > `frontend/src/lib/invoiceLines.ts` (one of them),
 > `frontend/src/components/StockTab.tsx`,
@@ -110,9 +112,18 @@ Two steps, like the paper: somebody enters it, somebody compares it.
   shows the item has no box for what is missing: it says to remove the
   line and scan it again.
 - **A verified invoice that is changed is to be verified again**: its
-  vendor, number, date, tax, total or lines. Payment, due date and notes
-  are outside it. Changed and verified in one save it never stops
-  counting.
+  vendor, number, date, tax, total or lines. Till then it is out of the
+  Retail P&L; the stock and the price book stay as they are. Payment, due
+  date and notes are outside it. Changed and verified in one save it never
+  stops counting.
+- **The stock and the price book hear an invoice once, at its first
+  Verify** (owner, 2026-12-28: "invoice delete ho toh stock per koi asar
+  nahi hona chiya", "human error jo ha woo human hi theek kare. bs apni
+  functionality sahi chalni chiya"). Nothing done to it after that moves
+  either; the page says so while a verified one is being changed
+  (`invForm.movesNothing`). So there is no Undo on Verify: it would undo
+  neither. The same paper twice counts twice, once the person said it is
+  another one.
 - **The total is the paper's.** Nobody types a subtotal: the lines and
   the tax add up beside it, and the difference is explained where it can
   be ("That is one case of Cola", `explainGap`).
@@ -130,6 +141,11 @@ Two steps, like the paper: somebody enters it, somebody compares it.
   (`Services/register_items.py`). Until then nothing is in the price
   book. A delivery, a deposit or a paper bag is a charge: a line with
   words and no item, in the cost of goods and never in stock.
+- **Nobody needs a scanner** (owner, 2026-12-28): an item is found by a
+  part of its name or by its number, and one the price book does not have
+  goes in with "+ New item" (`InvoiceNewItem.tsx`): its name and number,
+  the rest on its line like a scanned one. A number that is somebody's
+  says whose; it makes nothing twice.
 - **How it was paid** (`paid_how`): cash, check (with its number) or
   bank; empty on an invoice paid before the question existed. Cash asks
   which cash: only the register's own is already in the Daily book.
@@ -159,39 +175,32 @@ Two steps, like the paper: somebody enters it, somebody compares it.
 - **A line is bought by the case or each**: its quantity and cost count
   that, and a scan counts one case. How many are in a case is the item's
   own number, filled in on the line and open there.
-- **A cost has a date** (`Services/item_costs.py`, `ItemCost`). Verify
-  writes it (`put_costs`), from the invoice's date on by itself, no box to
-  tick; a sale of March is costed at March's cost. **The cost of a day is
-  the newest verified invoice's, by its own date**, unless the store said
-  its own since that one was first verified: a person typed it, or an
-  invoice left it that was undone or deleted (`_right`, the one rule, for
-  today and every day before). It is worked out anew from what was said,
-  never from how it stood, so a corrected invoice is as if it had been
-  right at once. An older invoice, typed late or corrected, changes
-  nothing today; one verified before its own date is as old as that day.
-  The rule is asked of the single, once for all its cartons
-  (`_put_family`): what one of them cost before it was linked is no word
-  on the others.
-- **The invoice writes to the price book once, at Verify; nothing takes
-  it back** (owner, 2026-12-27: "invoice se price book ka koi lena dena
-  nahi honga", "human mistake ko human mistake hi rehne do"). Undone or
-  deleted, or an item taken off it, the cost and the case stay, the
-  store's own from then on (`leave_costs`), and the person types the
-  right one. Only its goods and
-  its money go. Corrected and verified again, it says its cost anew in its
-  old place. **No column, table or sum that repairs what a person typed
-  wrong**: there were 13 such columns once, and they are gone.
+- **An invoice says what its items cost once: at its first Verify**
+  (`put_costs`; owner, 2026-12-28, for the third time: "item aur uski cost
+  ka invoice se koi lena dena nahi ha"). Scan the paper, change the cost
+  that differs, Verify: that is the item's cost from the paper's date on
+  (`Services/item_costs.py`, `ItemCost`; a sale of March is costed at
+  March's cost). After that nothing done to the invoice moves a cost or a
+  case, on no day: another date or amount, an item taken off, a second
+  Verify, Delete. **What a person typed wrong the person puts right on the
+  item's page. No column, table, sum or rule that repairs it**: there
+  were 13 such columns and 250 lines of them once.
+- **The last thing said counts**, and that is the whole rule: a cost typed
+  from today on, an invoice's from its own date on. Two cases need a word.
+  Typed after the paper's date but before its Verify: the paper is said
+  last, so it is today's cost too. A newer invoice was verified already: an
+  older one typed late says its own days only, not today, and leaves the
+  item's case. An item an invoice makes or brings back always gets its
+  cost there. A deleted invoice's cost is the store's own, as if typed.
 - **An item's case** (how many it holds, its price, its discount) is
-  written at Verify too (`_put_case`), unless a newer invoice bought it by
-  the case, also one of the same day. Bought by the piece says nothing
+  written with the cost (`_put_case`). Bought by the piece says nothing
   about the case.
 - **A carton that a person linked to its single shares one cost with it**:
   bought or typed on either, both have it, each by how many it holds
-  (`share_cost`). Linked, given another number, or its cost box emptied, it
-  costs what the singles in it do, unless its own cost was typed in the
-  same save. What was paid is what the invoices say, so with another
-  number, or linked to a single that has no cost yet, they say it anew
-  (`put_again`). Taken off, or its single deleted, each keeps what it has.
+  (`share_cost`). Linked, or its cost box emptied, it costs what the
+  singles in it do; a single without a cost takes the carton's. Another
+  number in it moves no cost: the page shows the one it has beside the
+  number. Taken off, or its single deleted, each keeps what it has.
 - **A cost that is sent was typed by a person; the server never guesses.**
   What the item page fills in itself (single x units, or the last item's
   cost with "Repeat last values") it does not send for a carton, and of
@@ -209,23 +218,19 @@ Two steps, like the paper: somebody enters it, somebody compares it.
   tab lists prices the register does not have yet; that row goes with
   the first sale at the new price.
 - **Stock starts with a count** (`Services/stock.py`), item by item,
-  never the whole store: last count + bought since − sold since. Only
-  the counts are stored. Sales are matched to the count by the minute,
+  never the whole store: last count + bought since − sold since. Sales
+  are worked out from the register's lines, matched to the count by the minute,
   so a store without a timezone is asked for it before its first count.
-  Goods counted on the date of their invoice: the person says once
-  at Verify whether they came (or went back) before the count or after
-  it (409 `counted_same_day`); the answer is the line's own, and asked
-  again when the date moves (`_ASK_AGAIN`). The goods stay on the shelf
-  they went on, also when the item was deleted, linked or taken off
-  since: a date corrected in one save or in two is the same. An invoice
-  dated ahead adds on its day. **Setting an item up another way never changes
-  how many are left** (`keep_shelves`: a new scan code, a carton linked,
-  taken off or deleted, and the shelf of any item whose barcode the code
-  may be read as, `_near`): what sold the old way stays on the count
-  (`sold_before`). Only the number a carton holds changes it, as a
-  correction of what came of it (`holds_now`). A line of an invoice says
-  whose shelf its goods went on (`shelf_item_id`, `shelf_units`), so one
-  corrected or deleted later takes them off that shelf and no other. Low = at the number or under it.
+  **What came in is added to the count once** (`put_in_stock`,
+  `ItemCount.received`), when its line is verified for the first time
+  (`shelf_item_id` says that it is in, and whose stock it went in): not
+  what the count had already, a paper of before it. Of the very day of the
+  count, Verify asks: before the count, or after it (409
+  `counted_same_day`)? **Setting an item up another way never changes how
+  many are left** (`keep_shelves`: a new scan code, a carton linked, taken
+  off, deleted or holding another number, and the shelf of any item whose
+  barcode the code may be read as, `_near`): what sold the old way stays on
+  the count (`sold_before`). Low = at the number or under it.
 - **A carton is its own item** with its own code and price
   (`pack_of_item_id`, `pack_units`); it shares the single's stock and
   cost, counted in singles, bought or typed by hand (`share_cost`).

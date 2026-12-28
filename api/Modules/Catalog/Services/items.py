@@ -31,7 +31,7 @@ from api.Modules.Catalog.Services.errors import (
     CatalogConflictError, CatalogNotFoundError, GroupPriceQuestion,
 )
 from api.Modules.Catalog.Services.item_costs import (
-    family_root, put_again, share_cost,
+    family_root, share_cost,
 )
 from api.Modules.Catalog.Services.item_lists import (
     find_row, others_at_another_price, price_group,
@@ -41,7 +41,7 @@ from api.Modules.Catalog.Services.products import items_by_barcode, link_item
 from api.Modules.Catalog.Services.register_items import sold_as_they_are
 from api.Modules.Catalog.Services.search import item_says
 from api.Modules.Catalog.Services.stock import (
-    Stock, forget_counts, holds_now, keep_shelves, shelves,
+    Stock, forget_counts, keep_shelves, shelves,
 )
 from api.Modules.Catalog.Services.waiting_lines import forget_deleted
 from api.Modules.DayClose.Models import Department
@@ -358,7 +358,7 @@ def create_item(
             f'An item with scan code "{item.pos_code}" already exists.'
         )
     _check_links(db, store_id, fields, int(item.id) if item is not None else None)
-    costs = typed = to_cents(fields.get("cost") or 0)
+    typed = costs = to_cents(fields.get("cost") or 0)
     if not typed and fields.get("pack_of_item_id") is not None:
         costs = _cost_in_singles(db, store_id, fields)
     if item is None:
@@ -416,11 +416,11 @@ def update_item(
     # "Item 0123" is the stand-in for an item that came without a name.
     code_was, name_was = str(item.pos_code), str(item.name)
     named = not re.fullmatch(r"Item \d+", name_was)
-    # A new scan code or another single changes nothing on the shelf.
+    # Nothing set up here changes how many are left on the shelf.
     was: dict[int, Stock] = {}
-    relinked = (
-        changes.get("pack_of_item_id", item.pack_of_item_id)
-        != item.pack_of_item_id
+    relinked = any(
+        changes.get(key, getattr(item, key)) != getattr(item, key)
+        for key in ("pack_of_item_id", "pack_units")
     )
     recoded = "pos_code" in changes and _code(changes)[0] != code_was
     if recoded or relinked:
@@ -431,11 +431,6 @@ def update_item(
         if recoded:
             _take_code(db, item, pos_code)
         item.pos_code, item.pos_code_format = pos_code, code_format
-    if recoded and not relinked:
-        # Before a new number in the carton: that one is a correction,
-        # and does change the shelf.
-        keep_shelves(db, store_id, was)
-        was = {}
     if "name" in changes:
         item.name = _name(changes)
     group_was = item.price_group_id
@@ -447,22 +442,13 @@ def update_item(
         _free_packs(db, item)
     _put(item, changes)
     pack_is = (item.pack_of_item_id, item.pack_units)
-    if pack_is[0] == pack_was[0] and pack_is != pack_was:
-        db.flush()
-        holds_now(db, item)
-    # A carton that was linked, or holds another number now, costs what
-    # the singles in it do, unless its own cost was typed with it. So does
-    # one whose cost box was emptied. Where the single has no cost yet,
-    # the carton brings its own. Another number in it, or a single with no
-    # cost, and an invoice said the cost: it says it again, for both.
-    moved = pack_is != pack_was
-    share = "cost" in changes and (costs != cost_was or moved)
+    # A carton that was linked costs what the singles in it do, unless its
+    # own cost was typed with it. So does one whose cost box was emptied.
+    # Where the single has no cost yet, the carton brings its own. Another
+    # number in it moves no cost: the page shows the one it has.
     linked = pack_is[0] != pack_was[0]
-    if moved and not share and pack_is[0] is not None and not (
-        linked and _cost_in_singles(db, store_id, changes)
-    ) and put_again(db, item, by, linked=linked):
-        costs, moved = int(item.cost_cents or 0), False
-    if pack_is[0] is not None and (moved or share) and not (share and costs):
+    share = "cost" in changes and (costs != cost_was or pack_is != pack_was)
+    if pack_is[0] is not None and (linked or share) and not (share and costs):
         in_singles = _cost_in_singles(db, store_id, dict(
             pack_of_item_id=pack_is[0], pack_units=pack_is[1],
         ))

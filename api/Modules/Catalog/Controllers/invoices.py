@@ -7,7 +7,7 @@
   POST   /invoices/unpay      take that back
   GET    /invoices/{id}       one with its lines
   POST   /invoices            add one (``verify``: it counts from now)
-  PUT    /invoices/{id}       change it, verify it, or take that back
+  PUT    /invoices/{id}       change it, or verify it
   DELETE /invoices/{id}       delete it
 
 Verifying is a box of its own (``purchases_verify.update``), on top of
@@ -391,7 +391,7 @@ def update_invoice_route(
 ) -> InvoiceResponse:
     sid = resolve_store_scope(claims)
     require_permission(claims, "purchases", "update")
-    if body.verify is not None:
+    if body.verify:
         require_permission(claims, "purchases_verify", "update")
     try:
         saved = update_invoice(

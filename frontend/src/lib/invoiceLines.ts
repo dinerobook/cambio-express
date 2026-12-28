@@ -40,8 +40,8 @@ export interface LineDraft {
   sentBack: boolean;
   /** What the price book says about the item today. */
   book: { cost: number; price: number; caseSize: number; caseCost: number };
-  /** It counted already when the page opened: today's cost may be a
-   *  later one, so nothing is said about the change. */
+  /** Verified before the page opened: its cost is the item's own since,
+   *  so nothing is said about a change. */
   counted: boolean;
 }
 

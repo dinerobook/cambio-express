@@ -15,7 +15,9 @@ import styles from "./SuggestList.module.css";
 // when there is no room below, and is never clipped by a scrolling
 // parent. The keys that walk it are lib/useSuggestKeys.
 
-export function SuggestList({ open, onOpenChange, label, id, box, children }: {
+export function SuggestList({
+  open, onOpenChange, label, id, box, footer, children,
+}: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** What the list holds, for a screen reader. */
@@ -23,6 +25,8 @@ export function SuggestList({ open, onOpenChange, label, id, box, children }: {
   id?: string;
   /** The box it hangs under. */
   box: ReactNode;
+  /** Under the matches: what to do when none is right. */
+  footer?: ReactNode;
   children: ReactNode;
 }) {
   const anchor = useRef<HTMLDivElement>(null);
@@ -47,6 +51,7 @@ export function SuggestList({ open, onOpenChange, label, id, box, children }: {
           }}
         >
           <div role="listbox" id={id} aria-label={label}>{children}</div>
+          {footer != null && <div className={styles.footer}>{footer}</div>}
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>

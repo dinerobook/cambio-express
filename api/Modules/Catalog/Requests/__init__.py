@@ -665,10 +665,9 @@ class InvoiceUpdateRequest(BaseModel):
     lines:          list[InvoiceLineWrite] | None = Field(
         None, max_length=MAX_INVOICE_LINES,
     )
-    # True = it matches the paper, false = take that back (both need the
-    # Verify box). Absent: a verified invoice that changed is to be
-    # verified again.
-    verify:         bool | None = None
+    # It matches the paper (needs the Verify box). Not said: a verified
+    # invoice that changed is to be verified again.
+    verify:         bool = False
     came_after_count: bool | None = None
     another_paper: bool = False
     # The ``updated_at`` the page was opened at: an invoice changed since

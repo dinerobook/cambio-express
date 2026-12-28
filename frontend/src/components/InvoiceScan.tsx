@@ -15,6 +15,7 @@ import { useInTurn } from "../lib/useInTurn";
 import { useScanner } from "../lib/useScanner";
 import { useSuggestKeys } from "../lib/useSuggestKeys";
 import { BarcodeIcon, ReceivedIcon, SentBackIcon } from "./InvoiceIcons";
+import { InvoiceNewItem, type NewItemDraft } from "./InvoiceNewItem";
 import { SuggestList, SuggestRow, SuggestStatus } from "./SuggestList";
 import { Alert, Button, Input, SegmentedControl } from "./ui";
 import styles from "./InvoiceScan.module.css";
@@ -22,7 +23,8 @@ import { useT } from "../i18n";
 
 // The one box everything goes through on a purchase invoice: a barcode
 // scanner types the number under the barcode and presses Enter, a person
-// may type that number, or the item's name and pick it from the list.
+// may type that number, or the item's name and pick it from the list. What
+// no box finds goes in with the buttons under it: a new item, a charge.
 // What was scanned goes on the invoice at once, wherever the cursor was;
 // only what could not be looked up waits here, so nothing scanned is lost.
 
@@ -53,12 +55,16 @@ const isTyping = (el: EventTarget | null) =>
   el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement;
 
 export function InvoiceScan({
-  sentBack, onSentBack, onFound, onWaiting, onScanStart, onScan, said, ref,
+  sentBack, onSentBack, onFound, onWaiting, onScanStart, onScan, onCharge,
+  nameOf, said, ref,
 }: {
   /** Which way the next scan goes. */
   sentBack: boolean;
   onSentBack: (back: boolean) => void;
-  onFound: (found: ScanLookup, sentBack: boolean, times: number) => void;
+  /** `name`: a new item somebody named by hand. */
+  onFound: (
+    found: ScanLookup, sentBack: boolean, times: number, name?: string,
+  ) => void;
   /** Something scanned is not on the invoice yet: it must not be saved
    *  without it. */
   onWaiting: (waiting: Waiting) => void;
@@ -66,6 +72,9 @@ export function InvoiceScan({
   onScanStart: () => LineDraft[];
   /** The scanner was used, wherever the cursor is; false = not now. */
   onScan: (code: string, before: LineDraft[]) => boolean;
+  onCharge: () => void;
+  /** What a new item on the invoice is called; "" = none has the code. */
+  nameOf: (code: string) => string;
   /** What the last scan did. */
   said: React.ReactNode;
   ref?: Ref<ScanHandle>;
@@ -77,6 +86,7 @@ export function InvoiceScan({
   const [code, setCode] = useState("");
   const [open, setOpen] = useState(false);
   const [missed, setMissed] = useState<Missed[]>([]);
+  const [fresh, setFresh] = useState<NewItemDraft | null>(null);
   const [asking, setAsking] = useState(0);
   const text = code.trim();
   const waiting = text !== "" || missed.length > 0 ? "box" : asking > 0 ? "looking" : "";
@@ -90,6 +100,7 @@ export function InvoiceScan({
   useImperativeHandle(ref, () => ({ focus }), [focus]);
 
   useScanner((scanned, before) => {
+    if (fresh != null) return setFresh({ ...fresh, code: scanned });
     if (!onScan(scanned, before ?? [])) return;
     setCode("");
     setOpen(false);
@@ -131,6 +142,18 @@ export function InvoiceScan({
       code: item.pos_code, kind: "custom", note: "", item, product: null,
       register_item: null,
     }, sentBack, 1));
+  }
+
+  // ── By hand ──
+  function openFresh() {
+    setOpen(false);
+    setFresh(hasLetter(text) ? { name: text, code: "" } : { name: "", code: text });
+  }
+
+  function addFresh(found: ScanLookup, name: string) {
+    setFresh(null);
+    setCode("");
+    onFound(found, sentBack, 1, name);
   }
 
   // ── By its code ──
@@ -208,15 +231,20 @@ export function InvoiceScan({
           ]}
         />
         <div className={styles.box} ref={box}>
+          <label className="ds-field__label" htmlFor={`${listId}-box`}>{label}</label>
           <SuggestList
             id={listId} open={showList} onOpenChange={setOpen}
             label={t("invForm.itemsNamed")}
+            footer={!looksLikeCode(text) && settled === text && !items.isLoading && (
+              <Button size="sm" tone="secondary" onClick={openFresh}>
+                {t("invForm.newNamed", { name: text })}
+              </Button>
+            )}
             box={(
               <span className={styles.input}>
                 <BarcodeIcon />
                 <Input
-                  type="text" value={code} maxLength={80}
-                  placeholder={label} aria-label={label}
+                  id={`${listId}-box`} type="text" value={code} maxLength={80}
                   autoComplete="off" autoCorrect="off" spellCheck={false}
                   role="combobox" aria-autocomplete="list"
                   aria-expanded={showList} aria-controls={showList ? listId : undefined}
@@ -264,9 +292,17 @@ export function InvoiceScan({
           {t("itemList.addScanned")}
         </Button>
       </div>
-      <div className={styles.said} role="status">
-        {slow ? t("invForm.lookingUp") : said}
+      <div className={styles.below}>
+        <div className={styles.said} role="status">
+          {slow ? t("invForm.lookingUp") : said}
+        </div>
+        <Button tone="secondary" onClick={openFresh}>{t("itemList.newItem")}</Button>
+        <Button tone="secondary" onClick={onCharge}>{t("invForm.addCharge")}</Button>
       </div>
+      <InvoiceNewItem
+        draft={fresh} onChange={setFresh} nameOf={nameOf}
+        onAdd={addFresh} onClose={() => setFresh(null)}
+      />
       {missed.map((one) => (
         <Alert key={`${one.code}${one.sentBack}`} tone="error">
           <strong className="ds-mono">{one.code}</strong>{" "}

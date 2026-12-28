@@ -162,66 +162,51 @@ def test_nothing_counts_before_verify_and_everything_at_once_after(
     assert _on_hand(client, h, item) == 34
 
 
-def test_undo_takes_the_goods_off_and_leaves_the_price_book(client, h, vendor, day):
-    """What an item costs is the person's to correct (owner, 2026-12-27)."""
+def test_changed_after_verify_the_stock_and_the_price_book_stay(
+    client, h, vendor, day,
+):
+    """An invoice says it once; the rest is the person's to correct
+    (owner, 2026-12-28)."""
     item = _add(client, h, "1")
     _count(client, h, item, 10)
-    bill = _new(client, h, vendor, day(), _line(
-        item, 1, 24, buy_unit="case", units_per_case=12), verify=True,
-        came_after_count=True)
+    line = _line(item, 1, 24, buy_unit="case", units_per_case=12)
+    bill = _new(client, h, vendor, day(), line, verify=True, came_after_count=True)
     assert (_on_hand(client, h, item), _case(client, h, item)) == (22, (12, 24, 2))
-    back = _put(client, h, bill, verify=False)
-    assert (back["verified_at"], back["was_verified"]) == (None, False)
-    assert (_on_hand(client, h, item), _case(client, h, item)) == (10, (12, 24, 2))
-    # Verified again it is new: a cost typed meanwhile is older, and the
-    # question about the count is asked again.
+    back = _put(client, h, bill, lines=[{**line, "quantity": 2, "unit_cost": 30}])
+    assert (back["verified_at"], back["was_verified"]) == (None, True)
+    assert (_on_hand(client, h, item), _case(client, h, item)) == (22, (12, 24, 2))
+    # Verified again it asks nothing and adds nothing: the cost typed and
+    # the count made meanwhile stay.
     _call(client, h, "put", f"/items/{item['id']}", cost=1.2)
-    assert _put(client, h, bill, 409, verify=True)["code"] == "counted_same_day"
-    _put(client, h, bill, verify=True, came_after_count=False)
-    assert (_on_hand(client, h, item), _item(client, h, item)["cost"]) == (10, 2)
+    _count(client, h, item, 20)
+    _put(client, h, bill, verify=True)
+    assert (_on_hand(client, h, item), _item(client, h, item)["cost"]) == (20, 1.2)
 
 
 def test_an_invoice_by_the_piece_leaves_the_case_alone(client, h, vendor, day):
     item = _add(client, h, "1", case_size=24, case_cost=26, case_discount=2)
     bill = _new(client, h, vendor, day(), _line(item, 5, 1.1), verify=True)
     assert _case(client, h, item) == (24, 26, 1.1)
-    _put(client, h, bill, verify=True, lines=[_line(item, 6, 1.2)])
-    assert _case(client, h, item) == (24, 26, 1.2)
-    _put(client, h, bill, verify=False)
+    _call(client, h, "delete", f"/invoices/{bill['id']}")
     now = _item(client, h, item)
     assert (now["case_size"], now["case_cost"], now["case_discount"]) == (24, 26, 2)
 
 
-def test_a_case_is_corrected_though_the_cost_was_typed_since(client, h, vendor, day):
-    item = _add(client, h, "1")
-    case = {"buy_unit": "case"}
-    bill = _new(client, h, vendor, day(), _line(item, 1, 24, units_per_case=24, **case),
-                verify=True)
-    _call(client, h, "put", f"/items/{item['id']}", cost=1.1)
-    _put(client, h, bill, verify=True,
-         lines=[_line(item, 1, 12, units_per_case=12, **case)])
-    assert _case(client, h, item) == (12, 12, 1.1)
 
 
-def test_a_case_is_as_the_newest_invoice_by_the_case_says(client, h, vendor, day):
-    item = _add(client, h, "1", case_size=6)
+
+def test_an_older_invoice_leaves_the_case_an_item_has(client, h, vendor, day):
+    item, none = _add(client, h, "1"), _add(client, h, "2")
     case = {"buy_unit": "case"}
-    wrong = _new(client, h, vendor, day(3),
-                 _line(item, 1, 24, units_per_case=240, **case), verify=True)
-    assert _case(client, h, item)[0] == 240
-    # Bought by the piece since: says nothing about the case. So the one
-    # that is corrected still does.
-    _new(client, h, vendor, day(1), _line(item, 5, 1.1), verify=True)
-    _put(client, h, wrong, verify=True,
-         lines=[_line(item, 1, 24, units_per_case=24, **case)])
-    assert _case(client, h, item) == (24, 24, 1.1)
-    # An older one typed late says nothing about today's.
+    _new(client, h, vendor, day(3), _line(item, 1, 24, units_per_case=24, **case),
+         _line(none, 1, 1), verify=True)
+    assert (_case(client, h, item), _case(client, h, none)) == (
+        (24, 24, 1), (None, None, 1))
+    # Typed late: where the item has no case yet, it is the only one.
     _new(client, h, vendor, day(5), _line(item, 1, 9, units_per_case=9, **case),
-         verify=True)
-    assert _case(client, h, item) == (24, 24, 1.1)
-    # Deleted, it stays as it is.
-    _call(client, h, "delete", f"/invoices/{wrong['id']}")
-    assert _case(client, h, item) == (24, 24, 1.1)
+         _line(none, 1, 6, units_per_case=6, **case), verify=True)
+    assert (_case(client, h, item), _case(client, h, none)) == (
+        (24, 24, 1), (6, 6, 1))
 
 
 def test_a_line_changed_so_that_the_total_stays_is_another_paper(
@@ -295,11 +280,6 @@ def test_changed_and_verified_in_one_save(client, h, vendor, day):
     _put(client, h, bill, lines=[_line(item, 5, 1.7)])
     _put(client, h, bill, verify=True)
     assert _item(client, h, item)["cost"] == 1.4
-    # Undone after a correction, it still counted since the first time.
-    _put(client, h, bill, lines=[_line(item, 5, 1.6)], verify=True)
-    _put(client, h, bill, verify=False)
-    _put(client, h, bill, verify=True)
-    assert _item(client, h, item)["cost"] == 1.4
 
 
 def test_a_cost_typed_between_save_and_verify_is_older(client, h, vendor, day):
@@ -319,9 +299,9 @@ def test_deleted_before_or_after_verify(client, h, vendor, day):
     second = _new(client, h, vendor, day(), _line(item, 5, 1.9), verify=True,
                   came_after_count=True)
     assert _on_hand(client, h, item) == 15
-    # Its goods go with it; the price book stays as it is.
+    # It said both once; they stay.
     _call(client, h, "delete", f"/invoices/{second['id']}")
-    assert (_on_hand(client, h, item), _item(client, h, item)["cost"]) == (10, 1.9)
+    assert (_on_hand(client, h, item), _item(client, h, item)["cost"]) == (15, 1.9)
 
 
 def test_verify_asks_how_many_are_in_a_case_and_save_does_not(
@@ -352,17 +332,15 @@ def test_counted_between_save_and_verify(client, h, vendor, day):
     assert (question["code"], question["item"]) == ("counted_same_day", "Item 1")
     assert _put(client, h, today, verify=True, came_after_count=True)["verified_at"]
     assert _on_hand(client, h, item) == 36
-    # Said once: a correction does not ask again, a new date does.
+    # In once: corrected in one save or in two, it moves nothing and asks
+    # nothing, on another date neither.
     _put(client, h, today, verify=True, lines=[_line(item, 7)])
-    assert _on_hand(client, h, item) == 37
-    # Also when it is changed first and verified later.
     _put(client, h, today, lines=[_line(item, 8)])
-    assert _on_hand(client, h, item) == 30
+    assert _on_hand(client, h, item) == 36
     _put(client, h, today, verify=True)
-    assert _on_hand(client, h, item) == 38
     _put(client, h, today, invoice_date=day(1))
-    _put(client, h, today, invoice_date=day())
-    assert _put(client, h, today, 409, verify=True)["code"] == "counted_same_day"
+    _put(client, h, today, invoice_date=day(), verify=True)
+    assert _on_hand(client, h, item) == 36
 
 
 def test_an_item_added_to_a_changed_invoice_is_asked_about(client, h, vendor, day):
@@ -423,8 +401,8 @@ def test_a_new_code_becomes_an_item_when_the_invoice_is_verified(
     # decided beside its cost.
     assert (item["case_size"], item["case_cost"], item["vendor_id"]) == (24, 24, vendor)
     assert item["price_to_check"] is False
-    # Undo leaves the item: somebody may be selling it by now.
-    _put(client, h, bill, verify=False)
+    # Deleted, it leaves the item: somebody may be selling it by now.
+    _call(client, h, "delete", f"/invoices/{bill['id']}")
     assert _item(client, h, item)["cost"] == 1
 
 
@@ -485,14 +463,12 @@ def test_an_item_added_again_as_it_was_is_new_all_the_same(client, h, vendor, da
     assert (now["cost"], now["price_to_check"]) == (1.9, True)
 
 
-@pytest.mark.parametrize("newer, older, costs", [
-    (None, 5, 1.5),     # an older paper alone brings it back
-    (2, 5, 2),          # a newer one had said what it costs
-    (0, 0, 1.5),        # of one day: the one verified last, as always
-])
-def test_an_older_invoice_brings_a_deleted_item_back_with_a_cost(
-    client, h, vendor, day, newer, older, costs,
+@pytest.mark.parametrize("newer, older", [(None, 5), (2, 5), (0, 0)])
+def test_an_invoice_brings_a_deleted_item_back_with_its_cost(
+    client, h, vendor, day, newer, older,
 ):
+    """As if it were new: what a newer one had said is none of its own
+    any more."""
     item, other = _add(client, h, "1", cost=1, price=5), _add(client, h, "2")
     waits = _new(client, h, vendor, day(older), _line(other))
     if newer is not None:
@@ -500,10 +476,10 @@ def test_an_older_invoice_brings_a_deleted_item_back_with_a_cost(
     _call(client, h, "delete", f"/items/{item['id']}")
     lines = [_line(other), _new_line("1", "Cola", 5, unit_cost=1.5)]
     _put(client, h, waits, lines=lines, verify=True)
-    assert _item(client, h, item)["cost"] == costs
-    # Whatever is saved next says the same.
+    assert _item(client, h, item)["cost"] == 1.5
+    # An older one typed after it changes nothing today.
     _new(client, h, vendor, day(9), _line(item, 1, 9), verify=True)
-    assert _item(client, h, item)["cost"] == costs
+    assert _item(client, h, item)["cost"] == 1.5
 
 
 def test_a_cost_taken_off_by_hand_is_none(client, h, vendor, day):
@@ -523,7 +499,7 @@ def test_a_cost_taken_off_by_hand_is_none(client, h, vendor, day):
     assert costs(cost=0) == (0, 0)
     # And the next invoice says one again, an older one too.
     _new(client, h, vendor, day(3), _line(item, 1, 1.5), verify=True)
-    assert costs() == (2, 20)
+    assert costs() == (1.5, 15)
 
 
 def test_one_barcode_is_one_item_however_it_is_typed(client, h, vendor, day):
@@ -736,9 +712,9 @@ def test_an_item_an_invoice_brings_back_is_that_invoices(client, h, vendor, day,
                 _new_line("9", "New", 2, unit_cost=1.5), verify=True)
     back, new = (_item(client, h, {"id": line["item_id"]}) for line in bill["lines"])
     assert back["id"] == item["id"]
-    for one, cost in ((back, 1.5 if on == 1 else 1), (new, 1.5)):
+    for one in (back, new):
         assert (one["cost"], one["vendor_id"], one["price_to_check"]) == (
-            cost, zeta, False)
+            1.5, zeta, False)
 
 
 @pytest.mark.parametrize("bought, typed, single, carton", [
@@ -1171,8 +1147,7 @@ def test_verifying_is_a_box_of_its_own(client, h, vendor, day, test_store_id):
     eh = {"Authorization": f"Bearer {token}"}
     _new(buyer, eh, vendor, day(), _line(item), verify=True, code=403)
     bill = _new(buyer, eh, vendor, day(), _line(item, 5, 1.9))
-    for verify in (True, False):
-        _put(buyer, eh, bill, 403, verify=verify)
+    _put(buyer, eh, bill, 403, verify=True)
     _put(client, h, bill, verify=True)
     assert _item(client, h, item)["cost"] == 1.9
     # The buyer may correct it; then it waits for somebody who may verify.
@@ -1277,3 +1252,14 @@ def test_the_registers_words_for_a_code_the_price_book_does_not_have(
     # Known by the price book: its own words are used.
     _add(client, h, code)
     assert _call(client, h, "get", f"/products/lookup?code={code}")["register_item"] is None
+
+
+def test_an_items_vendor_is_the_first_one_it_came_from(client, h, vendor):
+    """Another vendor's invoice says its cost, and nothing of its vendor."""
+    item = _add(client, h, "100")
+    assert item["vendor_id"] is None
+    _new(client, h, vendor, "2026-12-01", _line(item, 1, 2), verify=True)
+    other = _call(client, h, "post", "/vendors", 201, name="Another")["vendor"]["id"]
+    _new(client, h, other, "2026-12-02", _line(item, 1, 3), verify=True)
+    now = _item(client, h, item)
+    assert (now["vendor_id"], now["cost"]) == (vendor, 3)

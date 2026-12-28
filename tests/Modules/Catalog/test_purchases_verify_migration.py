@@ -36,6 +36,46 @@ BEFORE = (
     "(4, 7, 4, 11, '', 1, 'each', 1, 400, 400, NULL, NULL)",
 )
 
+# What the stock was worked out of: each count and its day, each line and
+# the day of its invoice.
+STOCK = (
+    "CREATE TABLE retail_purchase_invoice (id INTEGER PRIMARY KEY, store_id "
+    "INTEGER, invoice_date DATE, subtotal_cents BIGINT, tax_cents BIGINT, "
+    "other_cents BIGINT, paid_from_register BOOLEAN, created_at DATETIME)",
+    "CREATE TABLE retail_purchase_invoice_line (id INTEGER PRIMARY KEY, "
+    "store_id INTEGER, invoice_id INTEGER, item_id INTEGER, description "
+    "VARCHAR, quantity FLOAT, buy_unit VARCHAR, units_per_case INTEGER, "
+    "is_return BOOLEAN, unit_cost_cents BIGINT, line_total_cents BIGINT, "
+    "shelf_item_id INTEGER, shelf_units INTEGER, came_after_count_at DATETIME)",
+    "CREATE TABLE retail_item_count (id INTEGER PRIMARY KEY, store_id INTEGER, "
+    "item_id INTEGER, quantity FLOAT, counted_at DATETIME, counted_on DATE)",
+    "INSERT INTO retail_purchase_invoice VALUES "
+    "(1, 7, '2026-12-01', 0, 0, 0, 0, '2026-12-01 10:00:00.000000'), "
+    "(2, 7, '2026-12-05', 0, 0, 0, 0, '2026-12-05 10:00:00.000000'), "
+    "(3, 7, '2026-12-09', 0, 0, 0, 0, '2026-12-09 10:00:00.000000'), "
+    "(4, 8, '2026-12-09', 0, 0, 0, 0, '2026-12-09 10:00:00.000000')",
+    "INSERT INTO retail_item_count VALUES "
+    # Counted twice: only the newest goes on. Counted at noon on the 5th.
+    "(1, 7, 11, 50, '2026-11-01 12:00:00.000000', '2026-11-01'), "
+    "(2, 7, 11, 60, '2026-12-05 12:00:00.000000', '2026-12-05'), "
+    "(3, 7, 12, 5, '2026-12-01 12:00:00.000000', '2026-12-01'), "
+    "(4, 7, 13, 5, '2026-12-20 12:00:00.000000', '2026-12-20')",
+    "INSERT INTO retail_purchase_invoice_line VALUES "
+    "(1, 7, 1, 11, '', 9, 'each', NULL, 0, 0, 0, 11, 1, NULL), "
+    # The day of the count: before it, after it, after an older count.
+    "(2, 7, 2, 11, '', 1, 'each', NULL, 0, 0, 0, 11, 1, NULL), "
+    "(3, 7, 2, 11, '', 2, 'each', NULL, 0, 0, 0, 11, 1, '2026-12-05 13:00:00.000000'), "
+    "(4, 7, 2, 11, '', 4, 'each', NULL, 0, 0, 0, 11, 1, '2026-12-05 11:00:00.000000'), "
+    # Later: two cases of 24, one sent back, a carton of 10 of item 12.
+    "(5, 7, 3, 11, '', 2, 'case', 24, 0, 0, 0, NULL, NULL, NULL), "
+    "(6, 7, 3, 11, '', 1, 'each', 24, 1, 0, 0, 11, 1, NULL), "
+    "(7, 7, 3, 99, '', 3, 'each', NULL, 0, 0, 0, 12, 10, NULL), "
+    "(8, 7, 3, 13, '', 6, 'each', NULL, 0, 0, 0, 13, 1, NULL), "
+    "(9, 7, 3, NULL, 'Fee', 1, 'each', NULL, 0, 0, 0, NULL, NULL, NULL), "
+    # Another store's.
+    "(10, 8, 4, 11, '', 100, 'each', NULL, 0, 0, 0, 11, 1, NULL)",
+)
+
 
 def _module():
     spec = importlib.util.spec_from_file_location(PATH.stem, PATH)
@@ -73,12 +113,12 @@ def test_every_old_invoice_is_verified_as_of_its_save(monkeypatch):
         assert all(r.verified_at for r in rows[1:])
         lines = conn.execute(sa.text(
             "SELECT invoice_id, description, is_return, line_total_cents, "
-            f"shelf_item_id, shelf_units, new_code FROM {m.LINE} ORDER BY id")).all()
+            f"shelf_item_id, new_code FROM {m.LINE} ORDER BY id")).all()
         assert [tuple(r) for r in lines] == [
-            (1, "", 0, 1000, 11, 1, ""), (2, "", 0, 1000, 12, 10, ""),
-            (3, "", 0, 1000, 11, 1, ""), (4, "", 1, 400, 11, 1, ""),
-            (3, "Other charges", 0, 250, None, None, ""),
-            (4, "Other charges", 1, 50, None, None, ""),
+            (1, "", 0, 1000, 11, ""), (2, "", 0, 1000, 12, ""),
+            (3, "", 0, 1000, 11, ""), (4, "", 1, 400, 11, ""),
+            (3, "Other charges", 0, 250, None, ""),
+            (4, "Other charges", 1, 50, None, ""),
         ]
         # The columns are the models' own.
         for table, model in (
@@ -92,6 +132,32 @@ def test_every_old_invoice_is_verified_as_of_its_save(monkeypatch):
         m.downgrade()
         assert "verified_at" not in {
             c["name"] for c in sa.inspect(conn).get_columns(m.INVOICE)}
+
+
+def test_what_came_since_a_count_is_written_on_it(monkeypatch):
+    """No shelf moves: on hand is what it was before."""
+    from api.Modules.Catalog.Models import ItemCount
+    m = _module()
+    with sa.create_engine("sqlite://").begin() as conn:
+        for sql in STOCK:
+            conn.execute(sa.text(sql))
+        monkeypatch.setattr(m, "op", Operations(MigrationContext.configure(conn)))
+        monkeypatch.setattr(m, "USER", "nobody")
+        rows = f"SELECT id, received FROM {m.COUNT} ORDER BY id"
+        m.upgrade()
+        assert [tuple(r) for r in conn.execute(sa.text(rows))] == [
+            (1, 0), (2, 2 + 48 - 1), (3, 30), (4, 0)]
+        conn.execute(sa.text(f"UPDATE {m.COUNT} SET received = 7 WHERE id = 2"))
+        m.upgrade()             # a second run writes over nothing
+        assert conn.execute(sa.text(
+            f"SELECT received FROM {m.COUNT} WHERE id = 2")).scalar() == 7
+        [made] = [c for c in sa.inspect(conn).get_columns(m.COUNT)
+                  if c["name"] == "received"]
+        ours = ItemCount.__table__.columns["received"]
+        assert (made["nullable"], str(made["type"])) == (ours.nullable, str(ours.type))
+        m.downgrade()
+        assert "received" not in {
+            c["name"] for c in sa.inspect(conn).get_columns(m.COUNT)}
 
 
 def test_it_imports_no_application_code():

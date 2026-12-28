@@ -50,6 +50,14 @@
   transition: background var(--ds-dur-fast, 120ms) ease;
 }
 
+/* It stays in sight under a long list. */
+.footer {
+  position: sticky;
+  bottom: 0;
+  padding: 0.55rem 0.85rem;
+  background: var(--db-surface-2);
+}
+
 /* The row Enter would take. */
 .row[data-active] {
   background: var(--db-neon-glow-15);

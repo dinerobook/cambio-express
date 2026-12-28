@@ -389,60 +389,109 @@ def test_what_only_went_back_brings_no_deleted_item_back(client, h, vendor, day)
     assert _call(client, h, "get", "/items")["rows"] == []
 
 
-@pytest.mark.parametrize("at_once", [True, False])
-@pytest.mark.parametrize("after", [True, False])
-def test_a_deleted_cartons_goods_are_asked_about_on_another_date(
-    client, h, vendor, day, at_once, after,
-):
-    """Its goods stay on the single's shelf, but the single was counted
-    on the new date: did they come before that count or after it?"""
-    single = _add(client, h, "1", name="Pack")
-    carton = _add(client, h, "2", pack_of_item_id=single["id"], pack_units=10)
-    bill = _new(client, h, vendor, day(3), _line(carton, 2, 20), verify=True)
-    _count(client, h, single, 5)
-    _deleted(client, h, carton)
-    if not at_once:         # twice, and the whole form, as the page sends it
-        for tax in (0, 1):
-            bill = _put(client, h, bill, **{
-                **_as_sent(bill), "invoice_date": day(), "tax": tax, "verify": None})
-        assert _on_hand(client, h, single) == 5
-    asked = _put(client, h, bill, 409, invoice_date=day(), verify=True)
-    assert (asked["code"], asked["item"]) == ("counted_same_day", "Pack")
-    bill = _put(client, h, bill, invoice_date=day(), verify=True, came_after_count=after)
-    assert _on_hand(client, h, single) == (25 if after else 5)
-    # Said once, it holds until the date moves again.
-    bill = _put(client, h, bill, tax=2, verify=True)
-    assert _on_hand(client, h, single) == (25 if after else 5)
+def _another_quantity(client, h, bill, item):
+    line = {**_as_sent(bill)["lines"][0], "quantity": 5}
+    _put(client, h, bill, lines=[line])
+    _put(client, h, bill, verify=True)
 
 
-@pytest.mark.parametrize("at_once", [True, False])
-@pytest.mark.parametrize("how", ["taken off", "linked later", "linked to another"])
-def test_a_date_corrected_moves_no_goods_to_another_shelf(
-    client, h, vendor, day, how, at_once,
+def _to_the_piece(client, h, bill, item):
+    _put(client, h, bill, lines=[_line(item, 2, 1)], verify=True)
+
+
+def _sent_back_after_all(client, h, bill, item):
+    line = {**_as_sent(bill)["lines"][0], "is_return": True}
+    _put(client, h, bill, lines=[line], verify=True)
+
+
+def _taken_off_the_paper(client, h, bill, item):
+    _put(client, h, bill, lines=[], verify=True)
+
+
+def _on_the_day_of_the_count(client, h, bill, item):
+    _put(client, h, bill, invoice_date=str(utc_now().date()))
+    _put(client, h, bill, invoice_date="2026-01-02", verify=True)
+
+
+def _deleted_bill(client, h, bill, item):
+    _call(client, h, "delete", f"/invoices/{bill['id']}")
+
+
+@pytest.mark.parametrize("what", [
+    _another_quantity, _to_the_piece, _sent_back_after_all,
+    _taken_off_the_paper, _on_the_day_of_the_count,
+    _deleted_bill,
+])
+@pytest.mark.parametrize("counted_again", [False, True])
+def test_after_verify_nothing_done_to_an_invoice_moves_the_stock(
+    client, h, vendor, day, what, counted_again,
 ):
-    """In one save with Verify, or saved by one person and verified by
-    another: 20 singles came in cartons, or 2 of what is a carton now.
-    They came after the count of the day the invoice is really of."""
+    """"Invoice delete ho toh stock per koi asar nahi hona chiya" (owner,
+    2026-12-28). 10 counted, 2 cases of 24 came."""
+    item = _add(client, h, UPC, name="Cola")
+    _count(client, h, item, 10)
+    line = _line(item, 2, 24, buy_unit="case", units_per_case=24)
+    bill = _new(client, h, vendor, day(), line, verify=True, came_after_count=True)
+    assert _on_hand(client, h, item) == 58
+    if counted_again:
+        _count(client, h, item, 50)
+    what(client, h, bill, item)
+    assert _on_hand(client, h, item) == (50 if counted_again else 58)
+
+
+def test_the_same_paper_entered_twice_counts_twice(client, h, vendor, day):
+    """The person counts the item again (owner, 2026-12-28: "yeh hamara
+    masla nahi ha")."""
+    item = _add(client, h, UPC, name="Cola")
+    _count(client, h, item, 10)
+    line = _line(item, 2, 24, buy_unit="case", units_per_case=24)
+    for left in (58, 106):
+        bill = _new(client, h, vendor, day(), line, verify=True, came_after_count=True)
+        assert _on_hand(client, h, item) == left
+        _call(client, h, "delete", f"/invoices/{bill['id']}")
+    _count(client, h, item, 58)
+    assert _on_hand(client, h, item) == 58
+
+
+def test_an_item_added_after_verify_goes_in_at_the_next_one(client, h, vendor, day):
+    """The one that was forgotten; what is in already does not go in again,
+    on a second line neither."""
+    cola, chips = _add(client, h, "1"), _add(client, h, "2")
+    for item in (cola, chips):
+        _count(client, h, item, 10)
+    bill = _new(client, h, vendor, day(), _line(cola, 5), verify=True,
+                came_after_count=True)
+    _put(client, h, bill, lines=[_line(cola, 5), _line(cola, 3), _line(chips, 4)])
+    assert (_on_hand(client, h, cola), _on_hand(client, h, chips)) == (15, 10)
+    _put(client, h, bill, verify=True, came_after_count=True)
+    assert (_on_hand(client, h, cola), _on_hand(client, h, chips)) == (15, 14)
+
+
+@pytest.mark.parametrize("how", ["taken off", "linked later", "linked to another", "deleted"])
+def test_a_date_corrected_after_its_carton_was_set_up_another_way(
+    client, h, vendor, day, how,
+):
     single, other = _add(client, h, "1"), _add(client, h, "3")
     packed = {"pack_of_item_id": single["id"], "pack_units": 10}
     carton = _add(client, h, "2", **({} if how == "linked later" else packed))
     bill = _new(client, h, vendor, day(3), _line(carton, 2, 20), verify=True)
     for one in (single, other):
         _count(client, h, one, 5)
-    _call(client, h, "put", f"/items/{carton['id']}", **{
-        "taken off": {"pack_of_item_id": None}, "linked later": packed,
-        "linked to another": {"pack_of_item_id": other["id"], "pack_units": 10},
-    }[how])
-    if not at_once:
-        bill = _put(client, h, bill, invoice_date=day())
-    bill = _put(client, h, bill, **_as_sent(
-        bill, invoice_date=day(), verify=True, came_after_count=True))
-    assert (_on_hand(client, h, single), _on_hand(client, h, other)) == (
-        5 if how == "linked later" else 25, 5)
+    if how == "deleted":
+        _deleted(client, h, carton)
+    else:
+        _call(client, h, "put", f"/items/{carton['id']}", **{
+            "taken off": {"pack_of_item_id": None}, "linked later": packed,
+            "linked to another": {"pack_of_item_id": other["id"], "pack_units": 10},
+        }[how])
+    # The whole form, as the page sends it.
+    bill = _put(client, h, bill, **_as_sent(bill, invoice_date=day(), verify=True))
+    assert bill["verified_at"]
+    assert (_on_hand(client, h, single), _on_hand(client, h, other)) == (5, 5)
 
 
 def test_an_item_deleted_after_verify_stays_deleted(client, h, vendor, day):
-    """Its goods were on the shelf; a correction does not sell it again."""
+    """Its goods were in the stock; a correction does not sell it again."""
     item, other = _add(client, h, "1", name="Chips"), _add(client, h, "2")
     bill = _new(client, h, vendor, day(3), _line(item, 5, 2), _line(other), verify=True)
     _deleted(client, h, item)
@@ -454,15 +503,16 @@ def test_an_item_deleted_after_verify_stays_deleted(client, h, vendor, day):
     assert [row["id"] for row in _call(client, h, "get", "/items")["rows"]] == [other["id"]]
 
 
-def test_verify_undone_after_its_item_was_deleted(client, h, vendor, day):
-    """As if it never was verified: its goods wait again."""
+def test_changed_and_verified_again_after_its_item_was_deleted(client, h, vendor, day):
+    """Its goods went in once: the item stays deleted, and the invoice can
+    be verified again."""
     item = _add(client, h, "1", name="Chips")
     bill = _new(client, h, vendor, day(1), _line(item, 5, 2), verify=True)
     _deleted(client, h, item)
-    bill = _put(client, h, bill, verify=False)
-    assert (bill["lines"][0]["item_id"], bill["lines"][0]["new_code"]) == (None, "1")
-    assert _put(client, h, bill, verify=True)["lines"][0]["item_id"] == item["id"]
-    assert _item(client, h, item)["cost"] == 2
+    for change in ({"tax": 1}, {"verify": True}):
+        bill = _put(client, h, bill, **change)
+        assert (bill["lines"][0]["item_id"], bill["new_items"]) == (item["id"], 0)
+    assert _call(client, h, "get", "/items")["total"] == 0
 
 
 def test_a_deleted_item_without_a_department_is_finished_first(

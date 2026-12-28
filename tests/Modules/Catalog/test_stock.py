@@ -431,15 +431,15 @@ def test_an_invoice_of_the_day_of_the_count_asks_once(client, h, vendor):
     assert _stock(client, h, item)["on_hand"] == 10
     after = _buy(client, h, vendor, "2026-12-01", "c", line, came_after_count=True)
     assert _stock(client, h, item)["on_hand"] == 14
-    # Saved again: it was answered.
+    # Its goods are in the stock: corrected, it moves nothing and asks
+    # nothing.
     url = f"/invoices/{after['invoice']['id']}"
-    _call(client, h, "put", url, lines=[{**line, "quantity": 5}])
-    assert _stock(client, h, item)["on_hand"] == 15
-    # A new date is a new question; another day needs none.
-    _call(client, h, "put", url, invoice_date="2026-12-02")
-    assert _stock(client, h, item)["on_hand"] == 15
-    assert _call(client, h, "put", url, 409, invoice_date="2026-12-01")["code"] == (
-        "counted_same_day")
+    for change in (
+        {"lines": [{**line, "quantity": 5}]},
+        {"invoice_date": "2026-12-02"}, {"invoice_date": "2026-12-01"},
+    ):
+        assert _call(client, h, "put", url, **change)["verified_now"]
+        assert _stock(client, h, item)["on_hand"] == 14
     assert before["invoice"]["line_count"] == 1
 
 
@@ -507,13 +507,12 @@ def _today(test_store_id, ahead=0):
         return store_local_today(db.session, test_store_id) + timedelta(days=ahead)
 
 
-def test_an_invoice_dated_ahead_waits_for_its_day(client, h, test_store_id, vendor):
+def test_an_invoice_dated_ahead_counts_at_verify(client, h, test_store_id, vendor):
+    """Verified means the goods are here, whatever the paper says."""
     item = _add(client, h, "1")
     _count(item, 50)
     line = {"item_id": item["id"], "quantity": 4, "unit_cost": 1}
     _buy(client, h, vendor, _today(test_store_id, 1).isoformat(), "a", line)
-    assert _stock(client, h, item)["on_hand"] == 50
-    _buy(client, h, vendor, _today(test_store_id).isoformat(), "b", line)
     assert _stock(client, h, item)["on_hand"] == 54
 
 
@@ -570,19 +569,27 @@ def test_linking_a_carton_or_taking_it_off_keeps_the_stock(
     assert left() == 80
 
 
-def test_a_wrong_number_in_a_carton_is_corrected(client, h, test_store_id, vendor):
-    """For what came and what sold on its single's shelf. What sold before
-    it was linked is on the count; a new count settles that."""
+def test_another_number_in_a_carton_moves_no_stock(client, h, test_store_id, vendor):
+    """What came and what sold was counted by the old number. The new one
+    counts from now on; a new count puts the shelf right."""
     pack = _add(client, h, "1")
     carton = _add(client, h, "2", pack_of_item_id=pack["id"], pack_units=10)
     _count(pack, 100)
     _sell(test_store_id, "2", _on(5), 3)
-    _buy(client, h, vendor, "2026-12-03", "a",
-         {"item_id": carton["id"], "quantity": 2, "unit_cost": 10})
-    assert _stock(client, h, pack)["on_hand"] == 100 + 20 - 30
+    line = {"item_id": carton["id"], "quantity": 2, "unit_cost": 10}
+    _buy(client, h, vendor, "2026-12-03", "a", line)
+    left = lambda: _stock(client, h, pack)["on_hand"]
+    assert left() == 100 + 20 - 30
     # The page sends the code with it, as it was.
     _call(client, h, "put", f"/items/{carton['id']}", pack_units=5, pos_code="2")
-    assert _stock(client, h, pack)["on_hand"] == 100 + 10 - 15
+    assert left() == 90
+    _sell(test_store_id, "2", _on(6), 1)
+    assert left() == 85
+    _buy(client, h, vendor, "2026-12-04", "b", line)
+    assert left() == 95
+    # A new code and a new number in one save.
+    _call(client, h, "put", f"/items/{carton['id']}", pack_units=6, pos_code="22")
+    assert left() == 95
 
 
 def test_a_roll_and_its_can_are_two_items(client, h, test_store_id, vendor):
@@ -639,7 +646,7 @@ def test_a_number_corrected_on_another_single_moves_the_first_ones_shelf_not(
 def test_an_invoice_deleted_after_its_carton_was_linked_or_taken_off(
     client, h, vendor,
 ):
-    """Its goods come off the shelf they went on, and no other."""
+    """Neither moves the shelf, nor another one."""
     pack, carton = _add(client, h, "1"), _add(client, h, "2")
     _count(pack, 100)
     left = lambda: _stock(client, h, pack)["on_hand"]
@@ -652,13 +659,11 @@ def test_an_invoice_deleted_after_its_carton_was_linked_or_taken_off(
     assert left() == 150
     # Saved again after the link: still not the single's.
     _call(client, h, "put", f"/invoices/{alone['id']}", lines=[line])
-    assert left() == 150
     _call(client, h, "delete", f"/invoices/{alone['id']}")
     assert left() == 150
     _call(client, h, "put", url, pack_of_item_id=None)
-    assert left() == 150
     _call(client, h, "delete", f"/invoices/{linked['id']}")
-    assert left() == 100
+    assert left() == 150
 
 
 def test_a_carton_gets_a_new_scan_code(client, h, test_store_id):

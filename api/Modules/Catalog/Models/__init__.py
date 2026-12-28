@@ -271,6 +271,9 @@ class ItemCount(Base):
     counted_at = Column(DateTime, nullable=False, default=utc_now)
     # The store's own day it was counted on.
     counted_on = Column(Date, nullable=False)
+    # What verified invoices brought since, in singles, minus what went
+    # back (``invoice_lines.put_in_stock``).
+    received    = Column(Float, nullable=False, default=0.0, server_default="0")
     # Sold since the count, in singles, under a scan code the item no
     # longer has, or before it was linked (``stock.keep_shelves``).
     sold_before = Column(Float, nullable=False, default=0.0, server_default="0")
@@ -367,8 +370,8 @@ class PurchaseInvoice(Base):
     # back to NULL.
     verified_at      = Column(DateTime, nullable=True)
     verified_by_name = Column(String(120), nullable=False, default="", server_default="")
-    # When it counted for the first time; a correction keeps it, an Undo
-    # of that first time takes it off.
+    # When it counted for the first time. It stays: the stock and the
+    # price book heard it then, and hear nothing twice.
     first_verified_at = Column(DateTime, nullable=True)
     __table_args__ = (
         UniqueConstraint("store_id", "vendor_id", "invoice_number"),
@@ -440,17 +443,12 @@ class PurchaseInvoiceLine(Base):
     units_per_case  = Column(Integer, nullable=True)
     # Goods that went back to the vendor.
     is_return       = Column(Boolean, nullable=False, default=False, server_default=false())
-    # Set when these goods came after a count made on the same day: they
-    # add to that count, never to one made later.
-    came_after_count_at = Column(DateTime, nullable=True)
-    # Whose shelf the goods went on and how many singles each is: the
-    # item's own, or its single's for a carton. Written when the invoice
-    # is verified: a carton linked or taken off later moves no goods of
-    # the past. NULL = never verified yet.
+    # Whose stock the goods went in when the line was verified for the
+    # first time: the item's own, or its single's for a carton. NULL = not
+    # yet; what is in goes in no second time.
     shelf_item_id = Column(
         Integer, ForeignKey("retail_price_book_item.id"), nullable=True,
     )
-    shelf_units   = Column(Integer, nullable=True)
     unit_cost_cents = Column(BigInteger, nullable=False, default=0)
     unit_cost       = DollarView("unit_cost_cents")
     # Stored (not derived) so the operator can key the printed
@@ -466,11 +464,6 @@ class PurchaseInvoiceLine(Base):
         """What it puts on the invoice: minus for goods sent back."""
         cents = int(self.line_total_cents or 0)
         return -cents if self.is_return else cents
-
-    @property
-    def shelf(self) -> int:
-        """The item whose stock these goods are."""
-        return int(self.shelf_item_id or self.item_id)
 
     @property
     def units(self) -> float:

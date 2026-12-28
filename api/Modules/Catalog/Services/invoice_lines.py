@@ -9,24 +9,22 @@
   lines have it. Made somewhere else meanwhile: the line is that item's.
 * An item deleted while its goods wait on an unverified invoice is such
   a code again (``waiting_lines.py``).
-* The goods go on a shelf when the invoice is verified
-  (``shelf_item_id``: the item's own, or its single's for a carton).
-  Empty = never verified yet. Goods once on a shelf stay on that one,
-  also when the item becomes a carton later.
+* The goods go in the stock once, when their line is verified for the
+  first time (``put_in_stock``; ``shelf_item_id``: whose stock, the
+  item's own or its single's for a carton). Empty = not yet. Nothing done
+  to the invoice after that moves it.
 * An item counted on the invoice's own date: were these goods on the
   shelf by then, or did they come (or go back) after it? The person says
-  it once (``CountQuestion``, ``came_after_count``), so stock never
-  counts them twice. The answer is each line's own.
+  it (``CountQuestion``, ``came_after_count``), so stock never counts
+  them twice.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime
 from typing import Any, Iterable
 
 from sqlalchemy.orm import Session
 
-from api.Core.Clock import utc_now
 from api.Core.Money import to_cents
 from api.Modules.Catalog.Models import (
     PriceBookItem, PurchaseInvoice, PurchaseInvoiceLine, Vendor,
@@ -35,11 +33,12 @@ from api.Modules.Catalog.Services.barcodes import clean_code, keys_of
 from api.Modules.Catalog.Services.errors import (
     CatalogConflictError, CatalogNotFoundError, CountQuestion,
 )
+from api.Modules.Catalog.Services.item_costs import family_root, pack_size
 from api.Modules.Catalog.Services.items import create_item
 from api.Modules.Catalog.Services.prices import By
 from api.Modules.Catalog.Services.products import lookup_scan_codes
 from api.Modules.Catalog.Services.register_items import sold_as_they_are
-from api.Modules.Catalog.Services.stock import counted_on_day
+from api.Modules.Catalog.Services.stock import last_counts
 from api.Modules.Catalog.Services.waiting_lines import as_new
 from api.Modules.DayClose.Models import Department
 
@@ -94,11 +93,11 @@ def build_lines(
     db: Session, store_id: int, lines: list[dict[str, Any]],
     before: Iterable[PurchaseInvoiceLine] = (),
 ) -> list[PurchaseInvoiceLine]:
-    """``before``: the lines these replace. Goods already on a shelf
-    stay on it, with what was said about the count."""
-    on_shelf = {
-        int(line.item_id): line for line in before
-        if line.item_id is not None and line.shelf_item_id is not None
+    """``before``: the lines these replace. What is in the stock already
+    does not go in again."""
+    in_stock = {
+        int(line.item_id): line.shelf_item_id for line in before
+        if line.item_id is not None
     }
     out: list[PurchaseInvoiceLine] = []
     for line, item in zip(lines, _items_of(db, store_id, lines)):
@@ -106,16 +105,13 @@ def build_lines(
         quantity = float(line.get("quantity") or 1.0)
         unit_cost_cents = to_cents(line.get("unit_cost") or 0)
         line_total, price = line.get("line_total"), line.get("new_price")
-        was = on_shelf.get(int(item.id)) if item is not None else None
         code = "" if item is not None else clean_code(line.get("new_code"))
         out.append(PurchaseInvoiceLine(
             store_id=store_id,
             item_id=item.id if item is not None else None,
             item=item,
-            shelf_item_id=was.shelf_item_id if was is not None else None,
-            shelf_units=was.shelf_units if was is not None else None,
-            came_after_count_at=(
-                was.came_after_count_at if was is not None else None
+            shelf_item_id=(
+                in_stock.get(int(item.id)) if item is not None else None
             ),
             description=str(line.get("description") or "").strip(),
             new_code=code,
@@ -263,12 +259,7 @@ def make_new_items(
     return made
 
 
-# ── The shelf ──────────────────────────────────────────────
-
-# What was said about the count of a day no longer holds: the invoice has
-# another date now. Older than every count, so read as an answer it says
-# "before".
-_ASK_AGAIN = datetime(1970, 1, 1)
+# ── The stock ──────────────────────────────────────────────
 
 
 def check_cases(invoice: PurchaseInvoice) -> None:
@@ -279,60 +270,41 @@ def check_cases(invoice: PurchaseInvoice) -> None:
             )
 
 
-def put_on_shelves(
-    db: Session, invoice: PurchaseInvoice, answer: bool | None, *,
-    moved: bool,
+def put_in_stock(
+    db: Session, invoice: PurchaseInvoice, answer: bool | None,
 ) -> None:
-    """The goods of a verified invoice go on their shelves. Some of them
-    were counted on its own date: did they come after? What was already
-    said stays, unless the invoice has another date now (``moved``)."""
-    lines = [line for line in invoice.lines if line.item is not None]
-    known = {} if moved else {
-        line.shelf: line.came_after_count_at
-        for line in lines if line.shelf_item_id is not None
-        and line.came_after_count_at != _ASK_AGAIN
-    }
-    fresh: dict[int, list[PurchaseInvoiceLine]] = {}
-    for line in lines:
-        if line.shelf_item_id is None:
-            line.shelf_item_id = line.item.pack_of_item_id or line.item.id
-            line.shelf_units = (
-                line.item.pack_units if line.item.pack_of_item_id else 1
-            )
-        line.came_after_count_at = known.get(line.shelf)
-        if line.shelf not in known:
-            fresh.setdefault(line.shelf, []).append(line)
-    counted = counted_on_day(
-        db, int(invoice.store_id), set(fresh), invoice.invoice_date,
+    """The goods go on top of the last count, each line once. Not those
+    of before it: they were counted. Of the very day of the count:
+    ``answer`` = did they come after it?"""
+    fresh = [
+        line for line in invoice.lines
+        if line.item is not None and line.shelf_item_id is None
+    ]
+    for line in fresh:
+        line.shelf_item_id = family_root(line.item)
+    counts = last_counts(
+        db, int(invoice.store_id), {int(line.shelf_item_id) for line in fresh},
     ) if fresh else {}
-    if not counted:
-        return
-    if answer is None:
-        raise CountQuestion(min(counted.values()), len(counted) - 1)
-    now = utc_now()
-    for shelf in counted:
-        for line in fresh[shelf]:
-            line.came_after_count_at = now if answer else None
-
-
-def ask_again(invoice: PurchaseInvoice) -> None:
-    """Its date changed while it is not verified: the count of the new
-    one is asked about when it is. The goods stay on the shelf they went
-    on, as they do when both are done in one save."""
-    for line in invoice.lines:
-        if line.shelf_item_id is not None:
-            line.came_after_count_at = _ASK_AGAIN
-
-
-def off_the_shelves(invoice: PurchaseInvoice) -> None:
-    """Verifying it is undone: its goods never were on a shelf."""
-    for line in invoice.lines:
-        line.shelf_item_id = line.shelf_units = line.came_after_count_at = None
-    as_new(invoice.lines)
+    same_day = [
+        shelf for shelf, count in counts.items()
+        if count.counted_on == invoice.invoice_date
+    ]
+    if same_day and answer is None:
+        names = db.query(PriceBookItem.name).filter(PriceBookItem.id.in_(same_day))
+        raise CountQuestion(min(str(name) for (name,) in names), len(same_day) - 1)
+    for line in fresh:
+        count = counts.get(int(line.shelf_item_id))
+        if count is not None and (
+            answer if count.counted_on == invoice.invoice_date
+            else count.counted_on < invoice.invoice_date
+        ):
+            units = line.units * pack_size(line.item)
+            count.received = float(count.received or 0) + (
+                -units if line.is_return else units
+            )
 
 
 __all__ = [
-    "NewItem", "ask_again", "build_lines", "check_cases", "live_departments",
-    "make_new_items", "new_items", "off_the_shelves", "put_on_shelves",
-    "sold_by_now", "to_finish",
+    "NewItem", "build_lines", "check_cases", "live_departments",
+    "make_new_items", "new_items", "put_in_stock", "sold_by_now", "to_finish",
 ]

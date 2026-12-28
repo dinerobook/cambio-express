@@ -15441,8 +15441,11 @@ export interface components {
             tax?: number | null;
             /** Vendor Id */
             vendor_id?: number | null;
-            /** Verify */
-            verify?: boolean | null;
+            /**
+             * Verify
+             * @default false
+             */
+            verify: boolean;
         };
         /** InvoiceWriteRequest */
         InvoiceWriteRequest: {
