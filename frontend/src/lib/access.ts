@@ -197,7 +197,8 @@ export const ROUTE_ACCESS: RouteAccess[] = [
   // price book's.
   { path: "/purchase-invoices", perm: "purchases.read" },
   { path: "/purchase-invoices/new", perm: "purchases.create" },
-  { path: "/purchase-invoices/:id", perm: "purchases.update" },
+  // To look at one; changing it takes the Edit box (the page asks).
+  { path: "/purchase-invoices/:id", perm: "purchases.read" },
   { path: "/retail-pl", perm: "monthly.read" },
 
   // ── Reports ────────────────────────────────────────────────

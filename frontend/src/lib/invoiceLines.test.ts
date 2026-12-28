@@ -235,7 +235,7 @@ describe("a saved line", () => {
       saved({ item_id: null, item_name: "", item_pos_code: "", item_case_size: null, item_case_cost: null, item_cost: null, item_price: null, description: "Fuel charge", buy_unit: "each", units_per_case: null, quantity: 1, unit_cost: 2.21, line_total: 2.21 }),
       saved({ item_id: null, item_name: "", item_pos_code: "", item_case_size: null, item_case_cost: null, item_cost: null, item_price: null, description: "Spark", new_code: "070000000012", new_department_id: 2, new_price: 2.49, units_per_case: 12 }),
     ]) {
-      expect(lineBody(lineFromDetail(line, false))).toEqual({
+      expect(lineBody(lineFromDetail(line))).toEqual({
         item_id: line.item_id,
         description: line.description, new_code: line.new_code,
         new_department_id: line.new_department_id, new_price: line.new_price,
@@ -254,7 +254,7 @@ describe("a saved line", () => {
   });
 
   it("one saved without a cost still takes the price book's", () => {
-    const line = lineFromDetail(saved({ unit_cost: 0, line_total: 0 }), false);
+    const line = lineFromDetail(saved({ unit_cost: 0, line_total: 0 }));
     expect(withUnit(line, "each").cost).toBe(0.85);
   });
 });

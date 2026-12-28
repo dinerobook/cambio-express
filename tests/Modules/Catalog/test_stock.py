@@ -516,6 +516,22 @@ def test_an_invoice_dated_ahead_counts_at_verify(client, h, test_store_id, vendo
     assert _stock(client, h, item)["on_hand"] == 54
 
 
+@pytest.mark.parametrize("ahead", [1, 9])
+@pytest.mark.parametrize("came_after, left", [(False, 34), (True, 58)])
+def test_dated_ahead_and_counted_today_is_asked_about(
+    client, h, test_store_id, vendor, ahead, came_after, left,
+):
+    """The goods are here, so they are of today: before the count, or
+    after it?"""
+    item, day = _add(client, h, "1"), _today(test_store_id, ahead).isoformat()
+    _call(client, h, "post", f"/items/{item['id']}/count", quantity=34)
+    line = {"item_id": item["id"], "quantity": 24, "unit_cost": 1}
+    asked = _buy(client, h, vendor, day, "a", line, status=409)
+    assert asked["code"] == "counted_same_day"
+    _buy(client, h, vendor, day, "a", line, came_after_count=came_after)
+    assert _stock(client, h, item)["on_hand"] == left
+
+
 def test_a_new_scan_code_keeps_the_stock(client, h, test_store_id, vendor):
     item, same = _add(client, h, "1"), _add(client, h, "9")
     line = {"item_id": item["id"], "quantity": 4, "unit_cost": 1}

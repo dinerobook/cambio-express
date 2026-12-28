@@ -14,7 +14,16 @@ Goods go in the stock once, when their invoice is verified: what came
 since an item was counted is written on that count (``received``), where
 it was worked out of the invoices on every read. A line in the stock says
 whose (``shelf_item_id``). ``shelf_units`` and ``came_after_count_at`` of
-a line are read here for the last time; the columns stay, unused.
+a line are read here for the last time; the columns stay, unused. Goods
+of an invoice dated ahead waited for that day until now; they are here,
+so they go in too.
+
+An invoice said its items' cost twice, from its own date and from the day
+it was saved. The second becomes the store's own, as if typed: else an
+invoice of a day between the two would be taken for the older one.
+
+The list of invoices, newest first, reads an index of its own: a page of
+it is as quick in a store with two hundred thousand of them.
 
 Additive and idempotent.
 
@@ -39,7 +48,9 @@ depends_on: Union[str, Sequence[str], None] = None
 
 INVOICE = "retail_purchase_invoice"
 LINE = "retail_purchase_invoice_line"
+COST = "retail_item_cost"
 COUNT = "retail_item_count"
+BY_DATE = "ix_retail_purchase_invoice_store_id_invoice_date"
 USER = "tenancy_user"
 
 
@@ -48,6 +59,10 @@ def _columns(table: str) -> set[str]:
     if not insp.has_table(table):
         return set()
     return {c["name"] for c in insp.get_columns(table)}
+
+
+def _has_index() -> bool:
+    return BY_DATE in {i["name"] for i in inspect(op.get_bind()).get_indexes(INVOICE)}
 
 
 def _text(name: str, length: int) -> sa.Column:
@@ -111,6 +126,13 @@ def _fill(now: datetime) -> None:
         )
 
 
+def _fill_costs() -> None:
+    op.execute(
+        f"UPDATE {COST} SET invoice_id = NULL WHERE from_date > (SELECT "
+        f"bill.invoice_date FROM {INVOICE} AS bill WHERE bill.id = {COST}.invoice_id)"
+    )
+
+
 def _fill_received() -> None:
     """What the invoices brought since the newest count of each item."""
     op.execute(
@@ -143,11 +165,17 @@ def upgrade() -> None:
                 batch.add_column(column)
     if added and _columns(LINE):
         _fill(now)
+    if added and _columns(COST):
+        _fill_costs()
     if counted and _columns(LINE):
         _fill_received()
+    if _columns(INVOICE) and not _has_index():
+        op.create_index(BY_DATE, INVOICE, ["store_id", "invoice_date", "id"])
 
 
 def downgrade() -> None:
+    if _columns(INVOICE) and _has_index():
+        op.drop_index(BY_DATE, table_name=INVOICE)
     for table, columns in _new_columns().items():
         have = _columns(table)
         names = [c.name for c in columns if c.name in have]

@@ -23,11 +23,12 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from datetime import date
 from typing import Any
 from unicodedata import normalize
 
-from sqlalchemy import case, func, or_
-from sqlalchemy.orm import Query, Session, contains_eager, selectinload
+from sqlalchemy import and_, case, func, or_
+from sqlalchemy.orm import Query, Session, selectinload
 
 from api.Core.Clock import iso_or_none, utc_now
 from api.Core.Database.lock_store import lock_store
@@ -40,7 +41,7 @@ from api.Modules.Catalog.Services.errors import (
     CatalogConflictError, CatalogNotFoundError, SameInvoiceQuestion,
 )
 from api.Modules.Catalog.Services.invoice_lines import (
-    build_lines, check_cases, make_new_items, put_in_stock,
+    build_lines, check_cases, going_in, make_new_items, put_in_stock,
 )
 from api.Modules.Catalog.Services.item_costs import put_costs
 from api.Modules.Catalog.Services.items import live_vendor
@@ -72,25 +73,37 @@ def invoices_query(
     vendor_id: int | None = None,
     tab: str = "",
     q: str = "",
+    start: date | None = None,
+    end: date | None = None,
     sort: str = "",
     direction: str = "desc",
 ) -> Query:
     """Filtered invoice query for the shared ``paginate()`` helper,
     newest invoice date first unless ``sort`` names a column."""
+    needle = q.strip()
     query = (
         db.query(PurchaseInvoice)
-          .join(Vendor, Vendor.id == PurchaseInvoice.vendor_id)
           .options(
-              contains_eager(PurchaseInvoice.vendor),
+              selectinload(PurchaseInvoice.vendor),
               selectinload(PurchaseInvoice.lines),
           )
           .filter(PurchaseInvoice.store_id == store_id)
     )
+    # Only when it is asked about: the count of a long list reads the
+    # index alone then.
+    if needle or sort.strip() == "vendor":
+        # Its own store said too: else every store's vendors are read.
+        query = query.join(Vendor, and_(
+            Vendor.id == PurchaseInvoice.vendor_id, Vendor.store_id == store_id,
+        ))
     if vendor_id is not None:
         query = query.filter(PurchaseInvoice.vendor_id == vendor_id)
     if tab in INVOICE_TABS:
         query = query.filter(INVOICE_TABS[tab])
-    needle = q.strip()
+    if start is not None:
+        query = query.filter(PurchaseInvoice.invoice_date >= start)
+    if end is not None:
+        query = query.filter(PurchaseInvoice.invoice_date <= end)
     if needle:
         query = query.filter(or_(
             PurchaseInvoice.invoice_number.icontains(needle, autoescape=True),
@@ -272,12 +285,13 @@ def _verify(
     line. Which items cost something else now."""
     made = make_new_items(db, invoice, by_name)
     check_cases(invoice)
-    put_in_stock(db, invoice, answer)
+    fresh = going_in(invoice)
+    put_in_stock(db, invoice, fresh, answer)
     invoice.verified_at = utc_now()
     invoice.verified_by_name = by_name[:120]
     if invoice.first_verified_at is None:
         invoice.first_verified_at = invoice.verified_at
-    changed = put_costs(db, invoice, by_name, made)
+    changed = put_costs(db, invoice, fresh, by_name)
     for item in made:
         # Its price was typed on the invoice, beside what it costs there:
         # it is decided.

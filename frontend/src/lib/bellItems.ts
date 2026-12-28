@@ -121,8 +121,7 @@ export const BELL_ITEMS: Record<BellKind, BellItemSpec> = {
     detail: (i, c) => t("bell.payUnplacedSince", { day: dayWords(i.day, c.storeDay) }),
     to: () => "/account/chart-of-accounts?tab=payments",
   },
-  // Goods that came in and count nowhere until somebody checks the
-  // invoice with the paper.
+  // Invoices nobody checked with the paper yet, or changed since.
   "purchases.to_verify": {
     icon: "check",
     title: (i) => counted(i.count, "bell.toVerifyOne", "bell.toVerifyMany"),

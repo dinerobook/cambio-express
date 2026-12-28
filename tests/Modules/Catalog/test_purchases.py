@@ -179,6 +179,18 @@ def test_an_invoice_beats_an_older_typed_cost_and_a_typed_one_stays(
     assert _item(client, h, item)["cost"] == 1.4
 
 
+def test_the_list_reads_its_own_store_only() -> None:
+    """With 50,000 stores (owner, 2026-12-28) a search read the vendors of
+    all of them, and the plain list counted through the vendors."""
+    from api.Modules.Catalog.Services.invoices import invoices_query
+    with db_session():
+        plain = str(invoices_query(db.session, 1))
+        assert "JOIN" not in plain
+        for asked in ({"q": "cola"}, {"sort": "vendor"}):
+            sql = str(invoices_query(db.session, 1, **asked))
+            assert "retail_vendor.store_id = " in sql
+
+
 def test_after_verify_an_invoice_moves_no_cost(client, h, day, vendor):
     """"item aur uski cost ka invoice se koi lena dena nahi ha" (owner,
     2026-12-28): what is wrong the person puts right on the item."""
@@ -200,12 +212,17 @@ def test_after_verify_an_invoice_moves_no_cost(client, h, day, vendor):
     for later in (
         dict(lines=[_each(a, 1, 1.9), _each(b, 2, 0.9)]),   # an amount
         dict(invoice_date=day(20)), dict(invoice_date=day()),
-        dict(lines=[_each(a, 1, 8)], verify=False), dict(),  # in two saves
-        dict(lines=[_each(b, 1, 0.9)]),                     # taken off, put back
+        dict(lines=[_each(a, 1, 8), _each(b, 1, 8)], verify=False), dict(),  # in two saves
         dict(lines=[_each(a, 1, 9), _each(b, 1, 9)]),
+        dict(lines=[_each(b, 1, 0.9)]),                     # taken off
     ):
         assert _call(client, h, "put", url, **later).get("items_cost_updated", 0) == 0
         assert costs() == said, later
+    # Put on it again, it is new there: its goods go in, and say a cost.
+    back = [_each(a, 1, 1.6), _each(b, 1, 0.9)]
+    assert _call(client, h, "put", url, lines=back)["items_cost_updated"] == 1
+    said = [1.6, 0.7, 110, 110, 150, 160]
+    assert costs() == said
     _call(client, h, "delete", url)
     _call(client, h, "delete", f"/invoices/{first['invoice']['id']}")
     assert costs() == said
@@ -272,6 +289,35 @@ def test_what_a_carton_may_hold(client, h):
     _call(client, h, "delete", f"/items/{b['id']}")
     now = _item(client, h, a)
     assert (now["pack_of_item_id"], now["pack_units"]) == (None, None)
+
+
+def test_a_deleted_carton_holds_no_carton(client, h):
+    """Nothing holds a carton, and a deleted one is no exception: its item
+    may become a carton itself, linked later or added as one."""
+    from api.Modules.Catalog.Models import PriceBookItem
+
+    def holds(item):
+        with db_session():
+            row = db.session.get(PriceBookItem, item["id"])
+            return row.pack_of_item_id, row.pack_units
+
+    can = _add(client, h, "1")
+    for code, add_again in (("2", False), ("3", True)):
+        six = _add(client, h, code)
+        box = _add(client, h, f"{code}0", pack_of_item_id=six["id"], pack_units=4)
+        _call(client, h, "delete", f"/items/{box['id']}")
+        assert holds(box) == (six["id"], 4)
+        linked = {"pack_of_item_id": can["id"], "pack_units": 6}
+        if add_again:
+            _call(client, h, "delete", f"/items/{six['id']}")
+            with db_session():      # deleted before cartons were let go of
+                db.session.get(PriceBookItem, box["id"]).pack_of_item_id = six["id"]
+                db.session.commit()
+            _add(client, h, code, **linked)
+        else:
+            _call(client, h, "put", f"/items/{six['id']}", **linked)
+        assert holds(six) == (can["id"], 6)
+        assert holds(box) == (None, None)
 
 
 # ── Prices to check ────────────────────────────────────────

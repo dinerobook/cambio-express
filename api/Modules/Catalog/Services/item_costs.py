@@ -7,8 +7,9 @@ then, so a sale of March is costed at March's cost
 
 * A cost typed on the item page or read from an import begins on the
   store's today (``prices.set_price_and_cost``).
-* **Verify writes what the paper says, once** (``put_costs``): what the
-  invoice's lines of the item came to, free goods included, over how many
+* **Verify writes what the paper says, once** (``put_costs``), as the
+  goods go in the stock: what the lines of the item that go in now
+  (``invoice_lines.going_in``) came to, free goods included, over how many
   single items that was, from the invoice's date on. It is today's cost
   too, unless a newer invoice said one. Goods sent back never change a
   cost, and neither does an invoice where the item was all free.
@@ -119,12 +120,12 @@ def family_of(db: Session, item: PriceBookItem) -> list[PriceBookItem]:
     return _families(db, int(item.store_id), [root])[root]
 
 
-def _bought(invoice: PurchaseInvoice) -> dict[int, Bought]:
-    """Family → what it came to on the invoice. Not one that was all
+def _bought(lines: Iterable[PurchaseInvoiceLine]) -> dict[int, Bought]:
+    """Family → what it came to on these lines. Not one that was all
     free, nor goods sent back."""
     out: dict[int, Bought] = {}
-    for line in invoice.lines:
-        if line.item is not None and not line.is_return:
+    for line in lines:
+        if not line.is_return:
             it = out.setdefault(family_root(line.item), Bought())
             it.total_cents += int(line.line_total_cents or 0)
             it.units += line.units * pack_size(line.item)
@@ -153,37 +154,36 @@ def _put_case(item: PriceBookItem, bought: Bought) -> None:
 
 
 def put_costs(
-    db: Session, invoice: PurchaseInvoice, by_name: str = "",
-    made: Iterable[PriceBookItem] = (),
+    db: Session, invoice: PurchaseInvoice,
+    lines: Iterable[PurchaseInvoiceLine], by_name: str = "",
 ) -> list[int]:
-    """The invoice is verified: what it says goes in the price book, for
-    each item once. ``made``: items this Verify made or brought back.
-    Which items cost something else now. No price changes: what is worth
-    a look is under Prices to check."""
+    """The invoice is verified: what these lines, whose goods go in the
+    stock now, say of their items goes in the price book. Which items
+    cost something else now. No price changes: what is worth a look is
+    under Prices to check."""
     db.flush()
     store_id, bill, now = int(invoice.store_id), int(invoice.id), utc_now()
     today = cost_today(db, store_id)
     since = min(invoice.invoice_date, today)
-    bought, fresh = _bought(invoice), {int(item.id) for item in made}
+    bought = _bought(lines)
     families = _families(db, store_id, bought)
-    rows: dict[int, list[ItemCost]] = {
-        int(one.id): [] for them in families.values() for one in them}
-    for row in db.query(ItemCost).filter(
-        ItemCost.item_id.in_(list(rows))
-    ).order_by(*_ORDER):
-        rows[int(row.item_id)].append(row)
+    # What was said of a later day: by an invoice (its id), or typed.
+    said: dict[int, list[int | None]] = {}
+    for item_id, by_bill in db.query(ItemCost.item_id, ItemCost.invoice_id).filter(
+        ItemCost.item_id.in_([one.id for them in families.values() for one in them]),
+        ItemCost.from_date > since,
+    ):
+        said.setdefault(int(item_id), []).append(by_bill)
 
     changed: list[int] = []
     for root, members in families.items():
         it = bought[root]
-        said = [row for item in members for row in rows[int(item.id)] if row.invoice_id]
-        if any(row.invoice_id == bill for row in said) and not any(
-            line.item_id in fresh for line in it.lines
-        ):
-            continue
-        newer = any(row.from_date > since for row in said)
+        newer = any(
+            by_bill not in (None, bill)
+            for item in members for by_bill in said.get(int(item.id), ())
+        )
         for item in members:
-            cents, its = it.cost_of(pack_size(item)), rows[int(item.id)]
+            cents = it.cost_of(pack_size(item))
             if item.vendor_id is None and invoice.vendor.is_active:
                 item.vendor_id = invoice.vendor_id
             if not cents:
@@ -193,7 +193,7 @@ def put_costs(
                 store_id=store_id, item_id=item.id, from_date=since,
                 cost_cents=cents, set_at=now, invoice_id=bill,
             ))
-            if not older and its and its[-1].from_date > since:
+            if not older and int(item.id) in said:
                 # A cost was typed after that day: this is said after it.
                 note_cost(db, item, cents)
             if not older or not item.case_size:

@@ -32,40 +32,6 @@
   font-size: 0.875rem;
 }
 
-/* The popup's fields: one column on a phone, two side by side once
-   there is room. A heading spans the full width. */
-.formGrid {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 1.25rem;
-}
-
-.full {
-  grid-column: 1 / -1;
-}
-
-/* A new group: a line above it and more room than between rows. */
-.group {
-  grid-column: 1 / -1;
-  margin-top: 0.25rem;
-  padding-top: 1.5rem;
-  border-top: 1px solid var(--db-border);
-}
-
-@media (min-width: 36rem) {
-  .formGrid {
-    grid-template-columns: 1fr 1fr;
-  }
-}
-
-/* The register's yes / no fields, in two even columns. */
-.checkGrid {
-  grid-column: 1 / -1;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
-  gap: 0.6rem 1.25rem;
-}
-
 /* Numbers the register sold under that no department holds. */
 .missing {
   margin-bottom: 1rem;

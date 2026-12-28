@@ -1,5 +1,7 @@
 import { useT } from "../../i18n";
-import { isValidElement, type CSSProperties, type ReactNode } from "react";
+import {
+  isValidElement, useLayoutEffect, useRef, type CSSProperties, type ReactNode,
+} from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 
 import { Alert } from "./Alert";
@@ -47,6 +49,7 @@ export function ModalActions({ children }: { children: ReactNode }) {
 export function Modal({
   open, onClose, title, children, actions, size = "md",
   closeOnBackdrop = true, closeOnEscape = true, disabled = false,
+  focusAfter,
 }: {
   open: boolean;
   /** Called when the user dismisses via Escape / backdrop click.
@@ -75,8 +78,18 @@ export function Modal({
    *  suppressed so the user can't tear the modal out of a busy
    *  network round-trip. */
   disabled?: boolean;
+  /** Where the cursor goes when it closes, asked at that moment: the
+   *  box of what the popup just made. null, or not given = back to
+   *  what had it before, unless the page put it somewhere already. */
+  focusAfter?: () => HTMLElement | null;
 }) {
   const t = useT();
+  // What had the cursor before: noted here, for a box of the popup may
+  // take it (autoFocus) before the popup itself hears that it opened.
+  const cameFrom = useRef<Element | null>(null);
+  useLayoutEffect(() => {
+    if (open) cameFrom.current = document.activeElement;
+  }, [open]);
   return (
     <Dialog.Root
       open={open}
@@ -123,6 +136,18 @@ export function Modal({
                   e.preventDefault();
                   button.focus();
                 }
+              }
+            }}
+            onCloseAutoFocus={(e) => {
+              e.preventDefault();
+              const next = focusAfter?.();
+              if (next != null) {
+                next.focus();
+                if (next instanceof HTMLInputElement) next.select();
+              } else if (document.activeElement === document.body
+                && cameFrom.current instanceof HTMLElement) {
+                // What opened it may be gone (a deleted row's button).
+                cameFrom.current.focus({ preventScroll: true });
               }
             }}
             onEscapeKeyDown={(e) => {

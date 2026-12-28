@@ -252,7 +252,8 @@ class ItemPurchaseRow(BaseModel):
     line_total: float
     # What one came to on this line.
     cost_of_one: float
-    # Its invoice is not verified yet: not in the item's cost or stock.
+    # Its invoice waits to be verified: for the first time, or again
+    # because somebody changed it.
     to_verify: bool
 
 
@@ -697,6 +698,9 @@ class InvoiceLineRow(BaseModel):
     buy_unit: Literal["each", "case"]
     units_per_case: int | None
     is_return: bool
+    # A Verify put it in the stock already: changed here, neither the
+    # stock nor the item's cost moves.
+    in_stock: bool
     quantity: float
     unit_cost: float
     line_total: float

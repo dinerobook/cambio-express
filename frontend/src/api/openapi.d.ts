@@ -15234,6 +15234,8 @@ export interface components {
             description: string;
             /** Id */
             id: number;
+            /** In Stock */
+            in_stock: boolean;
             /** Is Return */
             is_return: boolean;
             /** Item Case Cost */
@@ -29594,6 +29596,10 @@ export interface operations {
                 q?: string;
                 vendor_id?: number | null;
                 tab?: string;
+                /** @description First invoice date. */
+                start?: string | null;
+                /** @description Last invoice date. */
+                end?: string | null;
                 /** @description vendor, date, due or total; empty = newest first. */
                 sort?: string;
                 dir?: string;

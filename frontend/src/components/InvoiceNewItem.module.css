@@ -1,0 +1,24 @@
+/* The popups of a new item on a purchase invoice (InvoiceNewItem.tsx). */
+
+.pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: 0.9rem;
+  align-items: start;
+}
+
+/* Which one it is, and how many more there are. */
+.which {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.3rem 1rem;
+  margin: 0;
+  color: var(--db-text-muted);
+}
+
+.which > strong {
+  color: var(--db-text);
+  font-family: var(--db-font-mono);
+  overflow-wrap: anywhere;
+}

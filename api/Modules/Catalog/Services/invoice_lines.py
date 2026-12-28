@@ -35,7 +35,7 @@ from api.Modules.Catalog.Services.errors import (
 )
 from api.Modules.Catalog.Services.item_costs import family_root, pack_size
 from api.Modules.Catalog.Services.items import create_item
-from api.Modules.Catalog.Services.prices import By
+from api.Modules.Catalog.Services.prices import By, cost_today
 from api.Modules.Catalog.Services.products import lookup_scan_codes
 from api.Modules.Catalog.Services.register_items import sold_as_they_are
 from api.Modules.Catalog.Services.stock import last_counts
@@ -270,16 +270,23 @@ def check_cases(invoice: PurchaseInvoice) -> None:
             )
 
 
-def put_in_stock(
-    db: Session, invoice: PurchaseInvoice, answer: bool | None,
-) -> None:
-    """The goods go on top of the last count, each line once. Not those
-    of before it: they were counted. Of the very day of the count:
-    ``answer`` = did they come after it?"""
-    fresh = [
+def going_in(invoice: PurchaseInvoice) -> list[PurchaseInvoiceLine]:
+    """The lines no Verify has heard yet: their goods go in the stock now
+    and say what their items cost. The others did both before."""
+    return [
         line for line in invoice.lines
         if line.item is not None and line.shelf_item_id is None
     ]
+
+
+def put_in_stock(
+    db: Session, invoice: PurchaseInvoice, fresh: list[PurchaseInvoiceLine],
+    answer: bool | None,
+) -> None:
+    """The goods go on top of the last count. Not those of before it:
+    they were counted. Of the very day of the count: ``answer`` = did
+    they come after it? One dated ahead is of today: they are here."""
+    day = min(invoice.invoice_date, cost_today(db, int(invoice.store_id)))
     for line in fresh:
         line.shelf_item_id = family_root(line.item)
     counts = last_counts(
@@ -287,7 +294,7 @@ def put_in_stock(
     ) if fresh else {}
     same_day = [
         shelf for shelf, count in counts.items()
-        if count.counted_on == invoice.invoice_date
+        if count.counted_on == day
     ]
     if same_day and answer is None:
         names = db.query(PriceBookItem.name).filter(PriceBookItem.id.in_(same_day))
@@ -295,8 +302,7 @@ def put_in_stock(
     for line in fresh:
         count = counts.get(int(line.shelf_item_id))
         if count is not None and (
-            answer if count.counted_on == invoice.invoice_date
-            else count.counted_on < invoice.invoice_date
+            answer if count.counted_on == day else count.counted_on < day
         ):
             units = line.units * pack_size(line.item)
             count.received = float(count.received or 0) + (
@@ -305,6 +311,6 @@ def put_in_stock(
 
 
 __all__ = [
-    "NewItem", "build_lines", "check_cases", "live_departments",
+    "NewItem", "build_lines", "check_cases", "going_in", "live_departments",
     "make_new_items", "new_items", "put_in_stock", "sold_by_now", "to_finish",
 ]

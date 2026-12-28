@@ -15,7 +15,13 @@ BEFORE = (
     "CREATE TABLE tenancy_user (id INTEGER, username VARCHAR, full_name VARCHAR)",
     "CREATE TABLE retail_purchase_invoice (id INTEGER PRIMARY KEY, store_id "
     "INTEGER, subtotal_cents BIGINT, tax_cents BIGINT, other_cents BIGINT, "
-    "paid_from_register BOOLEAN, created_by INTEGER, created_at DATETIME)",
+    "paid_from_register BOOLEAN, created_by INTEGER, created_at DATETIME, "
+    "invoice_date DATE DEFAULT '2026-12-01')",
+    "CREATE TABLE retail_item_cost (id INTEGER PRIMARY KEY, from_date DATE, "
+    "invoice_id INTEGER)",
+    # An invoice's own day, the day it was saved, one a person typed.
+    "INSERT INTO retail_item_cost VALUES (1, '2026-12-01', 1), "
+    "(2, '2026-12-05', 1), (3, '2026-11-30', 2), (4, '2026-12-09', NULL)",
     "CREATE TABLE retail_purchase_invoice_line (id INTEGER PRIMARY KEY, "
     "store_id INTEGER, invoice_id INTEGER, item_id INTEGER, description "
     "VARCHAR, quantity FLOAT, buy_unit VARCHAR, is_return BOOLEAN, "
@@ -23,7 +29,8 @@ BEFORE = (
     "shelf_units INTEGER)",
     "INSERT INTO tenancy_user VALUES (1, 'sam@x.com', 'Sam'), (2, 'ann@x.com', '')",
     # Adds up; typed total; freight; a credit with a discount; no date.
-    "INSERT INTO retail_purchase_invoice VALUES "
+    "INSERT INTO retail_purchase_invoice (id, store_id, subtotal_cents, "
+    "tax_cents, other_cents, paid_from_register, created_by, created_at) VALUES "
     "(1, 7, 1000, 80, 0, 0, 1, '2026-12-01 10:00:00.000000'), "
     "(2, 7, 1500, 0, 0, 1, 2, '2026-12-02 10:00:00.000000'), "
     "(3, 7, 1000, 0, 250, 0, 9, '2026-12-03 10:00:00.000000'), "
@@ -120,6 +127,16 @@ def test_every_old_invoice_is_verified_as_of_its_save(monkeypatch):
             (3, "Other charges", 0, 250, None, ""),
             (4, "Other charges", 1, 50, None, ""),
         ]
+        # Said from its own day on, by the invoice; the rest is the store's.
+        assert [tuple(r) for r in conn.execute(sa.text(
+            f"SELECT id, invoice_id FROM {m.COST} ORDER BY id"))] == [
+                (1, 1), (2, None), (3, 2), (4, None)]
+        # Its index too, once.
+        assert [
+            i["column_names"] for i in sa.inspect(conn).get_indexes(m.INVOICE)
+            if i["name"] == m.BY_DATE
+        ] == [["store_id", "invoice_date", "id"]]
+        assert m.BY_DATE in {i.name for i in PurchaseInvoice.__table__.indexes}
         # The columns are the models' own.
         for table, model in (
             (m.INVOICE, PurchaseInvoice), (m.LINE, PurchaseInvoiceLine),

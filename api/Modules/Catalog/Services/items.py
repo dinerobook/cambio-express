@@ -22,7 +22,7 @@ from api.Core.Database.lock_store import lock_store
 from api.Core.Money import to_cents
 from api.Core.Sorting import order_by_slug
 from api.Modules.Catalog.Models import (
-    ItemCategory, PriceBookItem, PriceGroup, Vendor,
+    ItemCategory, ItemCost, PriceBookItem, PriceGroup, Vendor,
 )
 from api.Modules.Catalog.Services.barcodes import (
     code_in_full, near_codes, normalize_scan_code,
@@ -374,6 +374,8 @@ def create_item(
         for key in (*_PLAIN, *_TEXT, *_MONEY.values(), "nacs_code", "receipt_name"):
             default = blank[key].default
             setattr(item, key, None if default is None else default.arg)
+        db.query(ItemCost).filter_by(item_id=item.id).update(
+            {ItemCost.invoice_id: None})
         item.price_cost_cents = 0       # nobody decided this price yet
         if costs:
             item.cost_cents = 0         # decided now, be it the same again

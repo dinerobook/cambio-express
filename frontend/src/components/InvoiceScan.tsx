@@ -8,14 +8,16 @@ import {
 } from "../api/catalog";
 import { apiErrorMessage } from "../lib/api";
 import { fmtMoney2 } from "../lib/formatters";
-import type { LineDraft } from "../lib/invoiceLines";
+import {
+  NO_ITEM, type LineDraft, type NewItemDraft, type NewItemPart,
+} from "../lib/invoiceLines";
 import { hasPermission } from "../lib/permissions";
 import { useDebouncedValue } from "../lib/useDebouncedValue";
 import { useInTurn } from "../lib/useInTurn";
 import { useScanner } from "../lib/useScanner";
 import { useSuggestKeys } from "../lib/useSuggestKeys";
 import { BarcodeIcon, ReceivedIcon, SentBackIcon } from "./InvoiceIcons";
-import { InvoiceNewItem, type NewItemDraft } from "./InvoiceNewItem";
+import { InvoiceNewItem } from "./InvoiceNewItem";
 import { SuggestList, SuggestRow, SuggestStatus } from "./SuggestList";
 import { Alert, Button, Input, SegmentedControl } from "./ui";
 import styles from "./InvoiceScan.module.css";
@@ -40,7 +42,10 @@ interface Missed {
   times: number;
 }
 
-export interface ScanHandle { focus: () => void }
+export interface ScanHandle { focus: () => void; input: () => HTMLInputElement | null }
+
+/** The invoice's lines as a scan begins. */
+export interface ScanStart { lines: LineDraft[] }
 
 /** What keeps the invoice from being saved: a scan still being looked
  *  up, or something in the box that is not on it. */
@@ -56,25 +61,31 @@ const isTyping = (el: EventTarget | null) =>
 
 export function InvoiceScan({
   sentBack, onSentBack, onFound, onWaiting, onScanStart, onScan, onCharge,
-  nameOf, said, ref,
+  onMany, isOn, nameOf, newestBox, said, ref,
 }: {
   /** Which way the next scan goes. */
   sentBack: boolean;
   onSentBack: (back: boolean) => void;
-  /** `name`: a new item somebody named by hand. */
+  /** `typed`: a new item put in by hand. */
   onFound: (
-    found: ScanLookup, sentBack: boolean, times: number, name?: string,
+    found: ScanLookup, sentBack: boolean, times: number, typed?: NewItemPart | null,
   ) => void;
   /** Something scanned is not on the invoice yet: it must not be saved
    *  without it. */
   onWaiting: (waiting: Waiting) => void;
   /** Keys may be the start of a scan: the lines as they are now. */
-  onScanStart: () => LineDraft[];
+  onScanStart: () => ScanStart;
   /** The scanner was used, wherever the cursor is; false = not now. */
-  onScan: (code: string, before: LineDraft[]) => boolean;
-  onCharge: () => void;
+  onScan: (code: string, before: ScanStart | undefined) => boolean;
+  /** Two more buttons under the box: not while one only scans. */
+  onCharge?: () => void;
+  onMany?: () => void;
+  /** The invoice has this item already. */
+  isOn: (itemId: number) => boolean;
   /** What a new item on the invoice is called; "" = none has the code. */
   nameOf: (code: string) => string;
+  /** The first box of the line that came on last. */
+  newestBox: () => HTMLElement | null;
   /** What the last scan did. */
   said: React.ReactNode;
   ref?: Ref<ScanHandle>;
@@ -87,21 +98,30 @@ export function InvoiceScan({
   const [open, setOpen] = useState(false);
   const [missed, setMissed] = useState<Missed[]>([]);
   const [fresh, setFresh] = useState<NewItemDraft | null>(null);
+  // Its number is being looked up: the next scan is the next item.
+  const [adding, setAdding] = useState(false);
+  // Where the cursor goes when that popup closes.
+  const after = useRef<"" | "line" | "box">("");
+  // The list was there when the button beside it was pressed, which
+  // closes it before the click arrives.
+  const shown = useRef(false);
   const [asking, setAsking] = useState(0);
+  // What a code was the last time: a case scanned ten times is asked for
+  // once, so the other nine wait for nobody.
+  const known = useRef(new Map<string, ScanLookup>());
   const text = code.trim();
   const waiting = text !== "" || missed.length > 0 ? "box" : asking > 0 ? "looking" : "";
   // Said only when it takes a while: most answers are there at once.
   const slow = useDebouncedValue(asking > 0, 400) && asking > 0;
   useEffect(() => onWaiting(waiting), [onWaiting, waiting]);
 
-  const focus = useCallback(() => {
-    box.current?.querySelector("input")?.focus();
-  }, []);
-  useImperativeHandle(ref, () => ({ focus }), [focus]);
+  const input = () => box.current?.querySelector("input") ?? null;
+  const focus = useCallback(() => input()?.focus(), []);
+  useImperativeHandle(ref, () => ({ focus, input }), [focus]);
 
   useScanner((scanned, before) => {
-    if (fresh != null) return setFresh({ ...fresh, code: scanned });
-    if (!onScan(scanned, before ?? [])) return;
+    if (fresh != null && !adding) return setFresh({ ...fresh, code: scanned });
+    if (!onScan(scanned, before)) return;
     setCode("");
     setOpen(false);
     look(scanned, sentBack, 1);
@@ -147,13 +167,15 @@ export function InvoiceScan({
   // ── By hand ──
   function openFresh() {
     setOpen(false);
-    setFresh(hasLetter(text) ? { name: text, code: "" } : { name: "", code: text });
+    setFresh({ ...NO_ITEM, ...(hasLetter(text) ? { name: text } : { code: text }) });
   }
 
-  function addFresh(found: ScanLookup, name: string) {
+  function addFresh(found: ScanLookup, typed: NewItemPart | null) {
+    // Typed by hand, how many and the cost are too: on to its first box.
+    after.current = typed ? "line" : "box";
     setFresh(null);
     setCode("");
-    onFound(found, sentBack, 1, name);
+    onFound(found, sentBack, 1, typed);
   }
 
   // ── By its code ──
@@ -165,7 +187,9 @@ export function InvoiceScan({
     setAsking((n) => n + 1);
     void inTurn(async () => {
       try {
-        const found = await lookupScanCode(wanted);
+        const had = known.current.get(wanted);
+        const found = had?.item && isOn(had.item.id) ? had : await lookupScanCode(wanted);
+        known.current.set(wanted, found);
         if (found.kind === "invalid") {
           miss(wanted, back, t("item.scanBad"), false, times);
         } else {
@@ -189,16 +213,16 @@ export function InvoiceScan({
     });
   }
 
-  function go() {
+  function go(listed: boolean) {
     focus(); // from the button too
     if (!text) return;
     if (named) {
-      if (open && rows.length > 0) return pick(rows[Math.max(keys.active, 0)]);
+      if (listed && rows.length > 0) return pick(rows[Math.max(keys.active, 0)]);
       setOpen(true);
       if (settled !== text || items.isLoading || rows.length > 0) return;
       if (!looksLikeCode(text)) {
         // Nothing is called that: the next scan or name takes its place.
-        box.current?.querySelector("input")?.select();
+        input()?.select();
         return;
       }
     } else if (!/\d/.test(text)) {
@@ -213,7 +237,7 @@ export function InvoiceScan({
   function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
     if (keys.onKeyDown(e) || e.key !== "Enter") return;
     e.preventDefault();
-    go();
+    go(open);
   }
 
   const label = t(canSearch ? "invForm.scanOrName" : "invForm.scanLabel");
@@ -236,7 +260,10 @@ export function InvoiceScan({
             id={listId} open={showList} onOpenChange={setOpen}
             label={t("invForm.itemsNamed")}
             footer={!looksLikeCode(text) && settled === text && !items.isLoading && (
-              <Button size="sm" tone="secondary" onClick={openFresh}>
+              <Button
+                size="sm" tone="secondary" style={{ whiteSpace: "normal" }}
+                onClick={openFresh}
+              >
                 {t("invForm.newNamed", { name: text })}
               </Button>
             )}
@@ -287,7 +314,9 @@ export function InvoiceScan({
         </div>
         <Button
           size="lg" tone="secondary" className={styles.add}
-          disabled={!text} onClick={go}
+          disabled={!text}
+          onPointerDown={() => { shown.current = open; }}
+          onClick={() => { go(shown.current); shown.current = false; }}
         >
           {t("itemList.addScanned")}
         </Button>
@@ -296,12 +325,25 @@ export function InvoiceScan({
         <div className={styles.said} role="status">
           {slow ? t("invForm.lookingUp") : said}
         </div>
+        {onMany && (
+          <Button tone="secondary" onClick={onMany}>{t("invForm.scanMany")}</Button>
+        )}
         <Button tone="secondary" onClick={openFresh}>{t("itemList.newItem")}</Button>
-        <Button tone="secondary" onClick={onCharge}>{t("invForm.addCharge")}</Button>
+        {onCharge && (
+          <Button tone="secondary" onClick={onCharge}>{t("invForm.addCharge")}</Button>
+        )}
       </div>
       <InvoiceNewItem
         draft={fresh} onChange={setFresh} nameOf={nameOf}
         onAdd={addFresh} onClose={() => setFresh(null)}
+        busy={adding} onBusy={setAdding}
+        focusAfter={() => {
+          const to = after.current;
+          after.current = "";
+          return to === "line" ? newestBox()
+            // Closed again: what was typed in the box is still there.
+            : to === "box" || text ? input() : null;
+        }}
       />
       {missed.map((one) => (
         <Alert key={`${one.code}${one.sentBack}`} tone="error">

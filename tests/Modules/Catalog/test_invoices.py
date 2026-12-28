@@ -485,6 +485,33 @@ def test_invoice_create_with_unknown_status_in_service_is_refused(
         db_.close()
 
 
+def test_invoice_list_of_some_days(client, test_store_id):
+    """By the invoice's own date, both ends included, beside a tab and a
+    search; a day that is none is refused."""
+    h = _admin(client, test_store_id)
+    vendor = _mk_vendor(client, h)
+    for number, day in (("A", "2026-05-01"), ("B", "2026-05-02"), ("C", "2026-05-03")):
+        _mk_invoice(client, h, vendor["id"], number, invoice_date=day)
+
+    def listed(**params):
+        answer = client.get("/api/v2/catalog/invoices", headers=h, query_string=params)
+        assert answer.status_code == 200, answer.text
+        # The tabs say how many there are of all days.
+        assert answer.json()["counts"]["all"] == 3
+        return [row["invoice_number"] for row in answer.json()["rows"]]
+
+    assert listed() == ["C", "B", "A"]
+    assert listed(start="2026-05-02", end="2026-05-03") == ["C", "B"]
+    assert listed(start="2026-05-02", end="2026-05-02") == ["B"]
+    assert listed(start="2026-05-03") == ["C"]
+    assert listed(end="2026-05-01") == ["A"]
+    assert listed(end="2026-05-02", tab="to_verify", sort="date", dir="asc") == ["A", "B"]
+    assert listed(start="2026-06-01") == []
+    for bad in ({"start": "2026-02-30"}, {"end": "soon"}):
+        assert client.get(
+            "/api/v2/catalog/invoices", headers=h, query_string=bad).status_code == 422
+
+
 def test_invoice_list_tabs_and_a_bad_tab(client, test_store_id):
     h = _admin(client, test_store_id)
     vendor = _mk_vendor(client, h)

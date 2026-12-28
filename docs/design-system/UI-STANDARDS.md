@@ -28,7 +28,7 @@ the kit first, then use it — never hand-roll one in a route.
 | Free text | `<Field>` + `<Input>` / `<Textarea>` | raw inputs |
 | Money | `<MoneyInput>` — reads as money ("1,250.50") when not being typed in, the plain number while typing (owner, 2026-12-17); after Tab all of it is marked, so typing replaces it | raw number inputs |
 | Date | `<DateInput>` | raw `type="date"` |
-| A **period** a page reads (from – to) | `<DateRangePicker>` (presets this / last month, quarter, year, last 30 days + two calendars; periods from `lib/dateRanges.ts`, the store's day). A list the server caps passes a shared preset list that fits (`DAY_LIST_PRESETS`: today, yesterday, last 7 / 30 days, this / last month; `LONG_LIST_PRESETS` adds quarters and years) and `maxDays`; the page checks its range with `rangeProblem` and shows it as the Dates field's error, never a "Could not load" (the register's lists: `RegisterRangeField`) | two loose `<DateInput>`s; a page's own preset list |
+| A **period** a page reads (from – to) | `<DateRangePicker>` (presets this / last month, quarter, year, last 30 days + two calendars; periods from `lib/dateRanges.ts`, the store's day). A list the server caps passes a shared preset list that fits (`DAY_LIST_PRESETS`: today, yesterday, last 7 / 30 days, this / last month; `LONG_LIST_PRESETS` adds quarters and years) and `maxDays`; a list that shows everything until somebody asks for some days passes `allDates` ("All dates" first, an empty range; Purchases); the page checks its range with `rangeProblem` and shows it as the Dates field's error, never a "Could not load" (the register's lists: `RegisterRangeField`) | two loose `<DateInput>`s; a page's own preset list |
 | A **range of days to act on** where some days are locked (Developer → Files → Delete files: days not booked yet, the open day and later) | two `<DateInput isDayDisabled>` in `<Field>`s: the calendars grey the locked days out, a locked day typed by hand is the field's `error`, and the server re-checks the range | `<DateRangePicker>` (its presets would hold locked days); a page's own calendar |
 | Phone | `<PhoneField>` | — |
 | One of the store's own lists from Settings (money transfer companies, transfer countries) | `<StoreListField>` over `useTransferChoices()` | hard-coded options in the SPA |
@@ -138,7 +138,7 @@ draws the rest, the same on every screen:
 | A popup's size | the card never grows past the window: its max height is the whole card (`box-sizing: border-box`; before 2026-11-19 a long popup was ~3rem taller than the screen and lost its title and Save off the edges). Widths: `sm` / `md` / `lg` for confirms, short forms, long forms; `xl` for a wide grid of inputs (the daily book's Services table). Nothing inside a popup scrolls sideways except a table in its own wrapper |
 | A popup taller than the window | three parts: the header (title + ✕) and the button row stay put and only the body between them scrolls, with a scrollbar you can see. While more is below, the content fades into the button row and the row's edge darkens; once scrolled, a line runs under the header. Tab scrolls a field clear of a pinned row (`scroll-padding`). Never a popup whose last fields sit behind Save with nothing saying it scrolls (Add a department, owner's report 2026-11-19) |
 | A popup on a phone (≤480px) | a sheet from the bottom edge, full width, rounded on top, as tall as the screen allows — the same shape as the row-actions sheet |
-| Where focus lands in a popup | on the first field — not on a label's (i) button (its tip then covered the box) and not on a date box (its calendar then covered the buttons). No field: the first button; only a date box: the card. The kit does this; never set focus by hand A question whose first button is the risky one ("Verify anyway"), or that has no safe one, names what gets the focus with `data-first-focus` |
+| Where focus lands in a popup | on the first field — not on a label's (i) button (its tip then covered the box) and not on a date box (its calendar then covered the buttons). No field: the first button; only a date box: the card. The kit does this; never set focus by hand. Closed, the cursor goes back to what had it before the popup (`<Modal>` remembers it), or to what `focusAfter` names; never to nowhere, where the next scan or key is lost. A question whose first button is the risky one ("Verify anyway"), or that has no safe one, names what gets the focus with `data-first-focus` |
 | Every button row in a popup | is `<ModalActions>` — a form shown only in popups (`BankRuleForm`, the daily book's box editors) uses it too, never `<FormActions>` or a page-local save row, so Save stays pinned. Passing `<ModalActions>` to `actions=` draws one row, not a row in a row |
 | Tabs inside a popup or a box | `<TabsBar wrap>`: they wrap onto a second line instead of hiding the last tab behind a 4px scrollbar (daily book `BoxTabs`) |
 | A page's tab strip on a phone | scrolls sideways, and `<TabsBar>` scrolls the open tab into view, so Settings → Billing never opens with "Billing" off-screen (QA, 2026-12-03) |
@@ -162,7 +162,7 @@ The only Adds that keep a page are forms that need the room:
 |---|---|
 | Transfer (`/transfers/new`, and its edit) | running money entry with the customer lookup |
 | ACH batch (`/batches/new`) | the batch picks its transfers from a list |
-| Purchase invoice (`/purchase-invoices/new`) | in the order of the paper: who and how it was paid, what (one scan box over the lines), how much |
+| Purchase invoice (`/purchase-invoices/new`) | step by step: what the paper says, everything on it scanned in one go (or "By hand"), then the list with its costs, tax and total |
 | Price book item (`/price-book/new`, and its edit) | scan, then what it is, what it costs and what the register does, with the profit beside it |
 | Returned-check batch (`/return-checks/batches/new`) | one row per check the bank sent back |
 | Role and staff role (`/team/roles/new`, `/superadmin/staff/roles/new`) | a whole permission grid, one card per part |
@@ -289,25 +289,49 @@ How the popup is built:
 adds it in the list's OWN popup and carries on with it picked. The
 invoice's Vendor picker ends with "+ New vendor" (the Price book's
 `VendorModal`, `components/PriceBookForms.tsx`), shown only to someone
-who may add there (`catalog.update`). Never a second copy of the form,
-and never "go to the other page first".
+who may add there (`catalog.update`); a department's picker with
+"+ New department" (`DepartmentPicker`, the Departments page's own
+`DepartmentModal`, `departments.create`). Who may not add one, in a store
+that has none, reads who does. Never a second copy of the form, and never
+"go to the other page first".
+
+**A flow is whole before it is done** (owner, 2026-12-28: "new product
+add karne ka button nahi dala toh flow complete nahi huwa na"): list
+everything a person does with the thing, each by scanner and by hand,
+and look for its button on every step where it can happen, not only on
+the last. A person who may only look opens it too, as a page to read
+(`InvoiceView`): no boxes, no dead end at a list whose rows do nothing.
+What is left to do somewhere else is one press away (a toast's
+`action`, "Check them").
 
 **Work that comes in one after the other never stops for one of them**
 (purchase invoice, owner 2026-12-26): a person with a scanner in the hand
 looks at the shelf, not at the screen. A code the store does not know is
-a line at once, marked "New item" with its few boxes open under it, and
-they go on scanning; "3 new items to finish" stands over the lines,
-with "Show only these" and one department for all. No popup opens
-between two scans. Save keeps it unfinished; only the step that makes it
-count (Verify) asks for what is missing.
+a line at once, marked "New item" with one button on it ("Add as a new
+item"), and they go on scanning; "3 new items to finish" stands over the
+lines, with "Finish them" (one popup after the other) and one department
+for all. No popup opens between two scans. Save keeps it unfinished; only
+the step that makes it count (Verify) asks for what is missing.
+
+**A long form that starts with a scanner goes step by step** (purchase
+invoice, owner 2026-12-28): first what identifies the thing, then two big
+buttons, "Scan" and "By hand", each with a line that says what it does;
+the scanning shows only what a scan needs (name, number, how many, and
+the one button of a new item), and the full list comes after "Next". Back loses nothing, the steps are said
+under the title ("Step 2: scan the items"), a scan counts at every step,
+and a saved record opens whole. Rows out of sight are not drawn
+(`content-visibility: auto` on the row, with room at its edges for a focus
+ring): the 500th scan is as quick as the first. Where the work is typing
+new figures over old ones, the first click into a figure marks all of it
+(`useMarkOnClick` on the form), as Tab does everywhere.
 
 **Whatever a scan does, a hand can do** (owner, 2026-12-28): the box's
 label stands over it, not only inside it, and says a name or a number
 works too. A search that finds nothing ends with the way on ("+ New item
 "Blue cup"", `SuggestList`'s `footer`), and the same button stands under
 the box, beside the other thing that has no barcode (a charge). Its popup
-asks only what the line cannot be without (name, number); the cursor
-then goes to the first box of the new line.
+insists only on what the line cannot be without (name, number); the
+cursor then goes to the first box of the new line.
 
 **A page a scanner is used on hears it everywhere** (`useScanner`,
 `src/lib/useScanner.ts`): a scanner types into whatever has the cursor

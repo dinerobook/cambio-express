@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ItemPage from "./ItemPage";
 import type { ItemStock } from "../api/catalog";
 import { setCurrentIdentity } from "../lib/auth";
+import { SEED_GROUPS, SEED_TYPES, seedSuggestion } from "../test/departmentTypes";
 import type { MockHandler } from "../test/fetchMock";
 import { callsTo, mockFetch } from "../test/fetchMock";
 import { englishLeftovers } from "../test/i18n";
@@ -411,8 +412,7 @@ describe("ItemPage: a new item", () => {
       "GET /api/v2/dayclose/departments": { body: { departments: [] } },
     }));
     open("/price-book/new");
-    expect(await screen.findByRole("link", { name: "Add departments" }))
-      .toHaveAttribute("href", "/account/departments");
+    await screen.findByText("You have no departments yet.");
     expect(box("Department")).not.toBeRequired();
     await userEvent.type(scanBox(), "77");
     await userEvent.type(box("Item name"), "Coffee");
@@ -420,6 +420,44 @@ describe("ItemPage: a new item", () => {
     await userEvent.click(screen.getByRole("button", { name: "Save item" }));
     await screen.findByText("the price book");
     expect(body(calls, `POST ${API}/items`)).toMatchObject({ pos_code: "77", department_id: null });
+  });
+
+  it("adds the department it belongs to, and picks it", async () => {
+    const list = [DEPARTMENT];
+    const calls = mockFetch(routes({
+      "GET /api/v2/dayclose/department-types": { body: { types: SEED_TYPES, groups: SEED_GROUPS } },
+      "GET /api/v2/dayclose/departments/suggest": { body: seedSuggestion("Cigarettes") },
+      "GET /api/v2/dayclose/departments": () => ({ body: { departments: list } }),
+      "POST /api/v2/dayclose/departments": () => {
+        const saved = { ...DEPARTMENT, id: 7, name: "Cigarettes" };
+        list.push(saved);
+        return { status: 201, body: { department: saved } };
+      },
+    }));
+    open("/price-book/new");
+    await screen.findByRole("option", { name: "Drinks" });
+    await fillItem("77", "Marlboro Gold", "9.5");
+    await userEvent.click(screen.getByRole("button", { name: "+ Department" }));
+    const add = within(await screen.findByRole("dialog", { name: "Add a department" }));
+    await userEvent.type(add.getByRole("textbox", { name: /^Name/ }), "Cigarettes");
+    await userEvent.selectOptions(add.getByRole("combobox", { name: /^Department type/ }), "merchandise");
+    const save = add.getByRole("button", { name: "Add department" });
+    await waitFor(() => expect(save).toBeEnabled());
+    await userEvent.click(save);
+    await waitFor(() => expect(box("Department")).toHaveDisplayValue("Cigarettes"));
+    expect(callsTo(calls, `POST ${API}/items`)).toHaveLength(0);
+    await userEvent.click(screen.getByRole("button", { name: "Save item" }));
+    await screen.findByText("the price book");
+    expect(body(calls, `POST ${API}/items`)).toMatchObject({ name: "Marlboro Gold", department_id: 7 });
+  });
+
+  it("who may not add a department has no button for it", async () => {
+    signInAs({ without: ["departments.create"] });
+    mockFetch(routes());
+    open("/price-book/new");
+    await screen.findByRole("option", { name: "Drinks" });
+    expect(screen.queryByRole("button", { name: "+ Department" })).toBeNull();
+    expect(screen.getByRole("button", { name: "+ Category" })).toBeInTheDocument();
   });
 
   it("shows the server's reason when a save is refused", async () => {

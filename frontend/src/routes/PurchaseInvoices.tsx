@@ -10,13 +10,15 @@ import {
 import { PageCrumbs } from "../components/PageCrumbs";
 import { PayVendor } from "../components/PayVendor";
 import {
-  Button, ButtonLink, Card, ConfirmDelete, DataTable, EmptyState, Field, Input,
-  PageHeader, PageShell, Pill, RowActions, TabsBar, TabsButton, useToast,
+  Button, ButtonLink, Card, ConfirmDelete, DataTable, DateRangePicker,
+  EmptyState, Field, Input, PageHeader, PageShell, Pill, RowActions, TabsBar, TabsButton, useToast,
   type DataColumn,
 } from "../components/ui";
 import { csvMoney } from "../lib/csv";
-import { csvDate, formatDate } from "../lib/datetime";
+import { LONG_LIST_PRESETS } from "../lib/dateRanges";
+import { csvDate, formatDate, isIsoDay } from "../lib/datetime";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
+import { isOwed, paidWord } from "../lib/invoicePayment";
 import { cents } from "../lib/itemPrice";
 import { hasPermission } from "../lib/permissions";
 import { useApiErrorToast } from "../lib/useApiErrorToast";
@@ -41,48 +43,31 @@ const TABS: [tab: string, count: keyof InvoiceCounts, label: MessageKey][] = [
   ["bank", "bank", "inv.bank"],
 ];
 
-/** Saved before its costs were typed: what is owed is not known yet. */
-const hasNoTotal = (inv: InvoiceRow) =>
-  inv.total === 0 && inv.paper_total == null && inv.verified_at == null;
-
-/** "Not paid yet", "Check 1042". Before they were asked: "Paid". Free
- *  goods only: there is nothing to pay. */
-function paidWord(inv: InvoiceRow): string {
-  if (inv.status !== "paid") {
-    return t(inv.total !== 0 ? "inv.notPaidYet"
-      : hasNoTotal(inv) ? "inv.noTotalYet" : "inv.nothingToPay");
-  }
-  if (inv.paid_how === "check") {
-    return inv.check_number ? t("inv.checkNumbered", { number: inv.check_number }) : t("inv.check");
-  }
-  return t(inv.paid_how === "cash" ? "inv.cash"
-    : inv.paid_how === "bank" ? "inv.bank" : "inv.paid");
-}
-
-const isOwed = (inv: InvoiceRow) =>
-  inv.status !== "paid" && (inv.total !== 0 || hasNoTotal(inv));
-
 export default function PurchaseInvoices() {
   useT(); // re-render on a language switch
-  const canManage = hasPermission("purchases", "update");
   const canAdd = hasPermission("purchases", "create");
   const canDelete = hasPermission("purchases", "delete");
   // 300ms debounce + 2-char minimum via the shared URL-filter hook.
-  const filters = useUrlFilterState({ q: "", tab: "" }, {
+  const filters = useUrlFilterState({ q: "", tab: "", start: "", end: "" }, {
     pageSizeKey: "purchase-invoices",
     defaultSort: { key: "date", direction: "desc" },
   });
   const tab = TABS.some(([key]) => key === filters.params.tab) ? filters.params.tab : "";
+  // Half a range, or a wrong one in the address, is all dates.
+  const dated = isIsoDay(filters.params.start) && isIsoDay(filters.params.end);
+  const start = dated ? filters.params.start : "";
+  const end = dated ? filters.params.end : "";
+  const narrowed = filters.params.q !== "" || dated;
   const listQuery = {
-    q: filters.params.q, tab,
+    q: filters.params.q, tab, start, end,
     sort: filters.sort?.key, dir: filters.sort?.direction,
   };
   const invoices = useInvoices({
     ...listQuery, page: filters.page, perPage: filters.perPage,
   });
-  // What is owed is read per vendor, the way it is paid. A search looks
-  // for one invoice, so it lists them.
-  const perVendor = tab === "not_paid" && !filters.params.q;
+  // What is owed is read per vendor, the way it is paid. A search, or
+  // some days, asks for invoices, so it lists them.
+  const perVendor = tab === "not_paid" && !narrowed;
   const owed = useVendorsOwed(tab === "not_paid");
   const qc = useQueryClient();
   const toast = useToast();
@@ -94,9 +79,8 @@ export default function PurchaseInvoices() {
 
   const data = invoices.data;
   // Saving brings the person back to the list they came from.
-  const open = canManage
-    ? (inv: InvoiceRow) => navigate(`/purchase-invoices/${inv.id}`, { state: { list: here } })
-    : undefined;
+  const open = (inv: InvoiceRow) =>
+    navigate(`/purchase-invoices/${inv.id}`, { state: { list: here } });
 
   async function takeBack(ids: number[]) {
     try {
@@ -181,8 +165,8 @@ export default function PurchaseInvoices() {
   const add = canAdd && (
     <ButtonLink to="/purchase-invoices/new" tone="primary">{t("inv.add")}</ButtonLink>
   );
-  const none = data != null && data.counts.all === 0 && !filters.params.q;
-  const search = (
+  const none = data != null && data.counts.all === 0 && !narrowed;
+  const search = <>
     <Field label={t("posTx.search")}>
       <Input
         type="search"
@@ -191,7 +175,14 @@ export default function PurchaseInvoices() {
         onChange={(e) => filters.debounced("q", e.target.value)}
       />
     </Field>
-  );
+    <Field label={t("inv.dates")}>
+      <DateRangePicker
+        allDates value={{ from: start, to: end }} presets={LONG_LIST_PRESETS}
+        onChange={(r) => filters.setParams({ start: r.from, end: r.to })}
+        aria-label={t("inv.dates")}
+      />
+    </Field>
+  </>;
   // Both are the kit's table in the same place, so the search box
   // keeps its cursor when a search swaps one for the other.
   const table = perVendor ? owedTable({ owed, toolbar: search, onPay: setPaying, onOpen: open }) : (
@@ -209,8 +200,9 @@ export default function PurchaseInvoices() {
       error={invoices.error}
       errorMessage={t("inv.loadFailed")}
       onRetry={() => { void invoices.refetch(); }}
-      emptyTitle={t(filters.params.q ? "inv.noMatch" : "inv.nothingHere")}
+      emptyTitle={t(narrowed ? "inv.noMatch" : "inv.nothingHere")}
       emptyBody={t(filters.params.q ? "inv.noMatchBody"
+        : dated ? "inv.noneThoseDays"
         : tab === "to_verify" ? "inv.allVerified" : "inv.nonePaidSo")}
       sort={filters.sort}
       page={data && {
@@ -283,7 +275,8 @@ export default function PurchaseInvoices() {
         item={pendingRemove}
         title={() => t("inv.deleteTitle")}
         message={(inv) => t(
-          inv.verified_at != null ? "inv.deleteVerified" : "inv.deleteMessage",
+          inv.verified_at != null || inv.was_verified
+            ? "inv.deleteVerified" : "inv.deleteMessage",
           { number: inv.invoice_number },
         )}
         run={(inv) => deleteInvoice(inv.id)}
@@ -306,7 +299,7 @@ function Lead({ tab, toVerify, owed }: {
     const stock = <strong>{t("inv.notInStockYet")}</strong>;
     return (
       <p className={styles.lead}>
-        {/* Opening one takes the Edit box. */}
+        {/* Verifying one takes the Edit box. */}
         {hasPermission("purchases", "update") ? tNodes("inv.leadToVerify", { stock }) : stock}
       </p>
     );
@@ -336,7 +329,7 @@ function owedTable({ owed, toolbar, onPay, onOpen }: {
   owed: ReturnType<typeof useVendorsOwed>;
   toolbar: ReactNode;
   onPay: (vendor: VendorOwed) => void;
-  onOpen?: (inv: InvoiceRow) => void;
+  onOpen: (inv: InvoiceRow) => void;
 }) {
   const columns: DataColumn<VendorOwed>[] = [
     {
@@ -403,7 +396,7 @@ function owedTable({ owed, toolbar, onPay, onOpen }: {
 
 function Unpaid({ vendor, onOpen }: {
   vendor: VendorOwed;
-  onOpen?: (inv: InvoiceRow) => void;
+  onOpen: (inv: InvoiceRow) => void;
 }) {
   const unpaid = useUnpaidInvoices(vendor.vendor_id);
   const columns: DataColumn<InvoiceRow>[] = [

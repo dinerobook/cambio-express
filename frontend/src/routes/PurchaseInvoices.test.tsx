@@ -23,6 +23,7 @@ const unpayInvoices = vi.fn();
 const refetch = vi.fn();
 const purchasesChanged = vi.fn();
 const invoicesHook = vi.fn();
+const fetchInvoicesPage = vi.fn();
 const NONE: InvoiceCounts = { all: 0, to_verify: 0, not_paid: 0, cash: 0, check: 0, bank: 0 };
 
 type Answer<T> = { data?: T; isLoading?: boolean; isError?: boolean };
@@ -35,6 +36,7 @@ vi.mock("../api/catalog", async (importOriginal) => {
   return {
     ...real,
     useInvoices: (p: unknown) => { invoicesHook(p); return { ...list, refetch }; },
+    fetchInvoicesPage: (...a: unknown[]) => fetchInvoicesPage(...a),
     useVendorsOwed: (on: boolean) => ({ ...(on ? owed : {}), refetch }),
     useUnpaidInvoices: () => ({ ...unpaid, refetch }),
     deleteInvoice: (...a: unknown[]) => deleteInvoice(...a),
@@ -149,7 +151,7 @@ describe("the list", () => {
     expect(lastQuery()).toMatchObject({ tab: "check", page: 1 });
     await userEvent.click(tab(/^To verify/));
     expect(lastQuery()).toMatchObject({ tab: "to_verify" });
-    expect(screen.getByText("Its goods are not in stock yet.")).toBeInTheDocument();
+    expect(screen.getByText("New goods go in the stock at Verify.")).toBeInTheDocument();
   });
 
   it("a tab there is not is All; an empty one says what that means", async () => {
@@ -191,6 +193,36 @@ describe("the list", () => {
     expect(screen.getByLabelText("Search")).toHaveValue("zzz");
   });
 
+  it("some days only: the list, the address and the CSV ask for them", async () => {
+    open();
+    expect(lastQuery()).toMatchObject({ start: "", end: "" });
+    await userEvent.click(button("Invoice dates: All dates"));
+    await userEvent.click(button("Today"));
+    const today = todayIso();
+    await waitFor(() => expect(lastQuery()).toMatchObject({ start: today, end: today, page: 1 }));
+    expect(button(/^Invoice dates:/)).toHaveTextContent("Today");
+    fetchInvoicesPage.mockResolvedValue({ rows: [], total: 0 });
+    await userEvent.click(button("Export CSV"));
+    await waitFor(() => expect(fetchInvoicesPage)
+      .toHaveBeenCalledWith(expect.objectContaining({ start: today, end: today, page: 1 })));
+    await userEvent.click(button(/^Invoice dates:/));
+    await userEvent.click(button("All dates"));
+    await waitFor(() => expect(lastQuery()).toMatchObject({ start: "", end: "" }));
+  });
+
+  it("no invoice in those days: says to choose others, never that there is none at all", () => {
+    list = { data: { rows: [], total: 0, page: 1, total_pages: 0, counts: NONE } };
+    open("/purchase-invoices?start=2026-01-01&end=2026-01-31");
+    expect(screen.getByText("No invoices match")).toBeInTheDocument();
+    expect(screen.getByText('Choose other dates, or "All dates".')).toBeInTheDocument();
+    expect(button(/^Invoice dates:/)).toHaveTextContent("Jan 1, 2026 – Jan 31, 2026");
+  });
+
+  it.each(["start=2026-01-01", "start=x&end=2026-01-31"])("half a range in the address is all dates: %s", (search) => {
+    open(`/purchase-invoices?${search}`);
+    expect(lastQuery()).toMatchObject({ start: "", end: "" });
+  });
+
   it("a failed load offers Retry", async () => {
     list = { isError: true };
     open();
@@ -221,6 +253,12 @@ describe("what is owed", () => {
     expect(await screen.findByText("INV-200")).toBeInTheDocument();
     expect(box).toBeInTheDocument();
     expect(box).toHaveFocus();
+  });
+
+  it("some days there ask for invoices, not for vendors", () => {
+    open("/purchase-invoices?tab=not_paid&start=2026-10-01&end=2026-10-31");
+    expect(lastQuery()).toMatchObject({ tab: "not_paid", start: "2026-10-01", end: "2026-10-31" });
+    expect(screen.getByText("INV-200")).toBeInTheDocument();
   });
 
   it("one check pays the ticked ones, what went back comes off it", async () => {
@@ -332,15 +370,16 @@ describe("what is owed", () => {
 });
 
 describe("who may do what", () => {
-  it("a reader reads: no Add, no Pay, no opening", () => {
+  it("a reader reads and opens one: no Add, no Pay", async () => {
     signInAs({ role: "employee", permissions: ["purchases.read"] });
     const { unmount } = open();
     expect(screen.queryByRole("link", { name: "+ Add invoice" })).toBeNull();
-    expect(screen.queryByRole("button", { name: /^Open invoice/ })).toBeNull();
+    await userEvent.click(button("Open invoice McLane INV-100"));
+    expect(await screen.findByText(/purchase-invoices\/1/)).toBeInTheDocument();
     unmount();
     list.data!.counts.to_verify = 1;
     const toVerify = open("/purchase-invoices?tab=to_verify");
-    expect(screen.getByText("Its goods are not in stock yet.")).toBeInTheDocument();
+    expect(screen.getByText("New goods go in the stock at Verify.")).toBeInTheDocument();
     expect(screen.queryByText(/Open one and check it/)).toBeNull();
     toVerify.unmount();
     open("/purchase-invoices?tab=not_paid");
@@ -355,8 +394,10 @@ describe("who may do what", () => {
     open();
     await userEvent.click(within(rowOf("INV-200")).getByRole("button", { name: "Delete" }));
     const dialog = await screen.findByRole("dialog", { name: "Delete this invoice?" });
-    // A verified one also takes its goods back.
-    expect(dialog).toHaveTextContent("It leaves the Retail P&L. Your stock and what its items cost stay as they are.");
+    // A verified one: neither its goods nor its costs go with it.
+    expect(dialog).toHaveTextContent(
+      "It will not count in the Retail P&L. Your stock and what its items cost stay as they are.",
+    );
     expect(deleteInvoice).not.toHaveBeenCalled();
     await userEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(deleteInvoice).toHaveBeenCalledWith(2));

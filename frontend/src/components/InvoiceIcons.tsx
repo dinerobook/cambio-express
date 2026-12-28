@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 
 // The small pictures beside the words on a purchase invoice: how it was
-// paid, what came in and what went back, and the scan box. Always next
-// to their word, never instead of it.
+// paid, what came in and what went back, by scanner or by hand. Always
+// next to their word, never instead of it.
 
 function Icon({ size = 18, children }: { size?: number; children: ReactNode }) {
   return (
@@ -34,6 +34,9 @@ export const ReceivedIcon = () => (
 );
 export const SentBackIcon = () => (
   <Icon><path d="M12 16V4m0 0L7 9m5-5 5 5M4 21h16" /></Icon>
+);
+export const PencilIcon = () => (
+  <Icon size={22}><path d="M4 20h4L19 9l-4-4L4 16v4zM13 7l4 4" /></Icon>
 );
 export const BarcodeIcon = () => (
   <Icon size={22}><path d="M4 5v14M8 5v14M11 5v14M15 5v14M18 5v14M21 5v14" /></Icon>

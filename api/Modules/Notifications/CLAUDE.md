@@ -92,8 +92,9 @@ module; links to the Price book's Prices to check tab. The rule lives
 once in `Catalog/Services/price_checks.py`.
 
 **Invoices to verify** (`purchases.to_verify`, owner 2026-12-26):
-vendor invoices nobody compared with the paper yet, so their goods and
-costs do not count. One item for all of them; needs `purchases.update`
+vendor invoices nobody compared with the paper yet, or changed since:
+the Retail P&L waits for them, the stock and the items' costs for what
+is new on them. One item for all of them; needs `purchases.update`
 and `purchases_verify.update` and the price book module; links to
 Purchases' To verify tab. The rule lives once in
 `Catalog/Services/invoices.py` (`count_to_verify`).

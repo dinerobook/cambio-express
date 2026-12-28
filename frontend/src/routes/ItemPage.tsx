@@ -25,6 +25,7 @@ import {
   ItemDetailsCard, ItemSummary, PosDetailsCard, PriceDetailsCard,
   type AddingList,
 } from "../components/ItemFormCards";
+import { DepartmentModal } from "../components/DepartmentModal";
 import { ItemListModal } from "../components/ItemLists";
 import { ItemPurchases } from "../components/ItemPurchases";
 import { ItemStockCard } from "../components/ItemStockCard";
@@ -411,6 +412,17 @@ function ItemForm({ existing, arrived }: {
           set({ vendorId: String(vendor.id) });
           setAdding(null);
           void qc.invalidateQueries({ queryKey: ["catalog", "vendors"] });
+        }}
+      />
+      <DepartmentModal
+        open={adding === "department"}
+        existing={null} prefill={null}
+        departments={departments.data?.departments ?? []}
+        onClose={() => setAdding(null)}
+        onDone={(saved) => {
+          set({ departmentId: String(saved.id) });
+          setAdding(null);
+          void qc.invalidateQueries({ queryKey: ["dayclose"] });
         }}
       />
     </PageShell>

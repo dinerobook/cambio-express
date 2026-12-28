@@ -33,7 +33,7 @@
   width: 12rem;
 }
 
-.only {
+.start {
   margin-left: auto;
 }
 
@@ -84,7 +84,13 @@
 }
 
 .line {
-  padding: 0.65rem 0;
+  /* A line out of sight costs nothing, however long the invoice is. That
+     cuts off what stands outside it, so the edges leave room for the ring
+     around a box. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 5.5rem;
+  margin-inline: -0.4rem;
+  padding: 0.65rem 0.4rem;
   border-bottom: 1px solid var(--db-border);
   /* A line scrolled to stands clear of the bar with the totals. */
   scroll-margin-bottom: 9rem;
@@ -131,6 +137,12 @@
   gap: 0.3rem 0.6rem;
 }
 
+/* What is this number? The one thing a new line asks for. */
+.what {
+  justify-self: start;
+  margin-top: 0.25rem;
+}
+
 .tags > button {
   padding: 0;
   border: 0;
@@ -173,54 +185,6 @@
   font-weight: 600;
 }
 
-/* ── How many ── */
-
-.step {
-  display: flex;
-  border: 1px solid var(--db-border);
-  border-radius: 0.55rem;
-  background: var(--db-surface);
-  overflow: hidden;
-}
-
-.step:hover { border-color: var(--db-border-strong); }
-.step:has(input:focus-visible) {
-  border-color: var(--db-accent);
-  box-shadow: 0 0 0 3px var(--db-neon-glow-15);
-}
-.step[data-invalid] { border-color: var(--db-negative); }
-
-.step > button {
-  flex: 0 0 2.75rem;
-  min-height: 2.75rem;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--db-text);
-  font-size: 1.3rem;
-  line-height: 1;
-  cursor: pointer;
-}
-
-.step > button:hover { background: var(--db-neon-glow-8); }
-.step > button:focus-visible {
-  outline: 2px solid var(--db-accent);
-  outline-offset: -2px;
-}
-
-.step > input {
-  flex: 1;
-  min-width: 0;
-  padding: 0;
-  border: 0;
-  outline: none;
-  background: transparent;
-  color: var(--db-text);
-  font-family: var(--db-font-mono);
-  font-size: 1rem;
-  text-align: center;
-}
-
 /* Over the kit's own size and place of the text. */
 .number.number {
   font-family: var(--db-font-mono);
@@ -234,22 +198,6 @@
 .remove {
   min-height: 2.75rem;
   padding-inline: 0.4rem !important;
-}
-
-/* ── The boxes of a new item ── */
-
-.fill {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 13rem 9rem auto;
-  gap: 0.7rem;
-  align-items: start;
-  margin-top: 0.55rem;
-}
-
-.notItem {
-  /* Level with the boxes, whose names stand over them. */
-  margin-top: 1.65rem;
-  min-height: 2.75rem;
 }
 
 /* One row of names heads the columns; each line keeps its own for
@@ -288,20 +236,7 @@
 
   .line {
     padding-block: 0.9rem;
-  }
-
-  .fill {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .fill > :first-child {
-    grid-column: 1 / -1;
-  }
-
-  .notItem {
-    grid-column: 1 / -1;
-    justify-self: start;
-    margin-top: 0;
+    contain-intrinsic-size: auto 15rem;
   }
 }
 
@@ -327,7 +262,7 @@
 }
 
 @media (max-width: 40rem) {
-  .only {
+  .start {
     width: 100%;
     margin-left: 0;
   }

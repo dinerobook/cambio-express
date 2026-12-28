@@ -45,6 +45,7 @@ def owed_by_vendor(db: Session, store_id: int) -> list[Owed]:
         )
         .join(PurchaseInvoice, PurchaseInvoice.vendor_id == Vendor.id)
         .filter(
+            Vendor.store_id == store_id,
             PurchaseInvoice.store_id == store_id,
             PurchaseInvoice.is_to_pay,
         )

@@ -7,6 +7,7 @@ import PurchaseInvoiceForm from "./PurchaseInvoiceForm";
 import type { InvoiceDetail, ScanLookup } from "../api/catalog";
 import { setLanguage } from "../i18n";
 import { ApiError } from "../lib/api";
+import { seedSuggestionQuery, seedTypesQuery } from "../test/departmentTypes";
 import { englishLeftovers } from "../test/i18n";
 import { ITEM, scanOf } from "../test/priceBookItem";
 import { invoiceDetail, invoiceLine } from "../test/purchaseInvoice";
@@ -32,6 +33,8 @@ const useItemsNamed = vi.fn();
 const purchasesChanged = vi.fn();
 let vendorList: { id: number; name: string }[] = [];
 let departmentsFailed = false;
+let departmentList: { id: number; name: string; pos_codes?: string[] }[] = [];
+const createDepartment = vi.fn();
 let features: string[] | undefined;
 
 vi.mock("../api/catalog", async (importOriginal) => {
@@ -54,9 +57,11 @@ vi.mock("../api/dayclose", async (importOriginal) => {
   return {
     ...real,
     useDepartments: () => ({
-      data: { departments: [{ id: 2, name: "Drinks" }, { id: 4, name: "Snacks" }] },
-      isError: departmentsFailed,
+      data: { departments: departmentList }, isError: departmentsFailed,
     }),
+    useDepartmentTypes: () => seedTypesQuery(),
+    useDepartmentSuggestion: (name: string) => seedSuggestionQuery(name),
+    createDepartment: (...a: unknown[]) => createDepartment(...a),
   };
 });
 
@@ -98,11 +103,28 @@ function keyClock(this: Event): number {
 const pause = () => { keyTime += 80; };
 
 const PATH = "/purchase-invoices/:id";
-function openNew() {
+/** A new one, at its first step: what the paper says. */
+function openPaper() {
   return renderRouteWithGuard(<PurchaseInvoiceForm />, { path: "/purchase-invoices/new" });
 }
+function typePaper() {
+  fireEvent.change(box("Vendor"), { target: { value: "3" } });
+  fireEvent.change(box("Invoice number"), { target: { value: "INV-1" } });
+}
+/** A new one whose paper is typed, at the list: "By hand". */
+function openNew() {
+  const page = openPaper();
+  typePaper();
+  fireEvent.click(button(/^By hand/));
+  return page;
+}
+/** A saved one. Once verified, what it had is in the stock. */
 function openSaved(over: Partial<InvoiceDetail> = {}) {
-  useInvoice.mockReturnValue(loaded(invoiceDetail(over)));
+  const invoice = invoiceDetail(over);
+  if (invoice.verified_at != null || invoice.was_verified) {
+    invoice.lines = invoice.lines.map((l) => ({ ...l, in_stock: l.item_id != null }));
+  }
+  useInvoice.mockReturnValue(loaded(invoice));
   return renderRouteWithGuard(<PurchaseInvoiceForm />, { path: PATH, at: "/purchase-invoices/5" });
 }
 
@@ -124,10 +146,13 @@ async function type(user: ReturnType<typeof userEvent.setup>, el: HTMLElement, t
   await user.clear(el);
   await user.type(el, text);
 }
-async function header(user: ReturnType<typeof userEvent.setup>) {
-  await user.selectOptions(box("Vendor"), "3");
-  fireEvent.change(box("Invoice number"), { target: { value: "INV-1" } });
-}
+/** The popup of a new item. */
+const popup = async () => within(await screen.findByRole("dialog", { name: "New item" }));
+type Popup = Awaited<ReturnType<typeof popup>>;
+const field = (dialog: Popup, name: string) => dialog.getByLabelText(new RegExp(`^${name}`));
+/** The button on the line of a new code. */
+const openItem = (user: ReturnType<typeof userEvent.setup>, code: string) =>
+  user.click(button(`${code}: add as a new item`));
 
 beforeEach(() => {
   // The day of the papers below: a date long ago is asked about.
@@ -137,6 +162,8 @@ beforeEach(() => {
   signInAs();
   features = undefined;
   departmentsFailed = false;
+  departmentList = [{ id: 2, name: "Drinks" }, { id: 4, name: "Snacks" }];
+  createDepartment.mockReset();
   vendorList = [{ id: 3, name: "Coca-Cola Bottling" }];
   useInvoice.mockReset().mockReturnValue(loaded(undefined));
   createInvoice.mockReset().mockResolvedValue(answer());
@@ -156,7 +183,6 @@ describe("entering a paper invoice", () => {
   it("scans, types what the paper says and saves it all", async () => {
     const user = start();
     openNew();
-    await header(user);
     await scan(user, COLA);
     await scan(user, COLA);
     await scan(user, MILK.pos_code);
@@ -194,7 +220,6 @@ describe("entering a paper invoice", () => {
     ));
     const user = start();
     openNew();
-    await header(user);
     await scan(user, COLA);
     await user.type(box("Total on the paper"), "20.4");
     await user.click(button("Save and verify"));
@@ -211,7 +236,6 @@ describe("entering a paper invoice", () => {
     createInvoice.mockResolvedValue(answer({ id: 8, verified_at: "2026-10-02T15:00:00Z" }));
     const user = start();
     openNew();
-    await header(user);
     await scan(user, COLA);
     await user.click(button("+ Delivery, deposit or other charge"));
     await user.type(await screen.findByLabelText("What the charge is for"), "Delivery");
@@ -228,7 +252,6 @@ describe("entering a paper invoice", () => {
     createInvoice.mockResolvedValue(answer({ id: 8, verified_at: "2026-10-02T15:00:00Z" }));
     const user = start();
     openNew();
-    await header(user);
     await scan(user, COLA);
     await user.type(box("Total on the paper"), "20.4");
     await user.click(button("Save and verify"));
@@ -243,11 +266,26 @@ describe("entering a paper invoice", () => {
     ));
     const user = start();
     openNew();
-    await header(user);
     await scan(user, COLA);
     await user.type(box("Total on the paper"), "20.4");
     await user.click(button("Save and verify"));
     expect(await screen.findByText("Verified. 24 pieces received.")).toBeInTheDocument();
+  });
+
+  it("goes on to the prices to check, for who may change them", async () => {
+    createInvoice.mockResolvedValue(answer(
+      { verified_at: "2026-10-02T15:00:00Z" }, { prices_to_check: 2 },
+    ));
+    const user = start();
+    openNew();
+    await scan(user, COLA);
+    await user.type(box("Total on the paper"), "20.4");
+    await user.click(button("Save and verify"));
+    expect(await screen.findByText(
+      "Verified. 24 pieces received. 2 prices to check in the Price book.",
+    )).toBeInTheDocument();
+    await user.click(button("Check them"));
+    await leftFor("/price-book");
   });
 
   it("a double click saves once", async () => {
@@ -255,7 +293,6 @@ describe("entering a paper invoice", () => {
     createInvoice.mockReturnValue(new Promise((resolve) => { done = resolve; }));
     const user = start();
     openNew();
-    await header(user);
     await scan(user, COLA);
     await user.dblClick(button("Save"));
     expect(createInvoice).toHaveBeenCalledTimes(1);
@@ -265,18 +302,24 @@ describe("entering a paper invoice", () => {
 
   it("asks for the vendor, the number and the day, one after the other", async () => {
     const user = start();
-    openNew();
-    await user.click(button("Save"));
+    openPaper();
+    await user.click(button(/^Scan/));
     expect(screen.getByText("Pick the vendor first.")).toBeInTheDocument();
     await user.selectOptions(box("Vendor"), "3");
     expect(screen.queryByText("Pick the vendor first.")).toBeNull();
-    await user.click(button("Save"));
+    await user.click(button(/^By hand/));
     expect(screen.getByText(/Type the invoice number from the paper/)).toBeInTheDocument();
     await user.type(box("Invoice number"), "INV-1");
     fireEvent.change(box("Invoice date"), { target: { value: "2026-1" } });
-    await user.click(button("Save"));
+    await user.click(button(/^By hand/));
     expect(screen.getByText("Pick the day.")).toBeInTheDocument();
     fireEvent.change(box("Invoice date"), { target: { value: "2026-10-01" } });
+    await user.click(button("Check"));
+    fireEvent.change(box("Paid on"), { target: { value: "" } });
+    await user.click(button(/^By hand/));
+    expect(screen.getByText("Pick the day.")).toBeInTheDocument();
+    fireEvent.change(box("Paid on"), { target: { value: "2026-10-01" } });
+    await user.click(button(/^By hand/));
     await user.click(button("Save"));
     expect(screen.getByText(/Scan what came in, or type the total/)).toBeInTheDocument();
     expect(createInvoice).not.toHaveBeenCalled();
@@ -285,7 +328,6 @@ describe("entering a paper invoice", () => {
   it("keeps an invoice with only the paper's total", async () => {
     const user = start();
     openNew();
-    await header(user);
     await user.type(box("Total on the paper"), "1204.55");
     await user.click(button("Save"));
     await waitFor(() => expect(createInvoice.mock.calls[0][0]).toMatchObject({
@@ -299,7 +341,7 @@ describe("entering a paper invoice", () => {
       return Promise.resolve({ vendor: { id: 12, name: "Frito-Lay" } });
     });
     const user = start();
-    openNew();
+    openPaper();
     await user.selectOptions(box("Vendor"), "new");
     const dialog = await screen.findByRole("dialog");
     await user.type(within(dialog).getByLabelText(/^Vendor name/), "Frito-Lay");
@@ -307,9 +349,20 @@ describe("entering a paper invoice", () => {
     await waitFor(() => expect(box("Vendor")).toHaveValue("12"));
   });
 
+  it("a store without a vendor hears who adds the first one", () => {
+    vendorList = [];
+    const none = /^No vendor yet/;
+    const { unmount } = openPaper();
+    expect(screen.queryByText(none)).toBeNull(); // this one may add it
+    unmount();
+    signInAs({ without: ["catalog.update"] });
+    openPaper();
+    expect(screen.getByText(none)).toBeInTheDocument();
+  });
+
   it("offers no new vendor without the Price book's Edit", () => {
     signInAs({ without: ["catalog.update"] });
-    openNew();
+    openPaper();
     expect(screen.queryByRole("option", { name: "+ New vendor" })).toBeNull();
   });
 
@@ -319,7 +372,6 @@ describe("entering a paper invoice", () => {
     ).mockRejectedValueOnce(new ApiError(409, "The month is closed.", null));
     const user = start();
     openNew();
-    await header(user);
     await scan(user, COLA);
     await user.click(button("Save"));
     await waitFor(() => expect(box("Invoice number")).toBeInvalid());
@@ -330,6 +382,184 @@ describe("entering a paper invoice", () => {
     createInvoice.mockReturnValueOnce(new Promise(() => {}));
     await user.click(button("Save"));
     await waitFor(() => expect(screen.queryByText("The month is closed.")).toBeNull());
+  });
+});
+
+describe("step by step", () => {
+  it("scans everything first, only how many; then the list with the costs", async () => {
+    const user = start();
+    openPaper();
+    // First the paper alone, and how its items go in.
+    expect(screen.getByText("Step 1: what the paper says")).toBeInTheDocument();
+    expect(scanBox()).not.toBeVisible();
+    expect(screen.queryByLabelText(/Total on the paper/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+    typePaper();
+    await user.click(button(/^Scan/));
+    expect(scanBox()).toHaveFocus();
+    expect(screen.getByText("Nothing scanned yet")).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Vendor/)).toBeNull();
+    for (const code of [COLA, COLA, COLA, MILK.pos_code, NEW]) await scan(user, code);
+    await waitFor(() => expect(lines()).toHaveLength(3));
+    expect(quantity("Cola 12oz")).toHaveValue("3");
+    expect(screen.queryByLabelText("Cola 12oz: cost")).toBeNull();
+    expect(screen.getByText("3 items").parentElement).toHaveTextContent("4 cases, 1 piece");
+
+    await user.click(button("Next: check the list"));
+    expect(screen.getByText("Step 3: check the list, then save")).toBeInTheDocument();
+    expect(box("Cola 12oz: cost")).toHaveValue("20.40");
+    expect(box("Cola 12oz: total")).toHaveValue("61.20");
+    expect(box("Vendor")).toHaveValue("3");
+    expect(button(`${NEW}: add as a new item`)).toBeInTheDocument();
+    await user.click(button("Save"));
+    await waitFor(() => expect(createInvoice.mock.calls[0][0]).toMatchObject({
+      vendor_id: 3, invoice_number: "INV-1",
+      lines: [{ new_code: NEW }, { item_id: 10 }, { item_id: 9, quantity: 3 }],
+    }));
+  });
+
+  it("a new item is told what it is while scanning, or put in by hand", async () => {
+    const user = start();
+    openPaper();
+    typePaper();
+    await user.click(button(/^Scan/));
+    expect(screen.getByText("Scan the first item")).toBeInTheDocument();
+    await scan(user, NEW);
+    await openItem(user, NEW);
+    let dialog = await popup();
+    await user.type(field(dialog, "Item name"), "Chips");
+    await user.selectOptions(field(dialog, "Department"), "4");
+    await user.type(field(dialog, "Sells at"), "2");
+    await user.click(dialog.getByRole("button", { name: "Done" }));
+    // Still scanning, and its button is where the cursor is.
+    await waitFor(() => expect(button("Chips: change")).toHaveFocus());
+    expect(button("Next: check the list")).toBeInTheDocument();
+    // One without a barcode on the paper.
+    await user.click(button("+ New item"));
+    dialog = await popup();
+    await user.type(field(dialog, "Item name"), "Lids");
+    await user.type(field(dialog, "Number under its barcode"), "55{Enter}");
+    await waitFor(() => expect(lines()).toHaveLength(2));
+    // How many of it, and Enter goes back to the scanning.
+    await waitFor(() => expect(quantity("Lids")).toHaveFocus());
+    await user.keyboard("6{Enter}");
+    expect(scanBox()).toHaveFocus();
+    await user.click(button("Next: check the list"));
+    expect(quantity("Lids")).toHaveValue("6");
+    expect(screen.getByText("1 new item to finish")).toBeInTheDocument();
+  });
+
+  it("by hand there is the list at once", async () => {
+    const user = start();
+    openPaper();
+    typePaper();
+    await user.click(button(/^By hand/));
+    expect(screen.getByText("Add the first item")).toBeInTheDocument();
+    expect(screen.getByText("Step 2: put the items in, then save")).toBeInTheDocument();
+    expect(scanBox()).toHaveFocus();
+    expect(button("+ New item")).toBeInTheDocument();
+    expect(box("Total on the paper")).toBeInTheDocument();
+  });
+
+  it("a scan before anybody pressed Scan is on the invoice", async () => {
+    const user = start();
+    openPaper();
+    await user.type(box("Invoice number"), "INV-1");
+    pause();
+    await user.keyboard(`${COLA}{Enter}`);
+    await waitFor(() => expect(quantity("Cola 12oz")).toHaveValue("1"));
+    expect(scanBox()).toHaveFocus();
+    // The number is as it was typed, and the vendor is asked for at Save.
+    await user.click(button("Next: check the list"));
+    expect(box("Invoice number")).toHaveValue("INV-1");
+    await user.click(button("Save"));
+    expect(screen.getByText("Pick the vendor first.")).toBeInTheDocument();
+  });
+
+  it("back to the paper and on again: nothing scanned is gone", async () => {
+    const user = start();
+    openPaper();
+    typePaper();
+    await user.click(button(/^Scan/));
+    await scan(user, COLA);
+    await waitFor(() => expect(lines()).toHaveLength(1));
+    await user.click(button("Back"));
+    expect(button(/^Scan/)).toHaveFocus();
+    expect(screen.getByText("1 item")).toBeInTheDocument();
+    expect(box("Invoice number")).toHaveValue("INV-1");
+    await user.click(button(/^Scan/));
+    await scan(user, COLA);
+    await waitFor(() => expect(quantity("Cola 12oz")).toHaveValue("2"));
+    await user.click(button("Next: check the list"));
+    // The whole page was there: back to the scanning, not to step one.
+    await user.click(button("Scan many at once"));
+    expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
+    await user.click(button("Next: check the list"));
+    expect(quantity("Cola 12oz")).toHaveValue("2");
+  });
+
+  it("Next does not leave a scan behind that is on its way, or that failed", async () => {
+    let answerCola: (found: ScanLookup) => void = () => {};
+    lookupScanCode
+      .mockReturnValueOnce(new Promise((resolve) => { answerCola = resolve; }))
+      .mockRejectedValueOnce(new ApiError(500, "", null));
+    const user = start();
+    openPaper();
+    typePaper();
+    await user.click(button(/^Scan/));
+    await scan(user, COLA);
+    await scan(user, MILK.pos_code);
+    await user.click(button("Next: check the list"));
+    expect(lines()).toHaveLength(0);
+    answerCola(scanOf({ code: COLA, item: ITEM }));
+    await waitFor(() => expect(box("Cola 12oz: cost")).toHaveValue("20.40"));
+    await user.click(await screen.findByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(quantity("Milk")).toHaveValue("1"));
+  });
+
+  it("asks once what a code is, however often it is scanned", async () => {
+    const user = start();
+    openPaper();
+    typePaper();
+    await user.click(button(/^Scan/));
+    for (let n = 0; n < 5; n += 1) await scan(user, COLA);
+    await waitFor(() => expect(quantity("Cola 12oz")).toHaveValue("5"));
+    expect(lookupScanCode).toHaveBeenCalledTimes(1);
+    // Off the invoice it is asked again: it may be another one by now.
+    await user.click(button("Remove Cola 12oz"));
+    await scan(user, COLA);
+    await waitFor(() => expect(quantity("Cola 12oz")).toHaveValue("1"));
+    expect(lookupScanCode).toHaveBeenCalledTimes(2);
+  });
+
+  it("counts what goes back apart, and has no place for a charge", async () => {
+    const user = start();
+    openNew();
+    await user.click(button("+ Delivery, deposit or other charge"));
+    await user.type(await screen.findByLabelText("What the charge is for"), "Delivery");
+    await user.click(button("Scan many at once"));
+    expect(screen.getByText("Scan the first item")).toBeInTheDocument();
+    await scan(user, COLA);
+    await user.click(button("Sent back"));
+    await scan(user, MILK.pos_code);
+    await waitFor(() => expect(lines()).toHaveLength(2));
+    expect(screen.getByText("2 items").parentElement).toHaveTextContent("1 case1 piece sent back");
+    await user.click(button("Next: check the list"));
+    expect(lines()).toHaveLength(3);
+    expect(box("What the charge is for")).toHaveValue("Delivery");
+  });
+
+  it("a saved one opens whole, and can be scanned on to", async () => {
+    const user = start();
+    openSaved();
+    expect(box("Cola 12oz: cost")).toHaveValue("20.40");
+    expect(screen.queryByText(/^Step /)).toBeNull();
+    await user.click(button("Scan many at once"));
+    await scan(user, COLA);
+    await waitFor(() => expect(quantity("Cola 12oz")).toHaveValue("3"));
+    expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
+    await user.click(button("Next: check the list"));
+    expect(box("Cola 12oz: total")).toHaveValue("61.20");
   });
 });
 
@@ -383,13 +613,10 @@ describe("the scan box", () => {
     openNew();
     await user.type(scanBox(), "zzz{Enter}");
     expect(await screen.findByText(/No item is called "zzz"/)).toBeInTheDocument();
-    expect(screen.getByText("Scan the first item")).toBeInTheDocument();
+    expect(screen.getByText("Add the first item")).toBeInTheDocument();
   });
 
   describe("a new item by hand", () => {
-    const popup = async () => within(await screen.findByRole("dialog", { name: "New item" }));
-    const field = (dialog: Awaited<ReturnType<typeof popup>>, name: string) =>
-      dialog.getByLabelText(new RegExp(name));
     beforeEach(() => {
       useItemsNamed.mockReturnValue({ data: { rows: [] }, isLoading: false, isError: false });
     });
@@ -398,11 +625,11 @@ describe("the scan box", () => {
       lookupScanCode.mockResolvedValue(scanOf({ code: "101" }));
       const user = start();
       openNew();
-      await header(user);
       await user.type(scanBox(), "Blue cup");
       await user.click(await screen.findByRole("button", { name: '+ New item "Blue cup"' }));
       const dialog = await popup();
       expect(field(dialog, "Item name")).toHaveValue("Blue cup");
+      await user.selectOptions(field(dialog, "Department"), "2");
       await user.type(field(dialog, "Number under its barcode"), "101{Enter}");
       await waitFor(() => expect(lines()).toHaveLength(1));
       expect(lookupScanCode).toHaveBeenCalledWith("101");
@@ -410,12 +637,29 @@ describe("the scan box", () => {
       expect(scanBox()).toHaveValue("");
       await waitFor(() => expect(quantity("Blue cup")).toHaveFocus());
       expect(box("Blue cup: bought by")).toHaveValue("case");
-      await user.selectOptions(box("101: department"), "2");
       await user.click(button("Save"));
       await waitFor(() => expect(createInvoice).toHaveBeenCalledTimes(1));
       expect(createInvoice.mock.calls[0][0].lines).toMatchObject([
-        { item_id: null, new_code: "101", description: "Blue cup", new_department_id: 2, quantity: 1 },
+        {
+          item_id: null, new_code: "101", description: "Blue cup",
+          new_department_id: 2, new_price: null, quantity: 1,
+        },
       ]);
+    });
+
+    it("closed again, the cursor is back where it was", async () => {
+      const user = start();
+      openNew();
+      await user.click(button("+ New item"));
+      await user.click((await popup()).getByRole("button", { name: "Cancel" }));
+      await waitFor(() => expect(button("+ New item")).toHaveFocus());
+      // From the search: the name is still in the box.
+      await user.type(scanBox(), "Blue cup");
+      await user.click(await screen.findByRole("button", { name: '+ New item "Blue cup"' }));
+      await popup();
+      await user.keyboard("{Escape}");
+      await waitFor(() => expect(scanBox()).toHaveFocus());
+      expect(scanBox()).toHaveValue("Blue cup");
     });
 
     it("asks for what is missing, and a scan goes in its number", async () => {
@@ -471,6 +715,25 @@ describe("the scan box", () => {
       lookupScanCode.mockResolvedValueOnce(scanOf({ code: "102" }));
       await user.click(dialog.getByRole("button", { name: "Add to invoice" }));
       await waitFor(() => expect(quantity("Lids")).toHaveValue("1"));
+    });
+
+    it("a scan while its number is looked up is the next item", async () => {
+      let done: (found: ScanLookup) => void = () => {};
+      lookupScanCode.mockReturnValueOnce(new Promise((resolve) => { done = resolve; }));
+      const user = start();
+      openNew();
+      await user.click(button("+ New item"));
+      const dialog = await popup();
+      await user.type(field(dialog, "Item name"), "Lids");
+      await user.type(field(dialog, "Number under its barcode"), "102{Enter}");
+      pause();
+      await user.keyboard(`${COLA}{Enter}`);
+      expect(field(dialog, "Number under its barcode")).toHaveValue("102");
+      await waitFor(() => expect(lines()).toHaveLength(1));
+      done(scanOf({ code: "102" }));
+      await waitFor(() => expect(lines()).toHaveLength(2));
+      expect(quantity("Lids")).toHaveValue("1");
+      expect(quantity("Cola 12oz")).toHaveValue("1");
     });
 
     it("names a line that was scanned already, and counts no second one", async () => {
@@ -534,7 +797,6 @@ describe("the scan box", () => {
   it("takes a scan while the cursor is in a cost, and leaves the cost alone", async () => {
     const user = start();
     openNew();
-    await header(user);
     await scan(user, COLA);
     await type(user, quantity("Cola 12oz"), "3");
     // Three for $34.00: a case is $11.3333…, shown as 11.33.
@@ -618,7 +880,6 @@ describe("the scan box", () => {
       .mockRejectedValueOnce(new ApiError(500, "", null));
     const user = start();
     openNew();
-    await header(user);
     await scan(user, COLA);
     await scan(user, COLA);
     expect(await screen.findByText(/Scanned 2 times/)).toBeInTheDocument();
@@ -645,7 +906,6 @@ describe("the scan box", () => {
     lookupScanCode.mockReturnValue(new Promise((resolve) => { found = resolve; }));
     const user = start();
     openNew();
-    await header(user);
     await user.type(box("Total on the paper"), "20.4");
     await scan(user, COLA);
     expect(await screen.findByText("Looking it up…")).toBeInTheDocument();
@@ -662,7 +922,6 @@ describe("the scan box", () => {
     createInvoice.mockReturnValue(new Promise((resolve) => { saved = resolve; }));
     const user = start();
     openNew();
-    await header(user);
     await scan(user, COLA);
     await user.click(button("Save"));
     expect(document.querySelector("form")).toHaveAttribute("inert");
@@ -692,7 +951,6 @@ describe("a credit memo", () => {
   it("printed without a minus anywhere still takes all of it off", async () => {
     const user = start();
     openNew();
-    await header(user);
     await user.click(button("Sent back"));
     await scan(user, COLA);
     await user.type(box("Tax on the paper"), "1.65");
@@ -708,7 +966,6 @@ describe("a credit memo", () => {
   it("the switch was left on Sent back for a delivery: one press turns all of it", async () => {
     const user = start();
     openNew();
-    await header(user);
     await user.click(button("Sent back"));
     await scan(user, COLA);
     await scan(user, MILK.pos_code);
@@ -736,7 +993,6 @@ describe("a credit memo", () => {
   it("is not made of a paper whose goods sent back were scanned first", async () => {
     const user = start();
     openNew();
-    await header(user);
     await user.click(button("Sent back"));
     await scan(user, COLA);
     await user.type(box("Tax on the paper"), "1.65");
@@ -849,7 +1105,6 @@ describe("the same paper twice", () => {
   async function entered() {
     const user = start();
     openNew();
-    await header(user);
     await scan(user, COLA);
     await user.type(box("Total on the paper"), "20.4");
     return user;
@@ -870,18 +1125,15 @@ describe("the same paper twice", () => {
     expect(createInvoice).toHaveBeenCalledTimes(1);
   });
 
-  it("goes back to the list with who may not open it", async () => {
+  it("opens it for who may only look, too", async () => {
     signInAs({ without: ["purchases.update"] });
     createInvoice.mockRejectedValueOnce(SAME);
     const user = await entered();
     await user.click(button("Save"));
     const dialog = await screen.findByRole("dialog", { name: "Is it the same paper?" });
-    expect(within(dialog).queryByRole("button", { name: "Same paper, open it" })).toBeNull();
-    await user.click(within(dialog).getByRole("button", {
-      name: "Same paper, back to the list",
-    }));
+    await user.click(within(dialog).getByRole("button", { name: "Same paper, open it" }));
     await user.click(await screen.findByRole("button", { name: /^Leave/ }));
-    await leftFor("/purchase-invoices");
+    await leftFor("/purchase-invoices/41");
   });
 
   it("another one is saved, as it was pressed, with every answer kept", async () => {
@@ -932,7 +1184,6 @@ describe("the date on the paper", () => {
   async function dated(on: string) {
     const user = start();
     openNew();
-    await header(user);
     fireEvent.change(box("Invoice date"), { target: { value: on } });
     await scan(user, COLA);
     await user.type(box("Total on the paper"), "20.4");
@@ -1026,7 +1277,6 @@ describe("the lines", () => {
   it("asks how many are in a case, and says what one costs then", async () => {
     const user = start();
     openNew();
-    await header(user);
     await scan(user, MILK.pos_code);
     await type(user, box("Milk: cost"), "0");
     await user.selectOptions(box("Milk: bought by"), "case");
@@ -1058,7 +1308,6 @@ describe("the lines", () => {
   it("asks how many when the box is empty", async () => {
     const user = start();
     openNew();
-    await header(user);
     await scan(user, COLA);
     await user.clear(quantity("Cola 12oz"));
     await user.click(button("Save"));
@@ -1091,6 +1340,26 @@ describe("the lines", () => {
     expect(lines()[0]).toHaveTextContent("Milk");
   });
 
+  it("a click into a figure marks it: the new one takes its place", async () => {
+    const user = start();
+    openNew();
+    await scan(user, COLA);
+    await user.click(box("Cola 12oz: cost"));
+    await user.keyboard("30");
+    expect(box("Cola 12oz: cost")).toHaveValue("30");
+    // The next click is to change one digit.
+    await user.click(box("Cola 12oz: cost"));
+    await user.keyboard(".5");
+    expect(box("Cola 12oz: cost")).toHaveValue("30.5");
+    // Words are not marked.
+    await user.click(button("+ Delivery, deposit or other charge"));
+    await user.type(box("What the charge is for"), "Fuel");
+    await user.click(scanBox());
+    await user.click(box("What the charge is for"));
+    await user.keyboard(" fee");
+    expect(box("What the charge is for")).toHaveValue("Fuel fee");
+  });
+
   it("Enter goes on to the next box, then back to the scan box", async () => {
     const user = start();
     openNew();
@@ -1108,7 +1377,6 @@ describe("the lines", () => {
   it("writes a delivery or a deposit as a charge", async () => {
     const user = start();
     openNew();
-    await header(user);
     await user.click(button("+ Delivery, deposit or other charge"));
     // Ready to type what it is for.
     await waitFor(() => expect(box("What the charge is for")).toHaveFocus());
@@ -1137,7 +1405,6 @@ describe("the lines", () => {
   it("a charge nobody filled in is not on the invoice", async () => {
     const user = start();
     openNew();
-    await header(user);
     await scan(user, COLA);
     await user.click(button("+ Delivery, deposit or other charge"));
     await user.click(button("Save"));
@@ -1149,22 +1416,31 @@ describe("new items", () => {
   it("Save keeps them as they are; Verify asks for what is missing", async () => {
     const user = start();
     openNew();
-    await header(user);
     await scan(user, NEW);
     await type(user, box(`${NEW}: total`), "18");
     await user.click(button("Save and verify"));
-    expect(screen.getByText('Finish 1 new item first, or press "Save" and finish it later.'))
+    // The popup of the first one opens; behind it the bar says why.
+    const dialog = await popup();
+    expect(screen.getByText('Finish 1 new item first. Or press "Save" and do the rest later.'))
       .toBeInTheDocument();
-    expect(screen.getByText("Type the item's name.")).toBeInTheDocument();
-    await user.type(box("Item name"), "Spark 16oz");
+    expect(field(dialog, "Item name")).toHaveFocus();
+    await user.click(dialog.getByRole("button", { name: "Done" }));
+    expect(dialog.getByText("Type the item's name.")).toBeInTheDocument();
+    await user.type(field(dialog, "Item name"), "Spark 16oz");
+    expect(dialog.getByText("Pick a department.")).toBeInTheDocument();
+    await user.selectOptions(field(dialog, "Department"), "2");
+    await user.type(field(dialog, "Sells at"), "2.49");
+    await user.click(dialog.getByRole("button", { name: "Done" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(button("Spark 16oz: change")).toHaveFocus();
     // Something was done about it: the bar does not go on asking.
     expect(screen.queryByText(/Finish 1 new item first/)).toBeNull();
-    expect(screen.getByText("Pick a department.")).toBeInTheDocument();
-    await user.selectOptions(box("Department"), "2");
-    await user.type(box("Sells at"), "2.49");
     expect(screen.queryByText("1 new item to finish")).toBeNull();
     await user.click(button("Save and verify"));
-    expect(screen.getByText(/Type how many are in a case first/)).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByText(
+      'Type how many are in a case first. Or press "Save" and do the rest later.',
+    )).toBeInTheDocument();
     await user.click(button("Save"));
     await waitFor(() => expect(createInvoice).toHaveBeenCalledTimes(1));
     expect(createInvoice.mock.calls[0][0].lines).toEqual([expect.objectContaining({
@@ -1173,53 +1449,170 @@ describe("new items", () => {
     })]);
   });
 
+  it("the button on its line asks what it is, and says what one makes", async () => {
+    lookupScanCode.mockResolvedValue(scanOf({ code: NEW }));
+    const user = start();
+    openNew();
+    await scan(user, NEW);
+    await type(user, box(`${NEW}: how many in a case`), "12");
+    await type(user, box(`${NEW}: cost`), "18");
+    await openItem(user, NEW);
+    const dialog = await popup();
+    expect(dialog.getByText(NEW)).toBeInTheDocument();
+    await user.type(field(dialog, "Item name"), "Spark 16oz");
+    await user.type(field(dialog, "Sells at"), "3");
+    expect(dialog.getByText(/One costs/)).toHaveTextContent("One costs $1.50");
+    expect(dialog.getByText(/margin/)).toHaveTextContent("margin 50%");
+    // Not all of it: what was typed stays, and the line still asks.
+    await user.click(dialog.getByRole("button", { name: "Finish later" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(quantity("Spark 16oz")).toHaveValue("1");
+    await openItem(user, "Spark 16oz");
+    expect(field(await popup(), "Sells at")).toHaveValue("3.00");
+  });
+
+  it("one after the other, down the list and round to the first", async () => {
+    const user = start();
+    openNew();
+    for (const code of [NEW, NEW2]) await scan(user, code);
+    await waitFor(() => expect(lines()).toHaveLength(2));
+    expect(screen.getByText("2 new items to finish")).toBeInTheDocument();
+    // The older one stands below: after it comes the one on top.
+    await openItem(user, NEW);
+    const fill = async (code: string, name: string, more: boolean) => {
+      const dialog = await popup();
+      expect(await dialog.findByText(code)).toBeInTheDocument();
+      expect(dialog.queryByText("1 more after this one") != null).toBe(more);
+      // The cursor is in its first box, also of the next one.
+      expect(field(dialog, "Item name")).toHaveValue("");
+      await waitFor(() => expect(field(dialog, "Item name")).toHaveFocus());
+      await user.keyboard(name);
+      await user.selectOptions(field(dialog, "Department"), "4");
+      await user.type(field(dialog, "Sells at"), "2");
+      await user.click(dialog.getByRole("button", { name: more ? "Next new item" : "Done" }));
+    };
+    await fill(NEW, "Chips", true);
+    await fill(NEW2, "Dip", false);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.queryByText(/to finish/)).toBeNull();
+    // Finished ones are corrected with the same popup.
+    await user.click(button("Chips: change"));
+    expect(field(await popup(), "Item name")).toHaveValue("Chips");
+  });
+
+  it("a scan while its popup is open is the next item, not its name", async () => {
+    const user = start();
+    openNew();
+    await user.click(button("Sent back"));
+    await scan(user, NEW);
+    await user.click(button("Received"));
+    await scan(user, NEW);
+    await waitFor(() => expect(lines()).toHaveLength(2));
+    await user.click(screen.getAllByRole("button", { name: /add as a new item/ })[0]);
+    const dialog = await popup();
+    await user.type(field(dialog, "Item name"), "Chips");
+    pause();
+    await user.keyboard(`${COLA}{Enter}`);
+    await waitFor(() => expect(lines()).toHaveLength(3));
+    expect(field(dialog, "Item name")).toHaveValue("Chips");
+    // It came in and it went back: both lines have the name it has.
+    expect(screen.getAllByRole("button", { name: "Chips: add as a new item", hidden: true }))
+      .toHaveLength(2);
+  });
+
+  it("counts a scan that is answered while the next one is on its way in", async () => {
+    const late: ((found: ScanLookup) => void)[] = [];
+    const user = start();
+    openNew();
+    await scan(user, NEW);
+    await type(user, box(`${NEW}: cost`), "18");
+    await openItem(user, NEW);
+    const name = field(await popup(), "Item name");
+    await user.type(name, "Chips");
+    lookupScanCode.mockImplementation(() => new Promise((done) => late.push(done)));
+    pause();
+    await user.keyboard(`${NEW}{Enter}`);
+    pause();
+    await user.keyboard(NEW.slice(0, 6));
+    await act(async () => { late[0](scanOf({ code: NEW })); });
+    await user.keyboard(`${NEW.slice(6)}{Enter}`);
+    await waitFor(() => expect(late).toHaveLength(2));
+    await act(async () => { late[1](scanOf({ code: NEW })); });
+    expect(name).toHaveValue("Chips");
+    await user.click((await popup()).getByRole("button", { name: "Finish later" }));
+    await waitFor(() => expect(quantity("Chips")).toHaveValue("3"));
+    expect(box("Chips: cost")).toHaveValue("18.00");
+  });
+
+  it("adds the department it belongs to, and picks it", async () => {
+    createDepartment.mockImplementation((body: { name: string }) => {
+      departmentList = [...departmentList, { id: 7, name: body.name, pos_codes: [] }];
+      return Promise.resolve({ department: { id: 7, name: body.name } });
+    });
+    departmentList = departmentList.map((d) => ({ ...d, pos_codes: [] }));
+    const user = start();
+    openNew();
+    await scan(user, NEW);
+    await openItem(user, NEW);
+    const dialog = await popup();
+    await user.type(field(dialog, "Item name"), "Marlboro Gold");
+    await user.selectOptions(field(dialog, "Department"), "+ New department");
+    const add = within(await screen.findByRole("dialog", { name: "Add a department" }));
+    await user.type(add.getByRole("textbox", { name: /^Name/ }), "Cigarettes");
+    await user.selectOptions(add.getByRole("combobox", { name: /^Department type/ }), "merchandise");
+    const save = add.getByRole("button", { name: "Add department" });
+    await waitFor(() => expect(save).toBeEnabled());
+    await user.click(save);
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add a department" })).toBeNull());
+    expect(createDepartment.mock.calls[0][0]).toMatchObject({ name: "Cigarettes" });
+    // The item's own popup is still open, and nothing in it was sent.
+    expect(field(dialog, "Item name")).toHaveValue("Marlboro Gold");
+    expect(field(dialog, "Department")).toHaveValue("7");
+    expect(dialog.queryByText("Type what it sells for.")).toBeNull();
+    expect(createInvoice).not.toHaveBeenCalled();
+  });
+
+  it("offers a new department to who may add one, also the very first", async () => {
+    departmentList = [];
+    const user = start();
+    const { unmount } = openNew();
+    await scan(user, NEW);
+    await openItem(user, NEW);
+    expect(within(field(await popup(), "Department")).getAllByRole("option").map((o) => o.textContent))
+      .toEqual(["Pick one", "+ New department"]);
+    unmount();
+    signInAs({ without: ["departments.create"] });
+    openNew();
+    await scan(user, NEW);
+    await openItem(user, NEW);
+    expect((await popup()).queryByLabelText(/^Department/)).toBeNull();
+  });
+
   it("one scanned after the press is not in red at once", async () => {
     const user = start();
     openNew();
-    await header(user);
     await scan(user, NEW);
     await user.click(button("Save and verify"));
-    expect(screen.getByText("Type the item's name.")).toBeInTheDocument();
+    await user.click((await popup()).getByRole("button", { name: "Finish later" }));
     await scan(user, NEW2);
     await waitFor(() => expect(lines()).toHaveLength(2));
-    expect(screen.queryByText("Type the item's name.")).toBeNull();
-    // Two of them, told apart by their code.
-    expect(box(`${NEW}: item name`)).not.toBe(box(`${NEW2}: item name`));
+    await openItem(user, NEW2);
+    expect((await popup()).queryByText("Type the item's name.")).toBeNull();
   });
 
   it("a barcode is no price", async () => {
     const user = start();
     openNew();
-    await header(user);
     await scan(user, NEW);
-    fireEvent.change(box("Sells at"), { target: { value: "01234565" } });
+    await openItem(user, NEW);
+    let dialog = await popup();
+    fireEvent.change(field(dialog, "Sells at"), { target: { value: "01234565" } });
+    await user.click(dialog.getByRole("button", { name: "Finish later" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await user.click(button("Save"));
-    expect(screen.getByText("Check this amount.")).toBeInTheDocument();
+    dialog = await popup();
+    expect(dialog.getByText("Check this amount.")).toBeInTheDocument();
     expect(createInvoice).not.toHaveBeenCalled();
-  });
-
-  it("a line with something wrong is not hidden with the finished ones", async () => {
-    const user = start();
-    openNew();
-    await header(user);
-    await scan(user, COLA);
-    await scan(user, NEW);
-    await user.clear(quantity("Cola 12oz"));
-    await user.click(button("Show only these"));
-    expect(screen.queryByRole("button", { name: "Remove Cola 12oz" })).toBeNull();
-    await user.click(button("Save"));
-    expect(button("Remove Cola 12oz")).toBeInTheDocument();
-  });
-
-  it("nothing else on the page: no button to show only these", async () => {
-    const user = start();
-    openNew();
-    await scan(user, NEW);
-    expect(screen.getByText("1 new item to finish")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Show only these" })).toBeNull();
-    await scan(user, COLA);
-    expect(button("Show only these")).toBeInTheDocument();
-    expect(screen.queryByText("Could not load the departments.")).toBeNull();
   });
 
   it("says so when the departments did not load, to who needs one", async () => {
@@ -1232,36 +1625,45 @@ describe("new items", () => {
     expect(screen.getByText("Could not load the departments.")).toBeInTheDocument();
   });
 
-  it("one department for all of them, and only them on the page", async () => {
+  it("one department for all of them", async () => {
     const user = start();
     openNew();
-    await scan(user, COLA);
-    await scan(user, NEW);
-    await scan(user, NEW2);
+    for (const code of [COLA, NEW, NEW2]) await scan(user, code);
     await user.selectOptions(box("Department for all of them"), "4");
-    for (const one of screen.getAllByLabelText("Department")) expect(one).toHaveValue("4");
-    await user.click(button("Show only these"));
-    expect(screen.queryByRole("button", { name: "Remove Cola 12oz" })).toBeNull();
-    // Scanned meanwhile: it is on the page again.
-    await scan(user, COLA);
-    expect(quantity("Cola 12oz")).toHaveValue("2");
-    await user.click(button("Show all items"));
-    expect(lines()).toHaveLength(3);
+    expect(screen.queryByLabelText("Department for all of them")).toBeNull();
+    await user.click(button("Finish them"));
+    const dialog = await popup();
+    expect(dialog.getByText(NEW2)).toBeInTheDocument();
+    expect(field(dialog, "Department")).toHaveValue("4");
   });
 
   it("is not an item we sell: a charge, until Undo", async () => {
     const user = start();
     openNew();
     await scan(user, NEW);
-    await user.click(button(`${NEW}: not an item we sell`));
+    await openItem(user, NEW);
+    await user.click((await popup()).getByRole("button", { name: "Not an item we sell" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(screen.queryByText("1 new item to finish")).toBeNull();
     expect(box("What the charge is for")).toHaveValue(NEW);
+    await waitFor(() => expect(box("What the charge is for")).toHaveFocus());
     await user.click(button("Undo"));
     expect(screen.getByText("1 new item to finish")).toBeInTheDocument();
+    // It also went back: both its lines are turned, and both come again.
+    await user.click(button("Sent back"));
+    await scan(user, NEW);
+    await user.click(button("Received"));
+    await waitFor(() => expect(lines()).toHaveLength(2));
+    await user.click(screen.getAllByRole("button", { name: /add as a new item/ })[0]);
+    await user.click((await popup()).getByRole("button", { name: "Not an item we sell" }));
+    await waitFor(() => expect(screen.getAllByLabelText(/^What the charge is for/)).toHaveLength(2));
+    await user.click(screen.getAllByRole("button", { name: "Undo" }).at(-1)!);
+    expect(screen.queryByLabelText(/^What the charge is for/)).toBeNull();
+    expect(screen.getAllByRole("button", { name: `${NEW}: add as a new item` })).toHaveLength(2);
+    await user.click(screen.getAllByRole("button", { name: `Remove ${NEW}` })[0]);
     // An Undo of this page does not outlive it.
     await user.click(button(`Remove ${NEW}`));
     expect(screen.getAllByRole("button", { name: "Undo" })).not.toHaveLength(0);
-    await header(user);
     await scan(user, COLA);
     await user.click(button("Save"));
     await leftFor("/purchase-invoices");
@@ -1273,7 +1675,6 @@ describe("a question, and the scanner", () => {
   it("answers none: the item goes on, and nothing is verified", async () => {
     const user = start();
     openNew();
-    await header(user);
     await scan(user, COLA);
     await user.type(box("Total on the paper"), "30");
     await user.click(button("Save and verify"));
@@ -1291,7 +1692,6 @@ describe("a question, and the scanner", () => {
     }));
     const user = start();
     openNew();
-    await header(user);
     await scan(user, COLA);
     await user.type(box("Total on the paper"), "20.4");
     await user.click(button("Save and verify"));
@@ -1322,7 +1722,6 @@ describe("against the paper", () => {
   it("asks before it verifies one that does not add up", async () => {
     const user = start();
     openNew();
-    await header(user);
     await scan(user, COLA);
     await scan(user, COLA);
     await user.type(box("Total on the paper"), "20.4");
@@ -1344,7 +1743,6 @@ describe("against the paper", () => {
   it("nothing is compared with a paper whose total nobody typed: asked too", async () => {
     const user = start();
     openNew();
-    await header(user);
     await scan(user, COLA);
     await user.click(button("Save and verify"));
     const title = "Does the paper say $20.40?";
@@ -1361,7 +1759,6 @@ describe("against the paper", () => {
   it("nothing refused before stands behind a question", async () => {
     const user = start();
     openNew();
-    await header(user);
     await scan(user, COLA);
     await type(user, quantity("Cola 12oz"), "0");
     await user.click(button("Save and verify"));
@@ -1377,7 +1774,6 @@ describe("against the paper", () => {
     createInvoice.mockRejectedValueOnce(new ApiError(500, "down", {}));
     const user = start();
     openNew();
-    await header(user);
     await scan(user, COLA);
     await user.click(button("Save and verify"));
     await user.click(await screen.findByRole("button", { name: "Yes, $20.40" }));
@@ -1392,7 +1788,6 @@ describe("against the paper", () => {
     }));
     const user = start();
     openNew();
-    await header(user);
     await scan(user, COLA);
     await user.click(button("Save and verify"));
     await user.click(await screen.findByRole("button", { name: "Yes, $20.40" }));
@@ -1408,7 +1803,6 @@ describe("against the paper", () => {
     })).mockResolvedValueOnce(answer({ verified_at: "2026-10-02T15:00:00Z" }));
     const user = start();
     openNew();
-    await header(user);
     await scan(user, COLA);
     await user.type(box("Total on the paper"), "20.4");
     await user.click(button("Save and verify"));
@@ -1425,7 +1819,6 @@ describe("how it was paid", () => {
   it("not paid yet, until told otherwise; a check with its number", async () => {
     const user = start();
     openNew();
-    await header(user);
     await scan(user, COLA);
     expect(button("Not paid yet")).toHaveAttribute("aria-pressed", "true");
     expect(screen.queryByLabelText("Paid on")).toBeNull();
@@ -1458,7 +1851,6 @@ describe("how it was paid", () => {
   it("asks which cash, and sends no check number with it", async () => {
     const user = start();
     openNew();
-    await header(user);
     await scan(user, COLA);
     await user.click(button("Check"));
     await user.type(box("Check number (optional)"), "1042");
@@ -1474,7 +1866,6 @@ describe("how it was paid", () => {
     features = ["module_price_book"];
     const user = start();
     openNew();
-    await header(user);
     await scan(user, COLA);
     await user.click(button("Cash"));
     expect(screen.queryByLabelText(/^Which cash/)).toBeNull();
@@ -1487,7 +1878,6 @@ describe("how it was paid", () => {
   it("asks for a day that was taken out", async () => {
     const user = start();
     openNew();
-    await header(user);
     await scan(user, COLA);
     await user.click(button("Bank"));
     fireEvent.change(box("Paid on"), { target: { value: "" } });
@@ -1499,7 +1889,6 @@ describe("how it was paid", () => {
   it("asks for a half-typed day", async () => {
     const user = start();
     openNew();
-    await header(user);
     await scan(user, COLA);
     await user.click(button("Bank"));
     fireEvent.change(box("Paid on"), { target: { value: "2026-1" } });
@@ -1601,14 +1990,57 @@ describe("a saved invoice", () => {
     expect(await screen.findByText("Verified.")).toBeInTheDocument();
   });
 
+  it("an item added to a verified one: only that one comes in", async () => {
+    updateInvoice.mockResolvedValue(answer({ verified_at: "2026-10-03T15:00:00Z" }));
+    const user = start();
+    openSaved({ verified_at: "2026-10-02T15:00:00Z", was_verified: true });
+    await scan(user, MILK.pos_code);
+    await type(user, box("Milk: cost"), "2.50");
+    // What it had cost is today's price book for the new one alone.
+    expect(quantity("Milk").closest("li")).toHaveTextContent("was $2.10");
+    expect(quantity("Cola 12oz").closest("li")).not.toHaveTextContent(/was/);
+    await type(user, box("Total on the paper"), "43.30");
+    await user.click(button("Save and verify"));
+    expect(await screen.findByText("Verified. 1 piece received.")).toBeInTheDocument();
+  });
+
+  it("nothing on it goes in now: not asked if all of it went back", async () => {
+    updateInvoice.mockResolvedValue(answer({ verified_at: "2026-10-03T15:00:00Z" }));
+    const user = start();
+    openSaved({
+      verified_at: "2026-10-02T15:00:00Z", was_verified: true, paper_total: 38.7,
+      lines: [invoiceLine(), invoiceLine({
+        id: 2, item_id: 10, item_name: "Milk", item_pos_code: MILK.pos_code,
+        buy_unit: "each", units_per_case: null, quantity: 1, unit_cost: 2.1,
+        line_total: 2.1, is_return: true,
+      })],
+    });
+    await user.click(button("Remove Cola 12oz"));
+    await type(user, box("Total on the paper"), "2.10");
+    await user.click(button("Save and verify"));
+    await waitFor(() => expect(updateInvoice).toHaveBeenCalledTimes(1));
+  });
+
+  it("a verified one has no Save to finish a new item later with", async () => {
+    const user = start();
+    openSaved({ verified_at: "2026-10-02T15:00:00Z", was_verified: true });
+    await scan(user, NEW);
+    await user.click(button("Save and verify"));
+    expect(await screen.findByText("Finish 1 new item first.")).toBeInTheDocument();
+    expect(screen.queryByText(/Or press "Save"/)).toBeNull();
+  });
+
   it("says that a change moves neither the stock nor a cost", async () => {
     const user = start();
-    const moves = /its goods are in the stock and its items have their cost/i;
+    const moves = /^What you verified before is in the stock already/;
     const { unmount } = openSaved({
       verified_at: "2026-10-02T15:00:00Z", was_verified: true });
     expect(screen.queryByText(moves)).toBeNull();
     await type(user, quantity("Cola 12oz"), "3");
     expect(screen.getByText(moves)).toBeInTheDocument();
+    // The way to where it is put right.
+    expect(screen.getByRole("link", { name: "Cola 12oz" }))
+      .toHaveAttribute("href", expect.stringMatching(/\/price-book\/9$/));
     unmount();
     // Changed by somebody else, and waiting to be verified again.
     const again = openSaved({ was_verified: true });
@@ -1617,6 +2049,7 @@ describe("a saved invoice", () => {
     openSaved();
     await type(user, quantity("Cola 12oz"), "3");
     expect(screen.queryByText(moves)).toBeNull();
+    expect(screen.queryByRole("link", { name: "Cola 12oz" })).toBeNull();
   });
 
   it("without the Verify box a correction goes back to To verify", async () => {
@@ -1638,7 +2071,7 @@ describe("a saved invoice", () => {
     expect(box("Vendor")).toHaveValue("3");
   });
 
-  it("shows an unfinished new item with what was typed", () => {
+  it("shows an unfinished new item with what was typed", async () => {
     openSaved({
       new_items: 1,
       lines: [invoiceLine({
@@ -1647,9 +2080,11 @@ describe("a saved invoice", () => {
         new_code: NEW, description: "Spark 16oz", new_price: 2.49, units_per_case: null,
       })],
     });
-    expect(box("Item name")).toHaveValue("Spark 16oz");
-    expect(box("Sells at")).toHaveValue("2.49");
-    expect(box("Department")).toHaveValue("");
+    await openItem(start(), "Spark 16oz");
+    const dialog = await popup();
+    expect(field(dialog, "Item name")).toHaveValue("Spark 16oz");
+    expect(field(dialog, "Sells at")).toHaveValue("2.49");
+    expect(field(dialog, "Department")).toHaveValue("");
   });
 
   it("goes back to the tab it was opened from", async () => {
@@ -1723,6 +2158,53 @@ describe("a saved invoice", () => {
   });
 });
 
+describe("one who may only look", () => {
+  const look = () => {
+    signInAs({ role: "employee", permissions: ["purchases.read"] });
+    return openSaved({
+      status: "paid", paid_how: "check", check_number: "1042", paid_on: "2026-10-05",
+      due_date: "2026-10-20", notes: "Left at the back door", tax: 1.25, total: 60.05,
+      lines: [
+        invoiceLine(),
+        invoiceLine({
+          id: 2, item_id: null, item_name: "", item_pos_code: "", item_case_size: null,
+          new_code: NEW, description: "", buy_unit: "each", units_per_case: null,
+          quantity: 3, unit_cost: 2, line_total: 6, is_return: true,
+        }),
+        invoiceLine({
+          id: 3, item_id: null, item_name: "", item_pos_code: "", item_case_size: null,
+          description: "Delivery", buy_unit: "each", units_per_case: null,
+          quantity: 1, unit_cost: 24, line_total: 24,
+        }),
+      ],
+    });
+  };
+
+  it("sees what came, how many and for how much; no box and no Save", async () => {
+    look();
+    expect(screen.getByRole("heading", { name: "Coca-Cola Bottling INV-77" })).toBeInTheDocument();
+    expect(screen.getByText("To verify")).toBeInTheDocument();
+    for (const fact of ["Check 1042", "Oct 5, 2026", "Oct 20, 2026", "Left at the back door", "$1.25", "$60.05"]) {
+      expect(screen.getByText(fact)).toBeInTheDocument();
+    }
+    const row = (name: string) => screen.getByText(name).closest("tr")!;
+    expect(row("Cola 12oz")).toHaveTextContent("2 cases of 24");
+    expect(row("Cola 12oz")).toHaveTextContent("$40.80");
+    expect(row(NEW)).toHaveTextContent(/New item.*Sent back.*3 pieces.*-\$6\.00/);
+    expect(row("Delivery")).toHaveTextContent("$24.00");
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Save|Remove|Verify/ })).toBeNull();
+    fireEvent.click(screen.getByRole("link", { name: "Close" }));
+    await leftFor("/purchase-invoices");
+  });
+
+  it("reads in Spanish", () => {
+    setLanguage("es");
+    look();
+    expect(englishLeftovers(document.body, ["invForm.", "inv.", "bought.", "common."])).toEqual([]);
+  });
+});
+
 describe("a very long invoice", () => {
   const fees = (length: number) => openSaved({
     lines: Array.from({ length }, (_, n) => invoiceLine({
@@ -1762,11 +2244,17 @@ describe("leaving", () => {
 it("reads in Spanish", async () => {
   setLanguage("es");
   const user = start();
-  openNew();
+  openPaper();
   await user.selectOptions(box("Proveedor"), "3");
+  await user.type(box("Número de factura"), "INV-1");
+  await user.click(button(/^Escanear/));
   const scans = box("Escanee un artículo o escriba su nombre o número");
   await user.type(scans, `${COLA}{Enter}`);
   await user.type(scans, `${NEW}{Enter}`);
+  await user.click(button("Siguiente: revisar la lista"));
+  await user.click(button(`${NEW}: agregar como artículo nuevo`));
+  expect(englishLeftovers(document.body, ["inv.", "invForm."])).toEqual([]);
+  await user.click(button("Completar después"));
   await user.click(button("Cheque"));
   await user.click(button("Guardar"));
   await user.type(box("Total en el papel"), "99");

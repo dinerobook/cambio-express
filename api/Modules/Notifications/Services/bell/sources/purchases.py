@@ -1,7 +1,8 @@
-"""Purchases item: vendor invoices nobody verified yet.
+"""Purchases item: vendor invoices to verify, for the first time or again.
 
-Their goods, costs and money count only once a person compared them
-with the paper. The item goes with the last one.
+They count in the Retail P&L once a person compared them with the paper;
+what is new on them goes in the stock then. The item goes with the last
+one.
 """
 from __future__ import annotations
 

@@ -40,8 +40,8 @@ export interface LineDraft {
   sentBack: boolean;
   /** What the price book says about the item today. */
   book: { cost: number; price: number; caseSize: number; caseCost: number };
-  /** Verified before the page opened: its cost is the item's own since,
-   *  so nothing is said about a change. */
+  /** In the stock already, and its cost is the item's own since: nothing
+   *  is said about a change. */
   counted: boolean;
 }
 
@@ -188,7 +188,7 @@ export function newItemGap(
   return line.price > 0 ? null : "price";
 }
 
-/** The first line of each new code: the one that shows its boxes. */
+/** The first line of each new code. */
 export function newItemLines(lines: LineDraft[]): LineDraft[] {
   const seen = new Set<string>();
   return lines.filter((l) => {
@@ -198,10 +198,17 @@ export function newItemLines(lines: LineDraft[]): LineDraft[] {
   });
 }
 
+/** What a person says about a new item. */
+export type NewItemPart = Pick<LineDraft, "name" | "departmentId" | "price">;
+
+/** One that is put in by hand: its number too. */
+export interface NewItemDraft extends NewItemPart { code: string }
+
+export const NO_ITEM: NewItemDraft = { name: "", code: "", departmentId: null, price: 0 };
+
 /** A new item is one, however many lines have it. */
 export function patchNewItem(
-  lines: LineDraft[], code: string,
-  change: Partial<Pick<LineDraft, "name" | "departmentId" | "price">>,
+  lines: LineDraft[], code: string, change: Partial<NewItemPart>,
 ): LineDraft[] {
   return lines.map((l) => (isNew(l) && l.code === code ? { ...l, ...change } : l));
 }
@@ -293,7 +300,7 @@ function bookOf(line: Pick<
 
 /** A saved line back into the boxes. (Half a cent of slack: the server
  *  rounds half to even.) */
-export function lineFromDetail(line: SavedLine, counted: boolean): LineDraft {
+export function lineFromDetail(line: SavedLine): LineDraft {
   const worked = line.quantity * Math.round(line.unit_cost * 100);
   const derived = Math.abs(Math.round(line.line_total * 100) - worked) <= 0.5;
   const size = line.units_per_case ?? line.item_case_size;
@@ -311,7 +318,7 @@ export function lineFromDetail(line: SavedLine, counted: boolean): LineDraft {
     typed: line.line_total !== 0 || line.unit_cost !== 0,
     sentBack: line.is_return,
     book: bookOf(line),
-    counted,
+    counted: line.in_stock,
   };
 }
 

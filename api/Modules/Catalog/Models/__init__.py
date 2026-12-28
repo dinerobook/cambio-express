@@ -364,10 +364,10 @@ class PurchaseInvoice(Base):
     updated_at = Column(
         DateTime, default=utc_now, onupdate=utc_now,
     )
-    # NULL = nobody compared it with the paper yet: its goods are not in
-    # stock, its costs are not the items', and the Retail P&L waits for
-    # it (owner, 2026-12-26). A verified invoice that is changed goes
-    # back to NULL.
+    # NULL = to be compared with the paper: the Retail P&L waits for it
+    # (owner, 2026-12-26). A verified invoice that is changed goes back to
+    # NULL. Its goods go in the stock and its costs to the items at a
+    # line's first Verify (``shelf_item_id``), and stay there.
     verified_at      = Column(DateTime, nullable=True)
     verified_by_name = Column(String(120), nullable=False, default="", server_default="")
     # When it counted for the first time. It stays: the stock and the
@@ -375,6 +375,11 @@ class PurchaseInvoice(Base):
     first_verified_at = Column(DateTime, nullable=True)
     __table_args__ = (
         UniqueConstraint("store_id", "vendor_id", "invoice_number"),
+        # The list, newest first, and a period of the Retail P&L.
+        Index(
+            "ix_retail_purchase_invoice_store_id_invoice_date",
+            "store_id", "invoice_date", "id",
+        ),
     )
 
     vendor = relationship("Vendor")

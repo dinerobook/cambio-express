@@ -145,6 +145,21 @@ describe("useScanner", () => {
     expect(screen.getByText("cost 20.5")).toBeInTheDocument();
   });
 
+  it("nor does a computer so slow that it stops at every few digits: the box has all of it", () => {
+    open();
+    const notes = screen.getByLabelText("Notes");
+    notes.focus();
+    keys("049000010008", "Enter", 5, { 1: 90, 3: 2000, 5: 400, 6: 1500 });
+    expect(onScan.mock.calls).toEqual([["049000010008", 20.5]]);
+    expect(notes).toHaveValue("");
+    // The paper's own number is still the paper's.
+    const number = screen.getByLabelText("Number");
+    number.focus();
+    keys("041383090219", "Enter", 5, { 1: 2000, 5: 2000 });
+    expect(onScan).toHaveBeenCalledTimes(1);
+    expect(number).toHaveValue("041383090219");
+  });
+
   it("nor do two, and the paper's own number still stays in its box", () => {
     open();
     keys("5449000000996", "Enter", 5, { 3: 90, 8: 700 });

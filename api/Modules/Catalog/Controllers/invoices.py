@@ -133,6 +133,7 @@ def _line_row(
         buy_unit=line.buy_unit,
         units_per_case=line.units_per_case,
         is_return=bool(line.is_return),
+        in_stock=line.shelf_item_id is not None,
         quantity=float(line.quantity or 0),
         unit_cost=line.unit_cost,
         line_total=line.line_total,
@@ -238,6 +239,8 @@ def list_invoices_route(
     q: str = Query("", max_length=120),
     vendor_id: int | None = Query(None, ge=1),
     tab: str = Query("", pattern=_TAB_PATTERN),
+    start: date | None = Query(None, description="First invoice date."),
+    end: date | None = Query(None, description="Last invoice date."),
     sort: str = Query("", description="vendor, date, due or total; empty = newest first."),
     dir: str = Query("desc", pattern=SORT_DIR_PATTERN),
     pagination: PaginationParams = Depends(pagination_dep),
@@ -249,7 +252,7 @@ def list_invoices_route(
     departments = live_departments(db, sid)
     payload = paginate(
         invoices_query(
-            db, sid, vendor_id=vendor_id, tab=tab, q=q,
+            db, sid, vendor_id=vendor_id, tab=tab, q=q, start=start, end=end,
             sort=sort, direction=dir,
         ),
         pagination,

@@ -15217,6 +15217,10 @@
             "title": "Id",
             "type": "integer"
           },
+          "in_stock": {
+            "title": "In Stock",
+            "type": "boolean"
+          },
           "is_return": {
             "title": "Is Return",
             "type": "boolean"
@@ -15350,6 +15354,7 @@
           "buy_unit",
           "units_per_case",
           "is_return",
+          "in_stock",
           "quantity",
           "unit_cost",
           "line_total"
@@ -47365,6 +47370,44 @@
               "pattern": "^(to_verify|not_paid|cash|check|bank)?$",
               "title": "Tab",
               "type": "string"
+            }
+          },
+          {
+            "description": "First invoice date.",
+            "in": "query",
+            "name": "start",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "First invoice date.",
+              "title": "Start"
+            }
+          },
+          {
+            "description": "Last invoice date.",
+            "in": "query",
+            "name": "end",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Last invoice date.",
+              "title": "End"
             }
           },
           {

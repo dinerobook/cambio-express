@@ -421,6 +421,9 @@ export interface InvoiceListQuery {
   vendorId?: string;
   /** "" = every invoice; to_verify, not_paid, cash, check, bank. */
   tab: string;
+  /** The first and the last invoice date; both "" = all of them. */
+  start?: string;
+  end?: string;
   sort?: string;
   dir?: string;
   perPage?: number;
@@ -436,6 +439,8 @@ export function fetchInvoicesPage(params: InvoiceListQuery): Promise<InvoiceList
   if (params.q) qs.set("q", params.q);
   if (params.vendorId) qs.set("vendor_id", params.vendorId);
   if (params.tab) qs.set("tab", params.tab);
+  if (params.start) qs.set("start", params.start);
+  if (params.end) qs.set("end", params.end);
   return api<InvoiceList>(`/api/v2/catalog/invoices?${qs}`);
 }
 

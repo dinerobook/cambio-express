@@ -70,6 +70,13 @@ function scanIn<Page>(runs: Run<Page>[], atOnce: boolean): Run<Page> | null {
     return isItsOwn(whole) ? null : whole;
   }
   const last = runs[runs.length - 1];
+  // A computer too busy to keep up stops longer and oftener than any
+  // scanner: the box the keys went into has all of them.
+  const box = boxOf(document.activeElement);
+  if (atOnce && box != null && isBarcode(box.value)) {
+    const whole = { ...last, text: box.value, before: new Map([[box, ""]]) };
+    return isItsOwn(whole) ? null : whole;
+  }
   return atOnce && last.text.length >= SHORTEST
     && last.text.replace(/\D/g, "").length >= FEWEST_DIGITS
     && !runs.some(isItsOwn) ? last : null;

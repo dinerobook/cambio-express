@@ -19,6 +19,9 @@
   transition: border-color 120ms ease, box-shadow 120ms ease;
 }
 
+/* In a filter bar, as tall as the boxes beside it. */
+:global(.ds-filter-bar) .trigger { min-height: 2.5rem; }
+
 .trigger:hover { border-color: var(--db-text-muted); }
 
 .trigger:focus-visible {

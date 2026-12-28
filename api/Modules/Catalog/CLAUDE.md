@@ -12,6 +12,9 @@
 > `frontend/src/routes/PurchaseInvoiceForm.tsx` with
 > `frontend/src/components/InvoiceScan.tsx`,
 > `frontend/src/components/InvoiceNewItem.tsx`,
+> `frontend/src/components/InvoiceScanned.tsx`,
+> `frontend/src/components/DepartmentPicker.tsx`,
+> `frontend/src/components/InvoiceView.tsx` (who may only look),
 > `frontend/src/components/InvoiceLines.tsx` and
 > `frontend/src/lib/invoiceLines.ts` (one of them),
 > `frontend/src/components/StockTab.tsx`,
@@ -83,6 +86,15 @@ Two steps, like the paper: somebody enters it, somebody compares it.
   all the same. Verify is a box of its own (`purchases_verify.update`)
   on top of Purchases Add / Edit; the bell counts what waits
   (`purchases.to_verify`).
+- **A new one goes in step by step** (owner, 2026-12-28: "manual dalo ya
+  scan kar k phir sub ek sath scan karne k bad table ajaye"): what the
+  paper says; then **Scan** (the scan box, how many of each and a new
+  item's button, no cost) or **By hand** (the list at once); then the
+  list with every cost filled in, and Save. A saved one opens whole. "Scan many at once" goes
+  back to the scanning at any time. The lines are one component through
+  all steps (`InvoiceLines`, `view`), so a scan counts at every step and a
+  lookup still on its way arrives in the next one. A code whose item is on
+  the invoice already is not looked up again.
 - **Save refuses nothing that is only unfinished**: a new item without
   its price, a case without its size, an item list that does not add up.
   Verify asks for each, one at a time. A difference with the paper's
@@ -136,15 +148,19 @@ Two steps, like the paper: somebody enters it, somebody compares it.
   one scanned stands on top. "Sent back" turns the next scans round,
   with plus figures on a line of its own.
 - **A code nobody sells yet is a line at once** (`new_code`), and becomes
-  an item at Verify (`Services/invoice_lines.py`, `make_new_items`), its
-  boxes filled from the register's newest sale of it where there is one
+  an item at Verify (`Services/invoice_lines.py`, `make_new_items`). Its
+  line has one button, "Add as a new item": a popup asks its name,
+  department and price, then goes on to the next new one ("Next new
+  item"), and may be left for later. A department that is not there is
+  added there ("+ New department"). Verify opens the popup by itself. Its
+  boxes are filled from the register's newest sale of it where there is one
   (`Services/register_items.py`). Until then nothing is in the price
   book. A delivery, a deposit or a paper bag is a charge: a line with
   words and no item, in the cost of goods and never in stock.
 - **Nobody needs a scanner** (owner, 2026-12-28): an item is found by a
   part of its name or by its number, and one the price book does not have
   goes in with "+ New item" (`InvoiceNewItem.tsx`): its name and number,
-  the rest on its line like a scanned one. A number that is somebody's
+  its department and price there or later. A number that is somebody's
   says whose; it makes nothing twice.
 - **How it was paid** (`paid_how`): cash, check (with its number) or
   bank; empty on an invoice paid before the question existed. Cash asks
@@ -153,6 +169,12 @@ Two steps, like the paper: somebody enters it, somebody compares it.
   several invoices of one vendor at once, all or none, what went back
   taken off.
 - No photo of the paper (owner, 2026-12-26): it is scanned or typed.
+- **Every flow has its button** (owner, 2026-12-28: "koi flow miss nahi
+  ho functionality puri ho"): SCENARIOS.md "Everything a person does
+  there" lists them, by scanner and by hand. The list is asked by tab, by
+  words and by the invoice's date; who may only look opens an invoice to
+  read it; Verify leads on to the prices to check, and an item's name on
+  a verified invoice to its page, where a wrong cost is put right.
 - **Nobody writes over what somebody else saved**: the page sends when
   the invoice it shows was last saved (`seen_at`), a payment the total
   the person saw; changed since, the server refuses (409). The page

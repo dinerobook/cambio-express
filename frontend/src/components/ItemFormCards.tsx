@@ -5,6 +5,7 @@ import {
   type Vendor,
 } from "../api/catalog";
 import type { Department } from "../api/dayclose";
+import { canDo } from "../lib/access";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import { taxText } from "../lib/departmentTypes";
 import { goalOf, type Follows, type ItemDraft } from "../lib/itemForm";
@@ -12,7 +13,7 @@ import {
   costFromCase, marginOf, priceForMargin, suggestedPrice,
 } from "../lib/itemPrice";
 import {
-  Alert, AppLink, Button, Card, Checkbox, Disclosure, Field, InfoList,
+  Alert, Button, Card, Checkbox, Disclosure, Field, InfoList,
   InfoRow, Input, MoneyInput, Section, Select,
 } from "./ui";
 import styles from "./ItemFormCards.module.css";
@@ -35,34 +36,43 @@ const pct = (n: number) => `${n.toFixed(2)}%`;
 
 /** A picker with the button that adds a new row to its list. */
 function Pick({
-  label, value, onChange, rows, addLabel, onAdd, hint,
+  label, value, name, required = false, onChange, rows, addLabel, onAdd, hint,
 }: {
   label: string;
   value: string;
+  name?: string;
+  /** One must be picked: "Select" on top, not "None". */
+  required?: boolean;
   onChange: (next: string) => void;
   rows: { id: number; name: string }[];
   addLabel: string;
-  onAdd: () => void;
+  /** Left out for who may not add one: no button then. */
+  onAdd?: () => void;
   hint?: ReactNode;
 }) {
   return (
-    <div className={styles.pick}>
-      <Field label={label} hint={hint}>
-        <Select value={value} onChange={(e) => onChange(e.target.value)}>
-          <option value="">{t("pb.noneOption")}</option>
+    <div className={onAdd && styles.pick}>
+      <Field label={label} hint={hint} required={required}>
+        <Select
+          name={name} value={value} required={required}
+          onChange={(e) => onChange(e.target.value)}
+        >
+          <option value="">{t(required ? "common.selectPlaceholder" : "pb.noneOption")}</option>
           {rows.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
         </Select>
       </Field>
-      <Button tone="secondary" className={styles.pickAdd} onClick={onAdd}>
-        {addLabel}
-      </Button>
+      {onAdd && (
+        <Button tone="secondary" className={styles.pickAdd} onClick={onAdd}>
+          {addLabel}
+        </Button>
+      )}
     </div>
   );
 }
 
 // ── Item details ─────────────────────────────────────────────
 
-export type AddingList = "category" | "group" | "vendor";
+export type AddingList = "category" | "group" | "vendor" | "department";
 
 export function ItemDetailsCard({
   d, set, departments, categories, groups, vendors, isNew, onAdd,
@@ -87,27 +97,15 @@ export function ItemDetailsCard({
               onChange={(e) => set({ name: e.target.value })}
             />
           </Field>
-          <Field
-            label={t("dept.colDepartment")}
-            required={!noDepartments}
-            hint={noDepartments ? (
-              <>
-                {t("item.noDepartments")}{" "}
-                <AppLink to="/account/departments">{t("item.openDepartments")}</AppLink>
-              </>
-            ) : undefined}
-          >
-            <Select
-              name="item-department" value={d.departmentId}
-              required={!noDepartments}
-              onChange={(e) => set({ departmentId: e.target.value })}
-            >
-              <option value="">{t("common.selectPlaceholder")}</option>
-              {(departments ?? []).map((row) => (
-                <option key={row.id} value={row.id}>{row.name}</option>
-              ))}
-            </Select>
-          </Field>
+          <Pick
+            label={t("dept.colDepartment")} value={d.departmentId}
+            name="item-department" required={!noDepartments}
+            onChange={(departmentId) => set({ departmentId })}
+            rows={departments ?? []}
+            addLabel={t("item.addDepartment")}
+            onAdd={canDo("departments.create") ? () => onAdd("department") : undefined}
+            hint={noDepartments ? t("item.noDepartments") : undefined}
+          />
           <Pick
             label={t("item.category")} value={d.categoryId}
             onChange={(categoryId) => set({ categoryId })}
