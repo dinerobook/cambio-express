@@ -111,8 +111,8 @@ export interface paths {
         };
         /**
          * List Employees Route
-         * @description Everyone at the store: HR records (with linked login info)
-         *     plus login-only accounts awaiting an HR record.
+         * @description Everybody at the store, once each: Admins, employees, people with
+         *     no login and people from other stores who work here.
          */
         get: operations["list_employees_route_admin_employees_get"];
         put?: never;
@@ -152,13 +152,13 @@ export interface paths {
         put?: never;
         /**
          * Link Employee Login Route
-         * @description Attach a login account to this person (1:1).
+         * @description This person and that login are one: one row is left.
          */
         post: operations["link_employee_login_route_admin_employees__employee_id__link_post"];
         /**
          * Unlink Employee Login Route
-         * @description Detach the login. The User account stays active — deactivate
-         *     it via the login section if the person should lose access.
+         * @description The login is somebody else's: it keeps signing in, with a row of
+         *     its own, and this person has none.
          */
         delete: operations["unlink_employee_login_route_admin_employees__employee_id__link_delete"];
         options?: never;
@@ -209,27 +209,6 @@ export interface paths {
          * @description Cancel an open invite: its link and its bell item stop.
          */
         delete: operations["cancel_invite_route_admin_invites__invite_id__delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/admin/members": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List Members Route
-         * @description The people whose own store is elsewhere and who work here (an
-         *     accepted invite), with the role they hold HERE.
-         */
-        get: operations["list_members_route_admin_members_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -8501,8 +8480,9 @@ export interface paths {
         };
         /**
          * Roster Route
-         * @description The store's active people, for the time clock and the shift
-         *     schedule. It used to be read from ``/transfers/employees``, which
+         * @description The store's active people, for the time clock, the shift
+         *     schedule and Payroll (which offers only those with payroll on for a
+         *     new entry). It used to be read from ``/transfers/employees``, which
          *     asks the Money services box: a store with that module off (a
          *     convenience store) had no time clock at all. Time clock View or
          *     Payroll Edit (the schedule) opens it.
@@ -14140,14 +14120,17 @@ export interface components {
             hourly_rate?: number | null;
             /** Name */
             name: string;
+            /**
+             * Payroll Enabled
+             * @default true
+             */
+            payroll_enabled: boolean;
             /** Payroll Schedule */
             payroll_schedule?: string | null;
             /** Phone */
             phone?: string | null;
             /** State */
             state?: string | null;
-            /** User Id */
-            user_id?: number | null;
             /** Zip Code */
             zip_code?: string | null;
         };
@@ -14178,17 +14161,20 @@ export interface components {
          * @description The login half of a person, when one is linked.
          */
         EmployeeLoginInfo: {
-            /**
-             * Can Manage
-             * @default true
-             */
+            /** Can Manage */
             can_manage: boolean;
+            /** From Other Store */
+            from_other_store: boolean;
             /** Has Custom Permissions */
             has_custom_permissions: boolean;
             /** Is Active */
             is_active: boolean;
+            /** Is Last Admin */
+            is_last_admin: boolean;
             /** Role */
             role: string;
+            /** Store Role Id */
+            store_role_id: number | null;
             /**
              * Store Role Name
              * @default
@@ -14222,6 +14208,8 @@ export interface components {
             login: components["schemas"]["EmployeeLoginInfo"] | null;
             /** Name */
             name: string;
+            /** Payroll Enabled */
+            payroll_enabled: boolean;
             /** Payroll Schedule */
             payroll_schedule: string;
             /** Phone */
@@ -14298,6 +14286,8 @@ export interface components {
             is_active?: boolean | null;
             /** Name */
             name?: string | null;
+            /** Payroll Enabled */
+            payroll_enabled?: boolean | null;
             /** Payroll Schedule */
             payroll_schedule?: string | null;
             /** Phone */
@@ -14309,8 +14299,6 @@ export interface components {
         };
         /** EmployeesListResponse */
         EmployeesListResponse: {
-            /** Login Only */
-            login_only: components["schemas"]["LoginOnlyRow"][];
             /** Rows */
             rows: components["schemas"]["EmployeeRecord"][];
         };
@@ -16086,28 +16074,6 @@ export interface components {
             app?: "check_desk" | null;
             /** Password */
             password: string;
-            /** Username */
-            username: string;
-        };
-        /**
-         * LoginOnlyRow
-         * @description A store login with no HR record yet — shown in the hub with
-         *     Link / Create-record actions so it can't go invisible.
-         */
-        LoginOnlyRow: {
-            /**
-             * Can Manage
-             * @default true
-             */
-            can_manage: boolean;
-            /** Full Name */
-            full_name: string;
-            /** Is Active */
-            is_active: boolean;
-            /** Role */
-            role: string;
-            /** User Id */
-            user_id: number;
             /** Username */
             username: string;
         };
@@ -21529,35 +21495,6 @@ export interface components {
             /** Store Role Id */
             store_role_id: number | null;
         };
-        /** StoreMemberListResponse */
-        StoreMemberListResponse: {
-            /** Rows */
-            rows: components["schemas"]["StoreMemberRow"][];
-        };
-        /**
-         * StoreMemberRow
-         * @description Someone whose own store is elsewhere and who works here.
-         */
-        StoreMemberRow: {
-            /** Added At */
-            added_at: string;
-            /** Can Manage */
-            can_manage: boolean;
-            /** Email */
-            email: string;
-            /** Is Last Admin */
-            is_last_admin: boolean;
-            /** Name */
-            name: string;
-            /** Role */
-            role: string;
-            /** Role Name */
-            role_name: string;
-            /** Store Role Id */
-            store_role_id: number | null;
-            /** User Id */
-            user_id: number;
-        };
         /**
          * StoreOverrideRequest
          * @description PUT body for /feature-flags/{key}/stores/{store_id}.
@@ -23231,6 +23168,23 @@ export interface components {
         TimeClockPunchResponse: {
             entry: components["schemas"]["TimeClockEntryRow"];
         };
+        /** TimeClockRosterResponse */
+        TimeClockRosterResponse: {
+            /** Employees */
+            employees: components["schemas"]["TimeClockRosterRow"][];
+        };
+        /**
+         * TimeClockRosterRow
+         * @description One active person of the store, for the time clock's lists.
+         */
+        TimeClockRosterRow: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Payroll Enabled */
+            payroll_enabled: boolean | null;
+        };
         /**
          * TimeClockStatusResponse
          * @description Live "who's on the clock right now?" payload for the
@@ -24019,10 +23973,9 @@ export interface components {
         };
         /**
          * EmployeeRow
-         * @description One active StoreEmployee for the "Processed by" dropdown.
-         *     The legacy admin page (Settings → Team) holds the canonical
-         *     list — this payload is just enough for the SPA's transfer form
-         *     to populate a roster <select>.
+         * @description One active person of the store for the "Processed by" dropdown:
+         *     just enough for the transfer form's <select>. The list itself is
+         *     the Employees page.
          */
         api__Modules__Transfers__Requests__transfers__EmployeeRow: {
             /** Id */
@@ -24456,39 +24409,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OkResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_members_route_admin_members_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StoreMemberListResponse"];
                 };
             };
             /** @description Validation Error */
@@ -41437,7 +41357,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RosterResponse"];
+                    "application/json": components["schemas"]["TimeClockRosterResponse"];
                 };
             };
             /** @description Validation Error */

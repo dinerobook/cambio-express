@@ -14,7 +14,6 @@ import type { components } from "./openapi";
 type Schemas = components["schemas"];
 
 export type StoreInviteRow = Schemas["StoreInviteRow"];
-export type StoreMemberRow = Schemas["StoreMemberRow"];
 export type MyInviteRow = Schemas["MyInviteRow"];
 export type InviteLookup = Schemas["InviteLookupResponse"];
 export type InviteJoinBody = Schemas["InviteJoinRequest"];
@@ -64,15 +63,6 @@ export function againBody(r: StoreInviteRow): InviteBody {
 
 export async function cancelInvite(id: number): Promise<void> {
   await api(`/api/v2/admin/invites/${id}`, { method: "DELETE" });
-}
-
-export function useStoreMembers() {
-  const identity = getCurrentIdentity();
-  return useQuery<Schemas["StoreMemberListResponse"]>({
-    enabled: identity?.store_id != null,
-    queryKey: ["admin", "members", identity?.store_id],
-    queryFn: () => api("/api/v2/admin/members"),
-  });
 }
 
 export async function changeMemberRole(

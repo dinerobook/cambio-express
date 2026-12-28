@@ -467,6 +467,8 @@ minus their Legacy POS tab).
   links/unlinks or jumps to `/admin/users/new?employee=<id>`
   (auto-links on create). `/admin/users/*` survives ONLY as the
   "Edit Login & Access" form (R-2 presets/matrix keep one home).
+  Since 2026-12-28 every person is on the list once, whoever they
+  are: Auth `INVARIANTS.md` "One person, one line".
   Old URLs redirect; nav is one "Employees" entry.
 - Schema-naming lesson (cost a CI cycle): response-model names
   are GLOBAL in the OpenAPI namespace — "EmployeeRow" collided

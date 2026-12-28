@@ -1,5 +1,5 @@
 import {
-  Checkbox, DateInput, Field, Input, MoneyInput, Section, Select,
+  Checkbox, DateInput, Field, InfoTip, Input, MoneyInput, Section, Select, Switch,
 } from "./ui";
 import { useT, type MessageKey } from "../i18n";
 import {
@@ -30,7 +30,7 @@ type SetField = <K extends keyof EmployeeDraft>(key: K, value: EmployeeDraft[K])
  *  switch (an existing record only), email, phone and address. */
 export function EmployeeProfileFields({
   draft, set, busy, nameError, onNameEdit, showActive = false,
-  emailError, onEmailEdit, emailRequired = false, emailHint,
+  emailError, onEmailEdit, emailRequired = false, emailHint, emailLocked = false,
   addressErrors = {}, onAddressEdit,
 }: {
   draft: EmployeeDraft;
@@ -46,6 +46,8 @@ export function EmployeeProfileFields({
   onEmailEdit?: () => void;
   emailRequired?: boolean;
   emailHint?: string;
+  /** Shown, not changed: it is their login at another store. */
+  emailLocked?: boolean;
   /** The address's inline errors (a state, a ZIP). */
   addressErrors?: Partial<Record<AddressKey, string>>;
   onAddressEdit?: (part: AddressKey) => void;
@@ -95,7 +97,7 @@ export function EmployeeProfileFields({
               set("email", e.target.value);
               onEmailEdit?.();
             }}
-            disabled={busy}
+            disabled={busy || emailLocked}
           />
         </Field>
         <Field label={t("common.phone")}>
@@ -124,7 +126,9 @@ export function EmployeeProfileFields({
   );
 }
 
-/** What the person costs: hourly rate, hire date and pay schedule. */
+/** In payroll or not, and only then what the person costs: hourly
+ *  rate, hire date and pay schedule (owner, 2026-12-28). Switched off,
+ *  the boxes go and what was typed in them is kept. */
 export function EmployeePayrollFields({
   draft, set, busy,
 }: {
@@ -135,31 +139,47 @@ export function EmployeePayrollFields({
   const t = useT();
   return (
     <Section title={t("employee.tabPayroll")}>
-      <MoneyInput
-        label={t("employee.hourlyRate")}
-        hint={t("employee.hourlyRateHint")}
-        value={draft.hourly_rate}
-        onChange={(next) => set("hourly_rate", next)}
-        disabled={busy}
-      />
-      <Field label={t("employee.hiredOn")}>
-        <DateInput
-          value={draft.hired_on}
-          onChange={(e) => set("hired_on", e.target.value)}
-          disabled={busy}
-        />
-      </Field>
-      <Field label={t("employee.payrollSchedule")}>
-        <Select
-          value={draft.payroll_schedule}
-          onChange={(e) => set("payroll_schedule", e.target.value)}
+      <div>
+        <Switch
+          checked={draft.payroll_enabled}
+          onChange={(on) => set("payroll_enabled", on)}
           disabled={busy}
         >
-          {SCHEDULES.map((s) => (
-            <option key={s.value} value={s.value}>{t(s.label)}</option>
-          ))}
-        </Select>
-      </Field>
+          {t("employee.onPayroll")}
+        </Switch>{" "}
+        <InfoTip text={t("employee.onPayrollTip")} />
+      </div>
+      {draft.payroll_enabled ? (
+        <>
+          <MoneyInput
+            label={t("employee.hourlyRate")}
+            hint={t("employee.hourlyRateHint")}
+            value={draft.hourly_rate}
+            onChange={(next) => set("hourly_rate", next)}
+            disabled={busy}
+          />
+          <Field label={t("employee.hiredOn")}>
+            <DateInput
+              value={draft.hired_on}
+              onChange={(e) => set("hired_on", e.target.value)}
+              disabled={busy}
+            />
+          </Field>
+          <Field label={t("employee.payrollSchedule")}>
+            <Select
+              value={draft.payroll_schedule}
+              onChange={(e) => set("payroll_schedule", e.target.value)}
+              disabled={busy}
+            >
+              {SCHEDULES.map((s) => (
+                <option key={s.value} value={s.value}>{t(s.label)}</option>
+              ))}
+            </Select>
+          </Field>
+        </>
+      ) : (
+        <p className="ds-muted">{t("employee.payrollOffNote")}</p>
+      )}
     </Section>
   );
 }

@@ -21,6 +21,7 @@ import {
 import { canDo } from "../lib/access";
 import { apiErrorMessage } from "../lib/api";
 import { formatTimestamp } from "../lib/datetime";
+import { signInNames } from "../lib/signInNames";
 import { useT } from "../i18n";
 import { navWord } from "../i18n/navWords";
 import styles from "./SuperadminStaff.module.css";
@@ -134,7 +135,7 @@ export default function SuperadminStaff() {
             {
               key: "login", header: t("staff.colLogin"),
               render: (s) => (
-                <span className={styles.meta}>{[s.username, s.email].filter(Boolean).join(" · ")}</span>
+                <span className={styles.meta}>{signInNames(s)}</span>
               ),
             },
             {

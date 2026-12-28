@@ -66,13 +66,12 @@ const ANA = {
   id: 4, name: "Ana Ruiz", is_active: true, hourly_rate: 15,
   hired_on: "2026-01-05", date_of_birth: null, email: "", phone: "",
   address_line1: "", address_line2: "", city: "", state: "", zip_code: "",
-  payroll_schedule: "",
-  user_id: null, username: null, role: null,
+  payroll_schedule: "", payroll_enabled: true, login: null,
 };
 
 beforeEach(() => {
   useEmployees.mockReturnValue({
-    data: { rows: [ANA], login_only: [] }, isLoading: false, isError: false,
+    data: { rows: [ANA] }, isLoading: false, isError: false,
     refetch: vi.fn(),
   });
   updateEmployee.mockReset().mockResolvedValue({});
@@ -162,7 +161,7 @@ describe("EmployeeForm: sign-in by invitation", () => {
 
   it("invites the saved email with the picked role, for this record", async () => {
     useEmployees.mockReturnValue({
-      data: { rows: [{ ...ANA, email: "ana@x.com" }], login_only: [] },
+      data: { rows: [{ ...ANA, email: "ana@x.com" }] },
       isLoading: false, isError: false, refetch: vi.fn(),
     });
     const user = userEvent.setup();
@@ -222,7 +221,7 @@ describe("EmployeeForm: a new password on the Profile card", () => {
 
   it("sets the login's password with the save; blank keeps it; short is refused", async () => {
     useEmployees.mockReturnValue({
-      data: { rows: [{ ...ANA, email: "ana@x.com", login: LOGIN }], login_only: [] },
+      data: { rows: [{ ...ANA, email: "ana@x.com", login: LOGIN }] },
       isLoading: false, isError: false, refetch: vi.fn(),
     });
     const user = userEvent.setup();
@@ -253,7 +252,7 @@ describe("EmployeeForm: Login & access is on the tab's own card", () => {
   };
   function withLogin(login: Partial<typeof LOGIN> = {}) {
     useEmployees.mockReturnValue({
-      data: { rows: [{ ...ANA, email: "ana@x.com", login: { ...LOGIN, ...login } }], login_only: [] },
+      data: { rows: [{ ...ANA, email: "ana@x.com", login: { ...LOGIN, ...login } }] },
       isLoading: false, isError: false, refetch: vi.fn(),
     });
   }
@@ -344,7 +343,7 @@ describe("EmployeeForm: a save that only half went through", () => {
     },
   });
   const show = (row: unknown) => useEmployees.mockReturnValue({
-    data: { rows: [row], login_only: [] }, isLoading: false, isError: false, refetch: vi.fn(),
+    data: { rows: [row] }, isLoading: false, isError: false, refetch: vi.fn(),
   });
 
   it("keeps what is typed when the list comes back, and says what was saved", async () => {
@@ -375,5 +374,153 @@ describe("EmployeeForm: a save that only half went through", () => {
     await userEvent.click(screen.getByRole("tab", { name: "Login & access" }));
     expect(screen.getByText("ana@x.com")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Unlink/ })).toBeNull();
+  });
+});
+
+describe("EmployeeForm: on payroll or not", () => {
+  // Owner, 2026-12-28: "agar enable kare toh baki payroll ki field dikhaye".
+  const openPayroll = () => renderRouteWithGuard(<EmployeeForm />, {
+    path: "/employees/:id/edit", at: "/employees/4/edit?tab=payroll",
+  });
+
+  it("shows the payroll boxes only while payroll is on", async () => {
+    useEmployees.mockReturnValue({
+      data: { rows: [{ ...ANA, payroll_enabled: false, hourly_rate: 0, hired_on: null }] },
+      isLoading: false, isError: false, refetch: vi.fn(),
+    });
+    const user = userEvent.setup();
+    openPayroll();
+    const onPayroll = screen.getByRole("switch", { name: "This person is on payroll" });
+    expect(onPayroll).not.toBeChecked();
+    expect(screen.queryByLabelText(/^Hourly rate/)).toBeNull();
+    expect(screen.queryByLabelText(/^Hired on/)).toBeNull();
+    expect(screen.queryByLabelText("Payroll schedule")).toBeNull();
+    expect(screen.getByText("Not offered for a new entry on the Payroll page.")).toBeInTheDocument();
+    await user.click(onPayroll);
+    expect(screen.getByLabelText(/^Hourly rate/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Hired on/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Payroll schedule")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await vi.waitFor(() => expect(updateEmployee).toHaveBeenCalled());
+    expect(updateEmployee.mock.calls[0]?.[1]).toMatchObject({ payroll_enabled: true });
+  });
+
+  it("keeps what was typed when payroll is switched off", async () => {
+    const user = userEvent.setup();
+    openPayroll();
+    await user.click(screen.getByRole("switch", { name: "This person is on payroll" }));
+    expect(screen.queryByLabelText(/^Hourly rate/)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await vi.waitFor(() => expect(updateEmployee).toHaveBeenCalled());
+    expect(updateEmployee.mock.calls[0]?.[1]).toMatchObject({
+      payroll_enabled: false, hourly_rate: 15, hired_on: "2026-01-05",
+    });
+  });
+});
+
+describe("EmployeeForm: a person from another store", () => {
+  // Their login and their email are theirs; this store says the role.
+  const BOB = {
+    ...ANA, name: "Bob", email: "bob@b.com", payroll_enabled: false,
+    login: {
+      user_id: 14, username: "bob@b.com", role: "employee", is_active: true,
+      has_custom_permissions: false, store_role_name: "Cashier", store_role_id: 5,
+      from_other_store: true, is_last_admin: false, can_manage: true,
+    },
+  };
+  const show = (login: Partial<typeof BOB.login> = {}) => useEmployees.mockReturnValue({
+    data: { rows: [{ ...BOB, login: { ...BOB.login, ...login } }] },
+    isLoading: false, isError: false, refetch: vi.fn(),
+  });
+  beforeEach(() => {
+    window.localStorage.setItem("db.identity", JSON.stringify({
+      user_id: 1, username: "boss@x.com", full_name: "Boss", role: "admin",
+      store_id: 3, permissions: ["users.create", "users.update", "users.read"],
+    }));
+    updateAdminUser.mockReset().mockResolvedValue({});
+    show();
+  });
+
+  it("shows their email closed, asks no password, and does not send the email", async () => {
+    const user = userEvent.setup();
+    renderEdit();
+    expect(screen.getByLabelText(/^Email/)).toBeDisabled();
+    expect(screen.getByText(
+      "They sign in with this email at their own store. Only they can change it.",
+    )).toBeInTheDocument();
+    expect(screen.queryByLabelText(/^New password/)).toBeNull();
+    await user.type(screen.getByLabelText(/^Full name/), " Paz");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await vi.waitFor(() => expect(updateEmployee).toHaveBeenCalled());
+    expect(updateEmployee.mock.calls[0]?.[1]).toMatchObject({ name: "Bob Paz" });
+    expect(updateEmployee.mock.calls[0]?.[1]).not.toHaveProperty("email");
+    expect(updateAdminUser).not.toHaveBeenCalled();
+  });
+
+  it("offers Change role and Remove, never Unlink", async () => {
+    renderEdit();
+    await userEvent.click(screen.getByRole("tab", { name: "Login & access" }));
+    expect(screen.getByRole("button", { name: "Change role" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Remove from this store" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Unlink/ })).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: "Account is active" })).toBeNull();
+  });
+
+  it("offers neither for the store's only Admin", async () => {
+    show({ role: "admin", is_last_admin: true });
+    renderEdit();
+    await userEvent.click(screen.getByRole("tab", { name: "Login & access" }));
+    expect(screen.getByText("bob@b.com")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Change role" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Remove from this store" })).toBeNull();
+  });
+});
+
+describe("EmployeeForm: one person, one line", () => {
+  beforeEach(() => {
+    window.localStorage.setItem("db.identity", JSON.stringify({
+      user_id: 1, username: "boss@x.com", full_name: "Boss", role: "admin",
+      store_id: 3, permissions: ["users.create", "users.update", "users.read"],
+    }));
+  });
+
+  it("says a refused email under the Email box, on its own tab", async () => {
+    updateEmployee.mockRejectedValue(new ApiError(409, "Luis already uses this email at this store.", {
+      detail: {
+        message: "Luis already uses this email at this store.",
+        field_errors: { email: "Luis already uses this email at this store." }, employee_id: 8,
+      },
+    }));
+    const user = userEvent.setup();
+    renderEdit();
+    await user.type(screen.getByLabelText(/^Email/), "luis@x.com");
+    await user.click(screen.getByRole("tab", { name: "Payroll" }));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    const box = await screen.findByLabelText(/^Email/);
+    expect(box).toHaveAttribute("aria-invalid", "true");
+    expect(box).toHaveValue("luis@x.com");
+  });
+
+  it("offers to join only the lines that have no pay of their own", async () => {
+    const login = {
+      username: "x", role: "employee", is_active: true, has_custom_permissions: false,
+      store_role_name: "", store_role_id: null, from_other_store: false,
+      is_last_admin: false, can_manage: true,
+    };
+    const line = (id: number, name: string, more: object, on = false) => ({
+      ...ANA, id, name, payroll_enabled: on, login: { ...login, user_id: 100 + id, username: name, ...more },
+    });
+    useEmployees.mockReturnValue({
+      data: { rows: [
+        ANA, line(5, "ana_old", {}), line(6, "paid", {}, true),
+        line(7, "visitor", { from_other_store: true }), line(8, "above", { can_manage: false }),
+      ] },
+      isLoading: false, isError: false, refetch: vi.fn(),
+    });
+    renderEdit();
+    await userEvent.click(screen.getByRole("tab", { name: "Login & access" }));
+    const names = within(screen.getByLabelText(/^Link an existing login/))
+      .getAllByRole("option").map((o) => o.textContent);
+    expect(names.slice(1)).toEqual(["ana_old"]);
   });
 });

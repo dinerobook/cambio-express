@@ -26,7 +26,7 @@ function routes(extra: Record<string, MockHandler> = {}) {
       body: { roles: [], editable_roles: [], resources: [], actions: [], matrix: {}, has_overrides: [] },
     },
     "GET /api/v2/admin/users/9": { body: { user: LUIS } },
-    "GET /api/v2/admin/employees": { body: { rows: [], login_only: [] } },
+    "GET /api/v2/admin/employees": { body: { rows: [] } },
     "GET /api/v2/admin/users/9/permissions": {
       body: { matrix: {}, has_overrides: false, resources: [], actions: [] },
     },
@@ -53,7 +53,7 @@ describe("AdminUserForm — a login's page", () => {
     mockFetch(routes({
       "GET /api/v2/admin/employees": { body: { rows: [{
         id: 12, name: "Luis Paz", login: { user_id: 9 },
-      }], login_only: [] } },
+      }] } },
     }));
     renderEdit();
     expect(await screen.findByText("luis@example.com")).toBeInTheDocument();

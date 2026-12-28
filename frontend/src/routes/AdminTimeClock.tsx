@@ -15,7 +15,7 @@ import {
   daysAgoIso, formatDate, formatTimestamp, utcToZonedInput, zonedInputToUtcIso,
 } from "../lib/datetime";
 import {
-  Alert, Button, Card, ConfirmDialog, DataTable, DateInput, EmptyState, ErrorState,
+  Alert, Button, ButtonLink, Card, ConfirmDialog, DataTable, DateInput, EmptyState, ErrorState,
   Field, InfoTip, Input, KpiCard, KpiGrid,
   Loading, Modal, PageHeader, PageShell, Pill, RowActions, Select,
   TableSkeleton, Textarea, useToast, type DataColumn,
@@ -210,7 +210,8 @@ export default function AdminTimeClock() {
       {modal.kind !== "closed" && (
         <EntryModal
           state={modal}
-          roster={roster.data?.employees ?? []}
+          roster={roster.data?.employees.filter((m) => m.payroll_enabled !== false)}
+          rosterFailed={roster.isError}
           onClose={() => setModal({ kind: "closed" })}
           onSaved={() => {
             setModal({ kind: "closed" });
@@ -518,19 +519,25 @@ function HistoryPanel({ entryId }: { entryId: number }) {
 interface RosterMember { id: number; name: string }
 
 function EntryModal({
-  state, roster, onClose, onSaved,
+  state, roster, rosterFailed, onClose, onSaved,
 }: {
   state: ModalState;
-  roster: RosterMember[];
+  /** Who a new entry can be for: the active people with payroll on
+   *  (owner, 2026-12-28). Undefined until the list is here. */
+  roster: RosterMember[] | undefined;
+  rosterFailed: boolean;
   onClose: () => void;
   onSaved: () => void;
 }) {
   const t = useT();
   const isEdit = state.kind === "edit";
   const row    = state.kind === "edit" ? state.row : null;
+  // An entry stays its person's, in payroll now or not.
+  const people = row
+    ? [{ id: row.store_employee_id, name: row.employee_name }] : roster ?? [];
 
   const [empId, setEmpId] = useState<number | "">(
-    row ? row.store_employee_id : (roster[0]?.id ?? ""),
+    row ? row.store_employee_id : (roster?.[0]?.id ?? ""),
   );
   const [clockIn, setClockIn]   = useState(
     row ? utcToZonedInput(row.clock_in_at) : "",
@@ -584,6 +591,18 @@ function EntryModal({
     }
   }
 
+  if (!isEdit && roster?.length === 0) {
+    return (
+      <Modal open onClose={onClose} title={t("payroll.newEntryTitle")}>
+        <EmptyState
+          title={t("payroll.nobodyOn")}
+          body={t("payroll.nobodyOnBody")}
+          cta={<ButtonLink to="/employees" size="sm">{t("payroll.openEmployees")}</ButtonLink>}
+        />
+      </Modal>
+    );
+  }
+
   return (
     <Modal
       open={true}
@@ -594,6 +613,9 @@ function EntryModal({
       {/* `ds-form`: the grid, an error and the button row get the
           kit's gap instead of touching. */}
       <form onSubmit={onSubmit} className="ds-form">
+        {!isEdit && rosterFailed && (
+          <Alert tone="error">{t("schedule.rosterFailed")}</Alert>
+        )}
         <div className={styles.modalGrid}>
           <Field label={t("payroll.rosterName")} style={{ gridColumn: "1 / -1" }}>
             <Select
@@ -606,7 +628,7 @@ function EntryModal({
               disabled={isEdit}   // can't reattribute on edit
             >
               <option value="">{t("payroll.pickPlaceholder")}</option>
-              {roster.map((m) => (
+              {people.map((m) => (
                 <option key={m.id} value={m.id}>{m.name}</option>
               ))}
             </Select>

@@ -250,10 +250,14 @@ export const HELP_REGISTRY: readonly HelpEntry[] = [
     title: "Add an employee to your store",
     keywords: "employee user add admin team invite hire login",
     body:
-      "<p>Employees → <strong>+ Add Employee</strong> for the "
-      + "person's profile and payroll details; the Login section "
-      + "on their record creates or links a sign-in with a role "
-      + "and custom access.</p>",
+      "<p>Employees → <strong>+ Add employee</strong> for the "
+      + "person's profile and payroll. Tick <strong>Can sign in to "
+      + "DineroBook</strong> to send them an invitation with a role. "
+      + "Everybody is on the list once, Admins too: an email that is "
+      + "already there opens that person.</p>"
+      + "<p>Not everybody is paid through DineroBook: on the person's "
+      + "page, the <strong>Payroll</strong> tab has the switch that puts "
+      + "them on payroll or takes them off.</p>",
     deepLink: { label: "Open employees", to: "/employees" },
   },
   {

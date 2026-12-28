@@ -1,4 +1,4 @@
-// Unified Employees hub (E-2) — typed client for
+// Employees, every person at the store once — typed client for
 // /api/v2/admin/employees. Shapes come from the generated
 // OpenAPI types (CLAUDE.md: no hand-written interfaces).
 import { useQuery } from "@tanstack/react-query";
@@ -9,7 +9,6 @@ import type { components } from "./openapi";
 
 export type EmployeeRow = components["schemas"]["EmployeeRecord"];
 export type EmployeeLoginInfo = components["schemas"]["EmployeeLoginInfo"];
-export type LoginOnlyRow = components["schemas"]["LoginOnlyRow"];
 export type EmployeesListResponse =
   components["schemas"]["EmployeesListResponse"];
 export type EmployeeCreateBody =
@@ -61,4 +60,10 @@ export async function unlinkEmployeeLogin(
     `/api/v2/admin/employees/${id}/link`,
     { method: "DELETE" },
   );
+}
+
+/** May the viewer change the role of this person from another store, or
+ *  take them off this one? Never the store's only Admin. */
+export function memberIsYours(login: EmployeeLoginInfo): boolean {
+  return login.from_other_store && login.can_manage && !login.is_last_admin;
 }

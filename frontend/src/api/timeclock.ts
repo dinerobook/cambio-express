@@ -78,11 +78,12 @@ export interface TimeClockEntryList {
 /** Who can punch in: the store's active people. The time clock and
  *  the shift schedule read it from the time clock (its own box), not
  *  the transfer form's list: a store with Money services off had no
- *  time clock (2026-12-09). Same envelope as the transfer roster. */
+ *  time clock (2026-12-09). `payroll_enabled` says who is in payroll,
+ *  and is null for whoever may not see that. */
 export function useTimeClockRoster() {
-  return useQuery<components["schemas"]["RosterResponse"]>({
+  return useQuery<components["schemas"]["TimeClockRosterResponse"]>({
     queryKey: ["timeclock", "roster"],
-    queryFn: () => api<components["schemas"]["RosterResponse"]>("/api/v2/timeclock/roster"),
+    queryFn: () => api<components["schemas"]["TimeClockRosterResponse"]>("/api/v2/timeclock/roster"),
     staleTime: 5 * 60_000,
   });
 }

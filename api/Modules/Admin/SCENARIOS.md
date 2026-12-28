@@ -46,10 +46,12 @@ Written `File: title`, a test is a page test (`File.test.tsx`).
 | The email of a person at a store of somebody else's | Added; nothing is said about it | `test_an_email_of_another_store_is_not_given_away` |
 | No email | Added | `test_people_without_an_email_are_added` |
 | A person's email changed to somebody else's | Refused, nothing written | `test_changing_an_email_to_somebody_elses_is_refused` |
+| The same, on the page | The Email box says it, whatever tab was open | `EmployeeForm: says a refused email under the Email box, on its own tab` |
 | Saved again as it was | Saved | `test_saving_a_person_again_changes_nothing_about_their_login` |
 | An old login with a username only is saved | Saved; the username still signs them in | `test_an_old_username_login_can_be_saved` |
 | It is given an email and a phone | The username, the email and the phone all sign them in, after picking the store too | `test_an_old_username_keeps_working_beside_an_email` |
 | The email of a person from another store | Theirs: shown, never changed here | `test_the_email_of_a_person_from_another_store_is_theirs` |
+| Their page | The email is closed, no password box, and a save does not send the email | `EmployeeForm: shows their email closed, asks no password, and does not send the email` |
 
 ## Two lines that are one person
 | What happens | What is right | Test |
@@ -57,6 +59,7 @@ Written `File: title`, a test is a page test (`File.test.tsx`).
 | A login is linked to a person | One line: the one the login had goes | `test_linking_a_login_leaves_one_line` |
 | The login's own line has hours or pay on it | Refused: nothing with history is deleted | `test_linking_never_deletes_a_line_with_something_on_it` |
 | The person already has a login | Refused | `test_a_person_with_a_login_takes_no_second` |
+| The logins offered to join | Only those of a line with no payroll, from this store, that the viewer may change | `EmployeeForm: offers to join only the lines that have no pay of their own` |
 | Unlinked | Two people: the login keeps a line of its own | `test_unlinking_makes_two_people_each_once` |
 
 ## A login goes
@@ -73,6 +76,8 @@ Written `File: title`, a test is a page test (`File.test.tsx`).
 | A cashier with Users Edit and a person above them | Refused, from another store too | `test_a_person_above_you_is_not_yours_to_change` |
 | Another store's person | Not found | `test_another_stores_people_stay_theirs` |
 | The only Admin comes from another store | No change of role, no remove | `Employees: offers no change of role or remove for the only Admin` |
+| A person from another store, for whoever may change people | Change role and Remove, never Unlink or Deactivate | `Employees: changes the role of a person from another store, and takes them off` |
+| The same, on their page | The same | `EmployeeForm: offers neither for the store's only Admin` |
 | View only | The list, no buttons | `Employees: hides every action from a viewer with view rights only` |
 
 ## Payroll on and off
@@ -85,13 +90,17 @@ Written `File: title`, a test is a page test (`File.test.tsx`).
 | Switched on again | They come back as they were | `test_switching_payroll_off_keeps_what_was_typed` |
 | New entry on Payroll | Only people with payroll on | `AdminTimeClock: offers only people with payroll on for a new entry` |
 | Nobody has payroll on | It says where to switch it on | `AdminTimeClock: says where to switch payroll on when nobody has it` |
+| The list of people could not be read | It says that, not "nobody" | `AdminTimeClock: does not say nobody is on payroll while the list is missing` |
 | An entry sent for a person with payroll off | Refused | `test_no_new_entry_for_a_person_with_payroll_off` |
 | Hours from before it was switched off | Still there, and can be corrected | `test_old_hours_stay_when_payroll_is_switched_off` |
+| That entry opened on Payroll | It keeps its person | `AdminTimeClock: keeps an old entry's person when their payroll is off by now` |
 
 ## The lists
 | What happens | What is right | Test |
 |---|---|---|
 | Employees | One list: no second one for logins, none for other stores | `Employees: has one list for everybody` |
+| Rate and hire date of somebody not on payroll | "Not on payroll", never an old amount | `Employees: shows no pay for a person who is not on payroll` |
 | A person waiting on an invite | Says so on their line, and is not listed again below | `Employees: shows a waiting invite on the person's own line` |
+| An open invite of somebody who has a login by now | Listed below, so it can be cancelled | `Employees: an invite of somebody who has a login by now is listed below` |
 | The superadmin's Users, a login whose name is its email | The email once | `SuperadminUsers: writes the email once` |
 | A store's Users on the superadmin's store page | The email once | `SuperadminStoreDrill: writes the email once` |
