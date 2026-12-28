@@ -43,6 +43,7 @@ Written `File: title`, a test is a page test (`File.test.tsx`).
 | The same in Transactions and Item movement | The sale is found, however the register wrote the code | `test_a_sale_is_found_however_its_code_is_typed` |
 | The short 8 digits of a can | Is the item of its 12 digits | `test_a_short_barcode_becomes_the_item_the_register_sells` `test_the_short_barcode_and_its_twelve_digits_are_one_item` |
 | 8 digits the store made itself | Stay as they are | `test_a_code_the_store_made_is_kept_as_it_is_sold` `test_a_code_the_store_made_is_no_short_barcode` |
+| Such a code, and beside it an item typed in without its first zero, whose 12 digits read as that code | The register's 12 digits are the item's that only lacks the zero | `test_twelve_digits_are_the_item_that_lacks_a_zero_before_a_made_up_code` |
 | A roll and the can in it are both sold, each with its own barcode | Two items: each its own price, margin, cost and stock. A scan of one is never the other | `test_a_roll_and_its_can_are_two_items` `invoiceLines: a roll and the can in it have two codes: two items, two lines` |
 | A person said the item is bought by the case | The next scan is one more case | `invoiceLines: where a person said it is by the case, the next one is a case` |
 | Two barcodes that share 11 digits | Stay two items | `test_two_barcodes_with_the_same_11_digits_stay_two_items` |

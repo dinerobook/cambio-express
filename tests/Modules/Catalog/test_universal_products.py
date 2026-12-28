@@ -106,6 +106,19 @@ def test_a_sale_is_one_items_whoever_asks():
     assert sets > 500
 
 
+def test_twelve_digits_are_the_item_that_lacks_a_zero_before_a_made_up_code():
+    """The store made 04252614 itself, and its Cola was typed in without
+    the zero left of the bars. The register sends the Cola's 12 digits,
+    or 11 of them: the Cola's, though the other item is the older one."""
+    from api.Modules.Catalog.Services.barcodes import whose_sales
+    whose = whose_sales(["04252614", "42100005264"])
+    for sent in ("042100005264", "0042100005264", "04210000526", "42100005264"):
+        assert whose[sent] == "42100005264", sent
+    assert whose["04252614"] == "04252614"
+    # No Cola there: the short one stands for the 12.
+    assert whose_sales(["04252614"])["042100005264"] == "04252614"
+
+
 def _headers(token):
     return {"Authorization": f"Bearer {token}"}
 

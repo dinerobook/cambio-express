@@ -302,8 +302,9 @@ Two steps, like the paper: somebody enters it, somebody compares it.
   the live one of that barcode: then a deleted row with that very code
   takes its old one (`_take_code`).
 - **Whose sale a register code is has one answer** (`whose_sales`): the
-  item whose own code it is, else the one written another way, else the
-  one whose short 8 digits or 12 it is, the older item first. A deleted
+  item whose own code it is, else the one written another way (typed in
+  without its first zeros too), else the one whose short 8 digits or 12
+  it is, the older item first. A deleted
   item's own code comes before that last guess: the register sends a
   real short barcode as its 12 digits, so the 8 are a code the store
   made. Which items may be meant at all is `near_codes`. Stock, the

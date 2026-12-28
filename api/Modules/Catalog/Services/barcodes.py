@@ -242,16 +242,18 @@ def whose_sales(
     """Every code the register may send for these items → the one of them
     it is a sale of. ``codes``: every item's own that may be meant, the
     oldest first, and the ``deleted`` ones'. A code is its own item's;
-    one written another way is the item's of that barcode; and a short
-    barcode and its 12 digits stand for each other where neither is
-    somebody's own, a deleted one's too: the register sends a real one's
-    12 digits, so the short one is a code the store made. What no item
-    there is may mean, is the deleted one's."""
+    one written another way is the item's of that barcode, be it typed
+    in without its first zeros; and a short barcode and its 12 digits
+    stand for each other where neither is somebody's own, a deleted
+    one's too: the register sends a real one's 12 digits, so the short
+    one is a code the store made. What no item there is may mean, is the
+    deleted one's."""
     mine, gone = list(dict.fromkeys(codes)), list(dict.fromkeys(deleted))
     out = {code: code for code in mine}
     for items, ways in (
-        (mine, written), (gone, lambda code: [code]), (mine, spellings),
-        (gone, written), (gone, spellings),
+        (mine, written), (gone, lambda code: [code]),
+        (mine, lambda code: written(_with_its_zeros(code) or code)),
+        (mine, spellings), (gone, written), (gone, spellings),
     ):
         for code in items:
             for way in ways(code):
