@@ -11,6 +11,11 @@ Mounts at `/api/v2/posimport/*`:
   POST /agent/pair      PUBLIC, rate limited: DineroBook Manager
                         trades a connect code for the store's agent
                         key, so nobody at the store types a password.
+  POST /agent/advanced-code
+                        PUBLIC, rate limited: is this the superadmin's
+                        code that opens Advanced settings in the
+                        Manager? Yes or 401, nothing else
+                        (``advanced_code.py``).
   POST /agent/upload    one register file per call (own key): staged,
                         and a business day books itself once the
                         register's day rolls (``agent.py``).
@@ -40,12 +45,14 @@ from api.Core.Audit import audit_operator, operator_display_name
 from api.Core.Database import get_db
 from api.Core.Uploads import decode_base64
 from api.Core.RateLimit import limiter as _rate_limiter
+from api.Core.Responses import OkResponse
 from api.Modules.Auth.Controllers import get_principal
 from api.Modules.Auth.Services.principal import (
     require_permission,
     resolve_store_scope,
 )
 from api.Modules.PosImport.Requests import (
+    AdvancedCodeRequest,
     AgentKeyListResponse,
     AgentKeyRow,
     AgentPairingResponse,
@@ -63,6 +70,7 @@ from api.Modules.PosImport.Requests import (
     PosTransactionDetailResponse,
     PosTransactionListResponse,
 )
+from api.Modules.PosImport.Services.advanced_code import opens_advanced
 from api.Modules.PosImport.Services.boinbox import stage_boinbox_file
 from api.Modules.PosImport.Services.pairing import (
     PAIRING_TTL,
@@ -163,6 +171,8 @@ def issue_agent_pairing_route(
     scans or types it, and the Manager gets the store's agent key
     without anyone typing a name or a password. A newer code ends an
     earlier unused one."""
+    from api.Modules.Tenancy.Models import Store
+
     sid = resolve_store_scope(claims)
     require_permission(claims, "register_connection", "update")
     sub = claims.get("sub")
@@ -177,9 +187,11 @@ def issue_agent_pairing_route(
         summary="connect code made for a store computer (10 minutes, one use)",
     )
     db.commit()
+    store = db.get(Store, sid)
     return AgentPairingResponse(
         code=code, expires_at=row.expires_at.isoformat(),
         minutes=int(PAIRING_TTL.total_seconds() // 60),
+        store_name=(store.name if store is not None else "") or "",
     )
 
 
@@ -229,6 +241,25 @@ def agent_pair_route(
         store_name=(store.name if store is not None else "") or "",
         connected_by=paired.connected_by,
     )
+
+
+@router.post("/agent/advanced-code", response_model=OkResponse)
+@_rate_limiter.limit("10/minute;50/hour")
+def agent_advanced_code_route(
+    request: Request,
+    body: AdvancedCodeRequest,
+    db: Session = Depends(get_db),
+) -> OkResponse:
+    """DineroBook Manager asks before it opens its Advanced settings.
+    Public (a computer that is not connected yet needs them too), rate
+    limited per address; it changes nothing and says only yes or no."""
+    if not opens_advanced(db, body.code):
+        raise HTTPException(
+            status_code=401,
+            detail="This code does not open Advanced settings. "
+                   "Ask DineroBook support for the code.",
+        )
+    return OkResponse(ok=True)
 
 
 def _uploading_store(db: Session, key: str) -> int | JSONResponse:

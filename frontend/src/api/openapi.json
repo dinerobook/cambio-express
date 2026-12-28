@@ -2163,6 +2163,38 @@
         "title": "AdminUserUpdateRequest",
         "type": "object"
       },
+      "AdvancedCodeRequest": {
+        "additionalProperties": false,
+        "description": "DineroBook Manager asks whether this opens its Advanced settings\n(spaces, dashes and lower case are ignored).",
+        "properties": {
+          "code": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "title": "AdvancedCodeRequest",
+        "type": "object"
+      },
+      "AdvancedCodeResponse": {
+        "additionalProperties": false,
+        "description": "The code that opens Advanced settings in DineroBook Manager, the\nsame for every store computer.",
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "title": "AdvancedCodeResponse",
+        "type": "object"
+      },
       "AffectedMember": {
         "additionalProperties": false,
         "properties": {
@@ -2317,12 +2349,17 @@
           "minutes": {
             "title": "Minutes",
             "type": "integer"
+          },
+          "store_name": {
+            "title": "Store Name",
+            "type": "string"
           }
         },
         "required": [
           "code",
           "expires_at",
-          "minutes"
+          "minutes",
+          "store_name"
         ],
         "title": "AgentPairingResponse",
         "type": "object"
@@ -59469,6 +59506,48 @@
         ]
       }
     },
+    "/posimport/agent/advanced-code": {
+      "post": {
+        "description": "DineroBook Manager asks before it opens its Advanced settings.\nPublic (a computer that is not connected yet needs them too), rate\nlimited per address; it changes nothing and says only yes or no.",
+        "operationId": "agent_advanced_code_route_posimport_agent_advanced_code_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdvancedCodeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Agent Advanced Code Route",
+        "tags": [
+          "posimport"
+        ]
+      }
+    },
     "/posimport/agent/pair": {
       "post": {
         "description": "DineroBook Manager trades a connect code for the store's agent\nkey. Public (the code is the credential), rate limited per\naddress, one opaque 401 for a code that is wrong, used or\nexpired. ``X-Agent-Key``, when sent, is the computer's previous\nkey: it is revoked if it belongs to the same store. A closed\nstore gets the upload route's own answer and no key.",
@@ -66252,6 +66331,138 @@
         "summary": "Storebook Restore Route",
         "tags": [
           "storebook"
+        ]
+      }
+    },
+    "/superadmin/advanced-code": {
+      "get": {
+        "description": "The one code that opens Advanced settings in DineroBook Manager\non every store computer (Account \u2192 Devices).",
+        "operationId": "get_advanced_code_route_superadmin_advanced_code_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdvancedCodeResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Advanced Code Route",
+        "tags": [
+          "superadmin"
+        ]
+      }
+    },
+    "/superadmin/advanced-code/new": {
+      "post": {
+        "description": "Another code; the one before stops working at once.",
+        "operationId": "renew_advanced_code_route_superadmin_advanced_code_new_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdvancedCodeResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Renew Advanced Code Route",
+        "tags": [
+          "superadmin"
         ]
       }
     },

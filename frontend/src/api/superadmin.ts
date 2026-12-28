@@ -641,3 +641,16 @@ export async function assignStoreRole(
     { method: "PUT", json: body },
   );
 }
+
+type AdvancedCode = Schemas["AdvancedCodeResponse"];
+
+/** The one code that opens Advanced settings in DineroBook Manager on
+ *  every store computer (Account → Devices). */
+export async function getAdvancedCode(): Promise<AdvancedCode> {
+  return api<AdvancedCode>("/api/v2/superadmin/advanced-code");
+}
+
+/** Another code; the one before stops working at once. */
+export async function renewAdvancedCode(): Promise<AdvancedCode> {
+  return api<AdvancedCode>("/api/v2/superadmin/advanced-code/new", { method: "POST" });
+}

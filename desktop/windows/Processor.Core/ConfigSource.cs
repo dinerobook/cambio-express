@@ -115,7 +115,7 @@ public sealed class FileConfigSource(DataPaths paths, TimeProvider? time = null)
         {
             // The defaults are not what the store chose: with them Send would
             // turn itself on. What was read before still holds.
-            settingsProblem += " Open DineroBook Manager → Setup, look at every box, then choose Save settings.";
+            settingsProblem += " Open Advanced settings in DineroBook Manager, look at every box, then choose Save settings.";
             if (_good is null) return new EngineConfig(settings, null, null, ProcessorState.SettingsInvalid, settingsProblem);
             settings = _good;
         }
@@ -182,7 +182,7 @@ public sealed class BoInBoxConfigSource(IConfigSource machine) : IConfigSource
         if (!cfg.Settings.ReadBoInBox) return Off(settings, "The back office's changes are not read.");
         if (ProcessorSettings.SameFolder(settings.WatchFolder, cfg.Settings.WatchFolder))
         {
-            return Off(settings, "The back office has the same address as the register, so it is not read. Give it its own in DineroBook Manager → Setup.");
+            return Off(settings, "The back office has the same address as the register, so it is not read. Give it its own in Advanced settings.");
         }
         return new EngineConfig(settings, cfg.ApiBase, cfg.AgentKey, cfg.State, cfg.Problem);
     }

@@ -56,6 +56,12 @@ public static class ServerContract
     /// <summary>The connect route's limit, "10/minute;50/hour" per address.</summary>
     public const int PairLimitPerMinute = 10;
 
+    /// <summary>POST <c>{code}</c> → 200 <c>{ok: true}</c> when it opens
+    /// Advanced settings, 401 when not. Public, with the connect route's
+    /// limit; the code is one for every computer and only the superadmin
+    /// sees it.</summary>
+    public const string AdvancedCodePath = "/api/v2/posimport/agent/advanced-code";
+
     /// <summary>AgentPairRequest.label max_length.</summary>
     public const int MaxKeyLabelLength = 80;
 

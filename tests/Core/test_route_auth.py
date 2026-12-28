@@ -43,6 +43,9 @@ PUBLIC: dict[str, set[str]] = {
     # DineroBook Manager trades a one-time connect code for the store's
     # agent key (rate limited; the code is the credential).
     "/posimport/agent/pair": {"POST"},
+    # "Is this the superadmin's code?" before the Manager opens its
+    # Advanced settings: yes or no, rate limited, changes nothing.
+    "/posimport/agent/advanced-code": {"POST"},
 }
 
 # Signed in by something other than a person's session: the POS

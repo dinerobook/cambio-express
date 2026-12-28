@@ -32,6 +32,14 @@ let keys: Array<{
 }>;
 const createAgentPairing = vi.fn();
 const revokeAgentKey = vi.fn();
+const getAdvancedCode = vi.fn();
+const renewAdvancedCode = vi.fn();
+
+vi.mock("../api/superadmin", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../api/superadmin")>(),
+  getAdvancedCode: () => getAdvancedCode(),
+  renewAdvancedCode: () => renewAdvancedCode(),
+}));
 
 vi.mock("../api/posimport", async (importOriginal) => {
   const real = await importOriginal<typeof import("../api/posimport")>();
@@ -88,6 +96,8 @@ describe("AccountSessions", () => {
     revokeOtherSessions.mockReset();
     createAgentPairing.mockReset();
     revokeAgentKey.mockReset();
+    getAdvancedCode.mockReset();
+    renewAdvancedCode.mockReset();
     setCurrentIdentity(TEST_ADMIN);
     keys = [
       {
@@ -165,12 +175,15 @@ describe("AccountSessions", () => {
   it("connects a store computer with a code to type or scan", async () => {
     createAgentPairing.mockResolvedValue({
       code: "ABCD-EFGH", expires_at: "2026-12-16T20:10:00", minutes: 10,
+      store_name: "Main St",
     });
     renderPage();
     expect(screen.getByRole("heading", { name: "Register computers" })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Connect a computer" }));
     expect(createAgentPairing).toHaveBeenCalledTimes(1);
     expect(await screen.findByText("ABCD-EFGH")).toBeInTheDocument();
+    // Someone with several stores sees which one it is for.
+    expect(screen.getByText("For Main St")).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "Barcode for connect code ABCD-EFGH" }))
       .toBeInTheDocument();
     expect(screen.getByText(
@@ -212,5 +225,59 @@ describe("AccountSessions", () => {
     setCurrentIdentity({ ...TEST_ADMIN, role: "superadmin", store_id: null });
     renderPage();
     expect(screen.queryByText("Register computers")).not.toBeInTheDocument();
+  });
+
+  // The one code that opens Advanced settings in DineroBook Manager on
+  // every store computer (owner, 2026-12-27).
+  const SUPERADMIN = {
+    ...TEST_ADMIN, role: "superadmin", store_id: null,
+    permissions: ["sa_advanced_code.read", "sa_advanced_code.update"],
+  };
+
+  it("shows the superadmin the Advanced settings code only when asked, and hides it again", async () => {
+    setCurrentIdentity(SUPERADMIN);
+    getAdvancedCode.mockResolvedValue({ code: "K7M4-Q2XP" });
+    renderPage();
+    expect(screen.getByRole("heading", { name: /Advanced settings code/ })).toBeInTheDocument();
+    expect(getAdvancedCode).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Show the code" }));
+    expect(await screen.findByText("K7M4-Q2XP")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Barcode for the Advanced settings code K7M4-Q2XP" }))
+      .toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Hide the code" }));
+    expect(screen.queryByText("K7M4-Q2XP")).not.toBeInTheDocument();
+  });
+
+  it("asks before it makes a new code", async () => {
+    setCurrentIdentity(SUPERADMIN);
+    renewAdvancedCode.mockResolvedValue({ code: "NEW2-CD34" });
+    renderPage();
+    await userEvent.click(screen.getByRole("button", { name: "Make a new code" }));
+    expect(renewAdvancedCode).not.toHaveBeenCalled();
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("stops working on every store computer at once");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Make a new code" }));
+    expect(await screen.findByText("NEW2-CD34")).toBeInTheDocument();
+    expect(renewAdvancedCode).toHaveBeenCalledTimes(1);
+  });
+
+  it("says so when the code cannot be shown", async () => {
+    setCurrentIdentity(SUPERADMIN);
+    getAdvancedCode.mockRejectedValue(new Error("down"));
+    renderPage();
+    await userEvent.click(screen.getByRole("button", { name: "Show the code" }));
+    expect(await screen.findByText(/Could not show the code/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Show the code" })).toBeEnabled();
+  });
+
+  it("gives staff with only View no new code, and a store login nothing", () => {
+    setCurrentIdentity({ ...SUPERADMIN, role: "staff", permissions: ["sa_advanced_code.read"] });
+    const page = renderPage();
+    expect(screen.getByRole("button", { name: "Show the code" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Make a new code" })).not.toBeInTheDocument();
+    page.unmount();
+    setCurrentIdentity(TEST_ADMIN);
+    renderPage();
+    expect(screen.queryByText("Advanced settings code")).not.toBeInTheDocument();
   });
 });

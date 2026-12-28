@@ -28,7 +28,7 @@ public class AdviceTests
     [Fact]
     public void A_delete_that_is_refused_is_not_told_to_allow_reading()
     {
-        const string problem = "Could not delete A.XML from the register: Access is denied. [Windows 5] It was copied and will be sent; check that this computer may change files there, or turn off \"Delete files from the register\" in Setup.";
+        const string problem = "Could not delete A.XML from the register: Access is denied. [Windows 5] It was copied and will be sent; check that this computer may change files there, or turn off \"Delete files from the register\" in Advanced settings.";
         Assert.Equal(problem, Advice.Under(problem));
     }
 

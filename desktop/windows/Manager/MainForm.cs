@@ -8,9 +8,11 @@ using DineroBook.Processor.Connect;
 namespace DineroBook.Manager;
 
 /// <summary>
-/// DineroBook Manager's window: Status (what the service is doing), Setup
-/// (connect, the register, the service) and Log. Status and Log work for
-/// anyone; Setup asks Windows for administrator rights.
+/// DineroBook Manager's window. A store sees one page, Connection: connect to
+/// DineroBook, and the Windows service. Everything else (where the register
+/// is read, what is sent and deleted, the log) is behind "Advanced settings",
+/// which opens with the superadmin's code (owner, 2026-12-27) until the
+/// window closes. Changing anything asks Windows for administrator rights.
 /// </summary>
 internal sealed class MainForm : Form
 {
@@ -20,13 +22,17 @@ internal sealed class MainForm : Form
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 3000 };
 
     // Frame
-    private static readonly string[] PageNames = ["Status", "Setup", "Log"];
-    private readonly PageTab[] _tabs = PageNames.Select(n => new PageTab(n)).ToArray();
+    private const int Connection = 0, Advanced = 1, Log = 2;
+    private readonly PageTab[] _tabs = [new("Connection"), new("Advanced settings"), new("Log")];
     private Control[] _pages = [];
     private readonly AppButton _elevate = new("Restart as administrator");
-    private readonly StatusPage _status = new();
 
-    // Setup
+    /// <summary>The code was right: Advanced settings and the Log are there.</summary>
+    private bool _advancedOpen;
+    private readonly Label _advancedHint = Theme.Wrapping(font: Theme.Small, color: Theme.Muted, margin: Padding.Empty);
+    private readonly AppButton _advanced = new("Advanced settings…");
+
+    // Connection and Advanced settings
     private readonly StatePill _accountState = new();
     private readonly Label _account = Theme.Wrapping();
     private readonly AppButton _connect = new("Connect…");
@@ -48,6 +54,12 @@ internal sealed class MainForm : Form
     private readonly Label _unsaved = Theme.Wrapping(font: Theme.Small, color: Theme.Muted, margin: Theme.Pad(0, 0, 16, 0));
     private readonly StatePill _servicePill = new();
     private readonly Label _serviceState = Theme.Wrapping();
+    private readonly Card _wrong = new(Theme.Warn.Fill, Theme.Warn.Fill, pad: 12) { Margin = Theme.Pad(3, 6, 0, 10) };
+    private readonly Label _problem = Theme.Wrapping(font: Theme.Strong, color: Theme.Warn.Ink, margin: Padding.Empty);
+    private readonly Label _toDo = Theme.Wrapping(color: Theme.Warn.Ink, margin: Theme.Pad(0, 4, 0, 0));
+    /// <summary>Since when the service runs without a word, for the register
+    /// (0) and the back office (1).</summary>
+    private readonly DateTimeOffset?[] _silentSince = new DateTimeOffset?[2];
     private readonly AppButton _install = new("Install / Update");
     private readonly AppButton _start = new("Start");
     private readonly AppButton _stop = new("Stop");
@@ -79,13 +91,13 @@ internal sealed class MainForm : Form
 
         Text = "DineroBook Manager" + (paths.IsCustom ? $" — test folder {paths.Root}" : "");
         Theme.Prepare(this);
-        // Room for Setup's boxes, but never more than the screen.
+        // Room for the cards, but never more than the screen.
         var screen = Screen.PrimaryScreen?.WorkingArea.Size ?? new Size(1024, 700);
         MinimumSize = new Size(Math.Min(Theme.Px(560), screen.Width), Math.Min(Theme.Px(480), screen.Height));
         Size = new Size(Math.Min(Theme.Px(980), screen.Width), Math.Min(Theme.Px(740), screen.Height));
         StartPosition = FormStartPosition.CenterScreen;
 
-        _pages = [_status, BuildSetup(), BuildLog()];
+        _pages = [BuildConnection(), BuildAdvanced(), BuildLog()];
         var body = new Panel { Dock = DockStyle.Fill, TabIndex = 2 };
         foreach (var page in _pages)
         {
@@ -96,14 +108,14 @@ internal sealed class MainForm : Form
         Controls.Add(body);
         if (!Elevation.IsElevated) Controls.Add(BuildBanner());
         Controls.Add(BuildBar());
-        _status.SetupWanted += (_, _) => Open(1);
+        ShowAdvanced(false);
 
         _timer.Tick += (_, _) => RefreshStatus();
         Load += (_, _) =>
         {
             LoadSettingsIntoForm();
             RefreshStatus();
-            Open(0);
+            Open(Connection);
             _timer.Start();
         };
     }
@@ -169,14 +181,47 @@ internal sealed class MainForm : Form
             return;
         }
         for (var i = 0; i < _pages.Length; i++) _pages[i].Visible = i == page;
-        if (page == 1) ShowCacheSize();
-        if (page == 2) LoadLogList();
+        if (page == Advanced) ShowCacheSize();
+        if (page == Log) LoadLogList();
+    }
+
+    /// <summary>Advanced settings and the Log are on the bar, or not there
+    /// at all.</summary>
+    private void ShowAdvanced(bool open)
+    {
+        _advancedOpen = open;
+        _tabs[Advanced].Visible = _tabs[Log].Visible = open;
+        _advanced.Text = open ? "Close advanced settings" : "Advanced settings…";
+        _advancedHint.Text = open
+            ? "Advanced settings and the log are open until this window closes."
+            : "For DineroBook support. They open with a code.";
+    }
+
+    private async Task AdvancedAsync()
+    {
+        await Task.Yield();
+        if (!_advancedOpen)
+        {
+            using var dialog = new AdvancedCodeForm(ApiAddress.TryParse(_setup.LoadSettings().ApiUrl, out var api, out _) ? api : null);
+            if (dialog.ShowDialog(this) != DialogResult.OK) return;
+            ManagerLog.Did("Advanced settings opened with the code.");
+            ShowAdvanced(true);
+            Open(Advanced);
+            return;
+        }
+        if (Unsaved() && MessageBox.Show(this, "You have changes that are not saved yet. Close without saving them?", Text,
+                MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+        {
+            return;
+        }
+        ShowAdvanced(false);
+        LoadSettingsIntoForm();
     }
 
     /// <summary>Ctrl+Tab and Ctrl+Shift+Tab turn the pages.</summary>
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
-        if ((keyData & ~Keys.Shift) != (Keys.Control | Keys.Tab)) return base.ProcessCmdKey(ref msg, keyData);
+        if (!_advancedOpen || (keyData & ~Keys.Shift) != (Keys.Control | Keys.Tab)) return base.ProcessCmdKey(ref msg, keyData);
         var step = keyData.HasFlag(Keys.Shift) ? _tabs.Length - 1 : 1;
         Open((Array.FindIndex(_tabs, t => t.Checked) + step) % _tabs.Length);
         return true;
@@ -216,7 +261,7 @@ internal sealed class MainForm : Form
         return banner;
     }
 
-    private static Card SetupCard(string title, StatePill? state, params Control[] content)
+    private static Card TitledCard(string title, StatePill? state, params Control[] content)
     {
         var card = new Card();
         var heading = Theme.Wrapping(title, Theme.Title, margin: Theme.Pad(0, 0, 0, 8));
@@ -225,28 +270,58 @@ internal sealed class MainForm : Form
         return card;
     }
 
-    private Control BuildSetup()
+    /// <summary>All a store needs, in the order a new computer needs it.</summary>
+    private Control BuildConnection()
     {
-        // In the order a new computer needs them; what is rarely changed is
-        // last. One short line for each setting; the details are in its
-        // tooltip (owner, 2026-11-20: no walls of text, no empty space).
-        var connect = SetupCard("1. Connect to DineroBook", _accountState,
+        var connect = TitledCard("1. Connect to DineroBook", _accountState,
             _account, Theme.Buttons(_connect, _test), _testResult);
 
+        _wrong.Controls.Add(_problem);
+        _wrong.Controls.Add(_toDo);
+        _wrong.Show(false);
+        var service = TitledCard("2. Windows service", _servicePill,
+            _serviceState, _wrong, Theme.Buttons(_install, _start, _stop, _restart, _uninstall), _serviceResult);
+
+        _advancedHint.Dock = DockStyle.None;
+        _advancedHint.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+        var advanced = Theme.Fill(_advancedHint, _advanced);
+
+        _tips.SetToolTip(_install, "Runs as NetworkService and reads the register as this computer: no Windows password to type.");
+        _connect.Click += async (_, _) => await ConnectAsync();
+        _test.Click += async (_, _) => await TestConnectionAsync();
+        _install.Click += async (_, _) => await InstallAsync();
+        _start.Click += async (_, _) => await ServiceActionAsync("Starting…", ServiceControl.Start, "Started.");
+        _stop.Click += async (_, _) => await ServiceActionAsync("Stopping…", ServiceControl.Stop, "Stopped.");
+        _restart.Click += async (_, _) => await ServiceActionAsync("Restarting…", ServiceControl.Restart, "Restarted.");
+        _uninstall.Click += async (_, _) => await UninstallAsync();
+        _advanced.Click += async (_, _) => await AdvancedAsync();
+        return Scrolling(connect, service, advanced);
+    }
+
+    private static Panel Scrolling(params Control[] cards)
+    {
+        var stack = Theme.Stack(cards);
+        stack.Dock = DockStyle.Top;
+        var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Padding = Theme.Pad(18, 18, 18, 4), TabIndex = 0 };
+        scroll.Controls.Add(stack);
+        return scroll;
+    }
+
+    private Control BuildAdvanced()
+    {
+        // One short line for each setting; the details are in its tooltip
+        // (owner, 2026-11-20: no walls of text, no empty space).
         // Neither says its address (owner, 2026-12-27).
         _backOffice.Margin = Theme.Pad(0, 10, 0, 0);
         _backOffice.Show(false);
         _readBoInBox.CheckedChanged += (_, _) => _backOffice.Show(_readBoInBox.Checked);
-        var places = SetupCard("2. Register", null,
+        var places = TitledCard("Register", null,
             _register,
             Theme.Rule(),
             Theme.Setting("Send back office changes too", "Item and price changes a back office sends to the register. Only read, never changed.", _readBoInBox),
             _backOffice);
 
-        var service = SetupCard("3. Windows service", _servicePill,
-            _serviceState, Theme.Buttons(_install, _start, _stop, _restart, _uninstall), _serviceResult);
-
-        var more = SetupCard("4. More settings", null,
+        var files = TitledCard("Sending and files", null,
             Theme.Setting("Send to DineroBook", "Off: files are only collected in the temp folder.", _send),
             Theme.Rule(),
             Theme.Setting("Delete files from the register", "Once copied. Keep off while Modisoft or another back office reads them too.", _deleteFromOutbox),
@@ -257,11 +332,6 @@ internal sealed class MainForm : Form
             Theme.Rule(),
             Theme.Buttons(_openTemp, _clearCache), _cacheSize, _cacheResult);
 
-        var cards = Theme.Stack(connect, places, service, more);
-        cards.Dock = DockStyle.Top;
-        var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Padding = Theme.Pad(18, 18, 18, 4), TabIndex = 0 };
-        scroll.Controls.Add(cards);
-
         // Save stays in view: every switch and box above waits for it.
         _unsaved.Dock = DockStyle.None;
         _unsaved.Anchor = AnchorStyles.Left | AnchorStyles.Right;
@@ -271,7 +341,7 @@ internal sealed class MainForm : Form
         footer.Padding = Theme.Pad(18, 6, 10, 6);
         footer.TabIndex = 1;
         var page = new Panel();
-        page.Controls.Add(scroll);
+        page.Controls.Add(Scrolling(places, files));
         page.Controls.Add(footer);
         _api.TextChanged += (_, _) => ShowUnsaved();
         foreach (var place in new[] { _register, _backOffice }) place.AddressChanged += (_, _) => ShowUnsaved();
@@ -295,20 +365,12 @@ internal sealed class MainForm : Form
             "On: a copy is deleted as soon as DineroBook has the file.\n"
             + "Off: it is kept in the archive folder, one folder a day.");
 
-        _tips.SetToolTip(_install, "Runs as NetworkService and reads the register as this computer: no Windows password to type.");
         _tips.SetToolTip(_clearCache,
             "Deletes the lists of files already copied and sent (sent.txt, skipped.txt, collected\\*.txt).\n"
             + "The service is stopped meanwhile and started again.\n"
             + "Settings, the key, the logs, files still to send and the archive stay.");
 
-        _connect.Click += async (_, _) => await ConnectAsync();
-        _test.Click += async (_, _) => await TestConnectionAsync();
         _save.Click += async (_, _) => await SaveSettingsAsync();
-        _install.Click += async (_, _) => await InstallAsync();
-        _start.Click += async (_, _) => await ServiceActionAsync("Starting…", ServiceControl.Start, "Started.");
-        _stop.Click += async (_, _) => await ServiceActionAsync("Stopping…", ServiceControl.Stop, "Stopped.");
-        _restart.Click += async (_, _) => await ServiceActionAsync("Restarting…", ServiceControl.Restart, "Restarted.");
-        _uninstall.Click += async (_, _) => await UninstallAsync();
         _clearCache.Click += async (_, _) => await ClearCacheAsync();
         return page;
     }
@@ -349,7 +411,7 @@ internal sealed class MainForm : Form
         }
     }
 
-    // ── Status ──
+    // ── What is shown ──
 
     private void LoadSettingsIntoForm()
     {
@@ -366,40 +428,45 @@ internal sealed class MainForm : Form
     }
 
     /// <summary>The boxes and switches differ from what is saved.</summary>
-    private void ShowUnsaved()
+    private bool Unsaved()
     {
         var saved = _setup.LoadSettings();
-        var changed = !ProcessorSettings.SameFolder(_register.Address, saved.WatchFolder)
+        return !ProcessorSettings.SameFolder(_register.Address, saved.WatchFolder)
                       || !Same(_api.Text, saved.ApiUrl)
                       || _readBoInBox.Checked != saved.ReadBoInBox
                       || _readBoInBox.Checked && !ProcessorSettings.SameFolder(_backOffice.Address, saved.BoInBoxFolder)
                       || _send.Checked != saved.SendToDineroBook
                       || _deleteFromOutbox.Checked != saved.DeleteFromOutbox
                       || _deleteFromInbox.Checked != saved.DeleteFromInbox;
+
+        static bool Same(string a, string b) =>
+            string.Equals(a.Trim().TrimEnd('/', '\\'), b.Trim().TrimEnd('/', '\\'), StringComparison.OrdinalIgnoreCase);
+    }
+
+    private void ShowUnsaved()
+    {
+        var changed = Unsaved();
         _unsaved.Text = changed ? "You have changes that are not saved yet." : "Everything is saved.";
         _unsaved.ForeColor = changed ? Theme.Warn.Ink : Theme.Muted;
         _save.Main = changed;
         _unsaved.Font = changed ? Theme.Strong : Theme.Small;
-
-        static bool Same(string a, string b) =>
-            string.Equals(a.Trim().TrimEnd('/', '\\'), b.Trim().TrimEnd('/', '\\'), StringComparison.OrdinalIgnoreCase);
     }
 
     private void RefreshStatus()
     {
         var settings = _setup.LoadSettings();
         var service = SafeQuery();
-        _status.Show(settings, _setup.SettingsProblem, service, _paths.IsCustom, ProcessorStatus.TryRead(_paths.Status),
-            settings.ReadBoInBox ? ProcessorStatus.TryRead(_paths.ForBoInBox().Status) : null);
-
+        var damaged = _setup.SettingsProblem.Length > 0;
         var connected = settings.StoreName.Length > 0;
         _accountState.Show(connected ? "Connected" : "Not connected", connected ? Theme.Good : Theme.Bad);
-        _account.Text = connected
+        _account.Text = damaged
+            ? _setup.SettingsProblem + " Open Advanced settings, look at every box, then choose Save settings."
+            : connected
             ? $"This computer sends {settings.StoreName}'s register files" +
               (settings.KeyLabel.Length > 0 ? $" (key “{settings.KeyLabel}”)." : ".")
             : "On DineroBook, open Account → Devices → Connect a computer. Then choose Connect here and scan the code.";
         _connect.Text = connected ? "Connect again…" : "Connect…";
-        _connect.Main = !connected;
+        _connect.Main = !connected && !damaged;
 
         var running = service.Status == ServiceControllerStatus.Running;
         _servicePill.Show(service.Describe(), running ? Theme.Good : service.Status is null or ServiceControllerStatus.Stopped ? Theme.Bad : Theme.Warn);
@@ -407,11 +474,45 @@ internal sealed class MainForm : Form
             ? "It reads the register and sends its files, also when nobody is signed in to Windows."
             : service.NeedsNewAccount
                 ? $"Installed by an older DineroBook Manager: choose Install / Update to run it as {ServiceControl.Account}."
-                : "It starts by itself with Windows.";
+                : "It starts by itself with Windows."
+                  + (settings.SendToDineroBook ? "" : " Sending is turned off in Advanced settings: the register's data is only collected.");
+        // A test folder has no service of its own: the program runs in a
+        // window, and what it wrote last is what counts.
+        var speaks = running || _paths.IsCustom;
+        if (!speaks) Array.Clear(_silentSince);
+        ShowProblem(speaks && connected && !damaged ? Problem(settings) : null);
         _tips.SetToolTip(_serviceState, service.Installed ? $"Runs as {service.Account}. Program: {service.ImagePath}" : "");
         _install.Main = connected && (!service.Installed || service.NeedsNewAccount);
         _start.Main = service.Installed && !service.NeedsNewAccount && service.Status == ServiceControllerStatus.Stopped;
         UpdateEnabled(service);
+    }
+
+    /// <summary>What the running service says is wrong, the register first.</summary>
+    private StatusWords.Trouble? Problem(ProcessorSettings settings)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var outBox = ProcessorStatus.TryRead(_paths.Status);
+        if (Read(0, outBox, tooOld: false) is { } trouble) return trouble;
+        if (!settings.ReadBoInBox) return null;
+        var inBox = ProcessorStatus.TryRead(_paths.ForBoInBox().Status);
+        return Read(1, inBox, ProcessorStatus.TooOldForBoInBox(outBox, inBox, now));
+
+        StatusWords.Trouble? Read(int which, ProcessorStatus? status, bool tooOld)
+        {
+            // Windows says it runs: "stopped" is what the run before wrote last.
+            if (!_paths.IsCustom && status?.State == ProcessorState.Stopped) status = null;
+            if (status is not null) _silentSince[which] = null;
+            else _silentSince[which] ??= now;
+            return StatusWords.For(status, now, now - (_silentSince[which] ?? now), tooOld);
+        }
+    }
+
+    private void ShowProblem(StatusWords.Trouble? trouble)
+    {
+        _problem.Text = trouble?.Problem ?? "";
+        _toDo.Text = trouble is { ToDo.Length: > 0 } ? "What to do: " + trouble.ToDo : "";
+        _toDo.Show(_toDo.Text.Length > 0);
+        _wrong.Show(trouble is not null);
     }
 
     private void UpdateEnabled(ServiceControl.Info? info = null)
@@ -451,7 +552,7 @@ internal sealed class MainForm : Form
         }
     }
 
-    // ── Setup actions ──
+    // ── What the buttons do ──
 
     private async Task Busy(Func<Task> work)
     {
@@ -482,18 +583,18 @@ internal sealed class MainForm : Form
         var settings = _setup.LoadSettings();
         if (_setup.SettingsProblem.Length > 0)
         {
-            MessageBox.Show(this, _setup.SettingsProblem + "\n\nLook at every box on this page and choose Save settings first.", Text,
+            MessageBox.Show(this, _setup.SettingsProblem + "\n\nOpen Advanced settings, look at every box and choose Save settings first.", Text,
                 MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
         }
         if (!ApiAddress.TryParse(settings.ApiUrl, out var api, out var error))
         {
-            MessageBox.Show(this, "Fix the DineroBook address first: " + error, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            MessageBox.Show(this, "Fix the DineroBook address in Advanced settings first: " + error, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
         }
         if (!string.Equals(_api.Text.Trim().TrimEnd('/'), settings.ApiUrl.TrimEnd('/'), StringComparison.OrdinalIgnoreCase))
         {
-            MessageBox.Show(this, "Save the settings first, so the key is made for the address shown.", Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
+            MessageBox.Show(this, "Save Advanced settings first, so the key is made for the address shown there.", Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
         // Sent along so DineroBook revokes the key this computer had.
@@ -513,7 +614,7 @@ internal sealed class MainForm : Form
                 var service = SafeQuery();
                 var next = service.Installed
                     ? "\n\nThe service picks up the new key within a few seconds."
-                    : "\n\nNext: Install / Update the service below.";
+                    : "\n\nNext: Install / Update the Windows service below.";
                 _testResult.Text = "";
                 ManagerLog.Did("Connect: " + result.Message);
                 var other = _setup.OtherStoreNote;
@@ -810,7 +911,7 @@ internal sealed class MainForm : Form
         InvalidOperationException { InnerException: Win32Exception { NativeErrorCode: 1069 } } =>
             $"Windows could not start the service as {ServiceControl.Account}. [{Faults.Code(ex)}]",
         System.ServiceProcess.TimeoutException =>
-            "The service did not answer in time. Look at the Log tab and the Windows Event Log (Application). [timeout]",
+            "The service did not answer in time. Try again. If this stays, call DineroBook support. [timeout]",
         _ => Faults.Describe(ex),
     };
 

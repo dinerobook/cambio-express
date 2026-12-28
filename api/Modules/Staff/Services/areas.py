@@ -68,6 +68,9 @@ STAFF_AREA_GROUPS: tuple[tuple[str, tuple[tuple[str, tuple[str, ...]], ...]], ..
         # The banks a store's money services can run through, with
         # their own rules (owner, 2026-12-18, Q28).
         ("sa_banks", PAGE),
+        # The code that opens Advanced settings in DineroBook Manager on
+        # any store computer (owner, 2026-12-27): see it, make a new one.
+        ("sa_advanced_code", (READ, UPDATE)),
     )),
     ("insight", (
         ("sa_billing", (READ,)),

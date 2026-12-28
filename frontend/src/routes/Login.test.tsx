@@ -201,6 +201,44 @@ describe("Login", () => {
     });
   });
 
+  it("gives a long list of stores a search box, and a short one none", async () => {
+    const many = ["North", "South", "East", "West", "Airport", "North Mall", ""];
+    const answer = (names: string[]) => new ApiError(409, "ambiguous", {
+      detail: {
+        code: "store_ambiguous",
+        stores: names.map((n, i) => ({ store_id: i + 1, store_name: n, role: "admin" })),
+      },
+    });
+    api.mockRejectedValueOnce(answer(many));
+    const first = renderPage();
+    await signIn();
+    const box = await screen.findByRole("searchbox", { name: "Search stores by name" });
+    const list = () => screen.getAllByRole("button", { name: /admin$/ }).map((b) => b.textContent);
+    expect(list()).toHaveLength(7);
+    await userEvent.type(box, " north ");
+    expect(list()).toEqual(["Northadmin", "North Malladmin"]);
+    await userEvent.clear(box);
+    await userEvent.type(box, "#7");
+    expect(list()).toEqual(["Store #7admin"]);
+    await userEvent.type(box, "zzz");
+    expect(screen.getByRole("status")).toHaveTextContent("No stores match");
+    await userEvent.clear(box);
+    await userEvent.type(box, "mall");
+    api.mockResolvedValueOnce(ok);
+    await userEvent.click(screen.getByRole("button", { name: /North Mall/ }));
+    expect(await screen.findByText("dashboard page")).toBeInTheDocument();
+    expect(api).toHaveBeenLastCalledWith("/api/v2/auth/login", {
+      method: "POST", json: { username: "ana", password: "secret", store_id: 6 },
+    });
+    first.unmount();
+
+    api.mockRejectedValueOnce(answer(many.slice(0, 5)));
+    renderPage();
+    await signIn();
+    expect(await screen.findByText("Which store?")).toBeInTheDocument();
+    expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
+  });
+
   it("asks someone who works at several stores which one, on the dashboard", async () => {
     api.mockResolvedValue(ok);
     afterMemberLogin.mockResolvedValue("pick");

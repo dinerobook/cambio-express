@@ -5,7 +5,8 @@ The Windows programs copy parts of the server by hand, in
 that file and fail when the two sides drift apart:
 
   * the limits it mirrors (file size, filename and label length, key
-    prefix, connect-code length, the upload and connect rate limits);
+    prefix, both codes' lengths, the upload, connect and code rate
+    limits);
   * every path it calls is a live route with that method;
   * its business-day reader knows the journal event kinds, in the
     server's order (``BusinessDateReader.cs``);
@@ -63,7 +64,10 @@ def _limit_on(controller: str, func: str) -> str:
 
 def test_mirrored_limits_match_the_server():
     from api.Modules.PosImport.Requests import (
-        AgentPairRequest, AgentUploadRequest,
+        AdvancedCodeRequest, AgentPairRequest, AgentUploadRequest,
+    )
+    from api.Modules.PosImport.Services.advanced_code import (
+        ADVANCED_CODE_LENGTH,
     )
     from api.Modules.PosImport.Services.agent import (
         KEY_PREFIX, MAX_AGENT_FILE_BYTES,
@@ -79,6 +83,9 @@ def test_mirrored_limits_match_the_server():
     assert set(pair) == {"code", "label"}
     connect = (CONTRACT.parent / "Connect" / "ConnectClient.cs").read_text(encoding="utf-8")
     assert _int("Length", connect) == PAIRING_LENGTH
+    advanced = (CONTRACT.parent / "Connect" / "AdvancedCodeClient.cs").read_text(encoding="utf-8")
+    assert _int("Length", advanced) == ADVANCED_CODE_LENGTH
+    assert set(AdvancedCodeRequest.model_json_schema()["properties"]) == {"code"}
 
 
 def test_the_business_day_reader_knows_the_servers_event_kinds_in_order():
@@ -105,6 +112,8 @@ def test_mirrored_rate_limits_match_the_routes():
     assert boinbox == upload
     pair = _limit_on("api/Modules/PosImport/Controllers/__init__.py", "agent_pair_route")
     assert pair.startswith(f"{_int('PairLimitPerMinute')}/minute")
+    # The Manager's one guard (8 a minute) is under both.
+    assert _limit_on("api/Modules/PosImport/Controllers/__init__.py", "agent_advanced_code_route") == pair
 
 
 def test_every_path_the_windows_app_calls_is_a_live_route():
@@ -115,7 +124,7 @@ def test_every_path_the_windows_app_calls_is_a_live_route():
         for m in r.methods or ()
     }
     calls = {"UploadPath": "POST", "BoInBoxUploadPath": "POST",
-             "PairPath": "POST", "HealthPath": "GET"}
+             "PairPath": "POST", "AdvancedCodePath": "POST", "HealthPath": "GET"}
     for name, method in calls.items():
         path = _str(name)
         assert path.startswith(PREFIX), name

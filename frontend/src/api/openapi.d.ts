@@ -5534,6 +5534,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/posimport/agent/advanced-code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Agent Advanced Code Route
+         * @description DineroBook Manager asks before it opens its Advanced settings.
+         *     Public (a computer that is not connected yet needs them too), rate
+         *     limited per address; it changes nothing and says only yes or no.
+         */
+        post: operations["agent_advanced_code_route_posimport_agent_advanced_code_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/posimport/agent/pair": {
         parameters: {
             query?: never;
@@ -6716,6 +6738,47 @@ export interface paths {
          * @description Take the register's number back for one overridden field.
          */
         post: operations["storebook_restore_route_storebook__day__restore_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/superadmin/advanced-code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Advanced Code Route
+         * @description The one code that opens Advanced settings in DineroBook Manager
+         *     on every store computer (Account → Devices).
+         */
+        get: operations["get_advanced_code_route_superadmin_advanced_code_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/superadmin/advanced-code/new": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Renew Advanced Code Route
+         * @description Another code; the one before stops working at once.
+         */
+        post: operations["renew_advanced_code_route_superadmin_advanced_code_new_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -9672,6 +9735,24 @@ export interface components {
             /** Zip Code */
             zip_code?: string | null;
         };
+        /**
+         * AdvancedCodeRequest
+         * @description DineroBook Manager asks whether this opens its Advanced settings
+         *     (spaces, dashes and lower case are ignored).
+         */
+        AdvancedCodeRequest: {
+            /** Code */
+            code: string;
+        };
+        /**
+         * AdvancedCodeResponse
+         * @description The code that opens Advanced settings in DineroBook Manager, the
+         *     same for every store computer.
+         */
+        AdvancedCodeResponse: {
+            /** Code */
+            code: string;
+        };
         /** AffectedMember */
         AffectedMember: {
             /** Id */
@@ -9738,6 +9819,8 @@ export interface components {
             expires_at: string;
             /** Minutes */
             minutes: number;
+            /** Store Name */
+            store_name: string;
         };
         /** AgentUploadRequest */
         AgentUploadRequest: {
@@ -34870,6 +34953,39 @@ export interface operations {
             };
         };
     };
+    agent_advanced_code_route_posimport_agent_advanced_code_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdvancedCodeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     agent_pair_route_posimport_agent_pair_post: {
         parameters: {
             query?: never;
@@ -37570,6 +37686,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StoreBookDayResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_advanced_code_route_superadmin_advanced_code_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdvancedCodeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    renew_advanced_code_route_superadmin_advanced_code_new_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdvancedCodeResponse"];
                 };
             };
             /** @description Validation Error */

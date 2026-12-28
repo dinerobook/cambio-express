@@ -547,7 +547,7 @@ public sealed class OutboxCollector : IDisposable
             // The copy is safe and goes to DineroBook either way; only the
             // tidy-up failed. Not tried again: the original stays.
             Report($"Could not delete {name} from the register: {Faults.Describe(ex, _source)} It was copied and will be sent; "
-                   + "check that this computer may change files there, or turn off \"Delete files from the register\" in Setup.",
+                   + "check that this computer may change files there, or turn off \"Delete files from the register\" in Advanced settings.",
                 LogLevel.Warning, "delete " + Faults.Code(ex));
         }
     }

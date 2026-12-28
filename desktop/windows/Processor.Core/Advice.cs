@@ -11,7 +11,9 @@ namespace DineroBook.Processor;
 /// </summary>
 public static partial class Advice
 {
-    private const string SendLog = "send us the log (Log tab → Open log folder)";
+    /// <summary>The log and the settings behind most of these are for support
+    /// (Advanced settings, owner, 2026-12-27).</summary>
+    internal const string CallSupport = "call DineroBook support";
 
     /// <summary>The advice for a problem as <see cref="Faults"/> writes it, or
     /// "" when there is none (or the sentence already says it).</summary>
@@ -31,9 +33,9 @@ public static partial class Advice
     public static string Under(string problem, bool asked = false) =>
         For(problem, asked) is { Length: > 0 } advice ? $"{problem}\nWhat to do: {advice}" : problem;
 
-    /// <summary>The advice for the Status page when the register cannot be
-    /// read: names no folder (<see cref="StatusWords"/>); what does need the
-    /// folder is under Check in Setup.</summary>
+    /// <summary>The advice under the Windows service when the register cannot
+    /// be read (<see cref="StatusWords"/>); what needs the address is under
+    /// Check in Advanced settings.</summary>
     internal static string ForRegister(string problem)
     {
         var code = CodeOf(problem);
@@ -42,8 +44,8 @@ public static partial class Advice
             : Number(code) switch
             {
                 112 or 39 => DiskFull,
-                32 or 33 => "It is tried again by itself. If this stays, " + SendLog + ".",
-                _ => "Go to Setup and choose Check: it says why. If Check works and this stays, " + SendLog + ".",
+                32 or 33 => "It is tried again by itself. If this stays, " + CallSupport + ".",
+                _ => "It needs Advanced settings: " + CallSupport + ".",
             };
     }
 
@@ -60,17 +62,17 @@ public static partial class Advice
         if (IsUnreachable(code)) return Unreachable;
         return Number(code) switch
         {
-            2 or 3 => "The register's computer has nothing at this address. In Setup choose Change address, then Browse.",
-            67 => "Check that the register's computer is on. If it is, its address is not right: in Setup choose Change address, then Browse.",
-            5 or 65 => "The register's computer does not let this computer in. If Check works in Setup and the service still says this, it lets you in but not this computer. "
+            2 or 3 => "The register's computer has nothing at this address. Choose Change address, then Browse.",
+            67 => "Check that the register's computer is on. If it is, its address is not right: choose Change address, then Browse.",
+            5 or 65 => "The register's computer does not let this computer in. If Check works here and the service still cannot read it, it lets you in but not this computer. "
                        + "Ask whoever looks after the register's computer to let this computer read it.",
             1326 or 1327 or 1311 or 1331 or 1385 or 1907 =>
                 "The register's computer refused the sign-in. Ask whoever looks after it to let this computer read it.",
             1219 => "Windows is already connected to the register's computer under another name. Restart this computer.",
             1272 => "Windows on this computer does not open another computer that asks for no sign-in. Leave that protection on. "
-                    + "Ask whoever looks after the register's computer to let this computer sign in, or " + SendLog + ".",
+                    + "Ask whoever looks after the register's computer to let this computer sign in, or " + CallSupport + ".",
             384 => "The register's computer can only be read in an old, unsafe way (SMB1). Do not turn SMB1 on here. "
-                   + "Ask whoever looks after the register's computer to turn on SMB2, or " + SendLog + ".",
+                   + "Ask whoever looks after the register's computer to turn on SMB2, or " + CallSupport + ".",
             32 or 33 => Busy,
             112 or 39 => DiskFull,
             _ => "",
@@ -83,16 +85,16 @@ public static partial class Advice
         if (code == "timeout") return noInternet;
         if (code.StartsWith("SecureConnectionError", StringComparison.Ordinal))
         {
-            return "Check this computer's date and time. If they are right, an antivirus or the network may be in the way: " + SendLog + ".";
+            return "Check this computer's date and time. If they are right, an antivirus or the network may be in the way: " + CallSupport + ".";
         }
         if (code.StartsWith("HTTP 5", StringComparison.Ordinal))
         {
-            if (asked) return "This is on DineroBook's side. Try again in a few minutes. If it lasts more than an hour, " + SendLog + ".";
-            return "Nothing to do here: this is on DineroBook's side, and the files are sent by themselves once it works. If it lasts more than an hour, " + SendLog + ".";
+            if (asked) return "This is on DineroBook's side. Try again in a few minutes. If it lasts more than an hour, " + CallSupport + ".";
+            return "Nothing to do here: this is on DineroBook's side, and the files are sent by themselves once it works. If it lasts more than an hour, " + CallSupport + ".";
         }
         return Number(code) switch
         {
-            11001 or 11002 or 11004 => "Check that this computer has internet, and that the DineroBook address in Setup is right.",
+            11001 or 11002 or 11004 => "Check that this computer has internet, and that the DineroBook address in Advanced settings is right.",
             10050 or 10051 or 10053 or 10054 or 10060 or 10061 or 10064 or 10065 => noInternet,
             32 or 33 => Busy,
             112 or 39 => DiskFull,
