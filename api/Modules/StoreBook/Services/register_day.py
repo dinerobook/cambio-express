@@ -673,7 +673,10 @@ def is_pending(entry: StoreDailyEntry, figures: RegisterDay) -> bool:
 def _kept(entry: StoreDailyEntry, figures: RegisterDay) -> set[str]:
     """The lines a filled day keeps only because the store switched them
     off since. Not one whose figure the register sent again changed: its
-    money may be on another line now, and would be on both."""
+    money may be on another line now, and would be on both. Nor one of
+    ``REGISTER_EXTRAS``: switched off, it is out of this store's count
+    (a safe loan where drawer and safe are counted together), so the
+    next take empties the box the register filled."""
     recorded = originals_for(entry)
     return {
         line for line, cents in figures.switched_off.items()

@@ -560,7 +560,9 @@ its own daily book fields; two of their stores show different sets.
   store's own keeps taking the departments put on it. **A day that
   holds money on a line still shows it**: off clears an empty box (0.00
   is one), never money, unless the register sends that day again with
-  another figure (`register_day._kept`).
+  another figure (`register_day._kept`). The register's extra lines
+  (pay-ins, safe loan...) are the exception: off means "not in our
+  count", so the next take empties what the register put there.
 - **Rename** only its own lines. **Delete** only its own line that
   nothing uses (no money on any day, no register figure, no department
   on it by choice or by its type); anything else is switched off
