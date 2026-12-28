@@ -110,14 +110,6 @@ public class SmallPartsTests
     }
 
     [Fact]
-    public void Sent_today_is_nothing_when_the_last_file_went_another_day()
-    {
-        var status = new ProcessorStatus { TodayDate = "2026-12-24", TodayCount = 40 };
-        Assert.Equal(40, status.SentOn(new DateOnly(2026, 12, 24)));
-        Assert.Equal(0, status.SentOn(new DateOnly(2026, 12, 25)));
-    }
-
-    [Fact]
     public void A_service_that_does_not_know_BOInBox_is_told_from_one_just_starting()
     {
         var now = new DateTimeOffset(2026, 12, 25, 12, 0, 0, TimeSpan.Zero);

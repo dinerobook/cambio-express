@@ -43,7 +43,6 @@ internal static class Theme
     public static readonly Font Small = new("Segoe UI", 9.75f);
     public static readonly Font Strong = new("Segoe UI Semibold", 10.5f);
     public static readonly Font Title = new("Segoe UI Semibold", 13f);
-    public static readonly Font Figure = new("Segoe UI Semibold", 18f);
 
     public static int Px(int at100) => at100 * Dpi / 96;
 

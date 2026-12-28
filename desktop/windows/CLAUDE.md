@@ -41,6 +41,8 @@ it first. A `.cs` file named below is in `Processor.Core/`.
 - The key never reaches a log, the status, a message or a generated
   `ToString` (classes holding secrets are not records). The Manager
   keeps nothing from connecting but the key.
+- The Status page names no folder, file or network path (owner,
+  2026-12-27): its words come from `StatusWords.cs`, by state and code.
 - Every Passport folder call has a time limit (`PassportFolder.cs`).
 - Setup that changes the machine (key, settings, service) needs
   administrator rights; viewing does not.

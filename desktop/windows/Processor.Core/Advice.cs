@@ -19,22 +19,46 @@ public static partial class Advice
     /// connection): "it goes by itself" is no help to them.</param>
     public static string For(string problem, bool asked = false)
     {
-        var code = LastCode().Match(problem);
-        if (!code.Success) return "";
-        if (asked) return ForServer(code.Groups[1].Value, asked: true);
+        var code = CodeOf(problem);
+        if (code.Length == 0) return "";
+        if (asked) return ForServer(code, asked: true);
         // It says itself what must be allowed; the folder can be read.
-        if (AboutDeleting().IsMatch(problem) && Number(code.Groups[1].Value) is 5 or 65) return "";
-        return AboutFolder().IsMatch(problem) ? ForFolder(code.Groups[1].Value) : ForServer(code.Groups[1].Value);
+        if (IsAboutDeleting(problem) && Number(code) is 5 or 65) return "";
+        return AboutFolder().IsMatch(problem) ? ForFolder(code) : ForServer(code);
     }
 
     /// <summary>The problem with its advice on the next line.</summary>
     public static string Under(string problem, bool asked = false) =>
         For(problem, asked) is { Length: > 0 } advice ? $"{problem}\nWhat to do: {advice}" : problem;
 
+    /// <summary>The advice for the Status page when the register cannot be
+    /// read: names no folder (<see cref="StatusWords"/>); what does need the
+    /// folder is under Check in Setup.</summary>
+    internal static string ForRegister(string problem)
+    {
+        var code = CodeOf(problem);
+        return IsUnreachable(code)
+            ? "Check that the register's computer is on, and that this computer is on the same network as it, by cable or Wi-Fi. "
+              + "Nothing is lost: it carries on by itself."
+            : Number(code) switch
+            {
+                112 or 39 => DiskFull,
+                32 or 33 => "It is tried again by itself. If this stays, " + SendLog + ".",
+                _ => "Go to Setup and choose Check: it says why. If Check works and this stays, " + SendLog + ".",
+            };
+    }
+
+    /// <summary>The advice when sending does not work, whatever the sentence
+    /// is about.</summary>
+    internal static string ForSending(string problem) => ForServer(CodeOf(problem));
+
+    /// <summary>Reading works; the originals cannot be deleted.</summary>
+    internal static bool IsAboutDeleting(string problem) => AboutDeleting().IsMatch(problem);
+
     /// <param name="code">As <see cref="Faults.Code"/> gives it.</param>
     internal static string ForFolder(string code)
     {
-        if (code == "timeout") return Unreachable;
+        if (IsUnreachable(code)) return Unreachable;
         return Number(code) switch
         {
             2 or 3 => "Check the folder's name in Setup, or choose it with Browse.",
@@ -50,7 +74,6 @@ public static partial class Advice
                    + "Ask whoever looks after the Passport computer to turn on SMB2, or " + SendLog + ".",
             32 or 33 => Busy,
             112 or 39 => DiskFull,
-            21 or 51 or 53 or 54 or 55 or 58 or 59 or 64 or 71 or 121 or 1203 or 1222 or 1225 or 1231 or 1232 or 1236 or 2250 => Unreachable,
             _ => "",
         };
     }
@@ -88,6 +111,12 @@ public static partial class Advice
     private const string Busy = "Another program has the file open. It is tried again by itself; nothing to do unless it stays.";
 
     private const string DiskFull = "This computer's disk is full. Make room on it; it then carries on by itself.";
+
+    private static bool IsUnreachable(string code) => code == "timeout"
+        || Number(code) is 21 or 51 or 53 or 54 or 55 or 58 or 59 or 64 or 71 or 121 or 1203 or 1222 or 1225 or 1231 or 1232 or 1236 or 2250;
+
+    /// <summary>The last code in brackets, or "".</summary>
+    private static string CodeOf(string problem) => LastCode().Match(problem) is { Success: true } m ? m.Groups[1].Value : "";
 
     private static int Number(string code) =>
         WindowsNumber().Match(code) is { Success: true } m && int.TryParse(m.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : 0;

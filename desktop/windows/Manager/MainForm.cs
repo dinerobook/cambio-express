@@ -92,7 +92,7 @@ internal sealed class MainForm : Form
 
         Text = "DineroBook Manager" + (paths.IsCustom ? $" — test folder {paths.Root}" : "");
         Theme.Prepare(this);
-        // Room for both folders side by side, but never more than the screen.
+        // Room for Setup's boxes, but never more than the screen.
         var screen = Screen.PrimaryScreen?.WorkingArea.Size ?? new Size(1024, 700);
         MinimumSize = new Size(Math.Min(Theme.Px(560), screen.Width), Math.Min(Theme.Px(480), screen.Height));
         Size = new Size(Math.Min(Theme.Px(980), screen.Width), Math.Min(Theme.Px(740), screen.Height));

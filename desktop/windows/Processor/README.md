@@ -92,8 +92,7 @@ field there no longer matches the server.
   - with thousands of files waiting a pass stops after 1.5 seconds, so a
     file the watcher sees meanwhile is copied before the rest;
   - a file that leaves BOOutbox before it could be copied (another
-    program took it first) is logged and counted as **Missed** on the
-    Status tab.
+    program took it first) is written in the log.
 - **BOOutbox is not changed unless the store says so.** With
   **Delete files from XMLGateway** off (the default), Passport's
   files are only read. On (Setup → 4, after a warning), each
@@ -102,8 +101,9 @@ field there no longer matches the server.
   reading the folder. The switch is asked before each delete, so turned
   off, not one more goes, and nothing is ever deleted in a folder named
   BOInBox, even one typed in the BOOutBox box. A delete that fails (the share does not let this
-  PC change files) is reported on the Status tab; the copy is sent
-  anyway and the original stays.
+  PC change files) is written in the log, and the Status tab says that
+  cleaning up does not work; the copy is sent anyway and the original
+  stays.
 - **Sends from the inbox at once, as files came** (owner, 2026-11-20).
   An inbox file is whole, so it goes the moment it lands (the collector
   wakes the sender): no business-day order, no waiting on another file,
@@ -132,8 +132,8 @@ field there no longer matches the server.
   The **Send to DineroBook** switch in Setup → 4 (`sendToDineroBook`,
   on by default). Off, files are still copied into the temp folder
   (`state\inbox`) the moment they are complete, but nothing goes to the
-  server and no connection is needed. The Status tab says how many files
-  are collected, and **Open temp folder** shows them. The owner uses this
+  server and no connection is needed. The Status tab says "Files are
+  collected, not sent", and **Open temp folder** shows them. The owner uses this
   to gather files from any Passport folder, BOInBox too (every file is
   copied, whatever its name). Turned on again, the files waiting in the
   temp folder are sent, with no question asked (owner, 2026-11-21).
@@ -280,10 +280,15 @@ BOOutbox share, `\\10.5.48.2\XMLGateway\BOOutBox` at Gilbarco sites
    Files. Every user may add files to ProgramData, and a file planted
    beside a program that starts with administrator rights would run
    with them too. Uninstall removes the task and the shortcut.
-7. **Status** says in one line whether everything is working and has a
-   card for each folder: its state in a word, today's count, what is
-   waiting and the last upload. **Test connection** checks the address and the key
-   without sending a file.
+7. **Status** is one card: whether everything is working, for which
+   store, and when something is wrong what it is and what to do. It names
+   no folder, no file and no network path: where the data is read is not
+   shown to whoever looks at the screen (owner, 2026-12-27; before that
+   it had a card for each folder, with counts). The words are
+   `StatusWords.cs`, chosen by the state and the code, never the
+   service's own message about a folder; `StatusWordsTests` holds every
+   state to it. The whole story is on the Log page. **Test connection**
+   checks the address and the key without sending a file.
 
 ### The account the service runs as
 
@@ -293,8 +298,9 @@ share as this computer, so there is no Windows account or password to
 type, and nothing to redo when someone's password changes. An install
 made by an older Manager (Local Service or a typed-in account) moves to
 NetworkService on **Install / Update**; the Setup page says so. The
-folder **Check** in Setup runs as you, not the service: the Status tab
-says whether the service itself can read the share.
+folder **Check** in Setup runs as you, not the service: when the service
+itself cannot read the share, the Status tab says "The register cannot be
+read right now", and the log says why.
 
 ### Moving from the Python agent
 
@@ -356,7 +362,7 @@ starts it again.
 Settings, the key, the logs, the inbox (files still to send) and the
 archive stay. A file still in BOOutbox or the inbox goes once more, and
 DineroBook answers `duplicate` for the ones it already has, so nothing
-is counted twice. "Sent today" on the Status tab starts again from 0.
+is counted twice.
 
 ### Reading the log
 
@@ -387,8 +393,9 @@ finds the file to send us, and **Only problems** leaves out the rest.
 | `timeout` | No answer within the time limit |
 
 The Manager says under a problem what to do about it (`Advice.cs`): on
-the Status tab in a yellow box, **What to do**, and below **Check**, **Test
-connection** and **Connect**. The log keeps to the one line.
+the Status tab in a yellow box (there without the folder's name), and
+below **Check**, **Test connection** and **Connect**. The log keeps to the
+one line.
 
 A line that says "Unexpected error" also ends with where in the code it
 happened (`at OutboxCollector.Collect:312 < …`), which is why the two

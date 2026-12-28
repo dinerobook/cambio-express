@@ -28,8 +28,8 @@ internal static class ServiceControl
     public const string Name = DataPaths.ServiceName;
     public const string DisplayName = "DineroBook Processor";
     public const string Description =
-        "Sends Gilbarco Passport's files (BOOutBox, and BOInBox when turned on) to DineroBook. "
-        + "It deletes a file from BOOutBox only when \"Delete files from XMLGateway\" is on in DineroBook Manager.";
+        "Sends the register's data to DineroBook. "
+        + "It deletes nothing on the register's computer unless that is turned on in DineroBook Manager.";
     public const string ProcessorExe = "DineroBookProcessor.exe";
     public const string ManagerExe = "DineroBookManager.exe";
 
