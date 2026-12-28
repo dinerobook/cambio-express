@@ -34,6 +34,7 @@ Written `File: title`, a test is a page test (`File.test.tsx`).
 | The same name twice | Nobody is guessed at: each login gets its own line | `test_start_does_not_guess_between_two_of_a_name` |
 | A deleted login, a platform login | No line | `test_start_leaves_deleted_and_platform_logins_out` |
 | The start runs again | Nothing changes | `test_a_second_start_changes_nothing` |
+| A login the old release made during the minutes of a deploy | Its line comes at the next start; added by hand before that, it is joined by its email | `test_start_joins_the_same_email` |
 | A person's line and login held two emails | The page shows the one they sign in with | `test_the_page_shows_the_email_they_sign_in_with` |
 
 ## Adding and changing
