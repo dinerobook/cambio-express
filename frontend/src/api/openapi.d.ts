@@ -4698,7 +4698,8 @@ export interface paths {
          * @description Every Passport file the store's register sent, newest first,
          *     with why one did not import. ``status`` is ``not_imported`` /
          *     ``imported`` / "" (all); ``kind`` is ``journal`` / ``movement``
-         *     / ``unknown`` / "" (all); the dates filter on business date.
+         *     / ``pdf`` / ``unknown`` / "" (all); the dates filter on business
+         *     date.
          */
         get: operations["list_files_route_developer_files_get"];
         put?: never;

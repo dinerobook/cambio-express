@@ -29,27 +29,27 @@ import styles from "./DeveloperFiles.module.css";
 // else is sent home, and the server refuses its routes to them.
 //
 // The BOOutBox tab (BOInBox is DeveloperBoInBox.tsx). Every Passport
-// file the register sent, newest first, starting on
-// the ones that did NOT import (the readers could not read them, so
-// nothing from them reached any tab). The filters live in the URL,
+// file the register sent, newest first. It opens on all of them: opened
+// on "Not imported", a store whose files all arrived looked empty
+// (owner, 2026-12-28). The filters live in the URL,
 // so a link opens the exact list. It only reads, but for "Delete
 // files": a superadmin deletes the files of a range of booked days
 // (DeleteFilesDialog; the server refuses a day not booked yet).
 
-// "all" rather than "": the URL drops a filter at its default, and
-// the default here is "Not imported".
+// "all" is no filter; it stays a word because older links carry it.
 const STATUSES: { value: string; label: MessageKey }[] = [
+  { value: "all", label: "dev.statusAll" },
   { value: "not_imported", label: "dev.notImported" },
   { value: "imported", label: "dev.imported" },
   // P11: a transaction that arrived again in another file, changed.
   { value: "different", label: "dev.different" },
-  { value: "all", label: "dev.statusAll" },
 ];
 
 const KINDS: { value: string; label: MessageKey }[] = [
   { value: "", label: "dev.kindAll" },
   { value: "journal", label: "dev.kindJournal" },
   { value: "movement", label: "dev.kindMovement" },
+  { value: "pdf", label: "dev.kindPdf" },
   { value: "unknown", label: "dev.kindUnknown" },
 ];
 
@@ -103,7 +103,7 @@ export default function DeveloperFiles() {
   const session = useSessionStatus();
   const impersonating = !!session.data?.impersonation;
   const filters = useUrlFilterState({
-    q: "", status: "not_imported", kind: "", start: "", end: "",
+    q: "", status: "all", kind: "", start: "", end: "",
   }, {
     pageSizeKey: "developer-files",
     defaultSort: { key: "received", direction: "desc" },
@@ -227,8 +227,8 @@ export default function DeveloperFiles() {
             isError={list.isError} error={list.error}
             onRetry={() => { void list.refetch(); }}
             errorMessage={t("dev.loadFailed")}
-            emptyTitle={t("dev.empty")}
-            emptyBody={t("dev.emptyBody")}
+            emptyTitle={data?.summary.files === 0 ? t("dev.none") : t("dev.empty")}
+            emptyBody={data?.summary.files === 0 ? t("dev.noneBody") : t("dev.emptyBody")}
             page={data && {
               page: data.page, totalPages: data.total_pages, total: data.total,
               onPage: filters.setPage,

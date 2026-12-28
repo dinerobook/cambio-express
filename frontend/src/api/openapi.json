@@ -56169,7 +56169,7 @@
     },
     "/developer/files": {
       "get": {
-        "description": "Every Passport file the store's register sent, newest first,\nwith why one did not import. ``status`` is ``not_imported`` /\n``imported`` / \"\" (all); ``kind`` is ``journal`` / ``movement``\n/ ``unknown`` / \"\" (all); the dates filter on business date.",
+        "description": "Every Passport file the store's register sent, newest first,\nwith why one did not import. ``status`` is ``not_imported`` /\n``imported`` / \"\" (all); ``kind`` is ``journal`` / ``movement``\n/ ``pdf`` / ``unknown`` / \"\" (all); the dates filter on business\ndate.",
         "operationId": "list_files_route_developer_files_get",
         "parameters": [
           {

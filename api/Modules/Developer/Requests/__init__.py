@@ -5,8 +5,9 @@ from pydantic import BaseModel, ConfigDict, Field
 class DevFileRow(BaseModel):
     id: int
     filename: str
-    # "journal" (a register event), "movement" (a period report) or
-    # "unknown" (a file nothing could read).
+    # "journal" (a register event), "movement" (a period report),
+    # "pdf" (a day report as a PDF: kept, never read) or "unknown" (a
+    # file nothing could read).
     kind: str
     # The event the file holds (sale, refund, void, other,
     # financial), "movement", or "" when it could not be read.
@@ -14,7 +15,7 @@ class DevFileRow(BaseModel):
     business_date: str | None
     received_at: str | None
     imported: bool
-    # Why it did not import ("" when it did).
+    # Why it did not import ("" when it did, and for a PDF).
     reason: str
     # Read but for some of its events: what was read counts.
     partly: bool

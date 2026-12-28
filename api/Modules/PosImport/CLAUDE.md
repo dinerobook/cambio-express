@@ -59,6 +59,10 @@ transaction behind.
   kept and shown on Developer → Files; it stops no day. Sent again, a
   copy with more readable transactions replaces it. One bad transaction in a combined file does not
   drop the others.
+- **A PDF is kept and is no failed file** (`IS_PDF`, owner, 2026-12-28):
+  Passport also writes the day's report as `StoreClose….pdf`. It has no
+  day and no error, and Developer → Files shows it as "Kept", never in
+  "Not imported".
 - Only the dates a day was or is shown on are rebuilt. The drawer count
   and its note stay on the date they were typed on.
 - **A day close report is sent more than once** (the register sends the

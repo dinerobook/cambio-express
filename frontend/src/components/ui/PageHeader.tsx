@@ -42,6 +42,9 @@ export function PageHeader({
             letterSpacing: "-0.015em",
             lineHeight: 1.15,
             margin: 0,
+            // A name with no space in it (a file's) breaks on a phone
+            // instead of running off the screen.
+            overflowWrap: "break-word",
           }}
         >
           {title}
