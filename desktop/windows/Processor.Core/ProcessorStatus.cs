@@ -37,7 +37,6 @@ public sealed class ProcessorStatus
     public DateTimeOffset UpdatedAt { get; set; }
     public DateTimeOffset? StartedAt { get; set; }
     public string ApiUrl { get; set; } = "";
-    public string WatchFolder { get; set; } = "";
     public string StoreName { get; set; } = "";
 
     public DateTimeOffset? LastUploadAt { get; set; }

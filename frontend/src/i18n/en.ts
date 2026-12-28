@@ -5605,7 +5605,7 @@ export const en = {
   "advCode.newBody": "The code you have now stops working on every store computer at once.",
   "advCode.newToast": "New code made. The old one no longer works.",
   "advCode.showFailed": "Could not show the code.",
-  "advCode.newFailed": "Could not make a new code.",
+  "advCode.newFailed": "Could not make a new code. Choose Show the code to see the one that works now.",
 
   // ── Developer tab → Files → Delete files ────────────────────
   "dev.del.button": "Delete files",

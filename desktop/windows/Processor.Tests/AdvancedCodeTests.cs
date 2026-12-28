@@ -46,8 +46,12 @@ public class AdvancedCodeTests
         var r = await client.CheckAsync("AAAAAAAA", Other, CancellationToken.None);
         Assert.False(r.Ok);
         Assert.StartsWith("This code does not open Advanced settings.", r.Message);
-        // A "no" is not taken to another address for a second opinion.
+        // A "no" is not taken to another address for a second opinion, so it
+        // says who was asked: each DineroBook has a code of its own.
         Assert.Single(handler.Requests);
+        Assert.EndsWith("(asked at localhost)", r.Message);
+        var (usual, _) = Make(_ => FakeHandler.Json(401, No));
+        Assert.DoesNotContain("asked at", (await usual.CheckAsync("AAAAAAAA", Usual, CancellationToken.None)).Message);
     }
 
     /// <summary>A wrong DineroBook address is put right in Advanced settings.</summary>

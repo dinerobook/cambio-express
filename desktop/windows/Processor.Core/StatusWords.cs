@@ -25,8 +25,12 @@ public static class StatusWords
     /// <param name="silentFor">With no status: for how long.</param>
     /// <param name="tooOld">The service that runs is an older one that does
     /// not know this part.</param>
-    public static Trouble? For(ProcessorStatus? status, DateTimeOffset now, TimeSpan silentFor = default, bool tooOld = false)
+    /// <param name="place">Whose status it is: <see cref="PlaceNames.Register"/>
+    /// or <see cref="PlaceNames.BackOffice"/>.</param>
+    public static Trouble? For(ProcessorStatus? status, DateTimeOffset now, TimeSpan silentFor = default, bool tooOld = false,
+        string place = PlaceNames.Register)
     {
+        var what = PlaceNames.InWords(place);
         if (tooOld) return new("The service on this computer is an older one.", InstallAgain);
         if (status is null) return silentFor > Late ? new("The service runs, but does not answer.", InstallAgain + OrCall) : null;
         if (now - status.UpdatedAt > Late && status.State != ProcessorState.Stopped) return new("The service has stopped answering.", "Choose Restart." + OrCall);
@@ -37,14 +41,16 @@ public static class StatusWords
             // Ours, and each says itself what to do.
             ProcessorState.NotSignedIn or ProcessorState.KeyUnreadable or ProcessorState.KeyRejected
                 or ProcessorState.StoreClosed or ProcessorState.UpdateNeeded => new(status.Message, ""),
+            ProcessorState.SettingsInvalid or ProcessorState.FolderUnavailable when Advice.IsAboutDataFolder(status.Message) =>
+                new("The service cannot use its own folder on this computer.", Advice.ForDataFolder(status.Message)),
             ProcessorState.SettingsInvalid => new("The settings on this computer cannot be used.",
-                "In Advanced settings, look at every box and choose Save settings. If that does not help, choose Install / Update."),
+                "Call DineroBook support: Advanced settings have to be looked at and saved again."),
             ProcessorState.FolderUnavailable when Advice.IsAboutDeleting(status.Message) =>
                 new("The data is safe, but cleaning up on the register's computer does not work.", OrCall.TrimStart()),
-            ProcessorState.FolderUnavailable => new("The register cannot be read right now.", Advice.ForRegister(status.Message)),
+            ProcessorState.FolderUnavailable => new($"The {what[4..]} cannot be read right now.", Advice.ForRegister(status.Message)),
             ProcessorState.RetryLater => new("Sending to DineroBook does not work right now. It is tried again by itself.",
                 Advice.ForSending(status.Message)),
-            ProcessorState.FileStuck => new("A part of the register's data cannot be sent. The rest goes on.", OrCall.TrimStart()),
+            ProcessorState.FileStuck => new($"A part of {(place == PlaceNames.BackOffice ? what : "the register's data")} cannot be sent. The rest goes on.", OrCall.TrimStart()),
             ProcessorState.Stopped => new("The service is stopped.", "Choose Start."),
             _ => new("The service has a problem.", OrCall.TrimStart()),
         };

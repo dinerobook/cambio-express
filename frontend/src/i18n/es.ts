@@ -5609,7 +5609,7 @@ export const es: Record<MessageKey, string> = {
   "advCode.newBody": "El código que tiene ahora deja de servir de inmediato en todas las computadoras de las tiendas.",
   "advCode.newToast": "Código nuevo hecho. El anterior ya no sirve.",
   "advCode.showFailed": "No se pudo mostrar el código.",
-  "advCode.newFailed": "No se pudo hacer un código nuevo.",
+  "advCode.newFailed": "No se pudo hacer un código nuevo. Elija Mostrar el código para ver el que funciona ahora.",
 
   // ── Developer tab → Files → Delete files ────────────────────
   "dev.del.button": "Borrar archivos",

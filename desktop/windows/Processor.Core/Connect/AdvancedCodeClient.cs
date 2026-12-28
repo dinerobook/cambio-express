@@ -36,7 +36,11 @@ public sealed class AdvancedCodeClient(HttpClient http, RateWindow guard, TimePr
         foreach (var address in new[] { apiBase ?? usual, usual }.Distinct())
         {
             var (answer, message) = await AskAsync(address, code, ct).ConfigureAwait(false);
-            if (answer is { } ok) return new Result(ok, message);
+            if (answer is { } ok)
+            {
+                // Each DineroBook has a code of its own: say who was asked.
+                return new Result(ok, ok || address.Host == usual.Host ? message : $"{message} (asked at {address.Host})");
+            }
             if (problem.Length == 0) problem = message;
         }
         return new Result(false, problem);

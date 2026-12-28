@@ -71,6 +71,9 @@ internal sealed class MainForm : Form
     private readonly Label _cacheResult = Theme.Result();
     private readonly ToolTip _tips = new() { AutoPopDelay = 20000 };
 
+    /// <summary>The person at the store has no code for them.</summary>
+    private const string SettingsAgain = "Call DineroBook support: Advanced settings have to be looked at and saved again.";
+
     // Log
     private readonly ComboBox _logFiles = new() { DropDownStyle = ComboBoxStyle.DropDownList, AccessibleName = "Log file" };
     private readonly ToggleSwitch _onlyProblems = new();
@@ -205,6 +208,7 @@ internal sealed class MainForm : Form
             using var dialog = new AdvancedCodeForm(ApiAddress.TryParse(_setup.LoadSettings().ApiUrl, out var api, out _) ? api : null);
             if (dialog.ShowDialog(this) != DialogResult.OK) return;
             ManagerLog.Did("Advanced settings opened with the code.");
+            LoadSettingsIntoForm(); // as they are now, not as they were when the window opened
             ShowAdvanced(true);
             Open(Advanced);
             return;
@@ -460,7 +464,7 @@ internal sealed class MainForm : Form
         var connected = settings.StoreName.Length > 0;
         _accountState.Show(connected ? "Connected" : "Not connected", connected ? Theme.Good : Theme.Bad);
         _account.Text = damaged
-            ? _setup.SettingsProblem + " Open Advanced settings, look at every box, then choose Save settings."
+            ? _setup.SettingsProblem + " " + SettingsAgain
             : connected
             ? $"This computer sends {settings.StoreName}'s register files" +
               (settings.KeyLabel.Length > 0 ? $" (key “{settings.KeyLabel}”)." : ".")
@@ -492,18 +496,18 @@ internal sealed class MainForm : Form
     {
         var now = DateTimeOffset.UtcNow;
         var outBox = ProcessorStatus.TryRead(_paths.Status);
-        if (Read(0, outBox, tooOld: false) is { } trouble) return trouble;
+        if (Read(PlaceNames.Register, 0, outBox, tooOld: false) is { } trouble) return trouble;
         if (!settings.ReadBoInBox) return null;
         var inBox = ProcessorStatus.TryRead(_paths.ForBoInBox().Status);
-        return Read(1, inBox, ProcessorStatus.TooOldForBoInBox(outBox, inBox, now));
+        return Read(PlaceNames.BackOffice, 1, inBox, ProcessorStatus.TooOldForBoInBox(outBox, inBox, now));
 
-        StatusWords.Trouble? Read(int which, ProcessorStatus? status, bool tooOld)
+        StatusWords.Trouble? Read(string place, int which, ProcessorStatus? status, bool tooOld)
         {
             // Windows says it runs: "stopped" is what the run before wrote last.
             if (!_paths.IsCustom && status?.State == ProcessorState.Stopped) status = null;
             if (status is not null) _silentSince[which] = null;
             else _silentSince[which] ??= now;
-            return StatusWords.For(status, now, now - (_silentSince[which] ?? now), tooOld);
+            return StatusWords.For(status, now, now - (_silentSince[which] ?? now), tooOld, place);
         }
     }
 
@@ -521,6 +525,8 @@ internal sealed class MainForm : Form
         var admin = Elevation.IsElevated;
         var canWrite = _setup.CanWrite;
         _connect.Enabled = canWrite && !_busy;
+        // Closing puts the saved settings back in the boxes: not while Save reads them.
+        _advanced.Enabled = !_busy;
         _save.Enabled = canWrite && !_busy;
         _readBoInBox.Enabled = canWrite && !_busy;
         _register.CanChange = canWrite && !_busy;
@@ -583,15 +589,17 @@ internal sealed class MainForm : Form
         var settings = _setup.LoadSettings();
         if (_setup.SettingsProblem.Length > 0)
         {
-            MessageBox.Show(this, _setup.SettingsProblem + "\n\nOpen Advanced settings, look at every box and choose Save settings first.", Text,
+            MessageBox.Show(this, _setup.SettingsProblem + "\n\n" + SettingsAgain, Text,
                 MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
         }
         if (!ApiAddress.TryParse(settings.ApiUrl, out var api, out var error))
         {
-            MessageBox.Show(this, "Fix the DineroBook address in Advanced settings first: " + error, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            MessageBox.Show(this, "The DineroBook address on this computer is not right: " + error + "\n\n" + SettingsAgain, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
         }
+        // Closed, the boxes hold nothing of anybody's: only what was saved when they were filled.
+        if (!_advancedOpen) LoadSettingsIntoForm();
         if (!string.Equals(_api.Text.Trim().TrimEnd('/'), settings.ApiUrl.TrimEnd('/'), StringComparison.OrdinalIgnoreCase))
         {
             MessageBox.Show(this, "Save Advanced settings first, so the key is made for the address shown there.", Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -627,6 +635,7 @@ internal sealed class MainForm : Form
 
     private async Task TestConnectionAsync()
     {
+        if (!_advancedOpen) LoadSettingsIntoForm();
         if (!ApiAddress.TryParse(_api.Text, out var api, out var error))
         {
             _testResult.Text = error;
@@ -845,7 +854,7 @@ internal sealed class MainForm : Form
                     NoPromptLaunch.Remove();
                 });
                 if (forgetKey) _setup.ForgetKey();
-                _serviceResult.Text = "✔ Removed. The data folder (" + _paths.Root + ") was left in place.";
+                _serviceResult.Text = "✔ Removed. What it kept on this computer was left in place.";
                 ManagerLog.Did(_serviceResult.Text);
             }
             catch (Exception ex)

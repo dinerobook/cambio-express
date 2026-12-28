@@ -206,7 +206,7 @@ They are shown in Developer → Files → BOInBox and book nothing.
   (Modisoft's names do not repeat).
 - Turned on or off, or given another folder, it takes effect within a
   few seconds, with no restart.
-- In the log each line starts with `[BOOutBox]` or `[BOInBox]`
+- In the log each line starts with `[Register]` (BOOutBox) or `[Back office]` (BOInBox)
   ([Reading the log](#reading-the-log)).
 
 Each answer of `POST /api/v2/posimport/agent/upload` (and
@@ -430,8 +430,10 @@ Where the register is read is ours to know (owner, 2026-12-27). So no
 page, message or log line names BOOutBox, BOInBox, XMLGateway, Passport's
 folders or a network path: `PlaceNames.Hide` takes them out of whatever Windows or an
 older log says, and `PlaceNamesTests` reads our own sentences in the code.
-The one place that shows the address is **Change address**, behind the
-code. `settings.json` on the computer has to hold it.
+**Change address**, behind the code, takes a new one and does not show the
+one in use. Only `settings.json` on the computer holds it, since the
+service has to read it: the code locks the window, not that file, which
+an administrator of the computer can always open.
 
 A line that says "Unexpected error" also ends with where in the code it
 happened (`at OutboxCollector.Collect:312 < …`), which is why the two

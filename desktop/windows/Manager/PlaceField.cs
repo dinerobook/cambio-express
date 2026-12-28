@@ -3,7 +3,7 @@ using DineroBook.Processor;
 namespace DineroBook.Manager;
 
 /// <summary>
-/// Where the register (or the back office) is read, on the Setup page: Check
+/// Where the register (or the back office) is read, in Advanced settings: Check
 /// and Change address, but never the address itself (owner, 2026-12-27). It
 /// says only whether it is the usual one.
 /// </summary>
@@ -82,8 +82,11 @@ internal sealed class PlaceField : Stack
             return new FolderCheck.Result(false, chosen.Problem, 0);
         }
         Address = chosen.Path;
+        var asked = _address;
         _result.Text = "Checking…";
-        var result = await Task.Run(() => FolderCheck.Check(chosen.Path));
+        var result = await Task.Run(() => FolderCheck.Check(chosen.Path, place: _name));
+        // Changed while it was being read: this says nothing about the new one.
+        if (_address != asked) return result;
         _result.Text = (result.Ok ? "✔ " : "✖ ") + result.Message
                        + (chosen.Note.Length > 0 ? "\n" + chosen.Note : "")
                        + (ServiceFolder.IsShare(chosen.Path)

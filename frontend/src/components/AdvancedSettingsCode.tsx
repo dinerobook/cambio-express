@@ -40,6 +40,9 @@ export function AdvancedSettingsCode() {
       setAsking(false);
       toast({ message: t("advCode.newToast"), tone: "success" });
     } catch (err) {
+      // Only the answer may be lost: the code on screen could be a dead one.
+      setCode(null);
+      setAsking(false);
       toastApiError(err, t("advCode.newFailed"));
     } finally {
       setBusy(false);

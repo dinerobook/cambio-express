@@ -20,6 +20,10 @@ public static partial class PlaceNames
 
     private const string Hidden = "(address hidden)";
 
+    /// <summary>What cannot be read, in a sentence: "the register".</summary>
+    /// <param name="place"><see cref="Register"/> or <see cref="BackOffice"/>.</param>
+    public static string InWords(string place) => place == BackOffice ? "the back office's changes" : "the register";
+
     /// <summary>Where it is read, without the address: "its usual address".</summary>
     public static string At(string path) =>
         IsUsual(path, ProcessorSettings.DefaultWatchFolder) || IsUsual(path, ProcessorSettings.DefaultBoInBoxFolder)

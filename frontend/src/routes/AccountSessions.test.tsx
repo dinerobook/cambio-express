@@ -261,6 +261,21 @@ describe("AccountSessions", () => {
     expect(renewAdvancedCode).toHaveBeenCalledTimes(1);
   });
 
+  it("takes the old code away when the answer about a new one is lost", async () => {
+    setCurrentIdentity(SUPERADMIN);
+    getAdvancedCode.mockResolvedValue({ code: "OLD1-AB23" });
+    renewAdvancedCode.mockRejectedValue(new Error("down"));
+    renderPage();
+    await userEvent.click(screen.getByRole("button", { name: "Show the code" }));
+    expect(await screen.findByText("OLD1-AB23")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Make a new code" }));
+    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Make a new code" }));
+    expect(await screen.findByText(/Could not make a new code/)).toBeInTheDocument();
+    expect(screen.queryByText("OLD1-AB23")).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Show the code" })).toBeEnabled();
+  });
+
   it("says so when the code cannot be shown", async () => {
     setCurrentIdentity(SUPERADMIN);
     getAdvancedCode.mockRejectedValue(new Error("down"));

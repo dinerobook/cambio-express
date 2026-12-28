@@ -79,8 +79,8 @@ public class EngineInboxTests
         Assert.Equal(["PJR001.xml"], rig.Finished);
         Assert.False(rig.KeptCopies, "the settings say delete by default");
         Assert.All(rig.Listed, f => Assert.Equal(Inbox, f));
-        // The status page still names Passport's folder, not the inbox.
-        Assert.Equal(@"\\10.5.48.2\XMLGateway\BOOutBox", rig.Engine.Status.WatchFolder);
+        // Every login of this computer can open the status: no address in it.
+        Assert.DoesNotContain("XMLGateway", System.Text.Json.JsonSerializer.Serialize(rig.Engine.Status));
     }
 
     [Fact]

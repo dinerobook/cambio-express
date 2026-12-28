@@ -65,6 +65,18 @@ public class PlaceNamesTests
         Assert.Contains("ERROR At (address hidden) | IOException", text);
     }
 
+    /// <summary>The Windows Event Log writes an exception out in its own words:
+    /// it is given the finished line and never the exception.</summary>
+    [Fact]
+    public void No_log_is_given_an_exception_with_an_address()
+    {
+        var log = new QueueLogger();
+        new SafeLogger(log, PlaceNames.Register).LogError(new InvalidOperationException(@"Nobody expected '\\10.5.48.2\XMLGateway\BOOutBox'."), "Unexpected error {Where}", @"\\10.5.48.2\XMLGateway\BOInBox");
+        var line = Assert.Single(log.Lines);
+        Assert.StartsWith("[Register] Unexpected error (address hidden) | InvalidOperationException: Nobody expected (address hidden)", line);
+        Assert.DoesNotContain("10.5.48.2", line);
+    }
+
     /// <summary>Both lanes through a day: files, a missing folder, a refused
     /// delete. Where they read is an address nobody could guess, so it is found
     /// wherever it slips out, before any hiding of the known names.</summary>
@@ -139,7 +151,7 @@ public class PlaceNamesTests
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
         public bool IsEnabled(LogLevel logLevel) => true;
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
-            Lines.Enqueue(formatter(state, exception));
+            Lines.Enqueue(formatter(state, exception) + (exception is null ? "" : " " + exception));
     }
 
     private sealed class FixedSource(EngineConfig config) : IConfigSource

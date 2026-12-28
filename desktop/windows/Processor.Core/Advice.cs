@@ -53,6 +53,15 @@ public static partial class Advice
     /// is about.</summary>
     internal static string ForSending(string problem) => ForServer(CodeOf(problem));
 
+    /// <summary>What to do when this computer's own data folder cannot be used.</summary>
+    internal static string ForDataFolder(string problem) => Number(CodeOf(problem)) is 112 or 39
+        ? DiskFull
+        : "Choose Install / Update. If this stays, " + CallSupport + ".";
+
+    /// <summary>Not the register's fault but this computer's: the folder the
+    /// service keeps its own copies and lists in.</summary>
+    internal static bool IsAboutDataFolder(string problem) => AboutDataFolder().IsMatch(problem);
+
     /// <summary>Reading works; the originals cannot be deleted.</summary>
     internal static bool IsAboutDeleting(string problem) => AboutDeleting().IsMatch(problem);
 
@@ -94,7 +103,7 @@ public static partial class Advice
         }
         return Number(code) switch
         {
-            11001 or 11002 or 11004 => "Check that this computer has internet, and that the DineroBook address in Advanced settings is right.",
+            11001 or 11002 or 11004 => "Check that this computer has internet: open DineroBook in a browser. If that works, " + CallSupport + ": the DineroBook address on this computer may be wrong.",
             10050 or 10051 or 10053 or 10054 or 10060 or 10061 or 10064 or 10065 => noInternet,
             32 or 33 => Busy,
             112 or 39 => DiskFull,
@@ -132,8 +141,11 @@ public static partial class Advice
     [GeneratedRegex("^Could not delete ", RegexOptions.CultureInvariant)]
     private static partial Regex AboutDeleting();
 
+    [GeneratedRegex("^(?:Cannot use the data folder |Cannot read this computer's temp folder|Could not copy .+ into this computer's temp folder)", RegexOptions.CultureInvariant)]
+    private static partial Regex AboutDataFolder();
+
     /// <summary>Our own sentences about reading the register; the rest is about
     /// sending or this computer.</summary>
-    [GeneratedRegex("Cannot read the register|from the register", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("Cannot read the (?:register|back office)|from the register", RegexOptions.CultureInvariant)]
     private static partial Regex AboutFolder();
 }

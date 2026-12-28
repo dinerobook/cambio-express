@@ -141,6 +141,17 @@ public class FolderCheckTests
     }
 
     [Fact]
+    public void It_says_whose_data_it_looked_for()
+    {
+        using var dir = new TempDir();
+        Assert.Equal("The register can be read, but there is nothing yet.", FolderCheck.Check(dir.Path).Message);
+        Assert.Equal("The back office's changes can be read, but there is nothing yet.", FolderCheck.Check(dir.Path, place: PlaceNames.BackOffice).Message);
+        var gone = FolderCheck.Check(dir.File("gone"), place: PlaceNames.BackOffice);
+        Assert.StartsWith("Cannot read the back office's changes: ", gone.Message);
+        Assert.Contains("\nWhat to do: The register's computer has nothing at this address.", gone.Message);
+    }
+
+    [Fact]
     public void A_missing_folder_says_so()
     {
         var r = FolderCheck.Check(@"C:\no\such\folder\" + Guid.NewGuid());

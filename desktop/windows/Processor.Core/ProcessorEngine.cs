@@ -773,7 +773,6 @@ public sealed class ProcessorEngine
         _cfg = cfg;
         _watchFolder = _inbox ?? cfg.Settings.WatchFolder;
         _status.ApiUrl = cfg.ApiBase?.ToString().TrimEnd('/') ?? cfg.Settings.ApiUrl;
-        _status.WatchFolder = cfg.Settings.WatchFolder;
         _status.StoreName = cfg.Settings.StoreName;
         if (cfg.State == ProcessorState.Off)
         {

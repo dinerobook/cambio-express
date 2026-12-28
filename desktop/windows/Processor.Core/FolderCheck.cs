@@ -15,7 +15,8 @@ public static class FolderCheck
 
     public sealed record Result(bool Ok, string Message, int Files);
 
-    public static Result Check(string? folder, TimeSpan? timeout = null)
+    /// <param name="place"><see cref="PlaceNames.Register"/> or <see cref="PlaceNames.BackOffice"/>.</param>
+    public static Result Check(string? folder, TimeSpan? timeout = null, string place = PlaceNames.Register)
     {
         var path = (folder ?? "").Trim();
         if (path.Length == 0) return new Result(false, "There is no address yet: choose Change address.", 0);
@@ -25,27 +26,28 @@ public static class FolderCheck
         }
         try
         {
-            return PassportFolder.Wait(Task.Run(() => CheckNow(path)), timeout ?? Timeout, "The register");
+            return PassportFolder.Wait(Task.Run(() => CheckNow(path, place)), timeout ?? Timeout, "The register");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {
-            return new Result(false, Advice.Under(OutboxCollector.CannotRead + $": {PlaceNames.Hide(Faults.Describe(ex, path))}"), 0);
+            return new Result(false, Advice.Under($"Cannot read {PlaceNames.InWords(place)}: {PlaceNames.Hide(Faults.Describe(ex, path))}"), 0);
         }
     }
 
-    private static Result CheckNow(string path)
+    private static Result CheckNow(string path, string place)
     {
+        var canBeRead = $"The {PlaceNames.InWords(place)[4..]} can be read";
         // No Directory.Exists first: it answers "no" to a wrong name, a
         // computer that is off and a refused sign-in alike.
         var listed = PassportFolder.ListNow(path).Where(f => FileNames.Sendable(f.Name)).ToList();
-        if (listed.Count == 0) return new Result(true, "The register can be read, but it has written nothing yet.", 0);
+        if (listed.Count == 0) return new Result(true, canBeRead + ", but there is nothing yet.", 0);
         var newest = listed.MaxBy(f => f.LastWriteUtc)!;
         using (var fs = PassportFolder.OpenForRead(newest.FullPath))
         {
             _ = fs.ReadByte();
         }
         return new Result(true, string.Format(CultureInfo.CurrentCulture,
-            "The register can be read. The newest data is from {0:g}.", newest.LastWriteUtc.ToLocalTime()), listed.Count);
+            canBeRead + ". The newest data is from {0:g}.", newest.LastWriteUtc.ToLocalTime()), listed.Count);
     }
 }
 

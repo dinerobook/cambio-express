@@ -92,6 +92,44 @@ public class StatusWordsTests
         Assert.Contains(toDo, line.ToDo);
     }
 
+    /// <summary>The sales still arrive: nobody is told the register is not read.</summary>
+    [Fact]
+    public void The_back_offices_trouble_is_not_called_the_registers()
+    {
+        StatusWords.Trouble? BackOffice(string state, string message) => StatusWords.For(
+            new ProcessorStatus { State = state, Message = message, UpdatedAt = Now }, Now, place: PlaceNames.BackOffice);
+        Assert.Equal("The back office's changes cannot be read right now.", BackOffice(ProcessorState.FolderUnavailable, Messages[1])!.Problem);
+        Assert.Contains("register's computer is on", BackOffice(ProcessorState.FolderUnavailable, Messages[1])!.ToDo);
+        Assert.StartsWith("A part of the back office's changes cannot be sent.", BackOffice(ProcessorState.FileStuck, Messages[8])!.Problem);
+        Assert.StartsWith("A part of the register's data cannot be sent.", Say(ProcessorState.FileStuck, Messages[8])!.Problem);
+    }
+
+    /// <summary>Install / Update puts it right, and that button is under the
+    /// sentence; Advanced settings and the register have nothing to do with it.</summary>
+    [Theory]
+    [InlineData(ProcessorState.FolderUnavailable, @"Cannot use the data folder C:\ProgramData\DineroBook\Processor\state: Access is denied. [Windows 5] Open DineroBook Manager and choose Install / Update.", "Install / Update")]
+    [InlineData(ProcessorState.SettingsInvalid, @"Cannot use the data folder C:\ProgramData\DineroBook\Processor\state: Access is denied. [Windows 5] Open DineroBook Manager and choose Install / Update.", "Install / Update")]
+    [InlineData(ProcessorState.FolderUnavailable, "Cannot read this computer's temp folder: Access is denied. [Windows 5]", "Install / Update")]
+    [InlineData(ProcessorState.FolderUnavailable, "Could not copy PJR001.XML into this computer's temp folder: Access is denied. [Windows 5] Trying again.", "Install / Update")]
+    [InlineData(ProcessorState.FolderUnavailable, "Could not copy PJR001.XML into this computer's temp folder: There is not enough space on the disk. [Windows 112] Trying again.", "disk is full")]
+    public void This_computers_own_folder_is_not_called_the_register(string state, string message, string toDo)
+    {
+        var line = Say(state, message);
+        Assert.Equal("The service cannot use its own folder on this computer.", line!.Problem);
+        Assert.Contains(toDo, line.ToDo);
+    }
+
+    /// <summary>The sentences those words are recognised by are the service's own.</summary>
+    [Fact]
+    public void The_service_still_says_it_that_way()
+    {
+        var code = string.Concat(new[] { "OutboxCollector.cs", "ProcessorEngine.cs" }
+            .Select(f => File.ReadAllText(Path.Combine(FaultTests.SourceRoot(), "Processor.Core", f))));
+        Assert.Equal(2, Regex.Matches(code, Regex.Escape("$\"Cannot use the data folder {")).Count);
+        Assert.Contains("$\"Cannot read this computer's temp folder: {", code);
+        Assert.Contains("into this computer's temp folder: {", code);
+    }
+
     /// <summary>The data is safe; it must not read as "nothing is coming".</summary>
     [Fact]
     public void A_delete_that_fails_is_not_called_unreadable()
