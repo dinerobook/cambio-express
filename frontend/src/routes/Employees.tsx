@@ -26,6 +26,7 @@ import { StoreInvites } from "../components/StoreInvites";
 import { MemberJobDialog, type MemberJob } from "../components/StoreMember";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { useT } from "../i18n";
+import styles from "./Employees.module.css";
 import { navWord } from "../i18n/navWords";
 
 // /app/employees — everybody who works at the store, ONE list, each
@@ -255,48 +256,36 @@ export default function Employees() {
 
 function LoginCell({ row: r, invite }: { row: EmployeeRow; invite?: StoreInviteRow }) {
   const t = useT();
-  if (!r.login && invite) {
-    return (
-      <>
-        {invite.status === "expired"
-          ? <Pill tone="neutral">{t("employee.inviteExpired")}</Pill>
-          : <Pill tone="warning">{t("employee.invitePending")}</Pill>}{" "}
-        <span>{invite.email}</span>
-      </>
-    );
-  }
-  if (!r.login) return <Pill tone="neutral">{t("employee.noLogin")}</Pill>;
+  const login = r.login;
+  if (!login && !invite) return <Pill tone="neutral">{t("employee.noLogin")}</Pill>;
   return (
-    <>
-      <Pill tone={r.login.role === "employee" ? "neutral" : "accent"}>
-        {accountTypeLabel(r.login.role)}
-      </Pill>{" "}
-      <span>{r.login.username}</span>
-      {/* Name the saved role when there is one — "Shift lead" says
-          more than "Custom access" (R-3). */}
-      {r.login.store_role_name ? (
+    <div className={styles.login}>
+      {!login && invite && (
         <>
-          {" "}
-          <Pill tone="accent">{r.login.store_role_name}</Pill>
-        </>
-      ) : r.login.has_custom_permissions ? (
-        <>
-          {" "}
-          <Pill tone="neutral">{t("employee.customAccess")}</Pill>
-        </>
-      ) : null}
-      {r.login.from_other_store && (
-        <>
-          {" "}
-          <Pill tone="neutral">{t("employee.fromOtherStore")}</Pill>
+          {invite.status === "expired"
+            ? <Pill tone="neutral">{t("employee.inviteExpired")}</Pill>
+            : <Pill tone="warning">{t("employee.invitePending")}</Pill>}
+          <span>{invite.email}</span>
         </>
       )}
-      {!r.login.is_active && (
+      {login && (
         <>
-          {" "}
-          <Pill tone="neutral">{t("employee.loginInactive")}</Pill>
+          <Pill tone={login.role === "employee" ? "neutral" : "accent"}>
+            {accountTypeLabel(login.role)}
+          </Pill>
+          {/* Nobody typed their name: the line says it once already. */}
+          {login.username !== r.name && <span>{login.username}</span>}
+          {/* Name the saved role when there is one — "Shift lead" says
+              more than "Custom access" (R-3). */}
+          {login.store_role_name
+            ? <Pill tone="accent">{login.store_role_name}</Pill>
+            : login.has_custom_permissions
+              && <Pill tone="neutral">{t("employee.customAccess")}</Pill>}
+          {login.from_other_store
+            && <Pill tone="neutral">{t("employee.fromOtherStore")}</Pill>}
+          {!login.is_active && <Pill tone="neutral">{t("employee.loginInactive")}</Pill>}
         </>
       )}
-    </>
+    </div>
   );
 }

@@ -105,6 +105,17 @@ describe("Employees hub", () => {
     expect(screen.queryByRole("button", { name: /record/i })).toBeNull();
   });
 
+  it("writes an email that stands for the name once", async () => {
+    mockFetch(routes({
+      "GET /api/v2/admin/employees": {
+        body: { rows: [{ ...ANA, name: "no@x.com", login: { ...LOGIN, username: "no@x.com" } }] },
+      },
+    }));
+    renderRoute(<Employees />, { path: "/employees" });
+    await screen.findByText("Shift lead");
+    expect(screen.getAllByText("no@x.com")).toHaveLength(1);
+  });
+
   it("shows no pay for a person who is not on payroll", async () => {
     mockFetch(routes());
     renderRoute(<Employees />, { path: "/employees" });

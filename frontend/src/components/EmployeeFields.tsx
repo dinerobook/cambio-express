@@ -178,7 +178,7 @@ export function EmployeePayrollFields({
           </Field>
         </>
       ) : (
-        <p className="ds-muted">{t("employee.payrollOffNote")}</p>
+        <p className="ds-muted" style={{ margin: 0 }}>{t("employee.payrollOffNote")}</p>
       )}
     </Section>
   );
