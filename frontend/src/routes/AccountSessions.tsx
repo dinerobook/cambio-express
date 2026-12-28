@@ -14,6 +14,7 @@ import {
   type DataColumn, useToast,
 } from "../components/ui";
 import styles from "./AccountSessions.module.css";
+import { AdvancedSettingsCode } from "../components/AdvancedSettingsCode";
 import { RegisterComputers } from "../components/RegisterComputers";
 import { canDo } from "../lib/access";
 import { getCurrentIdentity } from "../lib/auth";
@@ -32,7 +33,9 @@ import { navWord } from "../i18n/navWords";
 // Below them, the store's register computers (DineroBook Manager):
 // "Connect a computer" and the connected ones, for someone with
 // `register_connection.update` while a store is picked (owner,
-// 2026-12-16, moved here from the Register import page).
+// 2026-12-16, moved here from the Register import page). For the
+// superadmin (or staff with that box): the one code that opens
+// Advanced settings in DineroBook Manager (owner, 2026-12-27).
 
 export default function AccountSessions() {
   const queryClient = useQueryClient();
@@ -162,6 +165,8 @@ export default function AccountSessions() {
 
       {showComputers && <RegisterComputers />}
 
+      {canDo("sa_advanced_code.read") && <AdvancedSettingsCode />}
+
       <ConfirmDialog
         open={confirmingRevokeOthers}
         title={t("sessions.othersTitle")}
@@ -191,7 +196,7 @@ function sessionColumns({
     {
       key: "device", header: t("sessions.colDevice"),
       render: (session) => (
-        <>
+        <div className={styles.device}>
           <div className={styles.deviceCell}>
             <strong>{describeUserAgent(session.user_agent)}</strong>
             {session.is_current && (
@@ -201,7 +206,7 @@ function sessionColumns({
           <div className={styles.uaRaw} title={session.user_agent || t("sessions.noUa")}>
             {session.user_agent || t("sessions.noUa")}
           </div>
-        </>
+        </div>
       ),
     },
     {

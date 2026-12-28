@@ -15,39 +15,39 @@ public static class FolderCheck
 
     public sealed record Result(bool Ok, string Message, int Files);
 
-    /// <param name="usual">Where the folder normally is, for the message.</param>
-    public static Result Check(string? folder, TimeSpan? timeout = null, string usual = ProcessorSettings.DefaultWatchFolder)
+    /// <param name="place"><see cref="PlaceNames.Register"/> or <see cref="PlaceNames.BackOffice"/>.</param>
+    public static Result Check(string? folder, TimeSpan? timeout = null, string place = PlaceNames.Register)
     {
         var path = (folder ?? "").Trim();
-        if (path.Length == 0) return new Result(false, $"Choose the Passport folder, normally {usual}.", 0);
+        if (path.Length == 0) return new Result(false, "There is no address yet: choose Change address.", 0);
         if (!Path.IsPathFullyQualified(path))
         {
-            return new Result(false, $"Use the full network path, like {usual}.", 0);
+            return new Result(false, @"Use the full network address, like \\computer\folder.", 0);
         }
         try
         {
-            return PassportFolder.Wait(Task.Run(() => CheckNow(path)), timeout ?? Timeout, path);
+            return PassportFolder.Wait(Task.Run(() => CheckNow(path, place)), timeout ?? Timeout, "The register");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {
-            return new Result(false, Advice.Under($"Cannot read the folder {path}: {Faults.Describe(ex, path)}"), 0);
+            return new Result(false, Advice.Under($"Cannot read {PlaceNames.InWords(place)}: {PlaceNames.Hide(Faults.Describe(ex, path))}"), 0);
         }
     }
 
-    private static Result CheckNow(string path)
+    private static Result CheckNow(string path, string place)
     {
+        var canBeRead = $"The {PlaceNames.InWords(place)[4..]} can be read";
         // No Directory.Exists first: it answers "no" to a wrong name, a
         // computer that is off and a refused sign-in alike.
         var listed = PassportFolder.ListNow(path).Where(f => FileNames.Sendable(f.Name)).ToList();
-        if (listed.Count == 0) return new Result(true, "The folder can be read, but it has no files yet.", 0);
+        if (listed.Count == 0) return new Result(true, canBeRead + ", but there is nothing yet.", 0);
         var newest = listed.MaxBy(f => f.LastWriteUtc)!;
         using (var fs = PassportFolder.OpenForRead(newest.FullPath))
         {
             _ = fs.ReadByte();
         }
         return new Result(true, string.Format(CultureInfo.CurrentCulture,
-            "Readable: {0:N0} file(s); the newest is {1} ({2:g}).",
-            listed.Count, newest.Name, newest.LastWriteUtc.ToLocalTime()), listed.Count);
+            canBeRead + ". The newest data is from {0:g}.", newest.LastWriteUtc.ToLocalTime()), listed.Count);
     }
 }
 
@@ -79,7 +79,7 @@ public static class ServiceFolder
 
     public static bool IsShare(string path) => path.StartsWith(@"\\", StringComparison.Ordinal);
 
-    public static Result Resolve(string? input, IDriveMap drives, string usual = ProcessorSettings.DefaultWatchFolder)
+    public static Result Resolve(string? input, IDriveMap drives)
     {
         var path = (input ?? "").Trim();
         if (path.Length < 2 || IsShare(path) || path[1] != ':' || !char.IsAsciiLetter(path[0]))
@@ -89,17 +89,17 @@ public static class ServiceFolder
         var drive = char.ToUpperInvariant(path[0]) + ":";
         if (!drives.IsNetworkDrive(drive))
         {
-            return new Result(path, $"This folder is on this computer. Passport's folder is normally the network share {usual}.", "");
+            return new Result(path, "This address is on this computer. The register is normally read over the network.", "");
         }
         var share = drives.ShareOf(drive);
         if (share is null || !IsShare(share))
         {
             return new Result(path, "",
-                $@"{drive} is a network drive, and the service cannot use a drive letter. Choose the network path instead, like {usual}.");
+                $@"{drive} is a network drive, and the service cannot use a drive letter. Choose the network address instead, like \\computer\folder.");
         }
         var rest = path[2..].TrimStart('\\');
         var unc = rest.Length > 0 ? share.TrimEnd('\\') + @"\" + rest : share.TrimEnd('\\');
-        return new Result(unc, $"{drive} is a network drive; the service uses its network path {unc}.", "");
+        return new Result(unc, $"{drive} is a network drive; the service uses its network address.", "");
     }
 }
 

@@ -291,6 +291,9 @@ function PrimaryForm({
 }
 
 
+/** More stores than this and the list gets a search box. */
+const FEW_STORES = 5;
+
 /** "Which store?" step. Only reachable once the password has
  *  already been verified, so listing the stores here reveals
  *  nothing the person doesn't already have access to. */
@@ -304,6 +307,11 @@ function StorePicker({
   onCancel: () => void;
 }) {
   const t = useT();
+  const [q, setQ] = useState("");
+  const nameOf = (c: StoreChoice) =>
+    c.store_name || t("login.storeNumber", { id: c.store_id });
+  const needle = q.trim().toLowerCase();
+  const shown = choices.filter((c) => nameOf(c).toLowerCase().includes(needle));
   return (
     <>
       <h2 className={chrome.cardTitle} style={{ margin: 0 }}>{t("login.pickStoreTitle")}</h2>
@@ -313,8 +321,24 @@ function StorePicker({
 
       {error && <Alert tone="error">{error}</Alert>}
 
+      {/* A few are found at a glance (owner, 2026-12-27). */}
+      {choices.length > FEW_STORES && (
+        <Input
+          type="search" autoFocus
+          aria-label={t("login.searchStores")}
+          placeholder={t("login.searchStores")}
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+        />
+      )}
+
       <div className={styles.storeChoices}>
-        {choices.map((c) => (
+        {shown.length === 0 && (
+          <p className={chrome.cardSub} role="status" style={{ margin: 0 }}>
+            {t("switchStore.noMatch")}. {t("switchStore.tryAnother")}
+          </p>
+        )}
+        {shown.map((c) => (
           <button
             key={c.store_id}
             type="button"
@@ -322,9 +346,7 @@ function StorePicker({
             onClick={() => onPick(c.store_id)}
             disabled={busy}
           >
-            <span className={styles.storeChoiceName}>
-              {c.store_name || t("login.storeNumber", { id: c.store_id })}
-            </span>
+            <span className={styles.storeChoiceName}>{nameOf(c)}</span>
             {c.role && (
               <span className={styles.storeChoiceRole}>{c.role}</span>
             )}

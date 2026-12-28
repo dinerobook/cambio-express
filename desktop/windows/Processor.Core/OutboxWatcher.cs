@@ -104,7 +104,7 @@ public sealed class OutboxWatcher : IOutboxWatcher
             if (!start.Wait(timeout ?? StartTimeout))
             {
                 Faults.Observe(start);
-                throw new FolderTimeoutException($"The folder {folder} did not answer within {(timeout ?? StartTimeout).TotalSeconds:N0} seconds.");
+                throw new FolderTimeoutException($"The register did not answer within {(timeout ?? StartTimeout).TotalSeconds:N0} seconds.");
             }
             Starting.TryRemove(folder, out _);
             return new OutboxWatcher(start.Result);

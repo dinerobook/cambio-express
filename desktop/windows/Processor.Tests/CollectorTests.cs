@@ -25,7 +25,7 @@ internal sealed class FakeWatcher : IOutboxWatcher
 /// <summary>
 /// <see cref="OutboxCollector"/>: each Passport file is copied to this
 /// computer's inbox the moment nobody is writing it, never twice, and its
-/// original is deleted only when "Delete files from XMLGateway" is ticked.
+/// original is deleted only when "Delete files from the register" is on.
 /// Real folders on disk (the share is a temp folder here).
 /// </summary>
 public class CollectorTests
@@ -212,7 +212,7 @@ public class CollectorTests
 
         Assert.True(File.Exists(rig.InInbox("PJR004.xml")));
         Assert.True(File.Exists(original));
-        Assert.StartsWith("Could not delete PJR004.xml from the Passport folder", rig.Collector.Problem);
+        Assert.StartsWith("Could not delete PJR004.xml from the register", rig.Collector.Problem);
         Assert.Equal(0, rig.Collector.DeletedCount);
     }
 
@@ -223,7 +223,8 @@ public class CollectorTests
 
         rig.Pass();
 
-        Assert.StartsWith(@"Cannot open the Passport folder C:\definitely\not\here\BOOutBox", rig.Collector.Problem);
+        Assert.StartsWith("Cannot read the register: ", rig.Collector.Problem);
+        Assert.DoesNotContain("not\\here", rig.Collector.Problem); // nor where it is (PlaceNames)
     }
 
     [Fact]
@@ -251,7 +252,7 @@ public class CollectorTests
 
         Assert.Equal(1, rig.Collector.MissedCount);
         Assert.Equal(0, rig.Collector.Pending);
-        Assert.Contains("left the Passport folder before it could be copied", rig.Log.All);
+        Assert.Contains("left the register before it could be copied", rig.Log.All);
     }
 
     /// <summary>The network dropping is not "another program took it":
@@ -275,7 +276,7 @@ public class CollectorTests
             rig.Clock.Advance(TimeSpan.FromSeconds(5));
             rig.Pass();
         }
-        Assert.StartsWith("Cannot open the Passport folder", rig.Collector.Problem);
+        Assert.StartsWith("Cannot read the register", rig.Collector.Problem);
         // One line for the folder, not one for each of the 31 files.
         var line = Assert.Single(rig.Log.Lines, l => l.Level == LogLevel.Error);
         Assert.EndsWith("[Windows 3]", line.Message);
@@ -612,7 +613,7 @@ public class CollectorTests
         share.Dispose(); // the share is down
         using var rig = new Rig(watch: true, folder: path);
         rig.Pass();
-        Assert.StartsWith("Cannot open the Passport folder", rig.Collector.Problem);
+        Assert.StartsWith("Cannot read the register", rig.Collector.Problem);
         var before = rig.WatchersMade;
 
         Directory.CreateDirectory(path); // back again

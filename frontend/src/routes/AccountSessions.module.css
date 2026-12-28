@@ -1,7 +1,14 @@
 /* Page-specific styles for AccountSessions.tsx. */
 
+/* One box, so on a phone the name and the browser's text stay under each
+   other instead of side by side in half the width. */
+.device {
+  min-width: 0;
+}
+
 .deviceCell {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
   align-items: center;
   font-size: 0.95rem;

@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text.Json;
 
 namespace DineroBook.Processor;
@@ -38,21 +37,16 @@ public sealed class ProcessorStatus
     public DateTimeOffset UpdatedAt { get; set; }
     public DateTimeOffset? StartedAt { get; set; }
     public string ApiUrl { get; set; } = "";
-    public string WatchFolder { get; set; } = "";
     public string StoreName { get; set; } = "";
 
     public DateTimeOffset? LastUploadAt { get; set; }
     public string LastUploadFile { get; set; } = "";
     public string LastUploadResult { get; set; } = "";
 
-    /// <summary>Files the server accepted today (this computer's day).</summary>
+    /// <summary>Files the server accepted on <see cref="TodayDate"/>, the last
+    /// day a file went (this computer's day), which may be long ago.</summary>
     public int TodayCount { get; set; }
     public string TodayDate { get; set; } = "";
-
-    /// <summary>How many were sent on <paramref name="day"/>: the count is of
-    /// the last day a file went, which may be long ago.</summary>
-    public int SentOn(DateOnly day) =>
-        TodayDate == day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ? TodayCount : 0;
 
     /// <summary>The running service is an older one that knows nothing of
     /// BOInBox: it writes a status for BOOutBox alone, long after it started.</summary>

@@ -16,7 +16,7 @@ namespace DineroBook.Manager;
 /// users can write to).
 /// <para>
 /// It always runs as NetworkService, like the owner's LdPosService: that
-/// account reaches the BOOutbox network share as this computer, so nobody
+/// account reaches the register's network share as this computer, so nobody
 /// types a Windows account name or password. An older install that ran as
 /// LocalService or a typed-in account moves to NetworkService on
 /// Install / Update.
@@ -28,8 +28,8 @@ internal static class ServiceControl
     public const string Name = DataPaths.ServiceName;
     public const string DisplayName = "DineroBook Processor";
     public const string Description =
-        "Sends Gilbarco Passport's files (BOOutBox, and BOInBox when turned on) to DineroBook. "
-        + "It deletes a file from BOOutBox only when \"Delete files from XMLGateway\" is on in DineroBook Manager.";
+        "Sends the register's data to DineroBook. "
+        + "It deletes nothing on the register's computer unless that is turned on in DineroBook Manager.";
     public const string ProcessorExe = "DineroBookProcessor.exe";
     public const string ManagerExe = "DineroBookManager.exe";
 

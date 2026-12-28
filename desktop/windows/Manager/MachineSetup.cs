@@ -130,7 +130,7 @@ internal sealed class MachineSetup(DataPaths paths)
         }
         var aside = paths.IsCustom ? Switch() : ServiceControl.WhileStopped(Switch);
         OtherStoreNote = "This computer sent another store's files before. Its lists were cleared"
-                         + (aside.Files == 0 ? "." : $", and {aside.Files:N0} file(s) still waiting for that store were not sent. They are kept in {aside.Folder}.");
+                         + (aside.Files == 0 ? "." : $", and {aside.Files:N0} file(s) still waiting for that store were not sent. They are kept on this computer.");
 
         OtherStore.Aside Switch()
         {

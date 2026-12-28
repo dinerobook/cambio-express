@@ -76,7 +76,7 @@ public class FaultTests
     [Fact]
     public void No_source_file_reports_an_error_without_its_code()
     {
-        var root = Path.GetFullPath(Path.Combine(ThisFolder(), ".."));
+        var root = SourceRoot();
         var bare = new[] { "Processor", "Processor.Core", "Manager" }
             .SelectMany(p => Directory.EnumerateFiles(Path.Combine(root, p), "*.cs", SearchOption.AllDirectories))
             .Where(f => !Regex.IsMatch(f, @"[\\/](obj|bin)[\\/]") && Path.GetFileName(f) != "Faults.cs")
@@ -85,9 +85,10 @@ public class FaultTests
             .Select(x => $"{x.File}:{x.Line} {x.Text.Trim()}")
             .ToList();
         Assert.Empty(bare);
-
-        static string ThisFolder([CallerFilePath] string path = "") => Path.GetDirectoryName(path)!;
     }
+
+    /// <summary>desktop/windows, where the programs' source is.</summary>
+    internal static string SourceRoot([CallerFilePath] string path = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(path)!, ".."));
 
     /// <summary>A folder Windows refuses looked like an empty one: "Up to
     /// date", and not a word in the log.</summary>

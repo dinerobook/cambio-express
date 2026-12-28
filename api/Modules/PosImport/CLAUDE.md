@@ -34,6 +34,16 @@ transaction behind.
   limit, so neither Passport folder can hold up the other. A password, PIN
   or security code in such a file is blanked before it is hashed or stored
   (`without_secrets`), and never reaches Sentry.
+- **Two codes for the Windows app, both shown in Account → Devices**
+  (`Services/pairing.py`, `Services/advanced_code.py`). A store's
+  connect code works once, for 10 minutes, and carries the store (its
+  answer names it, for people with several stores). The **Advanced
+  settings code** (owner, 2026-12-27) is one for every store computer:
+  worked out from the server's secret and a random mark, so the
+  database alone does not give it; only `sa_advanced_code` sees it,
+  only a POST ("Make a new code", audited) changes it, and `POST
+  /posimport/agent/advanced-code` (public, rate limited) says whether a
+  typed one is right.
 - **One store's register uploads are staged one after another**
   (`wait_for_staging`, a Postgres lock of its own, not the store's row):
   two uploads at once must not both miss the other's transaction.

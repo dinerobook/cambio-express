@@ -28,6 +28,10 @@ from api.Modules.Monthly.Requests.transactions import (
     CategoryTemplateListResponse, CategoryTemplateResponse, CategoryTemplateRow,
     CategoryTemplateWriteRequest,
 )
+from api.Modules.PosImport.Requests import AdvancedCodeResponse
+from api.Modules.PosImport.Services.advanced_code import (
+    advanced_code, renew_advanced_code,
+)
 from api.Modules.StoreBook.Requests import (
     StarterLineListResponse, StarterLineResponse, StarterLineRow,
     StarterLineWriteRequest,
@@ -293,6 +297,36 @@ def set_maintenance_route(
         details=f"{'Enabled' if enabled else 'Disabled'}: {message[:100]}",
     )
     return {"enabled": enabled, "message": message}
+
+
+# ── DineroBook Manager's Advanced settings code ────────────
+
+
+@router.get("/advanced-code", response_model=AdvancedCodeResponse)
+def get_advanced_code_route(
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> AdvancedCodeResponse:
+    """The one code that opens Advanced settings in DineroBook Manager
+    on every store computer (Account → Devices)."""
+    _gate(db, claims, "sa_advanced_code", "read")
+    return AdvancedCodeResponse(code=advanced_code(db))
+
+
+@router.post("/advanced-code/new", response_model=AdvancedCodeResponse)
+def renew_advanced_code_route(
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> AdvancedCodeResponse:
+    """Another code; the one before stops working at once."""
+    _gate(db, claims, "sa_advanced_code", "update")
+    sa = platform_user(db, claims)
+    code = renew_advanced_code(db)
+    _audit_and_commit(
+        db, sa, "new_advanced_code", target_id="platform",
+        details="A new Advanced settings code; the one before no longer works",
+    )
+    return AdvancedCodeResponse(code=code)
 
 
 # ── Global user management ─────────────────────────────────

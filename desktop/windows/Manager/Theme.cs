@@ -43,7 +43,6 @@ internal static class Theme
     public static readonly Font Small = new("Segoe UI", 9.75f);
     public static readonly Font Strong = new("Segoe UI Semibold", 10.5f);
     public static readonly Font Title = new("Segoe UI Semibold", 13f);
-    public static readonly Font Figure = new("Segoe UI Semibold", 18f);
 
     public static int Px(int at100) => at100 * Dpi / 96;
 
@@ -101,6 +100,20 @@ internal static class Theme
             row.Controls.Add(c);
         }
         return row;
+    }
+
+    /// <summary>What a button did. Takes no room until it has something to
+    /// say, green or red by its mark.</summary>
+    public static Label Result()
+    {
+        var label = Wrapping(margin: Pad(0, 6, 0, 4));
+        label.Show(false);
+        label.TextChanged += (_, _) =>
+        {
+            label.Show(label.Text.Length > 0);
+            label.ForeColor = label.Text.Contains('✖') ? Bad.Ink : label.Text.Contains('✔') ? Good.Ink : Text;
+        };
+        return label;
     }
 
     /// <summary>A thin line between two settings.</summary>

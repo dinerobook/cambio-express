@@ -6,7 +6,10 @@ namespace DineroBook.Processor;
 /// A log that never throws: one log refusing a line (a full Windows Event
 /// Log) must not end a loop, or the service at every start. Every other log
 /// has already been given the line. Both lanes write one log, so each says
-/// its folder first (<paramref name="name"/>, or "" for none).
+/// its name first (<paramref name="name"/>, or "" for none). No line names a
+/// folder of the register (<see cref="PlaceNames"/>), so the logs behind it
+/// are given the finished line and never the exception: the Windows Event Log
+/// writes one out in its own words, address and all.
 /// </summary>
 public sealed class SafeLogger(ILogger inner, string name = "") : ILogger
 {
@@ -21,7 +24,9 @@ public sealed class SafeLogger(ILogger inner, string name = "") : ILogger
     {
         try
         {
-            inner.Log(logLevel, eventId, state, exception, (s, e) => _before + formatter(s, e));
+            var line = _before + formatter(state, exception);
+            if (exception is not null) line += " | " + Faults.Unexpected(exception);
+            inner.Log(logLevel, eventId, PlaceNames.Hide(line), null, static (text, _) => text);
         }
         catch (Exception)
         {

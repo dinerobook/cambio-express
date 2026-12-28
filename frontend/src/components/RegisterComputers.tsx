@@ -6,13 +6,13 @@ import {
   type AgentKeyRow, type AgentPairing,
 } from "../api/posimport";
 import {
-  Barcode, Button, Card, ConfirmDialog, DataTable, Pill, Section,
+  Button, Card, ConfirmDialog, DataTable, Pill, Section,
   type DataColumn, useToast,
 } from "./ui";
 import { formatDate, formatDateTime, formatTime } from "../lib/datetime";
 import { useApiErrorToast } from "../lib/useApiErrorToast";
 import { useT } from "../i18n";
-import styles from "./RegisterComputers.module.css";
+import { ManagerCode } from "./ManagerCode";
 
 /**
  * Account → Devices → Register computers: the store computers that
@@ -104,17 +104,13 @@ export function RegisterComputers() {
           {pairing ? t("regPc.connectAgain") : t("regPc.connect")}
         </Button>
         {pairing && (
-          <div className={styles.code}>
-            <p className={styles.help}>{t("regPc.codeHelp")}</p>
-            <Barcode
-              value={pairing.code.replace(/-/g, "")}
-              label={t("regPc.barcode", { code: pairing.code })}
-            />
-            <code className={styles.codeText}>{pairing.code}</code>
-            <p className={styles.until}>
-              {t("regPc.codeUntil", { time: formatTime(pairing.expires_at) })}
-            </p>
-          </div>
+          <ManagerCode
+            code={pairing.code}
+            store={t("regPc.codeStore", { store: pairing.store_name })}
+            help={t("regPc.codeHelp")}
+            barcodeLabel={t("regPc.barcode", { code: pairing.code })}
+            note={t("regPc.codeUntil", { time: formatTime(pairing.expires_at) })}
+          />
         )}
       </Card>
       <Card>

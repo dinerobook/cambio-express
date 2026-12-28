@@ -27,7 +27,7 @@ public sealed class ProcessorSettings
     public string ApiUrl { get; set; } = ServerContract.DefaultApiUrl;
     public string WatchFolder { get; set; } = DefaultWatchFolder;
 
-    /// <summary>"Read BOInBox too" in DineroBook Manager (owner,
+    /// <summary>"Send back office changes too" in DineroBook Manager (owner,
     /// 2026-12-25): the files a back office writes for the register go to
     /// DineroBook as well, beside the BOOutbox ones. Off by default. Only
     /// ever read: DineroBook writes nothing there and deletes nothing
@@ -37,7 +37,7 @@ public sealed class ProcessorSettings
 
     public int PollSeconds { get; set; } = DefaultPollSeconds;
 
-    /// <summary>"Delete files from XMLGateway" in DineroBook Manager: once a
+    /// <summary>"Delete files from the register" in DineroBook Manager: once a
     /// file is safely copied to this computer, delete it from Passport's
     /// folder (the way Modisoft's service works). Off by default: while
     /// Modisoft or another back office reads the same folder it must stay

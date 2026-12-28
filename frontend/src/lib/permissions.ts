@@ -91,6 +91,7 @@ export const RESOURCE_ACTIONS: Record<string, string[]> = {
   sa_discounts: ["read", "update"],
   sa_announce_email: ["update"],
   sa_maintenance: ["read", "update"],
+  sa_advanced_code: ["read", "update"],
   sa_billing: ["read"],
   sa_reports_export: ["update"],
   sa_audit_log: ["read"],

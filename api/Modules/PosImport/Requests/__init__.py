@@ -40,6 +40,9 @@ class AgentPairingResponse(BaseModel):
     code: str
     expires_at: str
     minutes: int
+    # The store the computer will send for: someone with several stores
+    # sees it beside the code.
+    store_name: str
 
 
 class AgentPairRequest(BaseModel):
@@ -63,6 +66,24 @@ class AgentPairResponse(BaseModel):
     store_name: str
     # Who made the connect code (as the audit log names them).
     connected_by: str
+
+
+class AdvancedCodeRequest(BaseModel):
+    """DineroBook Manager asks whether this opens its Advanced settings
+    (spaces, dashes and lower case are ignored)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    code: str = Field(..., min_length=1, max_length=40)
+
+
+class AdvancedCodeResponse(BaseModel):
+    """The code that opens Advanced settings in DineroBook Manager, the
+    same for every store computer."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    code: str
 
 
 class AgentKeyRow(BaseModel):

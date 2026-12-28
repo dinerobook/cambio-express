@@ -17,10 +17,10 @@ it first. A `.cs` file named below is in `Processor.Core/`.
   runs as NetworkService, and nobody types an id, a name or a
   password: the Manager connects the computer with a one-time code.
 - Passport's files are only read unless the store turned on "Delete
-  files from XMLGateway" (default off). Then only `OutboxCollector.cs`
+  files from the register" (default off). Then only `OutboxCollector.cs`
   deletes from BOOutbox, once the copy is in the inbox and the day's
   collected ledger. The engine never touches BOOutbox.
-- BOInBox (read when "Read BOInBox too" is on) is never written to or
+- BOInBox (read when "Send back office changes too" is on) is never written to or
   deleted from, and its files book nothing. Neither folder waits on
   the other: they share nothing one could wait on (`FolderLane.cs`).
 - Each file is copied to this computer's own inbox the moment it is
@@ -41,6 +41,16 @@ it first. A `.cs` file named below is in `Processor.Core/`.
 - The key never reaches a log, the status, a message or a generated
   `ToString` (classes holding secrets are not records). The Manager
   keeps nothing from connecting but the key.
+- No page, message or log line says where the register is read (owner,
+  2026-12-27): no folder of Passport's, no network path (`PlaceNames.cs`;
+  `PlaceNamesTests` reads our sentences), nor the status file. "Change
+  address" takes a new one and does not show the one in use.
+- The Manager's first page is Connect and the Windows service, nothing
+  else (owner, 2026-12-27). Settings and the log are behind "Advanced
+  settings": one code for every computer, shown to the superadmin in
+  Account → Devices, never in the program: the server is asked
+  (`AdvancedCodeClient.cs`). The Manager has no sign-in; the connect
+  code carries the store.
 - Every Passport folder call has a time limit (`PassportFolder.cs`).
 - Setup that changes the machine (key, settings, service) needs
   administrator rights; viewing does not.
