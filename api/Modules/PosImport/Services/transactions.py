@@ -1,9 +1,16 @@
 """PosImport — transaction browsing (G-6).
 
 Read-only queries over the ``pos_transaction`` family. These rows
-are derived from the staged journal files on every commit, so this
-module never writes: it exists so an operator can answer "what sold
-on this ticket?" and "which tickets had an item voided?".
+are derived from the staged journal files, so this module never
+writes: it exists so an operator can answer "what sold on this
+ticket?" and "which tickets had an item voided?".
+
+**The page does not depend on the day close or on booking** (owner,
+2026-12-28: it is there to see current and old transactions). A
+transaction is here the moment its file comes in (``arrivals.py``),
+under its own date and time (``happened_between``), and nothing here
+asks for ``PosTransaction.unbooked``. The day the books count it on
+(``reporting_date``) is only a line on its detail page.
 
 One rule runs through all of it: **a cancelled line is real data.**
 It is returned to the caller and flagged, because a voided item is
@@ -25,10 +32,12 @@ although nothing was sold, so a void is listed and never summed.
 """
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
-from sqlalchemy import ColumnElement, and_, case, func, or_, true
+from sqlalchemy import (
+    ColumnElement, Date, and_, case, false, func, literal, or_, true,
+)
 from sqlalchemy.orm import Session, selectinload
 
 from api.Core.Clock import local_to_utc
@@ -89,12 +98,59 @@ def store_timezone(db: Session, store_id: int) -> str:
     return str(getattr(store, "timezone", "") or "")
 
 
-def _event_time() -> ColumnElement[Any]:
-    """When the event happened: its own end time (EventEndDate +
-    EventEndTime), else its start — the owner's rule for every time a
-    ticket shows or sorts by (2026-11-20). Never ReceiptTime, though it
-    equals the end on every ticket in both sample stores."""
-    return func.coalesce(PosTransaction.ended_at, PosTransaction.started_at)
+def own_time() -> ColumnElement[Any]:
+    """When the transaction happened, by the register's own clock: its
+    end (EventEndDate + EventEndTime), else its start (the owner's rule
+    for every time a transaction shows or sorts by, 2026-11-20). Never
+    ReceiptTime, though it equals the end on every transaction in both
+    sample stores. One the register gave no time at all (none in the
+    sample stores) stands at the start of the day the books have it on.
+    Written as the index is (``ix_retail_pos_transaction_own_time``)."""
+    return func.coalesce(
+        PosTransaction.ended_at, PosTransaction.started_at,
+        PosTransaction.reporting_date,
+    )
+
+
+def happened_between(
+    store_id: int, start: date, end: date,
+) -> ColumnElement[bool]:
+    """The store's transactions a From / To range lists, ``end``
+    included: by their OWN date (``own_time``), never the register day's
+    (owner, 2026-12-28, "apni tareekh"). A Coke rung at 10:30 PM on Dec
+    27, after the register was closed at 10:07 PM, is under Dec 27 here,
+    and in the Daily book of Dec 28. The register's clock is the store's
+    wall clock, so no timezone comes in. The one place that says it, for
+    the list, its search, the Items tab and their CSV."""
+    at = own_time()
+    return and_(
+        PosTransaction.store_id == store_id,
+        at >= literal(start, Date),
+        at < literal(end + timedelta(days=1), Date),
+    )
+
+
+def lines_near(
+    db: Session, store_id: int, start: date, end: date,
+) -> ColumnElement[bool]:
+    """The item lines of the range's transactions, and some of the days
+    beside it: a line has no time of its own, only its day in the books,
+    so this keeps a query on the lines' own index and
+    ``happened_between`` on the joined transaction says which ones. The
+    days are listed, not asked as min() and max(): Postgres answers
+    those by walking the store's whole history."""
+    days = [
+        day for (day,) in db.query(PosTransaction.reporting_date)
+        .filter(happened_between(store_id, start, end)).distinct()
+        if day is not None
+    ]
+    if not days:
+        return false()
+    return and_(
+        PosTransactionLine.store_id == store_id,
+        PosTransactionLine.reporting_date >= min(days),
+        PosTransactionLine.reporting_date <= max(days),
+    )
 
 
 def _shown(row: Any) -> date:
@@ -139,9 +195,7 @@ def _scope_query(
     """The range, register and search every view of the list shares —
     everything but the kind tab, so the tabs can count it."""
     query = db.query(PosTransaction).filter(
-        PosTransaction.store_id == store_id,
-        PosTransaction.reporting_date >= start,
-        PosTransaction.reporting_date <= end,
+        happened_between(store_id, start, end),
     )
     if register_id:
         query = query.filter(PosTransaction.register_id == register_id)
@@ -157,9 +211,7 @@ def _scope_query(
         line_hits = (
             db.query(PosTransactionLine.transaction_id)
             .filter(
-                PosTransactionLine.store_id == store_id,
-                PosTransactionLine.reporting_date >= start,
-                PosTransactionLine.reporting_date <= end,
+                lines_near(db, store_id, start, end),
                 func.lower(PosTransactionLine.description)
                 .contains(needle.lower()),
             )
@@ -255,11 +307,7 @@ def list_transactions(
     query = scope.filter(tab)
     rows = (
         query
-        .order_by(
-            PosTransaction.reporting_date.desc(),
-            _event_time().desc(),
-            PosTransaction.id.desc(),
-        )
+        .order_by(own_time().desc(), PosTransaction.id.desc())
         .offset((page - 1) * per_page)
         .limit(per_page)
         .all()

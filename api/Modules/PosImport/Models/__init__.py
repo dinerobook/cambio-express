@@ -16,7 +16,7 @@ from typing import Any
 
 from sqlalchemy import (
     BigInteger, Boolean, Column, Date, DateTime, Float, ForeignKey,
-    Index, Integer, LargeBinary, String, Time, UniqueConstraint, false,
+    Index, Integer, LargeBinary, String, Time, UniqueConstraint, false, func,
 )
 from sqlalchemy.orm import Mapped, declared_attr, mapped_column, relationship
 
@@ -242,9 +242,11 @@ class PosTransaction(Base):
     refunded or voided, so events are now persisted alongside the
     aggregates they feed.
 
-    These rows are DERIVED, never authored: every (re)commit of a
-    business day rebuilds them from the staged originals, the same
-    self-healing posture as ``PosItemDaySale`` and ``HourlySale``.
+    These rows are DERIVED, never authored: a transaction is listed
+    the moment its file comes in (``Services/arrivals.py``, marked
+    ``unbooked``), and every (re)commit of a business day rebuilds the
+    day's rows from the staged originals, the same self-healing
+    posture as ``PosItemDaySale`` and ``HourlySale``.
     ``source_file`` is what makes that idempotent: the event's own
     name (its file's, or ``<file>#<n>`` for the n-th event of a
     combined file), so re-parsing replaces rather than duplicates.
@@ -282,6 +284,13 @@ class PosTransaction(Base):
         Boolean, nullable=False, default=False, server_default=false(),
     )
     source_file   = Column(String(120), nullable=False)
+    # True while its register day is not booked: listed like any other,
+    # and read by no figure of the books (Services/arrivals.py, owner
+    # 2026-12-28). A stored row says its day is booked only when this is
+    # False. For the books' own readers: no list asks for it or shows it.
+    unbooked      = Column(
+        Boolean, nullable=False, default=False, server_default=false(),
+    )
     # sale | refund | void | other | financial
     kind          = Column(String(16), nullable=False, default="")
     register_id   = Column(String(20), nullable=False, default="")
@@ -309,8 +318,8 @@ class PosTransaction(Base):
     # deposit whose sale / refund completion exists is ``superseded``:
     # kept so the viewer shows it, left out of every money total.
     # ``superseded_by_file`` names the completion by its file, not
-    # its id — a day rebuild re-creates rows with new ids, and the
-    # two halves can sit on different business days.
+    # its id — a day rebuild writes its rows anew, and the two halves
+    # can sit on different business days.
     linked_reason         = Column(String(30), nullable=False, default="")
     linked_register_id    = Column(String(20), nullable=False, default="")
     linked_transaction_no = Column(String(30), nullable=False, default="")
@@ -342,6 +351,12 @@ class PosTransaction(Base):
         Index(
             "ix_retail_pos_transaction_dated_by_period",
             "store_id", "dated_by_period",
+        ),
+        # Retail → Transactions lists by the transaction's own time
+        # (Services/transactions.py ``own_time``).
+        Index(
+            "ix_retail_pos_transaction_own_time", "store_id",
+            func.coalesce(ended_at, started_at, reporting_date),
         ),
     )
 

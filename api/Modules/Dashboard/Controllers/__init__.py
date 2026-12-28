@@ -119,17 +119,17 @@ def _top_departments(
 def _register_activity(
     db: Session, store_id: int, today: date,
 ) -> dict[str, Any] | None:
-    """What the register itself did on the latest booked day
-    (D-4): ticket count, voids, refunds, and fuel.
+    """What the register itself did on the latest day it sent
+    transactions of (D-4): ticket count, voids, refunds, and fuel.
+    They come in one by one, so on an open day it is that day so far.
 
     Every competitor's dashboard leads with these because they are
     the numbers a manager scans for trouble — a void count that
     jumps, a refund that should not be there. We have had the data
     since transactions were persisted; this surfaces it.
 
-    ``None`` until the store has booked a business day from its
-    register, so a store that keys its book by hand never sees an
-    empty block.
+    ``None`` until the register has sent a transaction, so a store
+    that keys its book by hand never sees an empty block.
 
     Fuel gallons deliberately exclude cancelled lines, like every
     other total in this codebase: a voided pump sale did not move
@@ -152,19 +152,19 @@ def _register_activity(
         counts_toward_sales,
     )
 
-    # The day the books show it on (one date for a register day).
-    latest = (
-        db.query(PosTransaction.reporting_date)
-        .filter(
-            PosTransaction.store_id == store_id,
-            PosTransaction.reporting_date.isnot(None),
-        )
-        .order_by(PosTransaction.reporting_date.desc())
-        .first()
+    # The day the books show it on (one date for a register day). A sale
+    # rung after tonight's close carries tomorrow's: it does not take
+    # today's figures off the page.
+    latest = db.query(PosTransaction.reporting_date).filter(
+        PosTransaction.store_id == store_id,
+        PosTransaction.reporting_date.isnot(None),
+    ).order_by(PosTransaction.reporting_date.desc())
+    target = (
+        latest.filter(PosTransaction.reporting_date <= today).limit(1).scalar()
+        or latest.limit(1).scalar()
     )
-    if latest is None:
+    if target is None:
         return None
-    target = latest[0]
 
     # A fuel prepay deposit its completion superseded is the same
     # ticket rung twice: the completion restates it in full, so

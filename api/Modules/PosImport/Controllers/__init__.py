@@ -17,8 +17,10 @@ Mounts at `/api/v2/posimport/*`:
                         Manager? Yes or 401, nothing else
                         (``advanced_code.py``).
   POST /agent/upload    one register file per call (own key): staged,
-                        and a business day books itself once the
-                        register's day rolls (``agent.py``).
+                        a business day books itself once the
+                        register's day rolls (``agent.py``), and its
+                        transactions are listed at once
+                        (``arrivals.py``).
   POST /agent/upload-boinbox
                         one file of Passport's BOInBox per call (same
                         key): kept to be looked at, books nothing
@@ -30,6 +32,7 @@ upload any more (owner, 2026-12-16: the Register import page went);
 every file arrives through DineroBook Manager. Every mutation records
 an operator-audit row (invariant #7).
 """
+import logging
 from typing import Any
 
 from fastapi import (
@@ -71,6 +74,8 @@ from api.Modules.PosImport.Requests import (
     PosTransactionListResponse,
 )
 from api.Modules.PosImport.Services.advanced_code import opens_advanced
+from api.Modules.PosImport.Services.agent import StageResult
+from api.Modules.PosImport.Services.arrivals import ask_again, list_arrivals
 from api.Modules.PosImport.Services.boinbox import stage_boinbox_file
 from api.Modules.PosImport.Services.pairing import (
     PAIRING_TTL,
@@ -98,6 +103,8 @@ from api.Modules.PosImport.Services import (
     stage_journal_file,
     wait_for_staging,
 )
+
+_log = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/posimport", tags=["posimport"])
 
@@ -288,6 +295,20 @@ def _uploading_store(db: Session, key: str) -> int | JSONResponse:
     return store_id
 
 
+def _list_arrivals(db: Session, store_id: int, result: StageResult) -> None:
+    """The upload's transactions on Retail → Transactions, as its own
+    step with its own commit: when it fails, the file and the booking
+    are saved already and the next upload lists what this one could
+    not."""
+    try:
+        list_arrivals(db, store_id, result)
+        db.commit()
+    except Exception:
+        db.rollback()
+        ask_again(store_id)
+        _log.exception("transactions of store %s not listed", store_id)
+
+
 @router.post("/agent/upload", response_model=AgentUploadResponse)
 @_rate_limiter.limit("120/minute;6000/hour")
 def agent_upload_route(
@@ -301,7 +322,8 @@ def agent_upload_route(
     enumeration hints). Idempotent per filename so retries are
     free. Commits its own transactions: the file first, so it is kept
     whatever happens next, then what it makes due
-    (``book_after_upload``). Staging isn't an operator mutation, so
+    (``book_after_upload``), then its transactions on the list
+    (``_list_arrivals``). Staging isn't an operator mutation, so
     there's no audit row to co-commit. A store closed to uploads
     (``_uploading_store``) stages and books nothing."""
     store_id = _uploading_store(db, x_agent_key)
@@ -318,6 +340,7 @@ def agent_upload_route(
     db.commit()
     book_after_upload(db, store_id, result)
     db.commit()
+    _list_arrivals(db, store_id, result)
     fill_daily_book(db, store_id, result)
     db.commit()
     return AgentUploadResponse(

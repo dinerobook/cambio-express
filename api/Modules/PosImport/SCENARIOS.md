@@ -49,3 +49,66 @@ Known, and left as it is:
   with, so an older copy that has lines is taken. None of the real
   reports was empty (the tank report always is, and nothing of it is
   kept).
+
+# A transaction that comes in: every case
+
+**The rule (owner, 2026-12-28): Retail → Transactions has nothing to do
+with the day close or with booking.** A transaction is listed the moment
+its file comes in, under its own date and time (its end, else its start).
+The books (day closes, Item movement, stock, Daily book) read a day only
+once it is booked, as before. Written by `Services/arrivals.py`; the
+date is `own_time` in `Services/transactions.py`. Tests: `test_arrivals.py`,
+`test_arrivals_random.py`, `test_reporting_date.py` and
+`test_arrivals_migration.py` in `tests/Modules/PosImport/`, and the page's
+own in `frontend/src`.
+
+| What happens | What is right | Test |
+|---|---|---|
+| A sale on a day still open | Listed at once with its items and payments, on the Items tab too. Closes, Item movement and Daily book do not change, the day is not "booked" | `test_an_open_day_is_listed_and_the_books_do_not_move` |
+| The day has a department number nobody set up | Listed all the same. Once the number is set up the day books: nothing twice, the same ids | `test_a_day_with_a_number_not_set_up_is_listed` |
+| Someone closed the day by hand | Listed. The day stays theirs, never booked beside what they typed | `test_a_day_closed_by_hand_is_listed` |
+| Somebody ties the page to booking again | This test fails | `test_the_page_never_asks_whether_a_day_is_booked` |
+| The next day's first sale comes | The day is booked, every transaction once, and a link to one still opens it | `test_the_next_days_first_sale_books_the_day_once` |
+| A refund, a void, a no sale, training mode | Each listed; the total adds sales and refunds only | `test_every_kind_is_listed` |
+| A fuel prepay: deposit and completion in any order, a void one, chains of three (also over the day close), a cancelled one (its file first too), on the next register day | Always what booking the day writes: one of them counted | `test_a_prepay_is_listed_as_booking_writes_it_in_any_order` |
+| One of two equal deposits is cancelled and its day booked, then the other's file comes | The other counts | `test_a_cancelled_prepay_replaces_one_deposit_only` |
+| Both halves in one combined file | Counted once | `test_a_prepay_in_one_combined_file` |
+| The completion of a deposit whose day is booked | The day is booked again without the deposit, the completion is listed | `test_a_completion_of_a_booked_days_deposit` |
+| The same file again, the same transaction in another file or in a combined one | Listed once | `test_the_same_transaction_again_is_listed_once` |
+| A cut off file, then the whole one | Its transactions, each once | `test_a_cut_off_file_sent_again_whole` |
+| A copy with more readable transactions than the first | Its transactions take the place of the listed ones | `test_a_copy_with_more_transactions_replaces_the_listed_ones` |
+| A sale of a day already booked | Listed at once; in the books when the day is booked again, once | `test_a_late_sale_is_listed_at_once_and_counted_once` |
+| A new computer sends old days too, all listed at once | Each is booked all the same, one per upload | `test_days_older_than_the_auto_book_window_are_booked_one_per_upload` |
+| A day waits for its department number; the next day is booked and its drawer count typed | The count stays with its day when the first one is booked | `test_the_drawer_count_stays_with_its_day` |
+| One file cannot be listed | The others are; the file is kept and the day books with it | `test_one_file_that_cannot_be_listed_stops_nothing` |
+| The whole listing step fails | The file is kept, the booking stands, the next upload lists both | `test_a_listing_that_fails_whole_is_made_up_by_the_next_upload` |
+| Files that came before this release | The next uploads list them, 100 files at a time, the newest first, 31 days back | `test_what_came_before_this_release_is_listed_by_the_next_upload` |
+| Two stores with the same numbers and file names | Each its own | `test_two_stores_keep_their_own` |
+| Two register days on one date, one booked and one open | The books of that date hold the booked one only | `test_a_neighbour_day_never_counts_an_open_days_sales` |
+| Stock counted this morning, a sale this afternoon | The shelf moves when the day is booked, as before | `test_the_stock_reads_booked_sales_only` |
+| Random stores, every kind of file late, twice and out of order | After every upload the books are what they are without the listing | `test_the_books_are_the_same_with_the_listing` |
+| A sale after tonight's close | On the page tonight, in tomorrow's Daily book; the Items tab and both searches the same | `test_a_sale_after_the_close_is_under_its_own_date` |
+| The Dashboard's register tile after tonight's close | Stays on today until tomorrow | `test_the_dashboard_stays_on_today_after_tonights_close` |
+| A register day over two dates | Each sale under its own date; one date in the books | `test_a_register_day_over_two_dates_is_split_by_each_sale` |
+| The same, the day seen on every page | The books on the majority date, Transactions by each sale | `test_store_b_day_shows_on_its_majority_date_everywhere` |
+| Nobody closed the register for three dates | Each sale under its own | `test_a_day_nobody_closed_for_three_dates` |
+| It began before midnight and ended after; it has no end; it has no time at all | The date it ended; the date it began; the date the books have | `test_the_end_says_it_then_the_start_then_the_books` |
+| 12:00:00 AM and 11:59:59 PM | In the range of their date, and in no other | `test_a_range_takes_its_first_and_its_last_minute` |
+| A store with no timezone, or any | The register's own clock decides | `test_the_date_is_the_registers_own_in_any_timezone` |
+| The day's close report comes after the next day's first sales | The date of the books moves, the page does not | `test_a_late_close_report_moves_the_books_and_never_the_page` |
+| The release goes live, twice, and back | Rows of before count as booked; going back takes the unbooked ones off | `test_up_twice_and_down` |
+| The page is open while a sale comes in | It appears by itself within 30 seconds; a range in the past does not ask again | `posimport: asks again while the range reaches today` |
+| A sale comes in while the CSV is being made | The file is read again: no row twice, none lost | `csv: reads a list that grew meanwhile again` |
+
+Known, and left as it is:
+
+- **A late completion of a deposit that is booked on the same register
+  day** (its file came after the next day's first sale). Both count in
+  the total of the page until the day is booked again: the store's next
+  upload, ten seconds later at the earliest, or once the department
+  number it waits for is set up.
+- **A day with nothing but a deposit that was completed on the next
+  register day** has nothing to book. Its deposit stays listed, marked as
+  replaced.
+- **A file that could not be listed on its own** is tried again when the
+  server starts again, and written when its day is booked.

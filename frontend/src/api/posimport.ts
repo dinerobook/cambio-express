@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { api, ApiError, apiErrorMessage } from "../lib/api";
+import { todayIso } from "../lib/datetime";
 import type { components } from "./openapi";
 import { t, type MessageKey } from "../i18n";
 
@@ -212,6 +213,13 @@ export function fetchPosTransactionsPage(
   );
 }
 
+/** The register's sales come in one by one: a range that reaches today
+ *  asks again by itself, while the page is in front of somebody. */
+const comesIn = (end: string) => ({
+  refetchInterval: end >= todayIso() ? 30_000 : false as const,
+  refetchIntervalInBackground: false,
+});
+
 /** `enabled` false holds the request (a range the page refused). */
 export function useTransactions(params: PosTransactionQuery, enabled = true) {
   const qs = posTransactionsQs(params);
@@ -221,6 +229,7 @@ export function useTransactions(params: PosTransactionQuery, enabled = true) {
     queryKey: ["posimport", "transactions", qs],
     queryFn: () => fetchPosTransactionsPage(params),
     placeholderData: (prev) => prev,
+    ...comesIn(params.end),
   });
 }
 
@@ -303,5 +312,6 @@ export function useTransactionLines(params: PosLineQuery, enabled = true) {
     queryKey: ["posimport", "transaction-lines", qs],
     queryFn: () => fetchPosLinesPage(params),
     placeholderData: (prev) => prev,
+    ...comesIn(params.end),
   });
 }
