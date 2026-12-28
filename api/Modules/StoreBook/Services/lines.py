@@ -19,7 +19,9 @@ stores show different sets). So, per store:
   store's own still takes the departments put on it.
 * Built-in lines (``FIELD_GROUPS``): Opening balance and Closing cash
   are always on, the register's extra day close lines start off
-  (``DEFAULT_OFF_FIELDS``), every other line starts on.
+  (``DEFAULT_OFF_FIELDS``), every other line starts on. EBT, House
+  account and Loyalty rewards are on while a payment type number is on
+  them (``_starts_off``).
 * **Rename** its own line, and **delete** one that nothing uses yet
   (no money on any day, no register figure, no department on it).
   Anything else is hidden instead, so no figure loses its line.
@@ -48,7 +50,7 @@ from api.Modules.DayClose.Models import Department
 from api.Modules.StoreBook.Models import (
     ACCOUNT_CATEGORIES, ALWAYS_ON_FIELDS, BUILTIN_CATEGORY, BUILTIN_CODES,
     COLUMN_CATEGORY, DEFAULT_OFF_FIELDS, FIELD_COLUMN, FIELD_GROUPS,
-    LINE_SOURCES, NOT_IN_TOTAL_FIELDS, WORKED_SOURCES,
+    LINE_LABELS, LINE_SOURCES, NOT_IN_TOTAL_FIELDS, WORKED_SOURCES,
     StoreBookLine, StoreDailyEntry, StoreDailyEntryOriginal,
     StoreDailyLineValue, StorePaymentType, line_id_of, line_key,
 )
@@ -88,9 +90,33 @@ def own_lines(db: Session, store_id: int) -> list[StoreBookLine]:
     )
 
 
+def _starts_off(db: Session, store_id: int) -> set[str]:
+    """The built-in lines that are off in this store until it says
+    otherwise: ``DEFAULT_OFF_FIELDS``, but a payment line (EBT, House
+    account, Loyalty rewards) is on while a payment type number is on
+    it. Never by what the register sent: a line that comes and goes with
+    the money leaves its money behind on a day sent again.
+
+    One the store already has a line of its own for ("EBT", typed by
+    hand before the register filled the book) stays off until a person
+    switches it on, or the same money would be typed there and filled
+    here; until then the day names it."""
+    from api.Modules.StoreBook.Services.payment_types import (
+        payment_places, placed_lines,
+    )
+    named = {
+        str(line.name or "").lower() for line in own_lines(db, store_id)
+        if line.column == "tenders" and not line.hidden
+    }
+    return set(DEFAULT_OFF_FIELDS) - {
+        key for key in placed_lines(payment_places(db, store_id))
+        if LINE_LABELS.get(key, "").lower() not in named
+    }
+
+
 def off_lines(db: Session, store_id: int) -> set[str]:
     """The built-in lines this store has off: its own choice, else
-    the line's default (``DEFAULT_OFF_FIELDS``)."""
+    the line's default (``_starts_off``)."""
     chosen = {
         str(k): bool(h) for k, h in db.query(
             StoreBookLine.builtin_key, StoreBookLine.hidden,
@@ -100,20 +126,21 @@ def off_lines(db: Session, store_id: int) -> set[str]:
         )
         if str(k) in FIELD_COLUMN
     }
+    starts_off = _starts_off(db, store_id)
     return {
         key for key in FIELD_COLUMN
-        if key not in ALWAYS_ON_FIELDS
-        and chosen.get(key, key in DEFAULT_OFF_FIELDS)
+        if key not in ALWAYS_ON_FIELDS and chosen.get(key, key in starts_off)
     }
 
 
 def _holds_something(entry: StoreDailyEntry | None, key: str) -> bool:
-    """True when this day has money or a register figure on ``key``."""
+    """True when this day has money on ``key``, its own or a register
+    figure; 0.00 is an empty box."""
     if entry is None:
         return False
     if get_cents(entry, key):
         return True
-    return any(o.field_key == key for o in entry.originals)
+    return any(o.field_key == key and o.amount_cents for o in entry.originals)
 
 
 def layout_for(
@@ -463,7 +490,7 @@ def update_line(
             db.query(StoreBookLine)
             .filter_by(store_id=store_id, builtin_key=key).first()
         )
-        default = key in DEFAULT_OFF_FIELDS
+        default = key in _starts_off(db, store_id)
         before = bool(row.hidden) if row is not None else default
         if hidden == before:
             return ""

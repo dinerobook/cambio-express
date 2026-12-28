@@ -13020,7 +13020,7 @@
       },
       "FuelCardRow": {
         "additionalProperties": false,
-        "description": "One book day's card money the jobber holds, for one payment\nnumber (named as the store named it on Payment types).",
+        "description": "One book day's card money the jobber holds, for one payment\nnumber (named as on Chart of accounts \u2192 Payment types).",
         "properties": {
           "code": {
             "title": "Code",
@@ -28949,7 +28949,7 @@
       },
       "StoreBookPaymentType": {
         "additionalProperties": false,
-        "description": "One register payment type number on the Chart of accounts page.\n`place` is where it goes (null: not placed, the day lists it and\nthe bell asks for it) and `line` the Daily book line that is (null:\nno line); `last_*` is the latest business day it was on and its amount\nthat day (null when the store set it but it never came).",
+        "description": "One register payment type number on the Chart of accounts page:\nthe store's own answer, or the ready-made one every store starts\nwith. `place` is where it goes (null: not placed, the day lists it and\nthe bell asks for it) and `line` the Daily book line that is (null:\nno line); `last_*` is the latest business day it was on and its amount\nthat day (null when the register never sent it).",
         "properties": {
           "code": {
             "title": "Code",
@@ -66642,7 +66642,7 @@
     },
     "/storebook/payment-types/{code}": {
       "delete": {
-        "description": "Take a payment type number typed by mistake off the list. One\nthe register has sent is refused (409).",
+        "description": "Take a payment type number this store does not have off the\nlist: one typed by mistake, or one every store starts with. One the\nregister has sent is refused (409).",
         "operationId": "storebook_payment_type_delete_route_storebook_payment_types__code__delete",
         "parameters": [
           {

@@ -25,30 +25,36 @@ export default function StoreBookSetupSteps({
   const canAdd = canDo("departments.create");
   const numbers = useMissingDepartmentNumbers(canAdd);
   // null = not known (this person may not ask, or the answer failed):
-  // the step is left out, never ticked.
+  // the step is left out, never ticked, but for a store with no
+  // department at all.
   const missing = canAdd ? numbers.data?.numbers.length ?? null : null;
+  // A new store: the register cannot fill a day without them, so it is
+  // never "everything is set up" (its payment types are, from the start).
+  const noDepartments = data.departments.length === 0;
   const waiting = waitingDepartments(data).length;
   const unplaced = data.payment_types.filter((p) => p.place == null).length;
-  // A new store, before the first day close: none is here yet.
+  // A store that deleted all six it started with.
   const noPayments = data.payment_types.length === 0;
 
   if (canAdd && numbers.isLoading) return null;
 
-  const next = missing ? "numbers" : waiting ? "lines" : "payments";
+  const next = missing || noDepartments ? "numbers" : waiting ? "lines" : "payments";
   const tone = (key: string) => (key === next ? "primary" : "secondary");
 
   const steps = [
-    ...(missing == null ? [] : [{
-      key: "numbers", left: missing,
-      todo: tn("coa.steps.numbers", missing, fmtNumber),
+    ...(missing == null && !noDepartments ? [] : [{
+      key: "numbers", left: missing || (noDepartments ? 1 : 0),
+      todo: missing
+        ? tn("coa.steps.numbers", missing, fmtNumber) : t("coa.steps.numbersNone"),
       done: t("coa.steps.numbersDone"),
-      action: (
+      // Only for a person who can add one there.
+      action: canAdd && (
         <ButtonLink to="/account/departments" tone={tone("numbers")}>
           {t("coa.steps.numbersGo")}
         </ButtonLink>
       ),
     }]),
-    {
+    ...(noDepartments ? [] : [{
       key: "lines", left: waiting,
       todo: tn("coa.steps.lines", waiting, fmtNumber),
       done: t("coa.steps.linesDone"),
@@ -57,7 +63,7 @@ export default function StoreBookSetupSteps({
           {t("coa.steps.linesGo")}
         </Button>
       ),
-    },
+    }]),
     {
       key: "payments", left: noPayments ? 1 : unplaced,
       todo: noPayments
@@ -87,7 +93,8 @@ export default function StoreBookSetupSteps({
                   {s.left === 0 ? <TickIcon /> : i + 1}
                 </span>
                 <span className={styles.text}>{s.left === 0 ? s.done : s.todo}</span>
-                {s.left > 0 && <span className={styles.action}>{s.action}</span>}
+                {s.left > 0 && s.action
+                  && <span className={styles.action}>{s.action}</span>}
               </li>
             ))}
           </ol>

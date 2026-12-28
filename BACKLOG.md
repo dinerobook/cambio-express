@@ -624,7 +624,9 @@ fixtures of the same shape (`tests/Modules/PosImport/movement_fixtures.py`).
       accounts page's Payment types tab says what each register number
       is (cash, card, pump, none); the bell names a number nobody set
       (`api/Modules/StoreBook/CLAUDE.md`). A store adds one itself, and
-      one may have a line of its own in Out (owner, 2026-12-24).
+      one may have a line of its own in Out (owner, 2026-12-24). Every
+      store starts with the six usual numbers set up (owner,
+      2026-12-28); it changes them, or deletes them with the Delete box.
 - [x] A department's discounts and refunds can go on their own lines
       (#1160, 2026-12-17).
 - [x] Fuel book (owner, 2026-11-28; flag `fuel_book`): `/fuel` with
@@ -645,8 +647,9 @@ fixtures of the same shape (`tests/Modules/PosImport/movement_fixtures.py`).
       a staff user only some stores; the store side's own roles
       discussion (owner, next).
 - [ ] Before switching `register_day_book` on beyond the first store:
-      check a second site against its current back office, and set the
-      store's payment numbers first. Settled since: which date a period
+      check a second site against its current back office, and first
+      compare its six ready-made payment numbers with Passport's Tender
+      Code Report and set the others. Settled since: which date a period
       belongs to (the date holding most of it, #1150 / #1157) and closing
       cash (counted cash in the box, the register's expected figure
       under it).

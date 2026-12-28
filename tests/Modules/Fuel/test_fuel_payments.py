@@ -76,6 +76,41 @@ def test_the_jobber_holds_every_card_inside_and_at_the_pump():
         assert o.due_cents == 2_120_970 - o.cards_cents
 
 
+def test_ready_made_card_numbers_are_the_jobbers():
+    """A store that never opened Payment types: every store starts with
+    the six usual numbers (StoreBook SCENARIOS). One without the
+    register's day close has no page to change them on, so none is
+    taken for a card there."""
+    from api.Modules.Billing.Models import StoreFeatureOverride
+    from api.Modules.StoreBook.Services.payment_types import (
+        delete_payment_type,
+    )
+    sent = {"1": 100_000, "3": 48_699, "4": 85_740, "8": 700,
+            "202": 97_223, "203": 31_849}
+    with db_session():
+        sid, other = _store("fp-ready"), _store("fp-ready-changed")
+        no_feed = _store("fp-ready-no-feed")
+        _cards(no_feed, D, sent)
+        assert open_items(db.session, no_feed).cards == []
+        for store_id in (sid, other):
+            db.session.add(StoreFeatureOverride(
+                store_id=store_id, flag_key="register_day_book", enabled=True))
+        db.session.commit()
+        _cards(sid, D, sent)
+        assert {(r.code, r.name, r.gross_cents)
+                for r in open_items(db.session, sid).cards} == {
+            ("3", "Credit card", 48_699), ("4", "Debit card", 85_740),
+            ("202", "Pump credit", 97_223), ("203", "Pump debit", 31_849),
+        }
+        # Made cash, or deleted: not the jobber's.
+        save_payment_types(db.session, other, [
+            {"code": "3", "place": "cash", "name": "Check"}], user_id=None)
+        delete_payment_type(db.session, other, "203")
+        db.session.commit()
+        _cards(other, D, sent)
+        assert {r.code for r in open_items(db.session, other).cards} == {"4", "202"}
+
+
 def test_a_fee_takes_off_the_card_money_and_a_fee_of_its_own_adds():
     with db_session():
         sid, _reg = _ready("fp-fees")

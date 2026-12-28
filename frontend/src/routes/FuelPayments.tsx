@@ -32,7 +32,7 @@ import styles from "./FuelPayments.module.css";
 
 const money = (cents: number) => fmtMoney2(cents / 100);
 const cardKey = (r: FuelCardRow) => `${r.day}:${r.code}`;
-/** A card row by the name the store gave its payment number. */
+/** A card row by the name its payment number has on Payment types. */
 const cardLabel = (r: FuelCardRow) => (r.name
   ? t("fuel.pay.cardNamed", { name: r.name, code: r.code })
   : t("fuel.pay.number", { code: r.code }));

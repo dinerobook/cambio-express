@@ -83,9 +83,10 @@ audited. The same number from the same payee is refused (409).
 ## Payments (owner, 2026-12-15)
 `Services/payments.py`, Fuel → Payments tab. The jobber holds the card
 money of **every** card the store takes, inside and at the pump (owner:
-"saare cards"): the register payment numbers the store placed as `card`
-or `pump` on Chart of accounts → Payment types, named as the store named
-them. One card row per book day and payment number:
+"saare cards"): the register payment numbers that are `card` or `pump`
+on Chart of accounts → Payment types (3, 4, 202 and 203 until the store
+says otherwise; read through `payment_places`), named as they are named
+there. One card row per book day and payment number:
 
     net  = gross − fee              (fee optional, empty = 0)
     due  = unpaid invoices − unpaid card rows' net + fees of their own

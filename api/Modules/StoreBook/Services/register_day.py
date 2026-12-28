@@ -65,9 +65,10 @@ The rules, checked to the cent on three real days (5-7 Dec 2025):
   the numbers are each store's own Passport setup: the store says what
   each is (``payment_types``, the Chart of accounts page). A card
   number is added to Cards, one paid at the pump to Gas POS cards;
-  cash and "none" go on no line. A number the store never set is
-  reported in ``unplaced`` and put on no line (no starting guess,
-  owner 2026-12-15; the bell asks for it).
+  cash and "none" go on no line. Every store starts with the six usual
+  numbers set up (owner, 2026-12-28); any other one nobody set is
+  reported in ``unplaced`` and put on no line (never guessed, owner
+  2026-12-15; the bell asks for it).
 * **Payment lines are filled from the payment numbers and nothing
   else** (owner, 2026-12-25: "number se hi pharo"), as other back
   offices do. The register's own ``outsideFuelSales`` total is not
@@ -88,7 +89,7 @@ The rules, checked to the cent on three real days (5-7 Dec 2025):
 * **A line the store switched off** (``lines.off_lines``) is never
   filled.
 * **EBT, Loyalty rewards and House account** (owner, 2026-12-16, P9 /
-  P7) take the numbers the store placed there, like Cards; each is a
+  P7) take the payment numbers that are there, like Cards; each is a
   register line only once a number is placed on it.
 * **Days before the switch** (owner, 2026-12-16, P16 part 2): a day
   before the store day the flag was first switched on
@@ -140,7 +141,7 @@ from api.Modules.StoreBook.Services.accounts import (
 )
 from api.Modules.StoreBook.Services.lines import off_lines
 from api.Modules.StoreBook.Services.payment_types import (
-    line_of, place_of, placed_lines, saved_places,
+    line_of, payment_places, place_of, placed_lines,
 )
 
 REGISTER_DAY_FLAG = "register_day_book"
@@ -204,7 +205,8 @@ class RegisterDay:
     # whose type has no line of its own.
     unplaced: list[RegisterItem] = field(default_factory=list)
     # Money for a line the store switched off, by line: never put on a
-    # new day (it is in ``unplaced`` too), kept on a day that has it.
+    # new day (it is in ``unplaced`` too), kept on a day that has it
+    # while the register still says the same (``_kept``).
     switched_off: dict[str, int] = field(default_factory=dict)
     # Shown, never used (owner, 2026-12-15): Taxable and Non tax as the
     # merchandise departments add up, by their setup's ``is_taxable``.
@@ -344,7 +346,7 @@ def register_lines(db: Session, store_id: int) -> list[str]:
     targets = list(targets_for(db, store_id, departments.values()).values())
     lines = {
         "sales_tax", "paid_out_purchases",
-        *REGISTER_EXTRAS, *placed_lines(saved_places(db, store_id)),
+        *REGISTER_EXTRAS, *placed_lines(payment_places(db, store_id)),
     }
     if splits_by_tax_report(targets):
         lines |= {TAXABLE_LINE, NON_TAXABLE_LINE}
@@ -541,7 +543,7 @@ def register_day(db: Session, store_id: int, day: date) -> RegisterDay:
     # ── Payouts and payment types (MSM) ─────────────────────
     payouts = 0
     payments: dict[str, int] = {}
-    places = saved_places(db, store_id)
+    places = payment_places(db, store_id)
     by_number = placed_lines(places)
     extras = {line: 0 for line in REGISTER_EXTRAS if line not in off}
     for report in _by_report(msm):
@@ -632,20 +634,25 @@ def _out_of_taxed(dept: Department, line: str, places: dict[str, str]) -> bool:
 
 
 def is_pending(entry: StoreDailyEntry, figures: RegisterDay) -> bool:
-    """True when the register has figures the sheet has not taken:
-    a line with no recorded original, one whose original differs (a
-    day never pulled, a report the register sent again, a department
-    put on another line), gallons that came later, a box left empty, or
-    a line it filled and no longer does (one the store only switched off
-    keeps them)."""
+    """True when the register has figures the sheet has not taken: a
+    day never pulled, a line whose figure is not the one recorded (a
+    report the register sent again, a department put on another line),
+    gallons that came later, a box left empty, or a line it filled and
+    no longer does (``_kept`` says which keep their money). On a
+    day it filled, 0 is no news, on a line that came since or on one
+    that is gone (a number or department put on it or taken off later):
+    such a day, a locked one too, has nothing to take."""
     if not figures.ready:
         return False
     gallons = figures.counts.get(GALLONS_FIELD)
     if gallons is not None and gallons != original_gallons(entry):
         return True
+    if not any(row.source == IMPORT_SOURCE for row in entry.originals):
+        return bool(figures.values)
     recorded = originals_for(entry)
     if any(
-        recorded.get(line) != cents for line, cents in figures.values.items()
+        recorded.get(line, 0) != cents
+        for line, cents in figures.values.items()
     ):
         return True
     zeros = typed_zeros(entry)
@@ -654,12 +661,24 @@ def is_pending(entry: StoreDailyEntry, figures: RegisterDay) -> bool:
         for line, cents in figures.values.items()
     ):
         return True
+    kept = _kept(entry, figures)
     return any(
         row.source == IMPORT_SOURCE and row.field_key != GALLONS_FIELD
-        and row.field_key not in figures.values
-        and row.field_key not in figures.switched_off
+        and row.amount_cents and row.field_key not in figures.values
+        and row.field_key not in kept
         for row in entry.originals
     )
+
+
+def _kept(entry: StoreDailyEntry, figures: RegisterDay) -> set[str]:
+    """The lines a filled day keeps only because the store switched them
+    off since. Not one whose figure the register sent again changed: its
+    money may be on another line now, and would be on both."""
+    recorded = originals_for(entry)
+    return {
+        line for line, cents in figures.switched_off.items()
+        if recorded.get(line) == cents
+    }
 
 
 def pull_register_day(db: Session, entry: StoreDailyEntry) -> RegisterDay:
@@ -691,7 +710,7 @@ def pull_register_day(db: Session, entry: StoreDailyEntry) -> RegisterDay:
 def _take(db: Session, entry: StoreDailyEntry, figures: RegisterDay) -> None:
     apply_import(
         db, entry, figures.values, source=IMPORT_SOURCE,
-        counts=figures.counts, complete=True, keep=figures.switched_off,
+        counts=figures.counts, complete=True, keep=_kept(entry, figures),
     )
 
 

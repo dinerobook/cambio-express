@@ -234,7 +234,7 @@ class FuelInvoiceResponse(BaseModel):
 
 class FuelCardRow(BaseModel):
     """One book day's card money the jobber holds, for one payment
-    number (named as the store named it on Payment types)."""
+    number (named as on Chart of accounts → Payment types)."""
     model_config = ConfigDict(extra="forbid")
 
     day: str

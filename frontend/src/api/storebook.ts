@@ -144,7 +144,7 @@ export async function saveStoreBookAccounts(changes: {
   });
 }
 
-/** Take a payment type number typed by mistake off the list. */
+/** Take a payment type number this store does not have off the list. */
 export async function deleteStoreBookPaymentType(code: string): Promise<StoreBookAccounts> {
   return api<StoreBookAccounts>(
     `/api/v2/storebook/payment-types/${encodeURIComponent(code)}`,
