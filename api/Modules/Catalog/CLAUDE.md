@@ -210,9 +210,9 @@ Two steps, like the paper: somebody enters it, somebody compares it.
 - **The last thing said counts**, and that is the whole rule: a cost typed
   from today on, an invoice's from its own date on. Two cases need a word.
   Typed after the paper's date but before its Verify: the paper is said
-  last, so it is today's cost too. A newer invoice was verified already: an
-  older one typed late says its own days only, not today, and leaves the
-  item's case. An item an invoice makes or brings back always gets its
+  last, so it is today's cost too. A newer invoice (for a carton: of its
+  single) was verified already: an older one typed late says its own days
+  only, not today, and leaves the item's case. An item an invoice makes or brings back always gets its
   cost there. A deleted invoice's cost is the store's own, as if typed.
 - **An item's case** (how many it holds, its price, its discount) is
   written with the cost (`_put_case`). Bought by the piece says nothing

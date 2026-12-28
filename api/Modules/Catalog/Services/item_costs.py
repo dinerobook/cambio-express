@@ -11,7 +11,7 @@ then, so a sale of March is costed at March's cost
   goods go in the stock: what the lines of the item that go in now
   (``invoice_lines.going_in``) came to, free goods included, over how many
   single items that was, from the invoice's date on. It is today's cost
-  too, unless a newer invoice said one. Goods sent back never change a
+  too, unless a newer invoice said one (of the single, for a carton). Goods sent back never change a
   cost, and neither does an invoice where the item was all free.
 * **After that the invoice has nothing to do with it** (owner, 2026-12-28:
   "item aur uski cost ka invoice se koi lena dena nahi ha"): another date
@@ -178,10 +178,9 @@ def put_costs(
     changed: list[int] = []
     for root, members in families.items():
         it = bought[root]
-        newer = any(
-            by_bill not in (None, bill)
-            for item in members for by_bill in said.get(int(item.id), ())
-        )
+        # They cost what the single does: a paper of a carton from before
+        # it was one says nothing of the others.
+        newer = any(by_bill not in (None, bill) for by_bill in said.get(root, ()))
         for item in members:
             cents = it.cost_of(pack_size(item))
             if item.vendor_id is None and invoice.vendor.is_active:
@@ -193,9 +192,10 @@ def put_costs(
                 store_id=store_id, item_id=item.id, from_date=since,
                 cost_cents=cents, set_at=now, invoice_id=bill,
             ))
-            if not older and int(item.id) in said:
-                # A cost was typed after that day: this is said after it.
-                note_cost(db, item, cents)
+            if older != (int(item.id) in said):
+                # A cost typed after that day is said before this one;
+                # and an older paper leaves today as it is.
+                note_cost(db, item, int(item.cost_cents) if older else cents)
             if not older or not item.case_size:
                 _put_case(item, it)
             if not older and set_price_and_cost(

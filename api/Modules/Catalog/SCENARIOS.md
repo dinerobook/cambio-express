@@ -198,6 +198,7 @@ button is.
 | Deleted, and the paper only sent it back | Stays deleted | `test_what_only_went_back_brings_no_deleted_item_back` |
 | A carton linked, taken off, moved or deleted after Verify, then the date corrected | No shelf moves, and nothing is asked | `test_a_date_corrected_after_its_carton_was_set_up_another_way` |
 | Deleted after Verify | Stays deleted; the past stays | `test_an_item_deleted_after_verify_stays_deleted` `test_changed_and_verified_again_after_its_item_was_deleted` |
+| Verified, then more of it scanned under a code nobody knew, and that code given to it | Only what was scanned later goes in the stock and says the cost; what was in is not counted again | `test_a_code_that_turns_out_to_be_an_item_of_the_same_invoice` |
 | Added again after it was deleted | As new: no old cost, price or stock | `test_an_item_added_again_as_it_was_is_new_all_the_same` `test_a_deleted_item_an_invoice_brings_back_has_no_old_figure` |
 | It comes back dearer, its price typed beside the new cost | Decided: not under Prices to check | `test_the_price_typed_on_the_paper_is_decided_whatever_it_cost_before` |
 | It became a carton before Verify | Its goods go on the single's shelf | `test_an_item_that_became_a_carton_before_verify` |
@@ -252,6 +253,7 @@ button is.
 | Dated ahead, and verified today | Says the cost from today, as an invoice of today; what is delivered or typed after it is newer | `test_an_invoice_dated_ahead_and_one_of_today` `test_an_invoice_dated_ahead_never_beats_a_later_typed_cost` |
 | The paper comes to less than half a cent a piece | It says no cost | `test_an_invoice_that_says_no_cost_is_no_newer_one` |
 | An invoice deleted, then the next one verified | Says what the item costs today, whatever its date: the cost the deleted one left is the store's own | `test_after_verify_an_invoice_moves_no_cost` `test_a_deleted_older_invoice_is_never_todays_cost` |
+| A carton was bought on its own, then linked, and an older invoice of the single is typed late | The single decides: it is today's cost of both, unless a newer invoice of the single was there | `test_a_cartons_paper_from_before_it_was_one_holds_no_single_back` `test_an_older_paper_leaves_the_today_of_a_carton_linked_as_it_was` |
 | The cost box is emptied by hand | No cost, until somebody types one or the next invoice is verified, an older one too. A carton costs what the singles in it do | `test_a_cost_taken_off_by_hand_is_none` `test_a_carton_linked_with_its_cost_taken_off_costs_what_its_singles_do` `test_an_emptied_cost_is_filled_by_the_next_invoice` |
 | The cost went up | The price does not change by itself; it is listed until decided | `test_a_cost_that_went_up_is_listed_until_decided` |
 | A price group | One row, one decision | `test_a_price_group_is_one_row_and_one_decision` |
