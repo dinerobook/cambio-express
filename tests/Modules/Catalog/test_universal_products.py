@@ -547,6 +547,26 @@ def test_a_file_says_what_a_can_and_its_cartons_cost(client, test_store_id, said
             want[name] != was[name] for name in want)
 
 
+def test_the_same_file_says_the_same_whatever_came_before(client, test_store_id):
+    """Only cartons named: the first one speaks for the can, also when it
+    is the other one whose cost is new."""
+    from api.Modules.Catalog.Models import PriceBookItem
+    h = _admin(client, test_store_id)
+    ids = {}
+    for name, units in (("can", 1), ("ten", 10), ("two", 2)):
+        ids[name] = client.post("/api/v2/catalog/items", headers=h, json={
+            "pos_code": f"10000{len(ids)}", "name": name, "price": 90, "cost": 5 * units,
+            **({"pack_of_item_id": ids["can"], "pack_units": units} if units > 1 else {}),
+        }).json()["item"]["id"]
+    for two in (6, 7):
+        data = make_xlsx([HEADER, _row("100001", "ten", unit_cost=20, retail=90),
+                          _row("100002", "two", unit_cost=two, retail=90)])
+        assert _post_import(client, h, data, apply=True).status_code == 200
+        with db_session():
+            assert [db.session.get(PriceBookItem, i).cost_cents for i in ids.values()] == [
+                200, 2000, 100 * two]
+
+
 def test_update_existing_off_leaves_items_alone(client, test_store_id):
     h = _admin(client, test_store_id)
     client.post("/api/v2/catalog/items", headers=h, json={

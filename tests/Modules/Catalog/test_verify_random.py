@@ -88,15 +88,16 @@ class Said:
             self.say(item, self.clock.today, cents)
 
     def invoice(
-        self, bill: int, day: date, single: int, family: dict[int, int],
+        self, bill: int, day: date, about: set[int], family: dict[int, int],
     ) -> dict[int, bool]:
         """A paper was compared: what its goods that go in the stock now
-        say of a ``single`` and its cartons. Whose cost of today it is
-        now: all of them follow the single, so a paper of a carton from
-        before it was one holds nobody back."""
+        say of a single and its cartons. Whose cost of today it is now: a
+        newer paper ``about`` the single or what is on this one was there
+        or not. One of another carton, from before it was one, holds
+        nobody back."""
         today, since = self.clock.today, min(day, self.clock.today)
         newer = any(w.since > since and w.bill not in (None, bill)
-                    for w in self.words.get(single, []))
+                    for n in about for w in self.words.get(n, []))
         leads = {}
         for item, cents in family.items():
             if not cents:
@@ -187,7 +188,7 @@ class Paper:
             units = sum(x["n"] * x["case"] * HOLDS[x["item"]] for x in got)
             if not cents or not units:
                 continue
-            leads = self.said.invoice(bill.id, bill.day, shelf, {
+            leads = self.said.invoice(bill.id, bill.day, {shelf, *(x["item"] for x in got)}, {
                 n: int(cents * HOLDS[n] / units + 0.5) for n in here})
             for n, todays in leads.items():
                 cased = [x for x in got if x["item"] == n and x["case"] > 1 and x["each"]]
@@ -736,7 +737,9 @@ class Shop:
         want = {i: self.cost.get(i, 0) for i in now}
         papers = self.on_paper(bill) if saved.verified_now else {}
         for single, family in papers.items():
-            leads = self.said.invoice(int(bill.id), bill.invoice_date, single, family)
+            about = {single, *(int(x.item_id) for x in bill.lines if x.id in self.fresh
+                               and not x.is_return and x.item_id in family)}
+            leads = self.said.invoice(int(bill.id), bill.invoice_date, about, family)
             want.update({i: family[i] for i, todays in leads.items() if todays})
         assert now == want, ("what they cost", now, want)
         self.cost = now
@@ -1474,6 +1477,31 @@ def test_an_older_paper_leaves_the_today_of_a_carton_linked_as_it_was(shop):
     assert _by_day(shop, one) == [120] * 6 + [100] * 3
     assert _by_day(shop, ten) == [1000] * 3 + [1200] * 5 + [1000]
     assert (one.cost_cents, ten.cost_cents) == (100, 1000)
+
+
+@pytest.mark.parametrize("how, today", [
+    ("linked to a single without a cost", 300), ("moved to another single", 300),
+    ("linked to a single that has one", 100), ("less than half a cent a piece", 0),
+])
+def test_a_cartons_newer_paper_is_newer_than_its_older_one(shop, how, today):
+    """Old papers are typed in any order: what the carton cost by its own
+    newer one stays, whoever it was linked to in between."""
+    one = _made(shop, "1", cost=1 if "has one" in how else None)
+    if "piece" in how:
+        ten = _made(shop, "2", pack_of_item_id=one.id, pack_units=500)
+        _bill(shop, 2, ten, 2.0)
+        _bill(shop, 5, ten, 1.5)
+        assert (one.cost_cents or 0, ten.cost_cents) == (today, 200)
+        return
+    first = _made(shop, "3")
+    ten = _made(shop, "2", **({"pack_of_item_id": first.id, "pack_units": 10}
+                              if "moved" in how else {}))
+    _bill(shop, 2, ten, 30.0)
+    shop.update(ten, pack_of_item_id=one.id, pack_units=10)
+    assert (one.cost_cents, ten.cost_cents) == (today, 10 * today)
+    _bill(shop, 5, ten, 25.0)
+    assert (one.cost_cents, ten.cost_cents) == (today, 10 * today)
+    assert _by_day(shop, ten) == [2500] * 6 + [3000] * 2 + [10 * today]
 
 
 @pytest.mark.parametrize("how", ["taken off", "single deleted"])

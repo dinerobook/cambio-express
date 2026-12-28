@@ -210,10 +210,11 @@ Two steps, like the paper: somebody enters it, somebody compares it.
 - **The last thing said counts**, and that is the whole rule: a cost typed
   from today on, an invoice's from its own date on. Two cases need a word.
   Typed after the paper's date but before its Verify: the paper is said
-  last, so it is today's cost too. A newer invoice (for a carton: of its
-  single) was verified already: an older one typed late says its own days
-  only, not today, and leaves the item's case. An item an invoice makes or brings back always gets its
-  cost there. A deleted invoice's cost is the store's own, as if typed.
+  last, so it is today's cost too. A newer invoice of the item (for a
+  carton: its own or its single's) was verified already: an older one typed
+  late says its own days only, not today, and leaves the item's case. An
+  item an invoice makes or brings back always gets its cost there. A
+  deleted invoice's cost is the store's own, as if typed.
 - **An item's case** (how many it holds, its price, its discount) is
   written with the cost (`_put_case`). Bought by the piece says nothing
   about the case.
@@ -302,11 +303,11 @@ Two steps, like the paper: somebody enters it, somebody compares it.
   the live one of that barcode: then a deleted row with that very code
   takes its old one (`_take_code`).
 - **Whose sale a register code is has one answer** (`whose_sales`): the
-  item whose own code it is, else the one written another way (typed in
-  without its first zeros too), else the one whose short 8 digits or 12
-  it is, the older item first. A deleted
-  item's own code comes before that last guess: the register sends a
-  real short barcode as its 12 digits, so the 8 are a code the store
-  made. Which items may be meant at all is `near_codes`. Stock, the
-  register's price, the cost on Transactions and Item movement all ask it
-  (`items_sold`); none matches a sale by the bare code.
+  item whose own code it is, else the one written another way, else the
+  one typed in without its first zeros, else the one whose short 8 digits
+  or 12 it is, the older item first. A deleted item's own code comes before
+  the last two guesses: the register sends a real short barcode as its 12
+  digits, so the 8 are a code the store made. Which items may be meant at
+  all is `near_codes`. Stock, the register's price, the cost on
+  Transactions and Item movement all ask it (`items_sold`); none matches a
+  sale by the bare code.

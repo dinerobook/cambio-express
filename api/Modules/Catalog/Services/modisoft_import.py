@@ -420,20 +420,21 @@ def _share_costs(
     """A new cost in the file is the carton's and the single's alike,
     but the file's own word on each (``stated``) comes first. One of
     them speaks for the others: the single if the file names it, else
-    the first carton."""
+    the first carton it names; what cost that already says nothing new."""
     db.expire_all()
     single = aliased(PriceBookItem)
     links = db.query(PriceBookItem).join(
         single, single.id == PriceBookItem.pack_of_item_id,
     ).filter(PriceBookItem.store_id == store_id).all()
     singles = {int(pack.pack_of_item_id) for pack in links}
-    spoke = singles & (stated - recosted)
-    packs = sorted(recosted & {int(pack.id) for pack in links})
-    for item_id in [*sorted(singles & recosted), *packs]:
+    packs = {int(pack.id) for pack in links}
+    spoke: set[int] = set()
+    for item_id in [*sorted(singles & stated), *sorted(packs & stated)]:
         item = db.get(PriceBookItem, item_id)
         if item is not None and family_root(item) not in spoke:
             spoke.add(family_root(item))
-            share_cost(db, item, By("import", by_name), but=stated)
+            if item_id in recosted:
+                share_cost(db, item, By("import", by_name), but=stated)
 
 
 def run_import(

@@ -178,9 +178,11 @@ def put_costs(
     changed: list[int] = []
     for root, members in families.items():
         it = bought[root]
-        # They cost what the single does: a paper of a carton from before
-        # it was one says nothing of the others.
-        newer = any(by_bill not in (None, bill) for by_bill in said.get(root, ()))
+        # Newer ones of the single, or of what this one is about: a paper
+        # of a carton from before it was one says nothing of the others.
+        about = {root, *(int(line.item_id) for line in it.lines)}
+        newer = any(by_bill not in (None, bill)
+                    for one in about for by_bill in said.get(one, ()))
         for item in members:
             cents = it.cost_of(pack_size(item))
             if item.vendor_id is None and invoice.vendor.is_active:

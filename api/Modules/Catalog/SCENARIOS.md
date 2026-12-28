@@ -236,7 +236,7 @@ button is.
 | Linked, to a first or another single | Costs what that one does from today; the one it was linked to stays as it was | `test_linking_a_carton` |
 | Linked to a single that has no cost, or whose cost box was emptied | The carton's cost is said for both, to the cent | `test_linking_a_carton` |
 | The carton costs 12.34, one of the ten 1.23 | 12.34 stays 12.34, bought or typed | `test_a_carton_costs_to_the_cent_what_was_paid_for_it` |
-| A price book file names the can and one of its cartons, or only cartons | What the file says of each is its cost; the ones it does not name cost what the can does, or else the first carton | `test_a_file_says_what_a_can_and_its_cartons_cost` |
+| A price book file names the can and one of its cartons, or only cartons | What the file says of each is its cost; the ones it does not name cost what the can does, or else the first carton it names, whatever was in the file before | `test_a_file_says_what_a_can_and_its_cartons_cost` `test_the_same_file_says_the_same_whatever_came_before` |
 | How many it holds was typed wrong, and is put right | No cost moves: its page shows the one it has beside the new number, and the next cost anybody says is for both again. No shelf moves either: the new number counts from now on | `test_how_many_a_carton_holds_was_typed_wrong` `test_a_typed_cost_is_the_cartons_too` `ItemPage: sends a cost typed beside another number in the carton` `test_another_number_in_a_carton_moves_no_stock` `test_a_number_corrected_on_another_single_moves_the_first_ones_shelf_not` |
 | A deleted carton held an item that becomes a carton itself | It holds nothing any more: no carton is in a carton | `test_what_a_carton_may_hold` `test_a_deleted_carton_holds_no_carton` |
 | The invoice is deleted after it was linked or taken off | No shelf moves | `test_an_invoice_deleted_after_its_carton_was_linked_or_taken_off` |
@@ -256,6 +256,7 @@ button is.
 | The paper comes to less than half a cent a piece | It says no cost | `test_an_invoice_that_says_no_cost_is_no_newer_one` |
 | An invoice deleted, then the next one verified | Says what the item costs today, whatever its date: the cost the deleted one left is the store's own | `test_after_verify_an_invoice_moves_no_cost` `test_a_deleted_older_invoice_is_never_todays_cost` |
 | A carton was bought on its own, then linked, and an older invoice of the single is typed late | The single decides: it is today's cost of both, unless a newer invoice of the single was there | `test_a_cartons_paper_from_before_it_was_one_holds_no_single_back` `test_an_older_paper_leaves_the_today_of_a_carton_linked_as_it_was` |
+| The same, and it is an older invoice of the carton itself | Its own newer one was there: today's cost stays | `test_a_cartons_newer_paper_is_newer_than_its_older_one` |
 | The cost box is emptied by hand | No cost, until somebody types one or the next invoice is verified, an older one too. A carton costs what the singles in it do | `test_a_cost_taken_off_by_hand_is_none` `test_a_carton_linked_with_its_cost_taken_off_costs_what_its_singles_do` `test_an_emptied_cost_is_filled_by_the_next_invoice` |
 | The cost went up | The price does not change by itself; it is listed until decided | `test_a_cost_that_went_up_is_listed_until_decided` |
 | A price group | One row, one decision | `test_a_price_group_is_one_row_and_one_decision` |
