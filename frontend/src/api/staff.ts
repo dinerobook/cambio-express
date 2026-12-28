@@ -7,7 +7,6 @@ import { api } from "../lib/api";
 import type { components } from "./openapi";
 
 export type StaffAreas = components["schemas"]["StaffAreasResponse"];
-export type StaffAreaGroup = components["schemas"]["StaffAreaGroupRow"];
 export type StaffRoleRow = components["schemas"]["StaffRoleRow"];
 export type StaffRoleList = components["schemas"]["StaffRoleListResponse"];
 export type StaffRoleDetail = components["schemas"]["StaffRoleDetailResponse"];

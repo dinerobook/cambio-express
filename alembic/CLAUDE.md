@@ -13,8 +13,7 @@ every line before committing.
 
 `init_db()` runs `alembic upgrade head` on boot — the sole schema
 mechanism. Fresh DBs are built by the baseline + every revision;
-existing DBs upgrade in place. There is no `db.create_all()` and no
-`_ADDED_COLUMNS` list.
+existing DBs upgrade in place. There is no `db.create_all()`.
 
 - **Additive and backwards compatible.** New columns are nullable or
   carry a server default; new behaviour is opt-in. Idempotent revisions

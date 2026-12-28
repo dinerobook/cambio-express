@@ -30,12 +30,6 @@ def list_all_stores(db: Session) -> list[Store]:
     return db.query(Store).all()
 
 
-def list_all_stores_newest_first(db: Session) -> list[Store]:
-    """All stores sorted by ``created_at`` desc — the canonical
-    superadmin ``/stores`` page order."""
-    return db.query(Store).order_by(Store.created_at.desc()).all()
-
-
 def phone_digits(col: Any) -> Any:
     """A phone column with its usual punctuation taken out, in SQL
     that SQLite and Postgres both run (a stored phone keeps whatever

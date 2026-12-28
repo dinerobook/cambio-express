@@ -22,7 +22,7 @@ import styles from "./UserMenu.module.css";
 // navigation. The panel keeps the CSS fade-scale-in via the
 // `.ds-popover` class from `components/ui/ui.css`, which honors
 // `prefers-reduced-motion` through the global rule in
-// `static/content.css`.
+// `src/styles.css`.
 
 type Identity = ReturnType<typeof getCurrentIdentity>;
 

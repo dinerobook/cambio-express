@@ -27,18 +27,11 @@ from api.Modules.Billing.Services.trial import (
     get_trial_status,
 )
 from api.Modules.Notifications.Services.email_text import (
-    EN, email_date, email_language, email_t,
+    email_date, email_language, email_t,
 )
 from api.Modules.Notifications.Services.smtp import send_email
 from api.Modules.Notifications.Services.templates import render_email_template
 from api.Core.Clock import utc_now
-
-
-# Subject, body and push words live in email_text.py ("trial.*"), in
-# English and Spanish; each recipient gets their own language. The
-# English texts keep their old names for callers that import them.
-TRIAL_REMINDER_SUBJECT = EN["trial.subject"]
-TRIAL_REMINDER_BODY = EN["trial.body"]
 
 
 def stores_due_for_reminder(db: Session, now: datetime | None = None) -> list[Any]:

@@ -1301,33 +1301,6 @@
         "title": "ActiveSessionsResponse",
         "type": "object"
       },
-      "AddonListResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "has_paid_plan": {
-            "title": "Has Paid Plan",
-            "type": "boolean"
-          },
-          "rows": {
-            "items": {
-              "$ref": "#/components/schemas/AddonRow"
-            },
-            "title": "Rows",
-            "type": "array"
-          },
-          "total": {
-            "title": "Total",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "rows",
-          "total",
-          "has_paid_plan"
-        ],
-        "title": "AddonListResponse",
-        "type": "object"
-      },
       "AddonRow": {
         "additionalProperties": false,
         "description": "One subscription add-on row, with its activation status for\nthe calling store. Mirrors the legacy ADDONS_CATALOG entry +\na derived `is_active` from the store's CSV addon list.",
@@ -35789,72 +35762,6 @@
   },
   "openapi": "3.1.0",
   "paths": {
-    "/admin/addons": {
-      "get": {
-        "description": "List every available add-on for the principal's store with\nits is_active flag. has_paid_plan tells the SPA whether the\nToggle button should be enabled \u2014 add-ons require an active\nBasic or Pro subscription per the legacy contract.",
-        "operationId": "list_addons_route_admin_addons_get",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AddonListResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "List Addons Route",
-        "tags": [
-          "admin"
-        ]
-      }
-    },
     "/admin/addons/{addon_key}/toggle": {
       "post": {
         "description": "Toggle an add-on for the principal's store. Mirrors the\nlegacy /admin/subscription/addons/<key> form. Requires an\nactive paid plan; coming-soon add-ons can be requested but\nnot flipped on.",

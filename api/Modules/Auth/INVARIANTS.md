@@ -1036,8 +1036,8 @@ and `test_pending_token_rejected_by_authed_endpoint` in
 `store_id` (cross-store; picks first matching username across
 all stores). The cross-store path **rejects employees** because
 the legacy flow did — employees must use their store's slug-
-scoped page. Pinned by `test_login_cross_store_*` and
-`test_verify_password_cross_store_*` in `test_login_service.py`.
+scoped page. Pinned by `test_login_cross_store_*` in
+`test_login_service.py`.
 
 
 ### No owner role — every owner is an Admin
@@ -1197,38 +1197,18 @@ so the next login goes through enrollment again.
 > was removed (PR #550); a SPA equivalent has not been built.
 > When/if that endpoint lands, it MUST follow the rules below.
 
-### What IS active today
+### What is active today
 
-Passkeys are a *registered factor* on the user account, not a
-login factor. The active endpoints are:
+A login has no passkeys: Settings → Security let people register one
+until 2026-12-09, but no sign-in ever used it, so the page and its
+routes are gone (the `auth_passkey` table stays, unused). The TimeClock
+module has its own passkey assertion flow for cashier clock-in /
+clock-out, which is a separate surface and does NOT bridge to user
+authentication.
 
-- `POST /api/v2/auth/passkeys/register/{begin,finish}` —
-  SPA settings page enrolls a new passkey on the logged-in
-  user.
-- `GET /api/v2/auth/passkeys` — list the user's registered
-  passkeys (metadata only — never the raw credential_id or
-  public_key).
-- `DELETE /api/v2/auth/passkeys/{id}` — remove a passkey
-  (scoped to the authenticated user).
-
-The TimeClock module has its own passkey assertion flow for
-cashier clock-in/clock-out, which is a separate surface and
-does NOT bridge to user authentication.
-
-### TOTP-first rule on registration
-
-Passkey registration for a TOTP-required role REQUIRES that
-the user has already enrolled TOTP:
-
-```python
-# api/Modules/Auth/Controllers/__init__.py :: passkey_register_begin_route
-if needs_totp(user) and not is_enrolled(user):
-    raise HTTPException(403, "Enroll TOTP before adding a passkey.")
-```
-
-This guarantees the user always has a non-passkey backup factor
-in case the passkey device is lost. Pinned by
-`test_passkey_register_begin_rejects_unenrolled_superadmin`.
+If registration comes back with a passkey login, a role that needs TOTP
+must have enrolled TOTP before it adds a passkey, so the person always
+has a second factor when the passkey device is lost.
 
 ### Forward invariant — when passkey login lands
 
@@ -1299,8 +1279,7 @@ because the rpId silently switched.
 
 Every auth endpoint (`/login*` including `/login/totp/enroll/*`,
 `/forgot-password`, `/reset-password`, `/change-password`,
-`/signup`, `/passkeys/register/*`) is bucketed by
-slowapi. The shared
+`/signup`) is bucketed by slowapi. The shared
 singleton is `slow_limiter` in `api/Core/RateLimit.py`. See
 CLAUDE.md invariant #15 for storage backend + test-disable
 semantics.
@@ -1346,8 +1325,7 @@ What needs a security discussion FIRST:
 `tests/Modules/Auth/` covers:
 
 - `test_login_service.py` — `authenticate_password`,
-  `authenticate_password_cross_store`,
-  `verify_password_cross_store`, the permissions matrix.
+  `authenticate_password_cross_store`, the permissions matrix.
 - `test_login_totp_flow.py` — pending-token issuance,
   enroll-start / enroll-finish / enroll-confirm,
   TOTP verify, recovery-code verify, single-use enforcement,
@@ -1397,14 +1375,12 @@ What needs a security discussion FIRST:
 - `test_password_change_service.py` — current-password verify,
   new-password hashing.
 - `test_jwt_issuer.py` — claims shape, expiry, decode.
-- `test_auth_repository.py` — `find_user_by_username`,
-  `find_user_by_username_in_store`.
+- `test_auth_repository.py` — `find_user_by_username_in_store`.
 - `test_sessions_endpoint.py` + `test_sessions_service.py` —
   active-session listing + revocation.
 - `test_auth_invariants.py` — focused regression sweep
   pinning the rules in this doc that weren't otherwise tested
-  end-to-end (role tuple, opaque errors, passkey-register
-  TOTP-first, permissions matrix).
+  end-to-end (role tuple, opaque errors, permissions matrix).
 
 Before changing this module, run:
 

@@ -124,9 +124,6 @@
 
   /* ── Elevation — dark = subtle border + inner glow, never a drop shadow ── */
   --db-shadow-card:      0 0 0 1px var(--db-gray-3);
-  --db-shadow-card-hvr:  0 0 0 1px var(--db-gray-4), 0 8px 24px rgba(0,0,0,0.4);
-  --db-shadow-neon:      0 0 0 1px var(--db-neon), 0 0 24px var(--db-neon-glow-40);
-  --db-shadow-dropdown:  0 12px 32px rgba(0,0,0,0.55), 0 0 0 1px var(--db-gray-3);
 
   /* ── Semantic aliases consumed by the React SPA's kit primitives
      (frontend/src/components/ui/tokens.ts) and inline styles. These
@@ -202,32 +199,6 @@
 }
 
 /* ──────────────────────────────────────────────────────────────────────────
-   Legacy-token aliases (dark-only)
-   --------------------------------------------------------------------------
-   The legacy semantic names from app.css (--sky, --blue, --mid, --gold,
-   --gold2, --navy, etc.) get remapped here to design-system equivalents.
-   Templates that still reference `var(--sky)` or `var(--gold)` pick up
-   the dark+neon styling without per-template edits. We use
-   `[data-theme="dark"]` specificity so these win over app.css's `:root`
-   defaults but don't fight app.css's own dark overrides (which use the
-   same selector).
-   ────────────────────────────────────────────────────────────────────────── */
-[data-theme="dark"] {
-  /* Action / accent → neon */
-  --sky:   var(--db-neon);
-  --blue:  var(--db-neon);
-  --mid:   var(--db-neon-bright);
-
-  /* Gold — retired in dark+neon; alias to neon so any remaining
-     "Pro" badges, referral crowns, etc. pick up the brand green. */
-  --gold:  var(--db-neon);
-  --gold2: var(--db-neon-bright);
-
-  /* Navy → near-black surface */
-  --navy:  var(--db-bg);
-}
-
-/* ──────────────────────────────────────────────────────────────────────────
    Light-mode token overrides
    --------------------------------------------------------------------------
    Dark is the design-system default and the unconditional baseline above.
@@ -300,27 +271,10 @@
   --db-shadow-modal: 0 24px 64px rgba(15, 18, 32, 0.16);
 
   --db-shadow-card:      0 0 0 1px var(--db-gray-3);
-  --db-shadow-card-hvr:  0 0 0 1px var(--db-gray-4), 0 4px 14px rgba(15,18,32,0.08);
-  --db-shadow-neon:      0 0 0 1px var(--db-neon), 0 0 16px var(--db-neon-glow-25);
-  --db-shadow-dropdown:  0 12px 32px rgba(15,18,32,0.12), 0 0 0 1px var(--db-gray-3);
 
   /* Translucent fills flip to black-on-white so they stay visible
      against the light surfaces (a white tint on white is
      invisible — that was the original bug). */
   --db-fill-subtle:  rgba(15, 18, 32, 0.04);
   --db-fill-neutral: rgba(15, 18, 32, 0.06);
-}
-
-[data-theme="light"] {
-  /* Legacy aliases re-pointed for light. The legacy app.css `:root` has
-     light-mode values (--white, --gray*, --navy as #1a1a2e) that mostly
-     suit a light theme already — we just override --sky/--blue/--mid
-     here so the neon-tinted accent surfaces use the darker green
-     instead of the bright #3fff00. */
-  --sky:   var(--db-neon);
-  --blue:  var(--db-neon);
-  --mid:   var(--db-neon-bright);
-  --gold:  var(--db-neon);
-  --gold2: var(--db-neon-bright);
-  --navy:  #1a1a2e;
 }

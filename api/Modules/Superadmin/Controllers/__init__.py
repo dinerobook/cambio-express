@@ -7,9 +7,8 @@ Mounts at `/api/v2/superadmin/*`. Endpoints:
   GET /superadmin/audit-log   → paginated platform-wide audit log
        (every superadmin mutation, with actor + target).
 
-Auth: requires JWT principal with role="superadmin". Subsequent
-PRs add the controls dashboard, anomaly feed, discounts/
-announcements/feature-flag CRUD, and impersonation.
+Auth: every route asks ``require_platform`` for its box: the
+superadmin holds all of them, a staff login those of its role.
 """
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
 from sqlalchemy import func
@@ -43,7 +42,7 @@ from api.Core.Address import (
 from api.Core.Database import get_db
 from api.Core.RateLimit import limiter as _rate_limiter
 from api.Core.Pagination import (
-    PaginationParams, paginate, paginate_list, pagination_dep,
+    PaginationParams, paginate, pagination_dep,
 )
 from api.Core.Sorting import SORT_DIR_PATTERN
 from api.Modules.Audit.Services import record_superadmin_action
@@ -51,7 +50,6 @@ from api.Modules.Auth.Controllers import (
     clear_access_token_cookie, get_principal, set_access_token_cookie,
 )
 from api.Modules.Auth.Models import User
-from api.Modules.Auth.Services import resolve_superadmin_user
 from api.Modules.Auth.Services.principal import revoke_refresh_tokens
 from api.Modules.Staff.Services import platform_user, require_platform
 from api.Modules.Admin.Requests.responses import (
@@ -145,14 +143,6 @@ def _require_store_login_for_staff(actor: User, target: User) -> None:
     outside one's reach does not exist for them."""
     if actor.role != "superadmin" and (target.role or "") not in _STORE_ROLES:
         raise HTTPException(status_code=404, detail="User not found")
-
-
-def _require_superadmin(claims: dict[str, Any]) -> None:
-    if claims.get("role") != "superadmin":
-        raise HTTPException(
-            status_code=403,
-            detail="Superadmin scope required.",
-        )
 
 
 def _audit_store(db: Session, user: User, action: str,

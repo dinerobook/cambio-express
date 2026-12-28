@@ -90,12 +90,3 @@ def recognised(db: Session, user: User, raw: str | None) -> bool:
     row.last_used_at = now
     db.flush()
     return True
-
-
-def forget_all(db: Session, user_id: int) -> int:
-    """Forget every remembered browser of one person."""
-    return (
-        db.query(TrustedBrowser)
-          .filter(TrustedBrowser.user_id == user_id)
-          .delete(synchronize_session=False)
-    )

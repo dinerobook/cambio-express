@@ -3,7 +3,6 @@ password-flow business logic. The Controller layer (PR 20+) wires
 these to HTTP routes.
 """
 from api.Modules.Auth.Services.jwt_issuer import (
-    DEFAULT_PASSKEY_REGISTER_TTL_SECONDS,
     DEFAULT_PENDING_2FA_TTL_SECONDS,
     JWTIssuer,
     decode_access_token,
@@ -24,11 +23,9 @@ from api.Modules.Auth.Services.login import (
     finish_totp_enrollment,
     permissions_for,
     start_totp_enrollment,
-    verify_password_cross_store,
 )
 from api.Modules.Auth.Services.password_change import (
     MIN_PASSWORD_LENGTH,
-    admin_set_password,
     change_password,
 )
 from api.Modules.Auth.Services.notifications import (
@@ -47,7 +44,6 @@ from api.Modules.Auth.Services.principal import (
     has_permission,
     require_permission,
     resolve_store_scope,
-    resolve_superadmin_user,
 )
 from api.Modules.Auth.Services.profile import (
     ProfileValidationError,
@@ -80,7 +76,6 @@ from api.Modules.Auth.Services.totp import (
 
 __all__ = [
     "DEFAULT_GRACE_DAYS",
-    "DEFAULT_PASSKEY_REGISTER_TTL_SECONDS",
     "DEFAULT_TRIAL_DAYS",
     "IssuedToken",
     "DEFAULT_PENDING_2FA_TTL_SECONDS",
@@ -94,7 +89,6 @@ __all__ = [
     "SignupResult",
     "TOTP_VALID_WINDOW",
     "TotpEnrollmentRequired",
-    "admin_set_password",
     "authenticate_password",
     "authenticate_password_cross_store",
     "change_password",
@@ -127,11 +121,9 @@ __all__ = [
     "permissions_for",
     "require_permission",
     "resolve_store_scope",
-    "resolve_superadmin_user",
     "trial_toggle_applies",
     "update_notifications",
     "update_profile",
-    "verify_password_cross_store",
     "verify_password_reset_token",
     "verify_totp_token",
 ]

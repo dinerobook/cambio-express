@@ -1,8 +1,7 @@
 """PR 106 — User cross-store username index.
 
-The generic `/login` POST and `find_user_by_username` (CLI
-password-reset / superadmin recovery) filter on `User.username`
-alone — without `store_id`. The existing unique constraint on
+The generic `/login` POST and the signup duplicate-check filter on
+`User.username` alone — without `store_id`. The existing unique constraint on
 `(store_id, username)` leads with `store_id`, so those queries
 fall back to a full table scan. `ix_user_username` covers them.
 

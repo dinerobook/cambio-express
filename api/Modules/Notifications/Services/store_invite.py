@@ -16,7 +16,6 @@ import logging
 
 _log = logging.getLogger(__name__)
 
-INVITES_PATH = "/app/invites"
 JOIN_PATH = "/app/join"
 
 
@@ -100,4 +99,4 @@ def send_store_invite_email(invite_id: int, raw_token: str) -> int:
     return 1
 
 
-__all__ = ["INVITES_PATH", "JOIN_PATH", "invite_url", "send_store_invite_email"]
+__all__ = ["JOIN_PATH", "invite_url", "send_store_invite_email"]

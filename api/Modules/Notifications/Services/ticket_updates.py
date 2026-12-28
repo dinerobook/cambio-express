@@ -79,13 +79,6 @@ def _detail_for(lang: str, event: str, detail: str) -> str:
     return email_t(lang, key) if key else detail
 
 
-# English texts under their old names, for importers.
-from api.Modules.Notifications.Services.email_text import EN  # noqa: E402
-
-USER_SUBJECT = EN["ticket.userSubject"]
-PLATFORM_SUBJECT = EN["ticket.platformSubject"]
-
-
 def _base_url() -> str:
     from api.Core.Urls import get_base_url
     return get_base_url()

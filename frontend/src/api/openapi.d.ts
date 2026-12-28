@@ -4,29 +4,6 @@
  */
 
 export interface paths {
-    "/admin/addons": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List Addons Route
-         * @description List every available add-on for the principal's store with
-         *     its is_active flag. has_paid_plan tells the SPA whether the
-         *     Toggle button should be enabled — add-ons require an active
-         *     Basic or Pro subscription per the legacy contract.
-         */
-        get: operations["list_addons_route_admin_addons_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/admin/addons/{addon_key}/toggle": {
         parameters: {
             query?: never;
@@ -9414,15 +9391,6 @@ export interface components {
         ActiveSessionsResponse: {
             /** Sessions */
             sessions: components["schemas"]["ActiveSessionRow"][];
-        };
-        /** AddonListResponse */
-        AddonListResponse: {
-            /** Has Paid Plan */
-            has_paid_plan: boolean;
-            /** Rows */
-            rows: components["schemas"]["AddonRow"][];
-            /** Total */
-            total: number;
         };
         /**
          * AddonRow
@@ -24039,39 +24007,6 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    list_addons_route_admin_addons_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AddonListResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     toggle_addon_route_admin_addons__addon_key__toggle_post: {
         parameters: {
             query?: never;

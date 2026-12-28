@@ -17,25 +17,6 @@ class TestStoresRepository:
             assert len(stores) >= 1
             assert any(s.id == test_store_id for s in stores)
 
-    def test_list_all_stores_newest_first_ordering(self):
-        from api.Modules.Superadmin.Repositories import list_all_stores_newest_first
-        from api.Modules.Tenancy.Models import Store
-        with db_session():
-            older = Store(
-                name="OlderStore", slug="older-store",
-                created_at=utc_now() - timedelta(days=10),
-            )
-            newer = Store(
-                name="NewerStore", slug="newer-store",
-                created_at=utc_now(),
-            )
-            db.session.add_all([older, newer])
-            db.session.commit()
-
-            stores = list_all_stores_newest_first(db.session)
-            slugs = [s.slug for s in stores]
-            assert slugs.index("newer-store") < slugs.index("older-store")
-
     def test_list_stores_by_ids_empty_input(self):
         from api.Modules.Superadmin.Repositories import list_stores_by_ids
         with db_session():

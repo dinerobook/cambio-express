@@ -21,21 +21,12 @@ from sqlalchemy.orm import Session
 from api.Modules.Notifications.Services.smtp import send_email
 from api.Modules.Notifications.Services.templates import render_email_template
 from api.Core.Clock import utc_now
-
-
 from api.Modules.Notifications.Services.email_text import (
-    EN, email_language, email_t,
+    email_language, email_t,
 )
 
 
-# Subject fallback when the announcement message is empty / blank.
-# The chrome words live in email_text.py ("ann.*"); the message is
-# the superadmin's own words and goes out as typed to everyone.
-_GENERIC_BROADCAST_SUBJECT = EN["ann.genericSubject"]
 _BROADCAST_SUBJECT_MAX = 100
-
-
-BROADCAST_PLAIN_BODY = EN["ann.body"]
 
 
 def derive_broadcast_subject(message: str | None, lang: str = "en") -> str:

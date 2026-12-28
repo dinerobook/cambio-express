@@ -27,7 +27,7 @@
 //   <Alert>
 //
 // Motion: classNames in ui.css. Honors prefers-reduced-motion via
-// the global rule at the bottom of static/content.css.
+// the global rule at the bottom of src/styles.css.
 //
 // Tokens (colors / spacing / type / monoStyle / inputStyle / th/tdStyle)
 // live in `./tokens.ts` — kept separate so Vite fast-refresh isn't

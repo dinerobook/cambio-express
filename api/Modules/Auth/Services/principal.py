@@ -40,37 +40,6 @@ def resolve_store_scope(claims: dict[str, Any]) -> int:
     return int(sid)
 
 
-def resolve_superadmin_user(db: Session, claims: dict[str, Any]) -> User:
-    """Resolve JWT claims → ``User`` row, gated on role=superadmin.
-
-    Used by the mutation endpoints across the Superadmin /
-    Announcements / FeatureFlags modules so the audit trail can
-    stamp ``admin_id`` + ``admin_name`` from canonical DB values
-    (not whatever the JWT happens to carry). Read-only superadmin
-    endpoints continue to call the cheaper claim-only guard
-    (``role == "superadmin"``) since they don't audit.
-
-    Raises 403 when the principal isn't a superadmin, 401 when
-    the JWT subject is missing or doesn't resolve to a User row.
-    """
-    if claims.get("role") != "superadmin":
-        raise HTTPException(
-            status_code=403, detail="Superadmin scope required.",
-        )
-    sub = claims.get("sub")
-    if sub is None:
-        raise HTTPException(
-            status_code=401, detail="JWT is missing the subject claim.",
-        )
-    user = db.get(User, int(sub))
-    if user is None:
-        raise HTTPException(
-            status_code=401,
-            detail="JWT subject does not resolve to a user.",
-        )
-    return user
-
-
 def has_permission(claims: dict[str, Any], resource: str, action: str) -> bool:
     """Live permission check via Casbin. Permission changes take
     effect immediately — no JWT refresh needed. The JWT subject is

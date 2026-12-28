@@ -563,8 +563,7 @@ real world"; PRs #900–#901):**
   (`api/Modules/Billing/Services/plans.py`) is the ONLY place
   plan names and prices live.** Prices in cents, matching the
   money layer. Never re-introduce a local price dict — derive
-  from the catalog (`plan_label`, `plan_price_label`,
-  `plan_price_cents`, `plan_monthly_cents`). (The superadmin MRR
+  from the catalog (`plan_label`, `plan_price_label`). (The superadmin MRR
   tile and the MRR/ARR report were removed on 2026-12-04, and
   `PLAN_MRR` with them.) If Stripe's Price IDs and the
   catalog ever disagree, Stripe wins for the customer's card and

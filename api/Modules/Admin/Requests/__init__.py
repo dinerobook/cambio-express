@@ -1,6 +1,5 @@
 """Admin — Pydantic schemas."""
 from api.Modules.Admin.Requests.addons import (
-    AddonListResponse,
     AddonRow,
     AddonToggleResponse,
 )
@@ -31,7 +30,6 @@ from api.Modules.Admin.Requests.users import (
 )
 
 __all__ = [
-    "AddonListResponse",
     "AddonRow",
     "AddonToggleResponse",
     "AdminAuditLogResponse",

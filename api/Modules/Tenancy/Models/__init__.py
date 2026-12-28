@@ -42,13 +42,6 @@ from api.Core.Clock import utc_now
 # every pre-pivot store, which is why the column defaults to it.
 BUSINESS_TYPES = ("cstore", "gas_station", "grocery", "msb_hybrid")
 
-BUSINESS_TYPE_LABELS = {
-    "cstore":      "Convenience store",
-    "gas_station": "Gas station",
-    "grocery":     "Grocery store",
-    "msb_hybrid":  "Money services / hybrid",
-}
-
 
 class Store(Base):
     __tablename__ = "tenancy_store"
@@ -383,11 +376,9 @@ class User(Base):
         UniqueConstraint("store_id", "username"),
         # Cross-store username lookup. The unique constraint above
         # leads with `store_id`, so it can't serve queries that
-        # filter on `username` alone — `verify_password_cross_store`
-        # (the generic `/login` POST), `find_user_by_username`
-        # (CLI password reset / superadmin recovery), and the
-        # signup duplicate-check (`User.username == email`) all
-        # scan the table without this index.
+        # filter on `username` alone — the generic `/login` POST and
+        # the signup duplicate-check (`User.username == email`) scan
+        # the table without this index.
         Index("ix_tenancy_user_username", "username"),
     )
 

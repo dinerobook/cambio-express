@@ -16,14 +16,6 @@ class AddonRow(BaseModel):
     is_active: bool
 
 
-class AddonListResponse(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    rows: list[AddonRow]
-    total: int
-    has_paid_plan: bool
-
-
 class AddonToggleResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
