@@ -28,6 +28,107 @@ public class FileNamesTests
     }
 }
 
+/// <summary>"Change address", Browse: it opens at what was chosen before
+/// (owner, 2026-12-28), and never hangs on a share that is gone.</summary>
+public class BrowseStartTests
+{
+    [Fact]
+    public void Browse_opens_at_the_address_in_use_while_the_box_is_empty()
+    {
+        using var inUse = new TempDir();
+        Assert.Equal(inUse.Path, FolderCheck.BrowseStart("", inUse.Path));
+        Assert.Equal(inUse.Path, FolderCheck.BrowseStart("  ", inUse.Path));
+    }
+
+    [Fact]
+    public void What_was_just_picked_comes_before_the_address_in_use()
+    {
+        using var picked = new TempDir();
+        using var inUse = new TempDir();
+        Assert.Equal(picked.Path, FolderCheck.BrowseStart(" " + picked.Path + " ", inUse.Path));
+    }
+
+    [Theory]
+    [InlineData(@"C:\no such folder 7f3a")]
+    [InlineData("half a name")]
+    [InlineData(".")] // is there, but where depends on who asks
+    [InlineData(@"\\")]
+    public void A_box_with_no_folder_in_it_opens_at_the_address_in_use(string typed)
+    {
+        using var inUse = new TempDir();
+        Assert.Equal(inUse.Path, FolderCheck.BrowseStart(typed, inUse.Path));
+    }
+
+    [Fact]
+    public void A_last_backslash_is_left_out_so_that_the_folder_is_named()
+    {
+        using var inUse = new TempDir();
+        Assert.Equal(inUse.Path, FolderCheck.BrowseStart("", inUse.Path + @"\"));
+        Assert.Equal(inUse.Path, FolderCheck.BrowseStart(inUse.Path + @"\\", ""));
+        Assert.Equal(@"C:\", FolderCheck.BrowseStart("", @"C:\"));
+    }
+
+    [Fact]
+    public void Nowhere_to_open_is_said_with_nothing()
+    {
+        using var dir = new TempDir();
+        File.WriteAllText(dir.File("a.xml"), "x");
+        Assert.Equal("", FolderCheck.BrowseStart("", ""));
+        Assert.Equal("", FolderCheck.BrowseStart("", dir.File("gone")));
+        Assert.Equal("", FolderCheck.BrowseStart("", dir.File("a.xml"))); // a file is not a folder
+    }
+
+    [Fact]
+    public async Task A_share_that_does_not_answer_is_given_up_on()
+    {
+        using var never = new ManualResetEventSlim();
+        try
+        {
+            // Would wait for ever without the limit.
+            var look = Task.Run(() => FolderCheck.BrowseStart(@"\\a\typed", @"\\b\in-use", TimeSpan.FromMilliseconds(100),
+                _ => { never.Wait(); return true; }));
+            Assert.Equal("", await look.WaitAsync(TimeSpan.FromSeconds(20)));
+        }
+        finally
+        {
+            never.Set();
+        }
+    }
+
+    [Fact]
+    public async Task A_dead_address_in_the_box_leaves_the_one_in_use()
+    {
+        using var never = new ManualResetEventSlim();
+        try
+        {
+            // The one in use is asked at the same time, not after the limit.
+            var look = Task.Run(() => FolderCheck.BrowseStart(@"\\a\typed", @"\\b\in-use", TimeSpan.FromSeconds(3), folder =>
+            {
+                if (folder == @"\\a\typed") never.Wait();
+                Thread.Sleep(400); // a share takes a moment
+                return true;
+            }));
+            Assert.Equal(@"\\b\in-use", await look.WaitAsync(TimeSpan.FromSeconds(20)));
+        }
+        finally
+        {
+            never.Set();
+        }
+    }
+
+    [Fact]
+    public void The_same_address_in_both_is_asked_once()
+    {
+        var times = 0;
+        Assert.Equal("", FolderCheck.BrowseStart(@"C:\same\", @"c:\SAME", TimeSpan.FromSeconds(20), _ =>
+        {
+            Interlocked.Increment(ref times);
+            return false;
+        }));
+        Assert.Equal(1, times);
+    }
+}
+
 public class ServiceFolderTests
 {
     private sealed class Drives(Dictionary<string, string?> network) : IDriveMap

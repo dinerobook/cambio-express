@@ -5,7 +5,7 @@ namespace DineroBook.Manager;
 /// <summary>
 /// Where the register (or the back office) is read, in Advanced settings: Check
 /// and Change address, but never the address itself (owner, 2026-12-27). It
-/// says only whether it is the usual one.
+/// says only whether it is the usual one. Browse alone starts at it.
 /// </summary>
 internal sealed class PlaceField : Stack
 {
@@ -66,7 +66,7 @@ internal sealed class PlaceField : Stack
 
     private void Change()
     {
-        using var dialog = new AddressForm(_name, _usual);
+        using var dialog = new AddressForm(_name, _address);
         if (dialog.ShowDialog(FindForm()) != DialogResult.OK) return;
         Address = dialog.Address;
         _result.Text = dialog.Note;
@@ -98,14 +98,17 @@ internal sealed class PlaceField : Stack
 
 /// <summary>
 /// "Change address": another place to read, for the rare computer where it is
-/// not the usual one. The box starts empty: the address in use is not shown.
+/// not the usual one. The box starts empty, and Browse starts at the address
+/// in use, so that the person sees what was chosen before (owner, 2026-12-28).
 /// </summary>
 internal sealed class AddressForm : Form
 {
-    private readonly string _usual;
+    private readonly string _inUse;
     private readonly TextBox _box = new() { AccessibleName = "New address", PlaceholderText = @"\\computer\folder" };
+    private readonly AppButton _browse = new("Browse…");
     private readonly AppButton _use = new("Use this address", main: true) { Enabled = false };
     private readonly Label _problem = Theme.Result();
+    private bool _looking;
 
     /// <summary>What was chosen, as the service must see it.</summary>
     public string Address { get; private set; } = "";
@@ -113,9 +116,10 @@ internal sealed class AddressForm : Form
     /// <summary>Something to know about it, or "".</summary>
     public string Note { get; private set; } = "";
 
-    public AddressForm(string name, string usual)
+    /// <param name="inUse">The address read now, also one chosen a moment ago and not saved yet.</param>
+    public AddressForm(string name, string inUse)
     {
-        _usual = usual;
+        _inUse = inUse;
         Text = "Change address: " + name;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
@@ -124,15 +128,13 @@ internal sealed class AddressForm : Form
         Theme.Prepare(this);
         ClientSize = new Size(Theme.Px(560), Theme.Px(330));
 
-        var browse = new AppButton("Browse…");
-        var back = new AppButton("Use the usual address");
         var cancel = new AppButton("Cancel") { DialogResult = DialogResult.Cancel };
         var col = Theme.Stack(
             Theme.Wrapping("Change it only when DineroBook support asks you to.", margin: Theme.Pad(0, 0, 0, 14)),
-            Theme.Field("New address", "Type it, or find it with Browse.", _box, browse),
+            Theme.Field("New address", "Type it, or find it with Browse.", _box, _browse),
             _problem,
-            Theme.Buttons(_use, back, cancel),
-            Theme.Wrapping("The address in use now is not shown. Nothing changes until you choose Save settings.",
+            Theme.Buttons(_use, cancel),
+            Theme.Wrapping("With the box empty, Browse opens at the address in use now. Nothing changes until you choose Save settings.",
                 Theme.Small, Theme.Muted, Theme.Pad(0, 10, 0, 0)));
         col.Dock = DockStyle.Top;
         var page = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Padding = Theme.Pad(24, 20, 24, 16) };
@@ -146,25 +148,42 @@ internal sealed class AddressForm : Form
             _use.Enabled = _box.Text.Trim().Length > 0;
             _problem.Text = "";
         };
-        browse.Click += async (_, _) =>
+        _browse.Click += async (_, _) =>
         {
             await Task.Yield();
-            Browse();
+            await BrowseAsync();
         };
         _use.Click += (_, _) => Take(_box.Text);
-        back.Click += (_, _) => Take(_usual);
         Shown += (_, _) => _box.Focus();
     }
 
-    private void Browse()
+    /// <summary>Opens at what the box says, else at the address in use.</summary>
+    private async Task BrowseAsync()
     {
+        // A flag, not Browse switched off: that would move the keyboard on to
+        // Cancel, and the next Enter would lose what was picked.
+        if (_looking) return;
+        _looking = true;
+        var typed = _box.Text;
+        var look = Task.Run(() => FolderCheck.BrowseStart(typed, _inUse));
+        if (await Task.WhenAny(look, Task.Delay(400)) != look && _box.Text == typed) _problem.Text = "Looking for the address…";
+        var start = await look;
+        _looking = false;
+        // Closed while it looked, or typing after all: no window over that.
+        if (IsDisposed || !Visible || _box.Text != typed) return;
+        _problem.Text = start.Length > 0 ? "" : "Browse could not open the address in use now, so it opened on the desktop.";
         using var dialog = new FolderBrowserDialog
         {
             Description = "Find the new address",
             UseDescriptionForTitle = true,
             ShowNewFolderButton = false,
+            SelectedPath = start,
+            // Said, or Windows opens at the last place, which may be the share that is down.
+            InitialDirectory = start.Length > 0 ? "" : Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
         };
-        if (dialog.ShowDialog(this) == DialogResult.OK) _box.Text = dialog.SelectedPath;
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        _box.Text = dialog.SelectedPath;
+        _use.Focus();
     }
 
     private void Take(string address)

@@ -298,7 +298,8 @@ It then adds two pages, **Advanced settings** and **Log**, until
 - **Register**: **Check**, **Change address…** (a mapped drive,
   `Z:\BOOutBox`, is saved as its network path,
   `\\10.5.48.2\XMLGateway\BOOutBox`: the service never sees the
-  person's drive letters) and **Send back office changes too**. A PC
+  person's drive letters; its Browse opens at the address in use) and
+  **Send back office changes too**. A PC
   that already had the service needs **Install / Update** once before
   it can read BOInBox.
 - **Sending and files**: what is sent and deleted, the DineroBook
@@ -430,8 +431,9 @@ Where the register is read is ours to know (owner, 2026-12-27). So no
 page, message or log line names BOOutBox, BOInBox, XMLGateway, Passport's
 folders or a network path: `PlaceNames.Hide` takes them out of whatever Windows or an
 older log says, and `PlaceNamesTests` reads our own sentences in the code.
-**Change address**, behind the code, takes a new one and does not show the
-one in use. Only `settings.json` on the computer holds it, since the
+**Change address**, behind the code, starts with an empty box; its Browse
+opens at the address in use (`FolderCheck.BrowseStart`), so that a person
+sees what was chosen before (owner, 2026-12-28). Only `settings.json` on the computer holds it, since the
 service has to read it: the code locks the window, not that file, which
 an administrator of the computer can always open.
 

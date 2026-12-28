@@ -44,7 +44,8 @@ it first. A `.cs` file named below is in `Processor.Core/`.
 - No page, message or log line says where the register is read (owner,
   2026-12-27): no folder of Passport's, no network path (`PlaceNames.cs`;
   `PlaceNamesTests` reads our sentences), nor the status file. "Change
-  address" takes a new one and does not show the one in use.
+  address" does not write the one in use either; only its Browse opens
+  there, so that a person sees what was chosen before (owner, 2026-12-28).
 - The Manager's first page is Connect and the Windows service, nothing
   else (owner, 2026-12-27). Settings and the log are behind "Advanced
   settings": one code for every computer, shown to the superadmin in

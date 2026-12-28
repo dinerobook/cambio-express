@@ -188,6 +188,33 @@ public class CollectorTests
         Assert.Equal(1, rig.Copied);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Files_that_came_while_the_service_was_stopped_are_taken_when_it_starts(bool watch)
+    {
+        // The owner's question, 2026-12-28: stop, start or restart the service,
+        // and what already lies in the folder must still go, however old it is.
+        using var rig = new Rig(watch: watch);
+        rig.Put("PJR010.xml");
+        rig.Pass();
+        File.Delete(rig.InInbox("PJR010.xml")); // sent
+        rig.Collector.Dispose();
+
+        foreach (var name in new[] { "PJR011.xml", "PJR012.xml", "FGM1.xml" }) rig.Put(name);
+        File.SetLastWriteTimeUtc(rig.Share.File("PJR012.xml"), rig.Clock.GetUtcNow().UtcDateTime.AddDays(-40));
+        rig.Clock.Advance(TimeSpan.FromDays(3));
+
+        rig.Collector = rig.New();
+        rig.Pass();
+
+        Assert.True(File.Exists(rig.InInbox("PJR011.xml")));
+        Assert.True(File.Exists(rig.InInbox("PJR012.xml")));
+        Assert.True(File.Exists(rig.InInbox("FGM1.xml")));
+        Assert.False(File.Exists(rig.InInbox("PJR010.xml")), "sent before the stop: not again");
+        Assert.Equal(4, rig.Copied);
+    }
+
     [Fact]
     public void Empty_and_hidden_files_are_left()
     {
