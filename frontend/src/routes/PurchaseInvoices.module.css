@@ -16,6 +16,15 @@
   overflow-wrap: anywhere;
 }
 
+/* Where it stands, in one line; the day under it may take two. */
+.state {
+  white-space: nowrap;
+}
+
+.state .small {
+  white-space: normal;
+}
+
 /* The second line of a cell. */
 .small {
   display: block;

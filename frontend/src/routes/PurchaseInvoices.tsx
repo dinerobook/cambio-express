@@ -94,14 +94,16 @@ export default function PurchaseInvoices() {
     }
   }
 
+  // Two lines of a cell are one box: a phone puts what is beside the
+  // other at both ends.
   const columns: DataColumn<InvoiceRow>[] = [
     {
       key: "vendor", header: t("inv.colVendor"), sortKey: "vendor",
       render: (inv) => (
-        <>
+        <div>
           <strong className={styles.vendor}>{inv.vendor_name}</strong>
           <span className={styles.small}>{inv.invoice_number}</span>
-        </>
+        </div>
       ),
       csv: (inv) => inv.vendor_name,
     },
@@ -113,7 +115,7 @@ export default function PurchaseInvoices() {
     {
       key: "paid", header: t("inv.paid"),
       render: (inv) => (
-        <>
+        <div className={styles.state}>
           <Pill tone={isOwed(inv) ? "warning" : inv.status === "paid" ? "info" : "neutral"}>
             {paidWord(inv)}
           </Pill>
@@ -122,14 +124,14 @@ export default function PurchaseInvoices() {
               {t("inv.due", { date: formatDate(inv.due_date) })}
             </span>
           )}
-        </>
+        </div>
       ),
       csv: paidWord,
     },
     {
       key: "verified", header: t("inv.colVerified"),
       render: (inv) => (
-        <>
+        <div className={styles.state}>
           {inv.verified_at != null ? (
             <Pill tone="success">
               <span aria-hidden="true">✓</span> {t("inv.verified")}
@@ -140,7 +142,7 @@ export default function PurchaseInvoices() {
               {tn("invForm.toFinish", inv.new_items, fmtNumber)}
             </span>
           )}
-        </>
+        </div>
       ),
       csv: (inv) => t(inv.verified_at != null ? "inv.verified" : "inv.toVerify"),
     },
@@ -355,7 +357,7 @@ function PayButton({ owed, number = "", onPay }: {
   const vendor = `${owed.vendor_name} ${number}`.trim();
   return (
     <Button
-      size="sm" perm="purchases.update"
+      size="sm" perm="purchases.update" style={{ whiteSpace: "normal" }}
       aria-label={owed.total < 0
         ? `${t("inv.gotBack")}: ${vendor}` : t("inv.payVendor", { vendor })}
       onClick={onPay}
@@ -376,10 +378,10 @@ function owedTable({ owed, toolbar, onPay, onOpen }: {
     {
       key: "vendor", header: t("inv.colVendor"),
       render: (v) => (
-        <>
+        <div>
           <strong className={styles.vendor}>{v.vendor_name}</strong>
           <span className={styles.small}>{tn("inv.count", v.invoices, fmtNumber)}</span>
-        </>
+        </div>
       ),
       csv: (v) => v.vendor_name,
     },
@@ -391,10 +393,10 @@ function owedTable({ owed, toolbar, onPay, onOpen }: {
     {
       key: "total", header: t("inv.youOwe"), align: "right",
       render: (v) => (
-        <>
+        <div>
           <strong className="ds-mono">{fmtMoney2(v.total)}</strong>
           {v.total < 0 && <span className={styles.small}>{t("inv.theyOweYou")}</span>}
-        </>
+        </div>
       ),
       csv: (v) => csvMoney(v.total),
     },
@@ -434,10 +436,10 @@ function Unpaid({ vendor, onOpen }: {
     {
       key: "number", header: t("invForm.number"),
       render: (inv) => (
-        <>
+        <div>
           {inv.invoice_number}
           {inv.total < 0 && <>{" "}<Pill tone="warning">{t("bought.sentBack")}</Pill></>}
-        </>
+        </div>
       ),
     },
     { key: "date", header: t("inv.colDate"), render: (inv) => formatDate(inv.invoice_date) },
