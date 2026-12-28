@@ -275,7 +275,8 @@ class PosTransaction(Base):
     business_date = Column(Date, nullable=False, index=True)
     # The day the books show it on: its register day's majority date
     # (Services/reporting_date.py, owner 2026-12-16 "ek din ki ek
-    # date"). Every page that lists or sums transactions reads this.
+    # date"). Every figure reads this; the Transactions page lists by
+    # each one's own time (transactions.own_time).
     reporting_date = Column(Date, nullable=True, default=_reporting_date_default)
     # False on rows booked before reporting dates existed (their
     # reporting_date is a copy of business_date); the agent re-books

@@ -30,11 +30,12 @@ the date it is shown on (``_redate``). Every case and its test is in
 from __future__ import annotations
 
 import logging
+import time
 from collections import defaultdict
 from datetime import date, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import and_, exists, or_, true
+from sqlalchemy import and_, exists, func, or_, true
 from sqlalchemy.orm import Session
 
 from api.Modules.PosImport.Models import (
@@ -58,15 +59,19 @@ _log = logging.getLogger(__name__)
 
 # What came in before this rule, or while the server was going down, is
 # listed by the store's next uploads: at most this many files in one,
-# so no upload waits long, the newest first...
+# and no file more once they hold this many transactions (a combined
+# file holds hundreds), so no upload waits long, the newest first...
 CATCH_UP_FILES = 100
+CATCH_UP_TRANSACTIONS = 600
 # ...and no further back than this: older days are booked or given up.
 CATCH_UP_DAYS = 31
 
-# {store: the files under this id are still to be looked at}, 0 when
-# none is. A note of this process only: a server that starts again asks
-# once more.
-_STILL_BEHIND: dict[int, int] = {}
+# {store: (the files under this id are still to be looked at, 0 when
+# none is; when that was noted)}. A note of this process only, and "none
+# is" holds for so many seconds: a file another process could not list,
+# or one that failed here, is found by the store's uploads after that.
+_STILL_BEHIND: dict[int, tuple[int, float]] = {}
+_LOOK_AGAIN_AFTER = 300.0
 
 # SQLite caps bound parameters per statement.
 _CHUNK = 500
@@ -80,7 +85,7 @@ def list_arrivals(db: Session, store_id: int, result: StageResult) -> int:
     neither the upload nor the files beside it. Caller commits."""
     from api.Core.Database import lock_store
 
-    if result.duplicate and _STILL_BEHIND.get(store_id) == 0:
+    if result.duplicate and _behind(store_id) == 0:
         return 0
     lock_store(db, store_id)
     if result.redate_day is not None:
@@ -98,6 +103,14 @@ def list_arrivals(db: Session, store_id: int, result: StageResult) -> int:
                 "register file %s of store %s not listed", file_id, store_id,
             )
     return listed
+
+
+def _behind(store_id: int) -> int | None:
+    """What is noted for the store, None when it is to be asked."""
+    under, noted = _STILL_BEHIND.get(store_id, (None, 0.0))
+    if under == 0 and time.monotonic() - noted > _LOOK_AGAIN_AFTER:
+        return None
+    return under
 
 
 def ask_again(store_id: int) -> None:
@@ -134,22 +147,31 @@ def _unlisted_files(
 
 def _left_behind(db: Session, store_id: int, unlisted: Any) -> list[int]:
     """The next files to catch up on, going back from the newest."""
-    under = _STILL_BEHIND.get(store_id)
+    under = _behind(store_id)
     if under == 0:
         return []
     newest = newest_business_date(db, store_id)
     if newest is None:
         return []
-    behind = unlisted.with_entities(PosJournalEvent.file_id).filter(
+    behind = unlisted.with_entities(
+        PosJournalEvent.file_id, func.count(),
+    ).filter(
         PosJournalEvent.business_date >= newest - timedelta(days=CATCH_UP_DAYS),
     )
     if under is not None:
         behind = behind.filter(PosJournalEvent.file_id < under)
-    ids = [
-        int(i) for (i,) in behind.distinct()
-        .order_by(PosJournalEvent.file_id.desc()).limit(CATCH_UP_FILES)
-    ]
-    _STILL_BEHIND[store_id] = ids[-1] if len(ids) == CATCH_UP_FILES else 0
+    files = behind.group_by(PosJournalEvent.file_id).order_by(
+        PosJournalEvent.file_id.desc(),
+    ).limit(CATCH_UP_FILES).all()
+    ids: list[int] = []
+    held = 0
+    for file_id, transactions in files:
+        if held >= CATCH_UP_TRANSACTIONS:
+            break
+        ids.append(int(file_id))
+        held += int(transactions)
+    more = len(ids) < len(files) or len(files) == CATCH_UP_FILES
+    _STILL_BEHIND[store_id] = (ids[-1] if more else 0, time.monotonic())
     return ids
 
 

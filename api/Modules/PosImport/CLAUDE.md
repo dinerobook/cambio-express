@@ -10,8 +10,9 @@ stored, nothing is lost whatever comes next), then
 `book_after_upload` (`Services/agent.py`), which holds the store's row
 (`lock_store`) while it books, so two uploads at once cannot leave a
 transaction behind, then `list_arrivals` (`Services/arrivals.py`), which
-puts the transactions on Retail → Transactions. A listing that fails
-stops nothing: the next upload makes it up.
+puts the transactions on Retail → Transactions. A step that fails stops
+no other: a transaction not listed is listed by an upload some minutes
+later, whichever server process gets it.
 
 - **It is a transaction, never a "ticket"** (owner, 2026-12-16 and again
   2026-12-26): Passport's name is TransactionID, the page is
@@ -40,6 +41,9 @@ stops nothing: the next upload makes it up.
   whether a day is booked, filters `unbooked` False; no list, label or
   filter shows it. Booking a day writes its rows again under the same
   ids (`rebuild_transactions`). Every case: [`SCENARIOS.md`](SCENARIOS.md).
+  A revert of this release brings a migration that deletes the
+  `unbooked` rows: the code before took any stored row for a booked day,
+  and an open day would never book.
 - **A transaction is known by its number, date and time to the second**
   (`transaction_key` in `Services/naxml.py`), on any register (owner,
   2026-12-26). The number alone comes again (it starts over after 9999)

@@ -81,8 +81,13 @@ own in `frontend/src`.
 | A new computer sends old days too, all listed at once | Each is booked all the same, one per upload | `test_days_older_than_the_auto_book_window_are_booked_one_per_upload` |
 | A day waits for its department number; the next day is booked and its drawer count typed | The count stays with its day when the first one is booked | `test_the_drawer_count_stays_with_its_day` |
 | One file cannot be listed | The others are; the file is kept and the day books with it | `test_one_file_that_cannot_be_listed_stops_nothing` |
+| A combined file fails halfway | None of it stays; it is tried again within minutes | `test_a_file_that_fails_halfway_leaves_no_half_behind` |
+| Booking fails, and the program sends the file again | Listed by the first try, not twice by the second | `test_a_booking_that_fails_lists_the_upload_all_the_same` |
+| One of the server's processes could not list a file, the others do not know | Found by an upload some minutes later | `test_what_another_server_process_could_not_list_is_found_in_minutes` |
+| A better copy of a file whose day is booked | The booked ones stay; with the day booked again all of them, each once | `test_a_better_copy_for_a_booked_day_leaves_what_was_booked` |
+| Many big combined files were left behind | So many an upload, the rest by the next ones | `test_big_files_are_caught_up_a_few_at_a_time` |
 | The whole listing step fails | The file is kept, the booking stands, the next upload lists both | `test_a_listing_that_fails_whole_is_made_up_by_the_next_upload` |
-| Files that came before this release | The next uploads list them, 100 files at a time, the newest first, 31 days back | `test_what_came_before_this_release_is_listed_by_the_next_upload` |
+| Files that came before this release | The next uploads list them, 100 files or 600 transactions at a time, the newest first, 31 days back | `test_what_came_before_this_release_is_listed_by_the_next_upload` |
 | Two stores with the same numbers and file names | Each its own | `test_two_stores_keep_their_own` |
 | Two register days on one date, one booked and one open | The books of that date hold the booked one only | `test_a_neighbour_day_never_counts_an_open_days_sales` |
 | Stock counted this morning, a sale this afternoon | The shelf moves when the day is booked, as before | `test_the_stock_reads_booked_sales_only` |
@@ -98,6 +103,7 @@ own in `frontend/src`.
 | The day's close report comes after the next day's first sales | The date of the books moves, the page does not | `test_a_late_close_report_moves_the_books_and_never_the_page` |
 | The release goes live, twice, and back | Rows of before count as booked; going back takes the unbooked ones off | `test_up_twice_and_down` |
 | The page is open while a sale comes in | It appears by itself within 30 seconds; a range in the past does not ask again | `posimport: asks again while the range reaches today` |
+| One refresh fails (a deploy, the internet) | The list stays on the screen | `Transactions: keeps the list when one refresh by itself fails` |
 | A sale comes in while the CSV is being made | The file is read again: no row twice, none lost | `csv: reads a list that grew meanwhile again` |
 
 Known, and left as it is:
@@ -110,5 +116,10 @@ Known, and left as it is:
 - **A day with nothing but a deposit that was completed on the next
   register day** has nothing to book. Its deposit stays listed, marked as
   replaced.
-- **A file that could not be listed on its own** is tried again when the
-  server starts again, and written when its day is booked.
+- **A file that could not be listed on its own** is tried again by an
+  upload five minutes later, and written when its day is booked.
+- **The Dashboard's register tile and Item movement count by the
+  register day**, and their links open Transactions, which lists by each
+  sale's own date: after a close before midnight the two can differ by
+  the sales rung since. Whether the tile should count by the sale's own
+  date is the owner's to say.

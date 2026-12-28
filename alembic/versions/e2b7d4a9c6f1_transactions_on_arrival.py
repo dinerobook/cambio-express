@@ -10,6 +10,11 @@ Every row there is today came from a booked day: the server default
 says so for them, and for a server of the release before this one
 still running during the deploy.
 
+A release that is taken back: the one before this takes any stored
+transaction for a booked day, so an open day with rows on the list would
+never book. A revert that keeps this file brings a migration that
+deletes the ``unbooked`` rows, as ``downgrade`` does.
+
 The index is for that page: it lists a transaction under its own date
 and time (its end, else its start), not the register day's.
 

@@ -298,8 +298,8 @@ def _uploading_store(db: Session, key: str) -> int | JSONResponse:
 def _list_arrivals(db: Session, store_id: int, result: StageResult) -> None:
     """The upload's transactions on Retail → Transactions, as its own
     step with its own commit: when it fails, the file and the booking
-    are saved already and the next upload lists what this one could
-    not."""
+    are saved already, and a later upload lists what this one could
+    not (``arrivals._STILL_BEHIND``)."""
     try:
         list_arrivals(db, store_id, result)
         db.commit()
@@ -338,8 +338,15 @@ def agent_upload_route(
     except PosImportError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
     db.commit()
-    book_after_upload(db, store_id, result)
-    db.commit()
+    try:
+        book_after_upload(db, store_id, result)
+        db.commit()
+    except Exception:
+        # Listed all the same: sent again it is a duplicate, which
+        # brings nothing to list.
+        db.rollback()
+        _list_arrivals(db, store_id, result)
+        raise
     _list_arrivals(db, store_id, result)
     fill_daily_book(db, store_id, result)
     db.commit()

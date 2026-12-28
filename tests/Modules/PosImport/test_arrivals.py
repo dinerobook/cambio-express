@@ -542,6 +542,106 @@ def test_one_file_that_cannot_be_listed_stops_nothing(till, monkeypatch):
     assert till.numbers() == ["103", "102", "101"]
 
 
+def test_a_file_that_fails_halfway_leaves_no_half_behind(till, monkeypatch):
+    """Its first sale is written when the second one fails: neither
+    stays, and the file before it and after it do."""
+    real = arrivals.write_transactions
+
+    def write(db_, store_id, day, events, **kw):
+        if any(e.source_file.startswith("C2") for e in events):
+            real(db_, store_id, day, events[:1], **kw)
+            db_.flush()
+            raise RuntimeError("cannot be written")
+        return real(db_, store_id, day, events, **kw)
+    both = _together(_ring("102", f"{D} 10:00:00"), _ring("103", f"{D} 11:00:00"))
+    with monkeypatch.context() as m:
+        m.setattr(arrivals, "write_transactions", write)
+        till.send("P1.xml", _ring("101", f"{D} 09:00:00"))
+        till.send("C2.xml", both)
+        till.send("P4.xml", _ring("104", f"{D} 12:00:00"))
+        assert till.numbers() == ["104", "101"]
+    _minutes_later(monkeypatch)
+    till.send("P5.xml", _ring("105", f"{D} 13:00:00"))
+    assert till.numbers() == ["105", "104", "103", "102", "101"]
+
+
+def _minutes_later(monkeypatch):
+    later = arrivals.time.monotonic() + arrivals._LOOK_AGAIN_AFTER + 1
+    monkeypatch.setattr(arrivals.time, "monotonic", lambda: later)
+
+
+def test_what_another_server_process_could_not_list_is_found_in_minutes(
+    till, monkeypatch,
+):
+    """Live runs two: one could not list P2, and only that one knows."""
+    till.send("P1.xml", _ring("101", f"{D} 09:00:00"))
+    with db_session():
+        _stage(till.sid, "P2.xml", _ring("102", f"{D} 10:00:00"))
+        db.session.commit()
+    till.send("P3.xml", _ring("103", f"{D} 11:00:00"))
+    assert till.numbers() == ["103", "101"]
+    _minutes_later(monkeypatch)
+    # A file sent again asks too.
+    till.send("P3.xml", _ring("103", f"{D} 11:00:00"))
+    assert till.numbers() == ["103", "102", "101"]
+
+
+def test_a_booking_that_fails_lists_the_upload_all_the_same(till, monkeypatch):
+    """The program sends the file again, and by then it is one the
+    server has: its sale must be on the page already."""
+    from api.Modules.PosImport import Controllers
+
+    def fails(*_a, **_kw):
+        raise RuntimeError("two at the same moment")
+    till.send("P1.xml", _ring("101", f"{D} 09:00:00"))
+    with monkeypatch.context() as m:
+        m.setattr(Controllers, "book_after_upload", fails)
+        with pytest.raises(RuntimeError):
+            till.send("P2.xml", _ring("102", f"{D} 10:00:00"))
+    assert till.numbers() == ["102", "101"]
+    assert till.send("P2.xml", _ring("102", f"{D} 10:00:00"))["duplicate"] is True
+    assert till.numbers() == ["102", "101"]
+    till.send("P9.xml", _ring("900", f"{D2} 09:00:00"))
+    assert till.closes() == [6.0]
+    assert till.numbers() == ["102", "101"]
+
+
+def test_a_better_copy_for_a_booked_day_leaves_what_was_booked(till):
+    """The day was booked with the two readable sales of a combined
+    file; the copy that comes later has all three. The booked rows stay
+    on the page until the day is booked again, then all three, once."""
+    first, second, third = (_ring(f"10{n}", f"{D} 0{n}:00:00") for n in (1, 2, 3))
+    good = _together(first, second, third)
+    bad = good.replace("<SalesQuantity>1<", "<SalesQuantity>x<", 1)
+    till.send("C1.xml", bad)
+    till.send("P9.xml", _ring("900", f"{D2} 09:00:00"))
+    assert till.closes() == [6.0]
+    till.send("C1.xml", good)
+    assert set(till.numbers()) >= {"103", "102"}
+    _quiet(till.sid)
+    till.send("P10.xml", _ring("901", f"{D2} 10:00:00"))
+    assert till.numbers() == ["103", "102", "101"]
+    assert till.closes() == [9.0]
+
+
+def test_big_files_are_caught_up_a_few_at_a_time(till, monkeypatch):
+    """A combined file holds hundreds of sales: the upload that lists
+    what was left behind stops after so many, the next one goes on."""
+    with db_session():
+        for n in range(1, 5):
+            _stage(till.sid, f"C{n}.xml", _together(
+                _ring(f"{n}01", f"{D} 0{n}:00:00"), _ring(f"{n}02", f"{D} 0{n}:10:00"),
+            ))
+        db.session.commit()
+    monkeypatch.setattr(arrivals, "CATCH_UP_TRANSACTIONS", 3)
+    till.send("P9.xml", _ring("901", f"{D} 09:00:00"))
+    assert till.numbers() == ["901", "402", "401"]
+    till.send("P9.xml", _ring("901", f"{D} 09:00:00"))
+    assert till.numbers() == ["901", "402", "401", "302", "301", "202", "201"]
+    till.send("P9.xml", _ring("901", f"{D} 09:00:00"))
+    assert len(till.numbers()) == 9
+
+
 def test_a_listing_that_fails_whole_is_made_up_by_the_next_upload(
     till, monkeypatch,
 ):
@@ -578,7 +678,7 @@ def test_what_came_before_this_release_is_listed_by_the_next_upload(
     for _ in range(2):
         till.send("P6.xml", _ring("106", f"{D} 06:00:00"))
     assert till.numbers() == ["106", "105", "104", "103", "102", "101"]
-    assert arrivals._STILL_BEHIND[till.sid] == 0
+    assert arrivals._behind(till.sid) == 0
     assert till.numbers("2024-12-01") == []
 
 

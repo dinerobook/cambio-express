@@ -139,9 +139,10 @@ def _register_activity(
     only (``counts_toward_sales``). A void keeps the grand total of
     a ticket nobody paid for, and Passport writes most of a void's
     lines as normal, so filtering on line status alone lets it in;
-    register opens and financial events are not receipts. The
-    voided-tickets tile counts what Transactions' "Voided tickets" tab
-    lists, where it links.
+    register opens and financial events are not receipts. All by the
+    register day (``reporting_date``): the Transactions page the tiles
+    link to lists by each sale's own date, so it can differ by what was
+    rung after a close (``PosImport/SCENARIOS.md``, "Known").
     """
     from sqlalchemy import func
 
