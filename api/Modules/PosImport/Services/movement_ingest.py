@@ -112,17 +112,17 @@ def sent_later(filename: str, than: str) -> bool:
 
 def ingest_movement_report(
     db: Session, store_id: int, report: MovementReport, *, source_file: str,
-) -> bool:
-    """Replace one report's rows. False, and nothing changed, when the
-    rows held are from a copy the register sent later than this one
-    (owner, 2026-12-28). The caller commits."""
+) -> None:
+    """Replace one report's rows. Nothing changes when the rows held
+    are from a copy the register sent later than this one (owner,
+    2026-12-28). The caller commits."""
     model = FAMILY_MODELS.get(report.family)
     if model is None:
-        return True
+        return
     held = db.query(model).filter_by(store_id=store_id, **report.header.key())
     copy = held.with_entities(model.source_file).first()
     if copy is not None and sent_later(copy[0], source_file):
-        return False
+        return
     held.delete(synchronize_session=False)
     header = report.header.columns()
     for seq, row in enumerate(report.rows, 1):
@@ -134,7 +134,6 @@ def ingest_movement_report(
             **row,
         ))
     db.flush()
-    return True
 
 
 # ── Day summaries ──────────────────────────────────────────

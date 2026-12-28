@@ -202,6 +202,30 @@ def test_a_newer_copy_with_another_end_dates_the_day_again(
     ) == right
 
 
+def test_a_newer_copy_without_a_line_dates_nothing(client, test_store_id):
+    """The only report that dates the day comes again empty: nothing
+    better is known, so the booked day keeps its date."""
+    from tests.Modules.PosImport.test_reporting_date import (
+        _closes, _sale_at, _setup,
+    )
+
+    h, key = _setup(client, test_store_id)
+    period = {
+        "business_date": "2025-12-05", "begin_time": "14:00:00",
+        "end_date": "2025-12-06", "end_time": "14:00:00",
+    }
+    _agent_upload(client, key, "PJR-a.xml", _sale_at(
+        "2025-12-05 20:00:00", "2025-12-05"))
+    _agent_upload(client, key, "PJR-c.xml", _sale_at(
+        "2025-12-06 20:00:00", "2025-12-06"))
+    _agent_upload(client, key, "MCM340251206140030000201.xml", _mcm("410.00", **period))
+    assert _closes(client, h, "2025-12-06") == [2.99]
+    _agent_upload(client, key, "MCM340251207025816000907.xml", movement_doc("MCM", **period))
+    assert _held() == []
+    assert _closes(client, h, "2025-12-06") == [2.99]
+    assert _closes(client, h, "2025-12-05") == []
+
+
 def test_the_tank_report_dates_nothing(test_store_id):
     with db_session():
         tank = stage_journal_file(

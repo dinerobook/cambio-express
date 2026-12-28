@@ -202,9 +202,9 @@ class StageResult:
     # (``rebook_for_late_completion``). Whether it is booked is asked
     # once it is this upload's turn: another one may be booking it now.
     rebook_days: list[date] = field(default_factory=list)
-    # The day of a business-day close report, the first of its period
-    # to arrive: a booked day's transactions now know their period and
-    # need re-dating (``rebook_after_day_report``). Asked in turn too.
+    # The day of a business-day close report that changed the periods
+    # stated for it: a booked day's transactions need re-dating
+    # (``rebook_after_day_report``). Asked in turn too.
     redate_day: date | None = None
     # Business days of the file's events that are already booked and
     # are not the open (newest) day: each is marked for re-booking
@@ -586,9 +586,12 @@ def stage_journal_file(
         if report is not None:
             event_kind = MOVEMENT_KIND
             business_date = report.header.business_date
-            periods = _stated_periods(db, store_id, business_date)
+            before = _stated_periods(db, store_id, business_date)
             ingest_movement_report(db, store_id, report, source_file=filename)
-            if _stated_periods(db, store_id, business_date) != periods:
+            stated = _stated_periods(db, store_id, business_date)
+            # None left (an empty copy took the only one): nothing
+            # better is known, the day keeps its dates.
+            if stated and stated != before:
                 redate_day = business_date
         else:
             try:

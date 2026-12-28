@@ -25,11 +25,12 @@ and `test_movement_ingest.py` (M) in `tests/Modules/PosImport/`.
 | 10 | An older copy was written before the period ended (another end time) | The figures and the dates of a booked day stay | C `test_an_older_copy_with_another_end_dates_nothing` |
 | 11 | The first copy of one report to arrive is an old one with another end time; the newer one comes after it | The booked day is dated again once no report states the old end any more | C `test_a_newer_copy_with_another_end_dates_the_day_again` |
 | 12 | The tank report, of which nothing is kept | It dates nothing; the next report does | C `test_the_tank_report_dates_nothing` |
-| 13 | A Shift Close, or a second Store Close the same day | Another report: each keeps its own figures, whatever its time | C `test_another_report_is_never_an_older_copy` |
-| 14 | Two stores send files with the same names | Each store has its own | C `test_each_store_has_its_own_copies` |
-| 15 | A name that does not hold a time (a person renamed the file) | As before: the copy that arrived last | C `test_a_name_without_a_time_counts_as_it_arrives` |
-| 16 | The Daily book took the newer copy's figures into its boxes, then the older one arrives | The boxes stay | C `test_the_daily_book_stays_at_the_newer_copy` |
-| 17 | Someone typed a figure in the Daily book | Their figure stays, whichever copy arrives | the same test, with a typed figure |
+| 13 | The newer copy of the only report that dates the day has no line | The booked day keeps its date | C `test_a_newer_copy_without_a_line_dates_nothing` |
+| 14 | A Shift Close, or a second Store Close the same day | Another report: each keeps its own figures, whatever its time | C `test_another_report_is_never_an_older_copy` |
+| 15 | Two stores send files with the same names | Each store has its own | C `test_each_store_has_its_own_copies` |
+| 16 | A name that does not hold a time (a person renamed the file) | As before: the copy that arrived last | C `test_a_name_without_a_time_counts_as_it_arrives` |
+| 17 | The Daily book took the newer copy's figures into its boxes, then the older one arrives | The boxes stay | C `test_the_daily_book_stays_at_the_newer_copy` |
+| 18 | Someone typed a figure in the Daily book | Their figure stays, whichever copy arrives | the same test, with a typed figure |
 
 Known, and left as it is:
 
