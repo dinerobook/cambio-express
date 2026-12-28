@@ -514,6 +514,39 @@ def test_a_file_changes_cartons_and_the_register_price_too(client, test_store_id
         assert [got[i].register_price_cents for i in (single, other)] == [200, None]
 
 
+@pytest.mark.parametrize("said, want", [
+    # The can's own word goes for the carton the file does not name.
+    ({"can": 1, "ten": 12}, {"can": 100, "ten": 1200, "two": 200}),
+    # It said nothing new: neither does the other carton cost another.
+    ({"can": 5, "ten": 12}, {"can": 500, "ten": 1200, "two": 1000}),
+    # Only cartons: the first one the store made, for the can too.
+    ({"ten": 20, "two": 6}, {"can": 200, "ten": 2000, "two": 600}),
+    ({"two": 6}, {"can": 300, "ten": 3000, "two": 600}),
+])
+def test_a_file_says_what_a_can_and_its_cartons_cost(client, test_store_id, said, want):
+    """Each of them once: nobody costs something else for a moment."""
+    from api.Modules.Catalog.Models import ItemCost, PriceBookItem
+    h, codes = _admin(client, test_store_id), {"can": "100001", "ten": "100002", "two": "100003"}
+    ids = {}
+    for name, units in (("can", 1), ("ten", 10), ("two", 2)):
+        ids[name] = client.post("/api/v2/catalog/items", headers=h, json={
+            "pos_code": codes[name], "name": name, "price": 90, "cost": 5 * units,
+            **({"pack_of_item_id": ids["can"], "pack_units": units} if units > 1 else {}),
+        }).json()["item"]["id"]
+    with db_session():
+        before = db.session.query(ItemCost).count()
+    data = make_xlsx([HEADER, *(
+        _row(codes[name], name, unit_cost=cost, retail=90) for name, cost in said.items())])
+    for _ in range(2):
+        assert _post_import(client, h, data, apply=True).status_code == 200
+    with db_session():
+        now = {name: db.session.get(PriceBookItem, i).cost_cents for name, i in ids.items()}
+        assert now == want
+        was = {"can": 500, "ten": 5000, "two": 1000}
+        assert db.session.query(ItemCost).count() - before == sum(
+            want[name] != was[name] for name in want)
+
+
 def test_update_existing_off_leaves_items_alone(client, test_store_id):
     h = _admin(client, test_store_id)
     client.post("/api/v2/catalog/items", headers=h, json={

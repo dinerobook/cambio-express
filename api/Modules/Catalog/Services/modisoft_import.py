@@ -50,7 +50,7 @@ from api.Modules.Catalog.Models import (
 from api.Modules.Catalog.Services.barcodes import (
     ScanCode, keys_of, normalize_scan_code,
 )
-from api.Modules.Catalog.Services.item_costs import share_cost
+from api.Modules.Catalog.Services.item_costs import family_root, share_cost
 from api.Modules.Catalog.Services.prices import By, cost_today
 from api.Modules.Catalog.Services.products import (
     NAME_MAX, ProductSeed, ensure_products, products_by_key,
@@ -418,18 +418,21 @@ def _share_costs(
     by_name: str,
 ) -> None:
     """A new cost in the file is the carton's and the single's alike,
-    but the file's own word on each (``stated``) comes first."""
+    but the file's own word on each (``stated``) comes first. One of
+    them speaks for the others: the single if the file names it, else
+    the first carton."""
     db.expire_all()
     single = aliased(PriceBookItem)
     links = db.query(PriceBookItem).join(
         single, single.id == PriceBookItem.pack_of_item_id,
     ).filter(PriceBookItem.store_id == store_id).all()
-    said = {int(pack.id) for pack in links} | {
-        int(pack.pack_of_item_id) for pack in links
-    }
-    for item_id in sorted(said & recosted):
+    singles = {int(pack.pack_of_item_id) for pack in links}
+    spoke = singles & (stated - recosted)
+    packs = sorted(recosted & {int(pack.id) for pack in links})
+    for item_id in [*sorted(singles & recosted), *packs]:
         item = db.get(PriceBookItem, item_id)
-        if item is not None:
+        if item is not None and family_root(item) not in spoke:
+            spoke.add(family_root(item))
             share_cost(db, item, By("import", by_name), but=stated)
 
 

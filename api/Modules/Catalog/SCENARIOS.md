@@ -236,6 +236,7 @@ button is.
 | Linked, to a first or another single | Costs what that one does from today; the one it was linked to stays as it was | `test_linking_a_carton` |
 | Linked to a single that has no cost, or whose cost box was emptied | The carton's cost is said for both, to the cent | `test_linking_a_carton` |
 | The carton costs 12.34, one of the ten 1.23 | 12.34 stays 12.34, bought or typed | `test_a_carton_costs_to_the_cent_what_was_paid_for_it` |
+| A price book file names the can and one of its cartons, or only cartons | What the file says of each is its cost; the ones it does not name cost what the can does, or else the first carton | `test_a_file_says_what_a_can_and_its_cartons_cost` |
 | How many it holds was typed wrong, and is put right | No cost moves: its page shows the one it has beside the new number, and the next cost anybody says is for both again. No shelf moves either: the new number counts from now on | `test_how_many_a_carton_holds_was_typed_wrong` `test_a_typed_cost_is_the_cartons_too` `ItemPage: sends a cost typed beside another number in the carton` `test_another_number_in_a_carton_moves_no_stock` `test_a_number_corrected_on_another_single_moves_the_first_ones_shelf_not` |
 | A deleted carton held an item that becomes a carton itself | It holds nothing any more: no carton is in a carton | `test_what_a_carton_may_hold` `test_a_deleted_carton_holds_no_carton` |
 | The invoice is deleted after it was linked or taken off | No shelf moves | `test_an_invoice_deleted_after_its_carton_was_linked_or_taken_off` |
