@@ -261,6 +261,7 @@ button is.
 | What happens | What is right | Test |
 |---|---|---|
 | Not paid yet, cash, check with its number, bank | Kept, and a tab for each | `PurchaseInvoiceForm: not paid yet, until told otherwise; a check with its number` `test_invoice_list_tabs_and_a_bad_tab` |
+| Something else is changed on an invoice that is paid | The payment stays as it was: how, day, check number, which cash | `PurchaseInvoiceForm: paid already (%s): another change leaves the payment as it was` |
 | Cash: from the register, or other cash | Only the register's is in the Daily book already, counted once | `test_only_cash_is_from_the_register_and_only_a_check_has_a_number` `test_an_invoice_paid_from_the_register_is_counted_once` |
 | One check for several papers | All or none, what went back taken off | `test_one_check_pays_several_invoices` `PurchaseInvoices: one check pays the ticked ones, what went back comes off it` |
 | Two vendors at once, or one paid already | Refused | `test_what_a_payment_refuses` |

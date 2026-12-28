@@ -391,6 +391,8 @@ describe("step by step", () => {
     await waitFor(() => expect(lines()).toHaveLength(3));
     expect(quantity("Cola 12oz")).toHaveValue("3");
     expect(screen.queryByLabelText("Cola 12oz: cost")).toBeNull();
+    expect(lines().map((line) => /Case|Each/.exec(line.textContent ?? "")?.[0]))
+      .toEqual(["Case", "Each", "Case"]);
     expect(screen.getByText("3 items").parentElement).toHaveTextContent("4 cases, 1 piece");
 
     await user.click(button("Next: check the list"));
@@ -562,6 +564,12 @@ describe("the scan box", () => {
     );
     expect(quantity(NEW)).toHaveValue("2");
     expect(screen.getByText("1 new item to finish")).toBeInTheDocument();
+    // Its price may wait; none is no price of $0.
+    await type(user, box(`${NEW}: cost`), "24");
+    await type(user, box(`${NEW}: how many in a case`), "12");
+    const line = quantity(NEW).closest("li")!;
+    expect(line).toHaveTextContent("One costs $2.00");
+    expect(line).not.toHaveTextContent("sells at");
   });
 
   it("finds an item by a part of its name and takes the first with Enter", async () => {
@@ -652,6 +660,23 @@ describe("the scan box", () => {
           item_id: null, new_code: "101", description: "Blue cup",
           new_department_id: 2, new_price: null, quantity: 1,
         },
+      ]);
+    });
+
+    it("its price typed there goes on the invoice too", async () => {
+      lookupScanCode.mockResolvedValue(scanOf({ code: "101" }));
+      const user = start();
+      openNew();
+      await user.click(button("+ New item"));
+      const dialog = await popup();
+      await user.type(field(dialog, "Item name"), "Blue cup");
+      await user.type(field(dialog, "Sells at"), "1.5");
+      await user.type(field(dialog, "Number under its barcode"), "101{Enter}");
+      await waitFor(() => expect(lines()).toHaveLength(1));
+      await user.click(button("Save"));
+      await waitFor(() => expect(createInvoice).toHaveBeenCalledTimes(1));
+      expect(createInvoice.mock.calls[0][0].lines).toMatchObject([
+        { new_code: "101", description: "Blue cup", new_department_id: null, new_price: 1.5 },
       ]);
     });
 
@@ -756,6 +781,10 @@ describe("the scan box", () => {
       expect(dialog.queryByText(/This number is already/)).toBeNull();
       await user.click(dialog.getByRole("button", { name: "Add to invoice" }));
       expect(await dialog.findByText("Could not look the code up. Try again.")).toBeInTheDocument();
+      lookupScanCode.mockResolvedValueOnce(scanOf({ code: "102", kind: "invalid" }));
+      await user.click(dialog.getByRole("button", { name: "Add to invoice" }));
+      expect(await dialog.findByText(/This is not a scan code/)).toBeInTheDocument();
+      expect(lines()).toHaveLength(0);
       lookupScanCode.mockResolvedValueOnce(scanOf({ code: "102" }));
       await user.click(dialog.getByRole("button", { name: "Add to invoice" }));
       await waitFor(() => expect(quantity("Lids")).toHaveValue("1"));
@@ -894,6 +923,7 @@ describe("the scan box", () => {
     const { unmount } = openNew();
     fireEvent.change(scanBox(), { target: { value: "AB12345" } });
     await screen.findByText(/No item is called "AB12345"/);
+    expect(screen.queryByRole("button", { name: /New item "AB12345"/ })).toBeNull();
     fireEvent.keyDown(scanBox(), { key: "Enter" });
     await waitFor(() => expect(lines()).toHaveLength(1));
     unmount();
@@ -1508,6 +1538,13 @@ describe("new items", () => {
     expect(screen.getByText(
       'Type how many are in a case first. Or press "Save" and do the rest later.',
     )).toBeInTheDocument();
+    // Only the box that is asked for is in red, until it is filled.
+    const inCase = box("Spark 16oz: how many in a case");
+    expect(inCase).toBeInvalid();
+    expect(box("Spark 16oz: cost")).toBeValid();
+    await user.type(inCase, "6");
+    expect(inCase).toBeValid();
+    await user.clear(inCase);
     await user.click(button("Save"));
     await waitFor(() => expect(createInvoice).toHaveBeenCalledTimes(1));
     expect(createInvoice.mock.calls[0][0].lines).toEqual([expect.objectContaining({
@@ -1707,6 +1744,26 @@ describe("new items", () => {
     const dialog = await popup();
     expect(dialog.getByText(NEW2)).toBeInTheDocument();
     expect(field(dialog, "Department")).toHaveValue("4");
+  });
+
+  it("which leaves the department one of them has already", async () => {
+    const user = start();
+    openNew();
+    await scan(user, NEW);
+    await openItem(user, NEW);
+    const pick = async (id: string) => user.selectOptions(field(await popup(), "Department"), id);
+    const later = async () => user.click((await popup()).getByRole("button", { name: "Finish later" }));
+    await pick("2");
+    await later();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    for (const code of [NEW2, "070000000036"]) await scan(user, code);
+    await user.selectOptions(box("Department for all of them"), "4");
+    for (const [code, has] of [[NEW, "2"], [NEW2, "4"], ["070000000036", "4"]]) {
+      await openItem(user, code);
+      expect(field(await popup(), "Department")).toHaveValue(has);
+      await later();
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    }
   });
 
   it("is not an item we sell: a charge, until Undo", async () => {
@@ -1959,6 +2016,8 @@ describe("how it was paid", () => {
     await user.click(button("Save"));
     expect(box("Paid on")).toHaveAttribute("aria-invalid", "true");
     expect(createInvoice).not.toHaveBeenCalled();
+    fireEvent.change(box("Paid on"), { target: { value: "2026-10-01" } });
+    expect(box("Paid on")).not.toHaveAttribute("aria-invalid", "true");
   });
 
   it("asks for a half-typed day", async () => {
@@ -1978,6 +2037,35 @@ describe("how it was paid", () => {
 });
 
 describe("a saved invoice", () => {
+  it.each([
+    ["Check", { paid_how: "check" as const, check_number: "1042", paid_from_register: false }],
+    ["Cash", { paid_how: "cash" as const, check_number: "", paid_from_register: false }],
+    ["Cash", { paid_how: "cash" as const, check_number: "", paid_from_register: true }],
+    ["Bank", { paid_how: "bank" as const, check_number: "", paid_from_register: false }],
+  ])("paid already (%s): another change leaves the payment as it was", async (how, paid) => {
+    const user = start();
+    openSaved({ status: "paid", paid_on: "2026-10-05", ...paid });
+    expect(button(how)).toHaveAttribute("aria-pressed", "true");
+    expect(box("Paid on")).toHaveValue("2026-10-05");
+    await user.type(box("Notes (optional)"), "Late");
+    await user.click(button("Save"));
+    await waitFor(() => expect(updateInvoice).toHaveBeenCalledTimes(1));
+    // Only what was changed is sent.
+    const [, body] = updateInvoice.mock.calls[0];
+    expect(body.notes).toBe("Late");
+    for (const key of ["status", "paid_on", ...Object.keys(paid)]) expect(body).not.toHaveProperty(key);
+  });
+
+  it("paid already: its day is corrected, the rest of the payment goes with it", async () => {
+    const user = start();
+    openSaved({ status: "paid", paid_on: "2026-10-05", paid_how: "check", check_number: "1042" });
+    fireEvent.change(box("Paid on"), { target: { value: "2026-10-06" } });
+    await user.click(button("Save"));
+    await waitFor(() => expect(updateInvoice.mock.calls[0][1]).toMatchObject({
+      status: "paid", paid_how: "check", check_number: "1042", paid_on: "2026-10-06",
+    }));
+  });
+
   it("not verified: sends everything back as it was, and clears a due date", async () => {
     const user = start();
     openSaved({ due_date: "2026-10-15", tax: 1.5, total: 42.3, paper_total: 42.3 });
