@@ -560,14 +560,18 @@ def test_the_page_shows_the_email_they_sign_in_with(client, test_store_id):
 
 
 @pytest.mark.parametrize("typed", ["ali@x.com", "ALI@X.com", "  Ali@x.com "])
-@pytest.mark.parametrize("has_login", [True, False])
+@pytest.mark.parametrize("held", ["on the line", "by the login",
+                                  "as the login's sign-in name"])
 def test_adding_an_email_that_is_here_names_that_person(
-    client, test_store_id, typed, has_login,
+    client, test_store_id, typed, held,
 ):
     tok = login_admin(client, test_store_id)
-    uid = _login(test_store_id, "ali@x.com", name="Ali") if has_login else None
+    uid = None if held == "on the line" else _login(
+        test_store_id, "ali@x.com", name="Ali",
+        email="ali@x.com" if held == "by the login" else "",
+    )
     ali = _line(test_store_id, "Ali", user_id=uid,
-                email="" if has_login else "ali@x.com")
+                email="" if uid else "ali@x.com")
     before = _lines(test_store_id)
     r = _add(client, tok, name="Ali Two", email=typed)
     assert r.status_code == 409, r.text
