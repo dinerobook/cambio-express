@@ -859,12 +859,16 @@ stores. Code: `Admin/Services/employees.py`; every case and its test:
   `POST /admin/users`, joining and accepting an invite. A new path that
   makes a login calls it too. Boot gives every older login its line
   (`give_every_login_a_record`) and writes every join in the store's log.
-- **Nobody is guessed at.** A login takes a line that was there only
-  when that line is the ONE without a login that has its email, and the
-  two names do not say two people (`line_waiting_for`); by name, only
-  when one login and one line of the store have it. A phone signs one
-  person in at a store: a second one is refused, and two who share one
-  from before are not opened by it.
+- **Nobody is guessed at.** At the start a login takes a line that was
+  there only when it is surely that person's (`_surely_theirs`): the
+  invite was for it, or ONE login and ONE line of the store have that
+  full name, or that email with names that can be one person's. Two
+  that could be it, on either side, are left for the Admin to join. A
+  new login asks the same of the lines (`line_waiting_for`); a login
+  that is unlinked always gets a line of its own.
+- **A phone signs one person in at a store.** A colleague's is refused
+  (one that is on the page from before is saved, and signs nobody else
+  in); two who share one from before are not opened by it.
 - **An email is one person's at a store.** Adding or changing a person
   to an email that is somebody else's there is a 409 with
   `field_errors.email` and `employee_id`, so the page opens that

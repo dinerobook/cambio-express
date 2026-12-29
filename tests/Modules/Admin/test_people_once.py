@@ -406,10 +406,60 @@ def test_start_gives_two_logins_of_one_email_a_line_each(client, test_store_id):
     assert _of(test_store_id, two)["name"] == "Ana Diaz"
 
 
+def test_start_puts_the_right_one_of_a_family_on_the_line(client, test_store_id):
+    """The Admin's older login has the family's email too, and the same
+    last name: the line is hers by her whole name, and he keeps his own."""
+    line = _line(test_store_id, "María Khan", email="shop@x.com", hourly_rate=9)
+    omar = _login(test_store_id, "shop@x.com", name="Omar Khan", role="admin")
+    maria = _login(test_store_id, "maria", email="shop@x.com", name="Maria Khan")
+    _start()
+    assert _of(test_store_id, maria)["id"] == line
+    assert _of(test_store_id, omar)["name"] == "Omar Khan"
+    assert _user(omar)["full_name"] == "Omar Khan"
+
+
+def test_start_takes_an_accepted_invites_word_first(
+    client, test_store_id, test_admin_id,
+):
+    from api.Modules.Tenancy.Models import StoreInvite
+    line = _line(test_store_id, "Robert", email="old@x.com")
+    bob = _login(test_store_id, "bob@x.com", name="Bob")
+    robert = _login(test_store_id, "robert@x.com", name="Robert")
+    with db_session():
+        db.session.add(StoreInvite(
+            store_id=test_store_id, email="bob@x.com", role="admin",
+            token_hash="t" * 64, invited_by=test_admin_id,
+            store_employee_id=line, accepted_by=bob,
+            accepted_at=datetime(2026, 12, 20),
+            expires_at=datetime(2026, 12, 22),
+        ))
+        db.session.commit()
+    _start()
+    assert _of(test_store_id, bob)["id"] == line
+    assert _of(test_store_id, robert)["id"] != line
+
+
+def test_start_leaves_a_line_two_logins_could_be_on(client, test_store_id):
+    """Hers by the name, his by the email; and a login that is one line's
+    by its name, another's by its email."""
+    from_both = _line(test_store_id, "Ana Ruiz", email="ruiz@x.com")
+    by_name = _login(test_store_id, "ana@x.com", name="Ana Ruiz")
+    by_email = _login(test_store_id, "ruiz@x.com", name="Ruiz")
+    old = _line(test_store_id, "Ali Raza", email="old@x.com")
+    new = _line(test_store_id, "Ali", email="ali@x.com")
+    ali = _login(test_store_id, "ali@x.com", name="Ali Raza")
+    _start()
+    for uid in (by_name, by_email, ali):
+        assert _of(test_store_id, uid)["id"] not in (from_both, old, new)
+
+
 @pytest.mark.parametrize("line, login, one_person", [
     ("Maria", "Omar Khan", False),
-    ("Maria Khan", "Omar Khan", True),
+    ("Maria Khan", "Omar Khan", False),
+    ("Maria de Leon", "Jose de la Rosa", False),
     ("Ana", "Ana Ruiz", True),
+    ("José M. Ruiz", "Jose Ruiz", True),
+    ("A. Raza", "Ali Raza", True),
     ("Maria", "", True),
 ])
 def test_start_reads_the_names_beside_one_email(
@@ -424,7 +474,7 @@ def test_start_reads_the_names_beside_one_email(
 
 def test_start_writes_a_join_in_the_log(client, test_store_id):
     from api.Modules.Audit.Models import OperatorAuditLog
-    ali = _line(test_store_id, "Ali", email="ali@x.com", phone="3055550001")
+    ali = _line(test_store_id, "Ali", email="ali.home@x.com", phone="3055550001")
     same = _line(test_store_id, "Rosa", email="rosa@x.com", phone="305-555-0003")
     _login(test_store_id, "ali@x.com", name="Ali", phone="3055550002")
     _login(test_store_id, "rosa@x.com", name="Rosa", phone="3055550003")
@@ -436,9 +486,9 @@ def test_start_writes_a_join_in_the_log(client, test_store_id):
                 store_id=test_store_id, action="link_employee_login")
         }
     assert set(told) == {str(ali), str(same)}
-    # The number that is not shown any more is not lost.
-    assert "ali@x.com" in told[str(ali)] and "3055550001" in told[str(ali)]
-    assert "The phone here was" not in told[str(same)]
+    # The email and the number that are not shown any more are not lost.
+    assert "ali.home@x.com" in told[str(ali)] and "3055550001" in told[str(ali)]
+    assert "Here before" not in told[str(same)]
 
 
 def test_start_leaves_a_switched_off_person_off(client, test_store_id):
@@ -457,23 +507,38 @@ def test_start_leaves_a_switched_off_person_off(client, test_store_id):
 def test_start_lets_go_of_people_the_old_release_removed(
     client, test_store_id, links, worked,
 ):
-    """In the minutes of a deploy the release before took a person off
-    and deleted a login, and knew nothing of their lines."""
-    from api.Modules.Tenancy.Models import StoreMember, User
+    """In the minutes of a deploy the release before took a person off,
+    and knew nothing of their line."""
+    from api.Modules.Tenancy.Models import StoreMember
     tok = login_admin(client, test_store_id)
     _, bob = _bob_works_here(client, tok, links, test_store_id)
-    ali = _make_user(client, tok, "ali@x.com", "Ali")
     if worked:
-        for uid in (bob, ali):
-            _hours(test_store_id, _of(test_store_id, uid)["id"])
+        _hours(test_store_id, _of(test_store_id, bob)["id"])
     with db_session():
         db.session.query(StoreMember).filter_by(user_id=bob).delete()
-        db.session.get(User, ali).deleted_at = datetime(2026, 12, 28)
         db.session.commit()
     _start()
-    left = {e["name"]: e["user_id"] for e in _lines(test_store_id)
-            if e["name"] != "Test Admin"}
-    assert left == ({"Bob": None, "Ali": None} if worked else {})
+    left = [(e["name"], e["user_id"], e["is_active"])
+            for e in _lines(test_store_id) if e["name"] != "Test Admin"]
+    assert left == ([("Bob", None, False)] if worked else [])
+
+
+def test_the_other_worker_finds_the_logins_done(client, test_store_id):
+    """Both web workers start at once: the second one's list of logins is
+    from before the first was through."""
+    from api.Modules.Admin.Services.employees import _give_records
+    from api.Modules.Audit.Models import OperatorAuditLog
+    _line(test_store_id, "Ali", email="ali@x.com")
+    ali = _login(test_store_id, "ali@x.com", name="Ali")
+    _start()
+    _line(test_store_id, "Ali", email="ali@x.com")
+    before = _lines(test_store_id)
+    with db_session():
+        _give_records(db.session, test_store_id, [ali])
+        db.session.commit()
+        assert db.session.query(OperatorAuditLog).filter_by(
+            store_id=test_store_id, action="link_employee_login").count() == 1
+    assert _lines(test_store_id) == before
 
 
 def test_start_joins_the_same_name_when_there_is_one_of_each(
@@ -708,6 +773,24 @@ def test_a_phone_signs_in_one_person(client, test_store_id):
     assert _save(client, tok, line, phone="305 555 0102").status_code == 200
 
 
+def test_a_colleagues_phone_from_before_does_not_stop_a_save(
+    client, test_store_id,
+):
+    """The shop's phone, the Admin's sign-in, was typed on Ana's line."""
+    tok = login_admin(client, test_store_id)
+    _login(test_store_id, "boss@x.com", name="Boss", phone="3055550101")
+    ana = _login(test_store_id, "ana@x.com", name="Ana")
+    line = _line(test_store_id, "Ana", phone="305-555-0101", user_id=ana)
+    r = _save(client, tok, line, name="Ana R.", email="ana@x.com",
+              phone="305-555-0101", hourly_rate=12)
+    assert r.status_code == 200, r.text
+    mine = _of(test_store_id, ana)
+    assert (mine["hourly_rate"], mine["phone"]) == (12, "305-555-0101")
+    # It is not hers to sign in with.
+    assert _user(ana)["phone"] == ""
+    assert _signs_in(client, test_store_id, "ana@x.com")
+
+
 def test_two_who_share_a_phone_are_not_guessed_between(client, test_store_id):
     # From before it was checked.
     ana, _ = [
@@ -848,6 +931,22 @@ def test_unlinking_makes_two_people_each_once(client, test_store_id):
     assert mine["payroll_enabled"] is False
     assert len(_lines(test_store_id)) == 2
     assert _signs_in(client, test_store_id, "sam@x.com")
+
+
+def test_unlinking_never_puts_the_login_on_a_third_person(client, test_store_id):
+    from api.Modules.Tenancy.Models import StoreEmployee
+    tok = login_admin(client, test_store_id)
+    ana = _login(test_store_id, "family@x.com", name="Ana Ruiz")
+    hers = _line(test_store_id, "Ana Ruiz", email="family@x.com", user_id=ana)
+    his = _line(test_store_id, "Ana", email="family@x.com")
+    with db_session():
+        db.session.get(StoreEmployee, his).is_active = False
+        db.session.commit()
+    r = client.delete(f"/api/v2/admin/employees/{hers}/link", headers=_h(tok))
+    assert r.status_code == 200, r.text
+    assert _of(test_store_id, ana)["id"] not in (hers, his)
+    other = next(e for e in _lines(test_store_id) if e["id"] == his)
+    assert (other["user_id"], other["is_active"]) == (None, False)
 
 
 # ── A login goes ─────────────────────────────────────────────────

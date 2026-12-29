@@ -31,19 +31,23 @@ Written `File: title`, a test is a page test (`File.test.tsx`).
 | What happens | What is right | Test |
 |---|---|---|
 | A login without a line, at the next start | It gets one, payroll off | `test_start_gives_every_old_login_its_line` |
+| It accepted an invite made for a line | That line, whatever the names say | `test_start_takes_an_accepted_invites_word_first` |
 | A line with the same email and no login | Joined | `test_start_joins_the_same_email` |
 | Two lines with that email (the shop's own) | Nobody is guessed at | `test_start_does_not_join_a_shared_email` |
-| Two old logins with one email | The line is the first one's; the second gets its own | `test_start_gives_two_logins_of_one_email_a_line_each` |
-| One line with it, of another name | Two people; one word in common, or no name, is the same person | `test_start_reads_the_names_beside_one_email` |
-| Any join | The log says so, and keeps a phone that is not shown any more | `test_start_writes_a_join_in_the_log` |
+| Two old logins with one email | The email says nothing; the line is hers whose whole name it has, the other gets a line of their own | `test_start_gives_two_logins_of_one_email_a_line_each` |
+| The same, and the Admin's is the older login | Still hers | `test_start_puts_the_right_one_of_a_family_on_the_line` |
+| One line with it, of another name | One person only when every word of the shorter name is in the longer (an initial counts, no name too) | `test_start_reads_the_names_beside_one_email` |
+| A line two logins could be on, or a login two lines could be for | Nobody is guessed at; the Admin joins them on the person's page | `test_start_leaves_a_line_two_logins_could_be_on` |
+| Any join | The log says so, and keeps an email or a phone that is not shown any more | `test_start_writes_a_join_in_the_log` |
 | The line is switched off | Joined, and still off | `test_start_leaves_a_switched_off_person_off` |
 | The same full name, one line and one login | Joined, on the login's email, and the log says so | `test_start_joins_the_same_name_when_there_is_one_of_each` |
 | The same name twice | Nobody is guessed at: each login gets its own line | `test_start_does_not_guess_between_two_of_a_name` |
 | Two logins of a name, one on its line already | Still not guessed at | `test_start_counts_every_login_of_a_name` |
 | A deleted login, a platform login | No line | `test_start_leaves_deleted_and_platform_logins_out` |
 | The start runs again | Nothing changes | `test_a_second_start_changes_nothing` |
+| Two web workers start at once | The second finds it done | `test_the_other_worker_finds_the_logins_done` |
 | A login the old release made during the minutes of a deploy | Its line comes at the next start; added by hand before that, it is joined by its email | `test_start_joins_the_same_email` |
-| A login the old release deleted, or a person it took off, in those minutes | Their line lets go of them at the next start, as below | `test_start_lets_go_of_people_the_old_release_removed` |
+| A person of another store the old release took off in those minutes | Their line lets go of them at the next start, as below | `test_start_lets_go_of_people_the_old_release_removed` |
 | A person's line and login held two emails | The page shows the one they sign in with | `test_the_page_shows_the_email_they_sign_in_with` |
 
 ## Adding and changing
@@ -62,6 +66,7 @@ Written `File: title`, a test is a page test (`File.test.tsx`).
 | It is given an email and a phone | The username, the email and the phone all sign them in, after picking the store too | `test_an_old_username_keeps_working_beside_an_email` |
 | Another store is picked beside that email or phone | Refused: a login opens at its own store only | `test_an_email_signs_in_at_its_own_store_only` |
 | A phone that signs a colleague in | Refused; their own again is saved | `test_a_phone_signs_in_one_person` |
+| A colleague's phone is on their page from before | Saved with the rest; it does not sign them in | `test_a_colleagues_phone_from_before_does_not_stop_a_save` |
 | Two people have shared a phone and a password from before | Neither is opened by it; their emails still sign them in | `test_two_who_share_a_phone_are_not_guessed_between` |
 | Their own profile gets a colleague's email | Refused, under the box | `test_a_profile_takes_no_colleagues_email` |
 | The email of a person from another store | Theirs: shown, never changed here | `test_the_email_of_a_person_from_another_store_is_theirs` |
@@ -75,6 +80,7 @@ Written `File: title`, a test is a page test (`File.test.tsx`).
 | The person already has a login | Refused | `test_a_person_with_a_login_takes_no_second` |
 | The logins offered to join | Only those of a line with no payroll, from this store, that the viewer may change | `EmployeeForm: offers to join only the lines that have no pay of their own` |
 | Unlinked | Two people: the login keeps a line of its own | `test_unlinking_makes_two_people_each_once` |
+| The same, and a third person has that email | The login goes on nobody else's line | `test_unlinking_never_puts_the_login_on_a_third_person` |
 
 ## A login goes
 | What happens | What is right | Test |
