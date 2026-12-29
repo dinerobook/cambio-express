@@ -418,6 +418,20 @@ def test_start_puts_the_right_one_of_a_family_on_the_line(client, test_store_id)
     assert _user(omar)["full_name"] == "Omar Khan"
 
 
+def test_start_joins_no_email_that_two_share(client, test_store_id):
+    """The names could be one person's, but nobody can say whose the
+    email is: two logins with one line, and two lines with one login."""
+    line = _line(test_store_id, "Ana Maria Ruiz", email="ruiz@x.com")
+    ana = _login(test_store_id, "ruiz@x.com", name="Ana")
+    omar = _login(test_store_id, "omar", email="ruiz@x.com", name="Omar Khan")
+    first = _line(test_store_id, "Ali Raza", email="shop@x.com")
+    second = _line(test_store_id, "Ali Khan", email="shop@x.com")
+    ali = _login(test_store_id, "shop@x.com", name="Ali")
+    _start()
+    for uid in (ana, omar, ali):
+        assert _of(test_store_id, uid)["id"] not in (line, first, second)
+
+
 def test_start_takes_an_accepted_invites_word_first(
     client, test_store_id, test_admin_id,
 ):
@@ -576,16 +590,28 @@ def test_start_does_not_guess_between_two_of_a_name(client, test_store_id):
     assert next(e for e in _lines(test_store_id) if e["id"] == ali)["user_id"] is None
 
 
-def test_start_counts_every_login_of_a_name(client, test_store_id):
-    """One of the two John Smiths is on a line by his email: the line
-    called John Smith may still be either's."""
-    first = _line(test_store_id, "John", email="john1@x.com")
-    second = _line(test_store_id, "John Smith")
+@pytest.mark.parametrize("from_before", [False, True])
+def test_start_counts_every_login_of_a_name(client, test_store_id, from_before):
+    """One of the two John Smiths is on a line by his email, now or since
+    long: the line called John Smith may still be either's."""
     one = _login(test_store_id, "john1@x.com", name="John Smith")
+    first = _line(test_store_id, "John", email="john1@x.com",
+                  user_id=one if from_before else None)
+    second = _line(test_store_id, "John Smith")
     two = _login(test_store_id, "john2@x.com", name="John Smith")
     _start()
     assert _of(test_store_id, one)["id"] == first
     assert _of(test_store_id, two)["id"] not in (first, second)
+
+
+def test_start_takes_nobody_off_their_line(client, test_store_id):
+    """The line's name is the new login's, and the line is another's."""
+    alicia = _login(test_store_id, "alicia@x.com", name="Alicia Gomez")
+    hers = _line(test_store_id, "Ali", user_id=alicia)
+    ali = _login(test_store_id, "ali@x.com", name="Ali")
+    _start()
+    assert _of(test_store_id, alicia)["id"] == hers
+    assert _of(test_store_id, ali)["id"] != hers
 
 
 def test_start_leaves_deleted_and_platform_logins_out(client, test_store_id):

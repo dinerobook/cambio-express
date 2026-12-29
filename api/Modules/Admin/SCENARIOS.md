@@ -34,6 +34,7 @@ Written `File: title`, a test is a page test (`File.test.tsx`).
 | It accepted an invite made for a line | That line, whatever the names say | `test_start_takes_an_accepted_invites_word_first` |
 | A line with the same email and no login | Joined | `test_start_joins_the_same_email` |
 | Two lines with that email (the shop's own) | Nobody is guessed at | `test_start_does_not_join_a_shared_email` |
+| An email two logins or two lines have, with names that could be one person's | Says nothing: a line of their own | `test_start_joins_no_email_that_two_share` |
 | Two old logins with one email | The email says nothing; the line is hers whose whole name it has, the other gets a line of their own | `test_start_gives_two_logins_of_one_email_a_line_each` |
 | The same, and the Admin's is the older login | Still hers | `test_start_puts_the_right_one_of_a_family_on_the_line` |
 | One line with it, of another name | One person only when every word of the shorter name is in the longer (an initial counts, no name too) | `test_start_reads_the_names_beside_one_email` |
@@ -42,6 +43,7 @@ Written `File: title`, a test is a page test (`File.test.tsx`).
 | The line is switched off | Joined, and still off | `test_start_leaves_a_switched_off_person_off` |
 | The same full name, one line and one login | Joined, on the login's email, and the log says so | `test_start_joins_the_same_name_when_there_is_one_of_each` |
 | The same name twice | Nobody is guessed at: each login gets its own line | `test_start_does_not_guess_between_two_of_a_name` |
+| A line of its name that is another person's already | Theirs it stays | `test_start_takes_nobody_off_their_line` |
 | Two logins of a name, one on its line already | Still not guessed at | `test_start_counts_every_login_of_a_name` |
 | A deleted login, a platform login | No line | `test_start_leaves_deleted_and_platform_logins_out` |
 | The start runs again | Nothing changes | `test_a_second_start_changes_nothing` |
