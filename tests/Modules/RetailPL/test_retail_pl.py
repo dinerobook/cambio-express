@@ -18,6 +18,7 @@ from api.Modules.RetailPL.Services.shapes import RetailPLError
 from api.Modules.StoreBook.Models import StoreDailyEntry
 from api.Modules.StoreBook.Services import set_cents
 from tests._app import db, db_session
+from tests._modules import set_store_modules
 from tests.Modules.Fuel.test_fuel_book import _fgm, _grades
 
 NOV = (date(2026, 11, 1), date(2026, 11, 30))
@@ -433,6 +434,7 @@ def test_fuel_with_no_cost_is_never_called_profit():
 def test_a_store_without_the_fuel_book_types_its_fuel_bills():
     with db_session():
         sid = _store("pl-fuel-bills")
+        set_store_modules(sid, "fuel_book", enabled=False)
         _day(sid, date(2026, 11, 5), fuel_amount=500_000)
         _day(sid, date(2026, 12, 5), fuel_amount=100_000)
         _typed(sid, "fuel", 450_000, date(2026, 11, 28))

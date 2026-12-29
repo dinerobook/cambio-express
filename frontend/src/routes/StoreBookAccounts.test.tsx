@@ -160,6 +160,17 @@ const ADDED = {
   last_date: null, last_amount_cents: null,
 };
 
+// What every store starts with (owner, 2026-12-28), before the register
+// sent anything.
+const READY_MADE = [
+  ["1", "Cash", "cash", null], ["3", "Credit card", "card", "cards"],
+  ["4", "Debit card", "card", "cards"], ["8", "EBT Food", "ebt", "ebt"],
+  ["202", "Pump credit", "pump", "gas_pos_cards"],
+  ["203", "Pump debit", "pump", "gas_pos_cards"],
+].map(([code, name, place, line]) => ({
+  code, name, place, line, last_date: null, last_amount_cents: null,
+}));
+
 function page(over: Record<string, unknown> = {}) {
   return {
     layout: LAYOUT,
@@ -726,8 +737,75 @@ describe("Chart of accounts: lines and payment types", () => {
     expect(saveStoreBookAccounts).not.toHaveBeenCalled();
   });
 
-  // Owner, 2026-12-24: a new store has no day close yet, and had no way in.
-  it("payment types: a new store adds its own before any day close", async () => {
+  // Owner, 2026-12-28: "haar store k liya uper wala hi kardo but agar
+  // usko edit karna ho toh kar sake".
+  it("payment types: a new store has the six usual numbers and changes one", async () => {
+    fetchAccounts.mockResolvedValue(page({ payment_types: READY_MADE }));
+    saveStoreBookAccounts.mockResolvedValue(page({ payment_types: READY_MADE }));
+    renderPage("/account/chart-of-accounts?tab=payments");
+    expect(await screen.findByLabelText("Name for payment type 3")).toHaveValue("Credit card");
+    expect(screen.getByLabelText("Kind of payment for number 3")).toHaveValue("card");
+    expect(screen.getByLabelText("Kind of payment for number 8")).toHaveValue("ebt");
+    expect(screen.getByLabelText("Kind of payment for number 203")).toHaveValue("pump");
+    expect(screen.queryByText("Not set up")).not.toBeInTheDocument();
+    // No Delete without its box, not even on one never sent.
+    expect(screen.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
+
+    await userEvent.clear(screen.getByLabelText("Name for payment type 3"));
+    await userEvent.type(screen.getByLabelText("Name for payment type 3"), "Check");
+    await userEvent.selectOptions(screen.getByLabelText("Kind of payment for number 3"), "cash");
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(saveStoreBookAccounts).toHaveBeenCalledWith({
+      payment_types: [{ code: "3", place: "cash", name: "Check", add: false }],
+    }));
+  });
+
+  it("payment types: the six usual numbers can be deleted with the Delete box", async () => {
+    signInAs({ also: ["chart_of_accounts.delete"] });
+    fetchAccounts.mockResolvedValue(page({ payment_types: READY_MADE }));
+    deleteStoreBookPaymentType.mockResolvedValue(
+      page({ payment_types: READY_MADE.slice(0, 5) }),
+    );
+    renderPage("/account/chart-of-accounts?tab=payments");
+    const buttons = await screen.findAllByRole("button", { name: "Delete" });
+    expect(buttons).toHaveLength(6);
+    await userEvent.click(buttons[5]);
+    const ask = within(await screen.findByRole("dialog", { name: "Delete payment type 203?" }));
+    expect(ask.getByText(/You can add it again/)).toBeInTheDocument();
+    await userEvent.click(ask.getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(deleteStoreBookPaymentType).toHaveBeenCalledWith("203"));
+    await waitFor(() => expect(
+      screen.queryByLabelText("Name for payment type 203")).not.toBeInTheDocument());
+  });
+
+  // Its payment types are ready from the start, its departments are not:
+  // the page said "Everything is set up" above "No departments yet".
+  it("the steps send a new store to its departments, its payments ticked", async () => {
+    fetchAccounts.mockResolvedValue(page({
+      departments: [], payment_types: READY_MADE, last_close: null,
+    }));
+    renderPage();
+    expect(await screen.findByText("Every way of paying is set up.")).toBeInTheDocument();
+    expect(screen.getByText("Add your store's departments.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Set up departments" }))
+      .toHaveAttribute("href", "/account/departments");
+    expect(screen.queryByText("Every department has its place.")).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Everything is set up/)).not.toBeInTheDocument();
+  });
+
+  it("the steps give no button to a person who cannot add a department", async () => {
+    setCurrentIdentity({ ...TEST_ADMIN, permissions: ["chart_of_accounts.update"] });
+    fetchAccounts.mockResolvedValue(page({
+      departments: [], payment_types: READY_MADE, last_close: null,
+    }));
+    renderPage();
+    expect(await screen.findByText("Add your store's departments.")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Set up departments" })).not.toBeInTheDocument();
+  });
+
+  // Owner, 2026-12-24: adding needs no day close. Reached now by a store
+  // that deleted all six.
+  it("payment types: an empty list is filled by hand", async () => {
     fetchAccounts.mockResolvedValue(page({ payment_types: [] }));
     saveStoreBookAccounts.mockResolvedValue(page({ payment_types: [ADDED] }));
     renderPage("/account/chart-of-accounts?tab=payments");
@@ -798,7 +876,7 @@ describe("Chart of accounts: lines and payment types", () => {
     expect(saveStoreBookAccounts).not.toHaveBeenCalled();
   });
 
-  it("the steps ask a new store how its customers pay", async () => {
+  it("the steps ask a store with an empty list how its customers pay", async () => {
     fetchAccounts.mockResolvedValue(page({ payment_types: [] }));
     renderPage();
     expect(await screen.findByText("Say how your customers pay (cash, card, EBT…)."))

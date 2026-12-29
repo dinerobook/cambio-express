@@ -52,7 +52,7 @@ import { tn, useT } from "../i18n";
 import TransferKindPill from "../components/TransferKindPill";
 import { apiErrorMessage } from "../lib/api";
 import { getCurrentIdentity } from "../lib/auth";
-import { homePathFor } from "../lib/access";
+import { homePathFor } from "../lib/home";
 import { hasPermission } from "../lib/permissions";
 import {
   addDaysIso, formatDateTime, formatShortDate, formatTime, getOpenStatus,

@@ -44,7 +44,7 @@ describe("Landing (/features)", () => {
     mockFetch(pricing);
     show();
     const onRequest = PRODUCT_GROUPS.flatMap((g) => g.modules).filter((m) => m.onRequest);
-    expect(onRequest.map((m) => t(m.name))).toEqual(["Fuel", "Check cashing"]);
+    expect(onRequest.map((m) => t(m.name))).toEqual(["Check cashing"]);
     expect(screen.getAllByText("Ask us and we switch it on for your store."))
       .toHaveLength(onRequest.length);
   });

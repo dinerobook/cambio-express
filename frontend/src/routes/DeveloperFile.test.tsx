@@ -95,6 +95,29 @@ describe("Developer tab — one file", () => {
     expect(screen.getByRole("button", { name: "Copy XML" })).toBeInTheDocument();
   });
 
+  it("a PDF is only downloaded: no text to copy or open", async () => {
+    mockFetch({
+      "GET /api/v2/auth/session-status": { body: impersonating },
+      "GET /api/v2/developer/files/7": {
+        body: detail({ xml: "", line_count: 1 }, {
+          filename: "StoreClose20260302230614.pdf", kind: "pdf", reason: "",
+        }),
+      },
+    });
+    at();
+    expect(await screen.findByText(/This is a PDF the register wrote/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Download" }))
+      .toHaveAttribute("href", "/api/v2/developer/files/7/raw?download=1");
+    expect(screen.getByText("5,123 bytes (5.0 KB)")).toBeInTheDocument();
+    for (const gone of [
+      "Why it did not import", "Copy XML", "Open as text", "Lines",
+      "The file as the register wrote it", "Not imported",
+    ]) {
+      expect(screen.queryByText(gone)).not.toBeInTheDocument();
+    }
+    expect(screen.queryByTestId("developer-xml")).not.toBeInTheDocument();
+  });
+
   it("an imported file says so; a huge one says only its start is shown", async () => {
     mockFetch({
       "GET /api/v2/auth/session-status": { body: impersonating },

@@ -15,7 +15,7 @@ from api.Modules.Fuel.Services.invoices import (
     FuelInvoiceError, create_invoice, update_invoice,
 )
 from tests._app import db, db_session
-from tests._modules import give_admin_boxes
+from tests._modules import give_admin_boxes, set_store_modules
 from tests.conftest import login_admin, make_employee_client
 from tests.Modules.Fuel.test_fuel_book import (
     _fgm, _flag_on, _grades, _h, _line, _stick, _store,
@@ -164,10 +164,11 @@ def test_the_routes(client, test_store_id):
 
 
 def test_the_routes_need_the_switch_and_the_box(client, test_store_id):
+    set_store_modules(test_store_id, "fuel_book", enabled=False)
     h = _h(login_admin(client, test_store_id))
     assert client.get(URL, headers=h).status_code == 404
     _flag_on(test_store_id)
-    _c, jwt_ = make_employee_client(test_store_id, permissions={"day_close": {"read": True}})
+    _c, jwt_ = make_employee_client(test_store_id, permissions={"fuel_invoices": {"read": True}})
     assert client.get(URL, headers=_h(jwt_)).status_code == 200
     assert client.post(URL, headers=_h(jwt_), json={
         "invoice_date": D.isoformat(), "lines": [{"grade_id": 1, "net_gallons": 1}],

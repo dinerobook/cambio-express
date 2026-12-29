@@ -153,6 +153,25 @@ def test_the_preview_counts_by_kind_and_names_the_locked_days(client, store):
     assert body["blocked_dates"] == [D3, D4]
 
 
+def test_a_pdf_day_report_goes_with_the_day_reports(client, store):
+    from api.Modules.PosImport.Models import PosJournalFile
+
+    with db_session():
+        printed = _stage(store, "StoreClose20250304230614.pdf", b"%PDF-1.4\n")
+        db.session.get(PosJournalFile, printed).received_at = datetime(
+            2025, 3, 4, 23, 10,
+        )
+        db.session.commit()
+    h = _impersonate(client, store)
+    body = client.get(PREVIEW, headers=h, query_string={"start": D1, "end": D1}).json()
+    assert (body["journal"], body["reports"], body["failed"], body["total"]) == (
+        2, 2, 1, 5,
+    )
+    resp = client.post(DELETE, headers=h, json={"start": D1, "end": D1})
+    assert resp.json()["deleted"] == 5
+    assert _files(store) == ["D2-a.xml", "D3-a.xml", "D4-a.xml"]
+
+
 def test_the_preview_refuses_a_backwards_range(client, store):
     h = _impersonate(client, store)
     resp = client.get(PREVIEW, headers=h, query_string={"start": D2, "end": D1})

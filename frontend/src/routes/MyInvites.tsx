@@ -8,7 +8,7 @@ import {
 } from "../api/invites";
 import { roleLabel } from "../api/roles";
 import { switchStore } from "../api/switchStore";
-import { homePathFor } from "../lib/access";
+import { STORE_HOME } from "../lib/home";
 import { formatDate } from "../lib/datetime";
 import { useApiErrorToast } from "../lib/useApiErrorToast";
 import { PageCrumbs } from "../components/PageCrumbs";
@@ -75,9 +75,9 @@ export default function MyInvites() {
   async function open(storeId: number) {
     setBusy(true);
     try {
-      const result = await switchStore(storeId);
+      await switchStore(storeId);
       qc.clear(); // every cached query belonged to the old store
-      navigate(homePathFor({ role: result.role, permissions: result.permissions }));
+      navigate(STORE_HOME);
     } catch (err) {
       toastApiError(err, t("switchStore.couldNotSwitch"));
     } finally {

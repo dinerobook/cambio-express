@@ -18,6 +18,7 @@ import { ToastProvider } from "../components/ui";
 import { setCurrentIdentity } from "../lib/auth";
 import { setLanguage } from "../i18n";
 import { englishLeftovers } from "../test/i18n";
+import { renderRoute } from "../test/renderRoute";
 import { TEST_ADMIN } from "../test/setup";
 import type { AdminDashboard, EmployeeDashboard } from "../api/dashboard";
 
@@ -292,14 +293,14 @@ describe("step 4a screens in Spanish", () => {
   });
 
   it("the shell pieces: store gate, impersonation bar, 404", () => {
-    render(
-      <MemoryRouter>
+    renderRoute(
+      <>
         <StoreGate reason="frozen" storeName="La Mar" onSignOut={() => {}} />
         <ImpersonationBannerView
           actingAs="Ana" role="admin" storeName="La Mar" byName="Dana" onExit={() => {}}
         />
         <NotFound />
-      </MemoryRouter>,
+      </>,
     );
     expect(screen.getByText("Cuenta suspendida")).toBeInTheDocument();
     expect(screen.getByText("La Mar", { selector: "strong" })).toBeInTheDocument();

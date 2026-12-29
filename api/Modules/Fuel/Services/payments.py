@@ -3,9 +3,9 @@
 A branded station's card money does not reach the store's bank: the
 jobber holds it and sets it against the fuel invoices. The owner: every
 card the store takes, inside and at the pump ("saare cards"), so the
-jobber holds the register's payment numbers the store placed as a card
-(the Cards line) or pay at the pump (Chart of accounts → Payment
-types). One card row per book day and payment number::
+jobber holds the register's payment numbers that are a card (the Cards
+line) or pay at the pump on Chart of accounts → Payment types, the
+ready-made ones too. One card row per book day and payment number::
 
     net    = gross − fee        (fee: an optional box, empty = 0)
     due    = unpaid invoices − unpaid card rows' net + fees of their own
@@ -70,14 +70,14 @@ class OwnFee:
 
 
 def _jobber_codes(db: Session, store_id: int) -> dict[str, str]:
-    """{payment number: the store's name for it} the jobber holds."""
-    from api.Modules.StoreBook.Models import StorePaymentType
+    """{payment number: its name in this store} the jobber holds."""
+    from api.Modules.StoreBook.Services.payment_types import (
+        CARD as INSIDE, PUMP, payment_places,
+    )
     return {
-        str(r.code): str(r.name or "")
-        for r in db.query(StorePaymentType).filter(
-            StorePaymentType.store_id == store_id,
-            StorePaymentType.place.in_(("card", "pump")),
-        )
+        code: str(r.name or "")
+        for code, r in payment_places(db, store_id).items()
+        if str(r.place) in (INSIDE, PUMP)
     }
 
 

@@ -602,6 +602,10 @@ public sealed class OutboxCollector : IDisposable
         Look now;
         try
         {
+            // First: it says "the folder is gone" where FileInfo only says
+            // "no file". A folder inside (the register keeps its own there)
+            // cannot be opened as a file: Windows refuses it with 5.
+            if (File.GetAttributes(source).HasFlag(FileAttributes.Directory)) return (Outcome.Skip, null);
             now = LookAt(source);
         }
         catch (FileNotFoundException) when (before is not null)
@@ -616,8 +620,6 @@ public sealed class OutboxCollector : IDisposable
 
     private static Look LookAt(string path)
     {
-        // First: it says "the folder is gone" where FileInfo only says "no file".
-        File.GetAttributes(path);
         // Asked of the open file: about a path Windows may answer from what it
         // remembers of a share, up to ten seconds old.
         using var file = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);

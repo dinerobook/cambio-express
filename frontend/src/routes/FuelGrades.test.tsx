@@ -214,7 +214,7 @@ describe("FuelGrades", () => {
   });
 
   it("shows the grades without the setup to someone who may only view", async () => {
-    signInAs({ role: "employee", permissions: ["day_close.read"] });
+    signInAs({ role: "employee", permissions: ["fuel.read"] });
     renderPage();
     await item("Regular");
     expect(screen.queryByRole("button", { name: "Add grade" })).not.toBeInTheDocument();

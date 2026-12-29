@@ -56,10 +56,13 @@ export const RESOURCE_ACTIONS: Record<string, string[]> = {
   // the list itself is read with Day close.
   departments: ["create", "update", "delete"],
   chart_of_accounts: ["update", "delete"],
+  // The Fuel page's day; its invoices and payments (what the fuel
+  // cost); its grades (owner, 2026-12-28).
+  fuel: ["read", "update"],
+  fuel_invoices: ["create", "read", "update", "delete"],
   fuel_setup: ["update", "delete"],
-  // The two deletes with no area of their own to sit in: a fuel invoice
-  // or a fee, an amount typed on the Retail P&L.
-  fuel_invoices: ["delete"],
+  // A delete with no area of its own to sit in: an amount typed on
+  // the Retail P&L.
   retail_pl: ["delete"],
   register_connection: ["update"],
   tv_display: ["read", "update"],

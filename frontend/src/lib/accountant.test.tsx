@@ -8,7 +8,7 @@ import Gate from "../components/Gate";
 import { filterNavForRole, SUPPORT_LINK } from "../components/navConfig";
 import AdminDataExport from "../routes/AdminDataExport";
 import AdminUserForm from "../routes/AdminUserForm";
-import { ACCOUNTANT_PAGES, canAccessWith, homePathFor } from "./access";
+import { ACCOUNTANT_PAGES, canAccessWith } from "./access";
 import { setCurrentIdentity } from "./auth";
 import { accountTypeLabel } from "./permissions";
 import { callsTo, mockFetch } from "../test/fetchMock";
@@ -70,14 +70,6 @@ describe("accountant page access", () => {
       expect(canAccessWith(accountant, p.replace("/*", "/x")), p).toBe(true);
     }
   });
-
-  it("lands on Reports; everyone else on the dashboard when they hold it", () => {
-    expect(homePathFor(accountant)).toBe("/reports");
-    expect(homePathFor({ role: "admin", permissions: ["dashboard.read"] })).toBe("/dashboard");
-    // Without the dashboard box: the first store page they may open.
-    expect(homePathFor({ role: "employee", permissions: ["transfers.read"] })).toBe("/transfers");
-    expect(homePathFor({ role: "employee", permissions: [] })).toBe("/settings/profile");
-  });
 });
 
 function Where() {
@@ -88,13 +80,15 @@ describe("Gate for an accountant", () => {
   it("points a refused page home to Reports, never to a dashboard that would refuse again", () => {
     signInAccountant();
     render(
-      <MemoryRouter initialEntries={["/transfers"]}>
-        <Routes>
-          <Route path="/reports" element={<Where />} />
-          <Route path="/dashboard" element={<Where />} />
-          <Route path="*" element={<Gate><p>Protected page</p></Gate>} />
-        </Routes>
-      </MemoryRouter>,
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter initialEntries={["/transfers"]}>
+          <Routes>
+            <Route path="/reports" element={<Where />} />
+            <Route path="/dashboard" element={<Where />} />
+            <Route path="*" element={<Gate><p>Protected page</p></Gate>} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
     );
     expect(screen.getByRole("heading", { name: "You don't have access to this page" }))
       .toBeInTheDocument();

@@ -118,7 +118,7 @@ are kept for this and nothing creates new ones.
 
 **6. Feature flags** — `store_feature_enabled(db, store, key)` resolves
 per-store override → the business type's module bundle (`module_*`
-flags only) → global default → **fail-open** (undeclared flag
+flags only; `FOLLOWS_MODULE` below) → global default → **fail-open** (undeclared flag
 returns True). New optional features gate on `addon_<key>` (add-ons) or
 a descriptive key (`bank_sync`). Declare defaults
 in `DEFAULT_FEATURE_FLAGS`, and list the key in its part of
@@ -146,8 +146,12 @@ on for them whatever is stored; they are not in
 `PUT /feature-flags/{key}/stores/{id}` refuses them (409
 `flag_permanent`). Stored rows are left as they are, never read.
 Switches that stay: features still being built or tested
-(`check_desk`, `register_day_book`, `fuel_book`), the business modules, add-ons and plans, and the store
-emails. When one of those is finished, move it to the set.
+(`check_desk`, `register_day_book`), the business modules, add-ons and plans, the store
+emails, and `fuel_book`, which not every store needs. When one being built is finished, move it to the set.
+**A page that follows its module** (`FOLLOWS_MODULE`, owner,
+2026-12-28): `fuel_book` is on wherever Day close is, until the store's
+own switch says otherwise. Every resolver and the superadmin store page
+ask the module, never the stored row's default.
 
 **7. Audit log** — every superadmin mutation calls
 `audit_superadmin(db, user, action=..., target_type=..., target_id=...,

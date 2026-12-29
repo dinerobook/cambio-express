@@ -92,7 +92,6 @@ export default function FuelInvoices() {
   const tanks = (grades.data?.grades ?? []).filter((g) => g.kind === "tank");
   const noTanks = grades.isSuccess && tanks.length === 0;
   const off = error instanceof ApiError && error.status === 404;
-  const canEdit = canDo("day_close.update");
   const gradesFailed = grades.isError && !off;
   const [editing, setEditing] = useState<FuelInvoice | "new" | null>(null);
   const [deleting, setDeleting] = useState<FuelInvoice | null>(null);
@@ -109,12 +108,13 @@ export default function FuelInvoices() {
       <PageCrumbs under="/fuel" current={t("fuel.tab.invoices")} />
       <PageHeader
         title={<>{navWord("Fuel")}<InfoTip text={t("fuel.inv.tip")} /></>}
-        actions={canEdit ? (
-          <Button onClick={() => setEditing("new")} disabled={tanks.length === 0}
+        actions={(
+          <Button perm="fuel_invoices.create" onClick={() => setEditing("new")}
+            disabled={tanks.length === 0}
             title={noTanks ? t("fuel.inv.noTanksTitle") : undefined}>
             {t("fuel.inv.add")}
           </Button>
-        ) : undefined}
+        )}
       />
       <FuelTabs />
       {off ? (
@@ -181,7 +181,7 @@ export default function FuelInvoices() {
         <InvoiceModal
           row={editing === "new" ? null : editing}
           tanks={tanks}
-          readOnly={!canEdit || (editing !== "new" && editing.paid)}
+          readOnly={editing !== "new" && (editing.paid || !canDo("fuel_invoices.update"))}
           onClose={() => setEditing(null)}
           onSaved={() => { setEditing(null); refresh(); }}
         />

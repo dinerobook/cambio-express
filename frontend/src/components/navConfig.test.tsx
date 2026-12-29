@@ -415,6 +415,26 @@ describe("module-flag gating (business-type bundles)", () => {
       .not.toContain("Price book");
   });
 
+  it("shows Fuel with its switch and any of its own boxes, on the first tab they open", () => {
+    const fuel = (held: string[], features = ["module_day_close", "fuel_book"]) =>
+      filterNavForRole("employee", held, features)
+        .flatMap((g) => g.items).find((i) => i.label === "Fuel")?.to;
+    expect(fuel(["fuel.read"])).toBe("/fuel");
+    expect(fuel(["fuel.read", "fuel_invoices.read"])).toBe("/fuel");
+    expect(fuel(["fuel_invoices.read"])).toBe("/fuel/invoices");
+    expect(fuel(["fuel_setup.update"])).toBe("/fuel/grades");
+    // The switch off, or only the Daily book: no Fuel.
+    expect(fuel(["fuel.read", "fuel_invoices.read"], ["module_day_close"])).toBeUndefined();
+    expect(fuel(["day_close.read", "day_close.update"])).toBeUndefined();
+  });
+
+  it("keeps the trail of a Fuel page for someone who cannot open the day", () => {
+    const groups = filterNavForRole("employee", ["fuel_invoices.read"], ["fuel_book"]);
+    expect(navTrail("/fuel", groups).map((c) => [c.label, c.to])).toEqual([
+      ["Retail", "/hub/retail"], ["Fuel", "/fuel/invoices"],
+    ]);
+  });
+
   it("shows everything while features are still loading (undefined)", () => {
     const groups = filterNavForRole("admin", perms, undefined);
     const labels = groups.flatMap((g) => g.items.map((i) => i.label));

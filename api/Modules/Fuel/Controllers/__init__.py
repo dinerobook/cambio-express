@@ -18,9 +18,11 @@
   POST   /fuel/payments           record a payment settling open items
   DELETE /fuel/payments/{id}      undo a payment
 
-Gated on the ``day_close`` resource like the daily book it sits
-beside (read to see, update to type or set up), and on the store's
-``fuel_book`` switch: a 404 while it is off.
+Three areas of their own (owner, 2026-12-28; they rode on the Daily
+book's until then): ``fuel`` is the day (gallons, sticks),
+``fuel_invoices`` the invoices and payments, so every cost, and
+``fuel_setup`` the grades. All behind the store's ``fuel_book`` switch:
+a 404 while it is off.
 """
 from typing import Any
 
@@ -34,7 +36,7 @@ from api.Core.Pagination import PaginationParams, paginate
 from api.Core.Responses import OkResponse
 from api.Modules.Auth.Controllers import get_principal
 from api.Modules.Auth.Services.principal import (
-    require_permission, resolve_store_scope,
+    has_permission, require_permission, resolve_store_scope,
 )
 from api.Modules.Fuel.Requests import (
     FuelDayLineRow, FuelDayResponse, FuelDayTotals, FuelDayUpdateRequest,
@@ -55,21 +57,27 @@ router = APIRouter(prefix="/fuel", tags=["fuel"])
 
 
 def _store(
-    db: Session, claims: dict[str, Any], action: str,
-    resource: str = "day_close",
+    db: Session, claims: dict[str, Any], resource: str, action: str,
+    *others: tuple[str, str],
 ) -> int:
-    """The caller's store, with the fuel book on. The daily entry is
-    Day close work; the grades are Fuel setup (their own box). The
-    switch is checked first: the page is not there without it (404),
-    and the Admin's Fuel setup box follows the same switch."""
+    """The caller's store, with the fuel book on and this box (or one
+    of ``others``) held. The switch is checked first: the page is not
+    there without it (404), and the Admin's Fuel boxes follow the same
+    switch."""
     store_id = resolve_store_scope(claims)
     if not fuel_enabled(db, store_id):
         raise HTTPException(
             status_code=404,
             detail="The fuel book is not switched on for this store.",
         )
-    require_permission(claims, resource, action)
+    if not any(has_permission(claims, area, act) for area, act in others):
+        require_permission(claims, resource, action)
     return store_id
+
+
+def _sees_costs(claims: dict[str, Any]) -> bool:
+    """The invoice's cost under Delivered is the invoices' box."""
+    return has_permission(claims, "fuel_invoices", "read")
 
 
 def _refuse(db: Session, exc: FuelError) -> HTTPException:
@@ -90,7 +98,11 @@ def fuel_grades_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> FuelGradesResponse:
-    store_id = _store(db, claims, "read")
+    store_id = _store(
+        db, claims, "fuel", "read",
+        ("fuel_invoices", "read"), ("fuel_setup", "update"),
+        ("fuel_setup", "delete"),
+    )
     return _grades_payload(db, store_id)
 
 
@@ -100,7 +112,7 @@ def fuel_grade_add_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> FuelGradesResponse:
-    store_id = _store(db, claims, "update", "fuel_setup")
+    store_id = _store(db, claims, "fuel_setup", "update")
     try:
         grade = add_grade(
             db, store_id, code=body.code, name=body.name, kind=body.kind,
@@ -136,7 +148,7 @@ def fuel_grade_update_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> FuelGradesResponse:
-    store_id = _store(db, claims, "update", "fuel_setup")
+    store_id = _store(db, claims, "fuel_setup", "update")
     try:
         changed = update_grade(
             db, store_id, grade_id,
@@ -164,7 +176,7 @@ def fuel_grade_delete_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> FuelGradesResponse:
-    store_id = _store(db, claims, "delete", "fuel_setup")
+    store_id = _store(db, claims, "fuel_setup", "delete")
     try:
         name = delete_grade(db, store_id, grade_id)
     except FuelError as exc:
@@ -178,7 +190,9 @@ def fuel_grade_delete_route(
     return _grades_payload(db, store_id)
 
 
-def _day_payload(db: Session, figures: DayFigures) -> FuelDayResponse:
+def _day_payload(
+    db: Session, figures: DayFigures, *, costs: bool,
+) -> FuelDayResponse:
     sold = (
         register_codes(db, int(figures.grades[0].store_id))
         if figures.grades else {}
@@ -198,7 +212,9 @@ def _day_payload(db: Session, figures: DayFigures) -> FuelDayResponse:
                 sold_amount_cents=f.sold_amount_cents,
                 delivered_gallons=f.delivered_gallons,
                 invoice_gallons=f.invoice_gallons,
-                invoice_cost_per_gallon_cents=f.invoice_cost_per_gallon_cents,
+                invoice_cost_per_gallon_cents=(
+                    f.invoice_cost_per_gallon_cents if costs else None
+                ),
                 blend_out_gallons=f.blend_out_gallons,
                 opening_inches=f.opening_inches,
                 opening_gallons=f.opening_gallons,
@@ -246,9 +262,10 @@ def fuel_day_route(
 ) -> FuelDayResponse:
     """One day's fuel book. Writes nothing: the first save creates
     the day."""
-    store_id = _store(db, claims, "read")
+    store_id = _store(db, claims, "fuel", "read")
     return _day_payload(
         db, fuel_day(db, store_id, parse_iso_day(day, field="day")),
+        costs=_sees_costs(claims),
     )
 
 
@@ -259,7 +276,7 @@ def fuel_day_update_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> FuelDayResponse:
-    store_id = _store(db, claims, "update")
+    store_id = _store(db, claims, "fuel", "update")
     when = parse_iso_day(day, field="day")
     try:
         save_day(
@@ -278,7 +295,9 @@ def fuel_day_update_route(
         summary=f"updated the fuel book for {when}",
     )
     db.commit()
-    return _day_payload(db, fuel_day(db, store_id, when))
+    return _day_payload(
+        db, fuel_day(db, store_id, when), costs=_sees_costs(claims),
+    )
 
 
 __all__ = ["router"]
@@ -337,7 +356,7 @@ def list_invoices_route(
     payee, invoice or bill-of-lading number."""
     from api.Modules.Fuel.Services.invoices import list_invoices
     from api.Modules.Fuel.Services.payments import paid_invoice_ids
-    store_id = _store(db, claims, "read")
+    store_id = _store(db, claims, "fuel_invoices", "read")
     term = q.strip() if len(q.strip()) >= 2 else ""
     paid = paid_invoice_ids(db, store_id)
     page = paginate(
@@ -356,7 +375,7 @@ def create_invoice_route(
     from api.Modules.Fuel.Services.invoices import (
         FuelInvoiceError, FuelInvoiceTwin, create_invoice, describe,
     )
-    store_id = _store(db, claims, "update")
+    store_id = _store(db, claims, "fuel_invoices", "create")
     try:
         inv = create_invoice(db, store_id, _invoice_body(body), user_id=int(claims["sub"]))
     except FuelInvoiceTwin as exc:
@@ -384,7 +403,7 @@ def update_invoice_route(
         FuelInvoiceError, FuelInvoiceNotFound, FuelInvoiceTwin, describe,
         update_invoice,
     )
-    store_id = _store(db, claims, "update")
+    store_id = _store(db, claims, "fuel_invoices", "update")
     try:
         inv = update_invoice(
             db, store_id, invoice_id, _invoice_body(body), user_id=int(claims["sub"]),
@@ -415,7 +434,7 @@ def delete_invoice_route(
     from api.Modules.Fuel.Services.invoices import (
         FuelInvoiceError, FuelInvoiceNotFound, delete_invoice,
     )
-    store_id = _store(db, claims, "delete", "fuel_invoices")
+    store_id = _store(db, claims, "fuel_invoices", "delete")
     try:
         label = delete_invoice(db, store_id, invoice_id)
     except FuelInvoiceNotFound as exc:
@@ -484,7 +503,7 @@ def open_items_route(
 ) -> FuelOpenResponse:
     """Unpaid invoices, the card money the jobber holds, fees, and what
     the store owes (owner, 2026-12-15)."""
-    return _open_answer(db, _store(db, claims, "read"))
+    return _open_answer(db, _store(db, claims, "fuel_invoices", "read"))
 
 
 @router.put("/payments/card-fee", response_model=FuelOpenResponse)
@@ -494,7 +513,7 @@ def card_fee_route(
     claims: dict[str, Any] = Depends(get_principal),
 ) -> FuelOpenResponse:
     from api.Modules.Fuel.Services.payments import FuelPaymentError, set_card_fee
-    store_id = _store(db, claims, "update")
+    store_id = _store(db, claims, "fuel_invoices", "update")
     day = parse_iso_day(body.day, field="day")
     try:
         set_card_fee(db, store_id, day, body.code, body.fee_cents, user_id=int(claims["sub"]))
@@ -516,7 +535,7 @@ def own_fee_route(
     claims: dict[str, Any] = Depends(get_principal),
 ) -> FuelOpenResponse:
     from api.Modules.Fuel.Services.payments import FuelPaymentError, add_own_fee
-    store_id = _store(db, claims, "update")
+    store_id = _store(db, claims, "fuel_invoices", "create")
     day = parse_iso_day(body.day, field="day")
     try:
         fee = add_own_fee(db, store_id, day, body.fee_cents, body.note, user_id=int(claims["sub"]))
@@ -539,7 +558,7 @@ def delete_own_fee_route(
     from api.Modules.Fuel.Services.payments import (
         FuelPaymentError, FuelPaymentNotFound, delete_own_fee,
     )
-    store_id = _store(db, claims, "delete", "fuel_invoices")
+    store_id = _store(db, claims, "fuel_invoices", "delete")
     try:
         delete_own_fee(db, store_id, fee_id)
     except (FuelPaymentError, FuelPaymentNotFound) as exc:
@@ -559,7 +578,7 @@ def list_payments_route(
     claims: dict[str, Any] = Depends(get_principal),
 ) -> FuelPaymentListResponse:
     from api.Modules.Fuel.Services.payments import list_payments
-    store_id = _store(db, claims, "read")
+    store_id = _store(db, claims, "fuel_invoices", "read")
     page = paginate(list_payments(db, store_id), pagination, adapter=_payment_row)
     return FuelPaymentListResponse(**page)
 
@@ -571,7 +590,7 @@ def create_payment_route(
     claims: dict[str, Any] = Depends(get_principal),
 ) -> FuelPaymentResponse:
     from api.Modules.Fuel.Services.payments import FuelPaymentError, create_payment
-    store_id = _store(db, claims, "update")
+    store_id = _store(db, claims, "fuel_invoices", "create")
     data = body.model_dump()
     data["pay_date"] = parse_iso_day(body.pay_date, field="pay_date")
     data["cards"] = [
@@ -601,7 +620,7 @@ def delete_payment_route(
     """Undo a payment: what it settled is open again. A correction,
     not a delete: whoever makes payments may undo one."""
     from api.Modules.Fuel.Services.payments import FuelPaymentNotFound, delete_payment
-    store_id = _store(db, claims, "update")
+    store_id = _store(db, claims, "fuel_invoices", "update")
     try:
         payment = delete_payment(db, store_id, payment_id)
     except FuelPaymentNotFound as exc:

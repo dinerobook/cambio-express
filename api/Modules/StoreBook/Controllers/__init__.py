@@ -55,8 +55,8 @@ from api.Modules.StoreBook.Services.accounts import (
 from api.Modules.StoreBook.Services.department_line import place_departments
 from api.Modules.StoreBook.Services.formulas import previous_entry, worked_day
 from api.Modules.StoreBook.Services.payment_types import (
-    PaymentTypeNotFound, days_with, delete_payment_type, save_payment_types,
-    saved_places,
+    PaymentTypeNotFound, check_line_name, days_with, delete_payment_type,
+    first_answers, kinds, save_payment_types,
 )
 from api.Modules.StoreBook.Services.lines import (
     LineNotFound, add_line, delete_line, layout_for, lines_overview,
@@ -371,6 +371,7 @@ def storebook_line_add_route(
     store_id = resolve_store_scope(claims)
     require_permission(claims, "chart_of_accounts", "update")
     try:
+        check_line_name(db, store_id, body.name, column=body.column)
         line = add_line(
             db, store_id, name=body.name, column=body.column,
             user_id=int(claims["sub"]), code=body.code,
@@ -394,16 +395,18 @@ def storebook_line_add_route(
 
 def _fill_days_that_waited(
     db: Session, claims: dict[str, Any], store_id: int,
-    waited: set[int], placed: set[str],
+    waited: set[int], said: dict[str, tuple[str, bool]],
 ) -> None:
     """The first answer for a department that waited (``waited``: who did
-    before this save), or for a payment number, puts its money on the
-    register's days too: for a payment number the days that have it, so
-    one the register never sent touches no day."""
+    before this save), or for a payment number (``said``: what each was
+    before it), puts its money on the register's days too: for a payment
+    number the days that have it, so one the register never sent touches
+    no day. A ready-made number made another kind counts too: the days
+    taken before it followed the program's answer, not the store's."""
     db.flush()
     days = register_report_days(db, store_id)
     if not waited - waiting_departments(db, store_id):
-        has = days_with(db, store_id, set(saved_places(db, store_id)) - placed)
+        has = days_with(db, store_id, first_answers(db, store_id, said))
         days = [d for d in days if d in has]
     if days:
         fill_for_person(db, claims, store_id, days)
@@ -422,6 +425,9 @@ def storebook_line_update_route(
     store_id = resolve_store_scope(claims)
     require_permission(claims, "chart_of_accounts", "update")
     try:
+        if body.name is not None:
+            check_line_name(
+                db, store_id, body.name, column=body.column, key=key)
         changed = update_line(
             db, store_id, key, name=body.name, hidden=body.hidden,
             user_id=int(claims["sub"]), code=body.code,
@@ -499,7 +505,7 @@ def storebook_accounts_update_route(
     # Two people adding the same number wait for each other.
     lock_store(db, store_id)
     waited = waiting_departments(db, store_id)
-    placed = set(saved_places(db, store_id))
+    said = kinds(db, store_id)
     try:
         changed = place_departments(
             # Not sent = as stored (discount / refund lines).
@@ -525,7 +531,7 @@ def storebook_accounts_update_route(
                 "changed the chart of accounts: " + "; ".join(changed)
             )[:500],
         )
-        _fill_days_that_waited(db, claims, store_id, waited, placed)
+        _fill_days_that_waited(db, claims, store_id, waited, said)
     db.commit()
     return _accounts_payload(db, store_id)
 
@@ -538,14 +544,17 @@ def storebook_payment_type_delete_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> StoreBookAccountsResponse:
-    """Take a payment type number typed by mistake off the list. One
-    the register has sent is refused (409)."""
+    """Take a payment type number this store does not have off the
+    list: one typed by mistake, or one every store starts with. One the
+    register has sent is refused (409)."""
     store_id = resolve_store_scope(claims)
     _require_register_feed(db, store_id)
     require_permission(claims, "chart_of_accounts", "delete")
     lock_store(db, store_id)
     try:
-        changed = delete_payment_type(db, store_id, code)
+        changed = delete_payment_type(
+            db, store_id, code, user_id=int(claims["sub"]),
+        )
     except PaymentTypeNotFound as exc:
         db.rollback()
         raise HTTPException(status_code=404, detail=str(exc))

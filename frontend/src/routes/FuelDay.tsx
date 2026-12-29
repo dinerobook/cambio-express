@@ -84,7 +84,7 @@ export default function FuelDay() {
   const qc = useQueryClient();
   const toast = useToast();
   const { data, isLoading, isError, error, refetch } = useFuelDay(day);
-  const canEdit = canDo("day_close.update");
+  const canEdit = canDo("fuel.update");
 
   const [boxes, setBoxes] = useState<Buffer>({});
   const [notes, setNotes] = useState("");

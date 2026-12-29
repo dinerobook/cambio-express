@@ -31,7 +31,8 @@ Modisoft; until then Sales and Tenders, and the code keeps the keys
   safe loan, refunds, discounts, store coupons, safe drop) start off
   (`DEFAULT_OFF_FIELDS`), and so do House account, EBT and Loyalty
   rewards (2026-12-17). These three are
-  switched on by the first payment type number placed there. Refunds, discounts and store
+  on while a payment type number is on them, so EBT is in every store
+  the register fills (`lines._starts_off`). Refunds, discounts and store
   coupons are already taken off Taxable / Non tax, so they are shown
   and never added into a total (`NOT_IN_TOTAL_FIELDS`, `in_total`
   false). Everything else (lottery, money orders, deposits...) is a
@@ -39,8 +40,8 @@ Modisoft; until then Sales and Tenders, and the code keeps the keys
   their columns too (`c3f9e1b7d5a2`). Every line is one money box. The
   gallons box beside Fuel and the month page's Total gallons went on
   2026-12-28 (owner, "Haan, hata do"): gallons are typed and read on the
-  Fuel book, by grade, where a store has it (`fuel_book`, opt-in); a
-  store without it keeps no gallons. Days filled before keep theirs in
+  Fuel book, by grade (`fuel_book`, on in every Retail store); a store
+  that has it switched off keeps no gallons. Days filled before keep theirs in
   the table (`RETIRED_COUNT_FIELDS`, `BACKLOG.md`), and their register
   figure in thousandths among the originals: read originals through
   `money_originals`, or it would pass for cents. Deposit & balance has no
@@ -164,7 +165,8 @@ before changing it; the short version:
 - Payment types arrive as numbers with no names, and the numbers are
   each store's own Passport setup (Tender maint.; NAXML's Method-of-
   Payment table), never a fixed list: only the journal's tender NAMES
-  are standard. The store says what each number is (below); a number
+  are standard. Six usual numbers are set up in every store and the
+  store says what any other is (below); a number
   with no place is reported in `unplaced`. Closing cash is what a
   person counted and is never filled.
 - The register's other figures (`REGISTER_EXTRAS`: one MSM row each)
@@ -441,25 +443,48 @@ on and `chart_of_accounts.update`). The owner asked for it on 2026-11-28
   store): the same money as the number. All the numbers together are
   the sales plus the tax, but for a prepay not pumped at the close
   (p. 20-10). A pump number put on Cards moves money between two lines
-  and leaves over / short alone. **No row
-  = not placed: there is no starting guess** (owner, 2026-12-15: "har
-  store ka MOP alag hota, map karna parega; jo missing hoga woh apne ko
-  bata de"). A number not placed goes on no line, the day lists it as
-  unplaced, and the bell's `payment_types.unplaced` item counts every
-  number the register used in the last 30 store days that the store
-  has not placed (`unplaced_summary`). Every choice is a row.
+  and leaves over / short alone.
+  **Every store starts with six numbers set up** (`READY_MADE`; owner,
+  2026-12-28: "haar store k liya uper wala hi kardo but agar usko edit
+  karna ho toh kar sake aur delete ki permission ho toh delete bhi kar
+  sake"; until then nothing was filled in): 1 Cash, 3 Credit card, 4
+  Debit card, 8 EBT Food, 202 Pump credit, 203 Pump debit. Every case:
+  [`SCENARIOS.md`](SCENARIOS.md).
+  - They are worked out on read and never written into a store. Read
+    the numbers through `payment_places`, **never by a query on
+    `StorePaymentType`**: it has only what a store changed.
+  - Only with `register_day_book` on: without it there is no page to
+    change one on, so the fuel book of such a store takes no number for
+    a card either.
+  - Making one another kind for the first time moves the days taken
+    before it (`first_answers`), as for a number nobody had set: what
+    they followed was the program's answer. A new name alone does not.
+  - The store's row wins, for that store only. Deleting one keeps a row
+    with `place = "removed"` (`REMOVED`, never leaves
+    `payment_types.py`), or it would come back.
+  - **Any other number is never guessed** (owner, 2026-12-15: "har
+    store ka MOP alag hota, map karna parega; jo missing hoga woh apne
+    ko bata de"): it goes on no line, the day lists it as unplaced, and
+    the bell's `payment_types.unplaced` item counts every one the
+    register used in the last 30 store days (`unplaced_summary`). So
+    does a deleted one the register sends after all.
+
   Two more places (owner, 2026-12-16): `ebt` (P9, "haan EBT ki alag
   line hogi") and `loyalty` (P7: Cartzie's `loyaltyOffer` is a TENDER
   the store funds: items 9.98 + tax .82 = loyaltyOffer 1.00 + card
   9.80, so the $1 must sit in Out or the day looks short). Each adds
   its numbers to a built-in Out line of its own, EBT and Loyalty
-  rewards (`PLACE_LINES`), both `default_off`: the first number put
-  there switches the line on (`save_payment_types`, audited with it);
-  a store that switched it off again keeps it off until it puts a new
-  number there. A line becomes a register line only once a number is
-  on it. Still no starting guess. The tab lists every number the
-  register reported (its latest business-day amount) or the store
-  set; saving goes through `PUT /storebook/accounts` (`payment_types`),
+  rewards (`PLACE_LINES`), both `default_off`: the line is on while a
+  number is there and a register line only then. **Never by what the
+  register sent**: a line that came with the first EBT money went with
+  it too, and a day sent again kept its old EBT beside the corrected
+  card. A store that switched the line off keeps it off until it puts a
+  new number there (`save_payment_types`, audited with it). A person
+  cannot add an Out line of the store's own called like one of these that
+  is on, or rename one so (`check_line_name`); where such a line was there
+  first, the built-in one stays off until the store switches it on. The tab lists the six, every number the
+  register reported (its latest business-day amount) and every one the
+  store set; saving goes through `PUT /storebook/accounts` (`payment_types`),
   audited with the departments.
 - **A store adds a payment type itself** (owner, 2026-12-24: "agar new
   store hua toh us mein toh dalna pharega"): "Add payment type" on that
@@ -487,8 +512,10 @@ on and `chart_of_accounts.update`). The owner asked for it on 2026-11-28
     payment type's name while it is only its, cannot be deleted while a
     number is on it, and goes when the number leaves it empty
     (`made_for_payment`; a line a person added by hand stays).
-  - `DELETE /storebook/payment-types/{code}` (the same Delete box) is for a number typed by
-    mistake: one the register has sent is refused (409). Passport itself
+  - `DELETE /storebook/payment-types/{code}` (the same Delete box) is
+    for a number this store does not have, typed by mistake or one of
+    the six: one the register has sent is refused (409), it would only
+    come back as not set up; its kind is changed instead. Passport itself
     never deletes a tender.
 - A merchandise department put on any line but Taxable comes out of
   the tax report's TAXED total when its department setup says
@@ -535,11 +562,14 @@ its own daily book fields; two of their stores show different sets.
   built-in ones.
 - **A store switches a line off** it does not use, built-in or its
   own. No row = the line's default (on, or off for a `default_off`
-  one); Opening balance and Closing cash cannot be switched off (422).
+  one; a payment line is on while a number is on it); Opening balance and Closing cash cannot be switched off (422).
   The register never fills a built-in line that is off; a line of the
   store's own keeps taking the departments put on it. **A day that
-  holds money or a register figure on a line still shows it**: off
-  clears an empty box, never money.
+  holds money on a line still shows it**: off clears an empty box (0.00
+  is one), never money, unless the register sends that day again with
+  another figure (`register_day._kept`). The register's extra lines
+  (pay-ins, safe loan...) are the exception: off means "not in our
+  count", so the next take empties what the register put there.
 - **Rename** only its own lines. **Delete** only its own line that
   nothing uses (no money on any day, no register figure, no department
   on it by choice or by its type); anything else is switched off

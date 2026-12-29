@@ -169,13 +169,31 @@ describe("Fuel payments", () => {
     });
   });
 
-  it("offers nothing to change without day_close.update", async () => {
-    signInAs({ role: "employee", permissions: ["day_close.read"] });
-    mockFetch(routes());
+  // Each button follows its own box of Fuel: invoices and payments
+  // (owner, 2026-12-28): Add records, Edit sets a card's fee and undoes.
+  it.each([
+    [["read"], { add: false, edit: false, remove: false }],
+    [["read", "create"], { add: true, edit: false, remove: false }],
+    [["read", "update"], { add: false, edit: true, remove: false }],
+    [["read", "delete"], { add: false, edit: false, remove: true }],
+  ])("shows the buttons of the boxes held: %j", async (actions, shown) => {
+    signInAs({
+      role: "employee",
+      permissions: ["day_close.read", "day_close.update", ...actions.map((a) => `fuel_invoices.${a}`)],
+    });
+    mockFetch(routes({ "GET /api/v2/fuel/payments": { body: { ...PAYMENTS, total: 1, rows: [{
+      id: 1, pay_date: "2026-11-12", payee: "", ref_no: "", bank: "", amount_cents: 100,
+      invoice_count: 1, card_count: 1, fee_count: 0,
+    }] } } }));
     renderRoute(<FuelPayments />, { path: "/fuel/payments" });
     await screen.findByText("Credit (3)");
-    expect(screen.queryByRole("button", { name: "Record payment" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Set fee" })).not.toBeInTheDocument();
+    await screen.findByText("1 invoice, 1 card amount");
+    const there = (name: string | RegExp) => screen.queryAllByRole("button", { name }).length > 0;
+    expect(there("Record payment")).toBe(shown.add);
+    expect(there("Add fee")).toBe(shown.add);
+    expect(there(/Credit \(3\)/)).toBe(shown.edit); // the row opens its fee
+    expect(there("Undo payment")).toBe(shown.edit);
+    expect(there("Delete")).toBe(shown.remove);
   });
 
   it("reads in Spanish", async () => {

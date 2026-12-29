@@ -66,7 +66,7 @@ TAX_LEVELS = {
     "104": (4_000, 0),      # non-taxed goods
 }
 PAYMENT_TYPES = {
-    "1": 100_000, "3": 30_000, "4": 25_000, "8": 500,
+    "1": 100_000, "3": 30_000, "4": 25_000, "6": 500,
     "202": 34_000, "203": 20_000,
 }
 
@@ -163,7 +163,7 @@ def _setup_departments(store_id, *, skip=()):
 
 
 # What this store said its payment numbers are (Chart of accounts,
-# Payment types). 8 is left unset: the day lists it as not placed.
+# Payment types). 6 is left unset: the day lists it as not placed.
 PAYMENT_PLACES = {"1": "cash", "3": "card", "4": "card", "202": "pump", "203": "pump"}
 
 
@@ -310,11 +310,11 @@ def test_an_unknown_payment_type_is_reported_and_put_on_no_line():
         _setup_departments(sid)
         _seed_reports(sid)
         figures = register_day(db.session, sid, DAY)
-        # 3 + 4 only: type 8 is not guessed into Cards.
+        # 3 + 4 only: type 6 is not guessed into Cards.
         assert figures.values["cards"] == 55_000
         assert [
             (i.kind, i.code, i.amount_cents) for i in figures.unplaced
-        ] == [("payment_type", "8", 500)]
+        ] == [("payment_type", "6", 500)]
 
 
 def test_a_type_the_store_never_set_up_is_not_a_register_line():
@@ -353,7 +353,7 @@ def test_a_department_with_no_line_is_reported():
         assert _line(sid, "money_order_fee") not in figures.values
         assert [(i.kind, i.code, i.name, i.amount_cents) for i in figures.unplaced] == [
             ("department", "7", "Money Order Fee", 300),
-            ("payment_type", "8", "", 500),
+            ("payment_type", "6", "", 500),
         ]
         # Still not merchandise: it stays out of Non tax.
         assert figures.values["non_taxable_sales"] == 4_000
@@ -665,7 +665,7 @@ def test_opening_a_day_reports_the_register_and_changes_nothing(
     assert reg["has_data"] and reg["ready"] and reg["pending"]
     assert reg["problem"] == ""
     assert reg["unplaced"] == [
-        {"kind": "payment_type", "code": "8", "name": "", "amount_cents": 500},
+        {"kind": "payment_type", "code": "6", "name": "", "amount_cents": 500},
     ]
     assert reg["period_start"] and reg["period_end"]
     # A GET never writes (CSRF: the cookie is SameSite=Lax).
@@ -684,7 +684,8 @@ def test_the_register_route_fills_the_day(client, test_store_id):
     assert r.status_code == 200, r.text
     body = r.get_json()
     with db_session():
-        assert body["originals"] == expected(test_store_id)
+        # Every store starts with a number on EBT (8, not used here).
+        assert body["originals"] == {**expected(test_store_id), "ebt": 0}
         fee = _line(test_store_id, "money_order_fee")
     assert body["values"][fee] == 300
     assert body["register_day"]["pending"] is False

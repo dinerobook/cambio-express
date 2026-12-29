@@ -12,7 +12,7 @@ import { DevImportPill } from "../components/DevImportPill";
 import { DevRepeatPill } from "../components/DevRepeatPill";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { XmlLines } from "../components/XmlLines";
-import { homePathFor } from "../lib/access";
+import { homePathFor } from "../lib/home";
 import { getCurrentIdentity } from "../lib/auth";
 import { formatDate, formatTimestamp } from "../lib/datetime";
 import { fmtNumber } from "../lib/formatters";
@@ -22,7 +22,8 @@ import styles from "./DeveloperFile.module.css";
 // /app/developer/files/:id — one file the register sent, as it was
 // written. Same gate as the list (DeveloperFiles.tsx). The XML is
 // shown as TEXT only (React escapes it); "Open as text" is the raw
-// route, which the server answers as text/plain, never as XML.
+// route, which the server answers as text/plain, never as XML. A PDF
+// is no text: it is only downloaded.
 
 const MONO = { fontFamily: tokens.fontMono };
 
@@ -36,7 +37,7 @@ export default function DeveloperFile() {
   const query = useDevFile(Number.isFinite(fileId) ? fileId : null, impersonating);
 
   if (session.data && !impersonating) {
-    return <Navigate to={homePathFor(identity)} replace />;
+    return <Navigate to={homePathFor(identity, session.data.features)} replace />;
   }
   if (!session.data || query.isLoading) {
     return (
@@ -60,6 +61,7 @@ export default function DeveloperFile() {
 
   const detail = query.data;
   const file = detail.file;
+  const isPdf = file.kind === "pdf";
   return (
     <PageShell maxWidth="76rem">
       <PageCrumbs current={file.filename} />
@@ -68,12 +70,16 @@ export default function DeveloperFile() {
         subtitle={t("dev.subtitle", { store: detail.store_name, id: detail.store_id })}
         actions={(
           <>
-            <CopyButton text={detail.xml} label={t("dev.copyXml")} />
-            <ButtonLink
-              href={devFileRawUrl(file.id)} target="_blank" rel="noopener noreferrer"
-            >
-              {t("dev.openText")}
-            </ButtonLink>
+            {!isPdf && (
+              <>
+                <CopyButton text={detail.xml} label={t("dev.copyXml")} />
+                <ButtonLink
+                  href={devFileRawUrl(file.id)} target="_blank" rel="noopener noreferrer"
+                >
+                  {t("dev.openText")}
+                </ButtonLink>
+              </>
+            )}
             <ButtonLink href={devFileRawUrl(file.id, true)} download={file.filename}>
               {t("dev.download")}
             </ButtonLink>
@@ -81,8 +87,8 @@ export default function DeveloperFile() {
         )}
       />
 
-      {file.imported ? (
-        <Alert tone="info">{t("dev.importedNote")}</Alert>
+      {file.imported || isPdf ? (
+        <Alert tone="info">{isPdf ? t("dev.pdfNote") : t("dev.importedNote")}</Alert>
       ) : (
         <Alert tone={file.partly ? "warning" : "error"}>
           <strong>
@@ -119,11 +125,13 @@ export default function DeveloperFile() {
         />
         <KpiCard label={t("dev.fileReceived")} value={formatTimestamp(file.received_at)} />
         <KpiCard label={t("dev.fileSize")} value={devFileSize(detail.size_bytes)} />
-        <KpiCard
-          label={t("dev.fileLines")}
-          value={fmtNumber(detail.line_count)}
-          sub={t("dev.encodingValue", { encoding: detail.encoding })}
-        />
+        {!isPdf && (
+          <KpiCard
+            label={t("dev.fileLines")}
+            value={fmtNumber(detail.line_count)}
+            sub={t("dev.encodingValue", { encoding: detail.encoding })}
+          />
+        )}
       </KpiGrid>
 
       {detail.same_transaction.length > 0 && (
@@ -154,11 +162,13 @@ export default function DeveloperFile() {
 
       {detail.truncated && <Alert tone="warning">{t("dev.truncated")}</Alert>}
 
-      <Section title={t("dev.xmlTitle")}>
-        <Card>
-          <XmlLines text={detail.xml} />
-        </Card>
-      </Section>
+      {!isPdf && (
+        <Section title={t("dev.xmlTitle")}>
+          <Card>
+            <XmlLines text={detail.xml} />
+          </Card>
+        </Section>
+      )}
     </PageShell>
   );
 }

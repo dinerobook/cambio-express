@@ -546,7 +546,8 @@ def test_the_page_lists_every_department_with_its_line(client, test_store_id):
     body = client.get(URL, headers=_h(login_admin(client, test_store_id))).json()
     with db_session():
         cashed = _line(test_store_id, "lottery_cash")
-        want = expected(test_store_id)
+        # Every store starts with a number on EBT (8, not used here).
+        want = {**expected(test_store_id), "ebt": 0}
     by_name = {d["name"]: d for d in body["departments"]}
     assert len(by_name) == 12
     paid_out = by_name["Lottery Paid Out"]
@@ -566,6 +567,7 @@ def test_the_page_lists_every_department_with_its_line(client, test_store_id):
         ("sales_tax", "tax_collected"),
         ("cards", "payment_types"),
         ("gas_pos_cards", "payment_types"),
+        ("ebt", "payment_types"),
         ("paid_out_purchases", "payouts"),
     }
     detail = {f["line"]: f["detail"] for f in body["fixed"]}

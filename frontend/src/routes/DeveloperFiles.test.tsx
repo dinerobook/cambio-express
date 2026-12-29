@@ -9,7 +9,7 @@ import { setLanguage } from "../i18n";
 import { englishLeftovers } from "../test/i18n";
 
 // The store's Developer tab: only while a superadmin is signed in as
-// the store. It starts on the files that did not import, the filters
+// the store. It starts on all the files, newest first, the filters
 // reach the API, a row opens its file, and anyone not impersonating
 // is sent home without a single files request.
 
@@ -31,6 +31,13 @@ const sale = {
   repeat: "", repeat_of_id: null, repeat_of_file: "",
 };
 
+const printed = {
+  id: 9, filename: "StoreClose20260302230614.pdf", kind: "pdf",
+  event_kind: "", business_date: null, received_at: "2026-03-03T18:31:00",
+  partly: false, imported: false, reason: "",
+  repeat: "", repeat_of_id: null, repeat_of_file: "",
+};
+
 const list = (over: Record<string, unknown> = {}) => ({
   rows: [broken], total: 1, page: 1, total_pages: 1,
   summary: {
@@ -46,22 +53,54 @@ describe("Developer tab — the store's files", () => {
     window.localStorage.removeItem("db.page_size.developer-files");
   });
 
-  it("starts on the files that did not import, with why", async () => {
+  it("starts on all the files, and says why one did not import", async () => {
     const calls = mockFetch({
       "GET /api/v2/auth/session-status": { body: impersonating },
-      "GET /api/v2/developer/files": { body: list() },
+      "GET /api/v2/developer/files": { body: list({ rows: [broken, sale] }) },
     });
     renderRoute(<DeveloperFiles />, { path: "/developer/files" });
     const row = (await screen.findByText(broken.filename)).closest("tr")!;
+    expect(screen.getByText(sale.filename).closest("tr")!).toHaveTextContent("Imported");
+    expect(screen.getByLabelText("Status")).toHaveDisplayValue("All files");
     expect(row).toHaveTextContent("Not imported");
     expect(row).toHaveTextContent("Not well-formed XML.");
     expect(row).toHaveTextContent("Unreadable");
     expect(screen.getByText("1,240")).toBeInTheDocument();
     expect(screen.getByText(/Luck Stop · Store ID 1/)).toBeInTheDocument();
     const sent = calls.filter((c) => c.url.pathname === "/api/v2/developer/files").at(-1)!;
-    expect(sent.url.searchParams.get("status")).toBe("not_imported");
+    expect(sent.url.searchParams.get("status")).toBeNull();
     expect(sent.url.searchParams.get("sort")).toBe("received");
     expect(sent.url.searchParams.get("direction")).toBe("desc");
+  });
+
+  it("a PDF is kept, not a file that failed", async () => {
+    mockFetch({
+      "GET /api/v2/auth/session-status": { body: impersonating },
+      "GET /api/v2/developer/files": { body: list({ rows: [printed] }) },
+    });
+    renderRoute(<DeveloperFiles />, { path: "/developer/files" });
+    const row = (await screen.findByText(printed.filename)).closest("tr")!;
+    expect(row).toHaveTextContent("PDF");
+    expect(row).toHaveTextContent("Kept");
+    expect(row).not.toHaveTextContent(/imported|Unreadable/i);
+  });
+
+  it("a store with no files yet is told where they come from", async () => {
+    mockFetch({
+      "GET /api/v2/auth/session-status": { body: impersonating },
+      "GET /api/v2/developer/files": {
+        body: list({
+          rows: [], total: 0,
+          summary: {
+            files: 0, not_imported: 0, different_content: 0, last_received_at: null,
+          },
+        }),
+      },
+    });
+    renderRoute(<DeveloperFiles />, { path: "/developer/files" });
+    expect(await screen.findByText("No BOOutBox files yet")).toBeInTheDocument();
+    expect(screen.getByText(/once DineroBook Manager is connected/)).toBeInTheDocument();
+    expect(screen.queryByText("No files match")).not.toBeInTheDocument();
   });
 
   it("shows a repeated transaction with other content and links its first file", async () => {
@@ -106,6 +145,8 @@ describe("Developer tab — the store's files", () => {
     await screen.findByText(sale.filename);
     const last = () => calls.filter((c) => c.url.pathname === "/api/v2/developer/files").at(-1)!;
 
+    await user.selectOptions(screen.getByLabelText("Status"), "not_imported");
+    await waitFor(() => expect(last().url.searchParams.get("status")).toBe("not_imported"));
     await user.selectOptions(screen.getByLabelText("Status"), "all");
     await waitFor(() => expect(last().url.searchParams.get("status")).toBeNull());
     await user.selectOptions(screen.getByLabelText("Type"), "movement");
@@ -144,12 +185,12 @@ describe("Developer tab — the store's files", () => {
     setLanguage("es");
     mockFetch({
       "GET /api/v2/auth/session-status": { body: impersonating },
-      "GET /api/v2/developer/files": { body: list({ rows: [broken, sale] }) },
+      "GET /api/v2/developer/files": { body: list({ rows: [broken, sale, printed] }) },
     });
     renderRoute(<DeveloperFiles />, { path: "/developer/files" });
     await screen.findByText(broken.filename);
     expect(screen.getByRole("heading", { name: /Desarrollador/ })).toBeInTheDocument();
-    expect(screen.getByLabelText("Estado")).toHaveDisplayValue("No importado");
+    expect(screen.getByLabelText("Estado")).toHaveDisplayValue("Todos los archivos");
     // A sortable heading carries its arrow (↕ ▲ ▼); compare the words.
     expect(screen.getAllByRole("columnheader").map((h) => h.textContent?.replace(/[↕▲▼]/g, "")))
       .toEqual(expect.arrayContaining(["Archivo", "Tipo", "Día de negocio", "Recibido"]));

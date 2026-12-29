@@ -50,9 +50,11 @@ export const RESOURCE_LABELS: Record<string, MessageKey> = {
   // Every store capability its own box (owner, 2026-12-02).
   departments: "perm.resDepartments",
   chart_of_accounts: "perm.resChartOfAccounts",
-  fuel_setup: "perm.resFuelSetup",
-  // One switch each: only the delete (owner, 2026-12-25).
+  // The Fuel page's day, its invoices and payments, its grades.
+  fuel: "perm.resFuel",
   fuel_invoices: "perm.resFuelInvoices",
+  fuel_setup: "perm.resFuelSetup",
+  // One switch: only the delete (owner, 2026-12-25).
   retail_pl: "perm.resRetailPl",
   register_connection: "perm.resRegisterConnection",
   tv_display: "perm.resTvDisplay",

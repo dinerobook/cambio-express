@@ -1,5 +1,5 @@
 // The fuel book — typed client for /api/v2/fuel/*. Shapes come from
-// the generated OpenAPI types. Opt-in per store (`fuel_book`): a
+// the generated OpenAPI types. A store's `fuel_book` switch may be off: a
 // store without it gets a 404, which is an answer, not a failure.
 import { useQuery } from "@tanstack/react-query";
 

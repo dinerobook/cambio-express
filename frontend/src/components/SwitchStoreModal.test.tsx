@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import AppShell from "./AppShell";
+import Gate from "./Gate";
 import SwitchStoreModal from "./SwitchStoreModal";
 import { ToastProvider } from "./ui/Toast";
 import { setLanguage } from "../i18n";
@@ -86,6 +87,7 @@ function renderModal() {
       <MemoryRouter initialEntries={["/reports"]}>
         <ToastProvider>
           <Routes>
+            <Route path="/dashboard" element={<Gate><Where /></Gate>} />
             <Route path="*" element={
               <>
                 <SwitchStoreModal open onClose={onClose} />
@@ -199,7 +201,7 @@ describe("accountant switch popup", () => {
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(callsTo(calls, "POST /api/v2/auth/switch-store")[0].body)
       .toEqual({ store_id: 2 });
-    expect(screen.getByTestId("where")).toHaveTextContent("/reports");
+    expect(await screen.findByTestId("where")).toHaveTextContent("/reports");
     // The identity is the store-B login now…
     expect(getCurrentIdentity()).toMatchObject({
       user_id: 42, store_id: 2, role: "accountant",

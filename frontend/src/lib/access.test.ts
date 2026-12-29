@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 
 import {
-  ROUTE_ACCESS, canAccessWith, findAccess, homePathFor,
+  ROUTE_ACCESS, canAccessWith, findAccess,
   normalisePath,
 } from "./access";
 import { CHECK_NAV, NAV } from "../components/navConfig";
@@ -110,13 +110,6 @@ describe("canAccessWith", () => {
     expect(canAccessWith({ role: "superadmin", permissions: [] }, "/superadmin/billing")).toBe(true);
     // Store logins never reach the platform side, whatever they hold.
     expect(canAccessWith({ role: "admin", permissions: ["sa_stores.read"] }, "/superadmin/stores")).toBe(false);
-  });
-
-  it("lands staff on the first page their role opens", () => {
-    expect(homePathFor({ role: "staff", permissions: ["sa_users.read"] })).toBe("/superadmin/users");
-    expect(homePathFor({ role: "staff", permissions: ["sa_dashboard.read", "sa_users.read"] }))
-      .toBe("/superadmin/dashboard");
-    expect(homePathFor({ role: "staff", permissions: [] })).toBe("/settings/profile");
   });
 });
 

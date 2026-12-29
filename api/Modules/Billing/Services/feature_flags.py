@@ -61,11 +61,19 @@ PERMANENT_FLAG_KEYS = frozenset({
 # its nav can hide it. Resolved with ``opt_in_flag_enabled`` (never
 # fails open).
 # ``register_day_book``: the Chart of accounts page (Retail).
-# ``fuel_book``: the Fuel page (Retail).
+# ``fuel_book``: the Fuel page (Retail; ``FOLLOWS_MODULE``).
 # ``transfer_receipt``: Print receipt on a money transfer (MSB).
 OPT_IN_NAV_FLAG_KEYS = (
     "check_desk", "register_day_book", "fuel_book", "transfer_receipt",
 )
+
+# A page that is on by itself wherever its module is, and keeps its
+# switch for the store that has no use for it (owner, 2026-12-28, the
+# Fuel book: on for every Retail store, off by hand for one without
+# pumps). The store's own switch wins; with none, the module answers.
+# The registry row's default is never read for these: live databases
+# still hold the "off" it was seeded with.
+FOLLOWS_MODULE: dict[str, str] = {"fuel_book": "module_day_close"}
 
 _BUSINESS_TYPE_MODULE_DEFAULTS: dict[str, dict[str, bool]] = {
     # module_money_services: money-transfer ledger + ACH batches +
@@ -129,7 +137,8 @@ def store_feature_enabled(
       1. per-store override (StoreFeatureOverride row) — if present,
          that value wins regardless of the global default.
       2. business-type module bundle (``module_*`` flags only) —
-         which modules this kind of business gets by default.
+         which modules this kind of business gets by default; a
+         ``FOLLOWS_MODULE`` flag asks its module instead.
       3. global default (FeatureFlag.enabled_by_default).
       4. fail-open: undeclared flag → True (CLAUDE.md invariant #6).
 
@@ -154,6 +163,8 @@ def store_feature_enabled(
         )
         if bundled is not None:
             return bundled
+    if flag_key in FOLLOWS_MODULE:
+        return store_feature_enabled(db, store, FOLLOWS_MODULE[flag_key])
     flag = db.query(FeatureFlag).filter_by(key=flag_key).first()
     if flag is None:
         # Unknown flag = allow by default (fail-open for undeclared
@@ -167,8 +178,8 @@ def stores_feature_enabled(
 ) -> dict[int, bool]:
     """``store_feature_enabled`` for many stores at once, as
     ``{store_id: enabled}`` — two queries however many stores, for
-    platform lists. Same priority: override → business-type bundle →
-    global default → fail-open."""
+    platform lists. Same priority: override → business-type bundle (or
+    the module a flag follows) → global default → fail-open."""
     if not stores:
         return {}
     if flag_key in PERMANENT_FLAG_KEYS:
@@ -180,6 +191,9 @@ def stores_feature_enabled(
             StoreFeatureOverride.store_id.in_([s.id for s in stores]),
         )
     }
+    if flag_key in FOLLOWS_MODULE:
+        followed = stores_feature_enabled(db, stores, FOLLOWS_MODULE[flag_key])
+        return {**followed, **overrides}
     flag = db.query(FeatureFlag).filter_by(key=flag_key).first()
     fallback = True if flag is None else bool(flag.enabled_by_default)
     out: dict[int, bool] = {}
@@ -200,8 +214,9 @@ def opt_in_flag_enabled(db: Session, store_id: int, flag_key: str) -> bool:
     stay off until someone turns it on (the owner's store first,
     every store once it has proven itself).
 
-    Lookup: per-store override → the registry row's default → the
-    default declared in ``DEFAULT_FEATURE_FLAGS`` → off. Unlike
+    Lookup: per-store override → the module it follows
+    (``FOLLOWS_MODULE``) → the registry row's default → the default
+    declared in ``DEFAULT_FEATURE_FLAGS`` → off. Unlike
     ``store_feature_enabled`` it never fails open: a database with no
     registry row yet (a test database, a boot before the seed) reads
     the declared default, so nothing changes for a store until it is
@@ -217,6 +232,11 @@ def opt_in_flag_enabled(db: Session, store_id: int, flag_key: str) -> bool:
     )
     if override is not None:
         return bool(override.enabled)
+    if flag_key in FOLLOWS_MODULE:
+        store = db.get(Store, store_id)
+        return store is not None and store_feature_enabled(
+            db, store, FOLLOWS_MODULE[flag_key],
+        )
     flag = db.query(FeatureFlag).filter_by(key=flag_key).first()
     if flag is not None:
         return bool(flag.enabled_by_default)

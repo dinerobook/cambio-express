@@ -71,9 +71,10 @@ const EVENT_LABELS: Record<string, MessageKey> = {
 };
 
 /** What a file is, in words: the register event it holds, "Period
- *  report", or "Unreadable". Call during render (language switch). */
+ *  report", "PDF", or "Unreadable". Call during render (language switch). */
 export function devFileTypeLabel(row: Pick<DevFileRow, "kind" | "event_kind">): string {
   if (row.kind === "movement") return t("dev.kindMovement");
+  if (row.kind === "pdf") return t("dev.kindPdf");
   if (row.kind === "unknown") return t("dev.kindUnknown");
   return Object.hasOwn(EVENT_LABELS, row.event_kind)
     ? t(EVENT_LABELS[row.event_kind])

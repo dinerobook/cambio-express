@@ -118,16 +118,17 @@ DEFAULT_FEATURE_FLAGS: list[tuple[str, str, str, bool]] = [
      "show the register's figure under each line. Needs the store's "
      "departments set up with their types (Setup → Departments).",
      False),
-    # Off until a store is switched on (owner, 2026-11-28): the Fuel
-    # page — gallons sold by grade from the register's fuel report,
-    # deliveries and the closing stick typed, the book inventory and
-    # the day's over / short in gallons. Resolved with
-    # ``opt_in_flag_enabled`` — never fails open.
+    # On by itself in every Retail store, off by hand for one without
+    # pumps (owner, 2026-12-28; until then off until switched on). The
+    # default here is not read: the store's Day close module answers
+    # (``FOLLOWS_MODULE`` in Billing/Services/feature_flags.py).
     # api/Modules/Fuel/CLAUDE.md.
     ("fuel_book", "Fuel book",
      "The Retail Fuel page: each grade's gallons sold from the "
      "register, deliveries and the closing stick typed, the book "
-     "inventory and the day's over / short in gallons.", False),
+     "inventory and the day's over / short in gallons. On by itself "
+     "with the Daily book module; switch it off for a store that sells "
+     "no fuel.", True),
     # Every email a store gets has its own switch (owner, 2026-12-11:
     # "module ki terha card mein dal k switch laga do k chahiye k
     # nahi"). On by default, so nothing changes until the superadmin

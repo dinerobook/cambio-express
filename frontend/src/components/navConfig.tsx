@@ -41,7 +41,7 @@ export const CHECK_DESK_FLAG = "check_desk";
 // The register's day close on the daily book (opt-in per store): the
 // Chart of accounts page shows only where it is on.
 export const REGISTER_DAY_FLAG = "register_day_book";
-// The fuel book (opt-in per store while it is built).
+// The fuel book: on in every Retail store, a store's switch turns it off.
 export const FUEL_FLAG = "fuel_book";
 // The check cashing app's home: every page under it is that app.
 export const CHECK_HOME = "/check-cashing";
@@ -168,7 +168,9 @@ export const NAV: NavGroup[] = [
       {
         // Gallons by grade: sold (the register), delivered and the
         // closing stick (typed), the book inventory and over / short.
+        // Someone with only another of its boxes lands on that tab.
         to: "/fuel", label: "Fuel",
+        alt: ["/fuel/invoices", "/fuel/grades"], also: ["/fuel"],
         roles: STORE_LOGIN_ROLES,
         flag: FUEL_FLAG,
         icon: iconFuel(),

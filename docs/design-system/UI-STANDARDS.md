@@ -144,7 +144,7 @@ draws the rest, the same on every screen:
 | A page's tab strip on a phone | scrolls sideways, and `<TabsBar>` scrolls the open tab into view, so Settings → Billing never opens with "Billing" off-screen (QA, 2026-12-03) |
 | The round help button (bottom-right) | nothing the person needs sits under it: `PageShell` leaves 5.5rem at the bottom of every page and a pinned `<FormActions>` bar keeps its right end clear; on a phone it slides out while the person scrolls down and comes back when they scroll up, so it never sits on a card's figure (owner, 2026-12-12) |
 | Form has edits that are not saved | the unsaved-changes guard — see "Unsaved changes" below |
-| A page that can't be shown | the ONE whole-page state, `<StatusPage>` (`src/components/StatusPage.tsx`): a big code, a title, one sentence and the way out, the sidebar still around it. Never a silent redirect, a blank page or a lone "Retry" (owner, 2026-12-09). The pages: unknown address → 404 (`routes/NotFound.tsx`, back to the person's own home page); a page their access doesn't include → `<NoAccessPage>` (403, from `<Gate>`); a platform login with no store on one store's page → `<StorePageForPlatform>` (Open Stores, where Sign in as is; `isStorePageForPlatform` in `lib/access.ts`); a page that threw while drawing → `<CrashPage>` (Retry + Reload, from `RouteErrorBoundary`) |
+| A page that can't be shown | the ONE whole-page state, `<StatusPage>` (`src/components/StatusPage.tsx`): a big code, a title, one sentence and the way out, the sidebar still around it. Never a silent redirect, a blank page or a lone "Retry" (owner, 2026-12-09); the one exception is `/dashboard`, where signing in puts everyone: a person without its box goes on to their own home page (`lib/home.ts`). The pages: unknown address → 404 (`routes/NotFound.tsx`, back to the person's own home page); a page their access doesn't include → `<NoAccessPage>` (403, from `<Gate>`); a platform login with no store on one store's page → `<StorePageForPlatform>` (Open Stores, where Sign in as is; `isStorePageForPlatform` in `lib/access.ts`); a page that threw while drawing → `<CrashPage>` (Retry + Reload, from `RouteErrorBoundary`) |
 | The server failed or can't be reached | `api()` turns it into words: no answer → "Can't reach DineroBook…" (status 0); 502 / 503 / 504 → "DineroBook is updating or busy…"; any other 5xx with no reason → "Something went wrong on our side…". A reason the server gives is kept. The words are the app's own, `t("status.…")` in both languages (`serverMessages.ts` holds only sentences the server sends). Never "Request failed (502)" or "Failed to fetch" |
 
 ### Popup or page — Add opens a popup
@@ -1472,7 +1472,8 @@ This is enforced by the kit, not by per-page checks:
 - **A module still being built** sits behind an opt-in store switch
   (`OPT_IN_NAV_FLAG_KEYS`, e.g. check cashing's `check_desk`): no
   store sees it until a superadmin turns it on, and no other page
-  links to it until it is finished.
+  links to it until it is finished. The Fuel book is past that: on in
+  every Retail store, its switch only turns it off (no pumps).
 - **A separate app inside DineroBook** (check cashing: a product a
   store buys on its own, like the competitors sell it) is a *view*,
   not a sidebar group. A "Back office | Check cashing" switch in the
@@ -1598,8 +1599,10 @@ This is enforced by the kit, not by per-page checks:
   `api/Core/Permissions/accountant.py`. `canAccessWith` checks it
   before the table, so an `open` page (dashboard, notifications,
   support) is closed to them unless listed, and a refused page sends
-  them home with `homePathFor` (Reports for an accountant, the
-  dashboard for everyone else). A page that shows several downloads
+  them home with `homePathFor` (`lib/home.ts`, the one answer for
+  signing in, moving to another store and "Go to my home page": Reports
+  for an accountant, the dashboard for whoever holds its box, else the
+  first page of the person's own sidebar). A page that shows several downloads
   hides each one the viewer's sign-in would be refused (Data export).
 - **Money figures a role must not see never leave the server.**
   Hiding a tile in the SPA is not the gate: the dashboard builds a

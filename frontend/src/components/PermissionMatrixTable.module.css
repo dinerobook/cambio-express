@@ -101,3 +101,26 @@
   width: 40%;
   overflow-wrap: anywhere;
 }
+
+/* On a phone the four action columns share what the area column
+ * leaves, headings included ("Create" ran over "View", "Delete" off
+ * the card). */
+@media (max-width: 640px) {
+  .group .matrix th,
+  .group .matrix td {
+    padding-left: 0.25rem;
+    padding-right: 0.25rem;
+  }
+
+  .group .matrix th {
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  .group .matrix th:first-child,
+  .group .matrix td:first-child {
+    min-width: 0;
+    width: 36%;
+    padding-left: 0.75rem;
+  }
+}

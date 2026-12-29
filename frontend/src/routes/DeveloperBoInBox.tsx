@@ -11,7 +11,7 @@ import {
   AppLink, Card, DataTable, DateInput, InfoTip, Input, KpiCard, KpiGrid,
   PageHeader, PageShell, Section, Select, tokens, type DataColumn,
 } from "../components/ui";
-import { homePathFor } from "../lib/access";
+import { homePathFor } from "../lib/home";
 import { getCurrentIdentity } from "../lib/auth";
 import { formatTimestamp } from "../lib/datetime";
 import { fmtNumber } from "../lib/formatters";
@@ -73,7 +73,7 @@ export default function DeveloperBoInBox() {
   const data = list.data;
 
   if (session.data && !impersonating) {
-    return <Navigate to={homePathFor(identity)} replace />;
+    return <Navigate to={homePathFor(identity, session.data.features)} replace />;
   }
 
   return (

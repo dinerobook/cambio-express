@@ -17,7 +17,7 @@ from api.Modules.Fuel.Services import (
 )
 from api.Modules.PosImport.Models import PosFuelGradeMovement
 from tests._app import db, db_session
-from tests._modules import give_admin_boxes
+from tests._modules import give_admin_boxes, set_store_modules
 from tests.conftest import login_admin
 
 D25 = date(2026, 11, 25)
@@ -323,18 +323,14 @@ def _h(token):
 
 
 def _flag_on(store_id):
-    from api.Modules.Billing.Models import StoreFeatureOverride
-    with db_session():
-        db.session.add(StoreFeatureOverride(
-            store_id=store_id, flag_key=FUEL_FLAG, enabled=True,
-        ))
-        db.session.commit()
+    set_store_modules(store_id, FUEL_FLAG)
 
 
 DAY_URL = f"/api/v2/fuel/day/{D25.isoformat()}"
 
 
-def test_strangers_and_stores_without_the_switch(client, test_store_id):
+def test_strangers_and_stores_switched_off(client, test_store_id):
+    set_store_modules(test_store_id, FUEL_FLAG, enabled=False)
     assert client.get(DAY_URL).status_code == 401
     assert client.get("/api/v2/fuel/grades").status_code == 401
     tok = login_admin(client, test_store_id)
@@ -347,6 +343,7 @@ def test_strangers_and_stores_without_the_switch(client, test_store_id):
 
 
 def test_the_switch_is_sent_to_the_sidebar(client, test_store_id):
+    set_store_modules(test_store_id, FUEL_FLAG, enabled=False)
     tok = login_admin(client, test_store_id)
     features = client.get(
         "/api/v2/auth/session-status", headers=_h(tok),
@@ -532,7 +529,7 @@ def test_view_only_reads_but_does_not_type(client, test_store_id):
         db.session.add(u)
         db.session.commit()
         uid = u.id
-        set_user_permissions(test_store_id, uid, {"day_close": {"read": True}})
+        set_user_permissions(test_store_id, uid, {"fuel": {"read": True}})
     try:
         tok = client.post("/api/v2/auth/login", json={
             "username": "fuel-view@x.com", "password": "viewerpw1!",
