@@ -4,8 +4,15 @@
 > SPA side is `frontend/src/routes/FuelDay.tsx`,
 > `frontend/src/routes/FuelGrades.tsx` and `frontend/src/api/fuel.ts`.
 
-Opt-in per store: flag `fuel_book` (off by default, in
-`OPT_IN_NAV_FLAG_KEYS`), every route a 404 while it is off. Rights are
+**On by itself in every Retail store, with a switch to turn it off**
+(owner, 2026-12-28: "sub store k lya on rakho ... agar kabhi off karna
+huwa kisi ko toh off kar sake q k sub retail k pass gas nahi honta";
+until then off until switched on). Flag `fuel_book`: the store's own
+switch wins, else the Day close module answers (`FOLLOWS_MODULE` in
+`api/Modules/Billing/Services/feature_flags.py`), never the stored
+default: live still holds the old "off". Every route is a 404 while it
+is off. A store with no grade set up must read the same Retail P&L,
+notes too, with it on as with it off (`fuel_costs` answers nothing then). Every case: [`SCENARIOS.md`](SCENARIOS.md). Rights are
 the daily book's, `day_close.read` to see and `day_close.update` to
 type; a grade is added or changed with `fuel_setup.update` and deleted
 with `fuel_setup.delete`. The owner asked for it on 2026-11-28, modelled on

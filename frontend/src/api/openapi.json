@@ -56659,7 +56659,7 @@
     },
     "/feature-flags/{key}/stores/{store_id}": {
       "delete": {
-        "description": "Clear a per-store override \u2014 the store reverts to the\nflag's global default. 404 only when no override exists, so\nDELETE is idempotent for existing overrides.",
+        "description": "Clear a per-store override \u2014 the store reverts to what it\nwould have without one. 404 only when no override exists, so\nDELETE is idempotent for existing overrides.",
         "operationId": "clear_override_route_feature_flags__key__stores__store_id__delete",
         "parameters": [
           {
@@ -71435,7 +71435,7 @@
     },
     "/superadmin/stores/{store_id}/features": {
       "get": {
-        "description": "Every module, add-on and platform flag as it applies to ONE\nstore: the default it would get (business-type bundle for\n``module_*``, global default otherwise), the per-store override\nif any, and the effective value its users see right now.\n\nRead-only. Changes go through\n``PUT`` / ``DELETE /feature-flags/{key}/stores/{store_id}``.\nRows come from the flag registry (``DEFAULT_FEATURE_FLAGS``)\nplus any other flag row in the database; modules first.",
+        "description": "Every module, add-on and platform flag as it applies to ONE\nstore: the default it would get (business-type bundle for\n``module_*``, its module for one that follows it, global default\notherwise), the per-store override\nif any, and the effective value its users see right now.\n\nRead-only. Changes go through\n``PUT`` / ``DELETE /feature-flags/{key}/stores/{store_id}``.\nRows come from the flag registry (``DEFAULT_FEATURE_FLAGS``)\nplus any other flag row in the database; modules first.",
         "operationId": "store_features_route_superadmin_stores__store_id__features_get",
         "parameters": [
           {

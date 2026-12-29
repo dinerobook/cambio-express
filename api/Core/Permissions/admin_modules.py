@@ -82,9 +82,9 @@ ADMIN_OFF_BY_DEFAULT: frozenset[tuple[str, str]] = frozenset({
     ("purchases", "delete"),
 })
 
-# Switches that are off until someone turns them on (never fail open):
-# the module still being built and the Retail pages a superadmin opens
-# per store (``OPT_IN_NAV_FLAG_KEYS``).
+# Switches that never fail open: the module still being built and the
+# Retail pages a superadmin opens per store, plus the fuel book, which
+# is on with Day close unless switched off (``FOLLOWS_MODULE``).
 _OPT_IN = frozenset({"check_desk", "register_day_book", "fuel_book"})
 
 # A store's open switches, kept as briefly as Casbin keeps its policy

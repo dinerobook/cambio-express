@@ -4818,8 +4818,8 @@ export interface paths {
         post?: never;
         /**
          * Clear Override Route
-         * @description Clear a per-store override — the store reverts to the
-         *     flag's global default. 404 only when no override exists, so
+         * @description Clear a per-store override — the store reverts to what it
+         *     would have without one. 404 only when no override exists, so
          *     DELETE is idempotent for existing overrides.
          */
         delete: operations["clear_override_route_feature_flags__key__stores__store_id__delete"];
@@ -7733,7 +7733,8 @@ export interface paths {
          * Store Features Route
          * @description Every module, add-on and platform flag as it applies to ONE
          *     store: the default it would get (business-type bundle for
-         *     ``module_*``, global default otherwise), the per-store override
+         *     ``module_*``, its module for one that follows it, global default
+         *     otherwise), the per-store override
          *     if any, and the effective value its users see right now.
          *
          *     Read-only. Changes go through

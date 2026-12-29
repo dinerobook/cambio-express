@@ -1449,7 +1449,8 @@ This is enforced by the kit, not by per-page checks:
 - **A module still being built** sits behind an opt-in store switch
   (`OPT_IN_NAV_FLAG_KEYS`, e.g. check cashing's `check_desk`): no
   store sees it until a superadmin turns it on, and no other page
-  links to it until it is finished.
+  links to it until it is finished. The Fuel book is past that: on in
+  every Retail store, its switch only turns it off (no pumps).
 - **A separate app inside DineroBook** (check cashing: a product a
   store buys on its own, like the competitors sell it) is a *view*,
   not a sidebar group. A "Back office | Check cashing" switch in the

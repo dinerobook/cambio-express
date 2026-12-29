@@ -956,7 +956,8 @@ def store_features_route(
 ) -> SuperadminStoreFeatureListResponse:
     """Every module, add-on and platform flag as it applies to ONE
     store: the default it would get (business-type bundle for
-    ``module_*``, global default otherwise), the per-store override
+    ``module_*``, its module for one that follows it, global default
+    otherwise), the per-store override
     if any, and the effective value its users see right now.
 
     Read-only. Changes go through
@@ -967,7 +968,8 @@ def store_features_route(
     from api.Core.Bootstrap import DEFAULT_FEATURE_FLAGS
     from api.Modules.Billing.Models import FeatureFlag, StoreFeatureOverride
     from api.Modules.Billing.Services.feature_flags import (
-        MODULE_FLAG_KEYS, module_bundle_default, store_feature_enabled,
+        FOLLOWS_MODULE, MODULE_FLAG_KEYS, module_bundle_default,
+        store_feature_enabled,
     )
     from api.Modules.Tenancy.Models import Store
     store = db.get(Store, store_id)
@@ -1001,7 +1003,11 @@ def store_features_route(
     for key in keys:
         flag = flags.get(key)
         label, desc, reg_default = registry.get(key, ("", "", True))
-        bundled = module_bundle_default(store.business_type, key)
+        bundled = (
+            store_feature_enabled(db, store, FOLLOWS_MODULE[key])
+            if key in FOLLOWS_MODULE
+            else module_bundle_default(store.business_type, key)
+        )
         default = bundled if bundled is not None else (
             bool(flag.enabled_by_default) if flag is not None else reg_default
         )

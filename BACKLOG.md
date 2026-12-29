@@ -629,7 +629,8 @@ fixtures of the same shape (`tests/Modules/PosImport/movement_fixtures.py`).
       2026-12-28); it changes them, or deletes them with the Delete box.
 - [x] A department's discounts and refunds can go on their own lines
       (#1160, 2026-12-17).
-- [x] Fuel book (owner, 2026-11-28; flag `fuel_book`): `/fuel` with
+- [x] Fuel book (owner, 2026-11-28; on in every Retail store since
+      2026-12-28, the `fuel_book` switch turns it off): `/fuel` with
       Daily and Grades tabs. Gallons sold by grade from the register's
       fuel report, deliveries and the closing stick typed, the book
       inventory and over / short; Plus as a blend of the tanks

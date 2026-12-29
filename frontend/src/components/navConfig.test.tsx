@@ -415,6 +415,15 @@ describe("module-flag gating (business-type bundles)", () => {
       .not.toContain("Price book");
   });
 
+  it("shows Fuel only with its switch and the Daily book's box", () => {
+    const labels = (held: string[], features: string[]) =>
+      filterNavForRole("admin", held, features)
+        .flatMap((g) => g.items.map((i) => i.label));
+    expect(labels(["day_close.read"], ["module_day_close", "fuel_book"])).toContain("Fuel");
+    expect(labels(["day_close.read"], ["module_day_close"])).not.toContain("Fuel");
+    expect(labels([], ["module_day_close", "fuel_book"])).not.toContain("Fuel");
+  });
+
   it("shows everything while features are still loading (undefined)", () => {
     const groups = filterNavForRole("admin", perms, undefined);
     const labels = groups.flatMap((g) => g.items.map((i) => i.label));

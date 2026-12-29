@@ -16,7 +16,7 @@ from api.Modules.Fuel.Services.payments import (
 )
 from api.Modules.StoreBook.Services.payment_types import save_payment_types
 from tests._app import db, db_session
-from tests._modules import give_admin_boxes
+from tests._modules import give_admin_boxes, set_store_modules
 from tests.conftest import login_admin, make_employee_client
 from tests.Modules.Fuel.test_fuel_book import _flag_on, _grades, _h, _store
 from tests.Modules.Fuel.test_fuel_invoices import _invoice
@@ -223,6 +223,7 @@ def test_the_routes(client, test_store_id):
 
 
 def test_reading_needs_the_switch_and_writing_the_box(client, test_store_id):
+    set_store_modules(test_store_id, "fuel_book", enabled=False)
     h = _h(login_admin(client, test_store_id))
     assert client.get("/api/v2/fuel/payments/open", headers=h).status_code == 404
     _flag_on(test_store_id)
