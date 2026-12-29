@@ -183,7 +183,9 @@ Everything else is a popup: add / edit store (`StoreFormModal`), add
 employee (`EmployeeFormModal`), add returned check
 (`ReturnCheckFormModal`, on the list and on a batch's page with the
 batch preset), staff logins, departments, bank rules, vendors, item
-categories, price groups, products, fuel grades, payroll entries, announcements, tickets.
+categories, price groups, products, fuel grades, payroll entries,
+planned shifts (never a form inside the day's own narrow column, where
+the times were cut off), announcements, tickets.
 
 **A list of things that each have several settings shows summary
 rows, and the row opens a popup** (Money services → companies,

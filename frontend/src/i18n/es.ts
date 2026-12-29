@@ -1531,7 +1531,6 @@ export const es: Record<MessageKey, string> = {
   "schedule.deleteFailed": "No se pudo eliminar el turno.",
   "schedule.deleteTitle": "¿Eliminar este turno?",
   "schedule.deleteBody": "¿Eliminar el turno de las {time} de {name}? La persona sigue en la lista; solo se quita este turno planeado.",
-  "schedule.unsavedMessage": "Tiene un turno sin guardar. ¿Salir sin guardar?",
   "schedule.updated": "Se actualizó el turno de {name}.",
   "schedule.scheduled": "Turno programado para {name}.",
   "schedule.saveFailed": "No se pudo guardar el turno.",
@@ -1540,7 +1539,8 @@ export const es: Record<MessageKey, string> = {
   "schedule.start": "Inicio",
   "schedule.end": "Fin",
   "schedule.notesOptional": "Notas (opcional)",
-  "schedule.add": "Agregar",
+  "schedule.addTitle": "Agregar turno",
+  "schedule.editTitle": "Editar turno",
 
   // ── Punch credentials ───────────────────────────────────────
   "punch.registerFailed": "No se pudo registrar la llave de acceso.",

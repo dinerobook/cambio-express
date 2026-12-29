@@ -1527,7 +1527,6 @@ export const en = {
   "schedule.deleteFailed": "Could not delete the shift.",
   "schedule.deleteTitle": "Delete this shift?",
   "schedule.deleteBody": "Delete the {time} shift for {name}? The roster row stays; only this planned shift is removed.",
-  "schedule.unsavedMessage": "You have an unsaved shift. Leave without saving?",
   "schedule.updated": "Updated {name}'s shift.",
   "schedule.scheduled": "Scheduled {name}.",
   "schedule.saveFailed": "Could not save the shift.",
@@ -1536,7 +1535,8 @@ export const en = {
   "schedule.start": "Start",
   "schedule.end": "End",
   "schedule.notesOptional": "Notes (optional)",
-  "schedule.add": "Add",
+  "schedule.addTitle": "Add shift",
+  "schedule.editTitle": "Edit shift",
 
   // ── Punch credentials ───────────────────────────────────────
   "punch.registerFailed": "Couldn't register the passkey.",

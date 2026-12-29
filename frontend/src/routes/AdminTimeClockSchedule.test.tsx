@@ -8,7 +8,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import AdminTimeClockSchedule from "./AdminTimeClockSchedule";
 import { ToastProvider } from "../components/ui";
 import { ApiError } from "../lib/api";
-import { todayIso } from "../lib/datetime";
+import { formatDayLabel, mondayOfIso, todayIso } from "../lib/datetime";
 import { setLanguage } from "../i18n";
 import { englishLeftovers } from "../test/i18n";
 
@@ -19,6 +19,7 @@ import { englishLeftovers } from "../test/i18n";
 const useShifts = vi.fn();
 const refetch = vi.fn();
 const createShift = vi.fn();
+const updateShift = vi.fn();
 const roster = vi.fn();
 const readPeople = vi.fn();
 
@@ -28,6 +29,7 @@ vi.mock("../api/timeclock", async (importOriginal) => {
     ...real,
     useShifts: () => useShifts(),
     createShift: (...a: unknown[]) => createShift(...a),
+    updateShift: (...a: unknown[]) => updateShift(...a),
     // The schedule reads the time clock's own roster (2026-12-09).
     useTimeClockRoster: () => {
       const [, draw] = useState(0);
@@ -55,6 +57,7 @@ beforeEach(() => {
   refetch.mockReset();
   readPeople.mockReset();
   createShift.mockReset();
+  updateShift.mockReset();
 });
 
 describe("AdminTimeClockSchedule", () => {
@@ -93,47 +96,67 @@ describe("AdminTimeClockSchedule", () => {
       await user.click(screen.getAllByRole("button", { name: "+ Add shift" })[0]);
     }
 
-    it("schedules a cashier and closes the form", async () => {
+    // The day's own column is too narrow for a form: at 1280 px its
+    // Start and End were 56 px wide and cut off (2026-12-29).
+    it("opens a popup that says its day, not a form inside the day", async () => {
+      const user = userEvent.setup();
+      renderPage();
+      await openFirstDay(user);
+      const popup = screen.getByRole("dialog", { name: "Add shift" });
+      expect(within(popup).getByLabelText(/^Start/)).toHaveValue("09:00");
+      expect(within(popup).getByLabelText(/^End/)).toHaveValue("17:00");
+      expect(within(popup).getByText(formatDayLabel(mondayOfIso(todayIso()))))
+        .toBeInTheDocument();
+      expect(screen.getAllByText("No shifts")).toHaveLength(7);
+    });
+
+    it("schedules a cashier and closes the popup", async () => {
       createShift.mockResolvedValue({ employee_name: "Ana" });
       const user = userEvent.setup();
       renderPage();
       await openFirstDay(user);
-      await user.selectOptions(screen.getByLabelText("Cashier"), "1");
-      await user.click(screen.getByRole("button", { name: "Add" }));
-      expect(createShift).toHaveBeenCalledWith(expect.objectContaining({
-        store_employee_id: 1, start_time: "09:00", end_time: "17:00", notes: "",
-      }));
+      await user.selectOptions(screen.getByLabelText(/^Cashier/), "1");
+      await user.click(screen.getByRole("button", { name: "Add shift" }));
+      expect(createShift).toHaveBeenCalledWith({
+        store_employee_id: 1, shift_date: mondayOfIso(todayIso()),
+        start_time: "09:00", end_time: "17:00", notes: "",
+      });
       expect(await screen.findByText("Scheduled Ana.")).toBeInTheDocument();
       expect(screen.queryByLabelText("Cashier")).not.toBeInTheDocument();
     });
 
-    it("keeps the form when the save is refused", async () => {
+    it("saves nothing before a cashier is picked", async () => {
+      const user = userEvent.setup();
+      renderPage();
+      await openFirstDay(user);
+      await user.click(screen.getByRole("button", { name: "Add shift" }));
+      expect(createShift).not.toHaveBeenCalled();
+      expect(screen.getByLabelText(/^Cashier/)).toBeInvalid();
+    });
+
+    it("keeps the popup, and says why in it, when the save is refused", async () => {
       createShift.mockRejectedValue(new ApiError(409, "Ana already works then.", null));
       const user = userEvent.setup();
       renderPage();
       await openFirstDay(user);
-      await user.selectOptions(screen.getByLabelText("Cashier"), "1");
-      await user.click(screen.getByRole("button", { name: "Add" }));
-      expect(await screen.findByText("Ana already works then.")).toBeInTheDocument();
-      expect(screen.getByLabelText("Cashier")).toHaveValue("1");
-      expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+      await user.selectOptions(screen.getByLabelText(/^Cashier/), "1");
+      await user.click(screen.getByRole("button", { name: "Add shift" }));
+      expect(await within(screen.getByRole("dialog")).findByRole("alert"))
+        .toHaveTextContent("Ana already works then.");
+      expect(screen.getByLabelText(/^Cashier/)).toHaveValue("1");
     });
 
-    it("asks before Cancel drops a filled-in shift; an untouched one closes at once", async () => {
+    it("Cancel saves nothing, and the next one opens empty", async () => {
       const user = userEvent.setup();
       renderPage();
       await openFirstDay(user);
+      await user.selectOptions(screen.getByLabelText(/^Cashier/), "1");
       await user.click(screen.getByRole("button", { name: "Cancel" }));
-      expect(screen.queryByLabelText("Cashier")).not.toBeInTheDocument();
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(createShift).not.toHaveBeenCalled();
 
       await openFirstDay(user);
-      await user.selectOptions(screen.getByLabelText("Cashier"), "1");
-      await user.click(screen.getByRole("button", { name: "Cancel" }));
-      await user.click(await screen.findByRole("button", { name: "Keep editing" }));
-      expect(screen.getByLabelText("Cashier")).toHaveValue("1");
-      await user.click(screen.getByRole("button", { name: "Cancel" }));
-      await user.click(await screen.findByRole("button", { name: "Leave" }));
-      expect(screen.queryByLabelText("Cashier")).not.toBeInTheDocument();
+      expect(screen.getByLabelText(/^Cashier/)).toHaveValue("");
     });
   });
 });
@@ -142,7 +165,7 @@ describe("AdminTimeClockSchedule", () => {
 // what was planned before stays.
 describe("Who a shift can be for", () => {
   const BOSS = { id: 9, name: "Boss", payroll_enabled: false };
-  const names = () => within(screen.getByLabelText("Cashier"))
+  const names = () => within(screen.getByLabelText(/^Cashier/))
     .getAllByRole("option").slice(1).map((o) => o.textContent);
   const week = (rows: object[]) => useShifts.mockReturnValue({
     data: { rows }, isLoading: false, isError: false, isFetching: false, refetch,
@@ -173,11 +196,28 @@ describe("Who a shift can be for", () => {
     });
     renderPage();
     await userEvent.click(screen.getAllByRole("button", { name: "+ Add shift" })[0]);
-    await userEvent.selectOptions(screen.getByLabelText("Cashier"), "2");
-    await userEvent.click(screen.getByRole("button", { name: "Add" }));
+    await userEvent.selectOptions(screen.getByLabelText(/^Cashier/), "2");
+    await userEvent.click(screen.getByRole("button", { name: "Add shift" }));
     expect(await screen.findByText(/Payroll is off for Eva/)).toBeInTheDocument();
     expect(names()).toEqual(["Ana"]);
-    expect(screen.getByLabelText("Cashier")).toHaveValue("");
+    expect(screen.getByLabelText(/^Cashier/)).toHaveValue("");
+  });
+
+  it("still says why when that leaves nobody on payroll", async () => {
+    const eva = { id: 2, name: "Eva", payroll_enabled: true };
+    roster.mockReturnValue([eva]);
+    week([]);
+    createShift.mockRejectedValue(new ApiError(422, "Payroll is off for Eva.", null));
+    readPeople.mockImplementation(() => {
+      roster.mockReturnValue([{ ...eva, payroll_enabled: false }]);
+    });
+    renderPage();
+    await userEvent.click(screen.getAllByRole("button", { name: "+ Add shift" })[0]);
+    await userEvent.selectOptions(screen.getByLabelText(/^Cashier/), "2");
+    await userEvent.click(screen.getByRole("button", { name: "Add shift" }));
+    expect(await within(screen.getByRole("dialog")).findByRole("alert"))
+      .toHaveTextContent("Payroll is off for Eva.");
+    expect(screen.getByText("Nobody is on payroll yet")).toBeInTheDocument();
   });
 
   it("keeps the person of a planned shift whose payroll is off by now", async () => {
@@ -186,7 +226,27 @@ describe("Who a shift can be for", () => {
     renderPage();
     await userEvent.click(screen.getByRole("button", { name: "Edit" }));
     expect(names()).toEqual(["Boss", "Ana"]);
-    expect(screen.getByLabelText("Cashier")).toHaveValue("9");
+    expect(screen.getByLabelText(/^Cashier/)).toHaveValue("9");
+  });
+
+  it("changes a planned shift in the same popup, filled in", async () => {
+    updateShift.mockResolvedValue({ employee_name: "Boss" });
+    week([{ ...bossShift(), start_time: "14:30:00", notes: "Till 2" }]);
+    renderPage();
+    await userEvent.click(screen.getByRole("button", { name: "Edit" }));
+    const popup = screen.getByRole("dialog", { name: "Edit shift" });
+    expect(within(popup).getByText(formatDayLabel(todayIso()))).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Start/)).toHaveValue("14:30");
+    expect(screen.getByLabelText("Notes (optional)")).toHaveValue("Till 2");
+    await userEvent.clear(screen.getByLabelText(/^Start/));
+    await userEvent.type(screen.getByLabelText(/^Start/), "10:00");
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(updateShift).toHaveBeenCalledWith(5, {
+      store_employee_id: 9, shift_date: todayIso(),
+      start_time: "10:00", end_time: "17:00", notes: "Till 2",
+    });
+    expect(await screen.findByText("Updated Boss's shift.")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("still shows the planned shifts when nobody is on payroll", () => {
@@ -219,7 +279,8 @@ describe("AdminTimeClockSchedule in Spanish", () => {
     expect(screen.getByText("lun")).toBeInTheDocument();
     expect(englishLeftovers(document.body, ["schedule.", "payroll.", "common."])).toEqual([]);
     await userEvent.click(screen.getAllByRole("button", { name: "+ Agregar turno" })[0]);
-    expect(screen.getByLabelText("Cajero")).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Agregar turno" })).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Cajero/)).toBeInTheDocument();
     expect(englishLeftovers(document.body, ["schedule.", "payroll.", "common."])).toEqual([]);
   });
 });

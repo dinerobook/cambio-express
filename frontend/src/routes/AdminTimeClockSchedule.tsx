@@ -10,15 +10,14 @@ import {
 } from "../api/timeclock";
 import { apiErrorMessage } from "../lib/api";
 import {
-  Button, Card, ConfirmDialog, ErrorState, Field,
-  FormActions, Input, Loading, PageHeader, PageShell, PageSkeleton,
+  Alert, Button, Card, ConfirmDialog, ErrorState, Field,
+  Input, Loading, Modal, ModalActions, PageHeader, PageShell, PageSkeleton,
   PeriodStepper, Select, useToast,
 } from "../components/ui";
-import { useDirtyBaseline, useUnsavedGuard } from "../lib/useUnsavedGuard";
 import styles from "./AdminTimeClockSchedule.module.css";
 import {
-  addDaysIso, formatWeekRange, mondayOfIso, todayIso, weekdayNamesShort,
-  weekdayOfIso,
+  addDaysIso, formatDayLabel, formatWeekRange, mondayOfIso, todayIso,
+  weekdayNamesShort, weekdayOfIso,
 } from "../lib/datetime";
 import { NobodyOnPayroll } from "../components/NobodyOnPayroll";
 import { PageCrumbs } from "../components/PageCrumbs";
@@ -28,9 +27,9 @@ import { navWord } from "../i18n/navWords";
 // /app/admin/timeclock/schedule — admin shift planner.
 //
 // v1 layout: a 7-day grid for the picked week, one column per
-// day, one card per scheduled shift inside the column.  Click
-// "Add shift" → inline form at the top of the column for that
-// day.  Click an existing shift → inline form to edit / delete.
+// day, one card per scheduled shift inside the column.  "Add shift"
+// in a day and "Edit" on a shift open the same popup: a day's column
+// is too narrow for a form (its Start and End were cut off).
 // Punches (TimeClockEntry) are tracked separately — this page
 // is the operator's PLAN, not the actual punches.  Late-arrival
 // / no-show derivation against actual punches is a follow-up.
@@ -43,10 +42,15 @@ export default function AdminTimeClockSchedule() {
   const [weekStart, setWeekStart] = useState(() => mondayOfIso(todayIso()));
   const weekEnd     = addDaysIso(weekStart, 7);
   const shifts      = useShifts(weekStart, weekEnd);
+  // The popup lives on the page, not in its day: a refused save reads
+  // the people again, and the popup keeps saying why whatever that
+  // changes behind it.
+  const [form, setForm] = useState<ShiftDraft | null>(null);
   const toast = useToast();
   const t = useT();
 
-  function refresh() {
+  function saved(message: string) {
+    toast({ message, tone: "success" });
     queryClient.invalidateQueries({ queryKey: ["timeclock", "shifts"] });
   }
 
@@ -132,20 +136,27 @@ export default function AdminTimeClockSchedule() {
                 key={iso}
                 date={iso}
                 shifts={shiftsByDay.get(iso) ?? []}
-                people={people}
-                onSaved={(msg) => {
-                  toast({ message: msg, tone: "success" });
-                  refresh();
-                }}
-                onError={(msg) => {
-                  toast({ message: msg, tone: "error" });
-                  // Refused may mean payroll was switched off meanwhile.
-                  void roster.refetch();
-                }}
+                canAdd={people.length > 0}
+                onAdd={() => setForm({ date: iso })}
+                onEdit={(shift) => setForm({ date: iso, existing: shift })}
+                onDeleted={saved}
+                onError={(message) => toast({ message, tone: "error" })}
               />
             );
           })}
         </div>
+      )}
+
+      {form && (
+        <ShiftModal
+          date={form.date}
+          existing={form.existing}
+          people={people}
+          onClose={() => setForm(null)}
+          onSaved={(message) => { setForm(null); saved(message); }}
+          // Refused may mean payroll was switched off meanwhile.
+          onRefused={() => { void roster.refetch(); }}
+        />
       )}
     </PageShell>
   );
@@ -154,17 +165,22 @@ export default function AdminTimeClockSchedule() {
 
 interface Person { id: number; name: string }
 
+/** What the popup is open for: a new shift on a day, or one of its. */
+interface ShiftDraft { date: string; existing?: ShiftRow }
+
 function DayColumn({
-  date, shifts, people, onSaved, onError,
+  date, shifts, canAdd, onAdd, onEdit, onDeleted, onError,
 }: {
   /** YYYY-MM-DD. */
   date: string;
   shifts: ShiftRow[];
-  people: Person[];
-  onSaved: (msg: string) => void;
+  /** Somebody is on payroll. */
+  canAdd: boolean;
+  onAdd: () => void;
+  onEdit: (shift: ShiftRow) => void;
+  onDeleted: (msg: string) => void;
   onError: (msg: string) => void;
 }) {
-  const [adding, setAdding] = useState(false);
   const t = useT();
   const isToday = date === todayIso();
   return (
@@ -176,28 +192,17 @@ function DayColumn({
         <span className={styles.dayDate}>{Number(date.slice(8, 10))}</span>
       </div>
       <div className={styles.dayBody}>
-        {shifts.length === 0 && !adding && (
+        {shifts.length === 0 && (
           <div className={styles.empty}>{t("schedule.noShifts")}</div>
         )}
         {shifts.map((s) => (
           <ShiftCard
-            key={s.id} shift={s} people={people}
-            onSaved={onSaved} onError={onError}
+            key={s.id} shift={s} onEdit={() => onEdit(s)}
+            onDeleted={onDeleted} onError={onError}
           />
         ))}
-        {adding ? (
-          <ShiftForm
-            defaultDate={date}
-            people={people}
-            onCancel={() => setAdding(false)}
-            onSaved={(msg) => { setAdding(false); onSaved(msg); }}
-            onError={onError}
-          />
-        ) : people.length > 0 && (
-          <Button
-            type="button" tone="secondary"
-            onClick={() => setAdding(true)}
-          >
+        {canAdd && (
+          <Button type="button" tone="secondary" onClick={onAdd}>
             {t("schedule.addShift")}
           </Button>
         )}
@@ -208,14 +213,13 @@ function DayColumn({
 
 
 function ShiftCard({
-  shift, people, onSaved, onError,
+  shift, onEdit, onDeleted, onError,
 }: {
   shift: ShiftRow;
-  people: Person[];
-  onSaved: (msg: string) => void;
+  onEdit: () => void;
+  onDeleted: (msg: string) => void;
   onError: (msg: string) => void;
 }) {
-  const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const t = useT();
@@ -224,7 +228,7 @@ function ShiftCard({
     setBusy(true);
     try {
       await deleteShift(shift.id);
-      onSaved(t("schedule.deleted", { name: shift.employee_name }));
+      onDeleted(t("schedule.deleted", { name: shift.employee_name }));
       setConfirmingDelete(false);
     } catch (err) {
       onError(apiErrorMessage(err, t("schedule.deleteFailed")));
@@ -233,18 +237,6 @@ function ShiftCard({
     }
   }
 
-  if (editing) {
-    return (
-      <ShiftForm
-        existing={shift}
-        defaultDate={shift.shift_date}
-        people={people}
-        onCancel={() => setEditing(false)}
-        onSaved={(msg) => { setEditing(false); onSaved(msg); }}
-        onError={onError}
-      />
-    );
-  }
   return (
     <div className={styles.shift}>
       <div className={styles.shiftTimes}>
@@ -257,7 +249,7 @@ function ShiftCard({
       <div className={styles.shiftActions}>
         <button
           type="button" className={styles.linkBtn}
-          onClick={() => setEditing(true)}
+          onClick={onEdit}
         >
           {t("common.edit")}
         </button>
@@ -286,15 +278,19 @@ function ShiftCard({
 }
 
 
-function ShiftForm({
-  existing, defaultDate, people, onCancel, onSaved, onError,
+/** Add or edit one planned shift. The page mounts it only while open,
+ *  so each open starts fresh. */
+function ShiftModal({
+  date, existing, people, onClose, onSaved, onRefused,
 }: {
+  /** The day it is on, YYYY-MM-DD. */
+  date: string;
+  /** The shift to change; none = a new one. */
   existing?: ShiftRow;
-  defaultDate: string;
   people: Person[];
-  onCancel: () => void;
+  onClose: () => void;
   onSaved: (msg: string) => void;
-  onError: (msg: string) => void;
+  onRefused: () => void;
 }) {
   const [empId, setEmpId] = useState<number | "">(
     existing?.store_employee_id ?? "",
@@ -311,95 +307,98 @@ function ShiftForm({
     : [{ id: existing.store_employee_id, name: existing.employee_name }, ...people];
   const [notes, setNotes] = useState(existing?.notes ?? "");
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const t = useT();
-  const { dirty } = useDirtyBaseline({ empId, startTime, endTime, notes });
-  const guard = useUnsavedGuard(dirty && !busy, {
-    message: t("schedule.unsavedMessage"),
-  });
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     if (empId === "") return;
     setBusy(true);
+    setError(null);
+    const body = {
+      store_employee_id: Number(empId),
+      shift_date: date,
+      start_time: startTime,
+      end_time:   endTime,
+      notes,
+    };
     try {
       if (existing) {
-        const updated = await updateShift(existing.id, {
-          store_employee_id: Number(empId),
-          shift_date: defaultDate,
-          start_time: startTime,
-          end_time:   endTime,
-          notes,
-        });
+        const updated = await updateShift(existing.id, body);
         onSaved(t("schedule.updated", { name: updated.employee_name }));
       } else {
-        const created = await createShift({
-          store_employee_id: Number(empId),
-          shift_date: defaultDate,
-          start_time: startTime,
-          end_time:   endTime,
-          notes,
-        });
+        const created = await createShift(body);
         onSaved(t("schedule.scheduled", { name: created.employee_name }));
       }
     } catch (err) {
-      onError(apiErrorMessage(err, t("schedule.saveFailed")));
+      setError(apiErrorMessage(err, t("schedule.saveFailed")));
+      onRefused();
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <form onSubmit={onSubmit} className={styles.form}>
-      <Field label={t("schedule.cashier")}>
-        <Select
-          value={empId === "" ? "" : String(empId)}
-          onChange={(e) => {
-            const v = e.target.value;
-            setEmpId(v === "" ? "" : Number(v));
-          }}
-          required
-        >
-          <option value="">{t("schedule.pick")}</option>
-          {choices.map((m) => (
-            <option key={m.id} value={m.id}>{m.name}</option>
-          ))}
-        </Select>
-      </Field>
-      <div className={styles.formTimeRow}>
-        <Field label={t("schedule.start")}>
-          <Input
-            type="time" value={startTime}
-            onChange={(e) => setStartTime(e.target.value)}
+    <Modal
+      open
+      onClose={onClose}
+      title={t(existing ? "schedule.editTitle" : "schedule.addTitle")}
+      disabled={busy}
+    >
+      <form onSubmit={onSubmit} className="ds-form">
+        <div className={styles.formDay}>{formatDayLabel(date)}</div>
+        {error && <Alert tone="error">{error}</Alert>}
+        <Field label={t("schedule.cashier")} required>
+          <Select
+            value={empId === "" ? "" : String(empId)}
+            onChange={(e) => {
+              const v = e.target.value;
+              setEmpId(v === "" ? "" : Number(v));
+            }}
             required
+          >
+            <option value="">{t("schedule.pick")}</option>
+            {choices.map((m) => (
+              <option key={m.id} value={m.id}>{m.name}</option>
+            ))}
+          </Select>
+        </Field>
+        <div className={styles.formTimeRow}>
+          <Field label={t("schedule.start")} required>
+            <Input
+              type="time" value={startTime}
+              onChange={(e) => setStartTime(e.target.value)}
+              required
+            />
+          </Field>
+          <Field label={t("schedule.end")} required>
+            <Input
+              type="time" value={endTime}
+              onChange={(e) => setEndTime(e.target.value)}
+              required
+            />
+          </Field>
+        </div>
+        <Field label={t("schedule.notesOptional")}>
+          <Input
+            type="text" maxLength={500}
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
           />
         </Field>
-        <Field label={t("schedule.end")}>
-          <Input
-            type="time" value={endTime}
-            onChange={(e) => setEndTime(e.target.value)}
-            required
-          />
-        </Field>
-      </div>
-      <Field label={t("schedule.notesOptional")}>
-        <Input
-          type="text" maxLength={500}
-          value={notes}
-          onChange={(e) => setNotes(e.target.value)}
-        />
-      </Field>
-      <FormActions guard={guard}>
-        <Button
-          type="button" tone="secondary"
-          onClick={() => guard.confirmLeave(onCancel)} disabled={busy}
-        >
-          {t("common.cancel")}
-        </Button>
-        <Button type="submit" busy={busy} disabled={busy || empId === ""}>
-          {existing ? t("payroll.save") : t("schedule.add")}
-        </Button>
-      </FormActions>
-    </form>
+        <ModalActions>
+          <Button
+            type="button" tone="secondary"
+            onClick={onClose} disabled={busy}
+          >
+            {t("common.cancel")}
+          </Button>
+          <Button type="submit" busy={busy} disabled={busy}>
+            {existing ? t("common.saveChanges") : t("schedule.addTitle")}
+          </Button>
+        </ModalActions>
+      </form>
+    </Modal>
   );
 }
 

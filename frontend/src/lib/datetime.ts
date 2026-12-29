@@ -435,11 +435,15 @@ export function mondayOfIso(iso: string): string {
   return addDaysIso(iso, dow === 0 ? -6 : 1 - dow);
 }
 
-/** A seven-day week starting at ``startIso``: ``Oct 5 – Oct 11, 2026``
- *  (the year is the start day's). */
+/** A seven-day week starting at ``startIso``: ``Oct 5 – Oct 11, 2026``,
+ *  and over New Year each day with its own year:
+ *  ``Dec 28, 2026 – Jan 3, 2027``. */
 export function formatWeekRange(startIso: string): string {
   const end = addDaysIso(startIso, 6);
-  return `${formatShortDate(startIso)} – ${formatShortDate(end)}, ${startIso.slice(0, 4)}`;
+  const year = startIso.slice(0, 4);
+  return end.startsWith(year)
+    ? `${formatShortDate(startIso)} – ${formatShortDate(end)}, ${year}`
+    : `${formatDate(startIso)} – ${formatDate(end)}`;
 }
 
 

@@ -275,9 +275,11 @@ describe("calendar periods", () => {
     expect(mondayOfIso("bad")).toBe("bad");
   });
 
-  it("formatWeekRange names the seven days and the start's year", () => {
+  it("formatWeekRange names the seven days, over New Year with both years", () => {
     expect(formatWeekRange("2026-10-05")).toBe("Oct 5 – Oct 11, 2026");
-    expect(formatWeekRange("2025-12-29")).toBe("Dec 29 – Jan 4, 2025");
+    expect(formatWeekRange("2026-12-28")).toBe("Dec 28, 2026 – Jan 3, 2027");
+    // Ending on December 31 it stays in its year.
+    expect(formatWeekRange("2028-12-25")).toBe("Dec 25 – Dec 31, 2028");
   });
 });
 
