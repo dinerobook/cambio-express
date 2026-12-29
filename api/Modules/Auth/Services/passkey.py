@@ -12,15 +12,8 @@ passkeys went on 2026-12-09: no sign-in ever used them):
   - rp_name()                — Display name shown by the OS picker.
   - origin(scheme, host)     — Expected `Origin` header for
                                  verification.
-
-The HTTP-facing wrappers in app.py (which build `host` /
-`scheme` from `flask.request`) keep their existing names with
-leading underscores so call sites in the passkey routes don't
-move during the migration window.
 """
 import os
-from typing import Any
-
 
 
 # Brand label shown to the user during the OS-level passkey

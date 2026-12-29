@@ -18,7 +18,7 @@ import type { NavGroup, NavItem } from "./SlimSidebar";
 // A store's own work is split by business (owner, 2026-11-19): MSB
 // (money services: the MSB daily book, transfers, returned checks,
 // check cashing, their reports) and Retail (convenience store / gas
-// station: the store daily book, register tickets, lottery, price
+// station: the store daily book, transactions, price
 // book, purchases, store reports). Each group shows only what the
 // store has switched on, and vanishes when nothing in it is.
 //

@@ -1,18 +1,5 @@
 /* Page-specific styles for Settings.tsx. */
 
-.sectionHead {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  margin-bottom: 0.6rem;
-}
-
-.helpText {
-  margin: 0 0 1rem;
-  font-size: 0.85rem;
-  color: var(--db-text-muted);
-}
-
 .slugRow {
   margin: 0 0 1rem;
   font-size: 0.85rem;
@@ -24,62 +11,8 @@
   color: var(--db-text);
 }
 
-.addInset {
-  margin-bottom: 1rem;
-  padding: 0.85rem;
-  background: var(--db-bg-input);
-  border: 1px solid var(--db-border);
-  border-radius: 0.5rem;
-}
-
-.addInsetActions {
-  display: flex;
-  gap: 0.5rem;
-  margin-top: 0.6rem;
-}
-
-.list {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-}
-
-.row {
-  display: flex;
-  gap: 0.75rem;
-  align-items: center;
-  padding: 0.5rem 0;
-  border-bottom: 1px solid var(--db-border-subtle);
-}
-
-.rowBody {
-  flex: 1;
-}
-
-.rowTitle {
-  font-weight: 500;
-}
-
-.rowMeta {
-  font-size: 0.78rem;
-  color: var(--db-text-muted);
-  font-family: var(--db-font-mono);
-}
-
 .muted {
   margin: 0;
-  color: var(--db-text-muted);
-}
-
-.actionsRow {
-  display: flex;
-  gap: 0.5rem;
-  flex-wrap: wrap;
-}
-
-.subscriptionInfo {
-  margin: 0 0 1rem;
-  font-size: 0.85rem;
   color: var(--db-text-muted);
 }
 

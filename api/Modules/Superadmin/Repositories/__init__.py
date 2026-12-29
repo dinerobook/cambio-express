@@ -20,7 +20,6 @@ from api.Modules.Superadmin.Repositories.discounts import (
 from api.Modules.Superadmin.Repositories.stores import (
     get_store_by_slug,
     list_all_stores,
-    list_all_stores_newest_first,
     stores_query,
     list_stores_by_ids,
 )
@@ -35,7 +34,6 @@ __all__ = [
     "get_store_by_slug",
     "list_active_admins_for_store",
     "list_all_stores",
-    "list_all_stores_newest_first",
     "stores_query",
     "list_discount_codes",
     "list_stores_by_ids",

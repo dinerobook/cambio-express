@@ -107,7 +107,7 @@ Non-negotiables:
   report-center card. Every shell page renders `<PageCrumbs />` (built
   from `NAV`, never a hand-typed `<Breadcrumbs>`). Popup button rows are
   `<ModalActions>`; destructive confirms ask a question and use
-  `confirmTone="danger"`; counts go through `fmtCount` / `fmtNumber`; a
+  `confirmTone="danger"`; counts go through `tn(key, n, fmtNumber)`; a
   role shows as `<RolePill>` / `roleLabel()` — the store admin role is
   "Admin", never "Super Admin" — and a role's grid is the shared
   `<PermissionMatrixTable grouped available=…>` saved through the
@@ -124,9 +124,7 @@ Non-negotiables:
   The light palette darkens the neon accent so links and active nav stay
   readable on white. New surfaces must work in BOTH themes — use
   semantic tokens (`--db-surface`, `--db-text`, `--db-border`) so values
-  flip with the theme. The legacy aliases (`--navy`, `--white`,
-  `--gold`, …) still resolve but never use them for a surface or text
-  that should adapt; no hardcoded hex for backgrounds / text. The toggle
+  flip with the theme; no hardcoded hex for backgrounds / text. The toggle
   is `ThemeToggle.tsx`; the per-device cache + before-paint restore live
   in `src/lib/theme.ts` + `index.html`.
 - **One saturated color.** Neon green `#3fff00` — CTAs, positive values,
@@ -136,8 +134,7 @@ Non-negotiables:
   color.
 - **Token hierarchy.** Prefer `--db-*` tokens. Something missing from
   the palette goes into `static/design-tokens.css` with a comment, never
-  inline hex. Legacy `--sky/--gold/--navy/--blue` alias to neon /
-  near-black — prefer `--db-*` in new code.
+  inline hex.
 - **Three fonts only.** Space Grotesk (display), Inter (body), JetBrains
   Mono (money / dates / IDs).
 - **Component reuse.** Check
@@ -208,7 +205,7 @@ Non-negotiables:
     `ConfirmDialog` / `ConfirmDelete` (keyframes in `Modal.module.css`), `TabsBar` +
     `TabsLink` / `TabsButton`, `DateInput`'s popover, `RowActions`'
     sheet, `Toast`. `UserMenu.tsx` is the dropdown example.
-  - Honor `prefers-reduced-motion: reduce` (the global rule in `ui.css`);
+  - Honor `prefers-reduced-motion: reduce` (the global rule in `src/styles.css`);
     no inline `style={{ transition: … }}` that bypasses it.
   - Don't toggle `display: none` ↔ `block` without a bridging class,
     don't add animations >250 ms on workflow paths, and don't animate

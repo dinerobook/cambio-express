@@ -407,8 +407,8 @@ def _resolve_grants(role: str, store_id: int) -> set[tuple[str, str]]:
     replacement: rows govern only the resources they mention (a
     ``__none__`` marker mentions a resource with all actions off);
     resources the override never mentions fall back to the global
-    defaults. This is what lets a NEW platform resource (lottery,
-    day_close, catalog…) reach stores whose override matrix was
+    defaults. This is what lets a NEW platform resource (day_close,
+    catalog…) reach stores whose override matrix was
     saved before the resource existed — the old wholesale
     semantics froze those stores out of every later resource.
 

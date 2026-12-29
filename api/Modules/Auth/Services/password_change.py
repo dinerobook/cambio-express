@@ -1,14 +1,6 @@
-"""Password-change Service.
-
-Two related flows: a self-service `/account/security` change (where
-the user must prove the current password) and an admin-side reset
-on the team page (`/admin/settings/team/<uid>`, no current password
-required).
-
-Both share the same new+confirm validation rules (length 8 +
-matching). The `_update_user_password` legacy helper in app.py
-becomes a thin wrapper over `change_password` here, and the
-admin-side route grows the same kind of wrapper.
+"""Password-change Service: a person changes their own password and
+must prove the current one. An admin's reset of somebody's password is
+part of the login's edit (`Admin/Services/users.py`).
 """
 from sqlalchemy.orm import Session
 
@@ -21,7 +13,7 @@ MIN_PASSWORD_LENGTH = 8
 def _validate_new_password(
     new_pw: str, confirm_pw: str,
 ) -> dict[str, str]:
-    """Shared validation for any password-set flow. Returns an
+    """The new password and its confirmation. Returns an
     `{field: message}` dict (empty on success) so callers can
     surface inline form errors without translating exceptions."""
     if len(new_pw or "") < MIN_PASSWORD_LENGTH:
@@ -49,24 +41,5 @@ def change_password(
     if errors:
         return errors
     user.set_password(new_pw)
-    db.flush()
-    return {}
-
-
-def admin_set_password(
-    db: Session, target: User,
-    new_pw: str, confirm_pw: str,
-) -> dict[str, str]:
-    """Admin-side password reset for an employee. No current-password
-    check (the admin is the authority). Same validation rules as
-    `change_password`. Returns `{}` on success or `{field: message}`.
-
-    Caller is responsible for scoping the `target` user to their
-    store before calling — the Service trusts the caller on tenancy.
-    """
-    errors = _validate_new_password(new_pw, confirm_pw)
-    if errors:
-        return errors
-    target.set_password(new_pw)
     db.flush()
     return {}

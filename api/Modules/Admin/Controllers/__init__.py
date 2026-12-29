@@ -71,7 +71,6 @@ from api.Modules.Admin.Services.employees import (
 )
 from api.Modules.Tenancy.Models import User
 from api.Modules.Admin.Requests import (
-    AddonListResponse,
     AddonRow,
     AddonToggleResponse,
     AdminAuditLogResponse,
@@ -903,39 +902,6 @@ def subscription_summary_route(
         "cancel_at_iso": cancel_at_iso,
         "referral_code": referral_code_str,
     }
-
-
-@router.get("/addons", response_model=AddonListResponse)
-def list_addons_route(
-    db: Session = Depends(get_db),
-    claims: dict[str, Any] = Depends(get_principal),
-) -> AddonListResponse:
-    """List every available add-on for the principal's store with
-    its is_active flag. has_paid_plan tells the SPA whether the
-    Toggle button should be enabled — add-ons require an active
-    Basic or Pro subscription per the legacy contract."""
-    require_permission(claims, "billing", "update")
-    sid = resolve_store_scope(claims)
-    from api.Modules.Billing.Services import (
-        ADDONS_CATALOG,
-        store_addon_keys, store_feature_enabled, store_has_paid_plan,
-    )
-    store = find_store(db, sid)
-    if store is None:
-        raise HTTPException(status_code=404, detail="Store not found")
-    active_keys = store_addon_keys(store)
-    rows: list[AddonRow] = []
-    for key, addon in ADDONS_CATALOG.items():
-        # Hide flag-gated add-ons whose flag is OFF for this store.
-        if not store_feature_enabled(db, store, f"addon_{key}"):
-            continue
-        rows.append(_adapt_addon(
-            key, addon, is_active=(key in active_keys),
-        ))
-    return AddonListResponse(
-        rows=rows, total=len(rows),
-        has_paid_plan=store_has_paid_plan(store),
-    )
 
 
 @router.post("/addons/{addon_key}/toggle", response_model=AddonToggleResponse)

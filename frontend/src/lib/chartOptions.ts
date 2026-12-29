@@ -47,22 +47,12 @@ function _tokens() {
 }
 
 
-/** Resolved theme tokens for inline chart options that can't use
- *  ``moneyChartOptions`` directly (e.g.
- *  dual-axis charts). Returns the same palette ``baseOptions``
- *  uses so routes mixing the two stay visually consistent. */
-export function chartTokens() {
-  return _tokens();
-}
-
-
 /** Resolved design-system series colors for chart dataset strokes +
  *  solid slice fills. Canvas can't read ``var(--db-*)`` at runtime, so
- *  resolve them off the document at call time — same pattern as
- *  ``chartTokens()``, so a chart built after a theme flip picks up the
- *  new palette. Use these instead of hard-coded hex on any Line / Bar /
- *  Doughnut so the "one saturated accent + jewel/state seconds" rule
- *  holds and nothing drifts off-palette.
+ *  resolve them off the document at call time, so a chart built after a
+ *  theme flip picks up the new palette. Use these instead of hard-coded
+ *  hex on any Line / Bar / Doughnut so the "one saturated accent +
+ *  jewel/state seconds" rule holds and nothing drifts off-palette.
  *
  *   - ``accent``   — primary series (neon, darkens in light mode)
  *   - ``info``     — second line/slice

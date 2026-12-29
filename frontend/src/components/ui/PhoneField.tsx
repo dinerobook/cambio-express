@@ -13,7 +13,7 @@ import { Select } from "./Select";
 // Reusable phone control: a country picker + a national-number input
 // that emits a single E.164 string ("+13105551234") — or "" when
 // empty — via `onChange`. Per-country validation lives in the schema
-// (`zPhoneOptional` / `zPhoneRequired` in lib/validators); this
+// (`zPhoneOptional` in lib/validators); this
 // component is purely the input surface.
 //
 // Value contract:

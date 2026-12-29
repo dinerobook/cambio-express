@@ -86,7 +86,7 @@ export default function SiteSections() {
           <h2 className={styles.title}>{t("site.steps.title")}</h2>
           <ol className={styles.steps}>
             {STEPS.map((s, i) => (
-              <li key={s.title} className={styles.step}>
+              <li key={s.title}>
                 <span className={styles.stepNumber} aria-hidden="true">{i + 1}</span>
                 <h3 className={styles.stepTitle}>{t(s.title)}</h3>
                 <p className={styles.stepBody}>{t(s.body)}</p>

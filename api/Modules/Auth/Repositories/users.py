@@ -14,12 +14,6 @@ from sqlalchemy.orm import Session
 from api.Modules.Auth.Models import User
 
 
-def find_user_by_id(db: Session, user_id: int) -> User | None:
-    """Lookup by primary key. Used for session restoration and the
-    JWT subject resolution path."""
-    return db.get(User, user_id)
-
-
 def find_user_by_username_in_store(
     db: Session, store_id: int | None, username: str,
 ) -> User | None:
@@ -38,22 +32,6 @@ def find_user_by_username_in_store(
           .filter(User.username == username)
           .first()
     )
-
-
-def find_user_by_username(
-    db: Session, username: str, *, role: str | None = None,
-) -> User | None:
-    """Find a user by username across stores — first match wins.
-    Only safe for use in superadmin-style flows (e.g. password reset
-    by username) where the caller has already established intent.
-    Optional `role` filter scopes to a single role (e.g. "superadmin")
-    so a normal user can't be promoted by accident."""
-    if not username:
-        return None
-    q = db.query(User).filter(User.username == username)
-    if role:
-        q = q.filter(User.role == role)
-    return q.first()
 
 
 def find_active_users_by_identifier(

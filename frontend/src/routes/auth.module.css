@@ -196,24 +196,6 @@
 
 .statusPillError .pillLabel { color: var(--db-tone-error-fg); }
 
-/* Variant: dot-less neon-glow pill used by SignupOwner. */
-.badgePill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 12px;
-  border: 1px solid var(--db-neon-glow-25);
-  border-radius: 999px;
-  background: var(--db-neon-glow-8);
-  font-family: var(--db-font-mono);
-  font-size: 10px;
-  color: var(--db-neon);
-  letter-spacing: 1.5px;
-  margin-bottom: 20px;
-  text-transform: uppercase;
-  font-weight: 500;
-}
-
 .pillDot {
   width: 6px;
   height: 6px;
@@ -346,15 +328,6 @@
 .copyright a {
   color: var(--db-gray-6);
   text-decoration: none;
-}
-
-/* Store context line for the per-store employee sign-in. */
-.storeLine {
-  font-family: var(--db-font-mono);
-  font-size: 11px;
-  color: var(--db-gray-6);
-  text-align: center;
-  letter-spacing: 0.5px;
 }
 
 @media (max-width: 600px) {

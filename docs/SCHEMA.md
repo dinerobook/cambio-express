@@ -17,7 +17,7 @@ Every table is named `<area>_<thing>`. The prefix says which part of the product
 | `bank_` | Bank feed via Stripe Financial Connections. Shared across product lines. | BankSync |
 | `hr_` | Time clock now, payroll later. People-hours, not money. | TimeClock |
 | `msb_` | Remittance money: transfers, senders, ACH batches, the MSB daily book, monthly P&L, returned checks, check cashing, the rate board. | Batches, CheckCashing, Customers, DailyBook, Monthly, ReturnChecks, TVDisplay, Transfers |
-| `retail_` | C-store money: registers, departments, the Store daily book, lottery, POS journal ingest, price book, vendors, purchases. | Catalog, DayClose, Fuel, Lottery, PosImport, RetailPL, StoreBook |
+| `retail_` | C-store money: registers, departments, the Store daily book, POS journal ingest, price book, vendors, purchases. | Catalog, DayClose, Fuel, PosImport, RetailPL, StoreBook |
 | `notify_` | In-app notifications: what a person dismissed on the top-bar bell. Never money, never a source of truth. | Notifications |
 
 Library-owned, not renamed: `alembic_version`, `casbin_rule`.
@@ -155,7 +155,7 @@ Library-owned, not renamed: `alembic_version`, `casbin_rule`.
 
 | Table | Model | Module | Scope | Foreign keys | Read first |
 |---|---|---|---|---|---|
-| `retail_department` | `Department` | `DayClose` | store | `retail_department.id`, `tenancy_store.id` | — |
+| `retail_department` | `Department` | `DayClose` | store | `tenancy_store.id` | — |
 | `retail_department_commission` | `DepartmentCommission` | `DayClose` | store | `retail_department.id`, `tenancy_store.id` | — |
 | `retail_department_past_line` | `DepartmentPastLine` | `StoreBook` | store | `tenancy_store.id` | — |
 | `retail_department_sale` | `DepartmentSale` | `DayClose` | store | `retail_department.id`, `retail_register_close.id`, `tenancy_store.id` | — |
@@ -174,10 +174,6 @@ Library-owned, not renamed: `alembic_version`, `casbin_rule`.
 | `retail_item_category` | `ItemCategory` | `Catalog` | store | `tenancy_store.id` | — |
 | `retail_item_cost` | `ItemCost` | `Catalog` | store | `retail_price_book_item.id`, `retail_purchase_invoice.id`, `tenancy_store.id` | — |
 | `retail_item_count` | `ItemCount` | `Catalog` | store | `retail_price_book_item.id`, `tenancy_store.id` | — |
-| `retail_lottery_day_count` | `LotteryDayCount` | `Lottery` | store | `retail_lottery_pack.id`, `tenancy_store.id`, `tenancy_user.id` | — |
-| `retail_lottery_day_sheet` | `LotteryDaySheet` | `Lottery` | store | `tenancy_store.id`, `tenancy_user.id` | — |
-| `retail_lottery_game` | `LotteryGame` | `Lottery` | store | `tenancy_store.id` | — |
-| `retail_lottery_pack` | `LotteryPack` | `Lottery` | store | `retail_lottery_game.id`, `tenancy_store.id`, `tenancy_user.id` | — |
 | `retail_pl_bank_line` | `RetailPLBankLine` | `RetailPL` | store | `tenancy_store.id`, `tenancy_user.id` | — |
 | `retail_pl_entry` | `RetailPLEntry` | `RetailPL` | store | `tenancy_store.id`, `tenancy_user.id` | — |
 | `retail_pl_figure` | `RetailPLFigure` | `RetailPL` | store | `tenancy_store.id`, `tenancy_user.id` | — |

@@ -70,13 +70,13 @@ def test_subject_handles_single_line_no_newline():
     ) == "Quick heads-up about pricing."
 
 
-# ── BROADCAST_PLAIN_BODY ───────────────────────────────────
+# ── the plain body ─────────────────────────────────────────
 
 
 def test_plain_body_has_required_placeholders():
     """Body must accept the kwargs the orchestrator passes."""
-    from api.Modules.Notifications.Services import BROADCAST_PLAIN_BODY
-    rendered = BROADCAST_PLAIN_BODY.format(
+    from api.Modules.Notifications.Services.email_text import EN
+    rendered = EN["ann.body"].format(
         message="The system will be down Monday at 3am for maintenance.",
         base_url="https://dinerobook.com",
         notifications_url="https://dinerobook.com/account/notifications",

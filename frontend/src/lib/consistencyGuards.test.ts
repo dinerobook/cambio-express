@@ -255,7 +255,7 @@ describe("permission editors", () => {
 });
 
 describe("counts", () => {
-  it("formats counts through fmtNumber / fmtCount", () => {
+  it("formats counts through fmtNumber", () => {
     // A bare toLocaleString() picks its own rounding and skips the
     // plural; quantities that can be fractional are the exception.
     const allow = [
@@ -341,7 +341,6 @@ describe("nothing overflows its box: pills and tables", () => {
       "LanguageSwitch.module.css .switch",
       "LanguageSwitch.module.css .option",
       "auth.module.css .statusPill",
-      "auth.module.css .badgePill",
       "auth.module.css .pillDot",
       "FuelGrades.module.css .seenCode",
       "RegisterFigure.module.css .use",

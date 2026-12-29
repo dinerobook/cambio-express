@@ -139,29 +139,6 @@ ALWAYS_ON_FIELDS: frozenset[str] = _fields_where("always_on", True)
 # Shown, never added into the column total.
 NOT_IN_TOTAL_FIELDS: frozenset[str] = _fields_where("in_total", False)
 
-# The lines the sheet had until 2026-12-10. Their columns are still in
-# the table, emptied by migration e7a2c9d4b6f1 (owner: no store uses
-# the retail book yet), and nothing reads them; a later migration drops
-# them (BACKLOG.md).
-RETIRED_FIELDS: tuple[str, ...] = (
-    "cash_in", "money_from_banks", "gross_sales", "lottery_sales",
-    "lotto_sales", "lotto_adjustment", "lottery_credits", "check_income",
-    "check_rebate", "equity", "loan", "money_order", "money_order_fee",
-    "phone_card", "check_fees", "money_transfer", "money_transfer_fee",
-    "ac_received", "bill_pay", "checks", "cash_out", "lotto_paid_out",
-    "customer_credit", "store_credit", "coupon_amount", "loyalty",
-    "paid_out_expenses", "paid_out_advance", "pre_cash_deposit",
-    "pre_check_deposit", "atm_loads", "atm_withdrawal", "atm_fees",
-    "atm_rejected", "atm_balance", "check_paid_expenses",
-    "check_paid_purchases", "check_paid_payroll", "cash_deposit",
-    "check_deposit", "eft_deposit", "merchant_deposit",
-    "income_rebate_equity", "atm_deposit", "closing_balance",
-)
-RETIRED_COUNT_FIELDS: tuple[str, ...] = (
-    "money_order_count", "money_transfer_count", "bill_pay_count",
-    "coupon_count", "atm_withdrawal_count", "atm_rejected_count",
-)
-
 
 def _money_field_keys() -> list[str]:
     """Every ``*_cents`` money key, in page order."""
@@ -314,9 +291,6 @@ class StoreDailyEntry(Base):
     # Gallons is volume, not money: float, same rationale as the
     # fuel volumes in the POS import.
     fuel_gallons           = Column(Float, nullable=False, default=0.0)
-
-    # The retired lines (``RETIRED_FIELDS``) are left out on purpose:
-    # their columns keep the database default 0 until they are dropped.
 
     notes      = Column(Text, nullable=False, default="")
     updated_at = Column(DateTime, default=utc_now)
@@ -677,7 +651,6 @@ __all__ = [
     "LINE_LABELS",
     "DepartmentPastLine",
     "FIELD_COMPANION", "FIELD_GROUPS", "GALLONS_FIELD", "NOT_IN_TOTAL_FIELDS",
-    "RETIRED_COUNT_FIELDS", "RETIRED_FIELDS",
     "LINE_KEY_PREFIX", "MONEY_FIELDS", "PAYMENT_PLACES", "StarterLine", "StoreBookAccount",
     "StoreBookLine", "StorePaymentType", "StoreRegisterBookStart",
     "StoreDailyEntry", "StoreDailyEntryOriginal", "StoreDailyLineValue",

@@ -36,10 +36,8 @@ Modisoft; until then Sales and Tenders, and the code keeps the keys
   coupons are already taken off Taxable / Non tax, so they are shown
   and never added into a total (`NOT_IN_TOTAL_FIELDS`, `in_total`
   false). Everything else (lottery, money orders, deposits...) is a
-  line of the store's own. The 45 lines the sheet had before are
-  `RETIRED_FIELDS`: their columns were emptied by migration
-  `e7a2c9d4b6f1` and nothing reads them; a later migration drops them
-  (`BACKLOG.md`). Deposit & balance has no built-in line: the day page
+  line of the store's own. The 45 lines the sheet had before are gone,
+  their columns too (`c3f9e1b7d5a2`). Deposit & balance has no built-in line: the day page
   shows that column only with a line of the store's own in it.
 - `FIELD_GROUPS` (Models) is the one list of built-in lines: it drives
   the page layout, the API and the totals. A store's own lines and the
