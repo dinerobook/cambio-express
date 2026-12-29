@@ -4,10 +4,10 @@ import { Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import ItemPage from "./ItemPage";
-import type { ItemStock } from "../api/catalog";
+import type { ItemStock, ScanLookup } from "../api/catalog";
 import { setCurrentIdentity } from "../lib/auth";
 import { SEED_GROUPS, SEED_TYPES, seedSuggestion } from "../test/departmentTypes";
-import type { MockHandler } from "../test/fetchMock";
+import type { MockHandler, MockRequest } from "../test/fetchMock";
 import { callsTo, mockFetch } from "../test/fetchMock";
 import { englishLeftovers } from "../test/i18n";
 import { ITEM, scanOf } from "../test/priceBookItem";
@@ -16,8 +16,12 @@ import { TEST_ADMIN } from "../test/setup";
 import { setLanguage } from "../i18n";
 
 // One item's own page (owner, 2026-12-25). Pinned here:
-//   - The scan box: an item of the store opens, a shared product fills
-//     the name, an unknown code asks for everything.
+//   - The box on top only finds (owner, 2026-12-28): part of a UPC or
+//     name lists the store's items, a click opens one. A UPC the store
+//     does not have goes into the item's own UPC box, with the name when
+//     the shared products know it.
+//   - The item's UPC is a box of its own: it is there on an open item,
+//     can be copied, typed and changed, and never another item's.
 //   - Price and margin work both ways; the case fills the cost of one
 //     until a person typed another.
 //   - What the department says stands on the register boxes, and is
@@ -77,8 +81,8 @@ function open(at: string) {
 const box = (label: string) => screen.getByLabelText(
   label === "Price" ? /^Price(?! (group|at))/ : new RegExp(`^${label}`),
 );
-/** The code box on top (an open item has a second one, folded away). */
-const scanBox = () => screen.getAllByLabelText(/^Scan code/)[0];
+/** The box on top, which finds. */
+const scanBox = () => screen.getByLabelText(/^Scan an item/);
 /** A scanner puts the whole code in at once and presses Enter. */
 async function scan(code: string) {
   await userEvent.click(scanBox());
@@ -86,7 +90,7 @@ async function scan(code: string) {
   await userEvent.keyboard("{Enter}");
 }
 async function fillItem(code: string, name: string, price: string) {
-  await userEvent.click(scanBox());
+  await userEvent.click(box("UPC"));
   await userEvent.paste(code);
   await userEvent.click(box("Item name"));
   await userEvent.paste(name);
@@ -100,6 +104,11 @@ async function fillCarton(code: string, name: string, units = "10") {
   await userEvent.type(box("A pack of"), "88{Enter}");
   await userEvent.type(await screen.findByLabelText(/^How many it holds/), units);
 }
+/** The server's answer for each UPC; any other is a new one. */
+const lookup = (byCode: Record<string, Partial<ScanLookup>>) => ({ url }: MockRequest) => {
+  const code = url.searchParams.get("code") ?? "";
+  return { body: scanOf({ code, ...byCode[code] }) };
+};
 const body = (calls: ReturnType<typeof mockFetch>, key: string) =>
   callsTo(calls, key)[0].body as Record<string, unknown>;
 
@@ -113,7 +122,9 @@ describe("ItemPage: a new item", () => {
     await screen.findByRole("option", { name: "Drinks" });
     expect(scanBox()).toHaveFocus();
     await scan("049000006346");
-    expect(await screen.findByText(/New to your store\. We filled in the name/)).toBeInTheDocument();
+    expect(await screen.findByText(/New to your store\. We filled in the UPC and the name/)).toBeInTheDocument();
+    expect(scanBox()).toHaveValue("");
+    expect(box("UPC")).toHaveValue("049000006346");
     expect(box("Item name")).toHaveValue("Coke 20oz");
     expect(box("Size")).toHaveValue("20oz");
     expect(box("Department")).toHaveFocus();
@@ -138,10 +149,9 @@ describe("ItemPage: a new item", () => {
     open("/price-book/new");
     await scan("049000006346");
     await waitFor(() => expect(box("Item name")).toHaveValue("Coke 20oz"));
-    await userEvent.type(scanBox(), "9");
+    await userEvent.type(box("UPC"), "9");
     expect(box("Item name")).toHaveValue("");
     await userEvent.type(box("Item name"), "My cola");
-    await userEvent.type(scanBox(), "{Enter}");
     await screen.findByText(/New to your store/);
     expect(box("Item name")).toHaveValue("My cola");
   });
@@ -151,7 +161,8 @@ describe("ItemPage: a new item", () => {
     open("/price-book/new");
     await userEvent.type(scanBox(), "049000006346");
     await userEvent.click(screen.getAllByRole("button", { name: "Find" })[0]);
-    expect(await screen.findByText(/Nobody has added this code yet/)).toBeInTheDocument();
+    expect(await screen.findByText(/We filled in the UPC\. Type the name/)).toBeInTheDocument();
+    expect(box("UPC")).toHaveValue("049000006346");
     expect(box("Item name")).toHaveFocus();
   });
 
@@ -165,7 +176,7 @@ describe("ItemPage: a new item", () => {
     expect(box("Item name")).toHaveValue("Cola 12oz");
   });
 
-  it("does not save without a code, and says so", async () => {
+  it("does not save without a UPC", async () => {
     const calls = mockFetch(routes());
     open("/price-book/new");
     await screen.findByRole("option", { name: "Drinks" });
@@ -173,8 +184,7 @@ describe("ItemPage: a new item", () => {
     await userEvent.selectOptions(box("Department"), "2");
     await userEvent.type(box("Price"), "2");
     await userEvent.click(screen.getByRole("button", { name: "Save item" }));
-    expect(await screen.findByText("Scan or type the code first.")).toBeInTheDocument();
-    expect(scanBox()).toHaveFocus();
+    expect(box("UPC")).toBeInvalid();
     expect(callsTo(calls, `POST ${API}/items`)).toHaveLength(0);
   });
 
@@ -183,7 +193,7 @@ describe("ItemPage: a new item", () => {
     open("/price-book/new");
     await screen.findByRole("option", { name: "Drinks" });
     const fill = async (code: string, name: string) => {
-      await userEvent.click(scanBox());
+      await userEvent.click(box("UPC"));
       await userEvent.paste(code);
       await userEvent.click(box("Item name"));
       await userEvent.paste(name);
@@ -192,7 +202,7 @@ describe("ItemPage: a new item", () => {
     await userEvent.selectOptions(box("Department"), "2");
     await userEvent.type(box("Price"), "2.29");
     await userEvent.click(screen.getByRole("button", { name: "Save and add another" }));
-    await waitFor(() => expect(scanBox()).toHaveValue(""));
+    await waitFor(() => expect(box("UPC")).toHaveValue(""));
     expect(box("Department")).toHaveValue("");
     expect(scanBox()).toHaveFocus();
 
@@ -203,7 +213,7 @@ describe("ItemPage: a new item", () => {
     expect(box("Item name")).toHaveValue("");
     await fill("22222", "Diet cola");
     await userEvent.click(screen.getByRole("button", { name: "Save and add another" }));
-    await waitFor(() => expect(scanBox()).toHaveValue(""));
+    await waitFor(() => expect(box("UPC")).toHaveValue(""));
     expect(box("Department")).toHaveValue("2");
     expect(callsTo(calls, `POST ${API}/items`).map((c) => (c.body as { name: string }).name))
       .toEqual(["Cola", "Diet cola"]);
@@ -215,7 +225,7 @@ describe("ItemPage: a new item", () => {
     ["a person typed is sent", "64.5", 64.5],
   ])("a new carton: the cost %s", async (_, typed, sent) => {
     const calls = mockFetch(routes({
-      [`GET ${API}/products/lookup`]: { body: scanOf({ item: SINGLE }) },
+      [`GET ${API}/products/lookup`]: lookup({ 88: { item: SINGLE } }),
     }));
     open("/price-book/new");
     await screen.findByRole("option", { name: "Drinks" });
@@ -238,7 +248,7 @@ describe("ItemPage: a new item", () => {
 
   it.each(["", "6"])("no carton after all: what the page filled in goes again (case %s)", async (units) => {
     mockFetch(routes({
-      [`GET ${API}/products/lookup`]: { body: scanOf({ item: SINGLE }) },
+      [`GET ${API}/products/lookup`]: lookup({ 88: { item: SINGLE } }),
     }));
     open("/price-book/new");
     await screen.findByRole("option", { name: "Drinks" });
@@ -254,14 +264,14 @@ describe("ItemPage: a new item", () => {
   it("repeats nothing that the last carton cost", async () => {
     let single = SINGLE;
     const calls = mockFetch(routes({
-      [`GET ${API}/products/lookup`]: () => ({ body: scanOf({ item: single }) }),
+      [`GET ${API}/products/lookup`]: (call) => lookup({ 88: { item: single } })(call),
     }));
     open("/price-book/new");
     await screen.findByRole("option", { name: "Drinks" });
     await userEvent.click(screen.getByRole("checkbox", { name: /Repeat last values/ }));
     await fillCarton("77", "Carton");
     await userEvent.click(screen.getByRole("button", { name: "Save and add another" }));
-    await waitFor(() => expect(scanBox()).toHaveValue(""));
+    await waitFor(() => expect(box("UPC")).toHaveValue(""));
     expect(box("Price")).toHaveValue("70.00");
     expect(box("Cost of one")).toHaveValue("");
     single = { ...SINGLE, id: 13, pos_code: "89", name: "Other pack", cost: 4 };
@@ -275,8 +285,10 @@ describe("ItemPage: a new item", () => {
   }, 15_000);
 
   it.each(["6", "12"])("the last item's cost is not that of a carton of it (%s)", async (units) => {
+    let added = false;
     const calls = mockFetch(routes({
-      [`GET ${API}/products/lookup`]: { body: scanOf({ item: { ...SINGLE, cost: 1.7 } }) },
+      [`GET ${API}/products/lookup`]: (call) => (added
+        ? lookup({ 88: { item: { ...SINGLE, cost: 1.7 } } })(call) : { body: scanOf() }),
     }));
     open("/price-book/new");
     await screen.findByRole("option", { name: "Drinks" });
@@ -286,7 +298,8 @@ describe("ItemPage: a new item", () => {
     await userEvent.type(box("Case cost"), "40.80");
     expect(box("Cost of one")).toHaveValue("1.70");
     await userEvent.click(screen.getByRole("button", { name: "Save and add another" }));
-    await waitFor(() => expect(scanBox()).toHaveValue(""));
+    await waitFor(() => expect(box("UPC")).toHaveValue(""));
+    added = true;
     expect(box("Cost of one")).toHaveValue("1.70");
     await fillCarton("77", "Carton", units);
     expect(box("Cost of one")).toHaveValue(units === "6" ? "10.20" : "20.40");
@@ -308,10 +321,10 @@ describe("ItemPage: a new item", () => {
     await fillItem("71", "Cherry", "2.29");
     await userEvent.type(box("Cost of one"), "1.70");
     await userEvent.click(screen.getByRole("button", { name: "Save and add another" }));
-    await waitFor(() => expect(scanBox()).toHaveValue(""));
+    await waitFor(() => expect(box("UPC")).toHaveValue(""));
     await fillItem("72", "Vanilla", "2.29");
     await userEvent.click(screen.getByRole("button", { name: "Save and add another" }));
-    await waitFor(() => expect(scanBox()).toHaveValue(""));
+    await waitFor(() => expect(box("UPC")).toHaveValue(""));
     await fillItem("73", "Lime", "2.29");
     await userEvent.type(box("Units in a case"), "24");
     await userEvent.type(box("Case cost"), "48");
@@ -365,7 +378,7 @@ describe("ItemPage: a new item", () => {
 
   it("a carton whose case is erased costs what its singles do again", async () => {
     const calls = mockFetch(routes({
-      [`GET ${API}/products/lookup`]: { body: scanOf({ item: SINGLE }) },
+      [`GET ${API}/products/lookup`]: lookup({ 88: { item: SINGLE } }),
     }));
     open("/price-book/new");
     await screen.findByRole("option", { name: "Drinks" });
@@ -390,7 +403,7 @@ describe("ItemPage: a new item", () => {
 
   it("a carton's own case says its cost, over what the page filled in", async () => {
     const calls = mockFetch(routes({
-      [`GET ${API}/products/lookup`]: { body: scanOf({ item: SINGLE }) },
+      [`GET ${API}/products/lookup`]: lookup({ 88: { item: SINGLE } }),
     }));
     open("/price-book/new");
     await screen.findByRole("option", { name: "Drinks" });
@@ -410,11 +423,12 @@ describe("ItemPage: a new item", () => {
   it("lets a brand new store add an item before it has a department", async () => {
     const calls = mockFetch(routes({
       "GET /api/v2/dayclose/departments": { body: { departments: [] } },
+      [`GET ${API}/products/lookup`]: lookup({}),
     }));
     open("/price-book/new");
     await screen.findByText("You have no departments yet.");
     expect(box("Department")).not.toBeRequired();
-    await userEvent.type(scanBox(), "77");
+    await userEvent.type(box("UPC"), "77");
     await userEvent.type(box("Item name"), "Coffee");
     await userEvent.type(box("Price"), "1.5");
     await userEvent.click(screen.getByRole("button", { name: "Save item" }));
@@ -473,12 +487,12 @@ describe("ItemPage: a new item", () => {
   it("shows the server's reason when a save is refused", async () => {
     mockFetch(routes({
       [`POST ${API}/items`]: {
-        status: 409, body: { detail: 'An item with scan code "77" already exists.' },
+        status: 409, body: { detail: 'An item with UPC "77" already exists.' },
       },
     }));
     open("/price-book/new");
     await screen.findByRole("option", { name: "Drinks" });
-    await userEvent.type(scanBox(), "77");
+    await userEvent.type(box("UPC"), "77");
     await userEvent.type(box("Item name"), "Coffee");
     await userEvent.selectOptions(box("Department"), "2");
     await userEvent.type(box("Price"), "1.5");
@@ -504,6 +518,158 @@ describe("ItemPage: a new item", () => {
     await waitFor(() => expect(box("Category")).toHaveValue("6"));
     expect(box("Item name")).toHaveValue("Cola");
     expect(callsTo(calls, `POST ${API}/items`)).toHaveLength(0);
+  });
+});
+
+describe("ItemPage: the box on top finds, the UPC box is the item's own", () => {
+  const found = (...rows: typeof ITEM[]) => ({
+    body: { rows, page: 1, per_page: 8, total: rows.length, total_pages: 1 },
+  });
+  const COLA_UPC = ITEM.pos_code;
+
+  it("part of a UPC lists the items, a click opens one with everything filled in", async () => {
+    const calls = mockFetch({
+      ...routes(), [`GET ${API}/items`]: found(ITEM, { ...SINGLE, pos_code: "012300000088" }),
+    });
+    const { router } = open("/price-book/new");
+    await userEvent.type(scanBox(), "0123");
+    const list = await screen.findByRole("listbox", { name: "Matching items" });
+    const rows = await within(list).findAllByRole("option");
+    expect(rows.map((r) => r.textContent)).toEqual([
+      `Cola 12oz${COLA_UPC} · $1.99`, "Single pack012300000088 · $1.99",
+    ]);
+    // Nothing is chosen, and nothing looked up, while one only types.
+    expect(callsTo(calls, `GET ${API}/products/lookup`)).toHaveLength(0);
+    await userEvent.click(rows[0]);
+    await screen.findByRole("heading", { level: 1, name: "Cola 12oz" });
+    expect(router.state.location.pathname).toBe("/price-book/9");
+    expect(scanBox()).toHaveValue("");
+    expect(box("UPC")).toHaveValue(COLA_UPC);
+    expect(box("Item name")).toHaveValue("Cola 12oz");
+    expect(box("Department")).toHaveValue("2");
+    expect(box("Price")).toHaveValue("1.99");
+  });
+
+  it("an open item shows its UPC first, and copies it", async () => {
+    const user = userEvent.setup();
+    mockFetch(routes());
+    open("/price-book/9");
+    await screen.findByRole("heading", { level: 1 });
+    const boxes = [...document.querySelectorAll("form input")];
+    expect(boxes[0]).toBe(box("UPC"));
+    expect(boxes[1]).toBe(box("Item name"));
+    expect(box("UPC")).toHaveValue(COLA_UPC);
+    await user.click(screen.getByRole("button", { name: "Copy the UPC" }));
+    expect(await navigator.clipboard.readText()).toBe(COLA_UPC);
+    await user.clear(box("UPC"));
+    expect(screen.getByRole("button", { name: "Copy the UPC" })).toBeDisabled();
+  });
+
+  it("sends a changed UPC, alone", async () => {
+    const calls = mockFetch(routes({ [`GET ${API}/products/lookup`]: lookup({}) }));
+    open("/price-book/9");
+    await screen.findByRole("heading", { level: 1 });
+    await userEvent.clear(box("UPC"));
+    await userEvent.type(box("UPC"), "049000006346");
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await screen.findByText("the price book");
+    expect(body(calls, `PUT ${API}/items/9`)).toEqual({ pos_code: "049000006346" });
+  });
+
+  it.each(["/price-book/9", "/price-book/new"])("another item's UPC is refused at once, and opens that item (%s)", async (at) => {
+    const calls = mockFetch({
+      ...routes({ [`GET ${API}/products/lookup`]: lookup({ 88: { item: SINGLE } }) }),
+      [`GET ${API}/items/12`]: { body: { item: SINGLE } },
+      [`GET ${API}/items/12/stock`]: { body: NOT_COUNTED },
+    });
+    const { router } = open(at);
+    await screen.findByRole("option", { name: "Drinks" });
+    await userEvent.clear(box("UPC"));
+    await userEvent.type(box("UPC"), "88{Enter}");
+    expect(await screen.findByText(/This UPC is already Single pack\./)).toBeInTheDocument();
+    expect(box("UPC")).toBeInvalid();
+    if (at.endsWith("new")) {
+      await userEvent.type(box("Item name"), "Again");
+      await userEvent.selectOptions(box("Department"), "2");
+      await userEvent.type(box("Price"), "1");
+    }
+    await userEvent.click(screen.getByRole("button", { name: /^Save (item|changes)$/ }));
+    expect(box("UPC")).toHaveFocus();
+    expect(calls.filter((c) => c.method !== "GET")).toEqual([]);
+    await userEvent.click(screen.getByRole("button", { name: "Open Single pack" }));
+    // What was typed is not thrown away without a word.
+    await userEvent.click(await screen.findByRole("button", { name: "Leave" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/price-book/12"));
+  });
+
+  it("a typed UPC fills the name the shared products have, and Enter never saves", async () => {
+    const calls = mockFetch(routes({
+      [`GET ${API}/products/lookup`]: lookup({ "049000006346": { product: PRODUCT } }),
+    }));
+    open("/price-book/new");
+    await screen.findByRole("option", { name: "Drinks" });
+    await userEvent.type(box("UPC"), "049000006346{Enter}");
+    await waitFor(() => expect(box("Item name")).toHaveValue("Coke 20oz"));
+    expect(box("Department")).toHaveFocus();
+    expect(callsTo(calls, `POST ${API}/items`)).toHaveLength(0);
+  });
+
+  it("says so when what is typed is no UPC", async () => {
+    mockFetch(routes({ [`GET ${API}/products/lookup`]: { body: scanOf({ code: "", kind: "invalid" }) } }));
+    open("/price-book/new");
+    await userEvent.type(box("UPC"), "x!{Enter}");
+    expect(await screen.findByText(/This is not a UPC/)).toBeInTheDocument();
+    expect(box("UPC")).toBeInvalid();
+    await userEvent.clear(box("UPC"));
+    expect(screen.queryByText(/This is not a UPC/)).toBeNull();
+    await scan("0000");
+    expect(await screen.findByText(/This is not a UPC/)).toBeInTheDocument();
+    // It stays, to be put right.
+    expect(scanBox()).toHaveValue("0000");
+    expect(box("UPC")).toHaveValue("");
+  });
+
+  it("on an open item a UPC nobody has is offered as a new item, and the item stays", async () => {
+    mockFetch(routes({
+      [`GET ${API}/products/lookup`]: lookup({ "049000006346": { product: PRODUCT } }),
+    }));
+    const { router } = open("/price-book/9");
+    await screen.findByRole("heading", { level: 1, name: "Cola 12oz" });
+    await scan("049000006346");
+    expect(await screen.findByText(/049000006346 is not in your store yet/)).toBeInTheDocument();
+    expect(box("UPC")).toHaveValue(COLA_UPC);
+    await userEvent.click(screen.getByRole("button", { name: "Add it as a new item" }));
+    await screen.findByRole("heading", { level: 1, name: "Add an item" });
+    expect(router.state.location.pathname).toBe("/price-book/new");
+    expect(box("UPC")).toHaveValue("049000006346");
+    expect(box("Item name")).toHaveValue("Coke 20oz");
+  });
+
+  it("a name nobody has starts the new item with it, and asks its UPC", async () => {
+    mockFetch({ ...routes(), [`GET ${API}/items`]: found() });
+    open("/price-book/9");
+    await screen.findByRole("heading", { level: 1, name: "Cola 12oz" });
+    await userEvent.type(scanBox(), "Blue cup");
+    await userEvent.click(await screen.findByRole("button", { name: '+ Add "Blue cup" as a new item' }));
+    await screen.findByRole("heading", { level: 1, name: "Add an item" });
+    expect(box("Item name")).toHaveValue("Blue cup");
+    expect(box("UPC")).toHaveFocus();
+  });
+
+  it("another UPC never replaces the one of a new item somebody has typed", async () => {
+    mockFetch(routes({ [`GET ${API}/products/lookup`]: lookup({}) }));
+    open("/price-book/new");
+    await screen.findByRole("option", { name: "Drinks" });
+    await userEvent.type(box("UPC"), "11111{Enter}");
+    await userEvent.type(box("Item name"), "Ice");
+    await scan("22222");
+    expect(await screen.findByText(/22222 is not in your store yet/)).toBeInTheDocument();
+    expect(box("UPC")).toHaveValue("11111");
+    expect(box("Item name")).toHaveValue("Ice");
+    await userEvent.click(screen.getByRole("button", { name: "Add it as a new item" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Leave" }));
+    await waitFor(() => expect(box("UPC")).toHaveValue("22222"));
+    expect(box("Item name")).toHaveValue("");
   });
 });
 
@@ -724,7 +890,7 @@ describe("ItemPage: an item the store has", () => {
 
   it("a carton says which item it holds, and takes its cost", async () => {
     const calls = mockFetch(routes({
-      [`GET ${API}/products/lookup`]: { body: scanOf({ item: SINGLE }) },
+      [`GET ${API}/products/lookup`]: lookup({ 88: { item: SINGLE } }),
       [`GET ${API}/items/9`]: { body: { item: { ...ITEM, cost: 0, case_size: null, case_cost: null } } },
     }));
     open("/price-book/9");

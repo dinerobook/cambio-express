@@ -136,7 +136,7 @@ const box = (name: string) => screen.getByLabelText<HTMLInputElement>(
 const quantity = (name: string) => box(`How many of ${name}`);
 /** The invoice's lines, top to bottom. */
 const lines = () => [...document.querySelectorAll("form ol > li")];
-const scanBox = () => box("Scan an item, or type its name or number");
+const scanBox = () => box("Scan an item, or type its UPC or name");
 const leftFor = (path: string) => screen.findByText(`Navigated to ${path}`);
 
 async function scan(user: ReturnType<typeof userEvent.setup>, code: string) {
@@ -424,11 +424,11 @@ describe("step by step", () => {
     // Still scanning, and its button is where the cursor is.
     await waitFor(() => expect(button("Chips: change")).toHaveFocus());
     expect(button("Next: check the list")).toBeInTheDocument();
-    // One without a barcode on the paper.
+    // One without a UPC on the paper.
     await user.click(button("+ New item"));
     dialog = await popup();
     await user.type(field(dialog, "Item name"), "Lids");
-    await user.type(field(dialog, "Number under its barcode"), "55{Enter}");
+    await user.type(field(dialog, "UPC"), "55{Enter}");
     await waitFor(() => expect(lines()).toHaveLength(2));
     // How many of it, and Enter goes back to the scanning.
     await waitFor(() => expect(quantity("Lids")).toHaveFocus());
@@ -626,7 +626,7 @@ describe("the scan box", () => {
     const user = start();
     openNew();
     await user.type(scanBox(), "zzz{Enter}");
-    expect(await screen.findByText(/No item is called "zzz"/)).toBeInTheDocument();
+    expect(await screen.findByText(/"zzz" is not in your store/)).toBeInTheDocument();
     expect(screen.getByText("Add the first item")).toBeInTheDocument();
   });
 
@@ -640,13 +640,13 @@ describe("the scan box", () => {
       const user = start();
       openNew();
       await user.type(scanBox(), "Blue cup");
-      await user.click(await screen.findByRole("button", { name: '+ New item "Blue cup"' }));
+      await user.click(await screen.findByRole("button", { name: '+ Add "Blue cup" as a new item' }));
       const dialog = await popup();
       expect(field(dialog, "Item name")).toHaveValue("Blue cup");
       // Its name is there already: the number is what is asked.
-      expect(field(dialog, "Number under its barcode")).toHaveFocus();
+      expect(field(dialog, "UPC")).toHaveFocus();
       await user.selectOptions(field(dialog, "Department"), "2");
-      await user.type(field(dialog, "Number under its barcode"), "101{Enter}");
+      await user.type(field(dialog, "UPC"), "101{Enter}");
       await waitFor(() => expect(lines()).toHaveLength(1));
       expect(lookupScanCode).toHaveBeenCalledWith("101");
       expect(screen.queryByRole("dialog")).toBeNull();
@@ -671,7 +671,7 @@ describe("the scan box", () => {
       const dialog = await popup();
       await user.type(field(dialog, "Item name"), "Blue cup");
       await user.type(field(dialog, "Sells at"), "1.5");
-      await user.type(field(dialog, "Number under its barcode"), "101{Enter}");
+      await user.type(field(dialog, "UPC"), "101{Enter}");
       await waitFor(() => expect(lines()).toHaveLength(1));
       await user.click(button("Save"));
       await waitFor(() => expect(createInvoice).toHaveBeenCalledTimes(1));
@@ -705,7 +705,7 @@ describe("the scan box", () => {
       act(() => saved());
       await waitFor(() => expect(field(dialog, "Department")).toHaveValue("7"));
       expect(field(dialog, "Item name")).toHaveValue("Blue cup");
-      expect(field(dialog, "Number under its barcode")).toHaveValue(NEW);
+      expect(field(dialog, "UPC")).toHaveValue(NEW);
     });
 
     it("closed again, the cursor is back where it was", async () => {
@@ -718,7 +718,7 @@ describe("the scan box", () => {
       await waitFor(() => expect(button("+ New item")).toHaveFocus());
       // From the search: the name is still in the box.
       await user.type(scanBox(), "Blue cup");
-      await user.click(await screen.findByRole("button", { name: '+ New item "Blue cup"' }));
+      await user.click(await screen.findByRole("button", { name: '+ Add "Blue cup" as a new item' }));
       await popup();
       await user.keyboard("{Escape}");
       await waitFor(() => expect(scanBox()).toHaveFocus());
@@ -732,18 +732,18 @@ describe("the scan box", () => {
       const dialog = await popup();
       await user.click(dialog.getByRole("button", { name: "Add to invoice" }));
       expect(dialog.getByText("Type the item's name.")).toBeInTheDocument();
-      expect(dialog.getByText("Scan or type its number.")).toBeInTheDocument();
+      expect(dialog.getByText("Scan or type its UPC.")).toBeInTheDocument();
       await waitFor(() => expect(field(dialog, "Item name")).toHaveFocus());
       // One of the two is not enough.
-      await user.type(field(dialog, "Number under its barcode"), "102{Enter}");
+      await user.type(field(dialog, "UPC"), "102{Enter}");
       expect(dialog.getByText("Type the item's name.")).toBeInTheDocument();
-      await user.clear(field(dialog, "Number under its barcode"));
+      await user.clear(field(dialog, "UPC"));
       await user.type(field(dialog, "Item name"), "Lids{Enter}");
-      expect(dialog.getByText("Scan or type its number.")).toBeInTheDocument();
+      expect(dialog.getByText("Scan or type its UPC.")).toBeInTheDocument();
       expect(lookupScanCode).not.toHaveBeenCalled();
       pause();
       await user.keyboard(`${COLA}{Enter}`);
-      expect(field(dialog, "Number under its barcode")).toHaveValue(COLA);
+      expect(field(dialog, "UPC")).toHaveValue(COLA);
       expect(field(dialog, "Item name")).toHaveValue("Lids");
       expect(lines()).toHaveLength(0);
       expect(lookupScanCode).not.toHaveBeenCalled();
@@ -755,10 +755,10 @@ describe("the scan box", () => {
       await user.type(scanBox(), COLA);
       await user.click(button("+ New item"));
       const dialog = await popup();
-      expect(field(dialog, "Number under its barcode")).toHaveValue(COLA);
+      expect(field(dialog, "UPC")).toHaveValue(COLA);
       await user.type(field(dialog, "Item name"), "Kola");
       await user.click(dialog.getByRole("button", { name: "Add to invoice" }));
-      expect(await dialog.findByText(/This number is already Cola 12oz/)).toBeInTheDocument();
+      expect(await dialog.findByText(/This UPC is already Cola 12oz/)).toBeInTheDocument();
       expect(lines()).toHaveLength(0);
       expect(dialog.getByRole("button", { name: "Add to invoice" })).toBeDisabled();
       await user.click(dialog.getByRole("button", { name: "Add Cola 12oz" }));
@@ -772,18 +772,18 @@ describe("the scan box", () => {
       await user.click(button("+ New item"));
       const dialog = await popup();
       await user.type(field(dialog, "Item name"), "Lids");
-      const number = field(dialog, "Number under its barcode");
+      const number = field(dialog, "UPC");
       await user.type(number, `${COLA}`);
       await user.click(dialog.getByRole("button", { name: "Add to invoice" }));
-      await dialog.findByText(/This number is already/);
+      await dialog.findByText(/This UPC is already/);
       lookupScanCode.mockRejectedValueOnce(new ApiError(500, "", null));
       await type(user, number, "102");
-      expect(dialog.queryByText(/This number is already/)).toBeNull();
+      expect(dialog.queryByText(/This UPC is already/)).toBeNull();
       await user.click(dialog.getByRole("button", { name: "Add to invoice" }));
-      expect(await dialog.findByText("Could not look the code up. Try again.")).toBeInTheDocument();
+      expect(await dialog.findByText("Could not look up the UPC. Try again.")).toBeInTheDocument();
       lookupScanCode.mockResolvedValueOnce(scanOf({ code: "102", kind: "invalid" }));
       await user.click(dialog.getByRole("button", { name: "Add to invoice" }));
-      expect(await dialog.findByText(/This is not a scan code/)).toBeInTheDocument();
+      expect(await dialog.findByText(/This is not a UPC/)).toBeInTheDocument();
       expect(lines()).toHaveLength(0);
       lookupScanCode.mockResolvedValueOnce(scanOf({ code: "102" }));
       await user.click(dialog.getByRole("button", { name: "Add to invoice" }));
@@ -798,10 +798,10 @@ describe("the scan box", () => {
       await user.click(button("+ New item"));
       const dialog = await popup();
       await user.type(field(dialog, "Item name"), "Lids");
-      await user.type(field(dialog, "Number under its barcode"), "102{Enter}");
+      await user.type(field(dialog, "UPC"), "102{Enter}");
       pause();
       await user.keyboard(`${COLA}{Enter}`);
-      expect(field(dialog, "Number under its barcode")).toHaveValue("102");
+      expect(field(dialog, "UPC")).toHaveValue("102");
       await waitFor(() => expect(lines()).toHaveLength(1));
       done(scanOf({ code: "102" }));
       await waitFor(() => expect(lines()).toHaveLength(2));
@@ -819,7 +819,7 @@ describe("the scan box", () => {
         await user.click(button("+ New item"));
         const dialog = await popup();
         await user.type(field(dialog, "Item name"), name);
-        await user.type(field(dialog, "Number under its barcode"), "101");
+        await user.type(field(dialog, "UPC"), "101");
         await user.click(dialog.getByRole("button", { name: "Add to invoice" }));
         if (by !== "Add to invoice") {
           await user.click(await dialog.findByRole("button", { name: by }));
@@ -834,7 +834,7 @@ describe("the scan box", () => {
   it("asks for a scan only, from a person who may not see the price book", () => {
     signInAs({ without: ["catalog.read"] });
     openNew();
-    expect(screen.getByLabelText("Scan an item")).toBeInTheDocument();
+    expect(screen.getByLabelText("Scan an item, or type its UPC")).toBeInTheDocument();
   });
 
   it("takes a scan while the cursor is on a button", async () => {
@@ -907,7 +907,7 @@ describe("the scan box", () => {
     const user = start();
     openNew();
     await user.type(scanBox(), "kola");
-    await screen.findByText(/No item is called "kola"/);
+    await screen.findByText(/"kola" is not in your store/);
     await user.keyboard("{Enter}");
     expect(lookupScanCode).not.toHaveBeenCalled();
     const el = scanBox();
@@ -922,8 +922,7 @@ describe("the scan box", () => {
     const user = start();
     const { unmount } = openNew();
     fireEvent.change(scanBox(), { target: { value: "AB12345" } });
-    await screen.findByText(/No item is called "AB12345"/);
-    expect(screen.queryByRole("button", { name: /New item "AB12345"/ })).toBeNull();
+    await screen.findByText(/"AB12345" is not in your store/);
     fireEvent.keyDown(scanBox(), { key: "Enter" });
     await waitFor(() => expect(lines()).toHaveLength(1));
     unmount();
@@ -931,9 +930,9 @@ describe("the scan box", () => {
     signInAs({ without: ["catalog.read", "catalog.update"] });
     lookupScanCode.mockClear();
     openNew();
-    expect(screen.getByText("Or type the number under its barcode.")).toBeInTheDocument();
-    await user.type(box("Scan an item"), "cola{Enter}");
-    expect(await screen.findByText(/This is not a scan code/)).toBeInTheDocument();
+    expect(screen.getByText("Or type its UPC.")).toBeInTheDocument();
+    await user.type(box("Scan an item, or type its UPC"), "cola{Enter}");
+    expect(await screen.findByText(/This is not a UPC/)).toBeInTheDocument();
     expect(lookupScanCode).not.toHaveBeenCalled();
   });
 
@@ -1389,7 +1388,7 @@ describe("the lines", () => {
     expect(createInvoice).not.toHaveBeenCalled();
   });
 
-  it("a scanner that stops in the middle still scans one whole barcode", async () => {
+  it("a scanner that stops in the middle still scans one whole UPC", async () => {
     const user = start();
     openNew();
     await scan(user, COLA);
@@ -1709,7 +1708,7 @@ describe("new items", () => {
     expect((await popup()).queryByText("Type the item's name.")).toBeNull();
   });
 
-  it("a barcode is no price", async () => {
+  it("a UPC is no price", async () => {
     const user = start();
     openNew();
     await scan(user, NEW);
@@ -2411,7 +2410,7 @@ it("reads in Spanish", async () => {
   await user.selectOptions(box("Proveedor"), "3");
   await user.type(box("Número de factura"), "INV-1");
   await user.click(button(/^Escanear/));
-  const scans = box("Escanee un artículo o escriba su nombre o número");
+  const scans = box("Escanee un artículo o escriba su UPC o nombre");
   await user.type(scans, `${COLA}{Enter}`);
   await user.type(scans, `${NEW}{Enter}`);
   await user.click(button("Siguiente: revisar la lista"));

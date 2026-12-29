@@ -189,7 +189,7 @@ function ItemsOfList({ kind, row }: { kind: ItemListKind; row: ItemListRow }) {
 
   const columns: DataColumn<PriceBookItem>[] = [
     {
-      key: "code", header: t("posTx.colScanCode"), sortKey: "code",
+      key: "code", header: t("item.upc"), sortKey: "code",
       render: (i) => <span className="ds-mono">{i.pos_code}</span>,
     },
     { key: "name", header: t("posTx.colItem"), sortKey: "name", render: (i) => i.name },

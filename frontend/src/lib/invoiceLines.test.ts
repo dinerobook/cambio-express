@@ -208,7 +208,7 @@ describe("cost, total and quantity", () => {
     expect(stepped({ ...cola(), quantity: "0.5" }, -1).quantity).toBe("0.5");
   });
 
-  it("stops a barcode scanned into a number box", () => {
+  it("stops a UPC scanned into a number box", () => {
     expect(lineProblem({ ...cola(), quantity: "070000000012" })).toBe("quantity");
     expect(lineProblem({ ...cola(), quantity: "0" })).toBe("quantity");
     expect(lineProblem(withCaseSize(cola(), "070000000012"))).toBe("caseSize");

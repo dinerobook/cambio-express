@@ -29,6 +29,8 @@ function Page() {
       </select>
       <input aria-label="Number" data-own-scan defaultValue="" />
       <input aria-label="Scan" data-scan-box defaultValue="" />
+      <input aria-label="UPC" data-own-scan="always" defaultValue="111111" />
+      <input aria-label="Search" type="search" defaultValue="cola" />
       <textarea aria-label="Notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
       <button type="button" onClick={() => pressed("anyway")}>Verify anyway</button>
       <button type="submit">Send</button>
@@ -142,6 +144,16 @@ describe("useScanner", () => {
     keys("012345678905");
     expect(onScan).toHaveBeenCalledWith("012345678905", 20.5);
     expect(number).toHaveValue("3010456789");
+  });
+
+  it.each(["UPC", "Search"])("a scan into the %s box is that box's, be it filled", (name) => {
+    open();
+    const box = screen.getByLabelText<HTMLInputElement>(name);
+    box.focus();
+    box.select();
+    keys("012345678905");
+    expect(onScan).not.toHaveBeenCalled();
+    expect(box).toHaveValue("012345678905");
   });
 
   it("starts anew in another box, and goes on from a button into one", () => {

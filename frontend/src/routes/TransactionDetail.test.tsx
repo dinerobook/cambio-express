@@ -180,7 +180,7 @@ describe("TransactionDetail", () => {
     expect(screen.getByText("Voided qty")).toBeInTheDocument();
   });
 
-  it("names each line's scan code and department, and how it was paid", () => {
+  it("names each line's UPC and department, and how it was paid", () => {
     renderDetail();
     expect(screen.getByText("222222222222")).toBeInTheDocument();
     expect(screen.getAllByText(/Grocery/).length).toBeGreaterThanOrEqual(1);

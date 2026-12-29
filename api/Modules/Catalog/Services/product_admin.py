@@ -85,7 +85,7 @@ def create_product(
             "A code this short is each store's own, so no product can have it."
         )
     if scan.key is None:
-        raise CatalogConflictError("This is not a scan code.")
+        raise CatalogConflictError("This is not a UPC.")
     name, size = _words(name, size)
     product = db.query(Product).filter_by(gtin=scan.key).first()
     if product is not None and product.is_active:

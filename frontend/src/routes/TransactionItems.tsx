@@ -83,7 +83,7 @@ const columns = (): DataColumn<PosLineRow>[] => [
     csv: (r) => r.transaction_no || `#${r.transaction_id}`,
   },
   {
-    key: "code", header: t("posItems.colScanCode"),
+    key: "code", header: t("item.upc"),
     render: (r) => <span style={MONO}>{r.pos_code || "—"}</span>,
     csv: (r) => r.pos_code,
   },

@@ -1,0 +1,214 @@
+import { useState } from "react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { FindItem } from "./FindItem";
+import type { ScanLookup } from "../api/catalog";
+import { callsTo, mockFetch, type MockResponse } from "../test/fetchMock";
+import { englishLeftovers } from "../test/i18n";
+import { ITEM, scanOf } from "../test/priceBookItem";
+import { renderRoute, signInAs } from "../test/renderRoute";
+import { setLanguage } from "../i18n";
+
+// The one box that finds an item of the store (owner, 2026-12-28).
+// Pinned here:
+//   - Part of a UPC or of a name lists the items; a click takes one.
+//   - Enter on a name takes the first of them; Enter on digits is that
+//     UPC and never "the first that begins like it".
+//   - What the store does not have can be added from the list, as what
+//     it is: a name, or a UPC that was looked up.
+//   - Without the price book it still takes a whole UPC.
+
+const API = "/api/v2/catalog";
+const DIET = { ...ITEM, id: 10, pos_code: "012345000001", name: "Diet cola" };
+const onPick = vi.fn();
+const onCode = vi.fn();
+const onNew = vi.fn();
+
+const page = (rows: (typeof ITEM)[]): MockResponse => ({
+  body: { rows, page: 1, per_page: 8, total: rows.length, total_pages: 1 },
+});
+
+function Page({ withNew }: { withNew: boolean }) {
+  const [value, setValue] = useState("");
+  return (
+    <form onSubmit={() => { throw new Error("Enter saved the form"); }}>
+      <FindItem
+        value={value} onChange={setValue} onPick={onPick} onCode={onCode}
+        onNew={withNew ? onNew : undefined} button="Find"
+      />
+    </form>
+  );
+}
+
+/** `rows` = what the search answers, `scan` = what a UPC is. */
+function open(rows: (typeof ITEM)[] = [ITEM, DIET], scan: Partial<ScanLookup> = {}, withNew = true) {
+  const calls = mockFetch({
+    [`GET ${API}/items`]: page(rows),
+    [`GET ${API}/products/lookup`]: { body: scanOf(scan) },
+  });
+  renderRoute(<Page withNew={withNew} />);
+  return calls;
+}
+const box = () => screen.getByRole("combobox");
+const options = async () => within(
+  await screen.findByRole("listbox", { name: "Matching items" }),
+).findAllByRole("option");
+
+beforeEach(() => {
+  signInAs();
+  [onPick, onCode, onNew].forEach((fn) => fn.mockReset());
+});
+afterEach(() => { vi.unstubAllGlobals(); setLanguage("en"); });
+
+describe("FindItem", () => {
+  it.each(["0123", "cola"])("lists what begins with or is called %s, with UPC and price", async (typed) => {
+    const calls = open();
+    await userEvent.type(box(), typed);
+    const rows = await options();
+    expect(rows.map((r) => r.textContent)).toEqual([
+      "Cola 12oz012345678905 · $1.99", "Diet cola012345000001 · $1.99",
+    ]);
+    expect(callsTo(calls, `GET ${API}/items`).at(-1)?.url.searchParams.get("q")).toBe(typed);
+    await userEvent.click(rows[1]);
+    expect(onPick).toHaveBeenCalledWith(expect.objectContaining({ id: 10 }));
+    expect(onCode).not.toHaveBeenCalled();
+    expect(screen.queryByRole("listbox")).toBeNull();
+  });
+
+  it("one letter is not searched for", async () => {
+    const calls = open();
+    await userEvent.type(box(), "c");
+    await new Promise((resolve) => { setTimeout(resolve, 400); });
+    expect(calls).toEqual([]);
+    expect(screen.queryByRole("listbox")).toBeNull();
+  });
+
+  it("Enter on a name takes the first, an arrow another", async () => {
+    open();
+    await userEvent.type(box(), "cola");
+    await options();
+    await userEvent.keyboard("{Enter}");
+    expect(onPick).toHaveBeenLastCalledWith(expect.objectContaining({ id: 9 }));
+    await userEvent.type(box(), " ");
+    await options();
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}{Enter}");
+    await waitFor(() => expect(onPick).toHaveBeenCalledTimes(2));
+  });
+
+  it("Enter on part of a UPC guesses nothing: the list stays to choose from", async () => {
+    open();
+    await userEvent.type(box(), "012345");
+    await options();
+    await userEvent.keyboard("{Enter}");
+    expect(await screen.findByText(/No item has exactly this UPC/)).toBeInTheDocument();
+    expect(await options()).toHaveLength(2);
+    expect(onPick).not.toHaveBeenCalled();
+    expect(onCode).not.toHaveBeenCalled();
+    await userEvent.keyboard("{ArrowDown}{Enter}");
+    await waitFor(() => expect(onPick).toHaveBeenCalledWith(expect.objectContaining({ id: 9 })));
+  });
+
+  it("Enter on a whole UPC whose list is open is that item, wherever it stands in it", async () => {
+    open([ITEM, DIET], { item: DIET });
+    await userEvent.type(box(), "012345000001");
+    await options();
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(onPick).toHaveBeenCalledWith(expect.objectContaining({ id: 10 })));
+  });
+
+  it("a scanner's UPC and Enter go on at once, with no list in between", async () => {
+    const calls = open();
+    fireEvent.change(box(), { target: { value: "049000006346" } });
+    expect(screen.queryByRole("listbox")).toBeNull();
+    fireEvent.keyDown(box(), { key: "Enter" });
+    expect(onCode).toHaveBeenCalledWith("049000006346");
+    expect(calls).toEqual([]);
+  });
+
+  it("the button does what Enter does", async () => {
+    open();
+    expect(screen.getByRole("button", { name: "Find" })).toBeDisabled();
+    fireEvent.change(box(), { target: { value: "049000006346" } });
+    await userEvent.click(screen.getByRole("button", { name: "Find" }));
+    expect(onCode).toHaveBeenCalledWith("049000006346");
+    expect(box()).toHaveFocus();
+  });
+
+  it("a name nobody has is added as a name, and is not looked up", async () => {
+    const calls = open([]);
+    await userEvent.type(box(), "Blue cup");
+    expect(await screen.findByText('"Blue cup" is not in your store.')).toBeInTheDocument();
+    await userEvent.keyboard("{Enter}");
+    expect(onCode).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: '+ Add "Blue cup" as a new item' }));
+    expect(onNew).toHaveBeenCalledWith({ name: "Blue cup" });
+    expect(callsTo(calls, `GET ${API}/products/lookup`)).toEqual([]);
+  });
+
+  it("a UPC nobody has is added with what it is", async () => {
+    const product = { id: 3, code: "049000006346", name: "Coke", size: "20oz", is_verified: true };
+    open([], { product });
+    await userEvent.type(box(), "049000006346");
+    await userEvent.click(await screen.findByRole("button", { name: /Add "049000006346"/ }));
+    await waitFor(() => expect(onNew).toHaveBeenCalledWith({
+      scan: expect.objectContaining({ code: "049000006346", product }),
+    }));
+  });
+
+  it("never adds a second item with a UPC the store has, nor one that is none", async () => {
+    const calls = open([], { item: DIET });
+    await userEvent.type(box(), "12345000001");
+    await userEvent.click(await screen.findByRole("button", { name: /as a new item/ }));
+    await waitFor(() => expect(onPick).toHaveBeenCalledWith(expect.objectContaining({ id: 10 })));
+    expect(onNew).not.toHaveBeenCalled();
+    expect(callsTo(calls, `GET ${API}/products/lookup`)).toHaveLength(1);
+
+    vi.unstubAllGlobals();
+    mockFetch({
+      [`GET ${API}/items`]: page([]),
+      [`GET ${API}/products/lookup`]: { body: scanOf({ kind: "invalid" }) },
+    });
+    fireEvent.change(box(), { target: { value: "00" } });
+    await userEvent.click(await screen.findByRole("button", { name: /Add "00"/ }));
+    expect(await screen.findByText(/This is not a UPC/)).toBeInTheDocument();
+    expect(onNew).not.toHaveBeenCalled();
+  });
+
+  it("offers no new item where none can be added", async () => {
+    open([], {}, false);
+    await userEvent.type(box(), "zzz");
+    await screen.findByText('"zzz" is not in your store.');
+    expect(screen.queryByRole("button", { name: /new item/ })).toBeNull();
+  });
+
+  it("says why when the search or the lookup fails", async () => {
+    mockFetch({
+      [`GET ${API}/items`]: page([ITEM]),
+      [`GET ${API}/products/lookup`]: { status: 422, body: { detail: "No answer." } },
+    });
+    renderRoute(<Page withNew />);
+    await userEvent.type(box(), "0123");
+    await options();
+    await userEvent.keyboard("{Enter}");
+    expect(await screen.findByText(/No answer\./)).toBeInTheDocument();
+  });
+
+  it("without the price book it asks for the UPC, and lists nothing", async () => {
+    signInAs({ without: ["catalog.read"] });
+    const calls = open();
+    expect(screen.getByLabelText("Scan an item, or type its UPC")).toBe(box());
+    await userEvent.type(box(), "0123{Enter}");
+    expect(onCode).toHaveBeenCalledWith("0123");
+    expect(calls).toEqual([]);
+  });
+
+  it("reads in Spanish", async () => {
+    setLanguage("es");
+    open([]);
+    await userEvent.type(box(), "zzz");
+    await screen.findByText('"zzz" no está en su tienda.');
+    expect(englishLeftovers(document.body, ["find.", "item."])).toEqual([]);
+  });
+});

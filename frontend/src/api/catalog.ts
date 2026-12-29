@@ -81,8 +81,8 @@ export function useItems(params: ItemListQuery) {
   });
 }
 
-/** The items of a typed name, the first few of them (the scan box of a
- *  purchase invoice). */
+/** The first few items whose name has this in it, or whose UPC begins
+ *  with it (the list under `FindItem`). */
 export function useItemsNamed(name: string, enabled: boolean) {
   return useQuery<ItemList>({
     queryKey: ["catalog", "items", "named", name],

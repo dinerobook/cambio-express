@@ -43,7 +43,7 @@ beforeEach(() => signIn("read", "create", "update", "delete"));
 afterEach(() => { vi.unstubAllGlobals(); setLanguage("en"); });
 
 describe("SuperadminProducts", () => {
-  it("lists barcode, name, size and the checked mark, and nothing about stores", async () => {
+  it("lists UPC, name, size and the checked mark, and nothing about stores", async () => {
     const calls = open();
     const coke = (await screen.findByText("Coke 20oz")).closest("tr")!;
     expect(within(coke).getByText("Checked")).toBeInTheDocument();
@@ -56,11 +56,11 @@ describe("SuperadminProducts", () => {
     ).toBe("0"));
   });
 
-  it("corrects a name from the row; the barcode stays", async () => {
+  it("corrects a name from the row; the UPC stays", async () => {
     const calls = open();
     await userEvent.click(await screen.findByRole("button", { name: "Edit chips" }));
     const dialog = within(await screen.findByRole("dialog"));
-    expect(dialog.getByText("Barcode 028400090896")).toBeInTheDocument();
+    expect(dialog.getByText("UPC 028400090896")).toBeInTheDocument();
     await userEvent.clear(dialog.getByLabelText(/^Name/));
     await userEvent.type(dialog.getByLabelText(/^Name/), "Lay's Classic");
     await userEvent.click(dialog.getByRole("checkbox"));
@@ -75,7 +75,7 @@ describe("SuperadminProducts", () => {
     expect(await screen.findByText("No products yet")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "+ Add product" }));
     const dialog = within(await screen.findByRole("dialog"));
-    await userEvent.type(dialog.getByLabelText(/^Barcode/), "049000006346{Enter}");
+    await userEvent.type(dialog.getByLabelText(/^UPC/), "049000006346{Enter}");
     expect(callsTo(calls, `POST ${URL}`)).toHaveLength(0);
     await userEvent.type(dialog.getByLabelText(/^Name/), "Coke 20oz");
     await userEvent.click(dialog.getByRole("button", { name: "Add product" }));

@@ -268,7 +268,7 @@ function NewItemForm({ draft, onChange, nameOf, onAdd, onClose, busy, onBusy }: 
         gap={asked && !name ? "name" : null}
       >
         <Field
-          label={t("invForm.newCode")} hint={t("invForm.newCodeHint")}
+          label={t("item.upc")} hint={t("invForm.newCodeHint")}
           error={asked && !code ? t("invForm.newCodeNeeded")
             : wrong.code === code && wrong.text ? wrong.text : undefined}
         >
@@ -282,7 +282,7 @@ function NewItemForm({ draft, onChange, nameOf, onAdd, onClose, busy, onBusy }: 
       </Boxes>
       {known && (
         <Alert tone="warning">
-          {t("invForm.newTaken", { name: known.name })}
+          {t("item.codeTaken", { name: known.name })}
           <div className="ds-alert-actions">
             <Button
               size="sm" type="button" style={{ whiteSpace: "normal" }}

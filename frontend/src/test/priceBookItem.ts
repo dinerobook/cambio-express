@@ -18,7 +18,7 @@ export const ITEM: PriceBookItem = {
   price_to_check: false,
 };
 
-/** What a scan answers: by default a real barcode nobody has added. */
+/** What a scan answers: by default a real UPC nobody has added. */
 export function scanOf(over: Partial<ScanLookup> = {}): ScanLookup {
   return {
     code: "049000006346", kind: "gtin", note: "", item: null, product: null,

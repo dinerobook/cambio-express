@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -14,7 +14,7 @@ import { setLanguage } from "../i18n";
 //   - Scan, type, Enter: each count is saved by itself, in singles.
 //   - A carton opens the single it holds; what was counted of it in
 //     this visit is added to, never written over.
-//   - A barcode scanned into a count box is no count.
+//   - A UPC typed into a count box is no count; one scanned there is the next item.
 
 const API = "/api/v2/catalog";
 const CARTON = {
@@ -53,6 +53,7 @@ function open(over: Record<string, MockHandler> = {}) {
   renderRouteWithGuard(<CountStock />, { path: "/price-book/count" });
   return calls;
 }
+const SCAN = "Scan an item, or type its UPC or name";
 const scan = (code: string) =>
   userEvent.type(screen.getByLabelText(/^(Scan an item|Escanee un artículo)/), `${code}{Enter}`);
 const counted = (calls: ReturnType<typeof open>) =>
@@ -76,7 +77,7 @@ describe("CountStock", () => {
 
   it("scan, type, Enter, and on to the next scan", async () => {
     const calls = open();
-    expect(screen.getByLabelText("Scan an item")).toHaveFocus();
+    expect(screen.getByLabelText(SCAN)).toHaveFocus();
     await scan(ITEM.pos_code);
     expect(await screen.findByText(/The app has 40/)).toBeInTheDocument();
     const loose = screen.getByLabelText("Single items");
@@ -84,7 +85,7 @@ describe("CountStock", () => {
     await userEvent.keyboard("37{Enter}");
     expect(await screen.findByText(/37 saved\. Scan the next one/)).toBeInTheDocument();
     expect(counted(calls)).toEqual([{ quantity: 37 }]);
-    expect(screen.getByLabelText("Scan an item")).toHaveFocus();
+    expect(screen.getByLabelText(SCAN)).toHaveFocus();
     const row = screen.getByRole("cell", { name: "Cola 12oz" }).closest("tr")!;
     expect(row).toHaveTextContent("−3");
   });
@@ -154,13 +155,26 @@ describe("CountStock", () => {
       .toEqual([{ quantity: 4 }]);
   });
 
-  it("refuses a barcode in a count box", async () => {
+  it("refuses a UPC in a count box", async () => {
     const calls = open();
     await scan(ITEM.pos_code);
     await waitFor(() => expect(screen.getByLabelText("Single items")).toHaveFocus());
-    await userEvent.keyboard("012345678905{Enter}");
-    expect(screen.getByText(/looks like a scan code/)).toBeInTheDocument();
+    // Typed by hand, digit by digit.
+    fireEvent.change(screen.getByLabelText("Single items"), { target: { value: CARTON.pos_code } });
+    await userEvent.keyboard("{Enter}");
+    expect(screen.getByText(/looks like a UPC/)).toBeInTheDocument();
     expect(counted(calls)).toEqual([]);
+  });
+
+  it("a scan while the cursor is in a count box is the next item", async () => {
+    const calls = open();
+    await scan(ITEM.pos_code);
+    await waitFor(() => expect(screen.getByLabelText("Single items")).toHaveFocus());
+    await userEvent.keyboard("4");
+    await new Promise((resolve) => { setTimeout(resolve, 100); });
+    await userEvent.keyboard(`${CARTON.pos_code}{Enter}`);
+    await waitFor(() => expect(screen.getByLabelText(/^Carton/)).toHaveFocus());
+    expect(counted(calls)).toEqual([{ quantity: 4 }]);
   });
 
   it("keeps the number when the save is refused", async () => {
@@ -172,7 +186,7 @@ describe("CountStock", () => {
     expect(screen.getByLabelText("Single items")).toHaveValue("5");
     // Nor is the next scan lost: it waits in the box.
     await scan("777777");
-    await waitFor(() => expect(screen.getByLabelText("Scan an item")).toHaveValue("777777"));
+    await waitFor(() => expect(screen.getByLabelText(SCAN)).toHaveValue("777777"));
   });
 
   it("reads in Spanish", async () => {

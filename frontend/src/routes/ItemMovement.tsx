@@ -36,7 +36,7 @@ const ITEMS_PATH = "/transactions/items";
 
 // Built during render so the headings follow a language switch.
 const columns = (): DataColumn<MovementRow>[] => [
-  { key: "code", header: t("posTx.colScanCode"), render: (r) => <span style={MONO}>{r.pos_code}</span>,
+  { key: "code", header: t("item.upc"), render: (r) => <span style={MONO}>{r.pos_code}</span>,
     csv: (r) => r.pos_code },
   { key: "item", header: t("posTx.colItem"), render: (r) => r.description || "—", csv: (r) => r.description },
   { key: "qty", header: t("posTx.colQty"), align: "right", render: (r) => <span style={MONO}>{fmtNumber(r.quantity)}</span>,

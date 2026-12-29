@@ -67,6 +67,8 @@ const SAME_IN_BOTH: MessageKey[] = [
   "perm.actCreateShort", "perm.actReadShort", "perm.actUpdateShort",
   // Passport's own folder names.
   "dev.tab.outbox", "dev.tab.inbox",
+  // The number under a barcode, called the same in both.
+  "item.upc",
   // A file format's name.
   "dev.kindPdf",
   // Only placeholders and symbols: "{count} {label}", "{label} (USD)".

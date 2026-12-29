@@ -163,11 +163,11 @@ def _take_code(db: Session, item: PriceBookItem, pos_code: str) -> None:
         return
     if same.is_active:
         raise CatalogConflictError(
-            f'An item with scan code "{same.pos_code}" already exists.'
+            f'An item with UPC "{same.pos_code}" already exists.'
         )
     if items_by_barcode(db, store_id, [pos_code]).get(pos_code) is not item:
         raise CatalogConflictError(
-            f'A deleted item has the scan code "{same.pos_code}". Add '
+            f'A deleted item has the UPC "{same.pos_code}". Add '
             "it again to bring it back."
         )
     if same.pos_code != pos_code:
@@ -289,7 +289,7 @@ def _code(fields: dict[str, Any]) -> tuple[str, str]:
     """The scan code and its format."""
     code = normalize_scan_code(fields["pos_code"])
     if not code.raw:
-        raise CatalogConflictError("Scan code is required.")
+        raise CatalogConflictError("UPC is required.")
     return code.raw, "plu" if code.kind == "store" else "upc"
 
 
@@ -355,7 +355,7 @@ def create_item(
     item = _item_with_code(db, store_id, pos_code)
     if item is not None and item.is_active:
         raise CatalogConflictError(
-            f'An item with scan code "{item.pos_code}" already exists.'
+            f'An item with UPC "{item.pos_code}" already exists.'
         )
     _check_links(db, store_id, fields, int(item.id) if item is not None else None)
     typed = costs = to_cents(fields.get("cost") or 0)

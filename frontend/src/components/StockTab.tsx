@@ -58,7 +58,7 @@ export function StockTab() {
 
   const columns: DataColumn<StockRow>[] = [
     {
-      key: "code", header: t("posTx.colScanCode"),
+      key: "code", header: t("item.upc"),
       render: (s) => <span className="ds-mono">{s.pos_code}</span>,
       csv: (s) => s.pos_code,
     },

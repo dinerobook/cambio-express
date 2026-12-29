@@ -46,7 +46,7 @@ export const SERVER_MESSAGES: Record<string, MessageKey> = {
   "Set your store's timezone first (Setup, Store settings).": "count.timezoneFirst",
   "Type a name.": "srv.nameNeeded",
   "A code this short is each store's own, so no product can have it.": "srv.productShort",
-  "This is not a scan code.": "srv.productBadCode",
+  "This is not a UPC.": "srv.productBadCode",
   // Departments (DayClose)
   "The commission can't start after today.": "dept.commission.sinceInvalid",
   "Changing departments you have needs Departments Edit.": "dept.needsEdit",
@@ -143,7 +143,7 @@ export const SERVER_MESSAGES: Record<string, MessageKey> = {
   // The rest of Retail (Daily book, Departments, Price book, Purchases)
   "This day is locked. Unlock it before making changes.": "srv.dayLocked",
   "This day is before the register Daily book was switched on, so it stays as it was.": "srv.beforeRegister",
-  "Scan code is required.": "srv.codeNeeded",
+  "UPC is required.": "srv.codeNeeded",
   "Vendor name is required.": "srv.vendorNeeded",
   "Invoice number is required.": "srv.invoiceNoNeeded",
   "Finish 1 new item first.": "srv.finishNewItem",
@@ -187,8 +187,8 @@ export const SERVER_PATTERNS: Record<string, MessageKey> = {
   "Number {code} is in the list already. Close this and change it there.": "pay.add.taken",
   "A vendor named '{name}' already exists.": "srv.vendorTaken",
   "'{name}' is itself a carton. Pick the single item.": "srv.packIsPack",
-  "An item with scan code '{code}' already exists.": "srv.itemTaken",
-  "A deleted item has the scan code '{code}'. Add it again to bring it back.": "pb.server.itemDeleted",
+  "An item with UPC '{code}' already exists.": "srv.itemTaken",
+  "A deleted item has the UPC '{code}'. Add it again to bring it back.": "pb.server.itemDeleted",
   "There is already a category called '{name}'.": "srv.categoryTaken",
   "There is already a price group called '{name}'.": "srv.priceGroupTaken",
   "Type the price of this group.": "itemList.priceNeeded",

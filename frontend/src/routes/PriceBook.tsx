@@ -130,7 +130,7 @@ function ItemsTab() {
   const data = items.data;
   const columns: DataColumn<PriceBookItem>[] = [
     {
-      key: "code", header: t("posTx.colScanCode"), sortKey: "code",
+      key: "code", header: t("item.upc"), sortKey: "code",
       render: (i) => <span className={styles.posCode}>{i.pos_code}</span>,
       csv: (i) => i.pos_code,
     },

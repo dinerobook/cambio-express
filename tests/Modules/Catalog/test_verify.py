@@ -506,7 +506,7 @@ def test_one_barcode_is_one_item_however_it_is_typed(client, h, vendor, day):
     # The scanner wrote it with its first zeros.
     bill = _new(client, h, vendor, day(), _new_line("0049000006346", "Cola", 2),
                 verify=True)
-    taken = 'An item with scan code "0049000006346" already exists.'
+    taken = 'An item with UPC "0049000006346" already exists.'
     # As it is printed; the small first zero skipped, the check digit
     # too, or both.
     for code in ("049000006346", "49000006346", "04900000634", "4900000634"):
@@ -544,7 +544,7 @@ def test_a_live_item_comes_before_a_deleted_one_of_its_barcode(
         ])
         db.session.commit()
     said = _call(client, h, "post", "/items", 409, pos_code="049000006346", name="x")
-    assert said == 'An item with scan code "0049000006346" already exists.'
+    assert said == 'An item with UPC "0049000006346" already exists.'
 
 
 def test_the_short_barcode_and_its_twelve_digits_are_one_item(
@@ -561,7 +561,7 @@ def test_the_short_barcode_and_its_twelve_digits_are_one_item(
                 verify=True)
     assert bill["lines"][0]["item_id"] == found["id"]
     assert _call(client, h, "post", "/items", 409, pos_code="042100005264",
-                 name="Can") == 'An item with scan code "04252614" already exists.'
+                 name="Can") == 'An item with UPC "04252614" already exists.'
 
 
 @pytest.mark.parametrize("live", [True, False])

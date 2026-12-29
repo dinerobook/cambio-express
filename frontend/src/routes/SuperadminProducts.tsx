@@ -56,7 +56,7 @@ export default function SuperadminProducts() {
 
   const columns: DataColumn<Product>[] = [
     {
-      key: "code", header: t("prod.code"), sortKey: "code",
+      key: "code", header: t("item.upc"), sortKey: "code",
       render: (p) => <span className="ds-mono">{p.code}</span>,
     },
     { key: "name", header: t("common.name"), sortKey: "name", render: (p) => p.name },
@@ -203,9 +203,9 @@ function ProductForm({
       <form onSubmit={onSubmit} className="ds-form">
         {error && <Alert tone="error">{error}</Alert>}
         {existing ? (
-          <p className="ds-muted">{t("prod.codeIs", { code: existing.code })}</p>
+          <p className="ds-muted">{`${t("item.upc")} ${existing.code}`}</p>
         ) : (
-          <Field label={t("prod.code")} required hint={t("prod.codeHint")}>
+          <Field label={t("item.upc")} required hint={t("prod.codeHint")}>
             <Input
               type="text" value={code} required maxLength={30} autoFocus
               onChange={(e) => setCode(e.target.value)}

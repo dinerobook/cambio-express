@@ -1,6 +1,7 @@
 import {
   useCallback, useEffect, useRef, useState, type FormEvent,
 } from "react";
+import { flushSync } from "react-dom";
 import {
   useLocation, useNavigate, useParams, useSearchParams,
 } from "react-router-dom";
@@ -134,7 +135,8 @@ function ItemForm({ existing, arrived }: {
   // As it is when a lookup comes back, not when it left.
   const latest = useRef(d);
   useEffect(() => { latest.current = d; }, [d]);
-  // A code alone is no work to lose: the next scan replaces it.
+  // A UPC alone, and what a lookup filled in with it, is no work to
+  // lose: the next scan replaces it (`fill`).
   const { dirty, markSaved } = useDirtyBaseline(
     { ...d, costFrom: null, packCost: 0, ...(existing ? {} : { code: "" }) },
   );
@@ -144,6 +146,12 @@ function ItemForm({ existing, arrived }: {
     { group: string; count: number; again: boolean } | null>(null);
   const [adding, setAdding] = useState<AddingList | null>(null);
   const guard = useUnsavedGuard(dirty && !busy, { message: t("item.unsaved") });
+  const typedSome = useRef(dirty);
+  useEffect(() => { typedSome.current = dirty; }, [dirty]);
+  const fill = (change: Partial<ItemDraft>) => {
+    set(change);
+    if (!typedSome.current) markSaved();
+  };
 
   // The box on top, and what the last find said.
   const [typed, setTyped] = useState("");
@@ -211,16 +219,31 @@ function ItemForm({ existing, arrived }: {
     const code = found.code || wanted;
     checked.current = code;
     setWrong(null);
-    set({
+    flushSync(() => fill({
       code, name: name.trim() ? name : filled.current.name,
       size: size.trim() ? size : filled.current.size,
-    });
+    }));
+    // Somebody is there already: what they type now is the name, not
+    // something behind the one that just came.
+    const at = document.activeElement;
+    if (filled.current.name && at instanceof HTMLInputElement
+      && at.name === "item-name") at.select();
+  }
+
+  /** The page is about one already: the item it was opened for, or a new
+   *  one somebody has typed. Another new one starts on a page of its own. */
+  function isAnother({ name, scan }: NewItemStart) {
+    if (existing) return true;
+    const cur = latest.current;
+    const named = cur.name.trim() !== "" && cur.name !== filled.current.name;
+    return named && (name != null
+      || (cur.code.trim() !== "" && cur.code.trim() !== scan?.code));
   }
 
   /** "Add as a new item", from the list or the line under the box. */
   function addNew(start: NewItemStart) {
     setTyped("");
-    if (existing) {
+    if (isAnother(start)) {
       guard.confirmLeave(() => navigate(
         `${LIST}/new`, { state: { ...keep, ...start } satisfies ItemArrival },
       ));
@@ -244,7 +267,7 @@ function ItemForm({ existing, arrived }: {
       else if (found.kind === "invalid") {
         setTyped(wanted);
         setNotice(noticeOf(found));
-      } else if (existing) {
+      } else if (isAnother({ scan: found })) {
         setTyped("");
         setNotice({
           tone: "warning", start: { scan: found },
@@ -264,12 +287,13 @@ function ItemForm({ existing, arrived }: {
     setNotice(null);
     if (existing) return set({ code });
     const was = filled.current;
+    const { name, size } = latest.current;
     filled.current = { name: "", size: "" };
-    setDraft((cur) => ({
-      ...cur, code,
-      name: was.name && cur.name === was.name ? "" : cur.name,
-      size: was.size && cur.size === was.size ? "" : cur.size,
-    }));
+    fill({
+      code,
+      name: was.name && name === was.name ? "" : name,
+      size: was.size && size === was.size ? "" : size,
+    });
   }
 
   /** Left, or Enter in it: whose UPC is this? `onward`: to the next box
@@ -277,7 +301,10 @@ function ItemForm({ existing, arrived }: {
   async function checkCode(onward: boolean) {
     const wanted = latest.current.code.trim();
     if (!wanted || wanted === existing?.pos_code) return setWrong(null);
-    if (wanted === checked.current) return;
+    if (wanted === checked.current) {
+      if (onward && !existing && wrong?.code !== wanted) focusNext();
+      return;
+    }
     checked.current = wanted;
     try {
       const found = await lookupScanCode(wanted);
@@ -338,7 +365,12 @@ function ItemForm({ existing, arrived }: {
 
   function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (wrongNow) return focusBox("item-code");
+    if (wrongNow) {
+      // Asked again: the item that had it may be gone since.
+      checked.current = "";
+      void checkCode(false);
+      return focusBox("item-code");
+    }
     const holds = form.current?.elements.namedItem("item-pack-units");
     if (d.packId != null && Number(d.packUnits) < 2) {
       setError(t("srv.packUnits"));

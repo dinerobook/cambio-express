@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 
-// A barcode scanner is a keyboard that types very fast and then presses
+// A scanner is a keyboard that types very fast and then presses
 // Enter. It types wherever the cursor happens to be: into the cost that
 // was just typed, or "on" a popup's button, which its Enter then
 // presses. This hears a scan anywhere on the page, keeps its keys from
@@ -11,13 +11,13 @@ import { useEffect, useRef } from "react";
  *  nobody types six keys in a row this fast. */
 const PAUSE = 70;
 /** But one without a wire may stop once or twice in the middle of a
- *  code. Half a barcode is another item, so what came before a stop
- *  this short belongs to it when the two together are a barcode. */
+ *  code. Half a UPC is another item, so what came before a stop
+ *  this short belongs to it when the two together are a UPC. */
 const STOP = 1000;
 const MOST_STOPS = 2;
 const SHORTEST = 6;
-/** A whole barcode has 12 to 14 digits. */
-const BARCODE = 12;
+/** A whole UPC has 12 to 14 digits. */
+const WHOLE = 12;
 const LONGEST = 14;
 /** Letters may be part of a code; a word typed fast is none. */
 const FEWEST_DIGITS = 4;
@@ -57,8 +57,8 @@ function putBack(box: Box, text: string) {
   ));
 }
 
-/** A whole barcode (UPC-A, EAN-13, GTIN-14): its last digit is right. */
-function isBarcode(text: string): boolean {
+/** A whole UPC (UPC-A, EAN-13, GTIN-14): its last digit is right. */
+function isWholeUpc(text: string): boolean {
   return /^\d{12,14}$/.test(text) && [...text.padStart(14, "0")]
     .reduce((sum, digit, i) => sum + Number(digit) * (i % 2 ? 1 : 3), 0) % 10 === 0;
 }
@@ -89,16 +89,16 @@ function scanIn<Page>(
   });
   for (let n = 1; n <= runs.length; n += 1) {
     const whole = together(runs.slice(-n));
-    if (isBarcode(whole.text)) return isItsOwn(whole) ? null : whole;
+    if (isWholeUpc(whole.text)) return isItsOwn(whole) ? null : whole;
   }
   if (!atOnce) return null;
   // A computer too busy to keep up stops longer and oftener than any
-  // scanner: the last keys are a barcode all the same.
-  for (let n = BARCODE; n <= typed.length; n += 1) {
+  // scanner: the last keys are a UPC all the same.
+  for (let n = WHOLE; n <= typed.length; n += 1) {
     const whole = together(typed.slice(-n).map(({ text, box, was, page }) => ({
       text, page, before: new Map(box ? [[box, was]] : []),
     })));
-    if (isBarcode(whole.text)) return isItsOwn(whole) ? null : whole;
+    if (isWholeUpc(whole.text)) return isItsOwn(whole) ? null : whole;
   }
   // Any other code has nothing to check it by. In the scan box, a stop
   // in the middle of one shows: the box holds these runs and no more.

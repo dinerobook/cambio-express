@@ -68,8 +68,9 @@ const IN_GROUP = `POST ${API}/price-groups/5/items`;
 const press = (name: string | RegExp) =>
   userEvent.click(screen.getByRole("button", { name }));
 
+const SCAN = "Scan an item, or type its UPC or name";
 async function scan(code: string) {
-  await userEvent.click(await screen.findByLabelText("Scan an item to add it"));
+  await userEvent.click(await screen.findByLabelText(SCAN));
   await userEvent.paste(code);
   await userEvent.keyboard("{Enter}");
 }
@@ -112,7 +113,7 @@ describe("ItemListPage: what is in it", () => {
     });
     open();
     expect(await screen.findByText("No items in it yet")).toBeInTheDocument();
-    expect(screen.getByLabelText("Scan an item to add it")).toHaveFocus();
+    expect(screen.getByLabelText(SCAN)).toHaveFocus();
     expect(screen.queryByLabelText("Search")).toBeNull();
   });
 
@@ -135,7 +136,7 @@ describe("ItemListPage: what is in it", () => {
       expect(screen.getByRole("heading", { name: /Soda/ })).toBeInTheDocument();
     }, { interval: 1 });
     expect(gone).not.toHaveBeenCalled();
-    expect(screen.getByLabelText("Scan an item to add it")).toHaveFocus();
+    expect(screen.getByLabelText(SCAN)).toHaveFocus();
   });
 
   it("one that was deleted says so", async () => {
@@ -152,7 +153,7 @@ describe("ItemListPage: what is in it", () => {
     for (const name of ["Choose items", "+ New item", "Take out", "Change name"]) {
       expect(screen.queryByRole("button", { name })).toBeNull();
     }
-    expect(screen.queryByLabelText("Scan an item to add it")).toBeNull();
+    expect(screen.queryByLabelText(SCAN)).toBeNull();
   });
 
   it("takes one out", async () => {
@@ -200,7 +201,7 @@ describe("ItemListPage: scanning", () => {
     await scan("040000001");
     expect(await screen.findByText("Twix moved here from Candy.")).toBeInTheDocument();
     expect(callsTo(calls, IN_SODA)[0].body).toEqual({ add: [10] });
-    expect(screen.getByLabelText("Scan an item to add it")).toHaveValue("");
+    expect(screen.getByLabelText(SCAN)).toHaveValue("");
   });
 
   it("says when it is already here, and changes nothing", async () => {
@@ -223,10 +224,10 @@ describe("ItemListPage: scanning", () => {
     const calls = mock({ [`GET ${API}/products/lookup`]: { body: scanOf() } });
     open();
     await scan("049000006346");
-    expect(await screen.findByText(/is not in your price book yet/)).toBeInTheDocument();
+    expect(await screen.findByText(/is not in your store yet/)).toBeInTheDocument();
     await press("Add it as a new item");
     expect(await screen.findByLabelText(/^Category/)).toHaveValue("6");
-    expect(screen.getAllByLabelText(/^Scan code/)[0]).toHaveValue("049000006346");
+    expect(screen.getByLabelText(/^UPC/)).toHaveValue("049000006346");
     await userEvent.click(screen.getByLabelText(/^Item name/));
     await userEvent.paste("Coke");
     await userEvent.type(screen.getByLabelText(/^Price(?! (group|at))/), "2");
