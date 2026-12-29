@@ -20,6 +20,7 @@ Written `File: title`, a test is a page test (`File.test.tsx`).
 | The superadmin adds a store | The same | `test_the_superadmins_new_store_has_its_admin_on_employees` |
 | A login is made at the store | One line, with that login | `test_a_login_made_at_the_store_is_one_line` |
 | It is made with the email of a person already there | That person gets it | `test_a_login_with_a_persons_email_is_that_person` |
+| The email is on somebody of another name | Refused, and it says who: a login is never put on another person | `test_a_login_is_never_put_on_somebody_else` |
 | Somebody joins by an invite that named nobody | One new line, payroll off | `test_joining_by_an_invite_makes_one_line` |
 | An invite is sent to the email of a person with no login | It is that person's invite | `test_an_invite_to_a_persons_email_is_that_persons` |
 | A person of another store accepts | One line here; their own store and profile unchanged | `test_a_person_from_another_store_is_one_line_here_too` |
@@ -30,11 +31,17 @@ Written `File: title`, a test is a page test (`File.test.tsx`).
 |---|---|---|
 | A login without a line, at the next start | It gets one, payroll off | `test_start_gives_every_old_login_its_line` |
 | A line with the same email and no login | Joined | `test_start_joins_the_same_email` |
+| Two lines with that email (the shop's own) | Nobody is guessed at | `test_start_does_not_join_a_shared_email` |
+| One line with it, of another name | Two people; one word in common, or no name, is the same person | `test_start_reads_the_names_beside_one_email` |
+| Any join | The log says so, and keeps a phone that is not shown any more | `test_start_writes_a_join_in_the_log` |
+| The line is switched off | Joined, and still off | `test_start_leaves_a_switched_off_person_off` |
 | The same full name, one line and one login | Joined, on the login's email, and the log says so | `test_start_joins_the_same_name_when_there_is_one_of_each` |
 | The same name twice | Nobody is guessed at: each login gets its own line | `test_start_does_not_guess_between_two_of_a_name` |
+| Two logins of a name, one on its line already | Still not guessed at | `test_start_counts_every_login_of_a_name` |
 | A deleted login, a platform login | No line | `test_start_leaves_deleted_and_platform_logins_out` |
 | The start runs again | Nothing changes | `test_a_second_start_changes_nothing` |
 | A login the old release made during the minutes of a deploy | Its line comes at the next start; added by hand before that, it is joined by its email | `test_start_joins_the_same_email` |
+| A login the old release deleted, or a person it took off, in those minutes | Their line lets go of them at the next start, as below | `test_start_lets_go_of_people_the_old_release_removed` |
 | A person's line and login held two emails | The page shows the one they sign in with | `test_the_page_shows_the_email_they_sign_in_with` |
 
 ## Adding and changing
@@ -51,6 +58,9 @@ Written `File: title`, a test is a page test (`File.test.tsx`).
 | Saved again as it was | Saved | `test_saving_a_person_again_changes_nothing_about_their_login` |
 | An old login with a username only is saved | Saved; the username still signs them in | `test_an_old_username_login_can_be_saved` |
 | It is given an email and a phone | The username, the email and the phone all sign them in, after picking the store too | `test_an_old_username_keeps_working_beside_an_email` |
+| A phone that signs a colleague in | Refused; their own again is saved | `test_a_phone_signs_in_one_person` |
+| Two people have shared a phone and a password from before | Neither is opened by it; their emails still sign them in | `test_two_who_share_a_phone_are_not_guessed_between` |
+| Their own profile gets a colleague's email | Refused, under the box | `test_a_profile_takes_no_colleagues_email` |
 | The email of a person from another store | Theirs: shown, never changed here | `test_the_email_of_a_person_from_another_store_is_theirs` |
 | Their page | The email is closed, no password box, and a save does not send the email | `EmployeeForm: shows their email closed, asks no password, and does not send the email` |
 
@@ -69,12 +79,14 @@ Written `File: title`, a test is a page test (`File.test.tsx`).
 | Deleted, nothing on the line | The line goes too | `test_deleting_a_login_takes_its_empty_line` |
 | Deleted, with something on it | The person stays, without a login | `test_deleting_a_login_keeps_a_person_with_hours` |
 | A person from another store is removed here | Off the list, or kept switched off when they have hours | `test_removing_a_person_from_another_store` |
+| They come back, or a login is made for somebody switched off | The same line, active again | `test_a_person_who_comes_back_is_active_again` |
 | Their own store is cleaned up for good | The line here stays, without a login | `test_cleaning_up_their_own_store_leaves_the_line_here` |
 
 ## Who may
 | What happens | What is right | Test |
 |---|---|---|
-| A cashier with Users Edit and a person above them | Refused, from another store too | `test_a_person_above_you_is_not_yours_to_change` |
+| A cashier with Users Edit and a person above them | Refused whatever is changed, pay and Active too, from another store too | `test_a_person_above_you_is_not_yours_to_change` |
+| The same, on that person's page | Shown, every box closed, no Save | `EmployeeForm: only shows a person above the viewer` |
 | Another store's person | Not found | `test_another_stores_people_stay_theirs` |
 | The only Admin comes from another store | No change of role, no remove | `Employees: offers no change of role or remove for the only Admin` |
 | A person from another store, for whoever may change people | Change role and Remove, never Unlink or Deactivate | `Employees: changes the role of a person from another store, and takes them off` |
@@ -90,6 +102,7 @@ Written `File: title`, a test is a page test (`File.test.tsx`).
 | Switched off on the person's page | The other payroll boxes go | `EmployeeForm: shows the payroll boxes only while payroll is on` |
 | Switched on again | They come back as they were | `test_switching_payroll_off_keeps_what_was_typed` |
 | New entry on Payroll | Only people with payroll on | `AdminTimeClock: offers only people with payroll on for a new entry` |
+| Payroll switched on, and New entry right after | The person is there: every list of people is read again | `employees: reads every list of the store's people again, and nothing else` |
 | Nobody has payroll on | It says where to switch it on | `AdminTimeClock: says where to switch payroll on when nobody has it` |
 | The list of people could not be read | It says that, not "nobody" | `AdminTimeClock: does not say nobody is on payroll while the list is missing` |
 | An entry sent for a person with payroll off | Refused | `test_no_new_entry_for_a_person_with_payroll_off` |

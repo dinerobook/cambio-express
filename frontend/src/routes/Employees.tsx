@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import {
-  memberIsYours, updateEmployee, useEmployees, type EmployeeRow,
+  memberIsYours, refreshPeople, updateEmployee, useEmployees, type EmployeeRow,
 } from "../api/employees";
 import { useStoreInvites, type StoreInviteRow } from "../api/invites";
 import { useApiErrorToast } from "../lib/useApiErrorToast";
@@ -70,10 +70,6 @@ export default function Employees() {
   // 2026-12-04 / 2026-12-08): email + role, they accept.
   const [inviting, setInviting] = useState(false);
 
-  function refresh() {
-    void qc.invalidateQueries({ queryKey: ["employees"] });
-  }
-
   async function toggleActive(row: EmployeeRow) {
     setBusy(true);
     try {
@@ -84,7 +80,7 @@ export default function Employees() {
           : t("employee.reactivated", { name: row.name }),
         tone: "success",
       });
-      refresh();
+      refreshPeople(qc);
     } catch (err) {
       toastApiError(err, t("employee.updateFailed"));
     } finally {

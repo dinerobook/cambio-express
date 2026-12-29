@@ -208,6 +208,7 @@ export const SERVER_PATTERNS: Record<string, MessageKey> = {
   "The file has more than {max} items.": "srv.tooManyItems",
   "The file has more than {max} departments.": "srv.tooManyDepts",
   "{name} already uses this email at this store.": "srv.emailOfPerson",
+  "Somebody at your store already uses this email.": "srv.emailOfColleague",
   "{name} has payroll, hours or transfers of their own, so the two can't be joined.": "srv.personHasOwn",
   "Payroll is off for {name}. Switch it on in Edit employee, on the Payroll tab.": "srv.payrollOff",
 };

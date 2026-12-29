@@ -6,6 +6,7 @@ import {
   updateAdminUser, useAdminUser, useAdminUserPermissions, useAdminUsers,
   type AdminUserDetailResponse, type AdminUserUpdateBody, type PermMatrix,
 } from "../api/admin";
+import { refreshPeople } from "../api/employees";
 import { assignAccessRole, useAccessRoles, useBuiltinRoles } from "../api/roles";
 import { apiErrorMessage } from "./api";
 import { getCurrentIdentity } from "./auth";
@@ -262,7 +263,7 @@ export function useLoginAccess(uid: number | null) {
       // The roster, this login and the employee list (its pills) are
       // stale now.
       void queryClient.invalidateQueries({ queryKey: ["admin", "users"] });
-      void queryClient.invalidateQueries({ queryKey: ["employees"] });
+      refreshPeople(queryClient);
       setBaseline(draft);
       return { ok: true };
     } catch (err) {

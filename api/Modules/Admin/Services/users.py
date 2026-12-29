@@ -44,6 +44,25 @@ class SelfDemotionError(ValueError):
     """
 
 
+def phone_signs_in_somebody(
+    db: Session, store_id: int, phone: str, *, but: int | None = None,
+) -> bool:
+    """Does the phone sign somebody in at this store (``but`` is the
+    login being changed)? Two people never share one."""
+    from api.Modules.Auth.Services.identity import normalize_phone
+    clean = normalize_phone(phone)
+    if not clean:
+        return False
+    q = db.query(User.id).filter(
+        User.store_id == int(store_id),
+        User.deleted_at.is_(None),
+        User.login_phone == clean,
+    )
+    if but is not None:
+        q = q.filter(User.id != int(but))
+    return q.first() is not None
+
+
 def create_store_user(
     db: Session, *, store_id: int,
     password: str,
@@ -94,14 +113,8 @@ def create_store_user(
     # also signs a store login in, so two people at one store never
     # share one (the email-only username stopped catching this).
     if phone_raw:
-        from api.Modules.Auth.Services.identity import normalize_phone
         from api.Modules.Auth.Services.new_login import NewLoginError
-        taken = db.query(User.id).filter(
-            User.store_id == int(store_id),
-            User.deleted_at.is_(None),
-            User.login_phone == normalize_phone(phone_raw),
-        ).first()
-        if taken is not None:
+        if phone_signs_in_somebody(db, store_id, phone_raw):
             raise NewLoginError(
                 409, "phone",
                 "Someone at this store already signs in with this phone number.",

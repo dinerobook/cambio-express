@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 
-import { createEmployee, type EmployeeCreateBody } from "../api/employees";
+import { createEmployee, refreshPeople, type EmployeeCreateBody } from "../api/employees";
 import { sendInvite } from "../api/invites";
 import { ApiError, apiErrorMessage } from "../lib/api";
 import { looksLikeEmail, serverFieldErrors } from "../lib/loginFields";
@@ -87,7 +87,7 @@ export function EmployeeFormModal({ onClose }: { onClose: () => void }) {
       if (draft.hired_on) body.hired_on = draft.hired_on;
       if (draft.date_of_birth) body.date_of_birth = draft.date_of_birth;
       const made = await createEmployee(body);
-      void qc.invalidateQueries({ queryKey: ["employees"] });
+      refreshPeople(qc);
       if (signIn && choice) {
         const email = draft.email.trim();
         try {
@@ -115,7 +115,7 @@ export function EmployeeFormModal({ onClose }: { onClose: () => void }) {
       const person = personAlreadyHere(err);
       if (person != null && canDo("users.update")) {
         toast({ message: t("employee.openedInstead", { reason }), tone: "info" });
-        void qc.invalidateQueries({ queryKey: ["employees"] });
+        refreshPeople(qc);
         onClose();
         navigate(`/employees/${person}/edit${signIn ? "?tab=login" : ""}`);
         return;

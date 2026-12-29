@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
-import type { EmployeeLoginInfo, EmployeeRow } from "../api/employees";
+import { refreshPeople, type EmployeeLoginInfo, type EmployeeRow } from "../api/employees";
 import { changeMemberRole, removeMember } from "../api/invites";
 import { apiErrorMessage } from "../lib/api";
 import { choiceFromPick, pickFromChoice, type RolePick } from "../lib/rolePick";
@@ -30,7 +30,7 @@ export function MemberJobDialog({ job, onClose, onDone }: {
 
   function done(message: string) {
     toast({ message, tone: "success" });
-    void qc.invalidateQueries({ queryKey: ["employees"] });
+    refreshPeople(qc);
     void qc.invalidateQueries({ queryKey: ["admin", "roles"] });
     if (job) onDone?.(job);
     onClose();

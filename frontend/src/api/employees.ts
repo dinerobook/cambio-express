@@ -1,7 +1,7 @@
 // Employees, every person at the store once — typed client for
 // /api/v2/admin/employees. Shapes come from the generated
 // OpenAPI types (CLAUDE.md: no hand-written interfaces).
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, type QueryClient } from "@tanstack/react-query";
 
 import { api } from "../lib/api";
 import { getCurrentIdentity } from "../lib/auth";
@@ -24,6 +24,15 @@ export function useEmployees() {
     queryFn: () =>
       api<EmployeesListResponse>("/api/v2/admin/employees"),
   });
+}
+
+/** Somebody on Employees changed: every list of the store's people is
+ *  read again. The Time clock's (which Payroll offers people from) and
+ *  the transfer form's keep theirs for minutes otherwise. */
+export function refreshPeople(qc: QueryClient): void {
+  for (const queryKey of [
+    ["employees"], ["timeclock", "roster"], ["transfers", "employees"],
+  ]) void qc.invalidateQueries({ queryKey });
 }
 
 export async function createEmployee(

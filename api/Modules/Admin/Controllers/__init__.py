@@ -55,6 +55,7 @@ from api.Modules.Admin.Services.employees import (
     PersonExistsError,
     email_changes,
     ensure_record_for_login,
+    line_waiting_for,
     fill_from_login,
     link_employee_user,
     list_employees,
@@ -619,13 +620,9 @@ def update_employee_route(
         raise HTTPException(status_code=404, detail="Employee not found")
     fields = body.model_dump(exclude_unset=True)
     address_keys = ("address_line1", "address_line2", "city", "state", "zip_code")
-    if any(fields.get(k) is not None for k in (
-        "email", "phone", "name", *address_keys,
-    )):
-        # The person's name, email, phone and address are their
-        # login's too (one set of fields, owner 2026-12-09); email /
-        # phone move how they sign in.
-        _require_can_manage_login(db, claims, store_id, emp.user_id)
+    # Every field, pay and the switches too: since every Admin has a row
+    # here, a person above the caller is not theirs to change at all.
+    _require_can_manage_login(db, claims, store_id, emp.user_id)
     login = db.get(User, emp.user_id) if emp.user_id else None
     if fields.get("email") is not None and not email_changes(
         emp, login, fields["email"],
@@ -1363,6 +1360,13 @@ def create_user_route(
             store_id, matrix=body.permissions,
             kept=_resolve_grants(body.role, store_id),
         )
+    twin = person_with_email(db, store_id, body.email, without_login=True)
+    if twin is not None and line_waiting_for(
+        db, store_id, body.email, body.full_name,
+    ) is None:
+        # The email is on somebody else's row: said, never a second row
+        # with it and never this login on the wrong person.
+        raise _person_exists(PersonExistsError(twin))
     try:
         user = create_store_user(
             db, store_id=store_id,

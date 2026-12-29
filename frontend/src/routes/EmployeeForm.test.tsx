@@ -375,6 +375,18 @@ describe("EmployeeForm: a save that only half went through", () => {
     expect(screen.getByText("ana@x.com")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Unlink/ })).toBeNull();
   });
+
+  it("only shows a person above the viewer", async () => {
+    const row = signedIn();
+    show({ ...row, login: { ...row.login, role: "admin", can_manage: false } });
+    renderEdit();
+    expect(screen.getByText(/You can only look at this page: Ana Ruiz/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Full name/)).toBeDisabled();
+    await userEvent.click(screen.getByRole("tab", { name: "Payroll" }));
+    expect(screen.getByRole("switch", { name: "This person is on payroll" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Back" })).toBeEnabled();
+  });
 });
 
 describe("EmployeeForm: on payroll or not", () => {

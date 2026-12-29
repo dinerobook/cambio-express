@@ -857,9 +857,14 @@ stores. Code: `Admin/Services/employees.py`; every case and its test:
   that makes a login or lets a person into a store calls
   `ensure_record_for_login`: sign-up, the superadmin's Add store,
   `POST /admin/users`, joining and accepting an invite. A new path that
-  makes a login calls it too. Boot gave every older login its line once
-  (`give_every_login_a_record`); it never guesses between two people of
-  one name.
+  makes a login calls it too. Boot gives every older login its line
+  (`give_every_login_a_record`) and writes every join in the store's log.
+- **Nobody is guessed at.** A login takes a line that was there only
+  when that line is the ONE without a login that has its email, and the
+  two names do not say two people (`line_waiting_for`); by name, only
+  when one login and one line of the store have it. A phone signs one
+  person in at a store: a second one is refused, and two who share one
+  from before are not opened by it.
 - **An email is one person's at a store.** Adding or changing a person
   to an email that is somebody else's there is a 409 with
   `field_errors.email` and `employee_id`, so the page opens that
@@ -870,7 +875,9 @@ stores. Code: `Admin/Services/employees.py`; every case and its test:
   store changes their role here or takes them off, nothing else.
 - **Nothing with history is deleted.** Joining two lines, or a login
   that goes, removes a line only when `has_nothing_on_it`; otherwise
-  the join is refused (409), or the person stays without a login.
+  the join is refused (422), or the person stays without a login.
+- **A person above the caller is not theirs to change, in any field**:
+  the switches and the pay too, since every Admin has a line.
 - **`payroll_enabled`** is the switch on Edit employee, Payroll tab. A
   login's line starts with it off. Off: the pay boxes do not show, what
   was typed is kept, and Payroll takes no new entry for the person. The
