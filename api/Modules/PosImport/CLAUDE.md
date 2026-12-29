@@ -4,12 +4,15 @@
 > Windows side is `desktop/windows/Processor/README.md`; what a day
 > close does to the books is `api/Modules/StoreBook/CLAUDE.md`.
 
-An upload is two steps, each its own commit, in
+An upload is three steps, each its own commit, in
 `Controllers/__init__.py`: **stage** (the file and its transactions are
 stored, nothing is lost whatever comes next), then
 `book_after_upload` (`Services/agent.py`), which holds the store's row
 (`lock_store`) while it books, so two uploads at once cannot leave a
-transaction behind.
+transaction behind, then `list_arrivals` (`Services/arrivals.py`), which
+puts the transactions on Retail → Transactions. A step that fails stops
+no other: a transaction not listed is listed by an upload some minutes
+later, whichever server process gets it.
 
 - **It is a transaction, never a "ticket"** (owner, 2026-12-16 and again
   2026-12-26): Passport's name is TransactionID, the page is
@@ -17,6 +20,30 @@ transaction behind.
   "Ticket" is only a request to Support (UI-STANDARDS §10;
   `consistencyGuards.test.ts` fails on it in any other English or
   Spanish string of the SPA's word tables).
+- **Transactions does not depend on the day close or on booking**
+  (owner, 2026-12-28: "the Transactions page has nothing to do with the
+  day close, it is there to see current and old transactions"). Every
+  transaction is listed the moment it comes in: on an open day, on a day
+  with a department number nobody set up, on a day closed by hand. No tie
+  between two pages is made without asking him.
+- **On that page a transaction is under its OWN date and time** ("apni
+  tareekh", owner, 2026-12-28): its end, else its start, by the
+  register's clock (`own_time`, `happened_between` in
+  `Services/transactions.py`: the list, both searches, the Items tab and
+  the CSV; never a second condition). A Coke rung at 10:30 PM, after the
+  register was closed at 10:07 PM, is under tonight there and in
+  tomorrow's Daily book. The books, stock, Item movement and the
+  Dashboard keep the register day's one date (`reporting_date`).
+- **`unbooked` is for the books alone.** A row with it is listed like any
+  other and read by no figure of the books, and a stored row says "this
+  day is booked" only without it: every new reader of
+  `retail_pos_transaction` that adds up money for the books, or asks
+  whether a day is booked, filters `unbooked` False; no list, label or
+  filter shows it. Booking a day writes its rows again under the same
+  ids (`rebuild_transactions`). Every case: [`SCENARIOS.md`](SCENARIOS.md).
+  A revert of this release brings a migration that deletes the
+  `unbooked` rows: the code before took any stored row for a booked day,
+  and an open day would never book.
 - **A transaction is known by its number, date and time to the second**
   (`transaction_key` in `Services/naxml.py`), on any register (owner,
   2026-12-26). The number alone comes again (it starts over after 9999)
@@ -80,4 +107,5 @@ transaction behind.
   EventEnd), never the journal header's.
 
 Tests: `tests/Modules/PosImport/` (`test_register_audit.py`,
-`test_late_files.py`).
+`test_late_files.py`, `test_arrivals.py`; `test_arrivals_random.py`:
+`ARRIVAL_SEEDS=0-200` runs more stores).

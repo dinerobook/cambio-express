@@ -232,11 +232,12 @@ class StageResult:
 
 def is_booked(db: Session, store_id: int, day: date) -> bool:
     """True when Passport business day ``day`` has been booked from
-    the journal (its transactions are stored)."""
+    the journal: it has transactions that are not ``unbooked`` (those
+    are only listed, ``arrivals.py``)."""
     from api.Modules.PosImport.Models import PosTransaction
 
     return db.query(PosTransaction.id).filter_by(
-        store_id=store_id, business_date=day,
+        store_id=store_id, business_date=day, unbooked=False,
     ).first() is not None
 
 
@@ -277,6 +278,7 @@ def mark_late_day(db: Session, store_id: int, day: date) -> None:
     db.query(PosTransaction).filter(
         PosTransaction.store_id == store_id,
         PosTransaction.business_date == day,
+        PosTransaction.unbooked.is_(False),
     ).update(
         {PosTransaction.dated_by_period: False},
         synchronize_session=False,
@@ -294,10 +296,35 @@ def booked_days(db: Session, store_id: int, days: list[date]) -> set[date]:
         .filter(
             PosTransaction.store_id == store_id,
             PosTransaction.business_date.in_(days),
+            PosTransaction.unbooked.is_(False),
         )
         .distinct()
         .all()
     }
+
+
+def unlist_transactions(db: Session, store_id: int, names: list[str]) -> None:
+    """Take the ``unbooked`` rows of these events off the list; a booked
+    day's rows stay as they were booked."""
+    from api.Modules.PosImport.Models import (
+        PosTransaction, PosTransactionLine, PosTransactionTender,
+    )
+
+    for start in range(0, len(names), _ID_CHUNK):
+        ids = [int(i) for (i,) in db.query(PosTransaction.id).filter(
+            PosTransaction.store_id == store_id,
+            PosTransaction.unbooked.is_(True),
+            PosTransaction.source_file.in_(names[start:start + _ID_CHUNK]),
+        )]
+        if not ids:
+            continue
+        for column in (
+            PosTransactionLine.transaction_id,
+            PosTransactionTender.transaction_id, PosTransaction.id,
+        ):
+            db.query(column.class_).filter(column.in_(ids)).delete(
+                synchronize_session=False,
+            )
 
 
 def _stated_periods(db: Session, store_id: int, day: date) -> set[Period]:
@@ -657,6 +684,9 @@ def stage_journal_file(
         db.query(PosJournalEvent).filter(
             PosJournalEvent.file_id == row.id,
         ).delete(synchronize_session=False)
+        # Off the list too: this copy lists its own, which may go by
+        # other names (an event more was read before them).
+        unlist_transactions(db, store_id, sorted(had))
 
     from api.Modules.Catalog.Services.register_prices import take_register_prices
 
@@ -733,7 +763,7 @@ def book_after_upload(
         ):
             mark_late_day(db, store_id, day)
     # Marked again: a booking that ran since the staging wrote the
-    # day's rows anew (an unbooked day has none).
+    # day's rows anew (a day not booked has none to mark).
     for day in {
         *result.rebook_days,
         *([result.redate_day] if result.redate_day is not None else []),
@@ -799,6 +829,7 @@ def book_late_after_mapping(db: Session, store_id: int) -> None:
             ~exists().where(
                 PosTransaction.store_id == PosJournalEvent.store_id,
                 PosTransaction.source_file == PosJournalEvent.source_file,
+                PosTransaction.unbooked.is_(False),
             ),
         )
         .distinct()
@@ -929,7 +960,7 @@ def auto_commit_rolled_days(db: Session, store_id: int) -> list:
         site's day has rolled (Passport's BusinessDate advances at
         the site day close, so this is the authoritative "day D is
         complete" signal),
-      * D is not booked yet: no stored transactions (its closes may
+      * D is not booked yet: no booked transactions (its closes may
         sit on the next date, its majority date) and no close typed
         by hand on D — manual entries are never doubled up (late
         files for an already-booked day re-book it through
@@ -962,8 +993,8 @@ def auto_commit_rolled_days(db: Session, store_id: int) -> list:
     ]
     if not candidates:
         return []
-    # Booked from the journal (its transactions are stored — its
-    # closes may sit on the next date, its majority date), or a close
+    # Booked from the journal (``booked_days`` — its closes may sit on
+    # the next date, its majority date), or a close
     # typed by hand on that date, which is never doubled up.
     booked_dates = booked_days(db, store_id, candidates) | {
         d for (d,) in db.query(RegisterClose.report_date)
@@ -1130,6 +1161,7 @@ def redate_one_old_day(db: Session, store_id: int) -> date | None:
         db.query(PosTransaction.business_date)
         .filter(
             PosTransaction.store_id == store_id,
+            PosTransaction.unbooked.is_(False),
             PosTransaction.dated_by_period.is_(False),
             PosTransaction.business_date.notin_(arriving),
         )
@@ -1150,6 +1182,7 @@ def redate_one_old_day(db: Session, store_id: int) -> date | None:
         db.query(PosTransaction).filter(
             PosTransaction.store_id == store_id,
             PosTransaction.business_date == day,
+            PosTransaction.unbooked.is_(False),
         ).update(
             {PosTransaction.dated_by_period: True},
             synchronize_session=False,
@@ -1182,6 +1215,7 @@ def _book_one_backlog_day(
     window_start = latest - timedelta(days=AUTO_COMMIT_LOOKBACK_DAYS)
     booked = db.query(PosTransaction.business_date).filter(
         PosTransaction.store_id == store_id,
+        PosTransaction.unbooked.is_(False),
     )
     typed = db.query(RegisterClose.report_date).filter(
         RegisterClose.store_id == store_id,
@@ -1232,13 +1266,14 @@ def _book_one_backlog_day(
 
 def _has_late_files(db: Session, store_id: int, day: date) -> bool:
     """True when ``day`` has a staged register event that none of its
-    stored transactions came from: it arrived after the day was
+    booked transactions came from: it arrived after the day was
     booked. A file from before the event index is asked by its name."""
     from api.Modules.PosImport.Models import PosTransaction
 
     booked_files = db.query(PosTransaction.source_file).filter(
         PosTransaction.store_id == store_id,
         PosTransaction.business_date == day,
+        PosTransaction.unbooked.is_(False),
     )
     # A repeat of a transaction staged first (P11) is never booked.
     repeated = db.query(PosJournalEvent.file_id).filter(
@@ -1316,5 +1351,6 @@ __all__ = [
     "redate_one_old_day", "revoke_agent_key", "COMBINED_KIND",
     "file_events", "journal_dates", "repeat_names",
     "stage_journal_file", "staged_events_for_day",
-    "staged_events_with_prepay_keys", "wait_for_staging",
+    "staged_events_with_prepay_keys", "unlist_transactions",
+    "wait_for_staging",
 ]

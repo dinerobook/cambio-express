@@ -37,8 +37,9 @@ export function useOpenReceipt() {
   };
 }
 
-/** A ticket link that finds nothing: its day was booked again from
- *  the register's files, which gives every ticket a new id. */
+/** A transaction link that finds nothing: its file came again whole and
+ *  replaced what a cut off copy had, or its day was booked again before
+ *  2026-12-28, when that gave every transaction a new id. */
 export function isGone(error: unknown): boolean {
   return error instanceof ApiError && error.status === 404;
 }
