@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import AdminTimeClockSchedule from "./AdminTimeClockSchedule";
 import { ToastProvider } from "../components/ui";
 import { ApiError } from "../lib/api";
+import { todayIso } from "../lib/datetime";
 import { setLanguage } from "../i18n";
 import { englishLeftovers } from "../test/i18n";
 
@@ -17,6 +18,7 @@ import { englishLeftovers } from "../test/i18n";
 const useShifts = vi.fn();
 const refetch = vi.fn();
 const createShift = vi.fn();
+const roster = vi.fn();
 
 vi.mock("../api/timeclock", async (importOriginal) => {
   const real = await importOriginal<typeof import("../api/timeclock")>();
@@ -26,7 +28,7 @@ vi.mock("../api/timeclock", async (importOriginal) => {
     createShift: (...a: unknown[]) => createShift(...a),
     // The schedule reads the time clock's own roster (2026-12-09).
     useTimeClockRoster: () => ({
-      data: { employees: [{ id: 1, name: "Ana" }] },
+      data: { employees: roster() },
       isLoading: false, isError: false, refetch: vi.fn(),
     }),
   };
@@ -44,6 +46,7 @@ function renderPage() {
 }
 
 beforeEach(() => {
+  roster.mockReset().mockReturnValue([{ id: 1, name: "Ana", payroll_enabled: true }]);
   refetch.mockReset();
   createShift.mockReset();
 });
@@ -126,6 +129,55 @@ describe("AdminTimeClockSchedule", () => {
       await user.click(await screen.findByRole("button", { name: "Leave" }));
       expect(screen.queryByLabelText("Cashier")).not.toBeInTheDocument();
     });
+  });
+});
+
+// Owner, 2026-12-28: no new shift for a person whose payroll is off;
+// what was planned before stays.
+describe("Who a shift can be for", () => {
+  const BOSS = { id: 9, name: "Boss", payroll_enabled: false };
+  const names = () => within(screen.getByLabelText("Cashier"))
+    .getAllByRole("option").slice(1).map((o) => o.textContent);
+  const week = (rows: object[]) => useShifts.mockReturnValue({
+    data: { rows }, isLoading: false, isError: false, isFetching: false, refetch,
+  });
+  const bossShift = () => ({
+    id: 5, store_employee_id: 9, employee_name: "Boss", shift_date: todayIso(),
+    start_time: "09:00:00", end_time: "17:00:00", notes: "",
+  });
+
+  it("offers only people with payroll on for a new shift", async () => {
+    roster.mockReturnValue([BOSS, { id: 1, name: "Ana", payroll_enabled: true }]);
+    week([]);
+    renderPage();
+    await userEvent.click(screen.getAllByRole("button", { name: "+ Add shift" })[0]);
+    expect(names()).toEqual(["Ana"]);
+  });
+
+  it("keeps the person of a planned shift whose payroll is off by now", async () => {
+    roster.mockReturnValue([BOSS, { id: 1, name: "Ana", payroll_enabled: true }]);
+    week([bossShift()]);
+    renderPage();
+    await userEvent.click(screen.getByRole("button", { name: "Edit" }));
+    expect(names()).toEqual(["Boss", "Ana"]);
+    expect(screen.getByLabelText("Cashier")).toHaveValue("9");
+  });
+
+  it("still shows the planned shifts when nobody is on payroll", () => {
+    roster.mockReturnValue([BOSS]);
+    week([bossShift()]);
+    renderPage();
+    expect(screen.getByText("Nobody is on payroll yet")).toBeInTheDocument();
+    expect(screen.getByText("Boss")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "+ Add shift" })).toBeNull();
+  });
+
+  it("says where to switch payroll on when nobody has it", () => {
+    roster.mockReturnValue([BOSS]);
+    week([]);
+    renderPage();
+    expect(screen.getByText("Nobody is on payroll yet")).toBeInTheDocument();
+    expect(screen.queryByText("No shifts")).toBeNull();
   });
 });
 

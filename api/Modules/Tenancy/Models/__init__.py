@@ -457,8 +457,9 @@ class StoreEmployee(Base):
 
     # In payroll or not (owner, 2026-12-28): the switch on the person's
     # Payroll tab. Off, their other payroll boxes are hidden (kept as
-    # typed) and no new payroll entry is made for them; the hours they
-    # have stay. A record made with a login starts off.
+    # typed) and nothing new is taken for them: no clock in, no planned
+    # shift, no payroll entry. What they have stays. A record made with
+    # a login starts off.
     payroll_enabled = Column(
         Boolean, default=True, nullable=False, server_default=true(),
     )

@@ -1212,6 +1212,103 @@ def test_no_new_entry_for_a_person_with_payroll_off(client, test_store_id):
             store_employee_id=rosa).count() == 0
 
 
+def _punch(client, tok, what, employee_id):
+    return client.post(f"/api/v2/timeclock/{what}", headers=_h(tok),
+                       json={"store_employee_id": employee_id})
+
+
+def test_no_clock_in_with_payroll_off(client, test_store_id):
+    from api.Modules.TimeClock.Models import TimeClockEntry
+    tok = login_admin(client, test_store_id)
+    rosa = _add(client, tok, name="Rosa", payroll_enabled=False).get_json()["id"]
+    r = _punch(client, tok, "clock-in", rosa)
+    assert r.status_code == 409, r.text
+    assert "Payroll is off for Rosa" in r.text
+    with db_session():
+        assert db.session.query(TimeClockEntry).filter_by(
+            store_employee_id=rosa).count() == 0
+    assert _save(client, tok, rosa, payroll_enabled=True).status_code == 200
+    assert _punch(client, tok, "clock-in", rosa).status_code in (200, 201)
+
+
+def test_a_shift_that_is_open_can_be_finished_with_payroll_off(client, test_store_id):
+    tok = login_admin(client, test_store_id)
+    ali = _add(client, tok, name="Ali").get_json()["id"]
+    assert _punch(client, tok, "clock-in", ali).status_code in (200, 201)
+    assert _save(client, tok, ali, payroll_enabled=False).status_code == 200
+    on_the_clock = client.get("/api/v2/timeclock/status", headers=_h(tok)).get_json()
+    assert [e["store_employee_id"] for e in on_the_clock["open_entries"]] == [ali]
+    for step in ("break/start", "break/stop", "clock-out"):
+        r = _punch(client, tok, step, ali)
+        assert r.status_code == 200, (step, r.text)
+    assert r.get_json()["entry"]["clock_out_at"]
+    assert _punch(client, tok, "clock-in", ali).status_code == 409
+
+
+def _plan(client, tok, employee_id):
+    return client.post("/api/v2/admin/timeclock/shifts", headers=_h(tok), json={
+        "store_employee_id": employee_id, "shift_date": "2026-12-07",
+        "start_time": "09:00", "end_time": "17:00", "notes": "",
+    })
+
+
+def _planned(client, tok):
+    r = client.get("/api/v2/admin/timeclock/shifts?from=2026-12-07&to=2026-12-14",
+                   headers=_h(tok))
+    assert r.status_code == 200, r.text
+    return [(s["employee_name"], s["end_time"][:5]) for s in r.get_json()["rows"]]
+
+
+def test_no_new_shift_for_a_person_with_payroll_off(client, test_store_id):
+    tok = login_admin(client, test_store_id)
+    rosa = _add(client, tok, name="Rosa", payroll_enabled=False).get_json()["id"]
+    r = _plan(client, tok, rosa)
+    assert r.status_code == 422, r.text
+    assert "Payroll is off for Rosa" in r.text
+    assert _planned(client, tok) == []
+
+
+def test_a_planned_shift_stays_when_payroll_is_switched_off(client, test_store_id):
+    tok = login_admin(client, test_store_id)
+    ali = _add(client, tok, name="Ali").get_json()["id"]
+    rosa = _add(client, tok, name="Rosa", payroll_enabled=False).get_json()["id"]
+    shift = _plan(client, tok, ali).get_json()["id"]
+    assert _save(client, tok, ali, payroll_enabled=False).status_code == 200
+    assert _planned(client, tok) == [("Ali", "17:00")]
+
+    def change(**body):
+        return client.patch(f"/api/v2/admin/timeclock/shifts/{shift}",
+                            headers=_h(tok), json=body)
+
+    # The page sends the person with every save.
+    assert change(store_employee_id=ali, end_time="15:00").status_code == 200
+    assert _planned(client, tok) == [("Ali", "15:00")]
+    r = change(store_employee_id=rosa)
+    assert r.status_code == 422, r.text
+    assert "Payroll is off for Rosa" in r.text
+    assert _planned(client, tok) == [("Ali", "15:00")]
+    gone = client.delete(f"/api/v2/admin/timeclock/shifts/{shift}", headers=_h(tok))
+    assert gone.status_code == 204
+    assert _planned(client, tok) == []
+
+
+def test_no_missed_shift_for_a_person_with_payroll_off(client, test_store_id):
+    """They cannot clock in, so the email does not say they did not."""
+    from datetime import date
+
+    from api.Modules.Notifications.Services.missed_shifts import find_missed_shifts
+    tok = login_admin(client, test_store_id)
+    ali = _add(client, tok, name="Ali").get_json()["id"]
+    rosa = _add(client, tok, name="Rosa").get_json()["id"]
+    for person in (ali, rosa):
+        assert _plan(client, tok, person).status_code == 201
+    assert _save(client, tok, rosa, payroll_enabled=False).status_code == 200
+    with db_session():
+        missed = find_missed_shifts(
+            db.session, store_id=test_store_id, on_date=date(2026, 12, 7))
+        assert [s.store_employee_id for s in missed] == [ali]
+
+
 def test_old_hours_stay_when_payroll_is_switched_off(client, test_store_id):
     tok = login_admin(client, test_store_id)
     ali = _add(client, tok, name="Ali").get_json()["id"]

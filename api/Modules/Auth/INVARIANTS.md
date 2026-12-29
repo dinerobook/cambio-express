@@ -885,8 +885,11 @@ for the logins from before; every case and its test:
   the switches and the pay too, since every Admin has a line.
 - **`payroll_enabled`** is the switch on Edit employee, Payroll tab. A
   login's line starts with it off. Off: the pay boxes do not show, what
-  was typed is kept, and Payroll takes no new entry for the person. The
-  Time clock roster says it only to whoever holds `payroll.update`.
+  was typed is kept, and nothing new is taken for the person: no clock
+  in, no planned shift, no entry on Payroll (`require_on_payroll`,
+  TimeClock Services; owner, 2026-12-28: Time clock and Schedule too).
+  What is there stays: an open shift is finished, a planned one and old
+  hours can be corrected.
 - Signing in after picking the store takes the same names the first step
   takes: the username, the email or the phone
   (`authenticate_password`, tried in that order inside that store). The

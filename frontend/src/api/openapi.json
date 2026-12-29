@@ -34164,15 +34164,8 @@
             "type": "string"
           },
           "payroll_enabled": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Payroll Enabled"
+            "title": "Payroll Enabled",
+            "type": "boolean"
           }
         },
         "required": [
@@ -74481,7 +74474,7 @@
     },
     "/timeclock/roster": {
       "get": {
-        "description": "The store's active people, for the time clock, the shift\nschedule and Payroll (which offers only those with payroll on for a\nnew entry). It used to be read from ``/transfers/employees``, which\nasks the Money services box: a store with that module off (a\nconvenience store) had no time clock at all. Time clock View or\nPayroll Edit (the schedule) opens it.",
+        "description": "The store's active people, for the time clock, the shift\nschedule and Payroll. Something new is offered for those with\npayroll on; the others are here too, for what they have from before\n(an open shift, old hours). It used to be read from ``/transfers/employees``, which\nasks the Money services box: a store with that module off (a\nconvenience store) had no time clock at all. Time clock View or\nPayroll Edit (the schedule) opens it.",
         "operationId": "roster_route_timeclock_roster_get",
         "parameters": [
           {

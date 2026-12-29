@@ -8481,8 +8481,9 @@ export interface paths {
         /**
          * Roster Route
          * @description The store's active people, for the time clock, the shift
-         *     schedule and Payroll (which offers only those with payroll on for a
-         *     new entry). It used to be read from ``/transfers/employees``, which
+         *     schedule and Payroll. Something new is offered for those with
+         *     payroll on; the others are here too, for what they have from before
+         *     (an open shift, old hours). It used to be read from ``/transfers/employees``, which
          *     asks the Money services box: a store with that module off (a
          *     convenience store) had no time clock at all. Time clock View or
          *     Payroll Edit (the schedule) opens it.
@@ -23183,7 +23184,7 @@ export interface components {
             /** Name */
             name: string;
             /** Payroll Enabled */
-            payroll_enabled: boolean | null;
+            payroll_enabled: boolean;
         };
         /**
          * TimeClockStatusResponse

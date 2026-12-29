@@ -18,9 +18,8 @@ class TimeClockRosterRow(BaseModel):
 
     id: int
     name: str
-    # Is this person in payroll? None for a caller without the Payroll
-    # box: who is on the payroll is not for everyone at the time clock.
-    payroll_enabled: bool | None
+    # Off: nothing new is offered for them (clock in, shift, entry).
+    payroll_enabled: bool
 
 
 class TimeClockRosterResponse(BaseModel):

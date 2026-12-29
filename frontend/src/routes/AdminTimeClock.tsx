@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   adminCreateEntry, adminDeleteEntry, adminUpdateEntry,
   TIMECLOCK_STATUS_TONES, timeClockStatusLabel, useAdminTimeClock, useTimeClockHistory,
-  useTimeClockRoster,
+  onPayroll, useTimeClockRoster,
   type TimeClockEntryRow, type TimeClockStatus,
 } from "../api/timeclock";
 import { updateStoreInfo, useStoreInfo } from "../api/account";
@@ -15,13 +15,14 @@ import {
   daysAgoIso, formatDate, formatTimestamp, utcToZonedInput, zonedInputToUtcIso,
 } from "../lib/datetime";
 import {
-  Alert, Button, ButtonLink, Card, ConfirmDialog, DataTable, DateInput, EmptyState, ErrorState,
+  Alert, Button, Card, ConfirmDialog, DataTable, DateInput, EmptyState, ErrorState,
   Field, InfoTip, Input, KpiCard, KpiGrid,
   Loading, Modal, PageHeader, PageShell, Pill, RowActions, Select,
   TableSkeleton, Textarea, useToast, type DataColumn,
   Empty,
   ModalActions,
 } from "../components/ui";
+import { NobodyOnPayroll } from "../components/NobodyOnPayroll";
 import { canDo } from "../lib/access";
 import styles from "./AdminTimeClock.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
@@ -210,7 +211,7 @@ export default function AdminTimeClock() {
       {modal.kind !== "closed" && (
         <EntryModal
           state={modal}
-          roster={roster.data?.employees.filter((m) => m.payroll_enabled !== false)}
+          roster={roster.data && onPayroll(roster.data.employees)}
           rosterFailed={roster.isError}
           onClose={() => setModal({ kind: "closed" })}
           onSaved={() => {
@@ -516,7 +517,7 @@ function HistoryPanel({ entryId }: { entryId: number }) {
 // ── Create / edit modal ─────────────────────────────────────
 
 
-interface RosterMember { id: number; name: string }
+interface Person { id: number; name: string }
 
 function EntryModal({
   state, roster, rosterFailed, onClose, onSaved,
@@ -524,7 +525,7 @@ function EntryModal({
   state: ModalState;
   /** Who a new entry can be for: the active people with payroll on
    *  (owner, 2026-12-28). Undefined until the list is here. */
-  roster: RosterMember[] | undefined;
+  roster: Person[] | undefined;
   rosterFailed: boolean;
   onClose: () => void;
   onSaved: () => void;
@@ -594,11 +595,7 @@ function EntryModal({
   if (!isEdit && roster?.length === 0) {
     return (
       <Modal open onClose={onClose} title={t("payroll.newEntryTitle")}>
-        <EmptyState
-          title={t("payroll.nobodyOn")}
-          body={t("payroll.nobodyOnBody")}
-          cta={<ButtonLink to="/employees" size="sm">{t("payroll.openEmployees")}</ButtonLink>}
-        />
+        <NobodyOnPayroll />
       </Modal>
     );
   }

@@ -70,8 +70,8 @@ def test_the_roster_needs_the_time_clock_or_the_schedule(client, test_store_id):
     tok = login_employee(client, test_store_id, "nobox@x.com", "pw12345678")
     r = client.get("/api/v2/timeclock/roster", headers=_h(tok))
     assert r.status_code == 200
-    # Who is in payroll is for the Payroll box alone.
-    assert [e["payroll_enabled"] for e in r.get_json()["employees"]] == [None]
+    # The Time clock offers only people on payroll, so it is told who is.
+    assert [e["payroll_enabled"] for e in r.get_json()["employees"]] == [True]
     set_user_permissions(test_store_id, uid, {"payroll": {"update": True}})
     tok = login_employee(client, test_store_id, "nobox@x.com", "pw12345678")
     r = client.get("/api/v2/timeclock/roster", headers=_h(tok))

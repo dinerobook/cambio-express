@@ -118,6 +118,15 @@ describe("Who a new entry can be for", () => {
     expect(within(dialog).getByRole("alert")).toBeInTheDocument();
   });
 
+  it("the filter by person still lists somebody whose payroll is off", () => {
+    roster.mockReturnValue({ data: { employees: [
+      { id: 9, name: "Boss", payroll_enabled: false },
+      { id: 3, name: "Ana", payroll_enabled: true },
+    ] } });
+    renderPage();
+    expect(screen.getByRole("option", { name: "Boss" })).toBeInTheDocument();
+  });
+
   it("keeps an old entry's person when their payroll is off by now", async () => {
     roster.mockReturnValue({ data: { employees: [
       { id: 3, name: "Ana", payroll_enabled: false },

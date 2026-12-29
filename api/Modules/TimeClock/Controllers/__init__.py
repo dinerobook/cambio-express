@@ -60,6 +60,7 @@ from api.Modules.TimeClock.Services import (
     EntryNotFoundError,
     NotClockedInError,
     NotOnBreakError,
+    PayrollOffError,
     RosterEmployeeNotFoundError,
     admin_create_entry,
     admin_delete_entry,
@@ -140,6 +141,7 @@ def _names_for(
 
 _PUNCH_CONFLICTS = (
     AlreadyClockedInError, NotClockedInError, AlreadyOnBreakError, NotOnBreakError,
+    PayrollOffError,
 )
 
 
@@ -290,17 +292,18 @@ def roster_route(
     claims: dict[str, Any] = Depends(get_principal),
 ) -> TimeClockRosterResponse:
     """The store's active people, for the time clock, the shift
-    schedule and Payroll (which offers only those with payroll on for a
-    new entry). It used to be read from ``/transfers/employees``, which
-    asks the Money services box: a store with that module off (a
-    convenience store) had no time clock at all. Time clock View or
-    Payroll Edit (the schedule) opens it."""
+    schedule and Payroll. Something new is offered for those with
+    payroll on; the others are here too, for what they have from before
+    (an open shift, old hours). It used to be read from
+    ``/transfers/employees``, which asks the Money services box: a store
+    with that module off (a convenience store) had no time clock at all.
+    Time clock View or Payroll Edit (the schedule) opens it."""
     from api.Modules.Auth.Services.principal import has_permission
     from api.Modules.TimeClock.Repositories.employees import (
         list_active_employees,
     )
-    payroll = has_permission(claims, "payroll", "update")
-    if not (payroll or has_permission(claims, "time_clock", "read")):
+    if not (has_permission(claims, "payroll", "update")
+            or has_permission(claims, "time_clock", "read")):
         raise HTTPException(
             status_code=403, detail="Missing permission: time_clock.read",
         )
@@ -308,7 +311,7 @@ def roster_route(
     return TimeClockRosterResponse(employees=[
         TimeClockRosterRow(
             id=int(e.id), name=e.name or "",
-            payroll_enabled=bool(e.payroll_enabled) if payroll else None,
+            payroll_enabled=bool(e.payroll_enabled),
         )
         for e in list_active_employees(db, int(store_id))
     ])
