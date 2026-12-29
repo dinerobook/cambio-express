@@ -6,13 +6,15 @@ Pinned (``api/Modules/Admin/Services/employees.py`` header):
 * a linked person's name, email, phone and address are one set of
   fields: the record's edit reaches their login, the login's edits
   (the login form, Settings → Profile) reach the record;
-* a pair saved before shows the record's value, else the login's;
+* a pair saved before shows the email and phone that sign in;
 * linking a login fills the record's empty fields from it;
 * Add employee with "Can sign in" sends an invite for that record: the
   sign-up link starts from the record, and the login it makes IS that
-  record's login (no second "login-only" person);
-* a person from another store who accepts keeps their own profile: no
-  link, nothing of theirs is written.
+  record's login (no second person);
+* a person from another store who accepts keeps their own profile:
+  nothing of theirs is written.
+
+One line per person, whatever happens: ``test_people_once.py``.
 """
 from tests._app import db, db_session
 from tests.conftest import login_admin, login_employee, login_superadmin
@@ -57,6 +59,16 @@ def _row(client, tok, emp_id):
     return next(r for r in rows if r["id"] == emp_id)
 
 
+def _linked(client, tok, uid, **body):
+    """A person added by hand, then joined with the login ``uid``."""
+    made = client.post("/api/v2/admin/employees", headers=_h(tok), json=body)
+    assert made.status_code == 201, made.text
+    r = client.post(f"/api/v2/admin/employees/{made.get_json()['id']}/link",
+                    headers=_h(tok), json={"user_id": uid})
+    assert r.status_code == 200, r.text
+    return r.get_json()
+
+
 def _role(client, tok, name="Cashier"):
     r = client.post("/api/v2/admin/roles", headers=_h(tok),
                     json={"name": name, "matrix": {"reports": {"read": True}}})
@@ -67,8 +79,7 @@ def _role(client, tok, name="Cashier"):
 def test_the_record_and_its_login_share_name_and_address(client, test_store_id):
     tok = login_admin(client, test_store_id)
     uid = _login_user(test_store_id, "ana@x.com", full_name="Ana", phone="3055550100")
-    made = client.post("/api/v2/admin/employees", headers=_h(tok),
-                       json={"name": "Ana Lopez", "user_id": uid}).get_json()
+    made = _linked(client, tok, uid, name="Ana Lopez")
     # Linking filled the record's empty fields from the login and gave
     # the login the record's name.
     assert _record(made["id"])["email"] == "ana@x.com"
@@ -95,8 +106,7 @@ def test_the_record_and_its_login_share_name_and_address(client, test_store_id):
 def test_the_persons_own_profile_reaches_their_record(client, test_store_id):
     tok = login_admin(client, test_store_id)
     uid = _login_user(test_store_id, "luis@x.com", full_name="Luis")
-    made = client.post("/api/v2/admin/employees", headers=_h(tok),
-                       json={"name": "Luis", "user_id": uid}).get_json()
+    made = _linked(client, tok, uid, name="Luis")
     me = login_employee(client, test_store_id, "luis@x.com", password="pw12345678")
     r = client.put("/api/v2/auth/profile", headers=_h(me),
                    json={"full_name": "Luis Perez", "phone": "3055550111"})
@@ -105,7 +115,7 @@ def test_the_persons_own_profile_reaches_their_record(client, test_store_id):
     assert rec["name"] == "Luis Perez" and rec["phone"] == "3055550111"
 
 
-def test_a_pair_saved_before_shows_the_records_value_else_the_logins(
+def test_a_pair_saved_before_shows_what_signs_them_in(
     client, test_store_id,
 ):
     from api.Modules.Tenancy.Models import StoreEmployee
@@ -120,8 +130,8 @@ def test_a_pair_saved_before_shows_the_records_value_else_the_logins(
         db.session.commit()
         emp_id = e.id
     row = _row(client, tok, emp_id)
-    assert row["phone"] == "3055550999"          # the record's own
-    assert row["email"] == "old@x.com"           # empty there: the login's
+    assert row["phone"] == "3055550122"          # what signs them in
+    assert row["email"] == "old@x.com"
     assert row["address_line1"] == "5 Pine Rd"
     # Reading changed nothing.
     assert _record(emp_id)["email"] == ""
@@ -166,9 +176,9 @@ def test_add_with_sign_in_invites_for_the_record_and_the_link_makes_that_login(
     rec = _record(made["id"])
     assert rec["user_id"] is not None
     assert rec["phone"] == "3055550144"
-    # One person: no second "login-only" row.
+    # One person: one row.
     listing = client.get("/api/v2/admin/employees", headers=_h(tok)).get_json()
-    assert [u for u in listing["login_only"] if u["username"] == "rosa@x.com"] == []
+    assert [r["name"] for r in listing["rows"]] == ["Rosa Diaz"]
     assert _row(client, tok, made["id"])["login"]["username"] == "rosa@x.com"
 
 
@@ -187,8 +197,7 @@ def test_an_invite_for_a_record_is_refused_when_it_cannot_be_that_person(
         db.session.commit()
         theirs_id = theirs.id
     uid = _login_user(test_store_id, "has@x.com")
-    linked = client.post("/api/v2/admin/employees", headers=_h(tok),
-                         json={"name": "Has", "user_id": uid}).get_json()
+    linked = _linked(client, tok, uid, name="Has")
 
     def invite(emp_id):
         return client.post("/api/v2/admin/invites", headers=_h(tok), json={
@@ -226,11 +235,14 @@ def test_a_person_from_another_store_keeps_their_own_profile(
     me = login_employee(client, b_id, "bob@b.com", password="pw12345678")
     assert client.post(f"/api/v2/auth/invites/{invite['id']}/accept",
                        headers=_h(me)).status_code == 200
-    # He works here now, as a member; his own profile is untouched
-    # and the record stays this store's own.
+    # He works here now, on the line made for him; his own profile is
+    # untouched and what the store wrote about him stays the store's.
     assert _user(bob)["full_name"] == "Bob"
     assert _user(bob)["phone"] == "3055550155"
-    assert _record(made["id"])["user_id"] is None
+    rec = _record(made["id"])
+    assert (rec["user_id"], rec["name"], rec["phone"]) == (
+        bob, "Robert", "3055550000",
+    )
 
 
 def test_linking_keeps_how_the_login_signs_in_and_ends_the_records_invite(
@@ -275,8 +287,7 @@ def test_the_whole_us_address_is_one_on_both_rows(client, test_store_id):
     the same way, and they travel both ways."""
     tok = login_admin(client, test_store_id)
     uid = _login_user(test_store_id, "addr@x.com", full_name="Addr")
-    made = client.post("/api/v2/admin/employees", headers=_h(tok),
-                       json={"name": "Addr", "user_id": uid}).get_json()
+    made = _linked(client, tok, uid, name="Addr")
     r = client.patch(f"/api/v2/admin/employees/{made['id']}", headers=_h(tok), json={
         "address_line1": "1 Main St", "city": "Houston", "state": "tx",
         "zip_code": "770011234",

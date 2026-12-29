@@ -224,6 +224,25 @@ phone and address under one "Phone and address (optional)" line with
 them has an error), so the popup shows only what must be filled.
 Never build a second set of login fields.
 
+**Everybody at a store is on Employees once** (owner, 2026-12-28:
+"banda ek hi bar banega, admin bhi ek terha ka employee hi ha"). One
+list: Admins, employees, people with no login and people from other
+stores (`From another store` pill; their row and page offer Change role
+and Remove from this store, `components/StoreMember.tsx`). A waiting
+invite is a pill on the person's own line; only an invite of nobody on
+the list is listed below it. No second list of "logins", and no button
+that makes a record for one. Adding a person whose email is already here
+opens that person's page and says why; the popup never makes a second.
+A login shows what it signs in with once: `signInNames`
+(`lib/signInNames.ts`), never the username and the same email side by
+side.
+
+**On payroll is a switch, and the pay boxes follow it** (owner,
+2026-12-28). `EmployeePayrollFields` shows the rate, hire date and pay
+schedule only while "This person is on payroll" is on; switched off, what
+was typed is kept. A form that makes a payroll entry offers only the
+people who are on it, and says where to switch it on when nobody is.
+
 **A store's person is one record, signed in by invitation** (owner,
 2026-12-09: "User aur employee dono ek hi ha toh dono ki field same hi
 kardo merge kardo"; "invitation"). Employees → Add employee is the one

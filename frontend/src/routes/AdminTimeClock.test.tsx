@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -22,6 +23,8 @@ import { englishLeftovers } from "../test/i18n";
 const adminCreateEntry = vi.fn();
 const adminUpdateEntry = vi.fn();
 const history = vi.fn();
+const roster = vi.fn();
+const readPeople = vi.fn();
 
 const ROW = {
   id: 41, store_employee_id: 3, employee_name: "Ana",
@@ -44,7 +47,10 @@ vi.mock("../api/timeclock", async (importOriginal) => ({
   adminCreateEntry: (...a: unknown[]) => adminCreateEntry(...a),
   adminUpdateEntry: (...a: unknown[]) => adminUpdateEntry(...a),
   adminDeleteEntry: vi.fn(),
-  useTimeClockRoster: () => ({ data: { employees: [{ id: 3, name: "Ana" }] } }),
+  useTimeClockRoster: () => {
+    const [, draw] = useState(0);
+    return { ...roster(), refetch: () => { readPeople(); draw((n) => n + 1); } };
+  },
 }));
 vi.mock("../api/account", () => ({
   useStoreInfo: () => ({ data: { store: { timeclock_late_minutes_threshold: 5 } } }),
@@ -70,7 +76,94 @@ beforeEach(() => {
   setDisplayTimezone("America/Chicago");
   adminCreateEntry.mockReset().mockResolvedValue({});
   adminUpdateEntry.mockReset().mockResolvedValue({});
+  readPeople.mockReset();
   history.mockReset().mockReturnValue({ data: undefined, isLoading: true });
+  roster.mockReset().mockReturnValue({ data: { employees: [
+    { id: 3, name: "Ana", payroll_enabled: true },
+  ] } });
+});
+
+describe("Who a new entry can be for", () => {
+  // Owner, 2026-12-28: "agar payroll disable ha toh mat dikhana".
+  // The first option is "pick a roster member".
+  const names = (box: HTMLElement) => within(box).getAllByRole("option")
+    .slice(1).map((o) => o.textContent);
+
+  it("offers only people with payroll on for a new entry", async () => {
+    roster.mockReturnValue({ data: { employees: [
+      { id: 9, name: "Boss", payroll_enabled: false },
+      { id: 3, name: "Ana", payroll_enabled: true },
+      { id: 4, name: "Luis", payroll_enabled: true },
+    ] } });
+    renderPage();
+    await userEvent.click(screen.getByRole("button", { name: "+ New entry" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(names(within(dialog).getByLabelText(/^Roster name/))).toEqual(["Ana", "Luis"]);
+    expect(within(dialog).getByLabelText(/^Roster name/)).toHaveValue("3");
+  });
+
+  it("says where to switch payroll on when nobody has it", async () => {
+    roster.mockReturnValue({ data: { employees: [
+      { id: 9, name: "Boss", payroll_enabled: false },
+    ] } });
+    renderPage();
+    await userEvent.click(screen.getByRole("button", { name: "+ New entry" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("Nobody is on payroll yet")).toBeInTheDocument();
+    expect(within(dialog).getByRole("link", { name: "Open Employees" }))
+      .toHaveAttribute("href", "/employees");
+    expect(within(dialog).queryByLabelText(/^Roster name/)).toBeNull();
+  });
+
+  it("does not say nobody is on payroll while the list is missing", async () => {
+    roster.mockReturnValue({ data: undefined, isError: true });
+    renderPage();
+    await userEvent.click(screen.getByRole("button", { name: "+ New entry" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).queryByText("Nobody is on payroll yet")).toBeNull();
+    expect(within(dialog).getByRole("alert")).toBeInTheDocument();
+  });
+
+  it("reads the people again when an entry is refused", async () => {
+    const ana = { id: 3, name: "Ana", payroll_enabled: true };
+    const luis = { id: 4, name: "Luis", payroll_enabled: true };
+    roster.mockReturnValue({ data: { employees: [ana, luis] } });
+    // Switched off on another computer while this form was open.
+    readPeople.mockImplementation(() => {
+      roster.mockReturnValue({ data: { employees: [{ ...ana, payroll_enabled: false }, luis] } });
+    });
+    adminCreateEntry.mockRejectedValue(new ApiError(422,
+      "Payroll is off for Ana. Switch it on in Edit employee, on the Payroll tab.", null));
+    renderPage();
+    await userEvent.click(screen.getByRole("button", { name: "+ New entry" }));
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.type(input(dialog, /^Clock in/), "2026-12-01T09:00");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Create entry" }));
+    expect(await within(dialog).findByText(/Payroll is off for Ana/)).toBeInTheDocument();
+    await waitFor(() => expect(names(within(dialog).getByLabelText(/^Roster name/)))
+      .toEqual(["Luis"]));
+    expect(within(dialog).getByLabelText(/^Roster name/)).toHaveValue("");
+  });
+
+  it("the filter by person still lists somebody whose payroll is off", () => {
+    roster.mockReturnValue({ data: { employees: [
+      { id: 9, name: "Boss", payroll_enabled: false },
+      { id: 3, name: "Ana", payroll_enabled: true },
+    ] } });
+    renderPage();
+    expect(screen.getByRole("option", { name: "Boss" })).toBeInTheDocument();
+  });
+
+  it("keeps an old entry's person when their payroll is off by now", async () => {
+    roster.mockReturnValue({ data: { employees: [
+      { id: 3, name: "Ana", payroll_enabled: false },
+      { id: 4, name: "Luis", payroll_enabled: true },
+    ] } });
+    renderPage();
+    await userEvent.click(screen.getAllByRole("button", { name: /^Open / })[0]);
+    const dialog = await screen.findByRole("dialog");
+    expect(names(within(dialog).getByLabelText(/^Roster name/))).toEqual(["Ana"]);
+  });
 });
 
 // A shift opens to its change history from the caret on the left of

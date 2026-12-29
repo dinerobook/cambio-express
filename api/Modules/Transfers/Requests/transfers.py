@@ -84,10 +84,9 @@ class TransferResponse(BaseModel):
 
 
 class EmployeeRow(BaseModel):
-    """One active StoreEmployee for the "Processed by" dropdown.
-    The legacy admin page (Settings → Team) holds the canonical
-    list — this payload is just enough for the SPA's transfer form
-    to populate a roster <select>."""
+    """One active person of the store for the "Processed by" dropdown:
+    just enough for the transfer form's <select>. The list itself is
+    the Employees page."""
 
     model_config = ConfigDict(extra="forbid")
 

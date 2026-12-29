@@ -1139,6 +1139,13 @@ def update_profile_route(
     user = db.get(User, int(claims["sub"]))
     if user is None:
         raise HTTPException(status_code=404, detail="User not found")
+    from api.Modules.Admin.Services.employees import (
+        email_is_a_colleagues, sync_employee_from_login,
+    )
+    if email_is_a_colleagues(db, user, body.email):
+        raise HTTPException(status_code=422, detail={"field_errors": {
+            "email": "Somebody at your store already uses this email.",
+        }})
     try:
         update_profile(
             db, user,
@@ -1157,9 +1164,6 @@ def update_profile_route(
     if body.full_name is not None or body.email is not None or body.phone is not None:
         # One person, one set of fields: their employee record at
         # their own store follows their profile (owner, 2026-12-09).
-        from api.Modules.Admin.Services.employees import (
-            sync_employee_from_login,
-        )
         sync_employee_from_login(db, user)
     db.commit()
     return ProfileResponse(**get_profile_payload(user))

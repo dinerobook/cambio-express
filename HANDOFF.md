@@ -456,17 +456,16 @@ crons → 100%).
 /app/employees manages the PERSON — profile, payroll basics,
 contact details, and login — in one place (Cronysoft parity,
 minus their Legacy POS tab).
-- StoreEmployee is the canonical HR record: nullable-unique
-  `user_id` login link (1:1), hired_on, DOB, email/phone/address,
+- StoreEmployee is the canonical HR record: a `user_id` login link
+  (one line per login and store), hired_on, DOB, email/phone/address,
   payroll_schedule. Migration c8e2f4a6b0d3 auto-links logins to
   roster rows on unambiguous exact full-name matches only.
-- `/api/v2/admin/employees` (users.* gated, audited): unified
-  listing (HR records + login-only accounts so nobody is
-  invisible), create with link-at-creation, PATCH with
-  clear-flags, link/unlink with same-store/store-role/1:1 guards.
-- SPA: Employees list + tabbed person form; the Login section
-  links/unlinks or jumps to `/admin/users/new?employee=<id>`
-  (auto-links on create). `/admin/users/*` survives ONLY as the
+- `/api/v2/admin/employees` (users.* gated, audited): everybody at
+  the store once, whoever they are (since 2026-12-28: Auth
+  `INVARIANTS.md` "One person, one line"), PATCH with clear-flags,
+  link/unlink with same-store/store-role/1:1 guards.
+- SPA: Employees list + tabbed person form; somebody gets a login by
+  invite, from their own page. `/admin/users/*` survives ONLY as the
   "Edit Login & Access" form (R-2 presets/matrix keep one home).
   Old URLs redirect; nav is one "Employees" entry.
 - Schema-naming lesson (cost a CI cycle): response-model names

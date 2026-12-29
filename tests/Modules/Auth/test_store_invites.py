@@ -246,10 +246,10 @@ def test_an_existing_login_accepts_from_the_bell_and_works_there_with_the_role(
     from api.Core.Permissions import user_has_custom_permissions
     assert not user_has_custom_permissions(bob_id, b_store)
 
-    # The store sees them under "from other stores".
-    rows = client.get("/api/v2/admin/members", headers=_h(admin)).get_json()["rows"]
-    assert [(r["user_id"], r["role_name"]) for r in rows] == [(bob_id, "Viewer")]
-    assert rows[0]["can_manage"] is True
+    # The store sees them on Employees, like everybody else.
+    login = _from_other_stores(client, admin)[bob_id]
+    assert (login["role"], login["store_role_name"]) == ("employee", "Viewer")
+    assert login["can_manage"] is True
 
 
 def test_only_the_invited_person_can_answer(client, test_store_id, sent):
@@ -392,6 +392,14 @@ def test_the_sign_up_link_refuses_an_email_that_has_a_login_by_now(
 # ── Roles and the people from other stores ───────────────────────
 
 
+def _from_other_stores(client, tok):
+    """``{user id: login}`` of the people whose own store is another."""
+    r = client.get("/api/v2/admin/employees", headers=_h(tok))
+    assert r.status_code == 200, r.text
+    logins = [e["login"] for e in r.get_json()["rows"] if e["login"]]
+    return {u["user_id"]: u for u in logins if u["from_other_store"]}
+
+
 def _bob_member(client, admin, rid):
     b_store, bob_id = _bob()
     invite = _invite(client, admin, "bob@b.com", store_role_id=rid).get_json()
@@ -450,8 +458,7 @@ def test_the_store_changes_and_removes_a_member(client, test_store_id, sent):
                         json={"role": "employee"}).status_code == 422
     assert client.delete(f"/api/v2/admin/members/{bob_id}",
                          headers=_h(admin)).status_code == 200
-    assert client.get("/api/v2/admin/members",
-                      headers=_h(admin)).get_json()["rows"] == []
+    assert _from_other_stores(client, admin) == {}
     # Their own store still works; this one is off their list.
     bob = login_employee(client, b_store, "bob@b.com")
     stores = client.get("/api/v2/auth/my-stores", headers=_h(bob))
@@ -477,8 +484,7 @@ def test_an_employee_cannot_change_a_member_beyond_their_boxes(
         "users": {"create": True, "read": True, "update": True},
     })
     lead = login_employee(client, test_store_id, "lead@x.com")
-    rows = client.get("/api/v2/admin/members", headers=_h(lead)).get_json()["rows"]
-    assert rows[0]["can_manage"] is False
+    assert _from_other_stores(client, lead)[bob_id]["can_manage"] is False
     assert client.delete(f"/api/v2/admin/members/{bob_id}",
                          headers=_h(lead)).status_code == 403
 
@@ -496,6 +502,10 @@ def test_the_last_admin_from_another_store_cannot_be_removed_here(
         bob = db.session.get(User, bob_id)
         add_member(db.session, bob, e_store, "admin", added_by=None)
         db.session.commit()
+        from api.Modules.Admin.Services.people_at_start import (
+            give_every_login_a_record,
+        )
+        give_every_login_a_record(db.session)
     _make_login(e_store, "clerk@e.com")
     from api.Core.Permissions import set_user_permissions
     from api.Modules.Tenancy.Models import User as U
@@ -505,8 +515,7 @@ def test_the_last_admin_from_another_store_cannot_be_removed_here(
         "users": {"create": True, "read": True, "update": True},
     })
     tok = login_employee(client, e_store, "clerk@e.com")
-    rows = client.get("/api/v2/admin/members", headers=_h(tok)).get_json()["rows"]
-    assert rows[0]["is_last_admin"] is True
+    assert _from_other_stores(client, tok)[bob_id]["is_last_admin"] is True
     r = client.delete(f"/api/v2/admin/members/{bob_id}", headers=_h(tok))
     assert r.status_code in (403, 409)
     assert b_store

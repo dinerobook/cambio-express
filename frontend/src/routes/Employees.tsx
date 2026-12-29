@@ -3,9 +3,9 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import {
-  createEmployee, updateEmployee, useEmployees,
-  type EmployeeRow, type LoginOnlyRow,
+  memberIsYours, refreshPeople, updateEmployee, useEmployees, type EmployeeRow,
 } from "../api/employees";
+import { useStoreInvites, type StoreInviteRow } from "../api/invites";
 import { useApiErrorToast } from "../lib/useApiErrorToast";
 import { canDo } from "../lib/access";
 import { getCurrentIdentity } from "../lib/auth";
@@ -18,20 +18,23 @@ import { useAddPopup } from "../lib/useAddPopup";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
 import {
   Button, Card, ConfirmDialog, DataTable, PageHeader,
-  PageShell, Pill, RowActions, Section, useToast, type DataColumn,
+  PageShell, Pill, RowActions, useToast, type DataColumn, type RowActionItem,
 } from "../components/ui";
 import { EmployeeFormModal } from "../components/EmployeeFormModal";
 import { InviteModal } from "../components/InviteModal";
 import { StoreInvites } from "../components/StoreInvites";
+import { MemberJobDialog, type MemberJob } from "../components/StoreMember";
 import { PageCrumbs } from "../components/PageCrumbs";
-import { useT, type Translate } from "../i18n";
+import { useT } from "../i18n";
+import styles from "./Employees.module.css";
 import { navWord } from "../i18n/navWords";
 
-// /app/employees — the unified Employees hub (E-2). ONE place
-// manages the person: HR record (payroll basics, personal
-// details) + their optional login. Replaces the old Cashiers
-// roster page and the Team Users page; /admin/users/* survives
-// only as the login-credentials form the Login section links to.
+// /app/employees — everybody who works at the store, ONE list, each
+// person once (owner, 2026-12-28: "banda ek hi bar banega, admin bhi ek
+// terha ka employee hi ha"): Admins, employees, people with no login
+// and people from other stores. A line is the person: their login, their
+// waiting invite and their pay hang on it. Every case and its test:
+// api/Modules/Admin/SCENARIOS.md.
 //
 // The roster comes whole (pickers across the app read the same
 // endpoint), so sort and paging run here, in the URL like every list.
@@ -39,45 +42,15 @@ import { navWord } from "../i18n/navWords";
 const SORT_KEYS: Record<string, (r: EmployeeRow) => string | number> = {
   name:   (r) => r.name,
   login:  (r) => r.login?.username ?? "",
-  rate:   (r) => r.hourly_rate,
-  hired:  (r) => r.hired_on ?? "",
+  rate:   (r) => (r.payroll_enabled ? r.hourly_rate : -1),
+  hired:  (r) => (r.payroll_enabled ? r.hired_on ?? "" : ""),
   status: (r) => (r.is_active ? 1 : 0),
 };
-
-const loginOnlyColumns = (
-  t: Translate, busy: boolean, adopt: (u: LoginOnlyRow) => void,
-): DataColumn<LoginOnlyRow>[] => [
-  { key: "login", header: t("employee.login"), render: (u) => <strong>{u.username}</strong> },
-  { key: "name", header: t("common.name"), render: (u) => u.full_name || "—" },
-  {
-    key: "role", header: t("employee.role"),
-    render: (u) => (
-      <Pill tone={u.role === "employee" ? "neutral" : "accent"}>
-        {accountTypeLabel(u.role)}
-      </Pill>
-    ),
-  },
-  {
-    key: "actions", header: "", label: "", align: "right",
-    render: (u) => (
-      <RowActions
-        title={u.username}
-        actions={[
-          {
-            label: t("employee.createRecord"),
-            perm: "users.create",
-            onClick: () => adopt(u),
-            disabled: busy,
-          },
-        ]}
-      />
-    ),
-  },
-];
 
 export default function Employees() {
   const identity = getCurrentIdentity();
   const { data, isLoading, isError, error, refetch } = useEmployees();
+  const invites = useStoreInvites();
   const filters = useUrlFilterState({}, {
     pageSizeKey: "employees",
     defaultSort: { key: "name", direction: "asc" },
@@ -89,16 +62,13 @@ export default function Employees() {
   const t = useT();
   const [confirmRow, setConfirmRow] = useState<EmployeeRow | null>(null);
   const [busy, setBusy] = useState(false);
+  const [memberJob, setMemberJob] = useState<MemberJob | null>(null);
   // Add employee is a popup (owner, 2026-12-04); an old
   // /employees/new link lands here with ?add=1 and opens it.
   const add = useAddPopup("users.create");
   // Someone from outside the store joins by invite (owner,
   // 2026-12-04 / 2026-12-08): email + role, they accept.
   const [inviting, setInviting] = useState(false);
-
-  function refresh() {
-    void qc.invalidateQueries({ queryKey: ["employees"] });
-  }
 
   async function toggleActive(row: EmployeeRow) {
     setBusy(true);
@@ -110,7 +80,7 @@ export default function Employees() {
           : t("employee.reactivated", { name: row.name }),
         tone: "success",
       });
-      refresh();
+      refreshPeople(qc);
     } catch (err) {
       toastApiError(err, t("employee.updateFailed"));
     } finally {
@@ -119,40 +89,70 @@ export default function Employees() {
     }
   }
 
-  async function adoptLogin(row: LoginOnlyRow) {
-    // "Create HR record" for a login-only account: mint the
-    // employee row and link in one call.
-    setBusy(true);
-    try {
-      const made = await createEmployee({
-        name: row.full_name || row.username,
-        user_id: row.user_id,
-      });
-      toast({ message: t("employee.recordCreated"), tone: "success" });
-      refresh();
-      navigate(`/employees/${made.id}/edit`);
-    } catch (err) {
-      toastApiError(err, t("employee.recordCreateFailed"));
-    } finally {
-      setBusy(false);
+  // An invite made for a person is on their own line, until it ends.
+  const inviteOf = (r: EmployeeRow) => (r.login
+    ? undefined : invites.data?.rows.find((i) => i.store_employee_id === r.id));
+  const onALine = new Set((data?.rows ?? []).map((r) => inviteOf(r)?.id));
+
+  function jobsOf(r: EmployeeRow): RowActionItem[] {
+    // No access, no control: a login that outranks the viewer (an
+    // Admin's, seen by an employee) gets no job here; the server
+    // refuses it anyway.
+    if (r.login?.from_other_store) {
+      return memberIsYours(r.login) ? [
+        {
+          label: t("invite.changeRole"), perm: "users.update",
+          onClick: () => setMemberJob({ kind: "role", person: r }),
+        },
+        {
+          label: t("invite.removeHere"), perm: "users.update", tone: "danger",
+          onClick: () => setMemberJob({ kind: "remove", person: r }),
+        },
+      ] : [];
     }
+    if (r.login && !r.login.can_manage) return [];
+    return [
+      {
+        // Deep-links the page's Login tab (E-3): "who can sign in" is
+        // the most common reason to open somebody.
+        label: r.login ? t("employee.manageAccess")
+          : inviteOf(r) ? t("employee.seeInvite") : t("employee.addLogin"),
+        perm: "users.update",
+        onClick: () => navigate(`/employees/${r.id}/edit?tab=login`),
+      },
+      r.is_active
+        ? {
+            label: t("employee.deactivate"), tone: "danger",
+            perm: "users.update",
+            onClick: () => setConfirmRow(r),
+            disabled: busy,
+          }
+        : {
+            label: t("employee.reactivate"),
+            perm: "users.update",
+            onClick: () => { void toggleActive(r); },
+            disabled: busy,
+          },
+    ];
   }
 
   const columns: DataColumn<EmployeeRow>[] = [
     { key: "name", header: t("common.name"), sortKey: "name", render: (r) => <strong>{r.name}</strong>,
       csv: (r) => r.name },
-    { key: "login", header: t("employee.login"), sortKey: "login", render: (r) => <LoginCell row={r} />,
+    { key: "login", header: t("employee.login"), sortKey: "login", render: (r) => <LoginCell row={r} invite={inviteOf(r)} />,
       csv: (r) => r.login?.username ?? "" },
     {
       key: "rate", header: t("employee.rate"), sortKey: "rate", sortFirst: "desc",
-      render: (r) => (r.hourly_rate > 0 ? t("employee.perHour", { amount: fmtMoney2(r.hourly_rate) }) : "—"),
+      render: (r) => (!r.payroll_enabled
+        ? <span className="ds-muted">{t("employee.notOnPayroll")}</span>
+        : r.hourly_rate > 0 ? t("employee.perHour", { amount: fmtMoney2(r.hourly_rate) }) : "—"),
       csvHeader: t("employee.hourlyRate"),
-      csv: (r) => (r.hourly_rate > 0 ? csvMoney(r.hourly_rate) : ""),
+      csv: (r) => (r.payroll_enabled && r.hourly_rate > 0 ? csvMoney(r.hourly_rate) : ""),
     },
     {
       key: "hired", header: t("employee.hired"), sortKey: "hired", sortFirst: "desc",
-      render: (r) => (r.hired_on ? formatDate(r.hired_on) : "—"),
-      csv: (r) => csvDate(r.hired_on),
+      render: (r) => (r.payroll_enabled && r.hired_on ? formatDate(r.hired_on) : "—"),
+      csv: (r) => (r.payroll_enabled ? csvDate(r.hired_on) : ""),
     },
     {
       key: "status", header: t("common.status"), sortKey: "status", sortFirst: "desc",
@@ -166,38 +166,7 @@ export default function Employees() {
     {
       key: "actions", header: "", label: "", align: "right",
       render: (r) => (
-        <RowActions
-          title={r.name}
-          actions={[
-            // No access, no control: a login that outranks the
-            // viewer (the owner's own account seen by an admin)
-            // gets no access or deactivate actions — the server
-            // refuses them anyway.
-            ...(r.login && !r.login.can_manage ? [] : [
-              {
-                // Deep-links the form's Login tab (E-3) — "who can
-                // sign in" is the most common reason to open
-                // somebody's record.
-                label: r.login ? t("employee.manageAccess") : t("employee.addLogin"),
-                perm: "users.update",
-                onClick: () => navigate(`/employees/${r.id}/edit?tab=login`),
-              },
-              r.is_active
-                ? {
-                    label: t("employee.deactivate"), tone: "danger" as const,
-                    perm: "users.update",
-                    onClick: () => setConfirmRow(r),
-                    disabled: busy,
-                  }
-                : {
-                    label: t("employee.reactivate"),
-                    perm: "users.update",
-                    onClick: () => { void toggleActive(r); },
-                    disabled: busy,
-                  },
-            ]),
-          ]}
-        />
+        <RowActions title={r.name} actions={jobsOf(r)} />
       ),
     },
   ];
@@ -208,7 +177,6 @@ export default function Employees() {
 
   const sorted = sortRows(data?.rows ?? [], SORT_KEYS, filters.sort?.key, filters.sort?.direction);
   const shown = pageOf(sorted, filters.page, filters.perPage);
-  const loginOnly = data?.login_only ?? [];
 
   return (
     <PageShell>
@@ -265,20 +233,8 @@ export default function Employees() {
         />
       </Card>
 
-      {loginOnly.length > 0 && (
-        <Section title={t("employee.loginOnlyTitle")} tip={t("employee.loginOnlyBody")}>
-          <Card>
-            <DataTable
-              columns={loginOnlyColumns(t, busy, (u) => { void adoptLogin(u); })}
-              rows={loginOnly}
-              rowKey={(u) => u.user_id}
-              emptyTitle={t("employee.loginOnlyEmpty")}
-            />
-          </Card>
-        </Section>
-      )}
-
-      <StoreInvites />
+      <StoreInvites rows={(invites.data?.rows ?? []).filter((i) => !onALine.has(i.id))} />
+      <MemberJobDialog job={memberJob} onClose={() => setMemberJob(null)} />
 
       <ConfirmDialog
         open={confirmRow != null}
@@ -294,34 +250,38 @@ export default function Employees() {
   );
 }
 
-function LoginCell({ row: r }: { row: EmployeeRow }) {
+function LoginCell({ row: r, invite }: { row: EmployeeRow; invite?: StoreInviteRow }) {
   const t = useT();
-  if (!r.login) return <Pill tone="neutral">{t("employee.noLogin")}</Pill>;
+  const login = r.login;
+  if (!login && !invite) return <Pill tone="neutral">{t("employee.noLogin")}</Pill>;
   return (
-    <>
-      <Pill tone={r.login.role === "employee" ? "neutral" : "accent"}>
-        {accountTypeLabel(r.login.role)}
-      </Pill>{" "}
-      <span>{r.login.username}</span>
-      {/* Name the saved role when there is one — "Shift lead" says
-          more than "Custom access" (R-3). */}
-      {r.login.store_role_name ? (
+    <div className={styles.login}>
+      {!login && invite && (
         <>
-          {" "}
-          <Pill tone="accent">{r.login.store_role_name}</Pill>
-        </>
-      ) : r.login.has_custom_permissions ? (
-        <>
-          {" "}
-          <Pill tone="neutral">{t("employee.customAccess")}</Pill>
-        </>
-      ) : null}
-      {!r.login.is_active && (
-        <>
-          {" "}
-          <Pill tone="neutral">{t("employee.loginInactive")}</Pill>
+          {invite.status === "expired"
+            ? <Pill tone="neutral">{t("employee.inviteExpired")}</Pill>
+            : <Pill tone="warning">{t("employee.invitePending")}</Pill>}
+          <span>{invite.email}</span>
         </>
       )}
-    </>
+      {login && (
+        <>
+          <Pill tone={login.role === "employee" ? "neutral" : "accent"}>
+            {accountTypeLabel(login.role)}
+          </Pill>
+          {/* Nobody typed their name: the line says it once already. */}
+          {login.username !== r.name && <span>{login.username}</span>}
+          {/* Name the saved role when there is one — "Shift lead" says
+              more than "Custom access" (R-3). */}
+          {login.store_role_name
+            ? <Pill tone="accent">{login.store_role_name}</Pill>
+            : login.has_custom_permissions
+              && <Pill tone="neutral">{t("employee.customAccess")}</Pill>}
+          {login.from_other_store
+            && <Pill tone="neutral">{t("employee.fromOtherStore")}</Pill>}
+          {!login.is_active && <Pill tone="neutral">{t("employee.loginInactive")}</Pill>}
+        </>
+      )}
+    </div>
   );
 }
