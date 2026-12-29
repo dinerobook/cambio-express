@@ -91,22 +91,32 @@ export class CsvTooLargeError extends Error {
 
 /** Every row of a paged list, in the list's own order: page 1 first
  *  (it says how many pages there are), then the rest a few at a time.
- *  Refuses before fetching the rest when the list is too large. */
+ *  Refuses before fetching the rest when the list is too large. A list
+ *  that grew meanwhile (register sales come in one by one) has moved a
+ *  row from one page to the next, one twice and one lost: it is read
+ *  again, twice at most. */
 export async function fetchAllPages<T>(
   fetchPage: (page: number, perPage: number) => Promise<CsvPage<T>>,
-  { perPage = CSV_PAGE_SIZE, maxRows = CSV_MAX_ROWS } = {},
+  { perPage = CSV_PAGE_SIZE, maxRows = CSV_MAX_ROWS, again = 2 } = {},
 ): Promise<T[]> {
   const first = await fetchPage(1, perPage);
   const pages = Math.max(1, first.total_pages);
   const total = first.total ?? pages * perPage;
   if (total > maxRows) throw new CsvTooLargeError(total);
   const rest: T[][] = new Array(pages - 1);
+  let moved = false;
   for (let start = 2; start <= pages; start += PARALLEL) {
     const batch = [];
     for (let p = start; p < start + PARALLEL && p <= pages; p += 1) {
-      batch.push(fetchPage(p, perPage).then((r) => { rest[p - 2] = r.rows ?? []; }));
+      batch.push(fetchPage(p, perPage).then((r) => {
+        rest[p - 2] = r.rows ?? [];
+        moved ||= r.total !== first.total;
+      }));
     }
     await Promise.all(batch);
+    if (moved && again > 0) {
+      return fetchAllPages(fetchPage, { perPage, maxRows, again: again - 1 });
+    }
   }
   return [first.rows ?? [], ...rest].flat();
 }

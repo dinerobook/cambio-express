@@ -160,6 +160,8 @@ def _add_sold(db: Session, store_id: int, stocks: dict[int, Stock]) -> None:
                 PosTransactionLine.status == LINE_STATUS_NORMAL,
                 PosTransactionLine.is_fuel.is_(False),
                 PosTransactionLine.pos_code != "",
+                # The books' own: the whole days below are booked ones.
+                PosTransaction.unbooked.is_(False),
                 counts_toward_sales(),
             )
         )

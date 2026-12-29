@@ -15,8 +15,8 @@ import { useT } from "../i18n";
 // trouble. Shared by the admin and employee dashboards; a cashier
 // seeing the void count on their own shift should not have to ask.
 //
-// The block renders nothing at all when the store has never booked
-// a day from a POS: an empty "0 receipts" panel would read as a
+// The block renders nothing at all when the store's register has never
+// sent a transaction: an empty "0 receipts" panel would read as a
 // broken register rather than as "you key your book by hand".
 
 export function RegisterActivityTiles({
