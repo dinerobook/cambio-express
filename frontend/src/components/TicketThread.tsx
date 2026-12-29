@@ -168,7 +168,7 @@ function Bubble({
 }) {
   const cls = [
     styles.bubble,
-    mine ? styles.bubbleMine : styles.bubbleTheirs,
+    mine ? styles.bubbleMine : "",
     staff ? styles.bubbleStaff : "",
   ].filter(Boolean).join(" ");
   return (

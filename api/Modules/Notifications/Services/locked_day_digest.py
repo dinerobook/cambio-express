@@ -32,7 +32,7 @@ from api.Modules.Notifications.Services.recipients import store_email_recipients
 from api.Modules.Notifications.Services.format import fmt_money_2 as _fmt_money_2
 from api.Modules.Notifications.Services.smtp import send_email
 from api.Modules.Notifications.Services.email_text import (
-    EN, email_date, email_language, email_t, over_short_text,
+    email_date, email_language, email_t, over_short_text,
 )
 from api.Modules.Notifications.Services.templates import render_email_template
 from typing import Any
@@ -40,13 +40,6 @@ from api.Core.Clock import utc_now
 
 
 _log = logging.getLogger(__name__)
-
-
-# Subject, body, preheader and push words live in email_text.py
-# ("locked.*"), in English and Spanish; each recipient gets their own
-# language. The English texts keep their old names for importers.
-LOCKED_DAY_SUBJECT = EN["locked.subject"]
-LOCKED_DAY_BODY = EN["locked.body"]
 
 
 def eligible_recipients(db: Session, store: Any) -> list[Any]:

@@ -40,18 +40,11 @@ from api.Modules.Notifications.Services.smtp import send_email
 from api.Modules.Notifications.Services.templates import render_email_template
 from api.Core.Clock import local_today, utc_now
 from api.Modules.Notifications.Services.email_text import (
-    EN, email_date, email_language, email_t, over_short_text,
+    email_date, email_language, email_t, over_short_text,
 )
 
 
 _log = logging.getLogger(__name__)
-
-
-# Subject, body, preheader and push words live in email_text.py
-# ("daily.*"), in English and Spanish; each recipient gets their own
-# language. The English texts keep their old names for importers.
-DAILY_SUMMARY_SUBJECT = EN["daily.subject"]
-DAILY_SUMMARY_BODY = EN["daily.body"]
 
 
 @dataclass

@@ -50,8 +50,8 @@ truth:
 - **Passkey carve-out (FORWARD INVARIANT — not yet implemented).**
   A login's own passkeys are gone (owner, 2026-12-09): Settings →
   Security let people register one, but no sign-in ever used it. The
-  `auth_passkey` table stays, unused (a running database never drops
-  one); the time clock's roster passkeys (`StoreEmployeePasskey`)
+  `auth_passkey` table stays (a person's own data export still lists
+  what was registered before); the time clock's roster passkeys (`StoreEmployeePasskey`)
   are a different thing and stay. If a passkey login is built, it
   brings registration back with it, and when it
   lands, the passkey finish route may grant full access directly after

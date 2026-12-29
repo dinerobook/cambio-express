@@ -100,9 +100,8 @@ Resolution order (R-1 added the per-USER layer on top):
    actions off); unmentioned resources fall through to the
    role's resolved grants. **This is a SECURITY boundary**, and
    the only per-person one: the old per-person module list
-   (`User.module_access`, which only hid nav) went on 2026-12-09
-   and its column is unused. The
-   "custom access" user (e.g. HR + money services but no
+   (`module_access`, which only hid nav) went on 2026-12-09.
+   The "custom access" user (e.g. HR + money services but no
    financials) is expressed here.
 2. Per-store role rules (domain matches) → **per-resource
    overlay**: they govern only the resources they mention. A
@@ -1085,14 +1084,16 @@ Pinned by `test_login_totp_rejects_access_token_used_as_pending`
 and `test_pending_token_rejected_by_authed_endpoint` in
 `test_login_totp_flow.py`.
 
-### Cross-store login + employee carve-out
+### Cross-store login
 
-`/auth/login` accepts a `store_id` (per-store) or no
-`store_id` (cross-store; picks first matching username across
-all stores). The cross-store path **rejects employees** because
-the legacy flow did — employees must use their store's slug-
-scoped page. Pinned by `test_login_cross_store_*` and
-`test_verify_password_cross_store_*` in `test_login_service.py`.
+`/auth/login` signs in at the store it is given;
+`/auth/login-cross-store` finds the store itself. **Every role signs in
+there, employees included** (the old "use your store's sign-in page"
+refusal is gone: there is one sign-in page). The password is checked
+against every login the name could be, never only the first one found;
+when it opens logins of several stores the answer is the choice
+between them (`store_ambiguous`). Pinned by `test_cross_store_login_*`
+in `test_auth_controllers.py`.
 
 
 ### No owner role — every owner is an Admin
@@ -1109,7 +1110,7 @@ store switch. Code: `Services/owner_conversion.py`; tests:
 - **Live owners became Admins at boot** (`convert_owners_to_admins`,
   called from `init_db`, a no-op once none is left): Admin of their
   own store (`User.store_id`, else the lowest linked store) and an
-  Admin member of every other linked store; `module_access`,
+  Admin member of every other linked store;
   `store_role_id` and any per-user overlay cleared; an owner linked to
   nothing is switched off. One `convert_owner_to_admin` superadmin
   audit row per login names what changed, so it can be undone by hand.
@@ -1252,38 +1253,19 @@ so the next login goes through enrollment again.
 > was removed (PR #550); a SPA equivalent has not been built.
 > When/if that endpoint lands, it MUST follow the rules below.
 
-### What IS active today
+### What is active today
 
-Passkeys are a *registered factor* on the user account, not a
-login factor. The active endpoints are:
+A login has no passkeys: Settings → Security let people register one
+until 2026-12-09, but no sign-in ever used it, so the page and its
+routes are gone. The `auth_passkey` table stays: Account → your data
+still lists the ones registered before. The TimeClock
+module has its own passkey assertion flow for cashier clock-in /
+clock-out, which is a separate surface and does NOT bridge to user
+authentication.
 
-- `POST /api/v2/auth/passkeys/register/{begin,finish}` —
-  SPA settings page enrolls a new passkey on the logged-in
-  user.
-- `GET /api/v2/auth/passkeys` — list the user's registered
-  passkeys (metadata only — never the raw credential_id or
-  public_key).
-- `DELETE /api/v2/auth/passkeys/{id}` — remove a passkey
-  (scoped to the authenticated user).
-
-The TimeClock module has its own passkey assertion flow for
-cashier clock-in/clock-out, which is a separate surface and
-does NOT bridge to user authentication.
-
-### TOTP-first rule on registration
-
-Passkey registration for a TOTP-required role REQUIRES that
-the user has already enrolled TOTP:
-
-```python
-# api/Modules/Auth/Controllers/__init__.py :: passkey_register_begin_route
-if needs_totp(user) and not is_enrolled(user):
-    raise HTTPException(403, "Enroll TOTP before adding a passkey.")
-```
-
-This guarantees the user always has a non-passkey backup factor
-in case the passkey device is lost. Pinned by
-`test_passkey_register_begin_rejects_unenrolled_superadmin`.
+If registration comes back with a passkey login, a role that needs TOTP
+must have enrolled TOTP before it adds a passkey, so the person always
+has a second factor when the passkey device is lost.
 
 ### Forward invariant — when passkey login lands
 
@@ -1354,8 +1336,7 @@ because the rpId silently switched.
 
 Every auth endpoint (`/login*` including `/login/totp/enroll/*`,
 `/forgot-password`, `/reset-password`, `/change-password`,
-`/signup`, `/passkeys/register/*`) is bucketed by
-slowapi. The shared
+`/signup`) is bucketed by slowapi. The shared
 singleton is `slow_limiter` in `api/Core/RateLimit.py`. See
 CLAUDE.md invariant #15 for storage backend + test-disable
 semantics.
@@ -1401,8 +1382,7 @@ What needs a security discussion FIRST:
 `tests/Modules/Auth/` covers:
 
 - `test_login_service.py` — `authenticate_password`,
-  `authenticate_password_cross_store`,
-  `verify_password_cross_store`, the permissions matrix.
+  `authenticate_password_cross_store`, the permissions matrix.
 - `test_login_totp_flow.py` — pending-token issuance,
   enroll-start / enroll-finish / enroll-confirm,
   TOTP verify, recovery-code verify, single-use enforcement,
@@ -1452,14 +1432,12 @@ What needs a security discussion FIRST:
 - `test_password_change_service.py` — current-password verify,
   new-password hashing.
 - `test_jwt_issuer.py` — claims shape, expiry, decode.
-- `test_auth_repository.py` — `find_user_by_username`,
-  `find_user_by_username_in_store`.
+- `test_auth_repository.py` — `find_user_by_username_in_store`.
 - `test_sessions_endpoint.py` + `test_sessions_service.py` —
   active-session listing + revocation.
 - `test_auth_invariants.py` — focused regression sweep
   pinning the rules in this doc that weren't otherwise tested
-  end-to-end (role tuple, opaque errors, passkey-register
-  TOTP-first, permissions matrix).
+  end-to-end (role tuple, opaque errors, permissions matrix).
 
 Before changing this module, run:
 

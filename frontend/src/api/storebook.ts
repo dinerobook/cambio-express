@@ -21,8 +21,6 @@ export type StoreBookRegisterItem =
   components["schemas"]["StoreBookRegisterItem"];
 // From the day's transactions (owner, 2026-12-16): a day's sales two
 // ways (S4) and a card line by brand (P5).
-export type StoreBookSalesCheck =
-  components["schemas"]["StoreBookSalesCheck"];
 export type StoreBookCardBrandList =
   components["schemas"]["StoreBookCardBrandList"];
 export type StoreBookCardBrand =

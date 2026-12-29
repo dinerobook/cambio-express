@@ -73,7 +73,6 @@ export async function openBillingPortal(): Promise<PortalResponse> {
   });
 }
 
-export type SubscriptionStore = components["schemas"]["SubscriptionStore"];
 export type SubscriptionAddon = components["schemas"]["SubscriptionAddon"];
 export type SubscriptionSummary = components["schemas"]["SubscriptionSummaryResponse"];
 

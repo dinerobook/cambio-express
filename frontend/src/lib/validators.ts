@@ -19,10 +19,6 @@ import { isValidPhoneNumber, type CountryCode } from "libphonenumber-js";
 
 // ── Strings ────────────────────────────────────────────────
 
-/** Trimmed, non-empty. `label` personalises the message. */
-export const zRequiredString = (label = "This field") =>
-  z.string().trim().min(1, `${label} is required`);
-
 // Pragmatic email shape — one @, a dot in the domain, no spaces. We
 // deliberately don't chase the full RFC 5322 grammar; the real
 // deliverability check is the server + the confirmation email.
@@ -35,50 +31,6 @@ export const zEmailOptional = z
   .refine((v) => v === "" || EMAIL_RE.test(v), {
     message: "Enter a valid email address",
   });
-
-/** Valid email, required. */
-export const zEmailRequired = z
-  .string()
-  .trim()
-  .refine((v) => EMAIL_RE.test(v), { message: "Enter a valid email address" });
-
-// ── Numbers ────────────────────────────────────────────────
-
-/** Digits only. Pass `length` to require an exact count (e.g. a 5-digit
- *  ZIP). Empty passes — wrap with a required check when mandatory. */
-export const zDigitsOnly = (length?: number) =>
-  z.string().trim().refine(
-    (v) =>
-      v === "" ||
-      (/^\d+$/.test(v) && (length === undefined || v.length === length)),
-    {
-      message:
-        length !== undefined ? `Enter exactly ${length} digits` : "Numbers only",
-    },
-  );
-
-/** Coerced positive whole number (`<input type="number">` gives a string). */
-export const zPositiveInt = z.coerce
-  .number()
-  .int("Must be a whole number")
-  .positive("Must be greater than 0");
-
-/** Money amount — coerced number > 0. */
-export const zMoneyPositive = z.coerce
-  .number()
-  .positive("Must be greater than 0");
-
-/** A fraction in [0, 1] — e.g. a tax rate stored as 0.01 = 1%. */
-export const zFraction = z.coerce
-  .number()
-  .min(0, "Must be 0 or more")
-  .max(1, "Must be 1.0 (100%) or less");
-
-// ── Choice / date ──────────────────────────────────────────
-
-/** A dropdown that must be chosen (non-empty value). */
-export const zRequiredSelect = (label = "Selection") =>
-  z.string().min(1, `${label} is required`);
 
 // ── Phone ──────────────────────────────────────────────────
 
@@ -106,12 +58,6 @@ export const zPhoneOptional = z
   .refine((v) => v === "" || isValidPhone(v), {
     message: "Enter a valid phone number",
   });
-
-/** Valid phone (E.164), required. */
-export const zPhoneRequired = z
-  .string()
-  .trim()
-  .refine((v) => isValidPhone(v), { message: "Enter a valid phone number" });
 
 // ── Helpers for plain (non-RHF) forms ──────────────────────
 

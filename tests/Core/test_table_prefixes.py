@@ -20,6 +20,11 @@ from api.Core.Schema import (
 )
 from tests._app import db
 
+# Renamed by the migration, dropped later (``c3f9e1b7d5a2``).
+DROPPED_SINCE = {
+    "retail_lottery_game", "retail_lottery_pack", "retail_lottery_day_count",
+}
+
 _REPO = Path(__file__).resolve().parents[2]
 _MIGRATION = (
     _REPO / "alembic" / "versions" / "c4a9e7d21f08_area_prefix_every_table.py"
@@ -106,8 +111,9 @@ def test_migration_targets_are_exactly_the_model_tables():
         assert any(t.startswith(p) for p in AREAS), (
             f"{t} is neither renamed by the migration nor already prefixed"
         )
-    # …and nothing is renamed INTO a name no model uses.
-    assert renamed_to <= model_tables, sorted(renamed_to - model_tables)
+    # …and nothing is renamed INTO a name no model uses, but the tables
+    # dropped since.
+    assert renamed_to - model_tables == DROPPED_SINCE
     # No old name survives as a model table.
     assert not (renamed_from & model_tables), sorted(renamed_from & model_tables)
 
@@ -147,6 +153,8 @@ def test_index_names_follow_the_renamed_tables():
     mig = _load_migration()
     stale = []
     for old, new in mig.RENAMES:
+        if new in DROPPED_SINCE:
+            continue
         for ix in insp.get_indexes(new):
             name = ix.get("name") or ""
             if name.startswith(f"ix_{old}_"):

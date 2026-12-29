@@ -7,8 +7,7 @@
   declared OFF in `DEFAULT_FEATURE_FLAGS` and resolved with
   `opt_in_flag_enabled` (never fails open). It reaches the SPA through
   `features` on `/auth/session-status` (`OPT_IN_NAV_FLAG_KEYS` in
-  `api/Modules/Billing/Services/feature_flags.py`); a person's
-  `module_access` list does not hide it.
+  `api/Modules/Billing/Services/feature_flags.py`).
 - Nothing outside this module reads these tables (the one exception:
   the bell's read-only "CTR due", see "CTR"), and this module writes
   nothing outside them except operator-audit rows.

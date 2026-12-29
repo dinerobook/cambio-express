@@ -46,9 +46,6 @@ class FuelGrade(Base):
     kind: Mapped[str] = mapped_column(
         String(10), nullable=False, default=TANK, server_default=TANK,
     )
-    sort_order: Mapped[int] = mapped_column(
-        Integer, nullable=False, default=0, server_default="0",
-    )
     created_at: Mapped[datetime | None] = mapped_column(
         DateTime, default=utc_now,
     )

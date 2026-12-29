@@ -1,5 +1,5 @@
 """Superadmin — Pydantic request/response schemas."""
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict
 
 from api.Modules.Superadmin.Requests.discounts import (
     DiscountCodeListResponse,

@@ -102,13 +102,12 @@ def seed_default_types(db: Session) -> int:
             ))
     have = {str(k) for (k,) in db.query(DepartmentType.key).all()}
     added = 0
-    for key, name, group, mode, tax, inv, neg, margin, order in DEFAULT_DEPARTMENT_TYPES:
+    for key, name, group, mode, tax, neg, order in DEFAULT_DEPARTMENT_TYPES:
         if key in have:
             continue
         db.add(DepartmentType(
             key=key, name=name, group_key=group, revenue_mode=mode,
-            allow_tax=tax, default_track_inventory=inv,
-            allow_negative_sales=neg, enable_margin=margin, sort_order=order,
+            allow_tax=tax, allow_negative_sales=neg, sort_order=order,
             book_side="out" if key in OUT_SIDE_TYPES else "in",
             book_line=DEFAULT_BOOK_LINES.get(key),
             commission_rate=DEFAULT_COMMISSIONS.get(key),

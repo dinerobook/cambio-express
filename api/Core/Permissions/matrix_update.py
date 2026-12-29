@@ -135,22 +135,11 @@ def apply_matrix_reset(
 
 # ── Answers ───────────────────────────────────────────────────────
 # Documented with ``response_model=None, responses={200: {"model": …}}``
-# on the routes: the dicts ``get_permission_matrix`` /
-# ``get_global_matrix`` build go out unchanged, and the test suite's
-# response contract proves they have exactly these fields.
+# on the routes: the dicts ``get_permission_matrix`` builds go out
+# unchanged, and the test suite's response contract proves they have
+# exactly these fields.
 
 RoleGrid = dict[str, dict[str, bool]]
-
-
-class GlobalPermissionMatrix(BaseModel):
-    """``get_global_matrix()`` — the layer every store inherits."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    roles: list[str]
-    resources: list[str]
-    actions: list[str]
-    matrix: dict[str, RoleGrid]
 
 
 class StorePermissionMatrix(BaseModel):

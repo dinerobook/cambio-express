@@ -235,23 +235,6 @@ class TestOptIn:
         _flag(test_store_id, True)
         assert "check_desk" in client.get(url, headers=h).json()["features"]
 
-    def test_a_leftover_module_list_hides_nothing(self, client, on):
-        """The per-person module list went (owner, 2026-12-09): a value
-        left on a login hides no module, this one included."""
-        from api.Modules.Tenancy.Models import User
-        c, jwt = make_employee_client(on, username_suffix="limited")
-        url = "/api/v2/auth/session-status"
-        before = client.get(url, headers=_h(jwt)).json()["features"]
-        with db_session():
-            u = db.session.query(User).filter(
-                User.username.like("limited_%"),
-            ).first()
-            u.module_access = "module_price_book"
-            db.session.commit()
-        after = client.get(url, headers=_h(jwt)).json()["features"]
-        assert "check_desk" in after
-        assert sorted(after) == sorted(before)
-
     def test_unrelated_flag_stays_untouched(self, client, admin):
         """The old module_check_cashing (Returned checks) is a different
         switch and stays on."""

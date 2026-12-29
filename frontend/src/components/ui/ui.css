@@ -5,7 +5,7 @@
  * these via className so inline styles can stay declarative.
  *
  * Honors the global `prefers-reduced-motion: reduce` rule at the
- * bottom of static/content.css — those rules strip animations +
+ * bottom of src/styles.css — it strips animations +
  * transitions on every element, so we don't need to repeat them
  * per class. Don't write inline `style={{transition: ...}}` that
  * bypasses that rule.
@@ -16,9 +16,7 @@
  *   --ds-dur-slow: 200ms  — page entry, modal fade-scale
  *
  * Easing:
- *   --ds-ease:        ease-out (default)
- *   --ds-ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1) — for
- *                     "settle" feel on cards (gentle overshoot)
+ *   --ds-ease:        ease-out
  */
 
 :root {
@@ -26,7 +24,6 @@
   --ds-dur-base:   150ms;
   --ds-dur-slow:   200ms;
   --ds-ease:        cubic-bezier(0.4, 0, 0.2, 1);
-  --ds-ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 /* ── Cards: subtle hover affordance on interactive cards ──── */

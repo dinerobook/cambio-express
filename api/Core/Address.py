@@ -164,16 +164,6 @@ def update_address(obj: Any, **given: str | None) -> bool:
     return True
 
 
-class UsAddressPatch(BaseModel):
-    """The five parts on an edit body: a part left out (None) stays as
-    it is."""
-    address:       str | None = Field(None, max_length=LINE_MAX)
-    address_line2: str | None = Field(None, max_length=LINE_MAX)
-    city:          str | None = Field(None, max_length=CITY_MAX)
-    state:         str | None = Field(None, max_length=2)
-    zip_code:      str | None = Field(None, max_length=10)
-
-
 class UsAddressFields(BaseModel):
     """The five parts on a request body (all optional; ``clean_address``
     checks them)."""
@@ -182,15 +172,6 @@ class UsAddressFields(BaseModel):
     city:          str = Field("", max_length=CITY_MAX)
     state:         str = Field("", max_length=2)
     zip_code:      str = Field("", max_length=10)
-
-
-class UsAddressRow(BaseModel):
-    """The five parts on a response row, plus the one-line form."""
-    address:       str = ""
-    address_line2: str = ""
-    city:          str = ""
-    state:         str = ""
-    zip_code:      str = ""
 
 
 def address_row(obj: Any) -> dict[str, str]:
@@ -204,7 +185,7 @@ def address_row(obj: Any) -> dict[str, str]:
 
 __all__ = [
     "ADDRESS_PARTS", "AddressError", "CITY_MAX", "LINE_MAX", "US_STATES",
-    "UsAddress", "UsAddressFields", "UsAddressPatch", "UsAddressRow",
+    "UsAddress", "UsAddressFields",
     "address_of", "address_row", "clean_address", "clean_zip",
     "format_address", "set_address", "update_address",
 ]

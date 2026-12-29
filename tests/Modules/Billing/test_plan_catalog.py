@@ -3,8 +3,7 @@ prices. Pure functions, no DB."""
 import pytest
 
 from api.Modules.Billing.Services import (
-    PAID_PLAN_KEYS, PLAN_CATALOG, plan_key, plan_label,
-    plan_monthly_cents, plan_price_cents, plan_price_label,
+    PLAN_CATALOG, plan_key, plan_label, plan_price_label,
 )
 
 
@@ -26,13 +25,6 @@ def test_yearly_prices_are_the_advertised_two_months_free():
         monthly = PLAN_CATALOG[base]["price_cents"]
         yearly = PLAN_CATALOG[f"{base}_yearly"]["price_cents"]
         assert yearly == monthly * 10
-
-
-def test_paid_plan_keys_are_all_billable():
-    assert set(PAID_PLAN_KEYS) <= set(PLAN_CATALOG)
-    for key in PAID_PLAN_KEYS:
-        assert PLAN_CATALOG[key]["price_cents"] > 0
-        assert PLAN_CATALOG[key]["cycle"] in ("monthly", "yearly")
 
 
 # ── plan_key ─────────────────────────────────────────────────
@@ -79,23 +71,3 @@ def test_plan_price_label_shows_the_right_period():
     assert plan_price_label("trial", "") == ""
     assert plan_price_label("inactive", "") == ""
     assert plan_price_label("nonsense", "") == ""
-
-
-def test_plan_price_cents_is_the_period_price():
-    assert plan_price_cents("pro", "yearly") == 45_000
-    assert plan_price_cents("pro", "monthly") == 4_500
-    assert plan_price_cents("trial", "") == 0
-    assert plan_price_cents("nonsense", "") == 0
-
-
-def test_plan_monthly_cents_amortises_yearly_plans():
-    """Yearly plans normalise to /12 so plans on different cadences
-    can be summed into one recurring figure."""
-    assert plan_monthly_cents("basic", "monthly") == 3_500
-    assert plan_monthly_cents("basic", "yearly") == round(35_000 / 12)
-    assert plan_monthly_cents("pro", "yearly") == round(45_000 / 12)
-    # A yearly plan is always cheaper per month than the monthly one.
-    assert plan_monthly_cents("pro", "yearly") < plan_monthly_cents(
-        "pro", "monthly",
-    )
-    assert plan_monthly_cents("trial", "") == 0

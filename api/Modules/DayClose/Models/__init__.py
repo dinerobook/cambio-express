@@ -50,32 +50,31 @@ from api.Core.Clock import utc_now
 # only where the daily book still places a type's sales by its key
 # (``StoreBook/Services/accounts.TYPE_LINES``) until the chart of
 # accounts takes that over.
-# key, name, group, revenue mode, allow tax, track inventory by
-# default, negative sales, margin, sort order. The migrations
-# ``d5f1b8c3a7e9``, ``e4b9c7a1d3f6`` and ``b6e3a9d1c7f4`` spell the same
-# rows out (a test keeps them equal).
-DEFAULT_DEPARTMENT_TYPES: tuple[tuple[str, str, str, str, bool, bool, bool, bool, int], ...] = (
-    ("merchandise", "Merchandise", "merchandise", "full_sale", True, True, True, True, 10),
-    ("fuel", "Fuel", "fuel", "full_sale", True, True, True, False, 20),
-    ("lottery_sell", "Lottery Sales", "lottery", "commission_only", False, False, False, False, 30),
-    ("lottery_cash", "Lottery Paid Out", "lottery", "commission_only", False, False, True, False, 40),
-    ("lotto_sell", "Lotto Sales", "lottery", "commission_only", False, False, False, False, 50),
-    ("lotto_cash", "Lotto Paid Out", "lottery", "commission_only", False, False, True, False, 60),
-    ("money_order", "Money order", "services", "pass_through", False, False, False, False, 70),
-    ("money_order_fee", "Money order fee", "services", "full_sale", False, False, False, False, 80),
-    ("money_transfer", "Money transfer", "services", "pass_through", False, False, False, False, 90),
-    ("money_transfer_fee", "Money transfer fee", "services", "full_sale", False, False, False, False, 100),
-    ("check_cash_fee", "Check cashing fee", "services", "full_sale", False, False, False, False, 110),
-    ("service", "Other service", "services", "full_sale", True, False, False, False, 120),
-    ("misc", "Misc", "misc", "full_sale", True, False, True, False, 130),
+# key, name, group, revenue mode, allow tax, negative sales, sort order.
+# The migrations ``d5f1b8c3a7e9``, ``e4b9c7a1d3f6`` and ``b6e3a9d1c7f4``
+# spell the same rows out (a test keeps them equal).
+DEFAULT_DEPARTMENT_TYPES: tuple[tuple[str, str, str, str, bool, bool, int], ...] = (
+    ("merchandise", "Merchandise", "merchandise", "full_sale", True, True, 10),
+    ("fuel", "Fuel", "fuel", "full_sale", True, True, 20),
+    ("lottery_sell", "Lottery Sales", "lottery", "commission_only", False, False, 30),
+    ("lottery_cash", "Lottery Paid Out", "lottery", "commission_only", False, True, 40),
+    ("lotto_sell", "Lotto Sales", "lottery", "commission_only", False, False, 50),
+    ("lotto_cash", "Lotto Paid Out", "lottery", "commission_only", False, True, 60),
+    ("money_order", "Money order", "services", "pass_through", False, False, 70),
+    ("money_order_fee", "Money order fee", "services", "full_sale", False, False, 80),
+    ("money_transfer", "Money transfer", "services", "pass_through", False, False, 90),
+    ("money_transfer_fee", "Money transfer fee", "services", "full_sale", False, False, 100),
+    ("check_cash_fee", "Check cashing fee", "services", "full_sale", False, False, 110),
+    ("service", "Other service", "services", "full_sale", True, False, 120),
+    ("misc", "Misc", "misc", "full_sale", True, True, 130),
     # Three a person never sees named: money taken for others that is no
     # money order or transfer (bills, gift cards), and a service sold
     # for a commission.
-    ("other_money", "Bills and other money", "services", "pass_through", False, False, False, False, 140),
-    ("commission_sale", "Commission sales", "services", "commission_only", True, False, False, False, 150),
+    ("other_money", "Bills and other money", "services", "pass_through", False, False, 140),
+    ("commission_sale", "Commission sales", "services", "commission_only", True, False, 150),
     # Out, and nobody's sale: cash given for a check, a transfer paid to
     # its receiver. Without it such a payout would lower the store's sales.
-    ("money_paid_out", "Money paid out for others", "services", "pass_through", False, False, True, False, 160),
+    ("money_paid_out", "Money paid out for others", "services", "pass_through", False, True, 160),
 )
 # The type a service gets when the store keeps only a percent of it and
 # its name says no other: the whole sale goes on the Daily book, only
@@ -156,14 +155,9 @@ class DepartmentType(Base):
     # never follows it, and a COMMISSION(<type>) formula reads that one).
     commission_rate = Column(Float, nullable=True)
     allow_tax   = Column(Boolean, nullable=False, default=True, server_default=true())
-    # This and ``enable_margin``: read by nothing since 2026-12-23.
-    default_track_inventory = Column(
-        Boolean, nullable=False, default=False, server_default=false(),
-    )
     allow_negative_sales = Column(
         Boolean, nullable=False, default=False, server_default=false(),
     )
-    enable_margin = Column(Boolean, nullable=False, default=False, server_default=false())
     # Which Daily book column a store's line for this type sits in:
     # ``in`` (Sales, money in) or ``out`` (Tenders, money paid out; the
     # register reports such a department as a minus amount, which the
@@ -230,20 +224,6 @@ class Department(Base):
     # sold on keep their numbers.
     is_active  = Column(Boolean, default=True, nullable=False)
     created_at = Column(DateTime, default=utc_now)
-    # Left the form with every field Gilbarco does not have (owner,
-    # 2026-12-23). Nothing sets or reads them; a later migration drops
-    # them (`BACKLOG.md`).
-    parent_id  = Column(
-        Integer, ForeignKey("retail_department.id"), nullable=True, index=True,
-    )
-    sort_order = Column(Integer, nullable=False, default=0)
-    track_inventory = Column(Boolean, nullable=False, default=False, server_default=false())
-    retail_margin = Column(Float, nullable=True)
-    min_ring_cents = Column(BigInteger, nullable=True)
-    max_ring_cents = Column(BigInteger, nullable=True)
-    age_time_restricted = Column(Boolean, nullable=False, default=False, server_default=false())
-    import_to_deli = Column(Boolean, nullable=False, default=False, server_default=false())
-    pos_icon   = Column(String(40), nullable=False, default="", server_default="")
     __table_args__ = (UniqueConstraint("store_id", "name"),)
 
 
