@@ -91,6 +91,13 @@ def test_only_what_was_retired_goes_and_it_can_come_back_empty(database):
         c.exec_driver_sql(
             "INSERT INTO retail_lottery_game (store_id, game_number, name) "
             "VALUES (1, '2417', 'Lucky')")
+        for key in ("multi_store_owner", "bank_sync"):
+            c.exec_driver_sql(
+                "INSERT INTO billing_feature_flag (key, label, "
+                f"enabled_by_default) VALUES ('{key}', 'A switch', 1)")
+            c.exec_driver_sql(
+                "INSERT INTO billing_store_feature_override (store_id, "
+                f"flag_key, enabled) VALUES (1, '{key}', 0)")
     before = _rows(engine)
     shape = _shape(engine)
 
@@ -103,6 +110,11 @@ def test_only_what_was_retired_goes_and_it_can_come_back_empty(database):
             c["name"] for c in insp.get_columns(table)}
     assert _shape(engine) == shape
     assert _rows(engine) == before
+    # The owner overview's switch goes, every other one stays.
+    with engine.connect() as c:
+        for table, column in m._SWITCH_ROWS:
+            keys = c.execute(text(f"SELECT {column} FROM {table}")).scalars()
+            assert list(keys) == ["bank_sync"]
 
     run("downgrade", m.down_revision)
     insp = inspect(engine)

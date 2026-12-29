@@ -19,7 +19,13 @@ started. That release is gone, and no model maps any of them:
   daily job, and the superadmin's "what would be deleted" button on
   Billing. No sign-in, page or register upload ever read them.
 
-The downgrade makes every column and table again, empty.
+* The switch of the owner overview, ``multi_store_owner``, out of the
+  registry since 2026-12-04: a switch only the database knows is still
+  listed on the superadmin's store page, and this one does nothing. Its
+  row goes, with what any store had said about it.
+
+The downgrade makes every column and table again, empty; the switch
+stays gone.
 
 Idempotent. A migration never imports application code.
 
@@ -67,6 +73,12 @@ _COUNTS = (
     "money_order_count", "money_transfer_count", "bill_pay_count",
     "coupon_count", "atm_withdrawal_count", "atm_rejected_count",
 )
+# (table, column) that name a switch, and the one that goes.
+_SWITCH_ROWS = (
+    ("billing_store_feature_override", "flag_key"),
+    ("billing_feature_flag", "key"),
+)
+_SWITCH = "multi_store_owner"
 # Children first.
 _TABLES = (
     "retail_lottery_day_sheet", "retail_lottery_day_count",
@@ -117,6 +129,10 @@ def upgrade() -> None:
     for table in _TABLES:
         if insp.has_table(table):
             op.drop_table(table)
+    for table, column in _SWITCH_ROWS:
+        if insp.has_table(table):
+            rows = sa.table(table, sa.column(column))
+            op.execute(sa.delete(rows).where(rows.c[column] == _SWITCH))
 
 
 def downgrade() -> None:
