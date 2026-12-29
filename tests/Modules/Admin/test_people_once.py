@@ -300,6 +300,18 @@ def test_an_invite_to_a_persons_email_is_that_persons(
     assert mine["payroll_enabled"] is True
 
 
+def test_an_invite_to_a_shared_email_is_nobodys_line(
+    client, test_store_id, links,
+):
+    tok = login_admin(client, test_store_id)
+    lines = [_line(test_store_id, name, email="shop@x.com")
+             for name in ("Maria", "Jose")]
+    assert _invite(client, tok, "shop@x.com")["store_employee_id"] is None
+    out = _join(client, links[-1], full_name="Omar Khan")
+    mine = _of(test_store_id, out["user_id"])
+    assert mine["id"] not in lines and mine["name"] == "Omar Khan"
+
+
 def test_a_person_from_another_store_is_one_line_here_too(
     client, test_store_id, links,
 ):
@@ -368,17 +380,30 @@ def test_start_joins_the_same_email(client, test_store_id):
 
 
 def test_start_does_not_join_a_shared_email(client, test_store_id):
-    """The shop's own email typed on two people, and the Admin's login
-    with it: whose it is cannot be told."""
+    """A family's email typed on two people, and the Admin's login with
+    it: whose it is cannot be told."""
     shop = "shop@x.com"
-    maria = _line(test_store_id, "Maria", email=shop, phone="3055550001")
-    jose = _line(test_store_id, "Jose", email=shop)
+    maria = _line(test_store_id, "Maria Khan", email=shop, phone="3055550001")
+    jose = _line(test_store_id, "Jose Khan", email=shop)
     omar = _login(test_store_id, shop, name="Omar Khan", role="admin")
     _start()
     assert _of(test_store_id, omar)["name"] == "Omar Khan"
     left = {e["id"]: e for e in _lines(test_store_id)}
     assert left[maria]["user_id"] is None and left[jose]["user_id"] is None
     assert left[maria]["phone"] == "3055550001"
+
+
+def test_start_gives_two_logins_of_one_email_a_line_each(client, test_store_id):
+    """Old usernames beside one email: the second never takes the first
+    one's line, whatever the names have in common."""
+    line = _line(test_store_id, "Ana Ruiz", email="family@x.com", hourly_rate=9)
+    one, two = [
+        _login(test_store_id, username, email="family@x.com", name=name)
+        for username, name in (("ana_r", "Ana Ruiz"), ("ana_d", "Ana Diaz"))
+    ]
+    _start()
+    assert _of(test_store_id, one)["id"] == line
+    assert _of(test_store_id, two)["name"] == "Ana Diaz"
 
 
 @pytest.mark.parametrize("line, login, one_person", [

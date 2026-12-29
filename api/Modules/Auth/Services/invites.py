@@ -215,11 +215,11 @@ def create_invite(
         saved = _saved_role(db, store_id, role, store_role_id)
     except RoleNotFoundError:
         raise InviteError(404, "Role not found", field="role")
-    # Nobody named, but the email is that of a person at the store who
+    # Nobody named, but the email is that of one person at the store who
     # has no login: the invite is theirs (one person, one line).
-    from api.Modules.Admin.Services.employees import person_with_email
+    from api.Modules.Admin.Services.employees import line_waiting_for
     record = _invite_record(db, store_id, store_employee_id) or (
-        person_with_email(db, store_id, clean, without_login=True)
+        line_waiting_for(db, store_id, clean, None)
     )
     holders = logins_for_email(db, clean)
     if any(works_at(db, u, store_id) for u in holders):

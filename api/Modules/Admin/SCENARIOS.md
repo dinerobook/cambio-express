@@ -23,6 +23,7 @@ Written `File: title`, a test is a page test (`File.test.tsx`).
 | The email is on somebody of another name | Refused, and it says who: a login is never put on another person | `test_a_login_is_never_put_on_somebody_else` |
 | Somebody joins by an invite that named nobody | One new line, payroll off | `test_joining_by_an_invite_makes_one_line` |
 | An invite is sent to the email of a person with no login | It is that person's invite | `test_an_invite_to_a_persons_email_is_that_persons` |
+| To an email two people have | Nobody is guessed at: a line of its own | `test_an_invite_to_a_shared_email_is_nobodys_line` |
 | A person of another store accepts | One line here; their own store and profile unchanged | `test_a_person_from_another_store_is_one_line_here_too` |
 | They accept an invite made for a person already on the list | That line, not a second | `test_a_person_from_another_store_takes_the_line_the_invite_was_for` |
 
@@ -32,6 +33,7 @@ Written `File: title`, a test is a page test (`File.test.tsx`).
 | A login without a line, at the next start | It gets one, payroll off | `test_start_gives_every_old_login_its_line` |
 | A line with the same email and no login | Joined | `test_start_joins_the_same_email` |
 | Two lines with that email (the shop's own) | Nobody is guessed at | `test_start_does_not_join_a_shared_email` |
+| Two old logins with one email | The line is the first one's; the second gets its own | `test_start_gives_two_logins_of_one_email_a_line_each` |
 | One line with it, of another name | Two people; one word in common, or no name, is the same person | `test_start_reads_the_names_beside_one_email` |
 | Any join | The log says so, and keeps a phone that is not shown any more | `test_start_writes_a_join_in_the_log` |
 | The line is switched off | Joined, and still off | `test_start_leaves_a_switched_off_person_off` |
