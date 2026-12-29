@@ -11,7 +11,7 @@
    stacked on a narrow window. */
 .layout {
   display: grid;
-  grid-template-columns: minmax(18rem, 26rem) minmax(0, 1fr);
+  grid-template-columns: minmax(18rem, 26rem) minmax(0, 40rem);
   gap: 1.25rem;
   align-items: start;
 }

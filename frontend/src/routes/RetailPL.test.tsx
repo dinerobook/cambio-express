@@ -156,12 +156,12 @@ describe("Retail P&L", () => {
     await screen.findAllByText("$2,050.00");
     await userEvent.click(screen.getByRole("button", { name: "+ Add amount" }));
     const dialog = within(await screen.findByRole("dialog"));
-    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Add amount" }));
     expect(dialog.getByText("Pick what the money was for.")).toBeInTheDocument();
     expect(dialog.getByText("Type an amount above zero.")).toBeInTheDocument();
     await userEvent.selectOptions(dialog.getByLabelText(/What was it for/), "Goods bought for the store");
     await userEvent.type(dialog.getByLabelText(/Amount/), "1250.50");
-    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Add amount" }));
     await waitFor(() => expect(callsTo(calls, "POST /api/v2/retail-pl/entries")).toHaveLength(1));
     expect(callsTo(calls, "POST /api/v2/retail-pl/entries")[0].body).toEqual({
       slug: "goods", day: "2026-11-30", amount_cents: 125_050, note: "",
@@ -268,10 +268,10 @@ describe("Retail P&L", () => {
       dialog.getByLabelText(/What was it for/), "Rent, payroll or something else…",
     );
     await userEvent.type(dialog.getByLabelText(/Amount/), "900");
-    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Add amount" }));
     expect(dialog.getByText("Type a name.")).toBeInTheDocument();
     await userEvent.type(dialog.getByLabelText(/Its name/), " Payroll ");
-    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Add amount" }));
     await waitFor(() => expect(callsTo(calls, "POST /api/v2/retail-pl/entries")).toHaveLength(1));
     expect(callsTo(calls, "POST /api/v2/retail-pl/entries")[0].body).toEqual({
       slug: "new_expense", new_name: "Payroll", day: "2026-11-30",

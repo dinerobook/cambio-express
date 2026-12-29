@@ -134,7 +134,7 @@ export default function FuelInvoices() {
             title={t("fuel.inv.noTanksTitle")}
             body={t("fuel.inv.noTanksBody")}
             cta={(
-              <ButtonLink to="/fuel/grades" perm="fuel_setup.update" tone="primary" size="sm">
+              <ButtonLink to="/fuel/grades" perm="fuel_setup.update" tone="primary">
                 {t("fuel.empty.cta")}
               </ButtonLink>
             )}
@@ -330,7 +330,11 @@ function InvoiceModal({ row, tanks, readOnly, onClose, onSaved }: {
           <Button tone="secondary" onClick={onClose} disabled={busy}>
             {readOnly ? t("common.close") : t("common.cancel")}
           </Button>
-          {!readOnly && <Button type="submit" busy={busy}>{t("common.save")}</Button>}
+          {!readOnly && (
+            <Button type="submit" busy={busy}>
+              {t(row ? "common.save" : "fuel.inv.addTitle")}
+            </Button>
+          )}
         </ModalActions>
       </form>
     </Modal>

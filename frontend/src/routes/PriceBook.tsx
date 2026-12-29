@@ -188,7 +188,7 @@ function ItemsTab({ add }: { add: ReactNode }) {
       csv: (i) => csvMoney(i.price),
     },
     {
-      key: "cost", header: t("pb.colCost"), align: "right", sortKey: "cost", sortFirst: "desc",
+      key: "cost", header: t("item.costOfOne"), align: "right", sortKey: "cost", sortFirst: "desc",
       render: (i) => (i.cost > 0 ? fmtMoney2(i.cost) : "—"),
       csv: (i) => (i.cost > 0 ? csvMoney(i.cost) : ""),
     },

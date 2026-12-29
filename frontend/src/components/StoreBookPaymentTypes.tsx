@@ -160,7 +160,7 @@ export default function StoreBookPaymentTypes({
               aria-label={t("pay.placeAria", { code: r.code })}
               onChange={(e) => edit(r, { place: e.target.value as StoreBookPaymentPlace })}
             >
-              {place == null && <option value="" disabled>{t("pay.place.choose")}</option>}
+              {place == null && <option value="" disabled>{t("common.selectPlaceholder")}</option>}
               {PAYMENT_PLACES.map((p) => (
                 <option key={p} value={p}>{t(placeOption(p))}</option>
               ))}

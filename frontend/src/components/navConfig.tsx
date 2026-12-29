@@ -439,7 +439,7 @@ export const NAV: NavGroup[] = [
       // The Daily book lines a store can start with, basic to advanced
       // (owner, 2026-12-22).
       { to: "/superadmin/starter-lines", label: "Starting lines", icon: iconRollup(), desc: "Ready-made Daily book lines for retail stores." },
-      // The products every store shares, by barcode (owner, 2026-12-25).
+      // The products every store shares, by UPC (owner, 2026-12-25).
       { to: "/superadmin/products", label: "Products", icon: iconPriceBook(), desc: "Names and sizes every store's scan fills in." },
       { to: "/superadmin/banks", label: "Banks", icon: iconBank(), desc: "Banks a store can pick, with their rules." },
       { to: "/account/sessions",         label: "Devices",       icon: iconDevice(),      desc: "Signed-in devices and sessions." },
@@ -989,7 +989,7 @@ function iconInvoice() {
   );
 }
 function iconPriceBook() {
-  // A price tag with a barcode — items + prices.
+  // A price tag with bars — items + prices.
   return (
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"
       stroke="currentColor" strokeWidth="2" strokeLinecap="round"

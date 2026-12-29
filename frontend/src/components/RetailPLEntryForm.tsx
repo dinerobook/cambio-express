@@ -88,7 +88,7 @@ export function RetailPLEntryForm({ row, options, day, onClose, onSaved }: {
           error={tried && !slug ? t("rpl.entry.whatNeeded") : undefined}
         >
           <Select value={slug} disabled={busy} onChange={(e) => setSlug(e.target.value)}>
-            <option value="" disabled>{t("rpl.entry.pick")}</option>
+            <option value="" disabled>{t("common.selectPlaceholder")}</option>
             {gone && <option value={row.slug}>{entryKindName(row.slug, row.name)}</option>}
             {groups.map((g) => (
               <optgroup key={g.label} label={g.label}>
@@ -132,7 +132,7 @@ export function RetailPLEntryForm({ row, options, day, onClose, onSaved }: {
         </Field>
         <ModalActions>
           <Button tone="secondary" onClick={onClose} disabled={busy}>{t("common.cancel")}</Button>
-          <Button type="submit" busy={busy}>{t("common.save")}</Button>
+          <Button type="submit" busy={busy}>{t(row ? "common.save" : "rpl.addTitle")}</Button>
         </ModalActions>
       </form>
     </Modal>

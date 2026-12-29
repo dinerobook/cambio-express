@@ -308,7 +308,7 @@ export default function FuelDay() {
             title={t("fuel.empty.title")}
             body={t("fuel.empty.body")}
             cta={(
-              <ButtonLink to="/fuel/grades" perm="fuel_setup.update" tone="primary" size="sm">
+              <ButtonLink to="/fuel/grades" perm="fuel_setup.update" tone="primary">
                 {t("fuel.empty.cta")}
               </ButtonLink>
             )}

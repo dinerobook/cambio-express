@@ -310,10 +310,10 @@ describe("POS transactions", () => {
     renderRoute(<Transactions />, { path: "/transactions" });
     await screen.findByText("T-1001");
     await user.click(screen.getByRole("button", { name: "Open transaction T-1001" }));
-    expect(await screen.findByText(/This transaction was re-read from the register/)).toBeInTheDocument();
+    expect(await screen.findByText("This transaction was read again")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Back to transactions" }));
-    await waitFor(() => expect(screen.queryByText(/re-read from the register/)).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByText("This transaction was read again")).not.toBeInTheDocument());
   });
 
   it("names cashiers in a popup and saves only what changed", async () => {

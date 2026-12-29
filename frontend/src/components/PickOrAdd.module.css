@@ -1,5 +1,10 @@
 /* A picker and the button that adds to its list (PickOrAdd.tsx). */
 
+.box {
+  container-type: inline-size;
+  min-width: 0;
+}
+
 .pick {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -12,4 +17,16 @@
 .add {
   margin-top: 1.685rem;
   min-height: 2.75rem !important;
+}
+
+/* A phone: the picked name whole, the button under it. */
+@container (max-width: 19rem) {
+  .pick {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .add {
+    margin-top: 0;
+    justify-self: start;
+  }
 }

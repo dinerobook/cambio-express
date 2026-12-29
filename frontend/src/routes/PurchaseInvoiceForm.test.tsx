@@ -147,7 +147,7 @@ async function type(user: ReturnType<typeof userEvent.setup>, el: HTMLElement, t
   await user.type(el, text);
 }
 /** The popup of a new item. */
-const popup = async () => within(await screen.findByRole("dialog", { name: /^(New|Add new) item$/ }));
+const popup = async () => within(await screen.findByRole("dialog", { name: /^Add (as a )?new item$/ }));
 type Popup = Awaited<ReturnType<typeof popup>>;
 const field = (dialog: Popup, name: string) => dialog.getByLabelText(new RegExp(`^${name}`));
 /** The button on the line of a new code. */
@@ -1123,7 +1123,7 @@ describe("a credit memo", () => {
   ])("a note leaves its money as it was saved: %s", async (_what, tax, total) => {
     const user = start();
     memo(tax, total);
-    await user.type(box("Notes (optional)"), "left at the door");
+    await user.type(box("Notes"), "left at the door");
     await user.click(button("Save"));
     expect(await sent()).toEqual([tax, total]);
   });
@@ -1281,10 +1281,10 @@ describe("the date on the paper", () => {
 
   it("a due date and a payment day are held to the same", async () => {
     const user = await dated("2026-10-01");
-    fireEvent.change(box("Due date (optional)"), { target: { value: "2062-10-01" } });
+    fireEvent.change(box("Due date"), { target: { value: "2062-10-01" } });
     await user.click(button("Save"));
     expect(await screen.findByText("This date cannot be right. Check the year.")).toBeInTheDocument();
-    fireEvent.change(box("Due date (optional)"), { target: { value: "" } });
+    fireEvent.change(box("Due date"), { target: { value: "" } });
     await waitFor(() => expect(
       screen.queryByText("This date cannot be right. Check the year.")).toBeNull());
     await user.click(button("Check"));
@@ -1954,7 +1954,7 @@ describe("how it was paid", () => {
     expect(screen.queryByLabelText("Paid on")).toBeNull();
     fireEvent.change(box("Invoice date"), { target: { value: "2026-10-01" } });
     await user.click(button("Check"));
-    await user.type(box("Check number (optional)"), "1042");
+    await user.type(box("Check number"), "1042");
     // The day it was paid follows the invoice's until one is typed.
     expect(box("Paid on")).toHaveValue("2026-10-01");
     await user.click(button("Save"));
@@ -1983,7 +1983,7 @@ describe("how it was paid", () => {
     openNew();
     await scan(user, COLA);
     await user.click(button("Check"));
-    await user.type(box("Check number (optional)"), "1042");
+    await user.type(box("Check number"), "1042");
     await user.click(button("Cash"));
     expect(box("Which cash?")).toHaveValue("register");
     await user.click(button("Save"));
@@ -2045,7 +2045,7 @@ describe("a saved invoice", () => {
     openSaved({ status: "paid", paid_on: "2026-10-05", ...paid });
     expect(button(how)).toHaveAttribute("aria-pressed", "true");
     expect(box("Paid on")).toHaveValue("2026-10-05");
-    await user.type(box("Notes (optional)"), "Late");
+    await user.type(box("Notes"), "Late");
     await user.click(button("Save"));
     await waitFor(() => expect(updateInvoice).toHaveBeenCalledTimes(1));
     // Only what was changed is sent.
@@ -2070,7 +2070,7 @@ describe("a saved invoice", () => {
     expect(screen.getByRole("heading", { name: "Coca-Cola Bottling INV-77" })).toBeInTheDocument();
     expect(screen.getByText("Entered by Ana")).toBeInTheDocument();
     expect(box("Total on the paper")).toHaveValue("42.30");
-    fireEvent.change(box("Due date (optional)"), { target: { value: "" } });
+    fireEvent.change(box("Due date"), { target: { value: "" } });
     await user.click(button("Save"));
     await waitFor(() => expect(updateInvoice).toHaveBeenCalledTimes(1));
     const [id, body] = updateInvoice.mock.calls[0];
@@ -2377,7 +2377,7 @@ describe("a very long invoice", () => {
   it("holds as many as it says", async () => {
     const user = start();
     fees(MOST);
-    fireEvent.change(box("Notes (optional)"), { target: { value: "x" } });
+    fireEvent.change(box("Notes"), { target: { value: "x" } });
     await user.click(button("Save"));
     await waitFor(() => expect(updateInvoice).toHaveBeenCalledTimes(1));
   });
@@ -2385,7 +2385,7 @@ describe("a very long invoice", () => {
   it("says how many lines one holds, and saves nothing cut off", async () => {
     const user = start();
     fees(MOST + 1);
-    fireEvent.change(box("Notes (optional)"), { target: { value: "x" } });
+    fireEvent.change(box("Notes"), { target: { value: "x" } });
     await user.click(button("Save"));
     expect(await screen.findByText(/^One invoice holds at most 6 lines\./)).toBeInTheDocument();
     expect(updateInvoice).not.toHaveBeenCalled();

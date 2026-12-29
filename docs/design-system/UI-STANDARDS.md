@@ -305,14 +305,14 @@ How the popup is built:
 
 **A form never dead-ends on a missing record** (purchase invoice,
 2026-12-17): when the thing a form needs is not set up yet, the form
-adds it in the list's OWN popup and carries on with it picked. The
-invoice's Vendor picker ends with "+ New vendor" (the Price book's
-`VendorModal`, `components/PriceBookForms.tsx`), shown only to someone
-who may add there (`catalog.update`); a department's picker with
-"+ New department" (`DepartmentPicker`, the Departments page's own
-`DepartmentModal`, `departments.create`). Who may not add one, in a store
-that has none, reads who does. Never a second copy of the form, and never
-"go to the other page first".
+adds it in the list's OWN popup and carries on with it picked. One
+component does it, `<PickOrAdd>` (`components/PickOrAdd.tsx`): the picker
+with the "+ Add vendor" button beside it (under it on a phone), never an
+"add" hidden among the choices. The popup is the list's own (`VendorModal`,
+`DepartmentModal`, `ItemListModal`), the button shows only to someone who
+may add there. Who may not add one, in a store that has none, reads who
+does. Never a second copy of the form, and never "go to the other page
+first".
 
 **A flow is whole before it is done** (owner, 2026-12-28: "new product
 add karne ka button nahi dala toh flow complete nahi huwa na"): list
@@ -346,9 +346,9 @@ new figures over old ones, the first click into a figure marks all of it
 
 **Whatever a scan does, a hand can do** (owner, 2026-12-28): the box's
 label stands over it, not only inside it, and says a name or a number
-works too. A search that finds nothing ends with the way on ("+ New item
-"Blue cup"", `SuggestList`'s `footer`), and the same button stands under
-the box, beside the other thing that has no barcode (a charge). Its popup
+works too. A search that finds nothing ends with the way on ("+ Add
+"Blue cup" as a new item", `SuggestList`'s `footer`), and the same button stands under
+the box, beside the other thing that has no UPC (a charge). Its popup
 insists only on what the line cannot be without (name, number); the
 cursor then goes to the first box of the new line.
 
@@ -1135,7 +1135,7 @@ needed if the kit had been checked first.
     Cronysoft's receipts and Modisoft's item report): ink on white
     in both themes (`--db-paper-*`), like the till slip — the store,
     the time, transaction number, register and cashier (by the name the store
-    gave the number, `cashierLabel`), every line with its scan code
+    gave the number, `cashierLabel`), every line with its UPC
     and department, the regular price in `--db-paper-flag` when the
     register sold below it, voided lines struck through in
     `--db-paper-void` at the price they rang and never added, a
@@ -1268,13 +1268,37 @@ fails on each rule below.
   page's create button reads "+ New <thing>" (a record you start) or
   "+ Add <thing>" (something you put on a list), and the submit
   button inside the form says what it does ("Create rule", "Add
-  invoice", "Save changes").
+  invoice", "Save changes"). In Retail it is always "+ Add <thing>"
+  (below).
 - **The phone top bar never widens the page.** The shell's single
   column is `minmax(0, 1fr)`; in the top bar only the store name
   shrinks (with an ellipsis) and the referral badge drops to its
   icon. Anything added to the bar must fit a 360px screen beside
   the menu button, the store name, the trial chip, the theme
   toggle and the avatar.
+
+### Retail — one way on every page
+
+The owner (2026-12-28): "pure retail k module mein consistency nahi ha
+naah UI/UX ki naah naming convention ki, kahi per barcode kahi per upc
+kahi per scan code". Every Retail page (the Retail group of the sidebar,
+Departments and Chart of accounts) does the same thing in the same way;
+`src/lib/retailConsistency.test.ts` fails on each rule it can read.
+
+| The thing | The one way |
+|---|---|
+| The number under the bars | **UPC**, in both languages: labels, columns, messages, the server's sentences, imports, exports. Never "scan code", "barcode", "PLU" or "code" on a Retail screen. "Scan" stays as the act |
+| Finding an item | `<FindItem>` / `<ScanBox>`, labelled "Scan an item, or type its UPC or name", with the same list under it. It only finds; an item's own number is the "UPC" box of its form, first in "Item details", with Copy |
+| Adding | the button is "+ Add <thing>" ("+ Agregar ..."), the popup or page it opens is titled "Add <thing>", and so is the button that saves it. Never "New", "Create" or "Record" (a pill may say "New item": that is a state). A change is saved with "Save" / "Save changes" |
+| Where Add is | `PageHeader actions`, for the tab that is open, with Import / Count stock before it, always there. An empty list shows it once more in its middle (`emptyCta`, `EmptyState cta`), at the same size. A second list on a page has its own Add at its `Section` title; the Daily book's "+ Add line" stands under its column |
+| Titles | one `h1`, the sidebar's name. A page with tabs keeps that one title on every tab, and a tab's list has no title of its own that says the tab again. The (i) is the kit's `tip` (`PageHeader`, `TabsBar`, `Section`, `Field`), never an `<InfoTip>` put into a title by hand |
+| Width | `<PageShell>` with no `maxWidth` |
+| A list's tools | one row (§7 "Filter bar"): "Search" over the box, its hint says what it looks through ("UPC or name"), with no "Search ..." and no dots; each filter has its label and starts with "All" |
+| Tab counts | `<TabsButton count>`, `todo` when they wait for the person; never "(3)" typed into the name |
+| Empty lists | a title with no full stop, one sentence of what to do, the button |
+| A picker of a list | `<PickOrAdd>`; nothing picked reads "— Select —" |
+| What is needed | the star alone (`required`); a box without one may stay empty, and says no "(optional)" |
+| Column names | UPC, Item, Department, Category, Price group, Vendor, Price, Cost of one, Quantity, Units in a case, Invoice number, Total. One word for one thing on every page; no "Qty", "#" or "no." (the register's own "POS no" is Gilbarco's) |
 
 ## 8. Access — no access, no control
 
@@ -1811,7 +1835,7 @@ always the same Spanish word):
 | Ticket (support) / Reopen | Ticket / Reabrir |
 | Pair / Unpair (TV) | Vincular / Desvincular |
 | Register (POS) / Tenders / Void | Caja / Formas de pago / Anular |
-| Price book / Vendor / Scan code | Lista de precios / Proveedor / Código de barras |
+| Price book / Vendor / UPC | Lista de precios / Proveedor / UPC |
 | Superadmin | Superusuario |
 | Claim / Release (ticket) | Tomar / Soltar |
 | Two-factor (2FA) / Recovery code | Verificación en dos pasos / Código de recuperación |

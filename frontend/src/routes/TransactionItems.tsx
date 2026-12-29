@@ -25,9 +25,9 @@ import { t, useT, type MessageKey } from "../i18n";
 
 // /app/transactions/items — every item the register sold, one row per
 // line (Modisoft's item-level transaction report, 2026-11-20): when it
-// sold and on which ticket, its scan code and department, the quantity,
+// sold and on which transaction, its UPC and department, the quantity,
 // the unit it sold at against its regular price, and the cost and
-// margin when the price book holds a cost. A row opens its ticket's
+// margin when the price book holds a cost. A row opens its transaction's
 // receipt beside the list, like the Receipts view.
 //
 // Same money rules as the tickets (server-side): only tickets that

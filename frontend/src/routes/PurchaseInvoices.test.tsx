@@ -325,7 +325,7 @@ describe("what is owed", () => {
     expect(dialog.getByRole("button", { name: "Save, $1,150.00 paid" })).toBeEnabled();
     expect(dialog.getAllByText(/Sent back/)).toHaveLength(1); // of the three
     await userEvent.click(dialog.getByRole("checkbox", { name: /INV-7/ }));
-    await userEvent.type(dialog.getByLabelText("Check number (optional)"), "1043");
+    await userEvent.type(dialog.getByLabelText("Check number"), "1043");
     await userEvent.dblClick(dialog.getByRole("button", { name: "Save, $1,134.50 paid" }));
     await waitFor(() => expect(payInvoices).toHaveBeenCalledTimes(1));
     expect(payInvoices).toHaveBeenCalledWith({
@@ -367,7 +367,7 @@ describe("what is owed", () => {
     open("/purchase-invoices?tab=not_paid");
     await userEvent.click(button("Pay McLane"));
     const dialog = within(await screen.findByRole("dialog"));
-    await userEvent.type(dialog.getByLabelText("Check number (optional)"), "1043");
+    await userEvent.type(dialog.getByLabelText("Check number"), "1043");
     await userEvent.click(dialog.getByRole("button", { name: "Bank" }));
     await userEvent.click(dialog.getByRole("button", { name: /^Save/ }));
     await waitFor(() => expect(payInvoices).toHaveBeenCalledWith(expect.objectContaining({

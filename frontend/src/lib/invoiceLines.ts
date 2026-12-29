@@ -154,7 +154,7 @@ export const isUsed = (l: LineDraft) =>
 /** The server takes no more on one invoice (``MAX_INVOICE_LINES``). */
 export const MOST_LINES = 1000;
 
-/** More than this is a barcode scanned into the box. */
+/** More than this is a UPC scanned into the box. */
 const MOST = 1_000_000;
 const MOST_IN_A_CASE = 10_000;
 

@@ -383,7 +383,7 @@ export type ModisoftImportReport = components["schemas"]["ModisoftImportResponse
 export type ImportIssue = components["schemas"]["ImportIssueRow"];
 
 /** What a scanned code is: this store's item (any spelling of the
- *  barcode) and/or the shared product. Read-only. */
+ *  UPC) and/or the shared product. Read-only. */
 export function lookupScanCode(code: string): Promise<ScanLookup> {
   const qs = new URLSearchParams({ code });
   return api<ScanLookup>(`/api/v2/catalog/products/lookup?${qs}`);

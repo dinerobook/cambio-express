@@ -71,7 +71,7 @@ describe("Fuel payments", () => {
     await userEvent.click(dialog.getByRole("checkbox", { name: /invoice IN-958583/ }));
     await userEvent.click(dialog.getByRole("checkbox", { name: /Out side credit/ }));
     expect(dialog.getByText("Payment amount: $20,237.47")).toBeInTheDocument();
-    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Add payment" }));
     await waitFor(() => expect(callsTo(calls, "POST /api/v2/fuel/payments")).toHaveLength(1));
     expect(callsTo(calls, "POST /api/v2/fuel/payments")[0].body).toMatchObject({
       invoice_ids: [7], cards: [{ day: "2026-11-11", code: "202" }], fee_ids: [],
@@ -89,7 +89,7 @@ describe("Fuel payments", () => {
     const dialog = within(await screen.findByRole("dialog"));
     await userEvent.click(dialog.getByRole("checkbox", { name: /invoice IN-958583/ }));
     const before = callsTo(calls, "GET /api/v2/fuel/payments/open").length;
-    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Add payment" }));
     expect(await dialog.findByText(/^What this payment settles has changed/)).toBeInTheDocument();
     await waitFor(() => expect(
       callsTo(calls, "GET /api/v2/fuel/payments/open").length,
@@ -105,7 +105,7 @@ describe("Fuel payments", () => {
     expect(dialog.getByRole("checkbox", { name: /Credit/ })).toBeChecked();
     expect(dialog.getByRole("checkbox", { name: /Out side credit/ })).toBeChecked();
     expect(dialog.getByRole("button", { name: "Untick all" })).toBeInTheDocument();
-    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Add payment" }));
     await waitFor(() => expect(callsTo(calls, "POST /api/v2/fuel/payments")).toHaveLength(1));
     expect(callsTo(calls, "POST /api/v2/fuel/payments")[0].body).toMatchObject({
       cards: [{ day: "2026-11-11", code: "3" }, { day: "2026-11-11", code: "202" }],
@@ -150,7 +150,7 @@ describe("Fuel payments", () => {
     renderRoute(<FuelPayments />, { path: "/fuel/payments" });
     await userEvent.click(await screen.findByRole("button", { name: "+ Add payment" }));
     const dialog = within(await screen.findByRole("dialog"));
-    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Add payment" }));
     expect(dialog.getByText("Tick at least one invoice, card row or fee.")).toBeInTheDocument();
     expect(callsTo(calls, "POST /api/v2/fuel/payments")).toHaveLength(0);
   });

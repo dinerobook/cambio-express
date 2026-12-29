@@ -30,22 +30,26 @@ export function PickOrAdd({
   hint?: ReactNode;
 }) {
   useT(); // re-render on a language switch
+  const picker = (
+    <Field label={label} hint={hint} error={error} required={required}>
+      <Select
+        name={name} value={value} required={required}
+        onChange={(e) => onChange(e.target.value)}
+      >
+        <option value="" disabled={none == null}>
+          {none ?? t("common.selectPlaceholder")}
+        </option>
+        {rows.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+      </Select>
+    </Field>
+  );
+  if (!onAdd) return picker;
   return (
-    <div className={onAdd && styles.pick}>
-      <Field label={label} hint={hint} error={error} required={required}>
-        <Select
-          name={name} value={value} required={required}
-          onChange={(e) => onChange(e.target.value)}
-        >
-          <option value="" disabled={none == null}>
-            {none ?? t("common.selectPlaceholder")}
-          </option>
-          {rows.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
-        </Select>
-      </Field>
-      {onAdd && (
+    <div className={styles.box}>
+      <div className={styles.pick}>
+        {picker}
         <Button tone="secondary" className={styles.add} onClick={onAdd}>{add}</Button>
-      )}
+      </div>
     </div>
   );
 }

@@ -47,15 +47,16 @@ export default function TransactionDetail() {
       </PageShell>
     );
   }
-  // A day the register re-sent is booked again with new ticket ids,
-  // so an old link finds nothing: say so and lead back to the list,
-  // where the ticket is, rather than offer a Retry that cannot work.
+  // A day the register re-sent is booked again with new ids, so
+  // an old link finds nothing: say so and lead back to the list, where
+  // the transaction is, rather than offer a Retry that cannot work.
   if (isGone(query.error)) {
     return (
       <PageShell>
         <PageHeader title={t("posTx.title")} />
         <EmptyState
           title={t("posTx.ticketGone")}
+          body={t("posTx.ticketGoneBody")}
           cta={<Button tone="primary" onClick={back}>{t("posTx.back")}</Button>}
         />
       </PageShell>
@@ -77,7 +78,7 @@ export default function TransactionDetail() {
   const at = tx.ended_at ?? tx.started_at;
 
   return (
-    <PageShell maxWidth="60rem">
+    <PageShell>
       <PageCrumbs current={tx.transaction_no || `#${tx.id}`} />
       <PageHeader
         title={t("posTx.ticketTitle", { ticket: tx.transaction_no || `#${tx.id}` })}

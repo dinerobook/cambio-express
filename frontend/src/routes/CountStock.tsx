@@ -233,7 +233,7 @@ export default function CountStock() {
   ];
 
   return (
-    <PageShell maxWidth="60rem">
+    <PageShell>
       <PageCrumbs
         via={[{ label: t("pb.tabStock"), to: STOCK }]} current={t("count.title")}
       />

@@ -316,28 +316,27 @@ export default function StoreBookAccounts() {
         </Card>
       ) : (
         <form onSubmit={onSubmit} className={styles.form}>
-          <div className="ds-filter-bar">
-            <Field label={t("posTx.search")}>
-              <Input
-                type="search" value={search}
-                placeholder={t("dept.searchPlaceholder")}
-                onChange={(e) => setSearch(e.target.value)}
-                // Enter looks, it does not save the page.
-                onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault(); }}
-              />
-            </Field>
-            <Field label={t("coa.show")}>
-              <Select value={show} onChange={(e) => setShow(e.target.value as Show)}>
-                <option value="all">{t("pb.all")}</option>
-                <option value="waiting">
-                  {t("coa.show.waiting", { count: fmtNumber(waitingCount) })}
-                </option>
-                <option value="none">{t("coa.show.none")}</option>
-              </Select>
-            </Field>
-          </div>
-
           <Card padding="0">
+            <div className={`ds-filter-bar ${styles.filters}`}>
+              <Field label={t("posTx.search")}>
+                <Input
+                  type="search" value={search}
+                  placeholder={t("dept.searchPlaceholder")}
+                  onChange={(e) => setSearch(e.target.value)}
+                  // Enter looks, it does not save the page.
+                  onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault(); }}
+                />
+              </Field>
+              <Field label={t("coa.show")}>
+                <Select value={show} onChange={(e) => setShow(e.target.value as Show)}>
+                  <option value="all">{t("pb.all")}</option>
+                  <option value="waiting">
+                    {t("coa.show.waiting", { count: fmtNumber(waitingCount) })}
+                  </option>
+                  <option value="none">{t("coa.show.none")}</option>
+                </Select>
+              </Field>
+            </div>
             <div className={styles.head} aria-hidden="true">
               <span>{t("coa.col.department")}</span>
               <span className={styles.right}>

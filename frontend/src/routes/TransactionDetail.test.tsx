@@ -153,7 +153,7 @@ describe("TransactionDetail — leaving and a re-read ticket", () => {
       error: new ApiError(404, "Transaction not found", {}), refetch: vi.fn(),
     };
     renderDetail(["/transactions?q=coffee", "/transactions/42"]);
-    expect(screen.getByText(/This transaction was re-read from the register/)).toBeInTheDocument();
+    expect(screen.getByText("This transaction was read again")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Back to transactions" }));
     expect(await screen.findByText("At /transactions?q=coffee")).toBeInTheDocument();

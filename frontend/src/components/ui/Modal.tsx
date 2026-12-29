@@ -192,8 +192,8 @@ export function Modal({
               </Dialog.Close>
             </div>
             <div className={styles.body} ref={trackScroll}>
-              {/* Opened from inside a <Field> ("+ New department" in its
-                  list), a popup's boxes are not that field's: its error
+              {/* Opened from inside a <Field> ("+ Add department" beside
+                  its list), a popup's boxes are not that field's: its error
                   is not theirs. */}
               <FieldContext.Provider value={null}>{children}</FieldContext.Provider>
             </div>

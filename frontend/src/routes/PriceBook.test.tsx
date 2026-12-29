@@ -169,7 +169,7 @@ describe("PriceBook", () => {
 
     await user.click(screen.getByRole("button", { name: "Edit Frito-Lay" }));
     const dialog = await screen.findByRole("dialog", { name: "Edit Frito-Lay" });
-    expect(within(dialog).getByLabelText("Vendor name")).toHaveValue("Frito-Lay");
+    expect(within(dialog).getByLabelText(/^Vendor name/)).toHaveValue("Frito-Lay");
     await user.click(within(dialog).getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(updateVendor).toHaveBeenCalledWith(
       4, expect.objectContaining({ name: "Frito-Lay", account_number: "FL-77" }),
@@ -317,7 +317,7 @@ describe("PriceBook", () => {
     renderPage();
     expect(screen.getByRole("heading", { name: /Lista de precios/ })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: /^UPC/ })).toBeInTheDocument();
-    for (const tab of ["Artículos", "Existencias", "Precios por revisar", "Categorías", "Grupos de precio", "Proveedores"]) {
+    for (const tab of ["Artículos", "Existencias", /^Precios por revisar/, "Categorías", "Grupos de precio", "Proveedores"]) {
       await userEvent.click(screen.getByRole("tab", { name: tab }));
       expect(englishLeftovers(document.body, ["pb.", "itemList.", "item.", "stock.", "checks."])).toEqual([]);
     }

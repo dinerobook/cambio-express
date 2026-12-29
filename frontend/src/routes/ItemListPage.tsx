@@ -198,7 +198,7 @@ function ItemsOfList({ kind, row }: { kind: ItemListKind; row: ItemListRow }) {
       render: (i) => i.department_name || "—",
     },
     {
-      key: "cost", header: t("pb.colCost"), align: "right", sortKey: "cost",
+      key: "cost", header: t("item.costOfOne"), align: "right", sortKey: "cost",
       sortFirst: "desc",
       render: (i) => (i.cost > 0 ? fmtMoney2(i.cost) : "—"),
     },

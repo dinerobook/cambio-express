@@ -50,6 +50,32 @@ Written `File: title`, a test is a page test (`File.test.tsx`).
 | One barcode, written two ways | One item, never two | `test_one_barcode_is_one_item_however_it_is_typed` `test_two_items_of_one_barcode_each_keep_their_own_sales` |
 | A code of zeros | One item, once | `test_a_code_of_zeros_is_an_item_once` |
 
+## Finding an item, and its UPC
+The box on top of a page only finds. The number an item has stands in its
+own "UPC" box (owner, 2026-12-28).
+
+| What happens | What is right | Test |
+|---|---|---|
+| One letter is typed | Nothing yet | `FindItem: one letter is not searched for` |
+| A part of a UPC or name is typed | The items are listed; a click opens that one, every box filled | `ItemPage: part of a UPC lists the items, a click opens one with everything filled in` |
+| Enter on a name | The first one, or the one an arrow stands on | `FindItem: Enter on a name takes the first, an arrow another` |
+| Enter on a part of a UPC | No guess: the list stays | `FindItem: Enter on part of a UPC guesses nothing: the list stays to choose from` |
+| Enter on a whole UPC | That item, wherever it stands in the list | `FindItem: Enter on a whole UPC whose list is open is that item, wherever it stands in it` |
+| The scanner sends the UPC and Enter | On at once, no list in between | `FindItem: a scanner's UPC and Enter go on at once, with no list in between` |
+| "Find" is pressed instead | The same as Enter | `FindItem: the button does what Enter does` |
+| Nobody has the name | Offered as a new item with that name; it is not looked up as a number | `FindItem: a name nobody has is added as a name, and is not looked up` `ItemPage: a name nobody has starts the new item with it, and asks its UPC` |
+| Nobody has the UPC | Offered as a new item with what the shared products know of it | `FindItem: a UPC nobody has is added with what it is` |
+| The same while an item is open | Offered; the open item stays until the person says | `ItemPage: on an open item a UPC nobody has is offered as a new item, and the item stays` |
+| The store has it, or it is no UPC | Never offered a second time | `FindItem: never adds a second item with a UPC the store has, nor one that is none` |
+| The page makes no new items | No offer | `FindItem: offers no new item where none can be added` |
+| The search or the lookup fails | It says why | `FindItem: says why when the search or the lookup fails` |
+| A person without the price book | Asked for the UPC, no list | `FindItem: without the price book it asks for the UPC, and lists nothing` |
+| An item is opened to edit | Its UPC first, filled; Copy copies it | `ItemPage: an open item shows its UPC first, and copies it` |
+| Its UPC is changed | Only that is sent | `ItemPage: sends a changed UPC, alone` |
+| A UPC is typed for a new item | The name the shared products have is filled; Enter never saves | `ItemPage: a typed UPC fills the name the shared products have, and Enter never saves` |
+| What is typed is no UPC | It says so under the box | `ItemPage: says so when what is typed is no UPC` |
+| A new item is half typed and another UPC is scanned | The item's own stays | `ItemPage: another UPC never replaces the one of a new item somebody has typed` |
+
 ## Everything a person does there
 A button that is missing breaks no test, so this list was walked first to
 last in the browser. A new thing to do is a row here, with where its
@@ -58,12 +84,12 @@ button is.
 | What happens: a person | Where its button is, by scanner and by hand | Test |
 |---|---|---|
 | Starts an invoice | Purchases, "+ Add invoice"; an empty store has it in the middle | `PurchaseInvoices: an empty store is told the first step, not shown empty tabs` |
-| Its vendor is not there | "+ New vendor" in the picker; who may not add one reads who does | `PurchaseInvoiceForm: adds the vendor from the vendor picker and picks it` `PurchaseInvoiceForm: a store without a vendor hears who adds the first one` |
+| Its vendor is not there | "+ Add vendor" beside the picker; who may not add one reads who does | `PurchaseInvoiceForm: adds the vendor from the vendor picker and picks it` `PurchaseInvoiceForm: a store without a vendor hears who adds the first one` |
 | Puts an item in | "Scan" or "By hand"; a scan, a number or a part of the name | `PurchaseInvoiceForm: scans everything first, only how many; then the list with the costs` `PurchaseInvoiceForm: finds an item by a part of its name and takes the first with Enter` |
-| The item is new | "Add as a new item" on its line, while scanning and in the list; no barcode: "+ New item" on both | `PurchaseInvoiceForm: a new item is told what it is while scanning, or put in by hand` `PurchaseInvoiceForm: the button on its line asks what it is, and says what one makes` |
-| Its department is not there | "+ New department" in the popup and in "one department for all"; also the store's very first. Who may not add one reads who does; who may needs no other box for that popup | `test_who_adds_a_department_or_an_item_reads_what_its_form_asks` `PurchaseInvoiceForm: adds the department it belongs to, and picks it` `PurchaseInvoiceForm: offers a new department to who may add one, also the very first` |
-| An item is added on its own page, its department is not there | "+ Department" beside the picker, like "+ Category", "+ Group" and "+ Vendor" | `ItemPage: adds the department it belongs to, and picks it` `ItemPage: who may not add a department has no button for it` `ItemPage: a store without a department says what to do (without %j)` |
-| A delivery, a deposit, or a paper with one amount | "+ Delivery, deposit or other charge" in the list | `PurchaseInvoiceForm: writes a delivery or a deposit as a charge` |
+| The item is new | "Add as a new item" on its line, while scanning and in the list; nothing to scan: "+ Add new item" on both | `PurchaseInvoiceForm: a new item is told what it is while scanning, or put in by hand` `PurchaseInvoiceForm: the button on its line asks what it is, and says what one makes` |
+| Its department is not there | "+ Add department" in the popup and in "one department for all"; also the store's very first. Who may not add one reads who does; who may needs no other box for that popup | `test_who_adds_a_department_or_an_item_reads_what_its_form_asks` `PurchaseInvoiceForm: adds the department it belongs to, and picks it` `PurchaseInvoiceForm: offers a new department to who may add one, also the very first` |
+| An item is added on its own page, its department is not there | "+ Add department" beside the picker, like "+ Add category", "+ Add price group" and "+ Add vendor" | `ItemPage: adds the department it belongs to, and picks it` `ItemPage: who may not add a department has no button for it` `ItemPage: a store without a department says what to do (without %j)` |
+| A delivery, a deposit, or a paper with one amount | "+ Add delivery, deposit or other charge" in the list | `PurchaseInvoiceForm: writes a delivery or a deposit as a charge` |
 | Goods go back | "Sent back" over the scan box | `PurchaseInvoiceForm: puts goods sent back on a line of their own, off the total` |
 | Says how it was paid, now or later | On the invoice; under Not paid, several of one vendor at once, and Undo; one that was searched for there, on its row | `PurchaseInvoiceForm: not paid yet, until told otherwise; a check with its number` `PurchaseInvoices: one check pays the ticked ones, what went back comes off it` `PurchaseInvoices: one that was searched for is paid from there, only that one ticked` `PurchaseInvoices: a credit that was searched for is got back; who may only look has no button` |
 | Verifies | "Save and verify"; To verify and the bell list what waits | `PurchaseInvoiceForm: verifies at once, and says how many pieces came` |
@@ -90,7 +116,7 @@ button is.
 | What happens | What is right | Test |
 |---|---|---|
 | The same item scanned twice | Two, the last one scanned on top | `invoiceLines: scanned again counts one more and comes back on top` |
-| An item the price book does not have, and nothing to scan | "+ New item": its name and number typed, then a line like a scanned one, with "Bought by" | `PurchaseInvoiceForm: goes on the invoice with its name, and on to the boxes of its line` `PurchaseInvoiceForm: asks for what is missing, and a scan goes in its number` |
+| An item the price book does not have, and nothing to scan | "+ Add new item": its name and number typed, then a line like a scanned one, with "Bought by" | `PurchaseInvoiceForm: goes on the invoice with its name, and on to the boxes of its line` `PurchaseInvoiceForm: asks for what is missing, and a scan goes in its number` |
 | A number is scanned into it while its new department is being saved | The number stays, and the department is picked | `PurchaseInvoiceForm: a number scanned while its department is being saved stays` |
 | Something is scanned while its number is looked up | The next item, not its number | `PurchaseInvoiceForm: a scan while its number is looked up is the next item` |
 | The number typed there is an item's already, or the lookup fails | Told whose it is, nothing made twice; asked again | `PurchaseInvoiceForm: says whose number it is, and makes nothing twice` `PurchaseInvoiceForm: another number after that is asked anew; no answer keeps the popup` |
@@ -105,10 +131,10 @@ button is.
 | Scanned faster than the answers come | In the order scanned | `PurchaseInvoiceForm: puts them on in the order they were scanned, however slow the first is` |
 | The internet drops for a scan | The scan waits; nothing is saved without it | `PurchaseInvoiceForm: loses no scan whose lookup failed` `PurchaseInvoiceForm: does not save while a scan is on its way` |
 | A new item's popup is open, one scan is answered while the next is coming in | Both count | `PurchaseInvoiceForm: counts a scan that is answered while the next one is on its way in` |
-| "+ New item" is closed again | The cursor is back where it was, the name still in the box | `PurchaseInvoiceForm: closed again, the cursor is back where it was` `Modal: to the box the page names` |
+| "+ Add new item" is closed again | The cursor is back where it was, the name still in the box | `PurchaseInvoiceForm: closed again, the cursor is back where it was` `Modal: to the box the page names` |
 | The computer is too busy to tell a scan from typing | The whole code all the same, never half of it; the figure it was typed over is back, and nothing answered meanwhile is lost | `useScanner: nor does a computer so slow that it stops at every few digits: the box has all of it` `useScanner: and what it was typed over is back, as it was before the first of them` `useScanner: the same with the cursor on a button first, which sends it to a box: it stops %s` `useScanner: nor behind a figure that was just typed: the figure stays, also one that would fit the code` `PurchaseInvoiceForm: a computer that stops at every digit leaves the cost, and what was answered meanwhile` |
-| The scanner stops inside a code | One whole barcode | `PurchaseInvoiceForm: a scanner that stops in the middle still scans one whole barcode` `useScanner: a stop after %i digits does not cut a code in half` `useScanner: a short code has no digit to check it by: in the scan box all of it counts` |
-| A barcode lands in a price, cost or count box | Refused as a number | `PurchaseInvoiceForm: a barcode is no price` `CountStock: refuses a barcode in a count box` |
+| The scanner stops inside a code | One whole UPC | `PurchaseInvoiceForm: a scanner that stops in the middle still scans one whole UPC` `useScanner: a stop after %i digits does not cut a code in half` `useScanner: a short code has no digit to check it by: in the scan box all of it counts` |
+| A UPC lands in a price, cost or count box | Refused as a number | `PurchaseInvoiceForm: a UPC is no price` `CountStock: refuses a UPC in a count box` |
 | Leaving with typed work, also a scan not yet on | Asks first | `PurchaseInvoiceForm: asks before typed work is left, also a scan not yet on it` |
 | A line taken off by mistake | Undo puts it back where it was | `PurchaseInvoiceForm: removes a line, and Undo puts it back where it was` |
 
@@ -223,7 +249,7 @@ button is.
 | The invoices there were before this | Every shelf keeps its figure. One dated ahead goes in now, where it waited for its day | `test_what_came_since_a_count_is_written_on_it` |
 | Sold before its invoice is verified | Minus until then, right after | `test_sold_before_the_invoice_is_verified` |
 | A customer brings it back | One more; its cost is that day's | `test_brought_back_by_a_customer_after_the_cost_went_up` |
-| A new scan code, alone or with a new single in the same save | The shelf stays | `test_a_new_scan_code_keeps_the_stock` `test_a_new_scan_code_and_a_new_single_in_one_save` |
+| A new UPC, alone or with a new single in the same save | The shelf stays | `test_a_new_scan_code_keeps_the_stock` `test_a_new_scan_code_and_a_new_single_in_one_save` |
 | Down to its number | Low at the number, not under it | `test_low_is_at_the_number_not_under_it` |
 | No timezone set | Asked before the first count | `test_the_timezone_comes_before_the_first_count` `test_a_new_store_with_no_timezone` |
 

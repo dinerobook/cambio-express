@@ -29,6 +29,17 @@ of products and invoices, what is right, and the test that holds it. A
 new case is a row there first. Then plant a fault in the changed code:
 a test nobody can make red holds nothing.
 
+## The one name: UPC
+The number under the bars is the **UPC** on every Retail screen, in the
+server's sentences, in the imports and in both languages (owner,
+2026-12-28: "kahi per barcode kahi per upc kahi per scan code"). Never
+"scan code" or "barcode". The box on top of a page (`<FindItem>`) only
+finds: a scan, a UPC or a part of a name, with the items under it to
+click. An item's own number is the "UPC" box of its form, first in "Item
+details", filled on Edit, with Copy; another item's is refused there, and
+nothing typed is lost by finding another item without a question. The
+rest of what is the same on every Retail page: UI-STANDARDS §7b "Retail".
+
 ## Two tables: the product and the store's item
 - `retail_product` is shared by every store: code, name, size.
   `retail_price_book_item` is the store's own: price, cost, department,
@@ -48,7 +59,7 @@ unit." The register's boxes are Passport's Item Maintenance; the back
 office adds only what buying and pricing need. **A new box needs
 Gilbarco's screen or the owner's word.**
 
-- Gilbarco's: scan code, name, receipt name, department, price, cashier
+- Gilbarco's: UPC, name, receipt name, department, price, cashier
   types the price, price group, unit of measure, sales tax, minimum age,
   EBT, discountable, quantity allowed / required, return price, linked
   item, product code (NACS), for sale.
@@ -68,7 +79,7 @@ nobody leaves the page to fill one:
 - It says how many items it has (a group: and the price they share) and
   lists them. A new one opens on that page, ready for the first scan.
 - Three ways in: **scan** (added at once), **Choose items** (the whole
-  price book, tick many, untick to take out, one Save), **+ New item**
+  price book, tick many, untick to take out, one Save), **+ Add new item**
   (the item page with the list picked; Save comes back). An unknown code
   offers the third. "Take out" is on every row.
 - `change_items` / `change_group_items` (`Services/item_lists.py`) do it
@@ -152,14 +163,14 @@ Two steps, like the paper: somebody enters it, somebody compares it.
   line has one button, "Add as a new item": a popup asks its name,
   department and price, then goes on to the next new one ("Next new
   item"), and may be left for later. A department that is not there is
-  added there ("+ New department"). Verify opens the popup by itself. Its
+  added there ("+ Add department"). Verify opens the popup by itself. Its
   boxes are filled from the register's newest sale of it where there is one
   (`Services/register_items.py`). Until then nothing is in the price
   book. A delivery, a deposit or a paper bag is a charge: a line with
   words and no item, in the cost of goods and never in stock.
 - **Nobody needs a scanner** (owner, 2026-12-28): an item is found by a
   part of its name or by its number, and one the price book does not have
-  goes in with "+ New item" (`InvoiceNewItem.tsx`): its name and number,
+  goes in with "+ Add new item" (`InvoiceNewItem.tsx`): its name and number,
   its department and price there or later. A number that is somebody's
   says whose; it makes nothing twice.
 - **How it was paid** (`paid_how`): cash, check (with its number) or
@@ -250,7 +261,7 @@ Two steps, like the paper: somebody enters it, somebody compares it.
   what the count had already, a paper of before it. Of the very day of the
   count, Verify asks: before the count, or after it (409
   `counted_same_day`)? **Setting an item up another way never changes how
-  many are left** (`keep_shelves`: a new scan code, a carton linked, taken
+  many are left** (`keep_shelves`: a new UPC, a carton linked, taken
   off, deleted or holding another number, and the shelf of any item whose
   barcode the code may be read as, `_near`): what sold the old way stays on
   the count (`sold_before`). Low = at the number or under it.
@@ -294,11 +305,11 @@ Two steps, like the paper: somebody enters it, somebody compares it.
   digit, the short 8 digits or the 12 they stand for (`keys_of`, the one
   rule; `spellings` is its other side, and each must be found from the
   other). On one invoice the codes that read one way go first, whichever
-  was scanned first. Add, a new scan code, an invoice, a lookup and the
+  was scanned first. Add, a new UPC, an invoice, a lookup and the
   price file of another program all find the item that has it
   (`items_by_barcode`), a live one before a deleted one. Two would share
   out its stock and its sales. Only a short code the register sells as it is stands for itself:
-  the store made it up (`sold_as_they_are`). A new scan code is refused
+  the store made it up (`sold_as_they_are`). A new UPC is refused
   where another item has the barcode, a deleted one too, unless this is
   the live one of that barcode: then a deleted row with that very code
   takes its old one (`_take_code`).

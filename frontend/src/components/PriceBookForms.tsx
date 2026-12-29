@@ -93,7 +93,7 @@ function VendorForm({
   return (
     <form onSubmit={onSubmit} className="ds-form">
       {error && <Alert tone="error">{error}</Alert>}
-      <Field label={t("pb.vendorName")}>
+      <Field label={t("pb.vendorName")} required>
         <Input
           type="text" value={name} required maxLength={120}
           onChange={(e) => setName(e.target.value)}

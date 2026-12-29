@@ -123,7 +123,7 @@ export function InvoiceFinishItem({
   return (
     <Modal
       open={line != null} onClose={onClose} focusAfter={focusAfter}
-      title={t("invForm.newItem")}
+      title={t("invForm.addAsNew")}
     >
       {line != null && (
         <FinishForm

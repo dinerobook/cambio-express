@@ -17,7 +17,7 @@ type Line = PosTransactionDetail["lines"][number];
  *  receipts").
  *
  *  Ink on white in either theme (the `--db-paper-*` tokens). What a
- *  back office adds to the till slip: every line's scan code and
+ *  back office adds to the till slip: every line's UPC and
  *  department, the regular price when the register sold below it,
  *  and the lines the cashier voided — struck through in red, with
  *  the price they rang at, never counted. A no-sale or a register

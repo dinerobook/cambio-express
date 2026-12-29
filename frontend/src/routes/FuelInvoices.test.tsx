@@ -62,7 +62,7 @@ describe("Fuel invoices", () => {
     await userEvent.type(dialog.getByLabelText("Amount for Regular"), "21209.70");
     expect(dialog.getByText("$2.85 / gal")).toBeInTheDocument();
     expect(dialog.getByText("Invoice total: $21,209.70")).toBeInTheDocument();
-    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Add invoice" }));
     await waitFor(() => expect(callsTo(calls, "POST /api/v2/fuel/invoices")).toHaveLength(1));
     expect(callsTo(calls, "POST /api/v2/fuel/invoices")[0].body).toMatchObject({
       payee: "SC Fuels",
@@ -75,7 +75,7 @@ describe("Fuel invoices", () => {
     renderRoute(<FuelInvoices />, { path: "/fuel/invoices" });
     await userEvent.click(await screen.findByRole("button", { name: "+ Add invoice" }));
     const dialog = within(await screen.findByRole("dialog"));
-    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Add invoice" }));
     expect(dialog.getByText("Give the gallons of at least one grade.")).toBeInTheDocument();
     expect(callsTo(calls, "POST /api/v2/fuel/invoices")).toHaveLength(0);
   });
@@ -126,7 +126,7 @@ describe("Fuel invoices", () => {
     renderRoute(<FuelInvoices />, { path: "/fuel/invoices" });
     await userEvent.click(await screen.findByRole("button", { name: "+ Add invoice" }));
     const dialog = within(await screen.findByRole("dialog"));
-    expect(dialog.getByRole("button", { name: "Save" })).toBeEnabled();
+    expect(dialog.getByRole("button", { name: "Add invoice" })).toBeEnabled();
     expect(dialog.getByLabelText("Net gallons of Regular")).toBeEnabled();
   });
 

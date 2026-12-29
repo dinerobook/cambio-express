@@ -99,7 +99,7 @@ export default function AddPaymentType({
             value={place} required
             onChange={(e) => setPlace(e.target.value as StoreBookPaymentPlace)}
           >
-            <option value="" disabled>{t("pay.place.choose")}</option>
+            <option value="" disabled>{t("common.selectPlaceholder")}</option>
             {PAYMENT_PLACES.map((p) => (
               <option key={p} value={p}>{t(placeOption(p))}</option>
             ))}

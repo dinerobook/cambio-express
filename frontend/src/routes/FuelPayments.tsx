@@ -197,7 +197,7 @@ export default function FuelPayments() {
                 <span>{t("fuel.pay.noCardsBody")}</span>
                 {canEdit && (
                   <span className={styles.emptyCta}>
-                    <ButtonLink to="/account/chart-of-accounts?tab=payments" tone="secondary" size="sm">
+                    <ButtonLink to="/account/chart-of-accounts?tab=payments" tone="secondary">
                       {t("fuel.pay.placeTypes")}
                     </ButtonLink>
                   </span>
@@ -210,7 +210,7 @@ export default function FuelPayments() {
       <Section
         title={t("fuel.pay.fees")}
         actions={(
-          <Button tone="secondary" size="sm" perm="fuel_invoices.create" onClick={() => setAddingFee(true)}>
+          <Button tone="secondary" perm="fuel_invoices.create" onClick={() => setAddingFee(true)}>
             {t("fuel.pay.addFee")}
           </Button>
         )}
@@ -365,7 +365,9 @@ function FeeModal({ title, initial, withDay = false, locked = false, onClose, on
         )}
         <ModalActions>
           <Button tone="secondary" onClick={onClose} disabled={busy}>{t("common.cancel")}</Button>
-          <Button type="submit" busy={busy}>{t("common.save")}</Button>
+          <Button type="submit" busy={busy}>
+            {t(withDay ? "fuel.pay.addFeeTitle" : "common.save")}
+          </Button>
         </ModalActions>
       </form>
     </Modal>
@@ -502,7 +504,7 @@ function PayModal({ open, onStale, onClose, onSaved }: {
         <p className={styles.total}>{t("fuel.pay.amountIs", { amount: money(amount) })}</p>
         <ModalActions>
           <Button tone="secondary" onClick={onClose} disabled={busy}>{t("common.cancel")}</Button>
-          <Button type="submit" busy={busy}>{t("common.save")}</Button>
+          <Button type="submit" busy={busy}>{t("fuel.pay.recordTitle")}</Button>
         </ModalActions>
       </form>
     </Modal>

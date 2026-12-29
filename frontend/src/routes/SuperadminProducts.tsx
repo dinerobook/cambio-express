@@ -14,7 +14,7 @@ import { PageCrumbs } from "../components/PageCrumbs";
 import { navWord } from "../i18n/navWords";
 import { t, useT } from "../i18n";
 
-// /superadmin/products — the products every store shares, by barcode
+// /superadmin/products — the products every store shares, by UPC
 // (owner, 2026-12-25): the name and size a scan fills in at a store.
 // A corrected name reaches the store items still carrying the old one;
 // "Checked" is the platform's own mark, no store sees it
@@ -161,8 +161,8 @@ export default function SuperadminProducts() {
   );
 }
 
-/** Add or correct one product, in a popup. The barcode is said once:
- *  another barcode is another product. */
+/** Add or correct one product, in a popup. The UPC is said once:
+ *  another UPC is another product. */
 function ProductForm({
   existing, onClose, onSaved,
 }: {
