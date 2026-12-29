@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -25,6 +25,8 @@ const DIET = { ...ITEM, id: 10, pos_code: "012345000001", name: "Diet cola" };
 const onPick = vi.fn();
 const onCode = vi.fn();
 const onNew = vi.fn();
+/** The form the box stands in: its Enter never saves it. */
+const onSave = vi.fn((e: FormEvent) => e.preventDefault());
 
 const page = (rows: (typeof ITEM)[]): MockResponse => ({
   body: { rows, page: 1, per_page: 8, total: rows.length, total_pages: 1 },
@@ -33,7 +35,7 @@ const page = (rows: (typeof ITEM)[]): MockResponse => ({
 function Page({ withNew }: { withNew: boolean }) {
   const [value, setValue] = useState("");
   return (
-    <form onSubmit={() => { throw new Error("Enter saved the form"); }}>
+    <form onSubmit={onSave}>
       <FindItem
         value={value} onChange={setValue} onPick={onPick} onCode={onCode}
         onNew={withNew ? onNew : undefined} button="Find"
@@ -58,9 +60,13 @@ const options = async () => within(
 
 beforeEach(() => {
   signInAs();
-  [onPick, onCode, onNew].forEach((fn) => fn.mockReset());
+  [onPick, onCode, onNew, onSave].forEach((fn) => fn.mockClear());
 });
-afterEach(() => { vi.unstubAllGlobals(); setLanguage("en"); });
+afterEach(() => {
+  vi.unstubAllGlobals();
+  setLanguage("en");
+  expect(onSave).not.toHaveBeenCalled();
+});
 
 describe("FindItem", () => {
   it.each(["0123", "cola"])("lists what begins with or is called %s, with UPC and price", async (typed) => {

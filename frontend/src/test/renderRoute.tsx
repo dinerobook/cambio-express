@@ -3,7 +3,7 @@
 // host, and a MemoryRouter positioned at `at` with the element mounted
 // on `path` (so `useParams` sees the URL's params). Any navigation
 // away lands on a route that prints "Navigated to <path>".
-import { lazy, Suspense, type ReactElement } from "react";
+import { Suspense, type ReactElement } from "react";
 import { render } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
@@ -14,6 +14,7 @@ import { UnsavedChangesHost } from "../components/UnsavedChangesHost";
 import { ToastProvider } from "../components/ui/Toast";
 import { setCurrentIdentity, type IdentityClaims } from "../lib/auth";
 import { Elsewhere } from "./Elsewhere";
+import { StillLoading } from "./StillLoading";
 import { TEST_ADMIN } from "./setup";
 
 export function renderRoute(
@@ -53,10 +54,6 @@ export function signInAs(
     ),
   });
 }
-
-/** A page whose file is still on its way (a slow connection): the app
- *  keeps the old one on the screen until it is there. */
-const StillLoading = lazy(() => new Promise<never>(() => {}));
 
 /** Like renderRoute, but on a data router with the app's
  *  <UnsavedChangesHost>, the way main.tsx + App mount pages — so a
