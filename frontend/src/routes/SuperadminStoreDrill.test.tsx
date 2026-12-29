@@ -602,6 +602,19 @@ describe("<SuperadminStoreDrill> Roles and Users tabs", () => {
     expect(screen.queryByText("Maria Lopez")).toBeNull();
   });
 
+  it("writes the email once", async () => {
+    // Owner, 2026-12-28: a login made today signs in with its email.
+    teamRows = [
+      { ...MARIA, username: "maria@x.com", email: "maria@x.com" },
+      { ...LUIS, email: "luis@x.com" },
+      { ...LUIS, id: 44, username: "ana", full_name: "Ana Diaz", email: "" },
+    ];
+    renderPage("/superadmin/stores/7?tab=users");
+    expect(await screen.findByText("maria@x.com")).toBeInTheDocument();
+    expect(screen.getByText("luis · luis@x.com")).toBeInTheDocument();
+    expect(screen.getByText("ana · no email")).toBeInTheDocument();
+  });
+
   it("Users lists the store's own logins with their count", async () => {
     renderPage("/superadmin/stores/7?tab=users");
     expect(await screen.findByText("This store's logins (3)")).toBeInTheDocument();

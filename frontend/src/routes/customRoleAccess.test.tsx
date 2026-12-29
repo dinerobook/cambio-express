@@ -60,7 +60,7 @@ vi.mock("../api/employees", async (importOriginal) => {
   return {
     ...real,
     useEmployees: () => ({
-      data: { rows: [], login_only: [] }, isLoading: false, isError: false,
+      data: { rows: [] }, isLoading: false, isError: false,
     }),
   };
 });

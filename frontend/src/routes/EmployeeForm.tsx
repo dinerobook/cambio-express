@@ -3,21 +3,22 @@ import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 
 import {
-  linkEmployeeLogin, unlinkEmployeeLogin, updateEmployee, useEmployees,
-  type EmployeeUpdateBody,
+  linkEmployeeLogin, memberIsYours, refreshPeople, unlinkEmployeeLogin, updateEmployee,
+  useEmployees, type EmployeeUpdateBody,
 } from "../api/employees";
 import {
   againBody, cancelInvite, sendInvite, useStoreInvites, type StoreInviteRow,
 } from "../api/invites";
 import { canDo } from "../lib/access";
 import { updateAdminUser } from "../api/admin";
-import { MIN_PASSWORD } from "../lib/loginFields";
+import { MIN_PASSWORD, serverFieldErrors } from "../lib/loginFields";
 import { choiceFromPick, type RolePick } from "../lib/rolePick";
 import { StoreRolePicker } from "../components/StoreRolePicker";
 import { LoginAccessFields } from "../components/LoginAccessForm";
 import { showFirstError } from "../lib/showFirstError";
 import { useLoginAccess } from "../lib/useLoginAccess";
 import { InviteTable } from "../components/StoreInvites";
+import { MemberJobDialog, type MemberJob } from "../components/StoreMember";
 import { apiErrorMessage } from "../lib/api";
 import { useApiErrorToast } from "../lib/useApiErrorToast";
 import { accountTypeLabel } from "../lib/permissions";
@@ -84,7 +85,11 @@ export default function EmployeeForm() {
     () => list.data?.rows.find((r) => r.id === empId) ?? null,
     [list.data, empId],
   );
-  const loginOnly = list.data?.login_only ?? [];
+  // Somebody on the list twice: the logins whose own line has no pay on
+  // it can be joined with this person (the server looks for hours too).
+  const joinable = (list.data?.rows ?? []).filter((r) => r.id !== empId
+    && r.login != null && !r.login.from_other_store && r.login.can_manage
+    && !r.payroll_enabled);
 
   const [draft, setDraft] = useState<EmployeeDraft>(BLANK_EMPLOYEE);
   const [baseline, setBaseline] = useState<EmployeeDraft>(BLANK_EMPLOYEE);
@@ -99,6 +104,8 @@ export default function EmployeeForm() {
   const [pick, setPick] = useState<RolePick>("");
   const [roleError, setRoleError] = useState<string | null>(null);
   const [cancelRow, setCancelRow] = useState<StoreInviteRow | null>(null);
+  const [emailError, setEmailError] = useState<string | null>(null);
+  const [memberJob, setMemberJob] = useState<MemberJob | null>(null);
   const waiting = (invites.data?.rows ?? []).filter((r) => r.store_employee_id === empId);
 
   const [searchParams, setSearchParams] = useSearchParams();
@@ -131,6 +138,7 @@ export default function EmployeeForm() {
       state: existing.state,
       zip_code: existing.zip_code,
       payroll_schedule: existing.payroll_schedule,
+      payroll_enabled: existing.payroll_enabled,
     };
     const was = filled.current?.id === existing.id ? filled.current.from : null;
     filled.current = { id: existing.id, from: hydrated };
@@ -148,9 +156,14 @@ export default function EmployeeForm() {
   // (owner, 2026-12-09); blank keeps theirs.
   const [password, setPassword] = useState("");
   const [passwordError, setPasswordError] = useState<string | null>(null);
-  // Rank rule: an account above the viewer's own is shown, not edited.
-  const canEditLogin = existing?.login != null
-    && existing.login.can_manage !== false && canDo("users.update");
+  // From another store: their login is not this store's to change, only
+  // their role here.
+  const fromOtherStore = existing?.login?.from_other_store === true;
+  // Rank rule: a person above the viewer is shown, not edited; the
+  // server refuses every box of theirs.
+  const above = existing?.login?.can_manage === false;
+  const canEditLogin = existing?.login != null && !fromOtherStore
+    && !above && canDo("users.update");
   const access = useLoginAccess(canEditLogin ? existing.login?.user_id ?? null : null);
   const isDirty = JSON.stringify(draft) !== JSON.stringify(baseline)
     || password !== "" || access.isDirty;
@@ -160,10 +173,6 @@ export default function EmployeeForm() {
 
   function set<K extends keyof EmployeeDraft>(key: K, value: EmployeeDraft[K]) {
     setDraft((d) => ({ ...d, [key]: value }));
-  }
-
-  function refresh() {
-    void qc.invalidateQueries({ queryKey: ["employees"] });
   }
 
   async function onSubmit(e: FormEvent) {
@@ -214,11 +223,12 @@ export default function EmployeeForm() {
         name: draft.name,
         is_active: draft.is_active,
         hourly_rate: draft.hourly_rate,
-        email: draft.email,
         phone: draft.phone,
         ...draftAddressBody(draft),
         payroll_schedule: draft.payroll_schedule,
+        payroll_enabled: draft.payroll_enabled,
       };
+      if (!fromOtherStore) body.email = draft.email;
       if (draft.hired_on) body.hired_on = draft.hired_on;
       else body.clear_hired_on = true;
       if (draft.date_of_birth) body.date_of_birth = draft.date_of_birth;
@@ -229,10 +239,15 @@ export default function EmployeeForm() {
         setPassword("");
       }
       toast({ message: t("employee.updated"), tone: "success" });
-      refresh();
+      refreshPeople(qc);
       guard.proceed(() => navigate("/employees"));
     } catch (err) {
       const reason = apiErrorMessage(err, t("employee.saveFailed"));
+      const badMail = serverFieldErrors(err)?.email;
+      if (badMail) {
+        setEmailError(badMail);
+        goTab("profile");
+      }
       setServerError(
         withLogin ? t("employee.loginSavedRestNot", { reason }) : reason,
       );
@@ -249,7 +264,7 @@ export default function EmployeeForm() {
       await linkEmployeeLogin(empId, Number(linkPick));
       toast({ message: t("employee.loginLinked"), tone: "success" });
       setLinkPick("");
-      refresh();
+      refreshPeople(qc);
     } catch (err) {
       toastApiError(err, t("employee.linkFailed"));
     } finally {
@@ -313,7 +328,7 @@ export default function EmployeeForm() {
     try {
       await unlinkEmployeeLogin(empId);
       toast({ message: t("employee.loginUnlinked"), tone: "success" });
-      refresh();
+      refreshPeople(qc);
     } catch (err) {
       toastApiError(err, t("employee.unlinkFailed"));
     } finally {
@@ -342,8 +357,9 @@ export default function EmployeeForm() {
     );
   }
 
-  // An account above the viewer's own is not theirs to unlink.
-  const unlinkButton = existing?.login?.can_manage !== false && (
+  // An account above the viewer's own is not theirs to unlink, and one
+  // from another store is removed, not unlinked.
+  const unlinkButton = !above && !fromOtherStore && (
     <Button
       type="button" tone="secondary" size="sm"
       perm="users.update"
@@ -362,6 +378,7 @@ export default function EmployeeForm() {
       {serverError && (
         <div data-save-error tabIndex={-1}><Alert tone="error">{serverError}</Alert></div>
       )}
+      {above && <Alert tone="info">{t("employee.above", { name: existing.name })}</Alert>}
 
       <TabsBar>
         {visibleEmployeeTabs(true).map((tb) => (
@@ -379,9 +396,13 @@ export default function EmployeeForm() {
         {tab === "profile" && (
           <Card>
             <EmployeeProfileFields
-              draft={draft} set={set} busy={busy}
+              draft={draft} set={set} busy={busy || above}
               nameError={nameError}
               onNameEdit={() => { if (nameError) setNameError(null); }}
+              emailError={emailError}
+              onEmailEdit={() => { if (emailError) setEmailError(null); }}
+              emailLocked={fromOtherStore}
+              emailHint={fromOtherStore ? t("employee.emailTheirs") : undefined}
               addressErrors={addressErrors}
               onAddressEdit={(part) => {
                 if (addressErrors[part]) setAddressErrors((e) => ({ ...e, [part]: undefined }));
@@ -410,7 +431,7 @@ export default function EmployeeForm() {
 
         {tab === "payroll" && (
           <Card>
-            <EmployeePayrollFields draft={draft} set={set} busy={busy} />
+            <EmployeePayrollFields draft={draft} set={set} busy={busy || above} />
           </Card>
         )}
 
@@ -448,8 +469,39 @@ export default function EmployeeForm() {
                           <Pill tone="neutral">{t("employee.customAccess")}</Pill>
                         </>
                       )}
+                      {fromOtherStore && (
+                        <>
+                          {" "}
+                          <Pill tone="neutral">{t("employee.fromOtherStore")}</Pill>{" "}
+                          <InfoTip text={t("employee.fromOtherStoreNote")} />
+                        </>
+                      )}
+                      {existing.login.store_role_name && (
+                        <>
+                          {" "}
+                          <Pill tone="accent">{existing.login.store_role_name}</Pill>
+                        </>
+                      )}
                     </div>
                     {unlinkButton && <div>{unlinkButton}</div>}
+                    {memberIsYours(existing.login) && (
+                      <div className={styles.buttons}>
+                        <Button
+                          type="button" tone="secondary" size="sm" perm="users.update"
+                          onClick={() => setMemberJob({ kind: "role", person: existing })}
+                          disabled={busy}
+                        >
+                          {t("invite.changeRole")}
+                        </Button>
+                        <Button
+                          type="button" tone="danger" size="sm" perm="users.update"
+                          onClick={() => setMemberJob({ kind: "remove", person: existing })}
+                          disabled={busy}
+                        >
+                          {t("invite.removeHere")}
+                        </Button>
+                      </div>
+                    )}
                   </div>
                 )
               ) : (
@@ -493,8 +545,11 @@ export default function EmployeeForm() {
                       )}
                     </div>
                   )}
-                  {loginOnly.length > 0 && (
-                    <Field label={t("employee.linkExisting")}>
+                  {joinable.length > 0 && (
+                    <Field
+                      label={t("employee.linkExisting")}
+                      hint={t("employee.linkExistingHint")}
+                    >
                       <div className={styles.linkRow}>
                         <Select
                           value={linkPick}
@@ -502,10 +557,10 @@ export default function EmployeeForm() {
                           disabled={busy}
                         >
                           <option value="">{t("common.selectPlaceholder")}</option>
-                          {loginOnly.map((u) => (
-                            <option key={u.user_id} value={u.user_id}>
-                              {u.username}
-                              {u.full_name ? ` (${u.full_name})` : ""}
+                          {joinable.map((r) => r.login && (
+                            <option key={r.login.user_id} value={r.login.user_id}>
+                              {r.name === r.login.username
+                                ? r.name : `${r.name} (${r.login.username})`}
                             </option>
                           ))}
                         </Select>
@@ -527,18 +582,20 @@ export default function EmployeeForm() {
 
         <FormActions
           guard={guard}
-          note={t("employee.saveNote")}
+          note={above ? undefined : t("employee.saveNote")}
         >
           <Button
             type="button" tone="secondary"
             onClick={() => guard.confirmLeave(() => navigate("/employees"))}
             disabled={busy}
           >
-            {t("common.cancel")}
+            {above ? t("common.back") : t("common.cancel")}
           </Button>
-          <Button type="submit" busy={busy} disabled={busy}>
-            {busy ? t("common.saving") : t("common.saveChanges")}
-          </Button>
+          {!above && (
+            <Button type="submit" busy={busy} disabled={busy}>
+              {busy ? t("common.saving") : t("common.saveChanges")}
+            </Button>
+          )}
         </FormActions>
       </form>
       <ConfirmDialog
@@ -550,6 +607,13 @@ export default function EmployeeForm() {
         busy={busy}
         onConfirm={() => { if (cancelRow) void onCancelInvite(cancelRow); }}
         onCancel={() => setCancelRow(null)}
+      />
+      <MemberJobDialog
+        job={memberJob}
+        onClose={() => setMemberJob(null)}
+        onDone={(job) => {
+          if (job.kind === "remove") guard.proceed(() => navigate("/employees"));
+        }}
       />
       <ConfirmDialog
         open={confirmUnlink}

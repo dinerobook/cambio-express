@@ -21,13 +21,15 @@ export interface EmployeeDraft {
   state: string;
   zip_code: string;
   payroll_schedule: string;
+  /** In payroll: the switch over the pay boxes. */
+  payroll_enabled: boolean;
 }
 
 export const BLANK_EMPLOYEE: EmployeeDraft = {
   name: "", is_active: true, hourly_rate: 0,
   hired_on: "", date_of_birth: "", email: "", phone: "",
   address_line1: "", address_line2: "", city: "", state: "", zip_code: "",
-  payroll_schedule: "",
+  payroll_schedule: "", payroll_enabled: true,
 };
 
 type RecordAddressKey = "address_line1" | "address_line2" | "city" | "state" | "zip_code";

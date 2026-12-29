@@ -1,0 +1,14 @@
+/* The Login column: the role, what they sign in with and their pills
+   wrap as one group, so on a phone they never sit on each other. */
+.login {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.4rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 36rem) {
+  .login { justify-content: flex-end; }
+}

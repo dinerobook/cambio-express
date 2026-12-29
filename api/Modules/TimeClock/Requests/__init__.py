@@ -11,6 +11,23 @@ from pydantic import BaseModel, ConfigDict, Field
 TimeClockStatus = Literal["pending", "approved", "rejected"]
 
 
+class TimeClockRosterRow(BaseModel):
+    """One active person of the store, for the time clock's lists."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: int
+    name: str
+    # Off: nothing new is offered for them (clock in, shift, entry).
+    payroll_enabled: bool
+
+
+class TimeClockRosterResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    employees: list[TimeClockRosterRow]
+
+
 class ClockPunchRequest(BaseModel):
     """Body for ``/timeclock/clock-in`` and
     ``/timeclock/clock-out``. Both use the same shape — the

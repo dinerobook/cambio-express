@@ -73,20 +73,32 @@ export interface TimeClockEntryList {
 }
 
 
-/** Live "who's on the clock?" — polled by the punch page so the
- *  Clock-in / Clock-out button reflects the current state. */
-/** Who can punch in: the store's active people. The time clock and
- *  the shift schedule read it from the time clock (its own box), not
+export type RosterMember = components["schemas"]["TimeClockRosterRow"];
+
+/** Who a clock in, a shift or a payroll entry is offered for: people
+ *  whose payroll switch is on (Edit employee, Payroll; owner,
+ *  2026-12-28). The server refuses the others. */
+export function onPayroll(people: RosterMember[]): RosterMember[] {
+  return people.filter((m) => m.payroll_enabled);
+}
+
+/** The store's active people, for the time clock, the shift schedule
+ *  and Payroll. They read it from the time clock (its own box), not
  *  the transfer form's list: a store with Money services off had no
- *  time clock (2026-12-09). Same envelope as the transfer roster. */
-export function useTimeClockRoster() {
-  return useQuery<components["schemas"]["RosterResponse"]>({
+ *  time clock (2026-12-09). `live`: a screen that stays open all day,
+ *  so somebody whose payroll is switched on in the office shows up on
+ *  it by themselves. */
+export function useTimeClockRoster({ live = false } = {}) {
+  return useQuery<components["schemas"]["TimeClockRosterResponse"]>({
     queryKey: ["timeclock", "roster"],
-    queryFn: () => api<components["schemas"]["RosterResponse"]>("/api/v2/timeclock/roster"),
+    queryFn: () => api<components["schemas"]["TimeClockRosterResponse"]>("/api/v2/timeclock/roster"),
     staleTime: 5 * 60_000,
+    refetchInterval: live ? 60_000 : false,
   });
 }
 
+/** Live "who's on the clock?" — polled by the punch page so the
+ *  Clock-in / Clock-out button reflects the current state. */
 export function useTimeClockStatus() {
   return useQuery<TimeClockStatusResponse>({
     queryKey: ["timeclock", "status"],

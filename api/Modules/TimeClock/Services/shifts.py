@@ -21,7 +21,10 @@ from api.Modules.TimeClock.Models import TimeClockShift
 from api.Modules.Tenancy.Models import StoreEmployee
 # One class for "that roster member isn't at this store", shared with
 # the punch flow so the controller's single except clause catches both.
-from api.Modules.TimeClock.Services import RosterEmployeeNotFoundError
+from api.Modules.TimeClock.Services import (
+    RosterEmployeeNotFoundError,
+    require_on_payroll,
+)
 
 
 class ShiftNotFoundError(ValueError):
@@ -30,11 +33,12 @@ class ShiftNotFoundError(ValueError):
     editing another store's schedule."""
 
 
-def _ensure_roster_in_store(
+def _ensure_can_be_planned(
     db: Session, store_id: int, store_employee_id: int,
 ) -> None:
+    """At this store, and on payroll."""
     found = (
-        db.query(StoreEmployee.id)
+        db.query(StoreEmployee)
           .filter(
               StoreEmployee.store_id == store_id,
               StoreEmployee.id == store_employee_id,
@@ -45,6 +49,7 @@ def _ensure_roster_in_store(
         raise RosterEmployeeNotFoundError(
             "That roster member isn't on this store's team.",
         )
+    require_on_payroll(found)
 
 
 def _validate_times(start_time: time, end_time: time) -> None:
@@ -108,7 +113,7 @@ def create_shift(
     notes: str = "",
     created_by_user_id: Optional[int] = None,
 ) -> TimeClockShift:
-    _ensure_roster_in_store(db, store_id, store_employee_id)
+    _ensure_can_be_planned(db, store_id, store_employee_id)
     _validate_times(start_time, end_time)
     row = TimeClockShift(
         store_id=store_id,
@@ -147,8 +152,9 @@ def update_shift(
         raise ShiftNotFoundError(
             f"No shift {shift_id} on this store's schedule.",
         )
-    if store_employee_id is not None:
-        _ensure_roster_in_store(db, store_id, store_employee_id)
+    # The page sends the person with every save: only another one is asked.
+    if store_employee_id not in (None, row.store_employee_id):
+        _ensure_can_be_planned(db, store_id, store_employee_id)
         row.store_employee_id = store_employee_id
     if shift_date is not None:
         row.shift_date = shift_date

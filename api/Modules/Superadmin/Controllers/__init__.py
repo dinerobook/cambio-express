@@ -1186,6 +1186,9 @@ def create_store_route(
     a.set_login_phone(who.phone)
     a.set_password(body.admin_password)
     db.add(a)
+    db.flush()
+    from api.Modules.Admin.Services.employees import ensure_record_for_login
+    ensure_record_for_login(db, a)
     # Every store starts with its Employee and Accountant roles.
     from api.Modules.Admin.Services.starter_roles import seed_starter_roles
     seed_starter_roles(db, int(s.id))
