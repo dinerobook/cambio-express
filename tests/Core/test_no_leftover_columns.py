@@ -30,6 +30,8 @@ WAITING: dict[str, set[str]] = {
     "retail_department_type": {"default_track_inventory", "enable_margin"},
     "retail_fuel_grade": {"sort_order"},
     "retail_product": {"brand", "nacs_code"},
+    # Real figures of older days: dropped only at the owner's word.
+    "retail_store_daily_entry": {"fuel_gallons"},
     "tenancy_user": {"module_access"},
 }
 

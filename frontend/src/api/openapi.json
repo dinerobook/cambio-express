@@ -28250,7 +28250,7 @@
       },
       "StoreBookDayResponse": {
         "additionalProperties": false,
-        "description": "One day's sheet.\n\n`values` and `counts` are keyed by field key; `originals` holds\nonly the fields an import supplied, so the SPA renders the\nregister's figure exactly where there is one. `register_day` is null\nfor a store without the register feed.",
+        "description": "One day's sheet.\n\n`values` is keyed by field key; `originals` holds\nonly the fields an import supplied, so the SPA renders the\nregister's figure exactly where there is one. `register_day` is null\nfor a store without the register feed.",
         "properties": {
           "counts": {
             "additionalProperties": {
@@ -28342,7 +28342,6 @@
           "entry_date",
           "store_id",
           "values",
-          "counts",
           "originals",
           "typed_zeros",
           "totals",
@@ -28369,17 +28368,6 @@
             "default": false,
             "title": "Default Off",
             "type": "boolean"
-          },
-          "gallons_field": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Gallons Field"
           },
           "in_total": {
             "default": true,
@@ -28850,10 +28838,6 @@
             "title": "Total Fuel Cents",
             "type": "integer"
           },
-          "total_fuel_gallons": {
-            "title": "Total Fuel Gallons",
-            "type": "number"
-          },
           "total_sales_cents": {
             "title": "Total Sales Cents",
             "type": "integer"
@@ -28869,7 +28853,6 @@
           "rows",
           "sales_checks",
           "total_sales_cents",
-          "total_fuel_gallons",
           "total_fuel_cents"
         ],
         "title": "StoreBookMonthResponse",
@@ -29471,14 +29454,15 @@
                 "additionalProperties": {
                   "anyOf": [
                     {
-                      "maximum": 100000000.0,
-                      "minimum": -100000000.0,
                       "type": "number"
                     },
                     {
                       "type": "null"
                     }
                   ]
+                },
+                "propertyNames": {
+                  "const": "fuel_gallons"
                 },
                 "type": "object"
               },

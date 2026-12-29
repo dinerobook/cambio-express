@@ -14,14 +14,10 @@ from sqlalchemy.orm import Session
 from api.Core.Clock import utc_now
 from api.Core.Database.one_row import one_row
 from api.Modules.StoreBook.Models import (
-    COUNT_FIELDS, FIELD_COLUMN, FIELD_COMPANION, GALLONS_FIELD, MONEY_FIELDS,
-    NOT_IN_TOTAL_FIELDS, StoreBookLine, StoreDailyEntry, StoreDailyEntryOriginal,
+    FIELD_COLUMN, MONEY_FIELDS, NOT_IN_TOTAL_FIELDS, RETIRED_COUNT_FIELDS,
+    StoreBookLine, StoreDailyEntry, StoreDailyEntryOriginal,
     StoreDailyLineValue, WORKED_SOURCES, line_id_of,
 )
-
-
-# The money box the gallons sit beside.
-FIELD_OF_GALLONS = next(k for k, c in FIELD_COMPANION.items() if c == GALLONS_FIELD)
 
 
 class StoreBookError(Exception):
@@ -249,11 +245,6 @@ def update_entry(
             )
         if key in money or line_id_of(key) in own:
             _type_money(entry, key, raw, fed)
-        elif key == GALLONS_FIELD:
-            _note_zero(entry, key, raw is not None and not float(raw))
-            if raw is None and fed and _follows_register(entry, FIELD_OF_GALLONS):
-                raw = original_gallons(entry)
-            entry.fuel_gallons = float(raw or 0)
         elif key == "notes":
             entry.notes = str(raw or "")[:2000]
         else:
@@ -270,12 +261,6 @@ def _type_money(entry: StoreDailyEntry, key: str, raw: Any, fed: bool) -> None:
     else:
         _note_zero(entry, key, not int(raw))
     set_cents(entry, key, int(raw or 0))
-
-
-def _follows_register(entry: StoreDailyEntry, key: str) -> bool:
-    """The box holds the register's own figure, so the gallons beside it
-    are the register's too."""
-    return get_cents(entry, key) == _original(entry, key)
 
 
 def set_lock(
@@ -311,30 +296,28 @@ def _keep_worked(db: Session, entry: StoreDailyEntry) -> None:
     entry.worked_kept = True
 
 
+def money_originals(entry: StoreDailyEntry) -> list[StoreDailyEntryOriginal]:
+    """The register's figures on record for the day's boxes. A day from
+    before 2026-12-28 may hold its fuel gallons there too: not money,
+    read by nothing and left where they are."""
+    return [
+        row for row in entry.originals
+        if row.field_key not in RETIRED_COUNT_FIELDS
+    ]
+
+
 def originals_for(entry: StoreDailyEntry) -> dict[str, int]:
     """``{field_key: cents}`` of what the POS reported, shown
-    under each box it fills. Money only: the gallons are ``original_gallons``."""
+    under each box it fills."""
     return {
         row.field_key: int(row.amount_cents or 0)
-        for row in entry.originals if row.field_key != GALLONS_FIELD
+        for row in money_originals(entry)
     }
-
-
-def original_gallons(entry: StoreDailyEntry) -> float | None:
-    """The gallons the POS reported, None when it sent none. Kept with
-    the originals as thousandths of a gallon."""
-    return next(
-        (
-            int(row.amount_cents or 0) / 1000 for row in entry.originals
-            if row.field_key == GALLONS_FIELD
-        ), None,
-    )
 
 
 def apply_import(
     db: Session, entry: StoreDailyEntry, values: dict[str, int], *,
-    source: str, counts: dict[str, float] | None = None,
-    complete: bool = False, keep: Iterable[str] = (),
+    source: str, complete: bool = False, keep: Iterable[str] = (),
 ) -> StoreDailyEntry:
     """Write POS-derived values onto the sheet, recording each as
     the field's original.
@@ -348,12 +331,6 @@ def apply_import(
     An empty box always takes the figure, also one emptied earlier; a 0
     a person typed is a number like any other (``typed_zeros``).
 
-    ``counts`` are the count / gallons boxes beside a money box
-    (``FIELD_COMPANION``). One is written only together with its
-    money box, so a count never changes under a number the operator
-    kept, and only over what the source itself put there: typed
-    gallons are the operator's too.
-
     ``complete`` says ``values`` is everything the source has for
     the day. A line the same source filled before and does not
     report any more (its department was put on another line on the
@@ -366,7 +343,7 @@ def apply_import(
     """
     known = set(MONEY_FIELDS)
     own = store_line_ids(db, int(entry.store_id))
-    existing = {row.field_key: row for row in entry.originals}
+    existing = {row.field_key: row for row in money_originals(entry)}
     zeros = typed_zeros(entry)
     for key, cents in values.items():
         if key not in known and line_id_of(key) not in own:
@@ -394,36 +371,16 @@ def apply_import(
             prior.imported_at = utc_now()
         if not operator_edited:
             set_cents(entry, key, cents)
-        companion = FIELD_COMPANION.get(key)
-        if companion and counts and companion in counts:
-            _import_gallons(
-                entry, companion, float(counts[companion] or 0),
-                source=source, fill=not operator_edited,
-            )
     if complete:
-        kept = {*keep, *(
-            c for key in keep if (c := FIELD_COMPANION.get(key))
-        )}
+        kept = set(keep)
         for key, prior in existing.items():
             if key in values or prior.source != source or key in kept:
-                continue
-            if key == GALLONS_FIELD:
-                # Its money box is gone from the register (below), or
-                # the fuel report is: only the record goes.
-                if not (counts and key in counts):
-                    entry.originals.remove(prior)
                 continue
             held = int(prior.amount_cents or 0)
             if get_cents(entry, key) == held and is_money_key(
                 db, int(entry.store_id), key,
             ):
                 set_cents(entry, key, 0)
-                companion = FIELD_COMPANION.get(key)
-                taken = existing.get(companion) if companion else None
-                if companion and (taken is None or int(
-                    taken.amount_cents or 0
-                ) == round(float(getattr(entry, companion) or 0) * 1000)):
-                    setattr(entry, companion, 0.0)
             entry.originals.remove(prior)
     entry.updated_at = utc_now()
     db.flush()
@@ -447,39 +404,9 @@ def restore_original(
         )
     set_cents(entry, field_key, int(original.amount_cents or 0))
     _note_zero(entry, field_key, False)
-    gallons = original_gallons(entry)
-    if FIELD_COMPANION.get(field_key) == GALLONS_FIELD and gallons is not None:
-        setattr(entry, GALLONS_FIELD, gallons)
-        _note_zero(entry, GALLONS_FIELD, False)
     entry.updated_at = utc_now()
     db.flush()
     return entry
-
-
-def _import_gallons(
-    entry: StoreDailyEntry, key: str, gallons: float, *, source: str,
-    fill: bool,
-) -> None:
-    """The gallons beside a money box: recorded like its original, and
-    put in the box (``fill``) unless a person typed there."""
-    prior = next((r for r in entry.originals if r.field_key == key), None)
-    held = round(float(getattr(entry, key) or 0) * 1000)
-    # A day filled before its gallons were recorded (2026-12-23) holds
-    # the register's own figure, or a typed one: only the same or an
-    # empty box is known to be the register's.
-    before = int(prior.amount_cents or 0) if prior is not None else 0
-    thousandths = round(gallons * 1000)
-    if prior is None:
-        entry.originals.append(StoreDailyEntryOriginal(
-            store_id=entry.store_id, field_key=key,
-            amount_cents=thousandths, source=source, imported_at=utc_now(),
-        ))
-    else:
-        prior.amount_cents = thousandths
-        prior.source = source
-        prior.imported_at = utc_now()
-    if fill and held in (0, before) and key not in typed_zeros(entry):
-        setattr(entry, key, gallons)
 
 
 def month_summary(
@@ -519,12 +446,11 @@ def month_summary(
 
 
 __all__ = [
-    "COUNT_FIELDS",
     "DayLockedError", "StoreBookError", "apply_import",
     "column_totals", "get_cents",
     "entry_for_reading", "find_entry",
     "get_or_create_entry", "is_locked", "is_money_key",
     "set_cents", "store_line_ids", "worked_line_ids",
-    "month_summary", "original_gallons", "originals_for", "over_short_cents",
+    "money_originals", "month_summary", "originals_for", "over_short_cents",
     "restore_original", "set_lock", "typed_zeros", "update_entry",
 ]

@@ -9,8 +9,9 @@ from datetime import date
 import pytest
 
 from api.Modules.StoreBook.Models import (
-    ALWAYS_ON_FIELDS, COUNT_FIELDS, DEFAULT_OFF_FIELDS, FIELD_COLUMN,
-    FIELD_GROUPS, MONEY_FIELDS, NOT_IN_TOTAL_FIELDS, StoreDailyEntry,
+    ALWAYS_ON_FIELDS, DEFAULT_OFF_FIELDS, FIELD_COLUMN,
+    FIELD_GROUPS, MONEY_FIELDS, NOT_IN_TOTAL_FIELDS, RETIRED_COUNT_FIELDS,
+    StoreDailyEntry,
 )
 from api.Modules.StoreBook.Services import (
     DayLockedError, StoreBookError, apply_import, column_totals,
@@ -38,15 +39,11 @@ def test_every_declared_field_has_a_column():
     what the operator types."""
     for key in MONEY_FIELDS:
         assert hasattr(StoreDailyEntry, f"{key}_cents"), key
-    for key in COUNT_FIELDS:
-        assert hasattr(StoreDailyEntry, key), key
 
 
 def test_field_keys_are_unique_across_the_sheet():
     """A duplicated key would make one input overwrite another."""
     assert len(MONEY_FIELDS) == len(set(MONEY_FIELDS))
-    assert len(COUNT_FIELDS) == len(set(COUNT_FIELDS))
-    assert not set(MONEY_FIELDS) & set(COUNT_FIELDS)
 
 
 def test_the_sheet_keeps_only_the_registers_own_lines():
@@ -62,13 +59,16 @@ def test_the_sheet_keeps_only_the_registers_own_lines():
         # Payment places of their own (owner, 2026-12-16, P9 / P7).
         "ebt", "loyalty_rewards",
     }
-    assert COUNT_FIELDS == ("fuel_gallons",)
     assert ALWAYS_ON_FIELDS == {"opening_balance", "closing_cash"}
     assert DEFAULT_OFF_FIELDS == {
         "pay_ins", "safe_loan", "refunds", "discounts", "store_coupons",
         "house_account", "safe_drop", "ebt", "loyalty_rewards",
     }
     assert NOT_IN_TOTAL_FIELDS == {"refunds", "discounts", "store_coupons"}
+    # The gallons are no longer mapped.
+    for key in RETIRED_COUNT_FIELDS:
+        assert key not in MONEY_FIELDS
+        assert not hasattr(StoreDailyEntry, key), key
 
 
 def test_every_field_belongs_to_exactly_one_column():

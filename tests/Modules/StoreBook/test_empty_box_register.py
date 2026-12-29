@@ -13,8 +13,7 @@ from api.Modules.StoreBook.Models import (
     StoreBookAccount, StoreDailyEntry, StoreRegisterBookStart,
 )
 from api.Modules.StoreBook.Services import (
-    find_entry, get_cents, get_or_create_entry, set_lock, typed_zeros,
-    update_entry,
+    find_entry, get_cents, get_or_create_entry, set_lock, update_entry,
 )
 from api.Modules.Billing.Models import StoreFeatureOverride
 from api.Modules.StoreBook.Services.register_day import (
@@ -103,23 +102,6 @@ def test_a_box_emptied_before_this_rule_fills_when_the_day_opens(sid):
         pull_register_day(db.session, entry)
         assert entry.cards_cents == 55_000
         assert not is_pending(entry, register_day(db.session, sid, DAY))
-
-
-def test_emptied_gallons_follow_the_money_beside_them(sid):
-    with db_session():
-        entry = _pulled(sid)
-        update_entry(db.session, entry, {"fuel_gallons": 7})
-        update_entry(db.session, entry, {"fuel_gallons": None})
-        assert entry.fuel_gallons == 200.0
-        # The money is the person's: the register's gallons are not its.
-        update_entry(db.session, entry, {"fuel_amount": 61_000, "fuel_gallons": None})
-        assert entry.fuel_gallons == 0
-        # Both emptied: both the register's.
-        update_entry(db.session, entry, {"fuel_amount": None, "fuel_gallons": None})
-        assert (entry.fuel_amount_cents, entry.fuel_gallons) == (60_000, 200.0)
-        update_entry(db.session, entry, {"fuel_gallons": 0})
-        pull_register_day(db.session, entry)
-        assert entry.fuel_gallons == 0 and typed_zeros(entry) == {"fuel_gallons"}
 
 
 # ── Nobody opens the day ────────────────────────────────────
@@ -346,7 +328,7 @@ def test_a_day_the_register_takes_no_part_in_can_be_emptied(sid, why):
     back into the box (2026-12-24)."""
     with db_session():
         entry = _pulled(sid)
-        assert entry.fuel_gallons > 0
+        assert entry.cards_cents > 0
         if why == "feed off":
             db.session.query(StoreFeatureOverride).filter_by(
                 store_id=sid, flag_key=REGISTER_DAY_FLAG,
@@ -358,5 +340,5 @@ def test_a_day_the_register_takes_no_part_in_can_be_emptied(sid, why):
                 store_id=sid, from_date=DAY + timedelta(days=1),
             ))
             db.session.commit()
-        update_entry(db.session, entry, {"cards": None, "fuel_gallons": None})
-        assert (entry.cards_cents, entry.fuel_gallons) == (0, 0)
+        update_entry(db.session, entry, {"cards": None})
+        assert entry.cards_cents == 0

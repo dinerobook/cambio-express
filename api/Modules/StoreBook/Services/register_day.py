@@ -125,16 +125,16 @@ from api.Modules.PosImport.Services.movement_ingest import (
     msm_roles,
 )
 from api.Modules.StoreBook.Models import (
-    GALLONS_FIELD, LINE_LABELS, StoreDailyEntry, StoreDailyEntryOriginal,
+    LINE_LABELS, StoreDailyEntry, StoreDailyEntryOriginal,
     StoreRegisterBookStart,
 )
 from api.Modules.StoreBook.Services import (
     DayLockedError, StoreBookError, apply_import, entry_for_reading, get_cents,
-    get_or_create_entry, is_locked, original_gallons, originals_for,
+    get_or_create_entry, is_locked, money_originals, originals_for,
     typed_zeros,
 )
 from api.Modules.StoreBook.Services.accounts import (
-    FUEL_LINE, MERCHANDISE, MERCHANDISE_TYPE, NON_TAXABLE_LINE,
+    MERCHANDISE, MERCHANDISE_TYPE, NON_TAXABLE_LINE,
     NONE, TAXABLE_LINE, Target, apart_effect,
     department_amounts, mcm_reports_net, splits_by_tax_report,
     target_columns, targets_for, totalizer_sales_cents, type_places,
@@ -196,9 +196,8 @@ class RegisterDay:
     period_start: datetime | None = None
     period_end: datetime | None = None
     received_at: datetime | None = None
-    # Daily book line → cents, and the "#" / gallons boxes beside them.
+    # Daily book line → cents.
     values: dict[str, int] = field(default_factory=dict)
-    counts: dict[str, float] = field(default_factory=dict)
     # Department numbers that sold but are not set up (blocks the day).
     unmapped: list[RegisterItem] = field(default_factory=list)
     # Reported, but on no line: an unknown payment type, a department
@@ -534,11 +533,6 @@ def register_day(db: Session, store_id: int, day: date) -> RegisterDay:
                 values.setdefault(apart, 0)
     for line, cents in line_cents.items():
         values[line] = values.get(line, 0) + cents
-    counts: dict[str, float] = {}
-    if fgm and any(t.line == FUEL_LINE for t in store_targets):
-        counts[GALLONS_FIELD] = round(
-            sum(float(r.sales_volume or 0) for r in fgm), 3,
-        )
 
     # ── Payouts and payment types (MSM) ─────────────────────
     payouts = 0
@@ -584,10 +578,6 @@ def register_day(db: Session, store_id: int, day: date) -> RegisterDay:
         for line, cents in out.switched_off.items() if cents
     ]
     out.values = {k: v for k, v in values.items() if k not in off}
-    out.counts = (
-        {k: v for k, v in counts.items() if k != GALLONS_FIELD}
-        if FUEL_LINE in off else counts
-    )
     out.ready = True
     return out
 
@@ -637,16 +627,13 @@ def is_pending(entry: StoreDailyEntry, figures: RegisterDay) -> bool:
     """True when the register has figures the sheet has not taken: a
     day never pulled, a line whose figure is not the one recorded (a
     report the register sent again, a department put on another line),
-    gallons that came later, a box left empty, or a line it filled and
-    no longer does (``_kept`` says which keep their money). On a
-    day it filled, 0 is no news, on a line that came since or on one
-    that is gone (a number or department put on it or taken off later):
-    such a day, a locked one too, has nothing to take."""
+    a box left empty, or a line it filled and no longer does (``_kept``
+    says which keep their money). On a day it filled, 0 is no news, on a
+    line that came since or on one that is gone (a number or department
+    put on it or taken off later): such a day, a locked one too, has
+    nothing to take."""
     if not figures.ready:
         return False
-    gallons = figures.counts.get(GALLONS_FIELD)
-    if gallons is not None and gallons != original_gallons(entry):
-        return True
     if not any(row.source == IMPORT_SOURCE for row in entry.originals):
         return bool(figures.values)
     recorded = originals_for(entry)
@@ -663,10 +650,10 @@ def is_pending(entry: StoreDailyEntry, figures: RegisterDay) -> bool:
         return True
     kept = _kept(entry, figures)
     return any(
-        row.source == IMPORT_SOURCE and row.field_key != GALLONS_FIELD
+        row.source == IMPORT_SOURCE
         and row.amount_cents and row.field_key not in figures.values
         and row.field_key not in kept
-        for row in entry.originals
+        for row in money_originals(entry)
     )
 
 
@@ -713,7 +700,7 @@ def pull_register_day(db: Session, entry: StoreDailyEntry) -> RegisterDay:
 def _take(db: Session, entry: StoreDailyEntry, figures: RegisterDay) -> None:
     apply_import(
         db, entry, figures.values, source=IMPORT_SOURCE,
-        counts=figures.counts, complete=True, keep=_kept(entry, figures),
+        complete=True, keep=_kept(entry, figures),
     )
 
 

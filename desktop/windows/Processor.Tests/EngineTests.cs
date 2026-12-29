@@ -57,7 +57,23 @@ internal sealed class FakeServer : IAgentUploader
     /// <summary>The next upload of this file stays open until Release.</summary>
     public void Hold(string name) => Holds[name] = new TaskCompletionSource();
 
-    public void Release(string name) => Holds[name].SetResult();
+    /// <summary>Lets the upload go, and it is finished when this returns.
+    /// Left to the test's own context, its last steps wait for a free
+    /// thread, while <c>Until</c> runs a simulated hour in milliseconds: on
+    /// a busy computer the hour was over before the upload was.</summary>
+    public void Release(string name)
+    {
+        var context = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(null);
+        try
+        {
+            Holds[name].SetResult();
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(context);
+        }
+    }
 
     public async Task<UploadResult> UploadAsync(string fileName, byte[] content, CancellationToken ct)
     {
@@ -66,7 +82,7 @@ internal sealed class FakeServer : IAgentUploader
         MostOpen = Math.Max(MostOpen, Open);
         try
         {
-            if (Holds.TryGetValue(fileName, out var gate)) await gate.Task;
+            if (Holds.TryGetValue(fileName, out var gate)) await gate.Task.ConfigureAwait(false);
             return Answer(fileName);
         }
         finally

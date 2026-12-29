@@ -57,7 +57,7 @@ const LAYOUT = [
         { key: "money_order_fee", label: "Money order fee" },
       ] },
       { key: "fuel_sales", label: "Fuel sales", fields: [
-        { key: "fuel_amount", label: "Fuel", gallons_field: "fuel_gallons" },
+        { key: "fuel_amount", label: "Fuel" },
       ] },
       { key: "check_fees", label: "Check fees", fields: [
         { key: "check_fees", label: "Check fees" },
@@ -96,7 +96,7 @@ const FROM_REGISTER = {
 
 function sheet(over: Record<string, unknown> = {}) {
   return {
-    store_id: 1, entry_date: DAY, values: ZERO, counts: { fuel_gallons: 0 },
+    store_id: 1, entry_date: DAY, values: ZERO,
     originals: {}, typed_zeros: [], notes: "", layout: LAYOUT, is_locked: false,
     locked_at: null, updated_at: null,
     totals: { sales_cents: 0, tenders_cents: 0, deposit_cents: 0, over_short_cents: 0 },
@@ -106,7 +106,6 @@ function sheet(over: Record<string, unknown> = {}) {
 }
 const TAKEN = sheet({
   values: FROM_REGISTER, originals: FROM_REGISTER,
-  counts: { fuel_gallons: 2 },
 });
 const PENDING = sheet({ register_day: { ...REGISTER, pending: true } });
 
@@ -241,7 +240,6 @@ describe("Store daily book: taking the register's day close", () => {
     expect(pullStoreBookRegister).toHaveBeenCalledTimes(1);
     expect(pullStoreBookRegister).toHaveBeenCalledWith(DAY);
     expect(screen.getByLabelText("Lottery sales")).toHaveValue("300.00");
-    expect(screen.getByLabelText("Gallons")).toHaveValue(2);
     // The page did it by itself: no toast about it.
     expect(screen.queryByText("Register numbers updated.")).not.toBeInTheDocument();
   });
@@ -762,7 +760,7 @@ describe("Store daily book: the fuel line", () => {
     fetchDay.mockResolvedValue(sheet({
       layout: [{ column: "sales", label: "In", sections: [
         { key: "fuel_sales", label: "Fuel sales", fields: [
-          { key: "fuel_amount", label: "Fuel sales", gallons_field: "fuel_gallons" },
+          { key: "fuel_amount", label: "Fuel sales" },
         ] },
       ] }],
     }));
@@ -770,6 +768,10 @@ describe("Store daily book: the fuel line", () => {
     expect(await screen.findByLabelText("Fuel sales")).toBeInTheDocument();
     expect(screen.getAllByText("Fuel sales")).toHaveLength(1);
     expect(screen.queryByText("Amount")).not.toBeInTheDocument();
+    // One box, the money: the gallons are on the Fuel book (owner,
+    // 2026-12-28).
+    expect(screen.queryByText("gal")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Gallons")).not.toBeInTheDocument();
   });
 });
 
@@ -795,24 +797,6 @@ describe("Store daily book: saving a line", () => {
     await waitFor(() => expect(updateStoreBookDay).toHaveBeenCalledTimes(1));
     expect(updateStoreBookDay).toHaveBeenCalledWith(DAY, { values: { cards: 56_000 } });
     expect(await screen.findByText(/^Saved /)).toBeInTheDocument();
-  });
-
-  it("saves the gallons with their money box, once, on leaving the line", async () => {
-    fetchDay.mockResolvedValue(TAKEN);
-    updateStoreBookDay.mockResolvedValue(TAKEN);
-    const user = userEvent.setup();
-    renderPage();
-    const gallons = await screen.findByLabelText("Gallons");
-    await user.clear(gallons);
-    await user.type(gallons, "3");
-    // Gallons box → money box of the same line: not leaving the line.
-    await user.tab();
-    expect(updateStoreBookDay).not.toHaveBeenCalled();
-    await user.tab();
-    await waitFor(() => expect(updateStoreBookDay).toHaveBeenCalledTimes(1));
-    expect(updateStoreBookDay).toHaveBeenCalledWith(DAY, {
-      values: { fuel_amount: 12_000 }, counts: { fuel_gallons: 3 },
-    });
   });
 
   // A failed save used to leave "Saved" up (2026-12-17).
