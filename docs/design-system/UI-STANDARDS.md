@@ -1092,7 +1092,8 @@ needed if the kit had been checked first.
     filters, then the actions on the right. The kit class is
     `ds-filter-bar` (`components/ui/ui.css`): flex, wraps only when
     the window is too narrow, the search takes the spare room up to
-    a readable 26rem, every other control keeps a compact 10rem,
+    a readable 26rem, every other control keeps a compact 10rem (a
+    date range is as wide as its two dates),
     `ds-filter-bar__end` sits on the right (a count, Export CSV) and
     `ds-filter-bar__note` is a short status ("Updating…"), a tick
     (`<Checkbox>`) is as wide as its words, on one line; on a
@@ -1289,13 +1290,13 @@ Departments and Chart of accounts) does the same thing in the same way;
 |---|---|
 | The number under the bars | **UPC**, in both languages: labels, columns, messages, the server's sentences, imports, exports. Never "scan code", "barcode", "PLU" or "code" on a Retail screen. "Scan" stays as the act |
 | Finding an item | `<FindItem>` / `<ScanBox>`, labelled "Scan an item, or type its UPC or name", with the same list under it. It only finds; an item's own number is the "UPC" box of its form, first in "Item details", with Copy |
-| Adding | the button is "+ Add <thing>" ("+ Agregar ..."), the popup or page it opens is titled "Add <thing>", and so is the button that saves it. Never "New", "Create" or "Record" (a pill may say "New item": that is a state). A change is saved with "Save" / "Save changes" |
+| Adding | the button is "+ Add <thing>" ("+ Agregar ..."), the popup or page it opens is titled "Add <thing>", and so is the button that saves it. Never "New", "Create" or "Record" (a pill may say "New item": that is a state). A change is saved with "Save" / "Save changes"; "Save and add another" stands beside it where many go in one after the other; an invoice, kept before it counts, has "Save" and "Save and verify" |
 | Where Add is | `PageHeader actions`, for the tab that is open, with Import / Count stock before it, always there. An empty list shows it once more in its middle (`emptyCta`, `EmptyState cta`), at the same size. A second list on a page has its own Add at its `Section` title; the Daily book's "+ Add line" stands under its column |
 | Titles | one `h1`, the sidebar's name. A page with tabs keeps that one title on every tab, and a tab's list has no title of its own that says the tab again. The (i) is the kit's `tip` (`PageHeader`, `TabsBar`, `Section`, `Field`), never an `<InfoTip>` put into a title by hand |
 | Width | `<PageShell>` with no `maxWidth` |
 | A list's tools | one row (§7 "Filter bar"): "Search" over the box, its hint says what it looks through ("UPC or name"), with no "Search ..." and no dots; each filter has its label and starts with "All" |
 | Tab counts | `<TabsButton count>`, `todo` when they wait for the person; never "(3)" typed into the name |
-| Empty lists | a title with no full stop, one sentence of what to do, the button |
+| Empty lists | a title with no full stop, one sentence of what to do, the button. A list that never had anything shows no search or filters over it |
 | A picker of a list | `<PickOrAdd>`; nothing picked reads "— Select —" |
 | What is needed | the star alone (`required`); a box without one may stay empty, and says no "(optional)" |
 | Column names | UPC, Item, Department, Category, Price group, Vendor, Price, Cost of one, Quantity, Units in a case, Invoice number, Total. One word for one thing on every page; no "Qty", "#" or "no." (the register's own "POS no" is Gilbarco's) |

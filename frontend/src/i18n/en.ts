@@ -4464,7 +4464,6 @@ export const en = {
   "item.atRegister": "At the register",
   "item.profitOne": "Profit on one",
   "item.profitCase": "Profit on a case",
-  "item.save": "Save item",
   "item.saveAnother": "Save and add another",
   "item.groupTitle": "Change the price of “{name}”?",
   "item.groupBody.one": "{count} more item in this price group also becomes {price}.",

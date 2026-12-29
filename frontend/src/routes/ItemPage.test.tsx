@@ -132,7 +132,7 @@ describe("ItemPage: a new item", () => {
 
     await userEvent.selectOptions(box("Department"), "2");
     await userEvent.type(box("Price"), "2.29");
-    await userEvent.click(screen.getByRole("button", { name: "Save item" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add item" }));
     expect(await screen.findByText("the price book")).toBeInTheDocument();
     expect(body(calls, `POST ${API}/items`)).toMatchObject({
       pos_code: "049000006346", name: "Coke 20oz", size: "20oz",
@@ -183,7 +183,7 @@ describe("ItemPage: a new item", () => {
     await userEvent.type(box("Item name"), "Ice");
     await userEvent.selectOptions(box("Department"), "2");
     await userEvent.type(box("Price"), "2");
-    await userEvent.click(screen.getByRole("button", { name: "Save item" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add item" }));
     expect(box("UPC")).toBeInvalid();
     expect(callsTo(calls, `POST ${API}/items`)).toHaveLength(0);
   });
@@ -239,7 +239,7 @@ describe("ItemPage: a new item", () => {
       await userEvent.click(box("Cost of one"));
       await userEvent.tab();
     }
-    await userEvent.click(screen.getByRole("button", { name: "Save item" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add item" }));
     await screen.findByText("the price book");
     expect(body(calls, `POST ${API}/items`)).toMatchObject({
       pack_of_item_id: 12, pack_units: 10, cost: sent,
@@ -277,7 +277,7 @@ describe("ItemPage: a new item", () => {
     single = { ...SINGLE, id: 13, pos_code: "89", name: "Other pack", cost: 4 };
     await fillCarton("78", "Other carton");
     expect(box("Cost of one")).toHaveValue("40.00");
-    await userEvent.click(screen.getByRole("button", { name: "Save item" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add item" }));
     await screen.findByText("the price book");
     expect(callsTo(calls, `POST ${API}/items`)[1].body).toMatchObject({
       pack_of_item_id: 13, pack_units: 10, cost: 0, price: 70,
@@ -303,7 +303,7 @@ describe("ItemPage: a new item", () => {
     expect(box("Cost of one")).toHaveValue("1.70");
     await fillCarton("77", "Carton", units);
     expect(box("Cost of one")).toHaveValue(units === "6" ? "10.20" : "20.40");
-    await userEvent.click(screen.getByRole("button", { name: "Save item" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add item" }));
     await screen.findByText("the price book");
     expect(callsTo(calls, `POST ${API}/items`).map((c) => c.body)).toEqual([
       expect.objectContaining({ cost: 1.7, case_size: 24, case_cost: 40.8, pack_of_item_id: null }),
@@ -328,7 +328,7 @@ describe("ItemPage: a new item", () => {
     await fillItem("73", "Lime", "2.29");
     await userEvent.type(box("Units in a case"), "24");
     await userEvent.type(box("Case cost"), "48");
-    await userEvent.click(screen.getByRole("button", { name: "Save item" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add item" }));
     await screen.findByText("the price book");
     expect(callsTo(calls, `POST ${API}/items`).map((c) => (c.body as { cost: number }).cost))
       .toEqual([1.7, 1.7, 2]);
@@ -394,7 +394,7 @@ describe("ItemPage: a new item", () => {
     await userEvent.type(box("Case cost"), "{Backspace}".repeat(6));
     expect(box("Case cost")).toHaveValue("");
     expect(box("Cost of one")).toHaveValue("73.20");
-    await userEvent.click(screen.getByRole("button", { name: "Save item" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add item" }));
     await screen.findByText("the price book");
     expect(body(calls, `POST ${API}/items`)).toMatchObject({
       cost: 0, case_size: 6, case_cost: null, pack_units: 12,
@@ -413,7 +413,7 @@ describe("ItemPage: a new item", () => {
     expect(box("Cost of one")).toHaveValue("61.00");
     await userEvent.type(box("Case cost"), "387");
     expect(box("Cost of one")).toHaveValue("64.50");
-    await userEvent.click(screen.getByRole("button", { name: "Save item" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add item" }));
     await screen.findByText("the price book");
     expect(body(calls, `POST ${API}/items`)).toMatchObject({
       cost: 64.5, case_size: 6, case_cost: 387, pack_units: 10,
@@ -431,7 +431,7 @@ describe("ItemPage: a new item", () => {
     await userEvent.type(box("UPC"), "77");
     await userEvent.type(box("Item name"), "Coffee");
     await userEvent.type(box("Price"), "1.5");
-    await userEvent.click(screen.getByRole("button", { name: "Save item" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add item" }));
     await screen.findByText("the price book");
     expect(body(calls, `POST ${API}/items`)).toMatchObject({ pos_code: "77", department_id: null });
   });
@@ -460,7 +460,7 @@ describe("ItemPage: a new item", () => {
     await userEvent.click(save);
     await waitFor(() => expect(box("Department")).toHaveDisplayValue("Cigarettes"));
     expect(callsTo(calls, `POST ${API}/items`)).toHaveLength(0);
-    await userEvent.click(screen.getByRole("button", { name: "Save item" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add item" }));
     await screen.findByText("the price book");
     expect(body(calls, `POST ${API}/items`)).toMatchObject({ name: "Marlboro Gold", department_id: 7 });
   });
@@ -496,7 +496,7 @@ describe("ItemPage: a new item", () => {
     await userEvent.type(box("Item name"), "Coffee");
     await userEvent.selectOptions(box("Department"), "2");
     await userEvent.type(box("Price"), "1.5");
-    await userEvent.click(screen.getByRole("button", { name: "Save item" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add item" }));
     const reason = await screen.findByText(/already exists/);
     // The form is longer than the window: the reason comes into sight.
     await waitFor(() => expect(reason.closest("[data-save-error]")).toHaveFocus());

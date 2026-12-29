@@ -207,11 +207,13 @@ function ItemsTab({ add }: { add: ReactNode }) {
       ),
     },
   ];
+  // Nothing to search in: only what to do first.
+  const nothingYet = !narrowed && data?.total === 0;
   return (
     <>
       <Card>
         <DataTable
-          toolbar={(
+          toolbar={!nothingYet && (
             <>
               <Field label={t("posTx.search")}>
                 <Input

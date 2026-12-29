@@ -4468,7 +4468,6 @@ export const es: Record<MessageKey, string> = {
   "item.atRegister": "En la caja",
   "item.profitOne": "Ganancia por uno",
   "item.profitCase": "Ganancia por caja",
-  "item.save": "Guardar artículo",
   "item.saveAnother": "Guardar y agregar otro",
   "item.groupTitle": "¿Cambiar el precio de “{name}”?",
   "item.groupBody.one": "{count} artículo más de este grupo también pasa a {price}.",

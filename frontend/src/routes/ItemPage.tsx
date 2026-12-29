@@ -500,7 +500,7 @@ function ItemForm({ existing, arrived }: {
             </Button>
           )}
           <Button type="submit" busy={busy}>
-            {existing ? t("common.saveChanges") : t("item.save")}
+            {t(existing ? "common.saveChanges" : "pb.addItemTitle")}
           </Button>
         </FormActions>
       </form>

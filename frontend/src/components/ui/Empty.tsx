@@ -45,7 +45,7 @@ export function EmptyState({
   icon?: ReactNode;
   title: ReactNode;
   body?: ReactNode;
-  /** Right-aligned action — usually a <Button> or <Link>. */
+  /** What to do next: a <Button> or <Link>, or two side by side. */
   cta?: ReactNode;
 }) {
   return (
@@ -88,7 +88,16 @@ export function EmptyState({
           {body}
         </div>
       )}
-      {cta && <div style={{ marginTop: space.sm }}>{cta}</div>}
+      {cta && (
+        <div
+          style={{
+            marginTop: space.sm, display: "flex", flexWrap: "wrap",
+            justifyContent: "center", gap: space.sm,
+          }}
+        >
+          {cta}
+        </div>
+      )}
     </div>
   );
 }

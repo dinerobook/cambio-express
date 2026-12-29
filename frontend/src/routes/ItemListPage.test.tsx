@@ -231,7 +231,7 @@ describe("ItemListPage: scanning", () => {
     await userEvent.click(screen.getByLabelText(/^Item name/));
     await userEvent.paste("Coke");
     await userEvent.type(screen.getByLabelText(/^Price(?! (group|at))/), "2");
-    await press("Save item");
+    await press("Add item");
     expect(await screen.findByRole("button", { name: "Choose items" })).toBeInTheDocument();
     expect(callsTo(calls, `POST ${API}/items`)[0].body)
       .toMatchObject({ name: "Coke", category_id: 6 });
