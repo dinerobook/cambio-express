@@ -45,11 +45,13 @@ export function FinishButton({ line, open, onFinish, className }: {
 
 /** What the store calls it, where it belongs and what it sells at.
  *  `children` come after the name. */
-function Boxes({ item, onChange, gap, startsLower = false, children }: {
+function Boxes({ item, onChange, gap, whole = false, startsLower = false, children }: {
   item: NewItemPart;
   onChange: (change: Partial<NewItemPart>) => void;
   /** The one that is asked for now. */
   gap: NewItemGap | "wrongPrice" | null;
+  /** Its department and price cannot wait. */
+  whole?: boolean;
   /** The cursor starts in a box of `children`, not on the name. */
   startsLower?: boolean;
   children?: ReactNode;
@@ -60,7 +62,7 @@ function Boxes({ item, onChange, gap, startsLower = false, children }: {
   return (
     <>
       <Field
-        label={t("pb.itemName")}
+        label={t("pb.itemName")} required
         error={gap === "name" ? t("invForm.nameNeeded") : undefined}
       >
         <Input
@@ -81,13 +83,13 @@ function Boxes({ item, onChange, gap, startsLower = false, children }: {
       )}
       {canPick && (
         <DepartmentPicker
-          label={t("dept.colDepartment")} value={item.departmentId}
+          label={t("dept.colDepartment")} value={item.departmentId} required={whole}
           onPick={(departmentId) => onChange({ departmentId })}
           error={gap === "department" ? t("invForm.departmentNeeded") : undefined}
         />
       )}
       <MoneyInput
-        label={t("invForm.sellsAt")} value={item.price} fullWidth
+        label={t("invForm.sellsAt")} value={item.price} fullWidth required={whole}
         onChange={(price) => onChange({ price })}
         error={gap === "wrongPrice" ? t("invForm.tooMuch")
           : gap === "price" ? t("invForm.priceNeeded") : undefined}
@@ -163,7 +165,7 @@ function FinishForm({ line, left, reading, onChange, onNext, onNotItem, onClose 
         <strong>{line.code}</strong>
         {left > 0 && <span>{tn("invForm.moreAfter", left, fmtNumber)}</span>}
       </p>
-      <Boxes item={line} onChange={onChange} gap={asked || wrongPrice ? gap : null} />
+      <Boxes item={line} onChange={onChange} gap={asked || wrongPrice ? gap : null} whole />
       {reading}
       <ModalActions>
         <Button tone="ghost" type="button" onClick={onNotItem}>
@@ -262,7 +264,7 @@ function NewItemForm({ draft, onChange, nameOf, onAdd, onClose, busy, onBusy }: 
         gap={asked && !name ? "name" : null}
       >
         <Field
-          label={t("item.upc")} hint={t("invForm.newCodeHint")}
+          label={t("item.upc")} hint={t("invForm.newCodeHint")} required
           error={asked && !code ? t("invForm.newCodeNeeded")
             : wrong.code === code && wrong.text ? wrong.text : undefined}
         >
@@ -292,7 +294,7 @@ function NewItemForm({ draft, onChange, nameOf, onAdd, onClose, busy, onBusy }: 
           {t("common.cancel")}
         </Button>
         <Button type="submit" busy={busy} disabled={busy || known != null}>
-          {t("invForm.newAdd")}
+          {t("itemList.newItemTitle")}
         </Button>
       </ModalActions>
     </form>

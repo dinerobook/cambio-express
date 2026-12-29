@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from "react";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { useEffect, useState, type FormEvent } from "react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -32,8 +32,12 @@ const page = (rows: (typeof ITEM)[]): MockResponse => ({
   body: { rows, page: 1, per_page: 8, total: rows.length, total_pages: 1 },
 });
 
+/** Puts text in the box the way the page does, not a person. */
+let putIn: (text: string) => void = () => {};
+
 function Page({ withNew }: { withNew: boolean }) {
   const [value, setValue] = useState("");
+  useEffect(() => { putIn = setValue; }, []);
   return (
     <form onSubmit={onSave}>
       <FindItem
@@ -180,6 +184,22 @@ describe("FindItem", () => {
     await userEvent.click(await screen.findByRole("button", { name: /Add "00"/ }));
     expect(await screen.findByText(/This is not a UPC/)).toBeInTheDocument();
     expect(onNew).not.toHaveBeenCalled();
+  });
+
+  it("a UPC the page puts back into the box opens no list over its message", async () => {
+    const calls = open();
+    await userEvent.type(box(), "0123");
+    await options();
+    // A scanner's keys are taken out again, then the refused code waits.
+    fireEvent.change(box(), { target: { value: "" } });
+    act(() => putIn("012345"));
+    await new Promise((resolve) => { setTimeout(resolve, 400); });
+    expect(box()).toHaveValue("012345");
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(callsTo(calls, `GET ${API}/items`).length).toBeGreaterThan(0);
+    // A person who goes on typing has the list again.
+    await userEvent.type(box(), "6");
+    expect(await options()).toHaveLength(2);
   });
 
   it("offers no new item where none can be added", async () => {

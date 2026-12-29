@@ -140,20 +140,27 @@ export default function FuelPayments() {
   // like the Day and Grades tabs, instead of "could not load".
   const off = open.error instanceof ApiError && open.error.status === 404;
 
+  const addPayment = (
+    <Button
+      perm="fuel_invoices.create"
+      onClick={() => setPaying(true)} disabled={!data || nothingOpen}
+      title={nothingOpen ? t("fuel.pay.nothingOpen") : undefined}
+    >
+      {t("fuel.pay.record")}
+    </Button>
+  );
+  const addFee = (
+    <Button tone="secondary" perm="fuel_invoices.create" onClick={() => setAddingFee(true)}>
+      {t("fuel.pay.addFee")}
+    </Button>
+  );
+
   return (
     <PageShell>
       <PageCrumbs under="/fuel" current={t("fuel.tab.payments")} />
       <PageHeader
         title={navWord("Fuel")} tip={t("fuel.pay.tip")}
-        actions={(
-          <Button
-            perm="fuel_invoices.create"
-            onClick={() => setPaying(true)} disabled={!data || nothingOpen}
-            title={nothingOpen ? t("fuel.pay.nothingOpen") : undefined}
-          >
-            {t("fuel.pay.record")}
-          </Button>
-        )}
+        actions={addPayment}
       />
       <FuelTabs />
       {off ? (
@@ -208,19 +215,14 @@ export default function FuelPayments() {
         </Card>
       </Section>
       <Section
-        title={t("fuel.pay.fees")}
-        actions={(
-          <Button tone="secondary" perm="fuel_invoices.create" onClick={() => setAddingFee(true)}>
-            {t("fuel.pay.addFee")}
-          </Button>
-        )}
+        title={t("fuel.pay.fees")} actions={addFee}
       >
         <Card>
           <DataTable
             columns={feeCols} rows={data?.fees} rowKey={(r) => r.id}
             isLoading={open.isLoading} isError={open.isError} error={open.error}
             onRetry={() => { void open.refetch(); }}
-            emptyTitle={t("fuel.pay.noFees")}
+            emptyTitle={t("fuel.pay.noFees")} emptyCta={addFee}
           />
         </Card>
       </Section>
@@ -231,6 +233,8 @@ export default function FuelPayments() {
             isLoading={made.isLoading} isError={made.isError} error={made.error}
             onRetry={() => { void made.refetch(); }}
             emptyTitle={t("fuel.pay.noPayments")}
+            // Nothing to pay: nothing to press in its middle either.
+            emptyCta={data && !nothingOpen ? addPayment : undefined}
             page={made.data && {
               page: made.data.page, totalPages: made.data.total_pages, total: made.data.total,
               onPage: filters.setPage,

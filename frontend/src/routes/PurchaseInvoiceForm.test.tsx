@@ -682,6 +682,20 @@ describe("the scan box", () => {
       ]);
     });
 
+    it("a UPC of the shared products brings its name along", async () => {
+      lookupScanCode.mockResolvedValue(scanOf({
+        code: NEW, product: { id: 3, code: NEW, name: "Coke", size: "20oz", is_verified: true },
+      }));
+      const user = start();
+      openNew();
+      await user.type(scanBox(), NEW);
+      await user.click(await screen.findByRole("button", { name: `+ Add "${NEW}" as a new item` }));
+      const dialog = await popup();
+      expect(field(dialog, "UPC")).toHaveValue(NEW);
+      expect(field(dialog, "Item name")).toHaveValue("Coke");
+      for (const name of ["Item name", "UPC"]) expect(field(dialog, name)).toBeRequired();
+    });
+
     it("its price typed there goes on the invoice too", async () => {
       lookupScanCode.mockResolvedValue(scanOf({ code: "101" }));
       const user = start();
@@ -749,7 +763,7 @@ describe("the scan box", () => {
       openNew();
       await user.click(button("+ Add new item"));
       const dialog = await popup();
-      await user.click(dialog.getByRole("button", { name: "Add to invoice" }));
+      await user.click(dialog.getByRole("button", { name: "Add new item" }));
       expect(dialog.getByText("Type the item's name.")).toBeInTheDocument();
       expect(dialog.getByText("Scan or type its UPC.")).toBeInTheDocument();
       await waitFor(() => expect(field(dialog, "Item name")).toHaveFocus());
@@ -776,10 +790,10 @@ describe("the scan box", () => {
       const dialog = await popup();
       expect(field(dialog, "UPC")).toHaveValue(COLA);
       await user.type(field(dialog, "Item name"), "Kola");
-      await user.click(dialog.getByRole("button", { name: "Add to invoice" }));
+      await user.click(dialog.getByRole("button", { name: "Add new item" }));
       expect(await dialog.findByText(/This UPC is already Cola 12oz/)).toBeInTheDocument();
       expect(lines()).toHaveLength(0);
-      expect(dialog.getByRole("button", { name: "Add to invoice" })).toBeDisabled();
+      expect(dialog.getByRole("button", { name: "Add new item" })).toBeDisabled();
       await user.click(dialog.getByRole("button", { name: "Add Cola 12oz" }));
       await waitFor(() => expect(quantity("Cola 12oz")).toHaveValue("1"));
       expect(scanBox()).toHaveValue("");
@@ -793,19 +807,19 @@ describe("the scan box", () => {
       await user.type(field(dialog, "Item name"), "Lids");
       const number = field(dialog, "UPC");
       await user.type(number, `${COLA}`);
-      await user.click(dialog.getByRole("button", { name: "Add to invoice" }));
+      await user.click(dialog.getByRole("button", { name: "Add new item" }));
       await dialog.findByText(/This UPC is already/);
       lookupScanCode.mockRejectedValueOnce(new ApiError(500, "", null));
       await type(user, number, "102");
       expect(dialog.queryByText(/This UPC is already/)).toBeNull();
-      await user.click(dialog.getByRole("button", { name: "Add to invoice" }));
+      await user.click(dialog.getByRole("button", { name: "Add new item" }));
       expect(await dialog.findByText("Could not look up the UPC. Try again.")).toBeInTheDocument();
       lookupScanCode.mockResolvedValueOnce(scanOf({ code: "102", kind: "invalid" }));
-      await user.click(dialog.getByRole("button", { name: "Add to invoice" }));
+      await user.click(dialog.getByRole("button", { name: "Add new item" }));
       expect(await dialog.findByText(/This is not a UPC/)).toBeInTheDocument();
       expect(lines()).toHaveLength(0);
       lookupScanCode.mockResolvedValueOnce(scanOf({ code: "102" }));
-      await user.click(dialog.getByRole("button", { name: "Add to invoice" }));
+      await user.click(dialog.getByRole("button", { name: "Add new item" }));
       await waitFor(() => expect(quantity("Lids")).toHaveValue("1"));
     });
 
@@ -834,13 +848,13 @@ describe("the scan box", () => {
       openNew();
       await scan(user, "101");
       await waitFor(() => expect(lines()).toHaveLength(1));
-      for (const [name, by] of [["Lids", "Add to invoice"], ["Tops", "Add Lids"]]) {
+      for (const [name, by] of [["Lids", "Add new item"], ["Tops", "Add Lids"]]) {
         await user.click(button("+ Add new item"));
         const dialog = await popup();
         await user.type(field(dialog, "Item name"), name);
         await user.type(field(dialog, "UPC"), "101");
-        await user.click(dialog.getByRole("button", { name: "Add to invoice" }));
-        if (by !== "Add to invoice") {
+        await user.click(dialog.getByRole("button", { name: "Add new item" }));
+        if (by !== "Add new item") {
           await user.click(await dialog.findByRole("button", { name: by }));
         }
         await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -944,6 +958,14 @@ describe("the scan box", () => {
     await screen.findByText(/"AB12345" is not in your store/);
     fireEvent.keyDown(scanBox(), { key: "Enter" });
     await waitFor(() => expect(lines()).toHaveLength(1));
+
+    // Added as new instead: it is looked up too, and is none.
+    lookupScanCode.mockResolvedValue(scanOf({ code: "", kind: "invalid" }));
+    await user.type(scanBox(), "AB99999");
+    await user.click(await screen.findByRole("button", { name: '+ Add "AB99999" as a new item' }));
+    expect(await screen.findByText(/This is not a UPC/)).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Add new item" })).toBeNull();
+    expect(lines()).toHaveLength(1);
     unmount();
 
     signInAs({ without: ["catalog.read", "catalog.update"] });
@@ -1701,7 +1723,11 @@ describe("new items", () => {
     const { unmount } = openNew();
     await scan(user, NEW);
     await openItem(user, NEW);
-    expect((await popup()).getByRole("button", { name: "+ Add department" })).toBeInTheDocument();
+    const first = await popup();
+    expect(first.getByRole("button", { name: "+ Add department" })).toBeInTheDocument();
+    // Nothing to pick yet, and no "add" among the choices.
+    expect(within(field(first, "Department")).getAllByRole("option").map((o) => o.textContent))
+      .toEqual(["— Select —"]);
     unmount();
     signInAs({ without: ["departments.create"] });
     openNew();

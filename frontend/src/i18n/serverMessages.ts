@@ -45,7 +45,7 @@ export const SERVER_MESSAGES: Record<string, MessageKey> = {
   "Item name is required.": "srv.itemNameNeeded",
   "Set your store's timezone first (Setup, Store settings).": "count.timezoneFirst",
   "Type a name.": "srv.nameNeeded",
-  "A code this short is each store's own, so no product can have it.": "srv.productShort",
+  "A UPC this short is each store's own, so no product can have it.": "srv.productShort",
   "This is not a UPC.": "srv.productBadCode",
   // Departments (DayClose)
   "The commission can't start after today.": "dept.commission.sinceInvalid",
@@ -192,7 +192,7 @@ export const SERVER_PATTERNS: Record<string, MessageKey> = {
   "There is already a category called '{name}'.": "srv.categoryTaken",
   "There is already a price group called '{name}'.": "srv.priceGroupTaken",
   "Type the price of this group.": "itemList.priceNeeded",
-  "This code is already '{name}'.": "srv.productTaken",
+  "This UPC is already '{name}'.": "srv.productTaken",
   "A deleted vendor is named '{name}'. Add it again to bring it back.": "pb.server.vendorDeleted",
   "Invoice '{number}' already exists for this vendor.": "srv.invoiceTaken",
   "Invoice '{number}' is already paid.": "srv.invoicePaid",

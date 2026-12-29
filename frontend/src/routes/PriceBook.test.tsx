@@ -265,6 +265,18 @@ describe("PriceBook", () => {
     expect(screen.getByText("Bread").closest("tr")).not.toHaveTextContent("Taxable");
   });
 
+  it("an empty price book shows no filters, but does not take them off while a list loads", () => {
+    const empty = { ...listOf([]), data: { rows: [], total: 0, page: 1, total_pages: 1 } };
+    useItems.mockReturnValue(empty);
+    const { unmount } = renderPage();
+    expect(screen.queryByRole("searchbox")).toBeNull();
+    unmount();
+    // Every filter was just taken off: the old answer, of nothing, still stands.
+    useItems.mockReturnValue({ ...empty, isPlaceholderData: true });
+    renderPage();
+    expect(screen.getByRole("searchbox")).toBeInTheDocument();
+  });
+
   it("filters by category", async () => {
     renderPage();
     await userEvent.selectOptions(screen.getByLabelText("Category"), "Soda");

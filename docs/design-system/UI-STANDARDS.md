@@ -358,10 +358,10 @@ and then presses Enter, so a scan used to end in the cost that was just
 typed, or pressed a popup's button. The hook takes every fast run of
 keys that ends in Enter, puts the box back as it was and hands the code
 over. A scanner without a wire may stop for a moment inside a code: what
-came before the stop belongs to it when the two together are a barcode
-(its check digit), so half a code never becomes an item. A question open
+came before the stop belongs to it when the two together are a whole UPC
+(its check digit), so half a UPC never becomes an item. A question open
 at that moment is closed, not answered. A box that
-asks for the paper's own barcode (the invoice number) says so with
+asks for what is printed on the paper (the invoice number) says so with
 `data-own-scan` and keeps it while it is empty.
 
 An Add popup never has a route of its own. An old `/new` address
@@ -1289,10 +1289,10 @@ Departments and Chart of accounts) does the same thing in the same way;
 | The thing | The one way |
 |---|---|
 | The number under the bars | **UPC**, in both languages: labels, columns, messages, the server's sentences, imports, exports. Never "scan code", "barcode", "PLU" or "code" on a Retail screen. "Scan" stays as the act |
-| Finding an item | `<FindItem>` / `<ScanBox>`, labelled "Scan an item, or type its UPC or name", with the same list under it. It only finds; an item's own number is the "UPC" box of its form, first in "Item details", with Copy |
+| Finding an item | `<FindItem>` / `<ScanBox>`, labelled "Scan an item, or type its UPC or name", with the same list under it. It only finds; an item's own number is the "UPC" box of its form, first in "Item details", with Copy. Its list opens for what a person types, never for a UPC the page puts back beside a message |
 | Adding | the button is "+ Add <thing>" ("+ Agregar ..."), the popup or page it opens is titled "Add <thing>", and so is the button that saves it. Never "New", "Create" or "Record" (a pill may say "New item": that is a state). A change is saved with "Save" / "Save changes"; "Save and add another" stands beside it where many go in one after the other; an invoice, kept before it counts, has "Save" and "Save and verify" |
 | Where Add is | `PageHeader actions`, for the tab that is open, with Import / Count stock before it, always there. An empty list shows it once more in its middle (`emptyCta`, `EmptyState cta`), at the same size. A second list on a page has its own Add at its `Section` title; the Daily book's "+ Add line" stands under its column |
-| Titles | one `h1`, the sidebar's name. A page with tabs keeps that one title on every tab, and a tab's list has no title of its own that says the tab again. The (i) is the kit's `tip` (`PageHeader`, `TabsBar`, `Section`, `Field`), never an `<InfoTip>` put into a title by hand |
+| Titles | one `h1`, the sidebar's name. A page with tabs keeps that one title on every tab, and a tab's list has no title of its own that says the tab again. The (i) is the kit's `tip` (`PageHeader`, `TabsBar`, `Section`, `Field`), never an `<InfoTip>` put into a title by hand; where only some tabs have one, the others pass `tip=""`, so the strip stays the same one and the cursor on it |
 | Width | `<PageShell>` with no `maxWidth` |
 | Day by day, month by month | `<PeriodStepper variant="chevrons">`: the same two arrows on the Daily book, the Fuel book and the Retail P&L |
 | A list's tools | one row (§7 "Filter bar"): "Search" over the box, its hint says what it looks through ("UPC or name"), with no "Search ..." and no dots; each filter has its label and starts with "All" |

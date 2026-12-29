@@ -30,10 +30,12 @@ export function PickOrAdd({
   hint?: ReactNode;
 }) {
   useT(); // re-render on a language switch
+  // One that is gone from the list is not "the first of the list".
+  const listed = rows.some((r) => String(r.id) === value);
   const picker = (
     <Field label={label} hint={hint} error={error} required={required}>
       <Select
-        name={name} value={value} required={required}
+        name={name} value={listed ? value : ""} required={required}
         onChange={(e) => onChange(e.target.value)}
       >
         <option value="" disabled={none == null}>

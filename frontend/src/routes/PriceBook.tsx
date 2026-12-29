@@ -105,7 +105,7 @@ export default function PriceBook() {
         title={navWord("Price book")} tip={t("pb.tip")}
         actions={add && <>{importButton}{add}</>}
       />
-      <TabsBar tip={TAB_TIPS[tab] && t(TAB_TIPS[tab])}>
+      <TabsBar tip={TAB_TIPS[tab] ? t(TAB_TIPS[tab]) : ""}>
         {tabs.map((key) => (
           <TabsButton
             key={key} active={tab === key}
@@ -208,7 +208,7 @@ function ItemsTab({ add }: { add: ReactNode }) {
     },
   ];
   // Nothing to search in: only what to do first.
-  const nothingYet = !narrowed && data?.total === 0;
+  const nothingYet = !narrowed && data?.total === 0 && !items.isPlaceholderData;
   return (
     <>
       <Card>

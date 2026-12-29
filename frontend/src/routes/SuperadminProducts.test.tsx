@@ -73,7 +73,8 @@ describe("SuperadminProducts", () => {
   it("adds a product; a scanner's Enter does not save it", async () => {
     const calls = open([]);
     expect(await screen.findByText("No products yet")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "+ Add product" }));
+    expect(screen.queryByRole("searchbox")).toBeNull();
+    await userEvent.click(screen.getAllByRole("button", { name: "+ Add product" })[1]);
     const dialog = within(await screen.findByRole("dialog"));
     await userEvent.type(dialog.getByLabelText(/^UPC/), "049000006346{Enter}");
     expect(callsTo(calls, `POST ${URL}`)).toHaveLength(0);

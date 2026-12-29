@@ -177,7 +177,7 @@ describe("TransactionDetail", () => {
     // Struck out at the price it rang at, once.
     expect(screen.getAllByText("$500.00").length).toBe(1);
     expect(screen.getByText("Void")).toBeInTheDocument();
-    expect(screen.getByText("Voided qty")).toBeInTheDocument();
+    expect(screen.getByText("Quantity voided")).toBeInTheDocument();
   });
 
   it("names each line's UPC and department, and how it was paid", () => {
@@ -252,7 +252,7 @@ describe("TransactionDetail", () => {
     expect(screen.getByText("pago en la bomba")).toBeInTheDocument();
     expect(screen.getByText(/Se anuló un artículo en esta transacción/)).toBeInTheDocument();
     expect(screen.getByText("Efectivo")).toBeInTheDocument();
-    expect(screen.getByText("Cant. vendida")).toBeInTheDocument();
+    expect(screen.getByText("Cantidad vendida")).toBeInTheDocument();
     expect(screen.getByText("Anulado")).toBeInTheDocument();
     expect(screen.getByText("Cajón")).toBeInTheDocument();
     expect(englishLeftovers(document.body, ["posTx."])).toEqual([]);

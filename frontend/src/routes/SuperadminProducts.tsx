@@ -80,21 +80,24 @@ export default function SuperadminProducts() {
     },
   ];
 
+  const add = (
+    <Button perm={`${PERM}.create`} onClick={() => setEditing("new")}>
+      {t("prod.add")}
+    </Button>
+  );
+  const narrowed = Boolean(filters.params.q || filters.params.checked);
+  // Nothing to search in: only what to do first.
+  const nothingYet = !narrowed && list.data?.total === 0 && !list.isPlaceholderData;
+
   return (
     <PageShell>
       <PageCrumbs />
       <PageHeader
-        title={navWord("Products")}
-        tip={t("prod.tip")}
-        actions={(
-          <Button perm={`${PERM}.create`} onClick={() => setEditing("new")}>
-            {t("prod.add")}
-          </Button>
-        )}
+        title={navWord("Products")} tip={t("prod.tip")} actions={add}
       />
       <Card>
         <DataTable
-          toolbar={(
+          toolbar={!nothingYet && (
             <>
               <Field label={t("posTx.search")}>
                 <Input
@@ -125,9 +128,9 @@ export default function SuperadminProducts() {
           error={list.error}
           errorMessage={t("prod.loadFailed")}
           onRetry={() => { void list.refetch(); }}
-          emptyTitle={filters.params.q || filters.params.checked
-            ? t("prod.noMatch") : t("prod.none")}
-          emptyBody={t("prod.noneBody")}
+          emptyTitle={t(narrowed ? "prod.noMatch" : "prod.none")}
+          emptyBody={t(narrowed ? "pb.noMatchBody" : "prod.noneBody")}
+          emptyCta={!narrowed && add}
           sort={filters.sort}
           page={list.data && {
             page: list.data.page, totalPages: list.data.total_pages,

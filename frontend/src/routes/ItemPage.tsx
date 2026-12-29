@@ -167,8 +167,9 @@ function ItemForm({ existing, arrived }: {
   });
   // The UPC box: what was looked up last, and what was wrong with it.
   const checked = useRef(d.code);
+  // (`unasked`: nobody could say, so Save asks the server itself).
   const [wrong, setWrong] = useState<
-    { code: string; text: string; item?: PriceBookItem } | null>(null);
+    { code: string; text: string; item?: PriceBookItem; unasked?: boolean } | null>(null);
   const scanBox = useRef<HTMLDivElement>(null);
   const form = useRef<HTMLFormElement>(null);
 
@@ -252,7 +253,20 @@ function ItemForm({ existing, arrived }: {
       setNotice(noticeOf(start.scan));
       focusNext();
     } else {
-      set({ name: start.name });
+      // A name the shared products gave belongs to the UPC beside it: with
+      // another name, that UPC and its size are another product's.
+      const was = filled.current;
+      const others = was.name !== "";
+      if (others) {
+        filled.current = { name: "", size: "" };
+        checked.current = "";
+        setWrong(null);
+      }
+      set({
+        name: start.name, ...(others && {
+          code: "", size: latest.current.size === was.size ? "" : latest.current.size,
+        }),
+      });
       setNotice(null);
       focusBox("item-code");
     }
@@ -321,8 +335,12 @@ function ItemForm({ existing, arrived }: {
         setNotice(noticeOf(found));
         if (onward) focusNext();
       }
-    } catch {
-      checked.current = ""; // Save asks again, and says what is wrong
+    } catch (err) {
+      checked.current = ""; // the next Enter asks again
+      if (latest.current.code.trim() !== wanted) return;
+      setWrong({
+        code: wanted, unasked: true, text: apiErrorMessage(err, t("item.findFailed")),
+      });
     }
   }
   const wrongNow = wrong?.code === d.code.trim() ? wrong : null;
@@ -365,7 +383,7 @@ function ItemForm({ existing, arrived }: {
 
   function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (wrongNow) {
+    if (wrongNow && !wrongNow.unasked) {
       // Asked again: the item that had it may be gone since.
       checked.current = "";
       void checkCode(false);

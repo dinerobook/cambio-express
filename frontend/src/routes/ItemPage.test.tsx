@@ -185,6 +185,7 @@ describe("ItemPage: a new item", () => {
     await userEvent.type(box("Price"), "2");
     await userEvent.click(screen.getByRole("button", { name: "Add item" }));
     expect(box("UPC")).toBeInvalid();
+    expect(box("UPC")).toBeRequired(); // the browser says so and goes there
     expect(callsTo(calls, `POST ${API}/items`)).toHaveLength(0);
   });
 
@@ -627,6 +628,42 @@ describe("ItemPage: the box on top finds, the UPC box is the item's own", () => 
     // It stays, to be put right.
     expect(scanBox()).toHaveValue("0000");
     expect(box("UPC")).toHaveValue("");
+  });
+
+  it("another name from the box on top never keeps the UPC of the product filled in before", async () => {
+    const calls = mockFetch({
+      ...routes({ [`GET ${API}/products/lookup`]: lookup({ "049000006346": { product: PRODUCT } }) }),
+      [`GET ${API}/items`]: { body: { rows: [], total: 0, page: 1, per_page: 8, total_pages: 1 } },
+    });
+    open("/price-book/new");
+    await screen.findByRole("option", { name: "Drinks" });
+    await scan("049000006346");
+    await waitFor(() => expect(box("Item name")).toHaveValue("Coke 20oz"));
+    await userEvent.type(scanBox(), "Blue cup");
+    await userEvent.click(await screen.findByRole("button", { name: '+ Add "Blue cup" as a new item' }));
+    expect(box("Item name")).toHaveValue("Blue cup");
+    expect(box("UPC")).toHaveValue("");
+    expect(box("Size")).toHaveValue("");
+    expect(box("UPC")).toHaveFocus();
+    // The same UPC typed again is looked up again.
+    await userEvent.type(box("UPC"), "049000006346{Enter}");
+    await waitFor(() => expect(callsTo(calls, `GET ${API}/products/lookup`)).toHaveLength(2));
+    expect(box("Item name")).toHaveValue("Blue cup");
+  });
+
+  it("says under the UPC box that it could not be looked up, and still saves", async () => {
+    const calls = mockFetch(routes({
+      [`GET ${API}/products/lookup`]: { status: 422, body: { detail: "No answer." } },
+    }));
+    open("/price-book/new");
+    await screen.findByRole("option", { name: "Drinks" });
+    await userEvent.type(box("UPC"), "049000006346{Enter}");
+    expect(await screen.findByText(/No answer\./)).toBeInTheDocument();
+    expect(box("UPC")).toBeInvalid();
+    await fillItem("", "Cola", "1");
+    await userEvent.click(screen.getByRole("button", { name: "Add item" }));
+    await screen.findByText("the price book");
+    expect(body(calls, `POST ${API}/items`)).toMatchObject({ pos_code: "049000006346", name: "Cola" });
   });
 
   it("on an open item a UPC nobody has is offered as a new item, and the item stays", async () => {

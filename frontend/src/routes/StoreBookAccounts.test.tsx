@@ -228,7 +228,7 @@ describe("Chart of accounts", () => {
   it("shows where each department goes and what that puts on the line", async () => {
     renderPage();
     const paidOut = await row("Lottery Paid Out");
-    expect(paidOut.getByText("No. 6 · Lottery")).toBeInTheDocument();
+    expect(paidOut.getByText("POS no 6 · Lottery")).toBeInTheDocument();
     expect(
       paidOut.getByLabelText("Where Lottery Paid Out shows on the Daily book"),
     ).toHaveValue("out");
@@ -245,7 +245,7 @@ describe("Chart of accounts", () => {
     expect(grocery.getByText("Taxable / Non tax")).toBeInTheDocument();
 
     const phone = await row("Phone cards");
-    expect(phone.getByText("No. 50, 51 · Service")).toBeInTheDocument();
+    expect(phone.getByText("POS no 50, 51 · Service")).toBeInTheDocument();
     expect(phone.getByText("Waiting for you")).toBeInTheDocument();
     expect(phone.getByText("Not said yet")).toBeInTheDocument();
 

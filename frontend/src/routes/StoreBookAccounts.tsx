@@ -274,7 +274,7 @@ export default function StoreBookAccounts() {
       <PageCrumbs />
       {header(tab === "payments" && addPayment)}
 
-      <TabsBar tip={tab === "payments" ? t("pay.intro") : undefined}>
+      <TabsBar tip={tab === "payments" ? t("pay.intro") : ""}>
         <TabsButton active={tab === "departments"} onClick={() => openTab("departments")}>
           {t("coa.tab.departments")}
         </TabsButton>

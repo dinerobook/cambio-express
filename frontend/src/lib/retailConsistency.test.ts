@@ -24,15 +24,16 @@ const RETAIL_PAGES = [
   "FuelGrades", "RetailPL", "SuperadminProducts", "SuperadminStarterLines",
 ];
 const RETAIL_PARTS = [
-  "AddPaymentType", "CountBoxes", "DepartmentAnswerFields", "DepartmentImportModal",
+  "AddPaymentType", "CashierNamesModal", "CountBoxes", "DayLinks", "DepartmentAnswerFields", "DepartmentImportModal",
   "DepartmentModal", "DepartmentPicker", "DepartmentTaxFields", "DepartmentsManager",
   "DepartmentsToAnswer", "FindItem", "FuelTabs",
   "InvoiceBar", "InvoiceLines", "InvoiceNewItem", "InvoiceQuantity", "InvoiceScan",
   "InvoiceScanned", "InvoiceView", "ItemFormCards", "ItemLists", "ItemPicker",
   "ItemPurchases", "ItemStockCard", "PayVendor", "PaymentFields", "PickOrAdd",
-  "PriceBookForms", "PriceChecksTab", "Receipt", "ReceiptPanel", "RetailPLEntryForm",
+  "PriceBookForms", "PriceChecksTab", "Receipt", "ReceiptPanel", "RegisterFigure",
+  "RegisterRangeField", "RetailPLEntryForm",
   "RetailPLFigureForm", "ScanBox", "StockTab", "StoreBookLines",
-  "StoreBookPaymentTypes", "StoreBookSetupSteps", "TransactionsHeader",
+  "StoreBookPaymentTypes", "StoreBookSetupSteps", "TimezoneFirst", "TransactionsHeader",
 ];
 /** Named like one of them, and shows no words. */
 const NOT_A_SCREEN = ["../components/InvoiceIcons.tsx"];
@@ -48,7 +49,7 @@ const keysIn = (src: string) =>
   [...src.matchAll(/"([a-zA-Z]+(?:\.[A-Za-z0-9_]+)+)"/g)].map((m) => m[1]).filter(isKey);
 
 /** The names only Retail's words have, for a key a screen builds. */
-const PREFIX = /^(pb|starterLine|dept|deptImport|item|itemList|inv|invForm|bought|count|stock|checks|move|posTx|posItems|coa|pay|sb|sbDay|sbMonth|sbLines|fuel|rpl)\./;
+const PREFIX = /^(pb|starterLine|dept|deptImport|item|itemList|inv|invForm|bought|count|stock|checks|move|posTx|posItems|coa|pay|sb|sbDay|sbMonth|sbLines|fuel|rpl|find|prod)\./;
 const words = [...new Set([
   ...files.flatMap(([, src]) => keysIn(src ?? "")),
   ...(Object.keys(en) as MessageKey[]).filter((k) => PREFIX.test(k)),
@@ -82,6 +83,19 @@ describe("Retail — one way on every page", () => {
   it("calls the number UPC", () => {
     expect(wrong((e, s) => /scan ?code|bar ?code|\bPLU\b/i.test(e)
       || /c[oó]digos? de (barras?|escaneo)/i.test(s))).toEqual([]);
+    // Nor "code" alone, where the words are about an item: what a page
+    // says of one, and what the server answers about one.
+    const ITEMS = /^(pb|item|itemList|inv|invForm|bought|count|stock|checks|move|find|prod)\.|^srv\.(item|product|pack)/;
+    const about = (Object.keys(en) as MessageKey[]).filter((k) => ITEMS.test(k));
+    expect(about.filter((k) => k.startsWith("srv.")).length).toBeGreaterThan(3);
+    // "{code}" is where the number itself goes, not a word.
+    const said = (text: string) => text.replace(/\{\w+\}/g, "");
+    expect(about.filter((k) => /\bcodes?\b/i.test(said(en[k])) || /c[oó]digos?\b/i.test(said(es[k])))
+      .map((k) => `${k}: ${en[k]} | ${es[k]}`)).toEqual([]);
+  });
+
+  it("writes “quantity” out", () => {
+    expect(wrong((e, s) => /\bqty\b/i.test(e) || /\bcant\./i.test(s))).toEqual([]);
   });
 
   it("adds with “+ Add ...”", () => {

@@ -42,6 +42,9 @@ function routes(over: Record<string, unknown> = {}) {
   };
 }
 
+/** The button on top; an empty list has it in its middle too. */
+const addPayment = async () => (await screen.findAllByRole("button", { name: "+ Add payment" }))[0];
+
 afterEach(() => setLanguage("en"));
 
 describe("Fuel payments", () => {
@@ -66,7 +69,7 @@ describe("Fuel payments", () => {
   it("records a payment of what was ticked, and the amount follows the ticks", async () => {
     const calls = mockFetch(routes());
     renderRoute(<FuelPayments />, { path: "/fuel/payments" });
-    await userEvent.click(await screen.findByRole("button", { name: "+ Add payment" }));
+    await userEvent.click(await addPayment());
     const dialog = within(await screen.findByRole("dialog"));
     await userEvent.click(dialog.getByRole("checkbox", { name: /invoice IN-958583/ }));
     await userEvent.click(dialog.getByRole("checkbox", { name: /Out side credit/ }));
@@ -85,7 +88,7 @@ describe("Fuel payments", () => {
       status: 409, body: { detail: "What this payment settles has changed since you opened it. Look at the new amount, then save again." },
     } }));
     renderRoute(<FuelPayments />, { path: "/fuel/payments" });
-    await userEvent.click(await screen.findByRole("button", { name: "+ Add payment" }));
+    await userEvent.click(await addPayment());
     const dialog = within(await screen.findByRole("dialog"));
     await userEvent.click(dialog.getByRole("checkbox", { name: /invoice IN-958583/ }));
     const before = callsTo(calls, "GET /api/v2/fuel/payments/open").length;
@@ -99,7 +102,7 @@ describe("Fuel payments", () => {
   it("ticks a whole section with one button", async () => {
     const calls = mockFetch(routes());
     renderRoute(<FuelPayments />, { path: "/fuel/payments" });
-    await userEvent.click(await screen.findByRole("button", { name: "+ Add payment" }));
+    await userEvent.click(await addPayment());
     const dialog = within(await screen.findByRole("dialog"));
     await userEvent.click(dialog.getByRole("button", { name: "Tick all" }));
     expect(dialog.getByRole("checkbox", { name: /Credit/ })).toBeChecked();
@@ -143,12 +146,24 @@ describe("Fuel payments", () => {
     } } }));
     renderRoute(<FuelPayments />, { path: "/fuel/payments" });
     await waitFor(() => expect(screen.getByRole("button", { name: "+ Add payment" })).toBeDisabled());
+    // The empty lists say what to do: a fee can be added, a payment cannot yet.
+    await waitFor(() => expect(screen.getAllByRole("button", { name: "+ Add fee" })).toHaveLength(2));
+    await userEvent.click(screen.getAllByRole("button", { name: "+ Add fee" })[1]);
+    expect(await screen.findByRole("dialog", { name: "Add fee" })).toBeInTheDocument();
+  });
+
+  it("offers the first payment in its empty list", async () => {
+    mockFetch(routes());
+    renderRoute(<FuelPayments />, { path: "/fuel/payments" });
+    await waitFor(() => expect(screen.getAllByRole("button", { name: "+ Add payment" })).toHaveLength(2));
+    await userEvent.click(screen.getAllByRole("button", { name: "+ Add payment" })[1]);
+    expect(await screen.findByRole("dialog", { name: "Add payment" })).toBeInTheDocument();
   });
 
   it("asks for at least one tick", async () => {
     const calls = mockFetch(routes());
     renderRoute(<FuelPayments />, { path: "/fuel/payments" });
-    await userEvent.click(await screen.findByRole("button", { name: "+ Add payment" }));
+    await userEvent.click(await addPayment());
     const dialog = within(await screen.findByRole("dialog"));
     await userEvent.click(dialog.getByRole("button", { name: "Add payment" }));
     expect(dialog.getByText("Tick at least one invoice, card row or fee.")).toBeInTheDocument();
@@ -201,7 +216,7 @@ describe("Fuel payments", () => {
     mockFetch(routes());
     renderRoute(<FuelPayments />, { path: "/fuel/payments" });
     await screen.findByText("Credit (3)");
-    await userEvent.click(screen.getByRole("button", { name: "+ Agregar pago" }));
+    await userEvent.click(screen.getAllByRole("button", { name: "+ Agregar pago" })[0]);
     await screen.findByRole("dialog");
     expect(englishLeftovers(document.body, ["fuel."])).toEqual([]);
   });

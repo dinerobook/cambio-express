@@ -55,7 +55,11 @@ export function FindItem({
   const t = useT();
   const id = useId();
   const box = useRef<HTMLSpanElement>(null);
-  const [open, setOpen] = useState(false);
+  // What stood in the box when a person opened the list. Other words that
+  // come into it (a scan that waits, a refused one) open nothing.
+  const [openFor, setOpenFor] = useState<string | null>(null);
+  const open = openFor === value;
+  const setOpen = (on: boolean) => setOpenFor(on ? value : null);
   // A whole UPC was asked for and the list is only of ones that begin
   // like it, or it could not be asked.
   const [said, setSaid] = useState({ about: "", text: "" });
@@ -181,7 +185,7 @@ export function FindItem({
                   ? `${id}-${keys.active}` : undefined}
                 onChange={(e) => {
                   onChange(e.target.value);
-                  setOpen(true);
+                  setOpenFor(e.target.value);
                   keys.unmark();
                 }}
                 onFocus={() => setOpen(true)}

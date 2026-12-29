@@ -187,6 +187,9 @@ describe("CountStock", () => {
     // Nor is the next scan lost: it waits in the box.
     await scan("777777");
     await waitFor(() => expect(screen.getByLabelText(SCAN)).toHaveValue("777777"));
+    // And no list opens over what is wrong.
+    await new Promise((resolve) => { setTimeout(resolve, 400); });
+    expect(screen.queryByRole("listbox")).toBeNull();
   });
 
   it("reads in Spanish", async () => {

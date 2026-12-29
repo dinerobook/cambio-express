@@ -206,7 +206,9 @@ export function InvoiceScan({
         />
         <FindItem
           big scans value={code} onChange={setCode} onPick={pick} onCode={typed}
-          onNew={({ name = "", scan }) => openFresh({ name, code: scan?.code ?? "" })}
+          onNew={({ name, scan }) => openFresh({
+            name: name ?? scan?.product?.name ?? "", code: scan?.code ?? "",
+          })}
           button={t("itemList.addScanned")}
         />
       </div>
