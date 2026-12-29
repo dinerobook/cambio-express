@@ -136,33 +136,11 @@ ALWAYS_ON_FIELDS: frozenset[str] = _fields_where("always_on", True)
 # Shown, never added into the column total.
 NOT_IN_TOTAL_FIELDS: frozenset[str] = _fields_where("in_total", False)
 
-# The lines the sheet had until 2026-12-10. Their columns are still in
-# the table, emptied by migration e7a2c9d4b6f1 (owner: no store uses
-# the retail book yet), and nothing reads them; a later migration drops
-# them (BACKLOG.md).
-RETIRED_FIELDS: tuple[str, ...] = (
-    "cash_in", "money_from_banks", "gross_sales", "lottery_sales",
-    "lotto_sales", "lotto_adjustment", "lottery_credits", "check_income",
-    "check_rebate", "equity", "loan", "money_order", "money_order_fee",
-    "phone_card", "check_fees", "money_transfer", "money_transfer_fee",
-    "ac_received", "bill_pay", "checks", "cash_out", "lotto_paid_out",
-    "customer_credit", "store_credit", "coupon_amount", "loyalty",
-    "paid_out_expenses", "paid_out_advance", "pre_cash_deposit",
-    "pre_check_deposit", "atm_loads", "atm_withdrawal", "atm_fees",
-    "atm_rejected", "atm_balance", "check_paid_expenses",
-    "check_paid_purchases", "check_paid_payroll", "cash_deposit",
-    "check_deposit", "eft_deposit", "merchant_deposit",
-    "income_rebate_equity", "atm_deposit", "closing_balance",
-)
-RETIRED_COUNT_FIELDS: tuple[str, ...] = (
-    "money_order_count", "money_transfer_count", "bill_pay_count",
-    "coupon_count", "atm_withdrawal_count", "atm_rejected_count",
-    # The gallons beside Fuel sales (owner, 2026-12-28): the Fuel book
-    # has them by grade. Unlike the others it was not emptied: the days
-    # before keep theirs in the table, and their register figure (in
-    # thousandths, never money) in ``StoreDailyEntryOriginal``.
-    "fuel_gallons",
-)
+# The gallons beside Fuel sales until 2026-12-28 (owner): the Fuel book
+# has them by grade. The days before keep theirs in the table, and their
+# register figure (in thousandths, never money) in
+# ``StoreDailyEntryOriginal``; nothing reads either (BACKLOG.md).
+RETIRED_COUNT_FIELDS: tuple[str, ...] = ("fuel_gallons",)
 
 
 def _money_field_keys() -> list[str]:
@@ -287,9 +265,8 @@ class StoreDailyEntry(Base):
     paid_out_purchases_cents  = _money("paid_out_purchases")
     safe_drop_cents           = _money("safe_drop")
 
-    # The retired lines (``RETIRED_FIELDS``, ``RETIRED_COUNT_FIELDS``)
-    # are left out on purpose: a new day gets the database default 0 in
-    # their columns until they are dropped.
+    # ``fuel_gallons`` (``RETIRED_COUNT_FIELDS``) is left out on purpose:
+    # a new day gets the database default 0 in it until it is dropped.
 
     notes      = Column(Text, nullable=False, default="")
     updated_at = Column(DateTime, default=utc_now)
@@ -645,8 +622,7 @@ __all__ = [
     "ALWAYS_ON_FIELDS", "DEFAULT_OFF_FIELDS", "FIELD_COLUMN",
     "LINE_LABELS",
     "DepartmentPastLine",
-    "FIELD_GROUPS", "NOT_IN_TOTAL_FIELDS",
-    "RETIRED_COUNT_FIELDS", "RETIRED_FIELDS",
+    "FIELD_GROUPS", "NOT_IN_TOTAL_FIELDS", "RETIRED_COUNT_FIELDS",
     "LINE_KEY_PREFIX", "MONEY_FIELDS", "PAYMENT_PLACES", "StarterLine", "StoreBookAccount",
     "StoreBookLine", "StorePaymentType", "StoreRegisterBookStart",
     "StoreDailyEntry", "StoreDailyEntryOriginal", "StoreDailyLineValue",

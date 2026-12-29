@@ -22,7 +22,6 @@ from sqlalchemy.orm import Session
 
 from api.Modules.Auth.Models import User
 from api.Modules.Auth.Repositories import (
-    find_user_by_username,
     find_user_by_username_in_store,
 )
 from api.Modules.Auth.Services.jwt_issuer import (
@@ -240,6 +239,12 @@ def authenticate_password(
     with check cashing gets in (`CheckDeskRefused`, `desk_login`).
     """
     user = find_user_by_username_in_store(db, store_id, username)
+    if user is None and store_id is not None:
+        # The store picker sends on what the person typed, which may be
+        # the email or phone beside an old username. Two people who share
+        # it, password and all, are not guessed between.
+        found = _authenticating_users(db, username, password, store_id)
+        user = found[0] if len(found) == 1 else None
     if user is None or not user.check_password(password):
         raise AuthenticationError("Invalid username or password")
     if not user.is_active:
@@ -265,10 +270,10 @@ def _store_name(db: Session, store_id: int | None) -> str:
 
 
 def _authenticating_users(
-    db: Session, username: str, password: str,
+    db: Session, username: str, password: str, store_id: int | None = None,
 ) -> list[User]:
     """Every active user whose `username` + `password` both check
-    out, across all stores.
+    out, across all stores (or at `store_id` alone).
 
     Usually 0 (bad credentials) or 1. More than one means the same
     person is set up identically at several stores — the caller
@@ -281,7 +286,9 @@ def _authenticating_users(
     if not username or not password:
         return []
     return [
-        u for u in find_active_users_by_identifier(db, username)
+        u for u in find_active_users_by_identifier(
+            db, username, store_id=store_id,
+        )
         if u.check_password(password)
     ]
 
@@ -585,34 +592,3 @@ def finalize_2fa_with_recovery_code(
     if not consume_recovery_code(db, user, code):
         raise AuthenticationError("Invalid recovery code")
     return _issue_full_login(user, db)
-
-
-def verify_password_cross_store(
-    db: Session, username: str, password: str,
-) -> User | None:
-    """Cross-store credential check used by the bare ``/login``
-    page (which doesn't know which store the user belongs to — it
-    picks the first matching username). Returns the User row when
-    creds + is_active pass; ``None`` otherwise.
-
-    Distinct from `authenticate_password`:
-    - takes only username + password (no store_id)
-    - returns the SQLAlchemy User row (Flask needs it for the TOTP
-      routing logic + session establishment), not a JWT-bearing
-      LoginResult
-    - returns None on failure instead of raising — Flask renders an
-      inline error string, doesn't translate to HTTP
-
-    This is a transitional helper. Once the Auth Flask flip
-    completes (Flask login HTML → React login form → /api/v2/auth/login),
-    this can be deleted; the React app will use the JWT-emitting
-    `authenticate_password` directly.
-    """
-    if not username or not password:
-        return None
-    user = find_user_by_username(db, username)
-    if user is None or not user.is_active:
-        return None
-    if not user.check_password(password):
-        return None
-    return user

@@ -33,7 +33,7 @@ from webauthn.helpers.structs import PublicKeyCredentialDescriptor
 from api.Core.Clock import utc_now, utc_timestamp
 
 
-# 5 minutes mirrors the user-side ``DEFAULT_PASSKEY_REGISTER_TTL_SECONDS``.
+# 5 minutes, like the 2FA-pending token.
 TIMECLOCK_PASSKEY_TTL_SECONDS = 5 * 60
 
 

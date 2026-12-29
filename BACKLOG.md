@@ -1467,38 +1467,23 @@ The owner role and every `/owner/*` page were removed on 2026-12-04
       -E 'main|pre-prod'`. No-op for production; tidies the
       branch picker only.
 
-- **Drop the four retired alert switch columns** (2026-12-11).
-  `tenancy_user.notify_high_variance(_push)` and
-  `notify_store_offline(_push)` left the `User` model when their two
-  alerts (never sent) were removed; a later revision drops them once
-  the release that still maps them is gone.
-
-- **Drop the four lottery tables** (2026-12-25). The Lottery page was
-  removed (owner: a scratch game is a scan code on a lottery department;
-  packs and counts "bad mein dekhte hain"). `retail_lottery_game`,
-  `retail_lottery_pack`, `retail_lottery_day_count` and
-  `retail_lottery_day_sheet` and their models (`api/Modules/Lottery`,
-  kept for the retention purge) are read by nothing; a later revision
-  drops them.
-
-- **Drop the retired department columns** (2026-12-23). Only the fields
-  of Gilbarco's Department Maintenance are kept on a department (owner).
-  `retail_department.parent_id`, `sort_order`,
-  `track_inventory`, `retail_margin`, `min_ring_cents`,
+- **Drop the columns the models let go of** (2026-12-28, the next release).
+  Only the fields of Gilbarco's Department Maintenance are kept on a
+  department (owner, 2026-12-23). `retail_department.parent_id`,
+  `sort_order`, `track_inventory`, `retail_margin`, `min_ring_cents`,
   `max_ring_cents`, `age_time_restricted`, `import_to_deli`, `pos_icon`
   and `retail_department_type.default_track_inventory`, `enable_margin`
-  are read by nothing; a later revision drops them once the release
-  that still reads them is gone.
-
-- **Drop the retired retail Daily book columns** (2026-12-10). Migration
-  `e7a2c9d4b6f1` emptied the 45 money columns and 6 count columns in
-  `RETIRED_FIELDS` / `RETIRED_COUNT_FIELDS` (`api/Modules/StoreBook/Models`)
-  but left them in `retail_store_daily_entry`, so the server still running
-  the previous release could read them during the deploy. A later revision
-  drops them once that release is gone. `fuel_gallons` (retired 2026-12-28)
-  was NOT emptied: it holds real figures of older days, so ask the owner
-  before dropping that one, and its rows in
-  `retail_store_daily_entry_original` go with it.
+  left the models on 2026-12-28, with four nothing ever read:
+  `retail_fuel_grade.sort_order`, `retail_product.brand` and
+  `nacs_code`, `tenancy_user.module_access`. Any release after that one
+  drops them: a migration (`parent_id` with its foreign key), and their
+  entries out of `WAITING` in `tests/Core/test_no_leftover_columns.py`.
+- **The Daily book's old gallons** (2026-12-28).
+  `retail_store_daily_entry.fuel_gallons` is read by nothing since the
+  gallons box went, and is in `WAITING` too, but it holds real figures of
+  older days: ask the owner before dropping it. Its rows in
+  `retail_store_daily_entry_original` and `RETIRED_COUNT_FIELDS`
+  (`api/Modules/StoreBook/Models`) go with it.
 - **Daily book `counts`** (2026-12-28). `StoreBookDayResponse.counts` and
   `StoreBookUpdateRequest.counts` serve only a page that was left open when
   the gallons box went. Remove both, with their test, in any release after

@@ -189,8 +189,6 @@ export function useProfile() {
  *  AS this person. */
 export type SessionStatus = components["schemas"]["SessionStatusResponse"];
 
-export type TrialBanner = components["schemas"]["TrialBanner"];
-
 /** The live session check's query key: the shell re-runs it to learn
  *  the session is still alive (`useSessionWatch`). */
 export const SESSION_STATUS_KEY = ["account", "session-status"] as const;
@@ -311,7 +309,6 @@ export async function resetPassword(
 // ── My activity feed ─────────────────────────────────────────
 // Cross-store per-user audit log. Powers /app/account/activity.
 
-export type MyActivityRow = components["schemas"]["MyActivityRow"];
 export type MyActivityResponse = components["schemas"]["MyActivityResponse"];
 
 export interface ActivityFilters {

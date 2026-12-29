@@ -14,12 +14,6 @@ from sqlalchemy.orm import Session
 from api.Modules.Auth.Models import User
 
 
-def find_user_by_id(db: Session, user_id: int) -> User | None:
-    """Lookup by primary key. Used for session restoration and the
-    JWT subject resolution path."""
-    return db.get(User, user_id)
-
-
 def find_user_by_username_in_store(
     db: Session, store_id: int | None, username: str,
 ) -> User | None:
@@ -40,27 +34,12 @@ def find_user_by_username_in_store(
     )
 
 
-def find_user_by_username(
-    db: Session, username: str, *, role: str | None = None,
-) -> User | None:
-    """Find a user by username across stores — first match wins.
-    Only safe for use in superadmin-style flows (e.g. password reset
-    by username) where the caller has already established intent.
-    Optional `role` filter scopes to a single role (e.g. "superadmin")
-    so a normal user can't be promoted by accident."""
-    if not username:
-        return None
-    q = db.query(User).filter(User.username == username)
-    if role:
-        q = q.filter(User.role == role)
-    return q.first()
-
-
 def find_active_users_by_identifier(
-    db: Session, identifier: str, *, limit: int = 25,
+    db: Session, identifier: str, *, store_id: int | None = None,
+    limit: int = 25,
 ) -> list[User]:
     """Every ACTIVE user a sign-in `identifier` could refer to,
-    across all stores, ordered by id asc.
+    across all stores (or at `store_id` alone), ordered by id asc.
 
     An identifier is an email address, a phone number, or — for
     accounts that predate L-2 — a username. All three are matched in
@@ -101,10 +80,11 @@ def find_active_users_by_identifier(
     if phone:
         matches.append(User.login_phone == phone)
 
+    q = db.query(User).filter(or_(*matches))
+    if store_id is not None:
+        q = q.filter(User.store_id == store_id)
     return (
-        db.query(User)
-          .filter(or_(*matches))
-          .filter(User.is_active.is_(True))
+        q.filter(User.is_active.is_(True))
           .order_by(User.id.asc())
           .limit(limit)
           .all()

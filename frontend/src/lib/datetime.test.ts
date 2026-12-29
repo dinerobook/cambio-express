@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
-  MONTH_NAMES, MONTH_NAMES_SHORT, daysAgoIso, formatDate, formatDateCompact,
+  daysAgoIso, formatDate, formatDateCompact,
   formatDateTime, formatDayLabel, formatShortDate, formatTime, formatTimestamp,
   getDisplayTimezone, monthStartIso, parseTimestamp, setDisplayTimezone,
   storeNow, toIsoDate, todayIso, utcToZonedInput, zonedInputToUtcIso,
-  WEEKDAY_NAMES_SHORT, daysInMonth, formatWeekRange, isoDate, mondayOfIso,
-  monthRangeIso, shiftMonth, weekdayOfIso, csvDate, csvTimestamp,
+  daysInMonth, formatWeekRange, isoDate, mondayOfIso,
+  monthRangeIso, shiftMonth, weekdayNamesShort, weekdayOfIso, csvDate, csvTimestamp,
   hourSlotLabels,
 } from "./datetime";
 
@@ -92,19 +92,6 @@ describe("local calendar-day helpers", () => {
   it("monthStartIso is the first of the local month", () => {
     expect(monthStartIso(lateEvening)).toBe("2026-10-01");
     expect(monthStartIso(new Date(2026, 0, 31, 23, 59))).toBe("2026-01-01");
-  });
-});
-
-describe("MONTH_NAMES", () => {
-  it("is January-first in both lengths, indexed by month - 1", () => {
-    expect(MONTH_NAMES).toHaveLength(12);
-    expect(MONTH_NAMES_SHORT).toHaveLength(12);
-    expect(MONTH_NAMES[0]).toBe("January");
-    expect(MONTH_NAMES[12 - 1]).toBe("December");
-    expect(MONTH_NAMES_SHORT[10 - 1]).toBe("Oct");
-    MONTH_NAMES.forEach((name, i) => {
-      expect(name.startsWith(MONTH_NAMES_SHORT[i])).toBe(true);
-    });
   });
 });
 
@@ -276,7 +263,7 @@ describe("calendar periods", () => {
     expect(weekdayOfIso("2026-10-11")).toBe(0); // Sunday
     expect(weekdayOfIso("2026-10-12")).toBe(1); // Monday
     expect(Number.isNaN(weekdayOfIso("nope"))).toBe(true);
-    expect(WEEKDAY_NAMES_SHORT[weekdayOfIso("2026-10-10")]).toBe("Sat");
+    expect(weekdayNamesShort()[weekdayOfIso("2026-10-10")]).toBe("Sat");
   });
 
   it("mondayOfIso walks back to Monday; a Sunday ends the prior week", () => {

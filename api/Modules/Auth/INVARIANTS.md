@@ -100,9 +100,8 @@ Resolution order (R-1 added the per-USER layer on top):
    actions off); unmentioned resources fall through to the
    role's resolved grants. **This is a SECURITY boundary**, and
    the only per-person one: the old per-person module list
-   (`User.module_access`, which only hid nav) went on 2026-12-09
-   and its column is unused. The
-   "custom access" user (e.g. HR + money services but no
+   (`module_access`, which only hid nav) went on 2026-12-09.
+   The "custom access" user (e.g. HR + money services but no
    financials) is expressed here.
 2. Per-store role rules (domain matches) → **per-resource
    overlay**: they govern only the resources they mention. A
@@ -434,9 +433,9 @@ before it writes:
   own any more, and the Users page no "Change role" (owner,
   2026-12-08). Pinned by
   `tests/Modules/Superadmin/test_store_roles_from_store_page.py`.
-- The Employees hub is a route to the same logins: creating a
-  record with `user_id`, linking, unlinking, and an e-mail / phone
-  edit that moves the linked login's identifier all require
+- The Employees page is a route to the same logins: linking,
+  unlinking, and an e-mail / phone edit that moves the linked
+  login's identifier all require
   `can_manage` on that login (`_require_can_manage_login`). A
   saved role owns its members' overlays, so editing or deleting
   one requires `can_manage` on every member
@@ -793,8 +792,10 @@ tests: `tests/Modules/Auth/test_store_invites.py`.
   its name, phone and address, to whoever holds the token), and the
   login it makes is linked to that record and becomes its source for
   name, email, phone and address. A login from another store who
-  accepts is a member: nothing of theirs is written and the record
-  stays unlinked. "Invite again" keeps the record.
+  accepts is a member and that record is their line here: nothing is
+  written on their login ("One person, one line"). "Invite again"
+  keeps the record. An invite that names nobody, sent to the email of
+  a person on the list with no login, is that person's invite.
 - **The platform invites too** (owner, 2026-12-09: "user bana sake
   store page k ander ... role aur email invitation"): the superadmin,
   or staff with `sa_users` Edit, from the store's page
@@ -841,6 +842,57 @@ tests: `tests/Modules/Auth/test_store_invites.py`.
   inviting store.
 - **Retention.** `StoreInvite` is in the purge list, before
   `StoreRole`.
+
+### One person, one line
+
+The owner (2026-12-28): "banda ek hi bar banega, admin bhi ek terha ka
+employee hi ha". Everybody who works at a store is on its Employees page
+once: Admins, employees, people with no login and people from other
+stores. Code: `Admin/Services/employees.py`, and `people_at_start.py`
+for the logins from before; every case and its test:
+`api/Modules/Admin/SCENARIOS.md`.
+
+- **The line is a `StoreEmployee` row, at most one per login and store**
+  (unique `(store_id, user_id)`), and the login hangs on it. Every path
+  that makes a login or lets a person into a store calls
+  `ensure_record_for_login`: sign-up, the superadmin's Add store,
+  `POST /admin/users`, joining and accepting an invite. A new path that
+  makes a login calls it too. Boot gives every older login its line
+  (`give_every_login_a_record`) and writes every join in the store's log.
+- **Nobody is guessed at.** At the start a login takes a line that was
+  there only when it is surely that person's (`_surely_theirs`): the
+  invite was for it, or ONE login and ONE line of the store have that
+  full name, or that email with names that can be one person's. Two
+  that could be it, on either side, are left for the Admin to join. A
+  new login asks the same of the lines (`line_waiting_for`); a login
+  that is unlinked always gets a line of its own.
+- **A phone signs one person in at a store.** A colleague's is refused
+  (one that is on the page from before is saved, and signs nobody else
+  in); two who share one from before are not opened by it.
+- **An email is one person's at a store.** Adding or changing a person
+  to an email that is somebody else's there is a 409 with
+  `field_errors.email` and `employee_id`, so the page opens that
+  person. It answers for this store's people only: that the email
+  belongs to a login somewhere else is never said.
+- **A person from another store** is on the list with
+  `from_other_store`. Their login, email and password are theirs: this
+  store changes their role here or takes them off, nothing else.
+- **Nothing with history is deleted.** Joining two lines, or a login
+  that goes, removes a line only when `has_nothing_on_it`; otherwise
+  the join is refused (422), or the person stays without a login.
+- **A person above the caller is not theirs to change, in any field**:
+  the switches and the pay too, since every Admin has a line.
+- **`payroll_enabled`** is the switch on Edit employee, Payroll tab. A
+  login's line starts with it off. Off: the pay boxes do not show, what
+  was typed is kept, and nothing new is taken for the person: no clock
+  in, no planned shift, no entry on Payroll (`require_on_payroll`,
+  TimeClock Services; owner, 2026-12-28: Time clock and Schedule too).
+  What is there stays: an open shift is finished, a planned one and old
+  hours can be corrected.
+- Signing in after picking the store takes the same names the first step
+  takes: the username, the email or the phone
+  (`authenticate_password`, tried in that order inside that store). The
+  refusal stays the one opaque sentence.
 
 ### Every new login has the same five fields
 
@@ -892,9 +944,10 @@ tests: `tests/Modules/Auth/test_store_members.py`.
   lists them (`/superadmin/stores/{id}/members`: the store page's
   People count and who holds a role); the store page has no card
   for them and changes nobody (owner, 2026-12-10: "hata do card aur
-  uska code"). The store changes the role of and removes a member
-  on its Employees page (`/admin/members`, Users View / Edit,
-  audited, the rank rule judged by what the person holds THERE,
+  uska code"). At the store a member is a line on Employees like
+  anyone else ("One person, one line"); the store changes their role or
+  removes them there (`PATCH` / `DELETE /admin/members/{uid}`, Users
+  Edit, audited, the rank rule judged by what the person holds THERE,
   never the store's last Admin).
 - **The role there.** An Admin member follows the store's modules
   (no saved role, no grid). An employee member holds one of the
@@ -1031,14 +1084,16 @@ Pinned by `test_login_totp_rejects_access_token_used_as_pending`
 and `test_pending_token_rejected_by_authed_endpoint` in
 `test_login_totp_flow.py`.
 
-### Cross-store login + employee carve-out
+### Cross-store login
 
-`/auth/login` accepts a `store_id` (per-store) or no
-`store_id` (cross-store; picks first matching username across
-all stores). The cross-store path **rejects employees** because
-the legacy flow did — employees must use their store's slug-
-scoped page. Pinned by `test_login_cross_store_*` and
-`test_verify_password_cross_store_*` in `test_login_service.py`.
+`/auth/login` signs in at the store it is given;
+`/auth/login-cross-store` finds the store itself. **Every role signs in
+there, employees included** (the old "use your store's sign-in page"
+refusal is gone: there is one sign-in page). The password is checked
+against every login the name could be, never only the first one found;
+when it opens logins of several stores the answer is the choice
+between them (`store_ambiguous`). Pinned by `test_cross_store_login_*`
+in `test_auth_controllers.py`.
 
 
 ### No owner role — every owner is an Admin
@@ -1055,7 +1110,7 @@ store switch. Code: `Services/owner_conversion.py`; tests:
 - **Live owners became Admins at boot** (`convert_owners_to_admins`,
   called from `init_db`, a no-op once none is left): Admin of their
   own store (`User.store_id`, else the lowest linked store) and an
-  Admin member of every other linked store; `module_access`,
+  Admin member of every other linked store;
   `store_role_id` and any per-user overlay cleared; an owner linked to
   nothing is switched off. One `convert_owner_to_admin` superadmin
   audit row per login names what changed, so it can be undone by hand.
@@ -1198,38 +1253,19 @@ so the next login goes through enrollment again.
 > was removed (PR #550); a SPA equivalent has not been built.
 > When/if that endpoint lands, it MUST follow the rules below.
 
-### What IS active today
+### What is active today
 
-Passkeys are a *registered factor* on the user account, not a
-login factor. The active endpoints are:
+A login has no passkeys: Settings → Security let people register one
+until 2026-12-09, but no sign-in ever used it, so the page and its
+routes are gone. The `auth_passkey` table stays: Account → your data
+still lists the ones registered before. The TimeClock
+module has its own passkey assertion flow for cashier clock-in /
+clock-out, which is a separate surface and does NOT bridge to user
+authentication.
 
-- `POST /api/v2/auth/passkeys/register/{begin,finish}` —
-  SPA settings page enrolls a new passkey on the logged-in
-  user.
-- `GET /api/v2/auth/passkeys` — list the user's registered
-  passkeys (metadata only — never the raw credential_id or
-  public_key).
-- `DELETE /api/v2/auth/passkeys/{id}` — remove a passkey
-  (scoped to the authenticated user).
-
-The TimeClock module has its own passkey assertion flow for
-cashier clock-in/clock-out, which is a separate surface and
-does NOT bridge to user authentication.
-
-### TOTP-first rule on registration
-
-Passkey registration for a TOTP-required role REQUIRES that
-the user has already enrolled TOTP:
-
-```python
-# api/Modules/Auth/Controllers/__init__.py :: passkey_register_begin_route
-if needs_totp(user) and not is_enrolled(user):
-    raise HTTPException(403, "Enroll TOTP before adding a passkey.")
-```
-
-This guarantees the user always has a non-passkey backup factor
-in case the passkey device is lost. Pinned by
-`test_passkey_register_begin_rejects_unenrolled_superadmin`.
+If registration comes back with a passkey login, a role that needs TOTP
+must have enrolled TOTP before it adds a passkey, so the person always
+has a second factor when the passkey device is lost.
 
 ### Forward invariant — when passkey login lands
 
@@ -1300,8 +1336,7 @@ because the rpId silently switched.
 
 Every auth endpoint (`/login*` including `/login/totp/enroll/*`,
 `/forgot-password`, `/reset-password`, `/change-password`,
-`/signup`, `/passkeys/register/*`) is bucketed by
-slowapi. The shared
+`/signup`) is bucketed by slowapi. The shared
 singleton is `slow_limiter` in `api/Core/RateLimit.py`. See
 CLAUDE.md invariant #15 for storage backend + test-disable
 semantics.
@@ -1347,8 +1382,7 @@ What needs a security discussion FIRST:
 `tests/Modules/Auth/` covers:
 
 - `test_login_service.py` — `authenticate_password`,
-  `authenticate_password_cross_store`,
-  `verify_password_cross_store`, the permissions matrix.
+  `authenticate_password_cross_store`, the permissions matrix.
 - `test_login_totp_flow.py` — pending-token issuance,
   enroll-start / enroll-finish / enroll-confirm,
   TOTP verify, recovery-code verify, single-use enforcement,
@@ -1398,14 +1432,12 @@ What needs a security discussion FIRST:
 - `test_password_change_service.py` — current-password verify,
   new-password hashing.
 - `test_jwt_issuer.py` — claims shape, expiry, decode.
-- `test_auth_repository.py` — `find_user_by_username`,
-  `find_user_by_username_in_store`.
+- `test_auth_repository.py` — `find_user_by_username_in_store`.
 - `test_sessions_endpoint.py` + `test_sessions_service.py` —
   active-session listing + revocation.
 - `test_auth_invariants.py` — focused regression sweep
   pinning the rules in this doc that weren't otherwise tested
-  end-to-end (role tuple, opaque errors, passkey-register
-  TOTP-first, permissions matrix).
+  end-to-end (role tuple, opaque errors, permissions matrix).
 
 Before changing this module, run:
 

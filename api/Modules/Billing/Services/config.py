@@ -179,18 +179,3 @@ def stripe_publishable_key() -> str:
     so callers can treat absence as "Stripe not wired up".
     """
     return os.environ.get("STRIPE_PUBLISHABLE_KEY", "")
-
-
-def stripe_mode() -> str:
-    """`"live"` when `STRIPE_SECRET_KEY` starts with `sk_live_`,
-    `"test"` otherwise (including for unset secrets that start
-    with `sk_test_`). Empty string when no key is set.
-
-    Used by the superadmin Overview tab to render the test/live
-    mode badge — the same logic the health-check Service uses
-    internally.
-    """
-    sk = os.environ.get("STRIPE_SECRET_KEY", "")
-    if not sk:
-        return ""
-    return "live" if sk.startswith("sk_live_") else "test"

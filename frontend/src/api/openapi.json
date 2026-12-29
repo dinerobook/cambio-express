@@ -1301,33 +1301,6 @@
         "title": "ActiveSessionsResponse",
         "type": "object"
       },
-      "AddonListResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "has_paid_plan": {
-            "title": "Has Paid Plan",
-            "type": "boolean"
-          },
-          "rows": {
-            "items": {
-              "$ref": "#/components/schemas/AddonRow"
-            },
-            "title": "Rows",
-            "type": "array"
-          },
-          "total": {
-            "title": "Total",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "rows",
-          "total",
-          "has_paid_plan"
-        ],
-        "title": "AddonListResponse",
-        "type": "object"
-      },
       "AddonRow": {
         "additionalProperties": false,
         "description": "One subscription add-on row, with its activation status for\nthe calling store. Mirrors the legacy ADDONS_CATALOG entry +\na derived `is_active` from the store's CSV addon list.",
@@ -12069,6 +12042,11 @@
             "title": "Name",
             "type": "string"
           },
+          "payroll_enabled": {
+            "default": true,
+            "title": "Payroll Enabled",
+            "type": "boolean"
+          },
           "payroll_schedule": {
             "anyOf": [
               {
@@ -12104,17 +12082,6 @@
               }
             ],
             "title": "State"
-          },
-          "user_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "User Id"
           },
           "zip_code": {
             "anyOf": [
@@ -12217,8 +12184,11 @@
         "description": "The login half of a person, when one is linked.",
         "properties": {
           "can_manage": {
-            "default": true,
             "title": "Can Manage",
+            "type": "boolean"
+          },
+          "from_other_store": {
+            "title": "From Other Store",
             "type": "boolean"
           },
           "has_custom_permissions": {
@@ -12229,9 +12199,24 @@
             "title": "Is Active",
             "type": "boolean"
           },
+          "is_last_admin": {
+            "title": "Is Last Admin",
+            "type": "boolean"
+          },
           "role": {
             "title": "Role",
             "type": "string"
+          },
+          "store_role_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Store Role Id"
           },
           "store_role_name": {
             "default": "",
@@ -12252,7 +12237,11 @@
           "username",
           "role",
           "is_active",
-          "has_custom_permissions"
+          "has_custom_permissions",
+          "store_role_id",
+          "from_other_store",
+          "is_last_admin",
+          "can_manage"
         ],
         "title": "EmployeeLoginInfo",
         "type": "object"
@@ -12324,6 +12313,10 @@
             "title": "Name",
             "type": "string"
           },
+          "payroll_enabled": {
+            "title": "Payroll Enabled",
+            "type": "boolean"
+          },
           "payroll_schedule": {
             "title": "Payroll Schedule",
             "type": "string"
@@ -12345,6 +12338,7 @@
           "id",
           "name",
           "is_active",
+          "payroll_enabled",
           "hourly_rate",
           "hired_on",
           "date_of_birth",
@@ -12643,6 +12637,17 @@
             ],
             "title": "Name"
           },
+          "payroll_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payroll Enabled"
+          },
           "payroll_schedule": {
             "anyOf": [
               {
@@ -12698,13 +12703,6 @@
       "EmployeesListResponse": {
         "additionalProperties": false,
         "properties": {
-          "login_only": {
-            "items": {
-              "$ref": "#/components/schemas/LoginOnlyRow"
-            },
-            "title": "Login Only",
-            "type": "array"
-          },
           "rows": {
             "items": {
               "$ref": "#/components/schemas/EmployeeRecord"
@@ -12714,8 +12712,7 @@
           }
         },
         "required": [
-          "rows",
-          "login_only"
+          "rows"
         ],
         "title": "EmployeesListResponse",
         "type": "object"
@@ -17838,46 +17835,6 @@
           "password"
         ],
         "title": "LoginCrossStoreRequest",
-        "type": "object"
-      },
-      "LoginOnlyRow": {
-        "additionalProperties": false,
-        "description": "A store login with no HR record yet \u2014 shown in the hub with\nLink / Create-record actions so it can't go invisible.",
-        "properties": {
-          "can_manage": {
-            "default": true,
-            "title": "Can Manage",
-            "type": "boolean"
-          },
-          "full_name": {
-            "title": "Full Name",
-            "type": "string"
-          },
-          "is_active": {
-            "title": "Is Active",
-            "type": "boolean"
-          },
-          "role": {
-            "title": "Role",
-            "type": "string"
-          },
-          "user_id": {
-            "title": "User Id",
-            "type": "integer"
-          },
-          "username": {
-            "title": "Username",
-            "type": "string"
-          }
-        },
-        "required": [
-          "user_id",
-          "username",
-          "full_name",
-          "role",
-          "is_active"
-        ],
-        "title": "LoginOnlyRow",
         "type": "object"
       },
       "LoginRequest": {
@@ -30242,85 +30199,6 @@
         "title": "StoreInviteRow",
         "type": "object"
       },
-      "StoreMemberListResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "rows": {
-            "items": {
-              "$ref": "#/components/schemas/StoreMemberRow"
-            },
-            "title": "Rows",
-            "type": "array"
-          }
-        },
-        "required": [
-          "rows"
-        ],
-        "title": "StoreMemberListResponse",
-        "type": "object"
-      },
-      "StoreMemberRow": {
-        "additionalProperties": false,
-        "description": "Someone whose own store is elsewhere and who works here.",
-        "properties": {
-          "added_at": {
-            "title": "Added At",
-            "type": "string"
-          },
-          "can_manage": {
-            "title": "Can Manage",
-            "type": "boolean"
-          },
-          "email": {
-            "title": "Email",
-            "type": "string"
-          },
-          "is_last_admin": {
-            "title": "Is Last Admin",
-            "type": "boolean"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "role": {
-            "title": "Role",
-            "type": "string"
-          },
-          "role_name": {
-            "title": "Role Name",
-            "type": "string"
-          },
-          "store_role_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Store Role Id"
-          },
-          "user_id": {
-            "title": "User Id",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "user_id",
-          "name",
-          "email",
-          "role",
-          "store_role_id",
-          "role_name",
-          "added_at",
-          "can_manage",
-          "is_last_admin"
-        ],
-        "title": "StoreMemberRow",
-        "type": "object"
-      },
       "StoreOverrideRequest": {
         "additionalProperties": false,
         "description": "PUT body for /feature-flags/{key}/stores/{store_id}.\nSets (or replaces) a per-store override. To clear it back to\nthe global default, DELETE the same path.",
@@ -34213,6 +34091,48 @@
         "title": "TimeClockPunchResponse",
         "type": "object"
       },
+      "TimeClockRosterResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "employees": {
+            "items": {
+              "$ref": "#/components/schemas/TimeClockRosterRow"
+            },
+            "title": "Employees",
+            "type": "array"
+          }
+        },
+        "required": [
+          "employees"
+        ],
+        "title": "TimeClockRosterResponse",
+        "type": "object"
+      },
+      "TimeClockRosterRow": {
+        "additionalProperties": false,
+        "description": "One active person of the store, for the time clock's lists.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "payroll_enabled": {
+            "title": "Payroll Enabled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "payroll_enabled"
+        ],
+        "title": "TimeClockRosterRow",
+        "type": "object"
+      },
       "TimeClockStatusResponse": {
         "additionalProperties": false,
         "description": "Live \"who's on the clock right now?\" payload for the\npunch page. Returns every open entry at the user's store\nso a cashier can see if their name is already punched\nbefore clicking Clock In.",
@@ -35746,7 +35666,7 @@
       },
       "api__Modules__Transfers__Requests__transfers__EmployeeRow": {
         "additionalProperties": false,
-        "description": "One active StoreEmployee for the \"Processed by\" dropdown.\nThe legacy admin page (Settings \u2192 Team) holds the canonical\nlist \u2014 this payload is just enough for the SPA's transfer form\nto populate a roster <select>.",
+        "description": "One active person of the store for the \"Processed by\" dropdown:\njust enough for the transfer form's <select>. The list itself is\nthe Employees page.",
         "properties": {
           "id": {
             "title": "Id",
@@ -35773,72 +35693,6 @@
   },
   "openapi": "3.1.0",
   "paths": {
-    "/admin/addons": {
-      "get": {
-        "description": "List every available add-on for the principal's store with\nits is_active flag. has_paid_plan tells the SPA whether the\nToggle button should be enabled \u2014 add-ons require an active\nBasic or Pro subscription per the legacy contract.",
-        "operationId": "list_addons_route_admin_addons_get",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AddonListResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "List Addons Route",
-        "tags": [
-          "admin"
-        ]
-      }
-    },
     "/admin/addons/{addon_key}/toggle": {
       "post": {
         "description": "Toggle an add-on for the principal's store. Mirrors the\nlegacy /admin/subscription/addons/<key> form. Requires an\nactive paid plan; coming-soon add-ons can be requested but\nnot flipped on.",
@@ -36130,7 +35984,7 @@
     },
     "/admin/employees": {
       "get": {
-        "description": "Everyone at the store: HR records (with linked login info)\nplus login-only accounts awaiting an HR record.",
+        "description": "Everybody at the store, once each: Admins, employees, people with\nno login and people from other stores who work here.",
         "operationId": "list_employees_route_admin_employees_get",
         "parameters": [
           {
@@ -36354,7 +36208,7 @@
     },
     "/admin/employees/{employee_id}/link": {
       "delete": {
-        "description": "Detach the login. The User account stays active \u2014 deactivate\nit via the login section if the person should lose access.",
+        "description": "The login is somebody else's: it keeps signing in, with a row of\nits own, and this person has none.",
         "operationId": "unlink_employee_login_route_admin_employees__employee_id__link_delete",
         "parameters": [
           {
@@ -36428,7 +36282,7 @@
         ]
       },
       "post": {
-        "description": "Attach a login account to this person (1:1).",
+        "description": "This person and that login are one: one row is left.",
         "operationId": "link_employee_login_route_admin_employees__employee_id__link_post",
         "parameters": [
           {
@@ -36723,72 +36577,6 @@
           }
         },
         "summary": "Cancel Invite Route",
-        "tags": [
-          "admin"
-        ]
-      }
-    },
-    "/admin/members": {
-      "get": {
-        "description": "The people whose own store is elsewhere and who work here (an\naccepted invite), with the role they hold HERE.",
-        "operationId": "list_members_route_admin_members_get",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StoreMemberListResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "List Members Route",
         "tags": [
           "admin"
         ]
@@ -38369,7 +38157,7 @@
     },
     "/admin/timeclock/credentials": {
       "get": {
-        "description": "List every active roster member at the store with a\nhas_passkey flag. Powers the admin enrollment page so the\noperator sees who's pending vs registered.",
+        "description": "Who punches at the store, with a has_passkey flag: the active\npeople on payroll, and whoever still has a passkey or an open shift\nfrom before their payroll was switched off. Powers the admin\nenrollment page so the operator sees who's pending vs registered.",
         "operationId": "admin_credentials_list_route_admin_timeclock_credentials_get",
         "parameters": [
           {
@@ -60373,7 +60161,7 @@
     },
     "/posimport/agent/upload": {
       "post": {
-        "description": "Site-agent push: one journal file per call, authenticated by\nthe per-store agent key (opaque 401 on any failure \u2014 no\nenumeration hints). Idempotent per filename so retries are\nfree. Commits its own transactions: the file first, so it is kept\nwhatever happens next, then what it makes due\n(``book_after_upload``). Staging isn't an operator mutation, so\nthere's no audit row to co-commit. A store closed to uploads\n(``_uploading_store``) stages and books nothing.",
+        "description": "Site-agent push: one journal file per call, authenticated by\nthe per-store agent key (opaque 401 on any failure \u2014 no\nenumeration hints). Idempotent per filename so retries are\nfree. Commits its own transactions: the file first, so it is kept\nwhatever happens next, then what it makes due\n(``book_after_upload``), then its transactions on the list\n(``_list_arrivals``). Staging isn't an operator mutation, so\nthere's no audit row to co-commit. A store closed to uploads\n(``_uploading_store``) stages and books nothing.",
         "operationId": "agent_upload_route_posimport_agent_upload_post",
         "parameters": [
           {
@@ -74577,7 +74365,7 @@
     },
     "/timeclock/roster": {
       "get": {
-        "description": "The store's active people, for the time clock and the shift\nschedule. It used to be read from ``/transfers/employees``, which\nasks the Money services box: a store with that module off (a\nconvenience store) had no time clock at all. Time clock View or\nPayroll Edit (the schedule) opens it.",
+        "description": "The store's active people, for the time clock, the shift\nschedule and Payroll. Something new is offered for those with\npayroll on; the others are here too, for what they have from before\n(an open shift, old hours). It used to be read from\n``/transfers/employees``, which asks the Money services box: a store\nwith that module off (a convenience store) had no time clock at all.\nTime clock View or Payroll Edit (the schedule) opens it.",
         "operationId": "roster_route_timeclock_roster_get",
         "parameters": [
           {
@@ -74618,7 +74406,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RosterResponse"
+                  "$ref": "#/components/schemas/TimeClockRosterResponse"
                 }
               }
             },

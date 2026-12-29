@@ -220,8 +220,8 @@ doubt, write it here rather than leaving it in chat.
    embedded in the YAML comments).
 
 **Phase 1 — The wedge (c-store back-office core):**
-6. Removed 2026-12-25 (owner: lottery is a department and a scan
-   code, no module for now). Was PRs #859 + #860 — Lottery
+6. Removed 2026-12-25, its tables on 2026-12-28 (owner: lottery is a
+   department and a scan code, no module for now). Was PRs #859 + #860 — Lottery
    management: game catalog, pack lifecycle
    (received→active→settled/returned, bins, opening tickets),
    day-close counts with sold/value math + uncounted-pack
@@ -338,7 +338,8 @@ changes which store it shows.
   owner-context; rules in Auth INVARIANTS.md). SPA: topbar store
   chip + Switch Store modal; silent refresh re-enters the
   remembered store ("db.owner_active_store").
-- ✅ U-3 (PR #882) — per-user module access grants:
+- ✅ U-3 (PR #882, taken out again on 2026-12-09) — per-user module
+  access grants:
   `User.module_access` CSV (NULL = all store modules, "" = none),
   intersected with the store's module flags in
   `/auth/session-status`; edited from the Add/Edit User form
@@ -456,17 +457,16 @@ crons → 100%).
 /app/employees manages the PERSON — profile, payroll basics,
 contact details, and login — in one place (Cronysoft parity,
 minus their Legacy POS tab).
-- StoreEmployee is the canonical HR record: nullable-unique
-  `user_id` login link (1:1), hired_on, DOB, email/phone/address,
+- StoreEmployee is the canonical HR record: a `user_id` login link
+  (one line per login and store), hired_on, DOB, email/phone/address,
   payroll_schedule. Migration c8e2f4a6b0d3 auto-links logins to
   roster rows on unambiguous exact full-name matches only.
-- `/api/v2/admin/employees` (users.* gated, audited): unified
-  listing (HR records + login-only accounts so nobody is
-  invisible), create with link-at-creation, PATCH with
-  clear-flags, link/unlink with same-store/store-role/1:1 guards.
-- SPA: Employees list + tabbed person form; the Login section
-  links/unlinks or jumps to `/admin/users/new?employee=<id>`
-  (auto-links on create). `/admin/users/*` survives ONLY as the
+- `/api/v2/admin/employees` (users.* gated, audited): everybody at
+  the store once, whoever they are (since 2026-12-28: Auth
+  `INVARIANTS.md` "One person, one line"), PATCH with clear-flags,
+  link/unlink with same-store/store-role/1:1 guards.
+- SPA: Employees list + tabbed person form; somebody gets a login by
+  invite, from their own page. `/admin/users/*` survives ONLY as the
   "Edit Login & Access" form (R-2 presets/matrix keep one home).
   Old URLs redirect; nav is one "Employees" entry.
 - Schema-naming lesson (cost a CI cycle): response-model names
@@ -484,7 +484,7 @@ minus their Legacy POS tab).
 2026-08-29, "permissions and roles to be perfect… custom user with
 custom access… can't see any numbers"; PRs #894 R-1 + R-2):**
 custom access per USER, layered above roles, as a real security
-boundary (unlike `User.module_access`, which stays nav-only UX).
+boundary (unlike `User.module_access`, nav-only and gone since 2026-12-09).
 - ✅ R-1 (#894) — Casbin overlay rows `user:<id>` in the store
   domain, same per-resource mention semantics as the U-1 store
   overlay; `check_permission`/`permissions_for` take `user_id`;
@@ -564,8 +564,7 @@ real world"; PRs #900–#901):**
   (`api/Modules/Billing/Services/plans.py`) is the ONLY place
   plan names and prices live.** Prices in cents, matching the
   money layer. Never re-introduce a local price dict — derive
-  from the catalog (`plan_label`, `plan_price_label`,
-  `plan_price_cents`, `plan_monthly_cents`). (The superadmin MRR
+  from the catalog (`plan_label`, `plan_price_label`). (The superadmin MRR
   tile and the MRR/ARR report were removed on 2026-12-04, and
   `PLAN_MRR` with them.) If Stripe's Price IDs and the
   catalog ever disagree, Stripe wins for the customer's card and

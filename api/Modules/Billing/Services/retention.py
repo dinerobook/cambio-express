@@ -57,8 +57,6 @@ STORE_OWNED_MODELS: list[str] = [
     "MonthlyFinancial", "MonthlyLineLabel", "MonthlyPLCategory",
     "MonthlyOwnFigure", "MonthClose", "ProfitOwner", "BankRule", "BankTransaction",
     "StripeBankAccount", "StoreOwnerLink",
-    # Lottery: counts FK packs FK games — purge in that order.
-    "LotteryDaySheet", "LotteryDayCount", "LotteryPack", "LotteryGame",
     # Day close: sale lines FK closes + departments — lines first;
     # the POS merchandise mapping FKs departments too.
     # Catalog: invoice lines and an item's costs FK invoices + items;
@@ -175,9 +173,6 @@ def _store_owned_models() -> list[tuple[type, str]]:
     from api.Modules.TimeClock.Models import (
         StoreEmployeePasskey, TimeClockEntry, TimeClockShift,
     )
-    from api.Modules.Lottery.Models import (
-        LotteryDayCount, LotteryDaySheet, LotteryGame, LotteryPack,
-    )
     from api.Modules.DayClose.Models import (
         Department, DepartmentCommission, DepartmentSale, HourlySale,
         RegisterClose,
@@ -252,11 +247,6 @@ def _store_owned_models() -> list[tuple[type, str]]:
         (CheckCustomer, "store_id"),
         (CheckCompany, "store_id"),
         (CheckCashingSettings, "store_id"),
-        # Lottery: counts FK packs FK games — purge in that order.
-        (LotteryDaySheet, "store_id"),
-        (LotteryDayCount, "store_id"),
-        (LotteryPack, "store_id"),
-        (LotteryGame, "store_id"),
         # Day close: sale lines FK closes + departments — lines
         # first; the POS mapping FKs departments too.
         (DepartmentSale, "store_id"),
@@ -410,7 +400,9 @@ def _purge_user_scoped_rows(db: Session, store_id: int) -> None:
         LoginEvent, Passkey, PasswordResetToken, RecoveryCode, RefreshToken,
         TrustedBrowser,
     )
-    from api.Modules.Tenancy.Models import OwnerConnectCode, StoreMember, User
+    from api.Modules.Tenancy.Models import (
+        OwnerConnectCode, StoreEmployee, StoreMember, User,
+    )
     from api.Modules.Webhooks.Models import EmailEvent
     # An owner connect code this store redeemed keeps its owner's
     # history; only the pointers at the doomed store / admin go.
@@ -449,6 +441,15 @@ def _purge_user_scoped_rows(db: Session, store_id: int) -> None:
               .filter(getattr(model, "user_id").in_(user_ids))
               .delete(synchronize_session=False)
         )
+    # Their line on ANOTHER store's Employees page is that store's: it
+    # stays, switched off and without a login.
+    (
+        db.query(StoreEmployee)
+          .filter(StoreEmployee.user_id.in_(user_ids),
+                  StoreEmployee.store_id != store_id)
+          .update({"user_id": None, "is_active": False},
+                  synchronize_session=False)
+    )
     # EmailEvent.user_id is a nullable FK; null it so the event
     # history (useful for post-purge forensics) doesn't block the
     # User delete.

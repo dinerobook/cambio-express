@@ -223,13 +223,6 @@ export function formatTime(
 }
 
 
-/** Month names, January first: index with ``month - 1`` for a
- *  1-based month, or ``getMonth()`` directly. */
-export const MONTH_NAMES = [
-  "January", "February", "March", "April", "May", "June",
-  "July", "August", "September", "October", "November", "December",
-] as const;
-
 /** A month heading in the person's language: ``November 2026`` /
  *  ``noviembre de 2026``. ``month`` is 1-12. */
 export function formatMonthYear(year: number, month: number): string {
@@ -240,18 +233,12 @@ export function formatMonthYear(year: number, month: number): string {
 
 /** A month's name in the person's language, ``month`` 1-12:
  *  ``monthName(11)`` → "November" / "noviembre"; ``"short"`` → "Nov"
- *  / "nov". Use these in screens, not the English arrays below. */
+ *  / "nov". */
 export function monthName(month: number, width: "long" | "short" = "long"): string {
   return new Intl.DateTimeFormat(intlLocale(), {
     month: width, timeZone: "UTC",
   }).format(new Date(Date.UTC(2026, month - 1, 1, 12)));
 }
-
-/** Three-letter month names, same indexing as ``MONTH_NAMES``. */
-export const MONTH_NAMES_SHORT = [
-  "Jan", "Feb", "Mar", "Apr", "May", "Jun",
-  "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-] as const;
 
 
 /** A ``Date`` built from calendar fields (a picker click, a grid
@@ -383,14 +370,8 @@ export function addDaysIso(iso: string, delta: number): string {
 // and the month grid (MonthCalendar). One copy, here — every page
 // that walks months or weeks used to carry its own.
 
-/** Three-letter weekday names, Sunday first — index with
- *  ``getDay()`` / ``weekdayOfIso``. */
-export const WEEKDAY_NAMES_SHORT = [
-  "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat",
-] as const;
-
 /** Short weekday names in the person's language, Sunday first:
- *  ``Sun`` … / ``dom`` …. Same indexing as ``WEEKDAY_NAMES_SHORT``. */
+ *  ``Sun`` … / ``dom`` …. Index with ``getDay()`` / ``weekdayOfIso``. */
 export function weekdayNamesShort(): string[] {
   const f = new Intl.DateTimeFormat(intlLocale(), {
     weekday: "short", timeZone: "UTC",

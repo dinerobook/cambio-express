@@ -142,8 +142,8 @@ def test_a_collision_is_refused_and_writes_nothing(
     emp_id, uid = _linked(test_store_id, name="Ben", email="ben@shop.com")
 
     resp = _patch(client, test_store_id, emp_id, {"email": "taken@shop.com"})
-    assert resp.status_code == 422
-    assert "already signs in" in resp.text
+    assert resp.status_code == 409
+    assert "Amber already uses this email" in resp.text
 
     with db_session():
         assert db.session.get(User, uid).username == "ben@shop.com"

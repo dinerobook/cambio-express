@@ -146,11 +146,6 @@
   border-radius: 0.5rem;
 }
 
-.monoSm {
-  font-family: var(--db-font-mono);
-  font-size: 0.85rem;
-}
-
 .cardH3 {
   margin: 0;
   margin-bottom: 0.75rem;

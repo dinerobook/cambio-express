@@ -10,10 +10,6 @@ from sqlalchemy.orm import Session
 from api.Modules.Admin.Models import StoreEmployee
 
 
-class TeamMemberNotFoundError(LookupError):
-    pass
-
-
 def add_team_member(
     db: Session, store_id: int, name: str,
     *, hourly_rate: float = 0.0,

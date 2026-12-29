@@ -13,8 +13,7 @@ every line before committing.
 
 `init_db()` runs `alembic upgrade head` on boot — the sole schema
 mechanism. Fresh DBs are built by the baseline + every revision;
-existing DBs upgrade in place. There is no `db.create_all()` and no
-`_ADDED_COLUMNS` list.
+existing DBs upgrade in place. There is no `db.create_all()`.
 
 - **Additive and backwards compatible.** New columns are nullable or
   carry a server default; new behaviour is opt-in. Idempotent revisions
@@ -24,6 +23,15 @@ existing DBs upgrade in place. There is no `db.create_all()` and no
   boot then refuses to run. The branch that merges second re-points its
   `down_revision` at the other's revision first;
   `tests/Core/test_alembic_single_head.py` fails otherwise.
+- **What a removal takes out of the app, it takes out of the database**
+  (owner, 2026-12-28), in two releases: the server of the release before
+  still names every column its models map while the new one starts. First
+  the model lets go of it (NOT NULL needs a server default) and it is
+  listed in `WAITING` (`tests/Core/test_no_leftover_columns.py`, which
+  fails for a column nobody maps) and in `BACKLOG.md`; the next release
+  drops it. Rows go too: a removed switch in `billing_feature_flag`, a
+  removed area or role in `casbin_rule`. Columns that hold what a person
+  typed are dropped only on the owner's word.
 - **Never drop a column from a running database without a backfill
   step** — rename it in one revision, copy the data, drop the old
   column in a follow-up once the dual-write window has passed.
@@ -59,7 +67,7 @@ already on the row as `store_id`.
 | `bank_` | BankSync |
 | `hr_` | TimeClock |
 | `msb_` | Transfers, Customers, Batches, DailyBook, Monthly, ReturnChecks, CheckCashing, TVDisplay |
-| `retail_` | DayClose, StoreBook, Fuel, Lottery, PosImport, RetailPL, Catalog |
+| `retail_` | DayClose, StoreBook, Fuel, PosImport, RetailPL, Catalog |
 | `notify_` | Notifications |
 
 The map is `MODULE_PREFIX` in `api/Core/Schema.py`; the generated map of

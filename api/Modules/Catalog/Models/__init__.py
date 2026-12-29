@@ -301,9 +301,7 @@ class Product(Base):
     # (Services/barcodes.py).
     gtin        = Column(String(CODE_LENGTH), nullable=False, unique=True)
     name        = Column(String(160), nullable=False)
-    brand       = Column(String(100), nullable=False, default="", server_default="")
     size        = Column(String(40), nullable=False, default="", server_default="")
-    nacs_code   = Column(String(10), nullable=False, default="", server_default="")
     # The superadmin checked the name.
     is_verified = Column(Boolean, nullable=False, default=False, server_default=false())
     # False = deleted by the superadmin; a store scanning it again does

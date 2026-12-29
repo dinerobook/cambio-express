@@ -129,6 +129,21 @@ describe("SuperadminUsers", () => {
     expect(screen.queryByRole("button", { name: "Change role" })).not.toBeInTheDocument();
   });
 
+  it("writes the email once", () => {
+    // Owner, 2026-12-28: a login made today signs in with its email, so
+    // the username beside it is the same words.
+    state.data!.rows = [
+      user(1, "ana", { username: "ana@x.com", email: "Ana@x.com" }),
+      user(3, "luis"),
+      user(4, "noname", { full_name: "", username: "no@x.com", email: "no@x.com" }),
+    ];
+    renderPage();
+    expect(rowOf("ANA").textContent?.match(/ana@x\.com/gi)).toHaveLength(1);
+    // An old username is not an email: both are said.
+    expect(within(rowOf("LUIS")).getByText("luis · luis@x.com")).toBeInTheDocument();
+    expect(screen.getAllByText("no@x.com")).toHaveLength(1);
+  });
+
   it("has one search box and no role or store filter (owner, 2026-12-08)", () => {
     renderPage("/superadmin/users?page=3");
     expect(useSuperadminUsers).toHaveBeenLastCalledWith({ q: undefined, page: 3, perPage: 50 });

@@ -4,7 +4,6 @@ import { ANNOUNCEMENT_LEVEL_TONES } from "./announcements";
 import { BATCH_STATUS_TONES } from "./batches";
 import { PLAN_TONES, planTone } from "./billing";
 import { ROLE_TONES, roleTone } from "./roles";
-import { EMAIL_EVENT_TONES } from "./superadmin";
 import { TIMECLOCK_STATUS_TONES } from "./timeclock";
 import { RETURN_CHECK_STATUS_TONES } from "./returnChecks";
 import { TRANSFER_STATUS_TONES } from "./transfers";
@@ -88,22 +87,10 @@ describe("status tone maps", () => {
     });
   });
 
-  it("email event: delivered / opened / clicked are outcomes, not live", () => {
-    expect(EMAIL_EVENT_TONES).toEqual({
-      "email.sent": "neutral",
-      "email.delivered": "success",
-      "email.opened": "success",
-      "email.clicked": "success",
-      "email.delivery_delayed": "warning",
-      "email.bounced": "negative",
-      "email.complained": "negative",
-    });
-  });
-
   it("no map uses accent, which is reserved for live state", () => {
     for (const map of [
       BATCH_STATUS_TONES, TRANSFER_STATUS_TONES, RETURN_CHECK_STATUS_TONES,
-      TIMECLOCK_STATUS_TONES, ANNOUNCEMENT_LEVEL_TONES, EMAIL_EVENT_TONES,
+      TIMECLOCK_STATUS_TONES, ANNOUNCEMENT_LEVEL_TONES,
     ]) {
       expect(Object.values(map)).not.toContain("accent");
     }

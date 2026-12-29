@@ -159,9 +159,3 @@ def decode_pending_2fa_token(token: str) -> dict[str, Any]:
     if claims.get("purpose") != "totp-pending":
         raise jwt.InvalidTokenError("Not a 2FA-pending token")
     return claims
-
-
-# 5 minutes is the same TTL as the 2FA-pending token. Long enough
-# for the user's authenticator UI / OS prompt to resolve, short
-# enough that a stolen token can't be replayed later.
-DEFAULT_PASSKEY_REGISTER_TTL_SECONDS = 5 * 60

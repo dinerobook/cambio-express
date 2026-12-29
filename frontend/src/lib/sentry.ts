@@ -38,8 +38,6 @@ export function initSentry(): boolean {
   return true;
 }
 
-// Re-export the bits the rest of the app cares about so callers
-// import from one place. Lets us swap to a different reporter (or
-// strip Sentry entirely) without rewriting consumers.
+// Re-exported so callers import from one place: lets us swap to a
+// different reporter (or strip Sentry entirely) without rewriting them.
 export const captureException = Sentry.captureException;
-export const ErrorBoundary = Sentry.ErrorBoundary;

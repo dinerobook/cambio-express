@@ -25,8 +25,7 @@ import re
 # addresses and lock people out of their own accounts.
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
-# North-American numbers are 10 digits; 11 with the country code.
-_NANP_LEN = 10
+# A North-American number with its country code: 1 and ten digits.
 _NANP_WITH_COUNTRY = 11
 
 # Shortest string of digits we'll treat as a phone number. Below

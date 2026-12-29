@@ -41,36 +41,6 @@ def test_publishable_key_returns_empty_when_unset(monkeypatch):
     assert stripe_publishable_key() == ""
 
 
-# ── stripe_mode ────────────────────────────────────────────
-
-
-def test_mode_live_when_secret_starts_with_sk_live(monkeypatch):
-    from api.Modules.Billing.Services import stripe_mode
-    monkeypatch.setenv("STRIPE_SECRET_KEY", "sk_live_real")
-    assert stripe_mode() == "live"
-
-
-def test_mode_test_when_secret_starts_with_sk_test(monkeypatch):
-    from api.Modules.Billing.Services import stripe_mode
-    monkeypatch.setenv("STRIPE_SECRET_KEY", "sk_test_dummy")
-    assert stripe_mode() == "test"
-
-
-def test_mode_empty_when_secret_unset(monkeypatch):
-    from api.Modules.Billing.Services import stripe_mode
-    monkeypatch.delenv("STRIPE_SECRET_KEY", raising=False)
-    assert stripe_mode() == ""
-
-
-def test_mode_test_for_unknown_prefix(monkeypatch):
-    """Anything that isn't sk_live_ defaults to test (matches the
-    legacy contract — defensively never returns 'live' unless we
-    can prove it)."""
-    from api.Modules.Billing.Services import stripe_mode
-    monkeypatch.setenv("STRIPE_SECRET_KEY", "rk_anything_else")
-    assert stripe_mode() == "test"
-
-
 # ── legacy Flask wrappers ──────────────────────────────────
 
 

@@ -1,0 +1,162 @@
+"""Revision c3f9e1b7d5a2 (owner, 2026-12-28): the columns and tables
+earlier removals left behind are dropped, and nothing beside them moves.
+Run on a real database built by the revisions before it."""
+import importlib.util
+from pathlib import Path
+
+import pytest
+from sqlalchemy import create_engine, inspect, text
+
+ROOT = Path(__file__).resolve().parents[2]
+PATH = ROOT / "alembic" / "versions" / "c3f9e1b7d5a2_drop_retired_columns.py"
+
+
+def _load():
+    spec = importlib.util.spec_from_file_location(PATH.stem, PATH)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.fixture
+def database(tmp_path, monkeypatch):
+    from alembic import command
+    from alembic.config import Config
+
+    url = f"sqlite:///{(tmp_path / 'drop.db').as_posix()}"
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    cfg = Config(str(ROOT / "alembic.ini"))
+    cfg.set_main_option("script_location", str(ROOT / "alembic"))
+    cfg.set_main_option("sqlalchemy.url", url)
+    engine = create_engine(url)
+    yield engine, lambda step, revision: getattr(command, step)(cfg, revision)
+    engine.dispose()
+
+
+def _shape(engine):
+    """Everything about the three tables but the columns that go."""
+    insp, gone = inspect(engine), _load()._retired()
+    shape = {}
+    for table, columns in gone.items():
+        names = {c.name for c in columns}
+        shape[table] = (
+            {c["name"]: (str(c["type"]), c["nullable"], str(c["default"]))
+             for c in insp.get_columns(table) if c["name"] not in names},
+            sorted(tuple(u["column_names"]) for u in insp.get_unique_constraints(table)),
+            sorted((i["name"], tuple(i["column_names"])) for i in insp.get_indexes(table)),
+            sorted((tuple(f["constrained_columns"]), f["referred_table"])
+                   for f in insp.get_foreign_keys(table)),
+        )
+    return shape
+
+
+ROWS = (
+    "SELECT id, store_id, username, email, notify_daily_summary FROM tenancy_user",
+    "SELECT id, store_id, entry_date, cards_cents, fuel_gallons, notes, "
+    "typed_zeros FROM retail_store_daily_entry",
+    "SELECT id, entry_id, field_key, amount_cents "
+    "FROM retail_store_daily_entry_original",
+    "SELECT id, invoice_id, item_id, quantity, line_total_cents, shelf_item_id "
+    "FROM retail_purchase_invoice_line",
+)
+
+
+def _rows(engine):
+    with engine.connect() as c:
+        return [c.execute(text(q)).all() for q in ROWS]
+
+
+def test_only_what_was_retired_goes_and_it_can_come_back_empty(database):
+    m = _load()
+    engine, run = database
+    run("upgrade", m.down_revision)
+    with engine.begin() as c:
+        c.exec_driver_sql(
+            "INSERT INTO tenancy_user (id, store_id, username, password_hash, "
+            "email, notify_daily_summary, notify_high_variance) "
+            "VALUES (1, 1, 'ann', 'x', 'ann@example.com', 0, 1)")
+        c.exec_driver_sql(
+            "INSERT INTO retail_store_daily_entry (id, store_id, entry_date, "
+            "cards_cents, fuel_gallons, notes, typed_zeros) "
+            "VALUES (1, 1, '2026-12-01', 5500, 812.5, 'rain', 'ebt')")
+        c.exec_driver_sql(
+            "INSERT INTO retail_store_daily_entry_original "
+            "(id, entry_id, store_id, field_key, amount_cents, source) "
+            "VALUES (1, 1, 1, 'cards', 5600, 'gilbarco')")
+        c.exec_driver_sql(
+            "INSERT INTO retail_purchase_invoice_line (id, store_id, invoice_id, "
+            "item_id, quantity, line_total_cents, shelf_item_id, shelf_units) "
+            "VALUES (1, 1, 1, 7, 2, 900, 7, 24)")
+        c.exec_driver_sql(
+            "INSERT INTO retail_lottery_game (store_id, game_number, name) "
+            "VALUES (1, '2417', 'Lucky')")
+        for key in ("multi_store_owner", "bank_sync"):
+            c.exec_driver_sql(
+                "INSERT INTO billing_feature_flag (key, label, "
+                f"enabled_by_default) VALUES ('{key}', 'A switch', 1)")
+            c.exec_driver_sql(
+                "INSERT INTO billing_store_feature_override (store_id, "
+                f"flag_key, enabled) VALUES (1, '{key}', 0)")
+        # Casbin's own library makes this table, not a migration.
+        c.exec_driver_sql(
+            "CREATE TABLE IF NOT EXISTS casbin_rule (id INTEGER PRIMARY KEY, "
+            "ptype TEXT, v0 TEXT, v1 TEXT, v2 TEXT, v3 TEXT)")
+        for role in ("owner", "admin"):
+            c.exec_driver_sql(
+                "INSERT INTO casbin_rule (ptype, v0, v1, v2, v3) "
+                f"VALUES ('p', '{role}', 'global', 'users', 'read')")
+    before = _rows(engine)
+    shape = _shape(engine)
+
+    for _ in range(2):  # a second run changes nothing
+        run("upgrade", m.revision)
+    insp = inspect(engine)
+    assert not {t for t in insp.get_table_names() if "lottery" in t}
+    for table, columns in m._retired().items():
+        assert not {c.name for c in columns} & {
+            c["name"] for c in insp.get_columns(table)}
+    assert _shape(engine) == shape
+    assert _rows(engine) == before
+    # The owner overview's switch and boxes go, all others stay.
+    with engine.connect() as c:
+        assert [
+            list(c.execute(text(f"SELECT {column} FROM {table}")).scalars())
+            for table, column, _ in m._ROWS
+        ] == [["bank_sync"], ["bank_sync"], ["admin"]]
+
+    run("downgrade", m.down_revision)
+    insp = inspect(engine)
+    assert set(m._TABLES) <= set(insp.get_table_names())
+    assert _shape(engine) == shape
+    assert _rows(engine) == before
+    with engine.connect() as c:
+        # The columns are back, with nothing in them.
+        assert tuple(c.execute(text(
+            "SELECT lottery_sales_cents, atm_rejected_count "
+            "FROM retail_store_daily_entry")).one()) == (0, 0)
+        assert c.execute(text(
+            "SELECT notify_high_variance FROM tenancy_user")).scalar() is None
+        assert c.execute(text("SELECT count(*) FROM retail_lottery_game")).scalar() == 0
+    run("upgrade", m.revision)
+
+
+def test_the_money_columns_that_go_are_the_ones_emptied_before():
+    """``e7a2c9d4b6f1`` emptied them when they left the sheet: nothing a
+    person typed is lost here, and no line of today's sheet is named."""
+    from api.Modules.StoreBook.Models import StoreDailyEntry
+    path = PATH.with_name("e7a2c9d4b6f1_daily_book_register_lines.py")
+    spec = importlib.util.spec_from_file_location(path.stem, path)
+    assert spec is not None and spec.loader is not None
+    emptied = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(emptied)
+    m = _load()
+    assert m._MONEY == emptied._RETIRED
+    assert m._COUNTS == emptied._RETIRED_COUNTS
+    gone = {c.name for c in m._retired()["retail_store_daily_entry"]}
+    assert not gone & {c.name for c in StoreDailyEntry.__table__.columns}
+
+
+def test_the_migration_imports_no_application_code():
+    for line in PATH.read_text(encoding="utf-8").splitlines():
+        assert not line.strip().startswith(("import api", "from api"))

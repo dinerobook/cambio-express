@@ -281,21 +281,19 @@ def test_recipients_dedupes_admin_who_is_also_linked_owner():
         assert ids.count(u.id) == 1
 
 
-# ── constants ──────────────────────────────────────────────
+# ── the words ──────────────────────────────────────────────
 
 
 def test_subject_template_takes_days():
-    from api.Modules.Notifications.Services import (
-        TRIAL_REMINDER_SUBJECT,
-    )
-    assert TRIAL_REMINDER_SUBJECT.format(days=3) == \
+    from api.Modules.Notifications.Services.email_text import EN
+    assert EN["trial.subject"].format(days=3) == \
         "Your DineroBook trial ends in 3 days"
 
 
 def test_body_template_has_named_placeholders():
     """Body must accept the kwargs that send_trial_reminders passes."""
-    from api.Modules.Notifications.Services import TRIAL_REMINDER_BODY
-    rendered = TRIAL_REMINDER_BODY.format(
+    from api.Modules.Notifications.Services.email_text import EN
+    rendered = EN["trial.body"].format(
         name="Alice",
         store_name="Demo Store",
         trial_end_date="May 9, 2026",

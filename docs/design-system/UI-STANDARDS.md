@@ -224,6 +224,25 @@ phone and address under one "Phone and address (optional)" line with
 them has an error), so the popup shows only what must be filled.
 Never build a second set of login fields.
 
+**Everybody at a store is on Employees once** (owner, 2026-12-28:
+"banda ek hi bar banega, admin bhi ek terha ka employee hi ha"). One
+list: Admins, employees, people with no login and people from other
+stores (`From another store` pill; their row and page offer Change role
+and Remove from this store, `components/StoreMember.tsx`). A waiting
+invite is a pill on the person's own line; only an invite of nobody on
+the list is listed below it. No second list of "logins", and no button
+that makes a record for one. Adding a person whose email is already here
+opens that person's page and says why; the popup never makes a second.
+A login shows what it signs in with once: `signInNames`
+(`lib/signInNames.ts`), never the username and the same email side by
+side.
+
+**On payroll is a switch, and the pay boxes follow it** (owner,
+2026-12-28). `EmployeePayrollFields` shows the rate, hire date and pay
+schedule only while "This person is on payroll" is on; switched off, what
+was typed is kept. A form that makes a payroll entry offers only the
+people who are on it, and says where to switch it on when nobody is.
+
 **A store's person is one record, signed in by invitation** (owner,
 2026-12-09: "User aur employee dono ek hi ha toh dono ki field same hi
 kardo merge kardo"; "invitation"). Employees → Add employee is the one
@@ -721,9 +740,9 @@ on both sides (BankSync `INVARIANTS.md` → "Matching"):
 | Date | `formatDate`; `formatShortDate` in charts, `formatDateCompact` in dense tables, `formatDayLabel` for a day heading — a stored day (`send_date`, `paid_on`) too, in a cell and in a sentence | `.slice(0, 10)` (wrong calendar date for US stores on UTC timestamps), `toLocaleDateString()`, printing the raw `2026-11-14` |
 | Comparing an API timestamp | `parseTimestamp` (reads the server's offset-less UTC strings as UTC) | `new Date(row.created_at)` (reads them as local time: off by the UTC offset) |
 | A `datetime-local` input | `utcToZonedInput` to prefill, `zonedInputToUtcIso` to send | `new Date(value).toISOString()` (the device's clock, not the store's) |
-| Counts | `fmtNumber`; a count with its noun (list subtitles, "N results") through `fmtCount(n, "transfer")` / `fmtCount(n, "person", "people")` | bare `.toLocaleString()`, a hand-written `n === 1 ? "x" : "xs"` |
+| Counts | `fmtNumber`; a count with its noun (list subtitles, "N results") through `tn("transfer.count", n, fmtNumber)` (§10) | bare `.toLocaleString()`, a hand-written `n === 1 ? "x" : "xs"` |
 | Today / a day N ago / a month start as `YYYY-MM-DD` | `todayIso`, `daysAgoIso`, `monthStartIso` (the store's day); `storeNow()` for "this month / week" math; `toIsoDate` only for a Date built from calendar fields | `toISOString().slice(0, 10)` (the UTC day: tomorrow for a US store after ~7pm), `new Date()` for the current day or month, per-route `todayIso` copies |
-| Month names | `MONTH_NAMES` / `MONTH_NAMES_SHORT` | a per-route array |
+| Month names | `monthName(month, "long" \| "short")`, `formatMonthYear()` | a per-route array |
 
 **Every date and time renders in the store's timezone** (Settings →
 General). The shell sets it once from session-status
@@ -863,7 +882,7 @@ Known shared components, and what they own:
 | `ConfirmDelete` | a page's own "Delete this …?" dialog, its busy flag, toast and error. `item` is the row waiting for a yes; a refusal ("2 packs are still in the store") shows inside the dialog, where the person is looking (owner's rule, one Delete everywhere, 2026-12-25) |
 | `ModalActions` | a `.modalActions` CSS class or an inline right-aligned button row inside a popup |
 | `PageCrumbs` (`components/PageCrumbs.tsx`) | a hand-typed `<Breadcrumbs crumbs={[…]}>` trail |
-| `fmtCount` (`lib/formatters`) | `` `${n.toLocaleString()} ${n === 1 ? "x" : "xs"}` `` |
+| `tn("key", n, fmtNumber)` (`i18n`) | `` `${n.toLocaleString()} ${n === 1 ? "x" : "xs"}` `` |
 | `useUnsavedGuard` / `useDirtyBaseline` + `<FormActions guard>` | your own `beforeunload`, "Unsaved changes" label, leave-confirm dialog, baseline-vs-draft compare, or save bar — see "Unsaved changes" in §2 |
 | `CountBadge` (kit) | a page-local red count circle, an `UnreadBadge`, or a badge that sits in the flow and widens its button — it is drawn on top of its parent so the control never changes size, hides at 0 and caps at `max` ("99+", "9+") |
 | `NotificationBell` (`components/NotificationBell.tsx`) + `BELL_ITEMS` (`lib/bellItems.ts`) | a new top-bar banner, chip or badge that tells someone there is work to do — add a bell item instead (§11) |
@@ -1684,8 +1703,8 @@ pick Spanish; the browser's own language is not used.
   weekdays and legend, PeriodStepper's "Previous day", the confirm
   buttons), so every page that uses them is covered at once. Month
   headings use `formatMonthYear()`, weekday headings
-  `weekdayNamesShort()` (`lib/datetime.ts`), never the English
-  `MONTH_NAMES` arrays in a covered screen. A full weekday name is
+  `weekdayNamesShort()` (`lib/datetime.ts`), never an English
+  array of names. A full weekday name is
   `weekdayNameLong(dayIndex)` (Monday = 0) and a month on its own
   `monthName(month, "long" | "short")`.
 - **Markup inside a sentence uses `tNodes()`**:
@@ -1867,8 +1886,7 @@ the trial reminder, the daily summary, the locked-day digest, ticket
 updates (to the store and to the platform), announcements and the
 missed-shift digest, with their pushes. An announcement's message is
 the superadmin's own words and goes out as typed; only its frame is
-translated. A ticket reply is the person's own words too. `test.html`
-is not sent by any code and stays as it is. The TV board's own words (its title,
+translated. A ticket reply is the person's own words too. The TV board's own words (its title,
 the sample subtitle) are board content and stay as the store types
 them; the country picker names each country in the reader's language
 (`Intl.DisplayNames`) but saves the English name, as before. Add-on

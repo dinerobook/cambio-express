@@ -45,6 +45,22 @@ class RosterEmployeeNotFoundError(ValueError):
     from clocking somebody at another store."""
 
 
+class PayrollOffError(ValueError):
+    """Nothing new for a person who is not on payroll: no clock in, no
+    planned shift, no entry."""
+
+
+def require_on_payroll(emp: StoreEmployee) -> None:
+    """Owner, 2026-12-28: "agar payroll disable ha toh mat dikhana", for
+    Payroll and, the same evening, the Time clock and the Schedule. What
+    is there already can be finished and corrected."""
+    if not emp.payroll_enabled:
+        raise PayrollOffError(
+            f"Payroll is off for {emp.name}. Switch it on in Edit "
+            "employee, on the Payroll tab.",
+        )
+
+
 # ── Public API ──────────────────────────────────────────────
 
 
@@ -94,9 +110,10 @@ def clock_in(
     """Open a new shift for the picked roster member.
 
     Validates the store_employee_id belongs to ``store_id``
-    (cross-tenant punch attempts → ``RosterEmployeeNotFoundError``)
-    and that no open entry exists for them yet
-    (``AlreadyClockedInError``).
+    (cross-tenant punch attempts → ``RosterEmployeeNotFoundError``),
+    that no open entry exists for them yet
+    (``AlreadyClockedInError``) and that they are on payroll
+    (``PayrollOffError``).
 
     Caller commits.
     """
@@ -106,6 +123,7 @@ def clock_in(
         raise AlreadyClockedInError(
             f"{emp.name} is already clocked in.",
         )
+    require_on_payroll(emp)
     entry = TimeClockEntry(
         store_id=store_id,
         store_employee_id=store_employee_id,
@@ -328,6 +346,7 @@ def admin_create_entry(
     Caller commits.
     """
     emp = _require_roster_member(db, store_id, store_employee_id)
+    require_on_payroll(emp)
     if clock_out_at is not None and clock_out_at <= clock_in_at:
         raise ValueError("clock_out_at must be after clock_in_at.")
     entry = TimeClockEntry(

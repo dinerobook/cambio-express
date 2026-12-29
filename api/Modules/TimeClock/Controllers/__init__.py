@@ -31,7 +31,6 @@ from api.Modules.Auth.Requests.passkeys import PasskeyRegisterBeginResponse
 from api.Modules.Auth.Services import resolve_store_scope
 from api.Modules.Auth.Services.principal import require_permission
 from api.Modules.TimeClock.Models import TimeClockEntry, TimeClockShift
-from api.Modules.Transfers.Requests.transfers import EmployeeRow, RosterResponse
 from api.Modules.TimeClock.Requests import (
     AdminCreateEntryRequest,
     AdminUpdateEntryRequest,
@@ -51,6 +50,8 @@ from api.Modules.TimeClock.Requests import (
     TimeClockHistoryResponse,
     TimeClockHistoryRow,
     TimeClockPunchResponse,
+    TimeClockRosterResponse,
+    TimeClockRosterRow,
     TimeClockStatusResponse,
 )
 from api.Modules.TimeClock.Services import (
@@ -59,6 +60,7 @@ from api.Modules.TimeClock.Services import (
     EntryNotFoundError,
     NotClockedInError,
     NotOnBreakError,
+    PayrollOffError,
     RosterEmployeeNotFoundError,
     admin_create_entry,
     admin_delete_entry,
@@ -139,6 +141,7 @@ def _names_for(
 
 _PUNCH_CONFLICTS = (
     AlreadyClockedInError, NotClockedInError, AlreadyOnBreakError, NotOnBreakError,
+    PayrollOffError,
 )
 
 
@@ -283,30 +286,33 @@ def break_stop_route(
     )
 
 
-@router.get("/roster", response_model=RosterResponse)
+@router.get("/roster", response_model=TimeClockRosterResponse)
 def roster_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
-) -> RosterResponse:
-    """The store's active people, for the time clock and the shift
-    schedule. It used to be read from ``/transfers/employees``, which
-    asks the Money services box: a store with that module off (a
-    convenience store) had no time clock at all. Time clock View or
-    Payroll Edit (the schedule) opens it."""
+) -> TimeClockRosterResponse:
+    """The store's active people, for the time clock, the shift
+    schedule and Payroll. Something new is offered for those with
+    payroll on; the others are here too, for what they have from before
+    (an open shift, old hours). It used to be read from
+    ``/transfers/employees``, which asks the Money services box: a store
+    with that module off (a convenience store) had no time clock at all.
+    Time clock View or Payroll Edit (the schedule) opens it."""
     from api.Modules.Auth.Services.principal import has_permission
     from api.Modules.TimeClock.Repositories.employees import (
         list_active_employees,
     )
-    if not (
-        has_permission(claims, "time_clock", "read")
-        or has_permission(claims, "payroll", "update")
-    ):
+    if not (has_permission(claims, "payroll", "update")
+            or has_permission(claims, "time_clock", "read")):
         raise HTTPException(
             status_code=403, detail="Missing permission: time_clock.read",
         )
     store_id = resolve_store_scope(claims)
-    return RosterResponse(employees=[
-        EmployeeRow(id=int(e.id), name=e.name or "")
+    return TimeClockRosterResponse(employees=[
+        TimeClockRosterRow(
+            id=int(e.id), name=e.name or "",
+            payroll_enabled=bool(e.payroll_enabled),
+        )
         for e in list_active_employees(db, int(store_id))
     ])
 
@@ -1145,9 +1151,10 @@ def admin_credentials_list_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> TimeClockCredentialList:
-    """List every active roster member at the store with a
-    has_passkey flag. Powers the admin enrollment page so the
-    operator sees who's pending vs registered."""
+    """Who punches at the store, with a has_passkey flag: the active
+    people on payroll, and whoever still has a passkey or an open shift
+    from before their payroll was switched off. Powers the admin
+    enrollment page so the operator sees who's pending vs registered."""
     _require_payroll(claims)
     store_id = resolve_store_scope(claims)
     from api.Modules.TimeClock.Repositories import list_active_employees
@@ -1157,9 +1164,14 @@ def admin_credentials_list_route(
         pk.store_employee_id: pk
         for pk in list_passkeys_for_store(db, store_id)
     }
+    clocked_in = {
+        e.store_employee_id for e in open_entries_for_store(db, store_id)
+    }
     rows = []
     for emp in employees:
         pk = passkeys_by_emp.get(emp.id)
+        if not (emp.payroll_enabled or pk or emp.id in clocked_in):
+            continue
         rows.append(TimeClockCredentialRow(
             store_employee_id=emp.id,
             employee_name=emp.name,

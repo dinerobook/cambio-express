@@ -19,12 +19,13 @@ import {
 import { canDo } from "../lib/access";
 import { formatDate } from "../lib/datetime";
 import styles from "./AdminTimeClockCredentials.module.css";
+import { NobodyOnPayroll } from "../components/NobodyOnPayroll";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { tNodes, useT } from "../i18n";
 import { navWord } from "../i18n/navWords";
 
 // /app/admin/timeclock/credentials — admin enrolls a passkey
-// for each active roster member. Once every cashier is registered
+// for each person who punches. Once every cashier is registered
 // the admin flips the ``timeclock_require_passkey`` toggle on
 // Settings → Store, after which clock-in / clock-out demand a
 // fresh OS-level authentication (Windows Hello / Touch ID /
@@ -146,10 +147,7 @@ export default function AdminTimeClockCredentials() {
       )}
       {data && data.rows.length === 0 && !isLoading && (
         <Card>
-          <EmptyState
-            title={t("punch.noRoster")}
-            body={t("punch.noRosterBody")}
-          />
+          <NobodyOnPayroll />
         </Card>
       )}
       {data && data.rows.length > 0 && (
@@ -208,7 +206,7 @@ export default function AdminTimeClockCredentials() {
             ]}
             rows={data.rows}
             rowKey={(r) => r.store_employee_id}
-            emptyTitle={t("punch.noRoster")}
+            emptyTitle={t("payroll.nobodyOn")}
           />
         </Card>
       )}

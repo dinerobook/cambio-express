@@ -190,8 +190,7 @@ def audit_action(
     ``scope='operator'`` → calls ``audit_operator()`` (needs
         ``claims`` kwarg in the wrapped function signature).
     ``scope='superadmin'`` → calls ``audit_superadmin()`` (needs
-        ``user`` kwarg, typically resolved via
-        ``resolve_superadmin_user``).
+        ``user`` kwarg, the row ``platform_user`` returns).
 
     For endpoints where the audit details depend on what the
     handler computed (e.g., "changed: name, email"), call

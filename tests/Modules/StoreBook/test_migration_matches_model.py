@@ -9,9 +9,7 @@ this test is the thing that stops them.
 import importlib.util
 from pathlib import Path
 
-from api.Modules.StoreBook.Models import (
-    MONEY_FIELDS, RETIRED_COUNT_FIELDS, RETIRED_FIELDS,
-)
+from api.Modules.StoreBook.Models import MONEY_FIELDS, RETIRED_COUNT_FIELDS
 
 _VERSIONS = Path(__file__).resolve().parents[3] / "alembic" / "versions"
 _MIGRATION = _VERSIONS / "f2b8d4e6a1c7_add_store_daily_entry.py"
@@ -21,8 +19,8 @@ _LATER = (
     _VERSIONS / "e7a2c9d4b6f1_daily_book_register_lines.py",
     _VERSIONS / "f2b8d4a6c9e1_daily_book_register_extras.py",
 )
-# The revision that retired lines (2026-12-10): their columns stay in
-# the table, emptied, and the model no longer maps them.
+# The revision that retired lines (2026-12-10); ``c3f9e1b7d5a2`` dropped
+# their columns.
 _RETIRING = _VERSIONS / "e7a2c9d4b6f1_daily_book_register_lines.py"
 
 
@@ -47,15 +45,13 @@ def test_migration_creates_exactly_the_model_money_columns():
     retired = _load(_RETIRING)._RETIRED
     assert set(retired) <= set(created)
     assert sorted(set(created) - set(retired)) == sorted(MONEY_FIELDS)
-    assert tuple(retired) == RETIRED_FIELDS
 
 
 def test_no_count_column_is_left_on_the_sheet():
     """The six counts went with the retired lines; the fuel gallons on
     2026-12-28 (their column keeps its figures)."""
     retired = _load(_RETIRING)._RETIRED_COUNTS
-    assert RETIRED_COUNT_FIELDS == (*retired, "fuel_gallons")
-    assert set(_load()._COUNT_FIELDS) == set(RETIRED_COUNT_FIELDS)
+    assert set(_load()._COUNT_FIELDS) == {*retired, *RETIRED_COUNT_FIELDS}
 
 
 def test_migration_does_not_import_application_code():

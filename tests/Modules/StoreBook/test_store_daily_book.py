@@ -11,7 +11,7 @@ import pytest
 from api.Modules.StoreBook.Models import (
     ALWAYS_ON_FIELDS, DEFAULT_OFF_FIELDS, FIELD_COLUMN,
     FIELD_GROUPS, MONEY_FIELDS, NOT_IN_TOTAL_FIELDS, RETIRED_COUNT_FIELDS,
-    RETIRED_FIELDS, StoreDailyEntry,
+    StoreDailyEntry,
 )
 from api.Modules.StoreBook.Services import (
     DayLockedError, StoreBookError, apply_import, column_totals,
@@ -65,12 +65,9 @@ def test_the_sheet_keeps_only_the_registers_own_lines():
         "house_account", "safe_drop", "ebt", "loyalty_rewards",
     }
     assert NOT_IN_TOTAL_FIELDS == {"refunds", "discounts", "store_coupons"}
-    assert not set(RETIRED_FIELDS) & set(MONEY_FIELDS)
-    assert not set(RETIRED_COUNT_FIELDS) & set(MONEY_FIELDS)
-    # The retired columns are no longer mapped.
-    for key in RETIRED_FIELDS:
-        assert not hasattr(StoreDailyEntry, f"{key}_cents"), key
+    # The gallons are no longer mapped.
     for key in RETIRED_COUNT_FIELDS:
+        assert key not in MONEY_FIELDS
         assert not hasattr(StoreDailyEntry, key), key
 
 

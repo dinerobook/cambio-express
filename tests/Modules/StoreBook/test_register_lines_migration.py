@@ -1,16 +1,14 @@
 """Revision e7a2c9d4b6f1 (owner, 2026-12-10, retail only): the Daily
 book keeps only the register's own lines. Run against a real database
-built by the revisions before it: the retired lines are emptied (not
-dropped, the previous release still reads them while this one starts),
+built by the revisions before it: the retired lines are emptied
+(``c3f9e1b7d5a2`` dropped them, once no running release read them),
 their register figures, switches and department placements go, and
 each store gets one line per department type it uses."""
 import importlib.util
 from pathlib import Path
 
 from api.Modules.DayClose.Models import OUT_MONEY_TYPE, OUT_SIDE_TYPES
-from api.Modules.StoreBook.Models import (
-    MONEY_FIELDS, RETIRED_COUNT_FIELDS, RETIRED_FIELDS,
-)
+from api.Modules.StoreBook.Models import MONEY_FIELDS
 
 ROOT = Path(__file__).resolve().parents[3]
 PATH = ROOT / "alembic" / "versions" / "e7a2c9d4b6f1_daily_book_register_lines.py"
@@ -26,8 +24,7 @@ def _load():
 
 def test_the_revision_lists_match_the_model():
     m = _load()
-    assert tuple(m._RETIRED) == RETIRED_FIELDS
-    assert set(m._RETIRED_COUNTS) <= set(RETIRED_COUNT_FIELDS)
+    assert not set(m._RETIRED) & set(MONEY_FIELDS)
     assert set(m._MONEY_FIELDS) <= set(MONEY_FIELDS)
     # "Money paid out" came later, with its side (e4b9c7a1d3f6).
     assert set(m._OUT_TYPES) == OUT_SIDE_TYPES - {OUT_MONEY_TYPE}

@@ -356,6 +356,7 @@ export const COVERED_FILES = [
   "components/AddressFields.tsx",
   "components/DayBookChrome.tsx",
   "components/EmployeeFields.tsx",
+  "components/NobodyOnPayroll.tsx",
   "components/EmployeeFormModal.tsx",
   "components/LoginAccessForm.tsx",
   "components/NavTileGrid.tsx",

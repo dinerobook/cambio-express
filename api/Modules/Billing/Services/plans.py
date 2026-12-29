@@ -61,9 +61,6 @@ PLAN_CATALOG: dict[str, PlanSpec] = {
     },
 }
 
-# Plans a store can actually be billed for, in display order.
-PAID_PLAN_KEYS = ("basic", "basic_yearly", "pro", "pro_yearly")
-
 
 def plan_key(plan: str | None, billing_cycle: str | None = None) -> str:
     """Resolve a ``(Store.plan, Store.billing_cycle)`` pair to a
@@ -89,32 +86,6 @@ def plan_label(plan: str | None, billing_cycle: str | None = None) -> str:
     the admin subscription route."""
     spec = PLAN_CATALOG.get(plan_key(plan, billing_cycle))
     return spec["label"] if spec else "Unknown"
-
-
-def plan_price_cents(
-    plan: str | None, billing_cycle: str | None = None,
-) -> int:
-    """Advertised price for one billing period, in cents. 0 for
-    trial / inactive / unrecognised plans."""
-    spec = PLAN_CATALOG.get(plan_key(plan, billing_cycle))
-    return spec["price_cents"] if spec else 0
-
-
-def plan_monthly_cents(
-    plan: str | None, billing_cycle: str | None = None,
-) -> int:
-    """Price normalised to a month, in cents — yearly plans are
-    amortised /12 so plans on different cadences can be summed into
-    one recurring figure (MRR, an owner's combined monthly spend).
-
-    Rounded to the nearest cent; a $350/yr Basic is $29.17/mo.
-    """
-    spec = PLAN_CATALOG.get(plan_key(plan, billing_cycle))
-    if not spec:
-        return 0
-    if spec["cycle"] == "yearly":
-        return round(spec["price_cents"] / 12)
-    return spec["price_cents"]
 
 
 def plan_price_label(

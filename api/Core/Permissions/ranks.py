@@ -178,16 +178,9 @@ def grants_beyond_admin(
     )
 
 
-def matrix_beyond_ceiling(
-    claims: Mapping[str, Any], store_id: int, matrix: Mapping[str, Any],
-) -> list[str]:
-    return grants_beyond_ceiling(claims, store_id, matrix_grants(matrix))
-
-
 __all__ = [
     "ASSIGNABLE_ROLES", "ROLE_RANK", "actor_rank_role",
     "assignable_roles", "can_assign_role", "can_manage",
     "grant_ceiling", "grants_beyond_admin", "grants_beyond_ceiling",
-    "matrix_beyond_ceiling",
     "matrix_grants", "rank_of",
 ]

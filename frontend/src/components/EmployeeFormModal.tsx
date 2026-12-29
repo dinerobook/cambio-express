@@ -1,10 +1,11 @@
 import { useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "react-router-dom";
 
-import { createEmployee, type EmployeeCreateBody } from "../api/employees";
+import { createEmployee, refreshPeople, type EmployeeCreateBody } from "../api/employees";
 import { sendInvite } from "../api/invites";
-import { apiErrorMessage } from "../lib/api";
-import { looksLikeEmail } from "../lib/loginFields";
+import { ApiError, apiErrorMessage } from "../lib/api";
+import { looksLikeEmail, serverFieldErrors } from "../lib/loginFields";
 import { canDo } from "../lib/access";
 import { choiceFromPick, type RolePick } from "../lib/rolePick";
 import { Alert, Button, Modal, ModalActions, useToast } from "./ui";
@@ -26,12 +27,23 @@ import { useT } from "../i18n";
 // the record is made and an invitation goes to their email with the
 // role, for that record: the login it makes IS this person.
 //
+// A person is on the list once (owner, 2026-12-28): the email of
+// somebody already here opens their page instead of making a second.
+//
 // Mount it only while open: each open starts from a blank form.
+
+/** Who the server says has this email already, or null. */
+function personAlreadyHere(err: unknown): number | null {
+  if (!(err instanceof ApiError) || err.status !== 409) return null;
+  const detail = (err.body as { detail?: { employee_id?: unknown } } | null)?.detail;
+  return typeof detail?.employee_id === "number" ? detail.employee_id : null;
+}
 
 export function EmployeeFormModal({ onClose }: { onClose: () => void }) {
   const t = useT();
   const qc = useQueryClient();
   const toast = useToast();
+  const navigate = useNavigate();
   const [draft, setDraft] = useState<EmployeeDraft>(BLANK_EMPLOYEE);
   const [busy, setBusy] = useState(false);
   const [nameError, setNameError] = useState<string | null>(null);
@@ -70,11 +82,12 @@ export function EmployeeFormModal({ onClose }: { onClose: () => void }) {
         phone: draft.phone,
         ...draftAddressBody(draft),
         payroll_schedule: draft.payroll_schedule,
+        payroll_enabled: draft.payroll_enabled,
       };
       if (draft.hired_on) body.hired_on = draft.hired_on;
       if (draft.date_of_birth) body.date_of_birth = draft.date_of_birth;
       const made = await createEmployee(body);
-      void qc.invalidateQueries({ queryKey: ["employees"] });
+      refreshPeople(qc);
       if (signIn && choice) {
         const email = draft.email.trim();
         try {
@@ -98,7 +111,18 @@ export function EmployeeFormModal({ onClose }: { onClose: () => void }) {
       }
       onClose();
     } catch (err) {
-      setServerError(apiErrorMessage(err, t("employee.saveFailed")));
+      const reason = apiErrorMessage(err, t("employee.saveFailed"));
+      const person = personAlreadyHere(err);
+      if (person != null && canDo("users.update")) {
+        toast({ message: t("employee.openedInstead", { reason }), tone: "info" });
+        refreshPeople(qc);
+        onClose();
+        navigate(`/employees/${person}/edit${signIn ? "?tab=login" : ""}`);
+        return;
+      }
+      const badMail = serverFieldErrors(err)?.email;
+      if (badMail) setEmailError(badMail);
+      else setServerError(reason);
     } finally {
       setBusy(false);
     }

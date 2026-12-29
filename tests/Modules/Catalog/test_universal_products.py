@@ -184,8 +184,9 @@ def _migration():
 def test_migration_columns_match_the_models():
     from api.Modules.Catalog.Models import PriceBookItem, Product
     m = _migration()
-    # ``is_active`` came later (b7e4a2d9c6f3).
-    assert set(m.PRODUCT_COLUMNS) == {
+    # ``is_active`` came later (b7e4a2d9c6f3); nothing ever read
+    # ``brand`` and ``nacs_code``, and the next release drops them.
+    assert set(m.PRODUCT_COLUMNS) - {"brand", "nacs_code"} == {
         c.name for c in Product.__table__.columns
     } - {"is_active"}
     item_columns = {c.name for c in PriceBookItem.__table__.columns}

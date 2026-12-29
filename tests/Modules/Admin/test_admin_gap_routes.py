@@ -60,10 +60,12 @@ def test_employee_rows_of_other_store_are_404(client, test_store_id):
         assert db.session.get(StoreEmployee, fid).is_active
 
 
-def test_create_employee_with_unknown_login_is_422(client, test_store_id):
+def test_linking_an_unknown_login_is_422(client, test_store_id):
     token = login_admin(client, test_store_id)
-    resp = client.post("/api/v2/admin/employees", headers=_h(token),
-                       json={"name": "Gap Linked", "user_id": 987654})
+    emp_id = client.post("/api/v2/admin/employees", headers=_h(token),
+                         json={"name": "Gap Linked"}).get_json()["id"]
+    resp = client.post(f"/api/v2/admin/employees/{emp_id}/link",
+                       headers=_h(token), json={"user_id": 987654})
     assert resp.status_code == 422
 
 

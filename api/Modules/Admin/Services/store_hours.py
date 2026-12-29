@@ -27,11 +27,6 @@ from api.Core.Clock import local_now
 # ── Constants ────────────────────────────────────────────────
 
 
-DAY_LABELS: tuple[str, ...] = (
-    "Monday", "Tuesday", "Wednesday", "Thursday",
-    "Friday", "Saturday", "Sunday",
-)
-
 # Reasonable starter schedule for a remittance shop — closed on
 # Sunday, open Mon-Sat 09:00-18:00. The settings page hydrates
 # this when the column is NULL so the operator can save in one

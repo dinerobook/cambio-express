@@ -35,6 +35,8 @@ import {
 import { t as translate, tn, tNodes, useT, type MessageKey } from "../i18n";
 import { useApiErrorToast } from "../lib/useApiErrorToast";
 import { formatDate } from "../lib/datetime";
+import { looksLikeEmail } from "../lib/loginFields";
+import { signInNames } from "../lib/signInNames";
 import styles from "./SuperadminStoreDrill.module.css";
 import { CHECK_DESK_FLAG } from "../components/navConfig";
 import { PageCrumbs } from "../components/PageCrumbs";
@@ -1433,7 +1435,10 @@ function StoreUsersTab({ storeId, team, signInBusy, onSignInAs }: {
         <div className={styles.personCell}>
           <div className={styles.teamName}>{u.full_name || u.username}</div>
           <div className={styles.teamMeta}>
-            {u.username} · {u.email || t("saDrill.noEmail")}
+            {[
+              signInNames(u, u.full_name || u.username),
+              !u.email && !looksLikeEmail(u.username) && t("saDrill.noEmail"),
+            ].filter(Boolean).join(" · ")}
           </div>
         </div>
       ),
