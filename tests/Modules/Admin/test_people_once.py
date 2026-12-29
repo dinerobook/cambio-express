@@ -106,7 +106,9 @@ def _hours(store_id, employee_id):
 
 def _start():
     """What every start of the server does to the employee list."""
-    from api.Modules.Admin.Services.employees import give_every_login_a_record
+    from api.Modules.Admin.Services.people_at_start import (
+        give_every_login_a_record,
+    )
     with db_session():
         give_every_login_a_record(db.session)
 
@@ -540,7 +542,7 @@ def test_start_lets_go_of_people_the_old_release_removed(
 def test_the_other_worker_finds_the_logins_done(client, test_store_id):
     """Both web workers start at once: the second one's list of logins is
     from before the first was through."""
-    from api.Modules.Admin.Services.employees import _give_records
+    from api.Modules.Admin.Services.people_at_start import _give_records
     from api.Modules.Audit.Models import OperatorAuditLog
     _line(test_store_id, "Ali", email="ali@x.com")
     ali = _login(test_store_id, "ali@x.com", name="Ali")

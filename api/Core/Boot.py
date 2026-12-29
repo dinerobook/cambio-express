@@ -290,7 +290,7 @@ def init_db(logger: Optional[logging.Logger] = None) -> None:
         # from before gets its line. After the conversions above, which
         # make the last Admins and members.
         try:
-            from api.Modules.Admin.Services.employees import (
+            from api.Modules.Admin.Services.people_at_start import (
                 give_every_login_a_record,
             )
             give_every_login_a_record(session, log)

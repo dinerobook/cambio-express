@@ -849,7 +849,8 @@ tests: `tests/Modules/Auth/test_store_invites.py`.
 The owner (2026-12-28): "banda ek hi bar banega, admin bhi ek terha ka
 employee hi ha". Everybody who works at a store is on its Employees page
 once: Admins, employees, people with no login and people from other
-stores. Code: `Admin/Services/employees.py`; every case and its test:
+stores. Code: `Admin/Services/employees.py`, and `people_at_start.py`
+for the logins from before; every case and its test:
 `api/Modules/Admin/SCENARIOS.md`.
 
 - **The line is a `StoreEmployee` row, at most one per login and store**

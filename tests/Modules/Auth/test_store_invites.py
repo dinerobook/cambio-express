@@ -502,7 +502,9 @@ def test_the_last_admin_from_another_store_cannot_be_removed_here(
         bob = db.session.get(User, bob_id)
         add_member(db.session, bob, e_store, "admin", added_by=None)
         db.session.commit()
-        from api.Modules.Admin.Services.employees import give_every_login_a_record
+        from api.Modules.Admin.Services.people_at_start import (
+            give_every_login_a_record,
+        )
         give_every_login_a_record(db.session)
     _make_login(e_store, "clerk@e.com")
     from api.Core.Permissions import set_user_permissions
