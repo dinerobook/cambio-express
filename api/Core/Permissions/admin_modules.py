@@ -58,6 +58,7 @@ RESOURCE_MODULE: dict[str, str] = {
     # The page itself needs the register feed too; adding and switching
     # the Daily book's own lines does not.
     "chart_of_accounts": "module_day_close",
+    "fuel": "fuel_book",
     "fuel_setup": "fuel_book",
     "fuel_invoices": "fuel_book",
     # Only the delete of a typed amount: the page itself is the

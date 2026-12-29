@@ -38,6 +38,10 @@ A later wave (``LATER_WAVES``) runs the same copy with its own marker:
   (View -> View, Edit -> Edit): the company roster, money order
   charges, transfer tax and receipt were editable by whoever could
   edit the store's name and hours.
+- Fuel (2026-12-28) came from the Daily book: View -> View and Edit ->
+  Edit of the Fuel page; Edit -> Add and Edit of the fuel invoices and
+  payments. The Daily book's View alone does not carry the invoices
+  over, as for Purchases: they are what the fuel cost.
 
 An area can also gain an action (``ACTION_WAVES``), each once with
 its own marker:
@@ -46,6 +50,14 @@ its own marker:
   could edit departments (the old single box, which also added and
   imported) keeps adding through the new Add box. Delete is given to
   nobody: the owner turns it on store by store.
+- Fuel invoices (2026-12-28) had only Delete, so a set saved since
+  2026-12-25 already names the area and the copy above leaves it: who
+  holds the Daily book's Edit gets View, Add and Edit here, and who
+  could delete one gets to see it (View comes with every other box).
+
+What the platform changed on one store's Admin (``Store.admin_boxes``)
+is copied with a wave too: a Daily book it closed to that Admin keeps
+the boxes that come out of it closed.
 
 An area whose Delete box went away and came back (``CLEARED_ACTIONS``)
 loses the old ticks once: the Price book, Lottery and Purchases had
@@ -90,6 +102,16 @@ LATER_WAVES: tuple[tuple[str, Splits], ...] = (
     ("casbin_split:money_services", {
         "money_services": ("settings", {
             "read": ("read",), "update": ("update",),
+        }),
+    }),
+    # The Fuel page and its invoices (2026-12-28) came from the Daily
+    # book; its View alone does not carry the invoices over (a cost).
+    ("casbin_split:fuel", {
+        "fuel": ("day_close", {
+            "read": ("read",), "update": ("update",),
+        }),
+        "fuel_invoices": ("day_close", {
+            "update": ("create", "update"),
         }),
     }),
 )
@@ -191,6 +213,41 @@ def _split_store_roles(session: Session, splits: Splits) -> int:
     return changed
 
 
+def split_admin_boxes(
+    boxes: dict[str, bool], splits: Splits,
+) -> dict[str, bool]:
+    """What the platform turned off on a store's Admin, carried into
+    the new areas: the old View off = all of the new area off, another
+    old box off = the boxes it became off. What is on needs nothing:
+    the Admin holds the new boxes by itself."""
+    from api.Core.Permissions import actions_for
+    off: list[str] = []
+    for new, (old, mapping) in splits.items():
+        if boxes.get(f"{old}.read") is False:
+            off += [f"{new}.{action}" for action in actions_for(new)]
+        for old_action, news in mapping.items():
+            if boxes.get(f"{old}.{old_action}") is False:
+                off += [f"{new}.{action}" for action in news]
+    return {**{key: False for key in off if key not in boxes}, **boxes}
+
+
+def _split_admins(session: Session, splits: Splits) -> int:
+    from api.Core.Permissions.admin_modules import (
+        clean_admin_boxes, forget_store_modules,
+    )
+    from api.Modules.Tenancy.Models import Store
+    changed = 0
+    for store in session.query(Store).filter(Store.admin_boxes.isnot(None)):
+        boxes = clean_admin_boxes(store.admin_boxes)
+        new = split_admin_boxes(boxes, splits)
+        if new != boxes:
+            store.admin_boxes = new  # type: ignore[assignment]
+            changed += 1
+    session.flush()
+    forget_store_modules()
+    return changed
+
+
 def _run_wave(
     session: Session, marker: str, splits: Splits,
     log: logging.Logger | None,
@@ -202,6 +259,7 @@ def _run_wave(
     try:
         rows = _split_casbin(session, splits)
         roles = _split_store_roles(session, splits)
+        admins = _split_admins(session, splits)
         set_setting(session, marker, "1")  # commits it all together
     except Exception:
         session.rollback()
@@ -209,16 +267,23 @@ def _run_wave(
     reload_policy()
     (log or logging.getLogger("dinerobook")).info(
         "Store permission boxes (%s): copied into %d permission sets, "
-        "%d store roles", marker, rows, roles,
+        "%d store roles, %d store Admins", marker, rows, roles, admins,
     )
     return True
 
 
-# Area gains an action: (marker, {(area, held action): actions added}).
-ActionWave = dict[tuple[str, str], tuple[str, ...]]
+# An area gains an action: (marker, {box held: boxes added}).
+ActionWave = dict[tuple[str, str], tuple[tuple[str, str], ...]]
 ACTION_WAVES: tuple[tuple[str, ActionWave], ...] = (
     ("casbin_actions:departments_create", {
-        ("departments", "update"): ("create",),
+        ("departments", "update"): (("departments", "create"),),
+    }),
+    ("casbin_actions:fuel_invoices", {
+        ("day_close", "update"): (
+            ("fuel_invoices", "read"), ("fuel_invoices", "create"),
+            ("fuel_invoices", "update"),
+        ),
+        ("fuel_invoices", "delete"): (("fuel_invoices", "read"),),
     }),
 )
 
@@ -226,18 +291,13 @@ ACTION_WAVES: tuple[tuple[str, ActionWave], ...] = (
 def added_actions(
     rows: list[tuple[str, str]], wave: ActionWave,
 ) -> list[tuple[str, str]]:
-    """The rows one subject gains: each new action of an area whose
-    held action the rows grant, unless the rows already grant it."""
+    """The rows one subject gains: each new box whose held box the
+    rows grant, unless the rows already grant it."""
     have = set(rows)
-    out: list[tuple[str, str]] = []
-    for (resource, held), news in wave.items():
-        if (resource, held) not in have:
-            continue
-        out.extend(
-            (resource, action) for action in news
-            if (resource, action) not in have
-        )
-    return out
+    return list(dict.fromkeys(
+        box for held, news in wave.items() if held in have
+        for box in news if box not in have
+    ))
 
 
 def _run_action_wave(
@@ -370,6 +430,7 @@ def split_store_boxes(
 
 
 __all__ = [
-    "CLEARED_ACTIONS", "LATER_WAVES", "MARKER", "SPLITS", "split_grants",
+    "CLEARED_ACTIONS", "LATER_WAVES", "MARKER", "SPLITS",
+    "split_admin_boxes", "split_grants",
     "split_rows", "split_store_boxes", "without_boxes",
 ]

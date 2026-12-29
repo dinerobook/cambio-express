@@ -12,7 +12,7 @@ import { DevImportPill } from "../components/DevImportPill";
 import { DevRepeatPill } from "../components/DevRepeatPill";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { XmlLines } from "../components/XmlLines";
-import { homePathFor } from "../lib/access";
+import { homePathFor } from "../lib/home";
 import { getCurrentIdentity } from "../lib/auth";
 import { formatDate, formatTimestamp } from "../lib/datetime";
 import { fmtNumber } from "../lib/formatters";
@@ -37,7 +37,7 @@ export default function DeveloperFile() {
   const query = useDevFile(Number.isFinite(fileId) ? fileId : null, impersonating);
 
   if (session.data && !impersonating) {
-    return <Navigate to={homePathFor(identity)} replace />;
+    return <Navigate to={homePathFor(identity, session.data.features)} replace />;
   }
   if (!session.data || query.isLoading) {
     return (

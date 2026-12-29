@@ -62,6 +62,9 @@ export const TEST_ADMIN = {
     // the platform gives it (owner, 2026-12-10).
     "departments.create", "departments.update",
     "chart_of_accounts.update", "fuel_setup.update",
+    // The fuel book's day, and its invoices and payments (2026-12-28).
+    "fuel.read", "fuel.update",
+    "fuel_invoices.create", "fuel_invoices.read", "fuel_invoices.update",
     "register_connection.update", "payroll.update", "billing.update",
     "tv_display.read", "tv_display.update",
     "support_tickets.create", "support_tickets.read", "support_tickets.update",

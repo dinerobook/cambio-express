@@ -529,7 +529,7 @@ def test_view_only_reads_but_does_not_type(client, test_store_id):
         db.session.add(u)
         db.session.commit()
         uid = u.id
-        set_user_permissions(test_store_id, uid, {"day_close": {"read": True}})
+        set_user_permissions(test_store_id, uid, {"fuel": {"read": True}})
     try:
         tok = client.post("/api/v2/auth/login", json={
             "username": "fuel-view@x.com", "password": "viewerpw1!",

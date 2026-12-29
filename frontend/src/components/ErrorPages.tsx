@@ -1,7 +1,9 @@
 import { useNavigate } from "react-router-dom";
 
 import { getCurrentIdentity } from "../lib/auth";
-import { canAccessWith, homePathFor } from "../lib/access";
+import { useSessionStatus } from "../api/account";
+import { canAccessWith } from "../lib/access";
+import { homePathFor } from "../lib/home";
 import { useT } from "../i18n";
 import { StatusPage } from "./StatusPage";
 import { Button, ButtonLink } from "./ui";
@@ -22,11 +24,21 @@ function BackButton() {
   );
 }
 
+/** "Go to my home page", for someone signed in. */
+export function HomeLink() {
+  const t = useT();
+  const session = useSessionStatus();
+  return (
+    <ButtonLink to={homePathFor(getCurrentIdentity(), session.data?.features)} tone="primary">
+      {t("status.goHome")}
+    </ButtonLink>
+  );
+}
+
 /** A signed-in person opened a page their access doesn't include
  *  (a bookmark, a shared link, a typed URL). */
 export function NoAccessPage() {
   const t = useT();
-  const home = homePathFor(getCurrentIdentity());
   return (
     <StatusPage
       code="403"
@@ -34,7 +46,7 @@ export function NoAccessPage() {
       body={t("status.noAccessBody")}
       actions={(
         <>
-          <ButtonLink to={home} tone="primary">{t("status.goHome")}</ButtonLink>
+          <HomeLink />
           <BackButton />
         </>
       )}
@@ -59,7 +71,7 @@ export function StorePageForPlatform() {
           {canOpenStores ? (
             <ButtonLink to={stores} tone="primary">{t("status.openStores")}</ButtonLink>
           ) : (
-            <ButtonLink to={homePathFor(identity)} tone="primary">{t("status.goHome")}</ButtonLink>
+            <HomeLink />
           )}
           <BackButton />
         </>

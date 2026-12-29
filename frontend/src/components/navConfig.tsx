@@ -168,7 +168,9 @@ export const NAV: NavGroup[] = [
       {
         // Gallons by grade: sold (the register), delivered and the
         // closing stick (typed), the book inventory and over / short.
+        // Someone with only another of its boxes lands on that tab.
         to: "/fuel", label: "Fuel",
+        alt: ["/fuel/invoices", "/fuel/grades"], also: ["/fuel"],
         roles: STORE_LOGIN_ROLES,
         flag: FUEL_FLAG,
         icon: iconFuel(),

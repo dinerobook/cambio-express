@@ -18,6 +18,21 @@ export function checksAvailable(
   return filterNavForRole(role, permissions, features, "checks").length > 0;
 }
 
+/** The pages of this person's back office sidebar, in its order, but
+ *  for the ones everyone may open; the MSB ones last where the store
+ *  has no money services
+ *  (its daily book and reports carry no module of their own). */
+export function sidebarPages(
+  role: string, permissions: string[], features: string[] | undefined,
+): string[] {
+  const groups = filterNavForRole(role, permissions, features, "backoffice");
+  const isLast = (g: { title: string }) =>
+    g.title === "MSB" && features?.includes("module_money_services") === false;
+  return [...groups.filter((g) => !isLast(g)), ...groups.filter(isLast)]
+    .flatMap((g) => [...(g.to ? [g.to] : []), ...g.items.map((i) => i.to)])
+    .filter((to) => !findAccess(to)?.open);
+}
+
 /** This person can do something in the back office beyond the pages
  *  everyone signed in gets (the dashboard). Someone who may only cash
  *  checks never needs the switch: they always work in check cashing.
@@ -26,11 +41,10 @@ export function checksAvailable(
 export function hasBackOffice(
   role: string, permissions: string[], features: string[] | undefined,
 ): boolean {
-  return filterNavForRole(role, permissions, features, "backoffice").some((g) =>
-    [...(g.to ? [g.to] : []), ...g.items.map((i) => i.to)]
-      // A person's own pages (Account, `workspaceForPath` null) belong to
-      // neither app, so they never make someone a back office user.
-      .some((to) => !findAccess(to)?.open && workspaceForPath(to) === "backoffice"));
+  return sidebarPages(role, permissions, features)
+    // A person's own pages (Account, `workspaceForPath` null) belong to
+    // neither app, so they never make someone a back office user.
+    .some((to) => workspaceForPath(to) === "backoffice");
 }
 
 const key = (userId: number) => `db.workspace.${userId}`;

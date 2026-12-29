@@ -1,5 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import Gate from "./Gate";
@@ -24,13 +25,15 @@ function Where() {
 function renderGuard(guard: "gate" | "auth", at: string) {
   const Guard = guard === "gate" ? Gate : RequireAuth;
   return render(
-    <MemoryRouter initialEntries={[at]}>
-      <Routes>
-        <Route path="/login" element={<Where />} />
-        <Route path="/dashboard" element={<Where />} />
-        <Route path="*" element={<Guard><p>Protected page</p></Guard>} />
-      </Routes>
-    </MemoryRouter>,
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter initialEntries={[at]}>
+        <Routes>
+          <Route path="/login" element={<Where />} />
+          <Route path="/dashboard" element={<Where />} />
+          <Route path="*" element={<Guard><p>Protected page</p></Guard>} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
   );
 }
 
@@ -99,6 +102,38 @@ describe("Gate", () => {
       </MemoryRouter>,
     );
     expect(screen.getByText("At /superadmin/dashboard")).toBeInTheDocument();
+  });
+
+  // Signing in puts everyone on /dashboard; a role without that box is
+  // no mistake of the person (owner, 2026-12-28: they see what their
+  // role gives), so they land on their own first page, not on a 403.
+  // Which page that is: `lib/home.test.ts`.
+  it.each([
+    ["only fuel invoices", ["fuel_invoices.read"], ["module_day_close", "fuel_book"], "/fuel/invoices"],
+    ["Fuel where the store switched it off", ["fuel.read"], ["module_day_close"], "/settings/profile"],
+    ["the store's modules not loading", ["fuel.read"], null, "/fuel"],
+    ["no box at all", [], ["module_day_close"], "/settings/profile"],
+  ])("lands someone with no dashboard, %s, on their first page", async (_who, permissions, features, page) => {
+    signInAs({ role: "employee", permissions });
+    mockFetch({
+      "GET /api/v2/auth/session-status": features ? { body: { features } } : { status: 500, body: {} },
+    });
+    function Landed() {
+      const { pathname, state } = useLocation();
+      return <p>At {pathname} {JSON.stringify(state)}</p>;
+    }
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter initialEntries={[{ pathname: "/dashboard", state: { pickStore: true } }]}>
+          <Routes>
+            <Route path="/dashboard" element={<Gate><p>Protected page</p></Gate>} />
+            <Route path="*" element={<Landed />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    // The shell still gets to offer the person's other stores.
+    expect(await screen.findByText(`At ${page} {"pickStore":true}`)).toBeInTheDocument();
   });
 
   it("a superadmin signed in as a store opens its pages as before", () => {

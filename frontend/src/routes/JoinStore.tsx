@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
 import { AuthChrome, StatusPill } from "../components/AuthChrome";
@@ -9,7 +10,7 @@ import {
 } from "../api/invites";
 import { roleLabel } from "../api/roles";
 import { switchStore } from "../api/switchStore";
-import { homePathFor } from "../lib/access";
+import { STORE_HOME } from "../lib/home";
 import { addressBody } from "../lib/address";
 import { apiErrorMessage } from "../lib/api";
 import { getCurrentIdentity, persistLoginResponse } from "../lib/auth";
@@ -37,6 +38,7 @@ const ENDED: Record<Exclude<InviteLookup["status"], "pending">, MessageKey> = {
 export default function JoinStore() {
   const t = useT();
   const navigate = useNavigate();
+  const qc = useQueryClient();
   const [sp] = useSearchParams();
   const token = sp.get("token") ?? "";
   const [invite, setInvite] = useState<InviteLookup | null>(null);
@@ -79,8 +81,9 @@ export default function JoinStore() {
     setError(null);
     try {
       const done = await acceptInviteLink(token);
-      const result = await switchStore(done.store_id);
-      navigate(homePathFor({ role: result.role, permissions: result.permissions }), { replace: true });
+      await switchStore(done.store_id);
+      qc.clear(); // every cached query belonged to the old store
+      navigate(STORE_HOME, { replace: true });
     } catch (err) {
       setError(apiErrorMessage(err, t("join.acceptFailed")));
     } finally {

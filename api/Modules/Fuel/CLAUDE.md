@@ -12,10 +12,12 @@ switch wins, else the Day close module answers (`FOLLOWS_MODULE` in
 `api/Modules/Billing/Services/feature_flags.py`), never the stored
 default: live still holds the old "off". Every route is a 404 while it
 is off. A store with no grade set up must read the same Retail P&L,
-notes too, with it on as with it off (`fuel_costs` answers nothing then). Every case: [`SCENARIOS.md`](SCENARIOS.md). Rights are
-the daily book's, `day_close.read` to see and `day_close.update` to
-type; a grade is added or changed with `fuel_setup.update` and deleted
-with `fuel_setup.delete`. The owner asked for it on 2026-11-28, modelled on
+notes too, with it on as with it off (`fuel_costs` answers nothing then). Every case: [`SCENARIOS.md`](SCENARIOS.md). Its rights
+are its own three areas (owner, 2026-12-28; until then the daily
+book's): `fuel` View / Edit is the day, `fuel_invoices` the invoices,
+the payments and so **every cost** (the day answers no cost per gallon
+without its View), `fuel_setup` Edit / Delete the grades. Never ask
+`day_close` in this module. The owner asked for it on 2026-11-28, modelled on
 the fuel pages of the back office the stores use today; the formula
 below reproduced 17 real days of it (11/11 – 11/27/2026).
 
@@ -82,10 +84,9 @@ No fee / freight / tax breakdown: the owner types the total ("fees alag
 dikhane ki zarurat q ha? total amount likh den gay"); the invoice total
 is its lines, cost per gallon = amount / gallons (shown under Delivered
 on the day; the Retail P&L's fuel profit and over / short at cost read it).
-Rights: `day_close.read` to list, `day_close.update` to add or change,
-`fuel_invoices.delete` to delete an invoice or an own card fee (off
-until the platform turns it on; undoing a payment stays with Edit), all
-audited. The same number from the same payee is refused (409).
+Rights: `fuel_invoices` View to list, Add for a new one, Edit to
+change, Delete for an invoice or an own card fee (off until the
+platform turns it on; undoing a payment stays with Edit), all audited. The same number from the same payee is refused (409).
 
 ## Payments (owner, 2026-12-15)
 `Services/payments.py`, Fuel → Payments tab. The jobber holds the card

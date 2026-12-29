@@ -158,10 +158,9 @@ def test_the_switch_wins_over_the_module(client):
     set_store_modules(shop, FUEL_FLAG, enabled=False)
     assert _on(msb) is True
     assert _on(shop) is False
-    # On, yet its Admin has no Daily book: the page waits for it.
-    assert _admin_view(client, msb) == (True, 403, True)
-    set_store_modules(msb, DAY_CLOSE)
+    # Fuel has boxes of its own: it opens without the Daily book too.
     assert _admin_view(client, msb) == (True, 200, True)
+    assert _admin_view(client, shop) == (False, 404, False)
 
 
 def test_back_to_the_default_follows_day_close(client):
@@ -297,30 +296,7 @@ def test_typed_fuel_bills_keep_the_pl(seed):
     _same_on_and_off(sid)
 
 
-# ── Who sees it, and which store ───────────────────────────────
-
-
-def test_the_daily_books_box_still_decides():
-    sid = _new_store("gas_station")
-    url = f"/api/v2/fuel/day/{DAY.isoformat()}"
-    c, token = make_employee_client(
-        sid, permissions={"day_close": {"read": False}},
-    )
-    assert c.get(url, headers=_h(token)).status_code == 403
-    c, token = make_employee_client(
-        sid, username_suffix="sees", permissions={"day_close": {"read": True}},
-    )
-    assert c.get(url, headers=_h(token)).status_code == 200
-
-
-def test_an_employee_sees_it_with_the_daily_book():
-    sid = _new_store("gas_station")
-    c, token = make_employee_client(sid)
-    h = _h(token)
-    for path in (f"day/{DAY.isoformat()}", "invoices", "payments", "payments/open"):
-        assert c.get(f"/api/v2/fuel/{path}", headers=h).status_code == 200, path
-    assert c.post("/api/v2/fuel/grades", headers=h,
-                  json={"code": "001", "name": "Regular"}).status_code == 403
+# ── Which store ──────────────────────────────────────────────
 
 
 def _business(store_id, business):

@@ -168,7 +168,7 @@ def test_the_routes_need_the_switch_and_the_box(client, test_store_id):
     h = _h(login_admin(client, test_store_id))
     assert client.get(URL, headers=h).status_code == 404
     _flag_on(test_store_id)
-    _c, jwt_ = make_employee_client(test_store_id, permissions={"day_close": {"read": True}})
+    _c, jwt_ = make_employee_client(test_store_id, permissions={"fuel_invoices": {"read": True}})
     assert client.get(URL, headers=_h(jwt_)).status_code == 200
     assert client.post(URL, headers=_h(jwt_), json={
         "invoice_date": D.isoformat(), "lines": [{"grade_id": 1, "net_gallons": 1}],

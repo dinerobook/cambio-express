@@ -299,7 +299,8 @@ area or on the login's role:
 | `departments` | create, update, delete | add and import (create), edit (update), delete departments | Day close Edit |
 | `chart_of_accounts` | update, delete | Chart of accounts page and its lines | Day close Edit |
 | `fuel_setup` | update, delete | fuel grades | Day close Edit |
-| `fuel_invoices` | delete | delete a fuel invoice or an own card fee (adding and changing them is the Daily book's) | Day close Edit (nobody keeps it) |
+| `fuel` | read, update | the Fuel page's day: gallons, deliveries, sticks | Daily book (View → View, Edit → Edit), 2026-12-28 |
+| `fuel_invoices` | all four | fuel invoices, payments and card fees, and the cost per gallon on the day | Daily book Edit → View, Add, Edit (View alone does not carry over, as for Purchases; nobody keeps the Delete), 2026-12-28 |
 | `retail_pl` | delete | delete an amount typed on the Retail P&L (typing it is `monthly.update`) | P&L Edit (nobody keeps it) |
 | `register_connection` | update | connect code, upload keys | Day close Edit |
 | `tv_display` | read, update | the TV display pages | Store settings |
@@ -334,7 +335,9 @@ who may see or do something:
   toh jayega"). The default Employee role holds none of these boxes,
   so an employee gets an alert once the store gives them its box;
 - in the SPA a store page is offered to every store login and its
-  `perm` decides (`STORE_LOGIN_ROLES`, `lib/access.ts`).
+  `perm` decides (`STORE_LOGIN_ROLES`, `lib/access.ts`). Signing in
+  opens the dashboard; a role without that box goes on to its home
+  page (`lib/home.ts`), not to a 403 (2026-12-28).
 
 Role names remain only where they are identity, not access: the
 store Admin's boxes follow its modules, the last-Admin rule, the
@@ -348,7 +351,9 @@ and keeping platform logins off store pages. Pinned by
   store rows, `user:<id>` rows) and saved store role. Where a row set mentions the old area without the
   needed action, the new box is written `__none__`, never left
   unmentioned, so a login whose own rows turned the old area off
-  does not pick the box up from the role below.
+  does not pick the box up from the role below. A later area is a wave
+  of its own (`LATER_WAVES`, `ACTION_WAVES`), which also carries what
+  the platform turned off on a store's Admin (`split_admin_boxes`).
 - The store's saved-roles LIST stays readable with Users View too:
   whoever gives people a role picks it there.
 - The built-in Employee row is edited only by a store Admin holding
@@ -356,7 +361,7 @@ and keeping platform logins off store pages. Pinned by
 - The Admin's Retail setup boxes follow their switch
   (`admin_modules.RESOURCE_MODULE`): Departments and Register
   connection with Day close, Chart of accounts with
-  `register_day_book`, Fuel setup with `fuel_book`. A route checks
+  `register_day_book`, the three Fuel areas with `fuel_book`. A route checks
   its switch BEFORE the box, so a store without it answers 404 /
   409 ("turn it on"), never a confusing 403.
 - There is no store-side "sign in as an employee", ever (owner,

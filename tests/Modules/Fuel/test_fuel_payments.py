@@ -227,7 +227,7 @@ def test_reading_needs_the_switch_and_writing_the_box(client, test_store_id):
     h = _h(login_admin(client, test_store_id))
     assert client.get("/api/v2/fuel/payments/open", headers=h).status_code == 404
     _flag_on(test_store_id)
-    _c, jwt_ = make_employee_client(test_store_id, permissions={"day_close": {"read": True}})
+    _c, jwt_ = make_employee_client(test_store_id, permissions={"fuel_invoices": {"read": True}})
     assert client.get("/api/v2/fuel/payments/open", headers=_h(jwt_)).status_code == 200
     assert client.post("/api/v2/fuel/payments/fees", headers=_h(jwt_), json={
         "day": D.isoformat(), "fee_cents": 1,

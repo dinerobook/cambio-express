@@ -14,7 +14,7 @@ import {
   PageHeader, PageShell, Section, Select, tokens, type DataColumn,
 } from "../components/ui";
 import { PageCrumbs } from "../components/PageCrumbs";
-import { homePathFor } from "../lib/access";
+import { homePathFor } from "../lib/home";
 import { getCurrentIdentity } from "../lib/auth";
 import { formatDate, formatTimestamp } from "../lib/datetime";
 import { fmtNumber } from "../lib/formatters";
@@ -123,7 +123,7 @@ export default function DeveloperFiles() {
   const [deleting, setDeleting] = useState(false);
 
   if (session.data && !impersonating) {
-    return <Navigate to={homePathFor(identity)} replace />;
+    return <Navigate to={homePathFor(identity, session.data.features)} replace />;
   }
 
   return (
