@@ -18,8 +18,8 @@ from api.Modules.StoreBook.Models import (
     FIELD_COLUMN, StoreBookAccount, StoreDailyEntryOriginal,
 )
 from api.Modules.StoreBook.Services import (
-    StoreBookError, get_cents, get_or_create_entry, originals_for,
-    update_entry,
+    StoreBookError, column_totals, get_cents, get_or_create_entry,
+    originals_for, update_entry,
 )
 from api.Modules.StoreBook.Services.lines import add_line
 from api.Modules.StoreBook.Services.accounts import (
@@ -28,7 +28,8 @@ from api.Modules.StoreBook.Services.accounts import (
     department_net_cents, overview, save_changes,
 )
 from api.Modules.StoreBook.Services.register_day import (
-    PROBLEM_TAX_SPLIT, is_pending, pull_register_day, register_day,
+    IMPORT_SOURCE, PROBLEM_TAX_SPLIT, is_pending, pull_register_day,
+    register_day,
 )
 from tests._app import db, db_session
 from tests.conftest import login_admin
@@ -360,7 +361,7 @@ def test_a_number_somebody_typed_stays_when_its_line_is_left():
         assert lotto not in originals_for(entry)
 
 
-def test_the_gallons_box_goes_with_the_fuel_line():
+def test_fuel_put_on_another_line_leaves_the_fuel_line_empty():
     with db_session():
         sid = _store("coa-count")
         _setup_departments(sid)
@@ -368,14 +369,50 @@ def test_the_gallons_box_goes_with_the_fuel_line():
         entry = get_or_create_entry(db.session, sid, DAY)
         pull_register_day(db.session, entry)
         db.session.commit()
-        assert entry.fuel_gallons == 200.0
+        assert entry.fuel_amount_cents == 60_000
         other = _own_line(sid, "Fuel elsewhere")
         _put(sid, "Fuel 1", other)
-        figures = pull_register_day(db.session, entry)
+        pull_register_day(db.session, entry)
         db.session.commit()
-        assert "fuel_gallons" not in figures.counts
-        assert entry.fuel_amount_cents == 0 and entry.fuel_gallons == 0
+        assert entry.fuel_amount_cents == 0
         assert get_cents(entry, other) == 60_000
+
+
+def test_an_older_days_gallons_are_never_money():
+    """Owner, 2026-12-28: the gallons box is gone (the Fuel book has
+    them by grade). A day filled before still has the register's gallons
+    on record, in thousandths: never cents, never a line, never a reason
+    to pull again, and no pull takes them away."""
+    with db_session():
+        sid = _store("coa-old-gallons")
+        _setup_departments(sid)
+        _seed_reports(sid)
+        entry = get_or_create_entry(db.session, sid, DAY)
+        pull_register_day(db.session, entry)
+        before = column_totals(entry)
+        entry.typed_zeros = "fuel_gallons"
+        entry.originals.append(StoreDailyEntryOriginal(
+            store_id=sid, field_key="fuel_gallons",
+            amount_cents=200_500, source=IMPORT_SOURCE,
+        ))
+        db.session.commit()
+
+        def kept():
+            return db.session.query(StoreDailyEntryOriginal.amount_cents).filter_by(
+                entry_id=entry.id, field_key="fuel_gallons",
+            ).scalar()
+
+        assert originals_for(entry) == expected(sid)
+        assert column_totals(entry) == before
+        assert not is_pending(entry, register_day(db.session, sid, DAY))
+        pull_register_day(db.session, entry)
+        db.session.commit()
+        assert kept() == 200_500
+        # The fuel leaves its line: the money goes, the record stays.
+        _put(sid, "Fuel 1", _own_line(sid, "Fuel elsewhere"))
+        pull_register_day(db.session, entry)
+        db.session.commit()
+        assert entry.fuel_amount_cents == 0 and kept() == 200_500
 
 
 # ── Saving ──────────────────────────────────────────────────

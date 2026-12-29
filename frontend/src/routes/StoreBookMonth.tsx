@@ -6,7 +6,7 @@ import {
   Card, ErrorState, KpiCard, KpiGrid,
   MonthCalendar, PageHeader, PageShell, PageSkeleton, PeriodStepper, Select,
 } from "../components/ui";
-import { fmtMoney2, fmtQuantity } from "../lib/formatters";
+import { fmtMoney2 } from "../lib/formatters";
 import {
   formatMonthYear, monthName, shiftMonth, storeNow, todayIso,
 } from "../lib/datetime";
@@ -120,11 +120,6 @@ export default function StoreBookMonth() {
           <KpiCard
             label={t("sbMonth.totalSales")}
             value={fmtMoney2(data.total_sales_cents / 100)}
-          />
-          <KpiCard
-            label={t("sbMonth.totalGallons")}
-            // Gallons keep their thousandths (fmtNumber would round).
-            value={fmtQuantity(data.total_fuel_gallons)}
           />
           <KpiCard
             label={t("sbMonth.totalFuel")}

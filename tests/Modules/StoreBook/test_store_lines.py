@@ -470,7 +470,7 @@ def test_a_store_adds_hides_renames_and_deletes_lines(client, test_store_id):
     assert key in chart["targets"]
     sales = next(c for c in chart["layout"] if c["column"] == "sales")
     assert sales["sections"][-1]["fields"][-1] == {
-        "key": key, "label": "Club Citgo", "gallons_field": None,
+        "key": key, "label": "Club Citgo",
         "always_on": False, "default_off": False, "in_total": True,
         "worked": False,
     }

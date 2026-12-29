@@ -49,7 +49,7 @@ describe("StoreBookMonth", () => {
     state = {
       data: {
         year: 2026, month: 12,
-        total_sales_cents: 1234567, total_fuel_gallons: 4321, total_fuel_cents: 987650,
+        total_sales_cents: 1234567, total_fuel_cents: 987650,
         rows: [{
           entry_date: "2026-12-03", sales_cents: 196300, over_short_cents: -2463,
           is_locked: true,
@@ -81,7 +81,7 @@ describe("StoreBookMonth", () => {
     expect(useStoreBookMonth).toHaveBeenLastCalledWith(2026, 12);
     expect(screen.getByText("Total sales").parentElement).toHaveTextContent("$12,345.67");
     expect(screen.getByText("Total fuel").parentElement).toHaveTextContent("$9,876.50");
-    expect(screen.getByText("Total gallons").parentElement).toHaveTextContent("4,321");
+    expect(screen.queryByText(/gallons/i)).not.toBeInTheDocument();
   });
 
   it("links each day to its sheet and shows that day's sales", () => {
@@ -126,12 +126,6 @@ describe("StoreBookMonth", () => {
     expect(screen.getByText("+$5.00").className).toMatch(/pillOver/);
     expect(screen.getByRole("link", { name: /2026-12-03\. Over\/short for the day: -\$24\.63\./ }))
       .toBeInTheDocument();
-  });
-
-  it("keeps the gallons' thousandths", () => {
-    state = { ...state, data: { ...state.data!, total_fuel_gallons: 1234.567 } };
-    renderPage();
-    expect(screen.getByText("Total gallons").parentElement).toHaveTextContent("1,234.567");
   });
 
   it("shows the page's grey outline while the month loads", () => {

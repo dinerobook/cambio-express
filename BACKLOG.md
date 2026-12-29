@@ -581,8 +581,8 @@ fixtures of the same shape (`tests/Modules/PosImport/movement_fixtures.py`).
 
 **Still to do (not built — each needs the owner's go-ahead):**
 - [x] Movement figures on the store daily book's lines (owner's
-      go-ahead, 2026-11-22): taxable, non tax, sales tax, fuel and
-      gallons, lottery and lotto sales and paid out, money orders and
+      go-ahead, 2026-11-22): taxable, non tax, sales tax, fuel,
+      lottery and lotto sales and paid out, money orders and
       transfers with their fees, check fees, cards, pay-at-pump cards
       and payouts. Opt-in per store (`register_day_book`), shown under
       each line as the register's figure, never over a typed number
@@ -1482,3 +1482,13 @@ The owner role and every `/owner/*` page were removed on 2026-12-04
   `nacs_code`, `tenancy_user.module_access`. Any release after that one
   drops them: a migration (`parent_id` with its foreign key), and their
   entries out of `WAITING` in `tests/Core/test_no_leftover_columns.py`.
+- **The Daily book's old gallons** (2026-12-28).
+  `retail_store_daily_entry.fuel_gallons` is read by nothing since the
+  gallons box went, and is in `WAITING` too, but it holds real figures of
+  older days: ask the owner before dropping it. Its rows in
+  `retail_store_daily_entry_original` and `RETIRED_COUNT_FIELDS`
+  (`api/Modules/StoreBook/Models`) go with it.
+- **Daily book `counts`** (2026-12-28). `StoreBookDayResponse.counts` and
+  `StoreBookUpdateRequest.counts` serve only a page that was left open when
+  the gallons box went. Remove both, with their test, in any release after
+  that one has been live for a week.

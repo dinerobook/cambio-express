@@ -9,7 +9,7 @@ this test is the thing that stops them.
 import importlib.util
 from pathlib import Path
 
-from api.Modules.StoreBook.Models import COUNT_FIELDS, MONEY_FIELDS
+from api.Modules.StoreBook.Models import MONEY_FIELDS, RETIRED_COUNT_FIELDS
 
 _VERSIONS = Path(__file__).resolve().parents[3] / "alembic" / "versions"
 _MIGRATION = _VERSIONS / "f2b8d4e6a1c7_add_store_daily_entry.py"
@@ -47,11 +47,11 @@ def test_migration_creates_exactly_the_model_money_columns():
     assert sorted(set(created) - set(retired)) == sorted(MONEY_FIELDS)
 
 
-def test_migration_creates_exactly_the_model_count_columns():
-    created = tuple(_load()._COUNT_FIELDS)
+def test_no_count_column_is_left_on_the_sheet():
+    """The six counts went with the retired lines; the fuel gallons on
+    2026-12-28 (their column keeps its figures)."""
     retired = _load(_RETIRING)._RETIRED_COUNTS
-    assert set(retired) <= set(created)
-    assert tuple(k for k in created if k not in retired) == tuple(COUNT_FIELDS)
+    assert set(_load()._COUNT_FIELDS) == {*retired, *RETIRED_COUNT_FIELDS}
 
 
 def test_migration_does_not_import_application_code():

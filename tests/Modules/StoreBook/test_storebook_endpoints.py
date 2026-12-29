@@ -119,20 +119,18 @@ def test_patch_updates_values_and_recomputes_over_short(client, test_store_id):
     assert t["over_short_cents"] == 2_463
 
 
-def test_patch_accepts_counts_and_notes(client, test_store_id):
+def test_patch_accepts_an_amount_with_notes(client, test_store_id):
     tok = _admin(client, test_store_id)
     r = client.patch(
         f"/api/v2/storebook/{DAY}",
         json={
             "values": {"fuel_amount": 83_800},
-            "counts": {"fuel_gallons": 463.51},
             "notes": "Pump 3 down after 6pm.",
         },
         headers=_h(tok),
     )
     assert r.status_code == 200
     body = r.get_json()
-    assert body["counts"] == {"fuel_gallons": 463.51}
     assert body["values"]["fuel_amount"] == 83_800
     assert body["notes"] == "Pump 3 down after 6pm."
 
@@ -145,9 +143,34 @@ def test_a_retired_line_is_refused(client, test_store_id):
         {"values": {"money_order": 100}},
         {"values": {"gross_sales": 100}},
         {"counts": {"money_order_count": 1}},
+        # The gallons box went on 2026-12-28.
+        {"values": {"fuel_gallons": 1}},
     ):
         r = client.patch(f"/api/v2/storebook/{DAY}", json=body, headers=_h(tok))
         assert r.status_code == 422, body
+
+
+def test_a_page_left_open_from_before_still_saves_its_fuel(client, test_store_id):
+    """Owner, 2026-12-28: "jis k pass khula honga us k pass masla toh
+    nahi honga?" The page from before the gallons box went reads
+    ``counts`` and sends its gallons with the money: the money is saved
+    and the page keeps working."""
+    tok = _admin(client, test_store_id)
+    for gallons in (463.51, None):
+        r = client.patch(
+            f"/api/v2/storebook/{DAY}",
+            json={
+                "values": {"fuel_amount": 83_800},
+                "counts": {"fuel_gallons": gallons},
+            },
+            headers=_h(tok),
+        )
+        assert r.status_code == 200, r.get_data(as_text=True)
+        body = r.get_json()
+        assert body["values"]["fuel_amount"] == 83_800
+        assert body["totals"]["sales_cents"] == 83_800
+        assert body["counts"] == {"fuel_gallons": 0}
+        assert "fuel_gallons" not in body["values"]
 
 
 def test_unknown_field_is_422_not_a_silent_drop(client, test_store_id):
@@ -268,8 +291,7 @@ def test_month_lists_days_with_totals(client, test_store_id):
     tok = _admin(client, test_store_id)
     client.patch(
         "/api/v2/storebook/2026-08-02",
-        json={"values": {"taxable_sales": 196_300, "fuel_amount": 50_000},
-              "counts": {"fuel_gallons": 100.5}},
+        json={"values": {"taxable_sales": 196_300, "fuel_amount": 50_000}},
         headers=_h(tok),
     )
     r = client.get(
@@ -280,7 +302,6 @@ def test_month_lists_days_with_totals(client, test_store_id):
     assert body["year"] == 2026 and body["month"] == 8
     day = next(x for x in body["rows"] if x["entry_date"] == "2026-08-02")
     assert day["sales_cents"] == 246_300
-    assert body["total_fuel_gallons"] == 100.5
     assert body["total_fuel_cents"] == 50_000
 
 

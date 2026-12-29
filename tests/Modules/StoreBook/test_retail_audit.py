@@ -6,10 +6,10 @@ from datetime import timedelta
 
 import pytest
 
-from api.Modules.StoreBook.Models import GALLONS_FIELD, StoreDailyEntry, line_key
+from api.Modules.StoreBook.Models import StoreDailyEntry, line_key
 from api.Modules.StoreBook.Services import (
     StoreBookError, get_cents, get_or_create_entry, month_summary,
-    original_gallons, originals_for, set_cents, set_lock,
+    set_cents, set_lock,
 )
 from api.Modules.StoreBook.Services.formulas import (
     FormulaError, parse, types_in, worked_day,
@@ -146,21 +146,6 @@ def test_money_for_a_line_switched_off_is_named_and_kept():
         other = get_or_create_entry(db.session, sid, nxt)
         pull_register_day(db.session, other)
         assert get_cents(other, "sales_tax") == 0
-
-
-def test_gallons_that_come_later_wait_and_a_typed_figure_stays():
-    with db_session():
-        sid, entry = _pulled("ra-gallons", families=("TLM", "MCM", "MSM"))
-        assert original_gallons(entry) is None
-        _seed_reports(sid, families=("FGM",))
-        assert is_pending(entry, register_day(db.session, sid, DAY))
-        pull_register_day(db.session, entry)
-        assert float(entry.fuel_gallons) == original_gallons(entry) == 200.0
-        assert GALLONS_FIELD not in originals_for(entry)
-        entry.fuel_gallons = 190
-        assert not is_pending(entry, register_day(db.session, sid, DAY))
-        pull_register_day(db.session, entry)
-        assert float(entry.fuel_gallons) == 190
 
 
 def test_one_row_however_many_make_the_day():

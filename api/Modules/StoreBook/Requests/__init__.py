@@ -13,7 +13,6 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 
 # No store's day is near these; past them the database cannot hold it.
 Cents = Annotated[int, Field(ge=-10**12, le=10**12)]
-Gallons = Annotated[float, Field(ge=-10**8, le=10**8)]
 
 
 class StoreBookFieldSpec(BaseModel):
@@ -22,8 +21,6 @@ class StoreBookFieldSpec(BaseModel):
 
     key: str
     label: str
-    # Fuel carries gallons beside the amount.
-    gallons_field: str | None = None
     # Never switched off (Opening balance, Closing cash).
     always_on: bool = False
     # Off until the store switches it on.
@@ -172,7 +169,7 @@ class StoreBookPreviousClosing(BaseModel):
 class StoreBookDayResponse(BaseModel):
     """One day's sheet.
 
-    `values` and `counts` are keyed by field key; `originals` holds
+    `values` is keyed by field key; `originals` holds
     only the fields an import supplied, so the SPA renders the
     register's figure exactly where there is one. `register_day` is null
     for a store without the register feed.
@@ -182,7 +179,12 @@ class StoreBookDayResponse(BaseModel):
     entry_date: str
     store_id: int
     values: dict[str, int]
-    counts: dict[str, float]
+    # Only for a page left open from before the gallons box went
+    # (2026-12-28): its code reads this and breaks without it. The one
+    # key is always 0; goes with ``StoreBookUpdateRequest.counts``.
+    counts: dict[str, float] = Field(
+        default_factory=lambda: {"fuel_gallons": 0.0},
+    )
     originals: dict[str, int]
     # The boxes a person typed 0 in: shown as 0.00, not as empty.
     typed_zeros: list[str]
@@ -212,7 +214,10 @@ class StoreBookUpdateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
     values: dict[str, Cents | None] | None = None
-    counts: dict[str, Gallons | None] | None = None
+    # A page left open from before the gallons box went (2026-12-28)
+    # sends its gallons with the fuel money: taken so that the money
+    # saves, and used for nothing. BACKLOG says when this goes.
+    counts: dict[Literal["fuel_gallons"], float | None] | None = None
     notes: str | None = Field(None, max_length=2000)
 
 
@@ -252,7 +257,6 @@ class StoreBookMonthResponse(BaseModel):
     # with both sales figures (S4): the calendar marks them ✓ or ✗.
     sales_checks: list[StoreBookSalesCheck]
     total_sales_cents: int
-    total_fuel_gallons: float
     total_fuel_cents: int
 
 

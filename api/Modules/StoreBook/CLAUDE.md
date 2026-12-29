@@ -25,7 +25,7 @@ Modisoft; until then Sales and Tenders, and the code keeps the keys
   Retail P&L still counts no loss on a day with no closing cash.
 - **Only the register's own lines are built in** (owner, 2026-12-10:
   "bs wahi rehne do jo built in gilbarco se ati ha"): Taxable, Non
-  tax, Sales tax, Fuel (+ gallons), Cards, Gas POS cards, Purchases,
+  tax, Sales tax, Fuel, Cards, Gas POS cards, Purchases,
   plus Opening balance and Closing cash, which are always on
   (`ALWAYS_ON_FIELDS`). The register's other day close figures (pay-ins,
   safe loan, refunds, discounts, store coupons, safe drop) start off
@@ -37,7 +37,15 @@ Modisoft; until then Sales and Tenders, and the code keeps the keys
   and never added into a total (`NOT_IN_TOTAL_FIELDS`, `in_total`
   false). Everything else (lottery, money orders, deposits...) is a
   line of the store's own. The 45 lines the sheet had before are gone,
-  their columns too (`c3f9e1b7d5a2`). Deposit & balance has no built-in line: the day page
+  their columns too (`c3f9e1b7d5a2`). Every line is one money box. The
+  gallons box beside Fuel and the month page's Total gallons went on
+  2026-12-28 (owner, "Haan, hata do"): gallons are typed and read on the
+  Fuel book, by grade (`fuel_book`, on in every Retail store); a store
+  that has it switched off keeps no gallons. Days filled before keep theirs in
+  the table (`RETIRED_COUNT_FIELDS`, `BACKLOG.md`), and their register
+  figure in thousandths among the originals: read originals through
+  `money_originals`, or it would pass for cents. Deposit & balance has no
+  built-in line: the day page
   shows that column only with a line of the store's own in it.
 - `FIELD_GROUPS` (Models) is the one list of built-in lines: it drives
   the page layout, the API and the totals. A store's own lines and the

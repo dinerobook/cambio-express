@@ -141,11 +141,10 @@ def test_a_built_in_line_switched_off_is_never_filled():
         assert figures.ready
         assert "cards" not in figures.values
         assert "fuel_amount" not in figures.values
-        assert "fuel_gallons" not in figures.counts
         entry = get_or_create_entry(db.session, sid, DAY)
         pull_register_day(db.session, entry)
         db.session.commit()
-        assert entry.cards_cents == 0 and entry.fuel_gallons == 0
+        assert entry.cards_cents == 0 and entry.fuel_amount_cents == 0
         assert "cards" not in originals_for(entry)
 
 
