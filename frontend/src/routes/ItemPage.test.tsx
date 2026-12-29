@@ -593,7 +593,7 @@ describe("ItemPage: the box on top finds, the UPC box is the item's own", () => 
       await userEvent.selectOptions(box("Department"), "2");
       await userEvent.type(box("Price"), "1");
     }
-    await userEvent.click(screen.getByRole("button", { name: /^Save (item|changes)$/ }));
+    await userEvent.click(screen.getByRole("button", { name: /^(Add item|Save changes)$/ }));
     expect(box("UPC")).toHaveFocus();
     expect(calls.filter((c) => c.method !== "GET")).toEqual([]);
     await userEvent.click(screen.getByRole("button", { name: "Open Single pack" }));
