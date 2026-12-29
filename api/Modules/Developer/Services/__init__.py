@@ -14,7 +14,9 @@ they know), so nothing from it reached any tab. A combined file read
 but for some of its events is "partly": what was read counts, and the
 file is listed with the ones that need a look. A file that did
 read is "imported"; whether its day is booked yet is not this list's
-business (a day books itself once the register's day rolls).
+business (a day books itself once the register's day rolls). A PDF
+(the day report Passport prints into the same folder) is neither: it
+is kept, with nothing in it to read (owner, 2026-12-28).
 
 "Same transaction, different content" (owner, 2026-12-16, P11): a
 file that brought a transaction already staged from another file
@@ -39,13 +41,17 @@ from sqlalchemy.orm import Session, load_only
 from api.Core.Clock import iso_or_none
 from api.Core.Pagination import PaginationParams, paginate
 from api.Modules.PosImport.Models import PosJournalEvent, PosJournalFile
+from api.Modules.PosImport.Services.agent import IS_PDF, PDF_SUFFIX
 from api.Modules.PosImport.Services.movement import MOVEMENT_KIND
 from api.Modules.PosImport.Services.naxml import file_of_source
 
 KIND_JOURNAL = "journal"
 KIND_MOVEMENT = "movement"
+# A day report as a PDF: kept, never read, so neither imported nor
+# failed.
+KIND_PDF = "pdf"
 KIND_UNKNOWN = "unknown"
-KINDS = ("", KIND_JOURNAL, KIND_MOVEMENT, KIND_UNKNOWN)
+KINDS = ("", KIND_JOURNAL, KIND_MOVEMENT, KIND_PDF, KIND_UNKNOWN)
 
 STATUS_NOT_IMPORTED = "not_imported"
 STATUS_IMPORTED = "imported"
@@ -139,27 +145,35 @@ def store_name(db: Session, store_id: int) -> str:
     return str(store.name or "") if store is not None else ""
 
 
-def _kind_of(event_kind: str) -> str:
+# A file whose import failed, whole or in part.
+_NOT_IMPORTED = and_(PosJournalFile.parse_error != "", ~IS_PDF)
+
+
+def _kind_of(filename: str, event_kind: str) -> str:
     if event_kind == MOVEMENT_KIND:
         return KIND_MOVEMENT
-    return KIND_JOURNAL if event_kind else KIND_UNKNOWN
+    if event_kind:
+        return KIND_JOURNAL
+    # ``IS_PDF``, for one row.
+    return KIND_PDF if filename.lower().endswith(PDF_SUFFIX) else KIND_UNKNOWN
 
 
 def file_row(f: PosJournalFile) -> dict[str, Any]:
     event_kind = str(f.event_kind or "")
-    reason = str(f.parse_error or "")
+    kind = _kind_of(str(f.filename), event_kind)
+    reason = str(f.parse_error or "") if kind != KIND_PDF else ""
     return {
         "id": int(f.id),
         "filename": str(f.filename),
-        "kind": _kind_of(event_kind),
+        "kind": kind,
         "event_kind": event_kind,
         "business_date": (
             f.business_date.isoformat() if f.business_date else None
         ),
         "received_at": iso_or_none(f.received_at),
-        "imported": not reason,
+        "imported": not reason and kind != KIND_PDF,
         # Some of its events were read, and count.
-        "partly": bool(reason) and _kind_of(event_kind) == KIND_JOURNAL,
+        "partly": bool(reason) and kind == KIND_JOURNAL,
         "reason": reason,
         "repeat": REPEAT_NONE,
         "repeat_of_id": None,
@@ -285,7 +299,7 @@ def summary(db: Session, store_id: int) -> dict[str, Any]:
     total, not_imported, last = (
         db.query(
             func.count(PosJournalFile.id),
-            func.sum(case((PosJournalFile.parse_error != "", 1), else_=0)),
+            func.sum(case((_NOT_IMPORTED, 1), else_=0)),
             func.max(PosJournalFile.received_at),
         )
         .filter(PosJournalFile.store_id == store_id)
@@ -336,12 +350,12 @@ def list_files(
         like = f"%{needle}%"
         query = query.filter(or_(
             PosJournalFile.filename.ilike(like),
-            PosJournalFile.parse_error.ilike(like),
+            and_(PosJournalFile.parse_error.ilike(like), ~IS_PDF),
         ))
     if status == STATUS_NOT_IMPORTED:
-        query = query.filter(PosJournalFile.parse_error != "")
+        query = query.filter(_NOT_IMPORTED)
     elif status == STATUS_IMPORTED:
-        query = query.filter(PosJournalFile.parse_error == "")
+        query = query.filter(PosJournalFile.parse_error == "", ~IS_PDF)
     elif status == STATUS_DIFFERENT:
         query = query.filter(PosJournalFile.id.in_(_differing_files()))
     if kind == KIND_MOVEMENT:
@@ -351,8 +365,10 @@ def list_files(
             PosJournalFile.event_kind != "",
             PosJournalFile.event_kind != MOVEMENT_KIND,
         )
+    elif kind == KIND_PDF:
+        query = query.filter(IS_PDF)
     elif kind == KIND_UNKNOWN:
-        query = query.filter(PosJournalFile.event_kind == "")
+        query = query.filter(PosJournalFile.event_kind == "", ~IS_PDF)
     if start is not None:
         query = query.filter(PosJournalFile.business_date >= start)
     if end is not None:
@@ -412,10 +428,14 @@ def file_detail(
     f = _get(db, store_id, file_id)
     if f is None:
         return None
+    row = mark_repeats(db, store_id, [file_row(f)])[0]
+    raw = gzip.decompress(f.content_gz)
     return {
-        "file": mark_repeats(db, store_id, [file_row(f)])[0],
+        "file": row,
         "same_transaction": same_transaction_files(db, store_id, f),
-        **xml_text(gzip.decompress(f.content_gz)),
+        # A PDF is no text: it is downloaded.
+        **xml_text(raw if row["kind"] != KIND_PDF else b""),
+        "size_bytes": len(raw),
     }
 
 
@@ -557,23 +577,19 @@ def delete_plan(
     if end >= locks.open_day:
         plan.blocked.append(max(start, locks.open_day))
     # A file nothing could read (or that holds no event) is "failed",
-    # whatever it was meant to be; one read in part is not.
-    failed = or_(
+    # whatever it was meant to be; one read in part is not. A PDF is a
+    # day report too.
+    report = or_(PosJournalFile.event_kind == MOVEMENT_KIND, IS_PDF)
+    failed = and_(~IS_PDF, or_(
         PosJournalFile.event_kind == "",
         and_(
             PosJournalFile.parse_error != "",
             PosJournalFile.event_kind == MOVEMENT_KIND,
         ),
-    )
+    ))
     journal, reports, broken = db.query(
-        func.sum(case(
-            (and_(~failed, PosJournalFile.event_kind != MOVEMENT_KIND), 1),
-            else_=0,
-        )),
-        func.sum(case(
-            (and_(~failed, PosJournalFile.event_kind == MOVEMENT_KIND), 1),
-            else_=0,
-        )),
+        func.sum(case((and_(~failed, ~report), 1), else_=0)),
+        func.sum(case((and_(~failed, report), 1), else_=0)),
         func.sum(case((failed, 1), else_=0)),
     ).filter(_in_range(db, store_id, start, end, locks)).one()
     plan.journal = int(journal or 0)

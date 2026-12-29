@@ -39,7 +39,8 @@ from api.Core.Clock import utc_now
 # Per field:
 # * ``always_on``: the store cannot switch it off (Opening balance,
 #   Closing cash).
-# * ``default_off``: off until the store switches it on.
+# * ``default_off``: off until the store switches it on (a payment
+#   line: until a payment type number is on it).
 # * ``in_total`` False: shown, never added into its column (refunds,
 #   discounts and coupons are already taken off Taxable / Non tax).
 # * ``gallons_field``: the gallons box beside fuel.
@@ -92,14 +93,14 @@ FIELD_GROUPS: list[dict] = [
                  "default_off": True},
                 # The payment type numbers the store marks as EBT
                 # (owner, 2026-12-16, P9): a line of its own, in Out
-                # like Cards. Switched on by the first number placed
-                # there (``payment_types.save_payment_types``).
+                # like Cards. On while a number is there, and every
+                # store starts with one (``payment_types.READY_MADE``).
                 {"key": "ebt", "label": "EBT", "default_off": True},
             ]},
             # The store's own loyalty reward paid as a tender (Cartzie's
             # ``loyaltyOffer``, owner 2026-12-16, P7): the store funds
             # it, so it is counted in Out or the day looks short by it.
-            # Switched on like EBT.
+            # On while a number is there, like EBT.
             {"key": "loyalty_rewards", "label": "Loyalty rewards", "fields": [
                 {"key": "loyalty_rewards", "label": "Loyalty rewards",
                  "default_off": True},
@@ -433,9 +434,12 @@ class StorePaymentType(Base):
 
     Passport's day close gives a way of paying as a NUMBER only, and the
     number is the store's own setup in Passport, so the store says what
-    each is (owner, 2026-12-14). No row = not placed: on no
-    line, and the bell asks for it (owner, 2026-12-15). ``place`` is one of
-    ``PAYMENT_PLACES``; ``name`` is the store's own word for it
+    each is (owner, 2026-12-14). No row = the ready-made answer for the
+    six usual numbers (owner, 2026-12-28), not placed for any other: on
+    no line, and the bell asks for it (owner, 2026-12-15). Read through
+    ``payment_types.payment_places``, never by a query of its own.
+    ``place`` is one of ``PAYMENT_PLACES``, or "removed" for a
+    ready-made number the store deleted; ``name`` is the store's own word for it
     ("EBT"), optional. ``line`` is the store's own daily book line
     (``line:<id>``) of an ``own`` one, else null.
     """
@@ -469,7 +473,8 @@ class StoreBookLine(Base):
       (``LINE_KEY_PREFIX``), its figures sit in ``StoreDailyLineValue``.
     * a built-in line (``FIELD_GROUPS``) the store switched off or on
       (``builtin_key`` set). No row = the line's default: shown, or off
-      for a ``default_off`` line.
+      for a ``default_off`` line (EBT, House account and Loyalty rewards
+      while no payment type number is on them; ``lines._starts_off``).
 
     A hidden line still counts, and a day that holds money on it still
     shows it: hiding is about an empty box, never about hiding money.
@@ -486,8 +491,8 @@ class StoreBookLine(Base):
     name        = Column(String(40), nullable=True)
     column      = Column(String(10), nullable=True)
     # Shown or not. For a built-in line the row exists only when the
-    # store chose something other than the line's default (shown, or
-    # off for a ``default_off`` line).
+    # store chose something other than the line's default
+    # (``lines._starts_off``).
     hidden      = Column(Boolean, nullable=False, default=False, server_default=false())
     # The department type this line was made for (``Services.
     # type_lines``): every department of that type lands on it until

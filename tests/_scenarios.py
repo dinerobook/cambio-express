@@ -11,11 +11,17 @@ PAGE_TEST = re.compile(r"([A-Za-z.]+): (.+)")
 
 
 def rows(table: str) -> list[str]:
-    """The rows of the tables in ``table``, their heads left out."""
-    return [
-        line for line in table.splitlines()
-        if line.startswith("| ") and not line.startswith("| What happens")
-    ]
+    """The rows of the tables in ``table`` that list cases: the ones
+    with "What happens" in their head, which is left out."""
+    found: list[str] = []
+    before, cases = "", False
+    for line in table.splitlines():
+        if line.startswith("|") and not before.startswith("|"):
+            cases = "| What happens" in line
+        elif cases and line.startswith("| "):
+            found.append(line)
+        before = line
+    return found
 
 
 def named_by(row: str) -> list[str]:

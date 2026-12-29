@@ -6,6 +6,6 @@ reading (typed), and from those the book inventory and the day's
 over / short in gallons. A blended grade (Plus) has no tank: its
 gallons come out of the tanks it is mixed from.
 
-Opt-in per store (``fuel_book``) while it is built. Rules:
+On in every Retail store unless its ``fuel_book`` switch is off. Rules:
 ``api/Modules/Fuel/CLAUDE.md``.
 """

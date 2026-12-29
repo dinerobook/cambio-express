@@ -64,11 +64,15 @@ RBAC_RESOURCES = [
     # Purchase invoices (vendor costs) were behind the price book's
     # box, so every cashier who looks items up could reach them.
     "purchases",
-    # Two Retail deletes with no area of their own to sit in (owner,
-    # 2026-12-25): a fuel invoice or a fee of its own rides on the
-    # Daily book's boxes, a typed Retail P&L amount on the Monthly
-    # P&L's, which the MSB stores use too.
-    "fuel_invoices", "retail_pl",
+    # Fuel invoices and payments: what the fuel cost and what the
+    # jobber is owed (its Delete came first, 2026-12-25). The rest of
+    # it, and the Fuel page itself (``fuel``, below), rode on the Daily
+    # book until 2026-12-28.
+    "fuel_invoices",
+    # A Retail delete with no area of its own to sit in (owner,
+    # 2026-12-25): a typed Retail P&L amount rides on the Monthly
+    # P&L's boxes, which the MSB stores use too.
+    "retail_pl",
     # Store settings -> Money services (the company roster, what each
     # company handles, transfer tax and receipt). It rode on Store
     # settings, so whoever may edit the store's name could change the
@@ -84,6 +88,11 @@ RBAC_RESOURCES = [
     # and money count from then on, so the person who enters it need not
     # be the one who may say it is right.
     "purchases_verify",
+    # The Fuel page: gallons, deliveries and sticks by day (owner,
+    # 2026-12-28: "uske role per jo jo permission hongi woo sub
+    # dikhega"). It opened with the Daily book's box, so nobody could
+    # be given one without the other.
+    "fuel",
 ]
 RBAC_ACTIONS = ["create", "read", "update", "delete"]
 
@@ -115,11 +124,11 @@ RBAC_RESOURCE_ACTIONS: dict[str, list[str]] = {
     # The department -> daily book line page. Delete: a Daily book line
     # of the store's own, a payment type number.
     "chart_of_accounts": ["update", "delete"],
-    # Fuel grades (the daily fuel entry stays with Day close).
+    # The Fuel page's day: see it, change it. A day is a day: nothing
+    # to add or delete.
+    "fuel": ["read", "update"],
+    # Fuel grades.
     "fuel_setup": ["update", "delete"],
-    # Delete a fuel invoice or a fee of its own (adding and changing
-    # them is Day close work).
-    "fuel_invoices": ["delete"],
     # Delete an amount typed on the Retail P&L (the rest is ``monthly``).
     "retail_pl": ["delete"],
     # Connect a register PC: connect code and upload keys.
@@ -177,6 +186,9 @@ RBAC_DEFAULTS: dict[str, list[str]] = {
         "time_clock.create", "time_clock.read",
         "return_checks.read",
         "day_close.read",
+        # The day's gallons, as they came with the Daily book. What the
+        # fuel cost (``fuel_invoices``) is the Admin's until ticked.
+        "fuel.read",
         # Cashiers look items up in the price book; managing the
         # catalog (items + vendors) stays admin-side.
         "catalog.read",

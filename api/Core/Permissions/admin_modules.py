@@ -58,6 +58,7 @@ RESOURCE_MODULE: dict[str, str] = {
     # The page itself needs the register feed too; adding and switching
     # the Daily book's own lines does not.
     "chart_of_accounts": "module_day_close",
+    "fuel": "fuel_book",
     "fuel_setup": "fuel_book",
     "fuel_invoices": "fuel_book",
     # Only the delete of a typed amount: the page itself is the
@@ -82,9 +83,9 @@ ADMIN_OFF_BY_DEFAULT: frozenset[tuple[str, str]] = frozenset({
     ("purchases", "delete"),
 })
 
-# Switches that are off until someone turns them on (never fail open):
-# the module still being built and the Retail pages a superadmin opens
-# per store (``OPT_IN_NAV_FLAG_KEYS``).
+# Switches that never fail open: the module still being built and the
+# Retail pages a superadmin opens per store, plus the fuel book, which
+# is on with Day close unless switched off (``FOLLOWS_MODULE``).
 _OPT_IN = frozenset({"check_desk", "register_day_book", "fuel_book"})
 
 # A store's open switches, kept as briefly as Casbin keeps its policy

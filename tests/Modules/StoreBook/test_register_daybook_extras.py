@@ -11,7 +11,7 @@ Pinned:
 * P5 — Cards and Gas POS cards by brand from the transactions, one name
   per brand, with the difference from the register's figure;
 * P9 / P7 — EBT and Loyalty rewards are payment places with lines of
-  their own, switched on by the first number put there, no guess;
+  their own, on while a number is there;
 * P8 — Chevron Rewards owed back = the day's loyaltyDiscount line
   promotions, as a plus figure, in no total.
 """
@@ -346,7 +346,7 @@ def test_ebt_and_loyalty_numbers_go_on_lines_of_their_own():
         sid = _store("dbx-ebt")
         _setup_departments(sid)
         _seed_reports(sid)
-        # No guess: number 8 is still not placed, both lines off.
+        # No guess: number 6 is still not placed, both lines off.
         figures = register_day(db.session, sid, DAY)
         assert "ebt" not in figures.values
         assert "loyalty_rewards" not in figures.values
@@ -354,7 +354,7 @@ def test_ebt_and_loyalty_numbers_go_on_lines_of_their_own():
         assert "ebt" not in register_lines(db.session, sid)
 
         changed = save_payment_types(db.session, sid, [
-            {"code": "8", "place": "ebt", "name": "EBT"},
+            {"code": "6", "place": "ebt", "name": "EBT"},
         ], user_id=None)
         db.session.commit()
         assert "daily book line ebt: on" in changed
@@ -367,14 +367,14 @@ def test_ebt_and_loyalty_numbers_go_on_lines_of_their_own():
         assert [i.code for i in figures.unplaced if i.kind == "payment_type"] == []
 
         save_payment_types(db.session, sid, [
-            {"code": "8", "place": "loyalty", "name": "Cartzie"},
+            {"code": "6", "place": "loyalty", "name": "Cartzie"},
         ], user_id=None)
         db.session.commit()
         figures = register_day(db.session, sid, DAY)
         assert figures.values["loyalty_rewards"] == 500
-        # EBT stays on (switched on once), its own register line no
-        # more: nothing is placed on it.
+        # Its only number left it: no box, and no figure.
         assert "ebt" not in figures.values
+        assert "ebt" in off_lines(db.session, sid)
         assert "loyalty_rewards" in register_lines(db.session, sid)
 
 
@@ -385,11 +385,11 @@ def test_a_switched_off_ebt_line_is_not_switched_on_again_by_a_rename():
     with db_session():
         sid = _store("dbx-ebt-off")
         save_payment_types(db.session, sid, [
-            {"code": "8", "place": "ebt", "name": ""},
+            {"code": "6", "place": "ebt", "name": ""},
         ], user_id=None)
         update_line(db.session, sid, "ebt", hidden=True, user_id=None)
         changed = save_payment_types(db.session, sid, [
-            {"code": "8", "place": "ebt", "name": "Food stamps"},
+            {"code": "6", "place": "ebt", "name": "Food stamps"},
         ], user_id=None)
         db.session.commit()
         assert "ebt" in off_lines(db.session, sid)
@@ -403,11 +403,12 @@ def test_the_chart_lists_the_ebt_numbers(client, test_store_id):
         _flag_on(test_store_id)
     h = _h(login_admin(client, test_store_id))
     r = client.put("/api/v2/storebook/accounts", headers=h, json={
-        "payment_types": [{"code": "8", "place": "ebt", "name": "EBT"}],
+        "payment_types": [{"code": "6", "place": "ebt", "name": "EBT"}],
     })
     assert r.status_code == 200, r.text
     ebt = next(f for f in r.json()["fixed"] if f["line"] == "ebt")
-    assert (ebt["source"], ebt["detail"]) == ("payment_types", "8")
+    # 8 is on it in every store.
+    assert (ebt["source"], ebt["detail"]) == ("payment_types", "6, 8")
     day = client.post(f"/api/v2/storebook/{DAY_ISO}/register", headers=h).json()
     assert day["values"]["ebt"] == 500
     # Out like Cards.

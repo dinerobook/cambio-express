@@ -148,8 +148,8 @@ field there no longer matches the server.
   temp folder are sent, with no question asked (owner, 2026-11-21), then
   every file still in the Passport folder once more, as after a start.
   BOOutbox itself can hold files that are not register files: DineroBook
-  keeps such a file with its error (Developer tab) and puts nothing in
-  its tables, so it does no harm.
+  keeps such a file with its error (Developer tab; a PDF with none) and
+  puts nothing in its tables, so it does no harm.
 - **What "5 seconds" is.** `pollSeconds` in settings.json (default 5,
   allowed 2–300): how often the collector lists BOOutbox as the
   watcher's safety net, and how often the sender looks at the inbox when

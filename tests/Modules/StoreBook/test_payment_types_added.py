@@ -73,13 +73,13 @@ def test_types_added_before_the_first_day_close_are_ready_for_it():
         db.session.commit()
         done = _save(
             sid, ("1", "cash", "Cash"), ("3", "card", "Credit"),
-            ("4", "card", "Debit"), ("8", "own", "Gift card"),
+            ("4", "card", "Debit"), ("6", "own", "Gift card"),
             ("202", "pump", "Pump credit"), ("203", "pump", "Pump debit"),
         )
         assert "new daily book line 'Gift card' (tenders)" in done
         rows = {r["code"]: r for r in payment_type_rows(db.session, sid)}
-        line = rows["8"]["line"]
-        assert line.startswith("line:") and rows["8"]["last_date"] is None
+        line = rows["6"]["line"]
+        assert line.startswith("line:") and rows["6"]["last_date"] is None
         assert (rows["3"]["line"], rows["1"]["line"]) == ("cards", None)
 
         _seed_reports(sid)
@@ -98,8 +98,8 @@ def test_types_added_before_the_first_day_close_are_ready_for_it():
 def test_two_numbers_of_one_name_share_a_line():
     with db_session():
         sid = _store("pa-share")
-        _save(sid, ("8", "own", "Gift card"), ("9", "own", "gift card"))
-        assert _row(sid, "8").line == _row(sid, "9").line
+        _save(sid, ("6", "own", "Gift card"), ("9", "own", "gift card"))
+        assert _row(sid, "6").line == _row(sid, "9").line
         assert _names(sid) == ["Gift card"]
         # A line a person added by hand is used too, and shown again.
         line = add_line(db.session, sid, name="DoorDash", column="tenders",
@@ -115,19 +115,19 @@ def test_a_name_taken_in_sales_gets_a_name_that_says_what_it_is():
     with db_session():
         sid = _store("pa-taken")
         add_line(db.session, sid, name="Gift card", column="sales", user_id=None)
-        _save(sid, ("8", "own", "Gift card"))
+        _save(sid, ("6", "own", "Gift card"))
         assert _names(sid) == ["Gift card", "Gift card payments"]
         # Saved again: the same line.
-        assert _save(sid, ("8", "own", "Gift card")) == []
+        assert _save(sid, ("6", "own", "Gift card")) == []
         assert _names(sid) == ["Gift card", "Gift card payments"]
 
 
 def test_an_own_line_needs_a_name():
     with db_session():
         sid = _store("pa-noname")
-        with pytest.raises(StoreBookError, match="Give payment type 8 a name"):
+        with pytest.raises(StoreBookError, match="Give payment type 6 a name"):
             save_payment_types(db.session, sid, [
-                {"code": "8", "place": "own", "name": "  "},
+                {"code": "6", "place": "own", "name": "  "},
             ], user_id=None)
         db.session.rollback()
 
@@ -135,20 +135,20 @@ def test_an_own_line_needs_a_name():
 def test_the_line_follows_the_payment_types_name():
     with db_session():
         sid = _store("pa-rename")
-        _save(sid, ("8", "own", "Gift crd"))
-        key = _row(sid, "8").line
-        _save(sid, ("8", "own", "Gift card"))
-        assert _row(sid, "8").line == key and _names(sid) == ["Gift card"]
+        _save(sid, ("6", "own", "Gift crd"))
+        key = _row(sid, "6").line
+        _save(sid, ("6", "own", "Gift card"))
+        assert _row(sid, "6").line == key and _names(sid) == ["Gift card"]
         # Shared: the other one keeps the line, this one gets its own.
         _save(sid, ("9", "own", "Gift card"))
         _save(sid, ("9", "own", "Coupon"))
-        assert _row(sid, "8").line == key
+        assert _row(sid, "6").line == key
         assert _names(sid) == ["Coupon", "Gift card"]
         # A line a person called something else stays the number's.
         db.session.get(StoreBookLine, int(key.split(":")[1])).name = "Vouchers"
         db.session.commit()
-        _save(sid, ("8", "own", "Gift cards"))
-        assert _row(sid, "8").line == key
+        _save(sid, ("6", "own", "Gift cards"))
+        assert _row(sid, "6").line == key
         assert _names(sid) == ["Coupon", "Vouchers"]
 
 
@@ -161,10 +161,10 @@ def test_an_empty_line_goes_when_its_payment_type_leaves():
         assert "daily book line 'Coupon' deleted (empty)" in done
         assert _names(sid) == [] and _row(sid, "77").line is None
         # One with the register's money on a day stays.
-        _save(sid, ("8", "own", "Coupon"))
+        _save(sid, ("6", "own", "Coupon"))
         _seed_reports(sid)
         pull_register_day(db.session, get_or_create_entry(db.session, sid, DAY))
-        _save(sid, ("8", "card", "Coupon"))
+        _save(sid, ("6", "card", "Coupon"))
         assert _names(sid) == ["Coupon"]
         figures = register_day(db.session, sid, DAY)
         assert figures.values["cards"] == 55_500
@@ -173,9 +173,9 @@ def test_an_empty_line_goes_when_its_payment_type_leaves():
 def test_a_line_with_a_payment_type_on_it_cannot_be_deleted():
     with db_session():
         sid = _store("pa-inuse")
-        _save(sid, ("8", "own", "Coupon"))
+        _save(sid, ("6", "own", "Coupon"))
         with pytest.raises(StoreBookError, match="payment type"):
-            delete_line(db.session, sid, _row(sid, "8").line)
+            delete_line(db.session, sid, _row(sid, "6").line)
 
 
 def _msm(sid, code, sub, modifier, cents, seq):
@@ -214,7 +214,7 @@ def test_house_account_is_the_number_never_the_registers_total():
         assert "house_account" not in register_day(db.session, sid, DAY).values
         assert "house_account" not in register_lines(db.session, sid)
         update_line(db.session, sid, "house_account", hidden=True, user_id=None)
-        done = _save(sid, ("8", "house", "Local account"))
+        done = _save(sid, ("6", "house", "Local account"))
         assert "daily book line house_account: on" in done
         assert register_day(db.session, sid, DAY).values["house_account"] == 500
 
@@ -246,13 +246,16 @@ def test_pump_numbers_nobody_placed_are_named_not_guessed():
         sid = _seeded("pa-unset")
         entry = _take(sid)
         assert get_cents(entry, "gas_pos_cards") == 54_000
-        db.session.query(StorePaymentType).filter(
+        # Deleted before the register ever sent them.
+        for row in db.session.query(StorePaymentType).filter(
             StorePaymentType.store_id == sid,
-            StorePaymentType.code.in_(("202", "203"))).delete()
+            StorePaymentType.code.in_(("202", "203")),
+        ):
+            row.place = "removed"
         db.session.commit()
         figures = register_day(db.session, sid, DAY)
         assert figures.values["gas_pos_cards"] == 0
-        assert {i.code for i in figures.unplaced} == {"8", "202", "203"}
+        assert {i.code for i in figures.unplaced} == {"6", "202", "203"}
         # Named again, the day has the money back.
         _save(sid, ("202", "pump", ""), ("203", "pump", ""))
         assert register_day(db.session, sid, DAY).values["gas_pos_cards"] == 54_000
@@ -262,7 +265,7 @@ def test_a_pump_number_switches_the_line_back_on():
     with db_session():
         sid = _store("pa-pumpoff")
         update_line(db.session, sid, "gas_pos_cards", hidden=True, user_id=None)
-        done = _save(sid, ("202", "pump", "Pump credit"))
+        done = _save(sid, ("205", "pump", "Pump gift card"))
         assert "daily book line gas_pos_cards: on" in done
         assert "gas_pos_cards" not in off_lines(db.session, sid)
 
@@ -271,7 +274,7 @@ def test_a_number_typed_by_mistake_is_deleted():
     with db_session():
         sid = _store("pa-del")
         _seed_reports(sid)
-        _save(sid, ("88", "own", "Coupon"), ("8", "card", "EBT"))
+        _save(sid, ("88", "own", "Coupon"), ("6", "card", "EBT"))
         assert delete_payment_type(db.session, sid, "88") == [
             "payment type 88 (Coupon) deleted",
             "daily book line 'Coupon' deleted (empty)",
@@ -279,8 +282,8 @@ def test_a_number_typed_by_mistake_is_deleted():
         db.session.commit()
         assert "88" not in [r["code"] for r in payment_type_rows(db.session, sid)]
         assert _names(sid) == []
-        with pytest.raises(StoreBookError, match="has sent payment type 8"):
-            delete_payment_type(db.session, sid, "8")
+        with pytest.raises(StoreBookError, match="has sent payment type 6"):
+            delete_payment_type(db.session, sid, "6")
         with pytest.raises(PaymentTypeNotFound):
             delete_payment_type(db.session, sid, "99")
 
@@ -321,7 +324,7 @@ def test_the_page_adds_and_deletes(client, test_store_id):
                 target_type="store_book_account"))
         _seed_reports(test_store_id)
     assert client.delete(
-        "/api/v2/storebook/payment-types/8", headers=h).status_code == 404
+        "/api/v2/storebook/payment-types/6", headers=h).status_code == 404
     assert client.delete(
         "/api/v2/storebook/payment-types/3", headers=h).status_code == 409
 
@@ -384,13 +387,13 @@ def test_a_first_answer_still_fills_the_days_that_have_the_number(
         _flag_on(sid)
         _seed_reports(sid)
         db.session.query(StorePaymentType).filter_by(
-            store_id=sid, code="8").delete()
+            store_id=sid, code="6").delete()
         _take(sid)
     h = _h(login_admin(client, sid))
-    assert _add(client, h, "8", "own", "Gift card").status_code == 200
+    assert _add(client, h, "6", "own", "Gift card").status_code == 200
     with db_session():
         entry = get_or_create_entry(db.session, sid, DAY)
-        assert get_cents(entry, _row(sid, "8").line) == 500
+        assert get_cents(entry, _row(sid, "6").line) == 500
 
 
 def test_a_mistake_leaves_no_line_on_days_already_taken():
@@ -437,11 +440,11 @@ def test_a_line_a_person_added_stays_when_its_number_leaves():
 def test_a_spelling_put_right_keeps_the_money_on_one_line():
     with db_session():
         sid = _store("pa-spell")
-        _save(sid, ("8", "own", "Gift crd"), ("9", "own", "Gift crd"))
-        key = _row(sid, "8").line
+        _save(sid, ("6", "own", "Gift crd"), ("9", "own", "Gift crd"))
+        key = _row(sid, "6").line
         # Both at once: the line is renamed, not made anew.
-        _save(sid, ("8", "own", "Gift card"), ("9", "own", "Gift card"))
-        assert (_row(sid, "8").line, _row(sid, "9").line) == (key, key)
+        _save(sid, ("6", "own", "Gift card"), ("9", "own", "Gift card"))
+        assert (_row(sid, "6").line, _row(sid, "9").line) == (key, key)
         assert _names(sid) == ["Gift card"]
         # Two that swap names each go to the other's line.
         _save(sid, ("51", "own", "Aaa"), ("52", "own", "Bbb"))
@@ -451,10 +454,10 @@ def test_a_spelling_put_right_keeps_the_money_on_one_line():
 
         other = _store("pa-spell-in")
         add_line(db.session, other, name="Coupon", column="sales", user_id=None)
-        _save(other, ("8", "own", "Coupn"))
-        key = _row(other, "8").line
-        _save(other, ("8", "own", "Coupon"))
-        assert _row(other, "8").line == key
+        _save(other, ("6", "own", "Coupn"))
+        key = _row(other, "6").line
+        _save(other, ("6", "own", "Coupon"))
+        assert _row(other, "6").line == key
         assert _names(other) == ["Coupon", "Coupon payments"]
 
 
@@ -473,5 +476,5 @@ def test_an_own_line_is_never_called_like_a_built_in_one(name):
     with db_session():
         sid = _store("pa-builtin-" + name[:3].lower())
         with pytest.raises(StoreBookError, match="Choose that kind of payment"):
-            _save(sid, ("8", "own", name))
+            _save(sid, ("6", "own", name))
         db.session.rollback()

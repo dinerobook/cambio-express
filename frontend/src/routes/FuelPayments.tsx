@@ -32,7 +32,7 @@ import styles from "./FuelPayments.module.css";
 
 const money = (cents: number) => fmtMoney2(cents / 100);
 const cardKey = (r: FuelCardRow) => `${r.day}:${r.code}`;
-/** A card row by the name the store gave its payment number. */
+/** A card row by the name its payment number has on Payment types. */
 const cardLabel = (r: FuelCardRow) => (r.name
   ? t("fuel.pay.cardNamed", { name: r.name, code: r.code })
   : t("fuel.pay.number", { code: r.code }));
@@ -51,7 +51,7 @@ export default function FuelPayments() {
   const open = useFuelOpen();
   const filters = useUrlFilterState({}, { pageSizeKey: "fuel-payments" });
   const made = useFuelPayments({ page: filters.page, perPage: filters.perPage });
-  const canEdit = canDo("day_close.update");
+  const canEdit = canDo("fuel_invoices.update");
   const [paying, setPaying] = useState(false);
   const [feeFor, setFeeFor] = useState<FuelCardRow | null>(null);
   const [addingFee, setAddingFee] = useState(false);
@@ -128,7 +128,7 @@ export default function FuelPayments() {
       key: "actions", header: "", align: "right",
       render: (r) => (
         <RowActions actions={[
-          { label: t("fuel.pay.undo"), onClick: () => setUndoing(r), tone: "danger", perm: "day_close.update" },
+          { label: t("fuel.pay.undo"), onClick: () => setUndoing(r), tone: "danger", perm: "fuel_invoices.update" },
         ]} />
       ),
     },
@@ -145,14 +145,15 @@ export default function FuelPayments() {
       <PageCrumbs under="/fuel" current={t("fuel.tab.payments")} />
       <PageHeader
         title={<>{navWord("Fuel")}<InfoTip text={t("fuel.pay.tip")} /></>}
-        actions={canEdit ? (
+        actions={(
           <Button
+            perm="fuel_invoices.create"
             onClick={() => setPaying(true)} disabled={!data || nothingOpen}
             title={nothingOpen ? t("fuel.pay.nothingOpen") : undefined}
           >
             {t("fuel.pay.record")}
           </Button>
-        ) : undefined}
+        )}
       />
       <FuelTabs />
       {off ? (
@@ -208,9 +209,11 @@ export default function FuelPayments() {
       </Section>
       <Section
         title={t("fuel.pay.fees")}
-        actions={canEdit ? (
-          <Button tone="secondary" size="sm" onClick={() => setAddingFee(true)}>{t("fuel.pay.addFee")}</Button>
-        ) : undefined}
+        actions={(
+          <Button tone="secondary" size="sm" perm="fuel_invoices.create" onClick={() => setAddingFee(true)}>
+            {t("fuel.pay.addFee")}
+          </Button>
+        )}
       >
         <Card>
           <DataTable

@@ -149,6 +149,11 @@ def fuel_costs(
     at cost."""
     out = FuelCosts()
     grades = store_grades(db, store_id)
+    if not grades:
+        # Nobody uses the Fuel page here (it is on in every Retail
+        # store): the register's fuel reports alone say nothing the
+        # Daily book does not, and must raise no note about the page.
+        return out
     register = _register(db, store_id, end)
     typed = _lines_between(db, store_id, date.min, end)
     invoiced = deliveries(db, store_id, date.min, end)

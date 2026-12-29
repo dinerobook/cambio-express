@@ -80,38 +80,6 @@ export const ACCOUNTANT_PAGES: string[] = [
   "/account/sessions",
 ];
 
-/** Where a signed-in person lands, and where a refused page sends
- *  them. An accountant has no dashboard: Reports is their home. */
-export function homePathFor(identity: IdentityLike): string {
-  if (identity?.role === "superadmin") return "/superadmin/dashboard";
-  if (identity?.role === "staff") {
-    // A staff login lands on the first platform page its role opens.
-    return STAFF_HOMES.find((p) => canAccessWith(identity, p)) ?? "/settings/profile";
-  }
-  if (identity?.role === ACCOUNTANT_ROLE) return "/reports";
-  // The dashboard is a box now: someone without it lands on the
-  // first store page they may open.
-  return STORE_HOMES.find((p) => canAccessWith(identity, p)) ?? "/settings/profile";
-}
-
-const STORE_HOMES = [
-  "/dashboard", "/daily", "/store-book", "/transfers", "/customers",
-  "/timeclock", "/reports", "/settings/profile",
-];
-
-const STAFF_HOMES = [
-  "/superadmin/dashboard", "/superadmin/stores", "/superadmin/users",
-  "/superadmin/tickets", "/superadmin/staff", "/superadmin/staff/roles",
-  "/superadmin/announcements", "/superadmin/billing",
-  "/superadmin/audit-log",
-  "/superadmin/discounts",
-  "/superadmin/maintenance",
-  "/superadmin/category-templates",
-  "/superadmin/starter-lines",
-  "/superadmin/products",
-  "/superadmin/banks",
-];
-
 // A store's own logins: the pages that work on the store a person
 // signed in to (billing, payroll), never a platform login's.
 const STORE_LOGINS = ["admin", "employee"];
@@ -170,11 +138,12 @@ export const ROUTE_ACCESS: RouteAccess[] = [
   { path: "/account/chart-of-accounts", perm: "chart_of_accounts.update" },
   // Its old address, which only redirects to the one above.
   { path: "/store-book/accounts", perm: "chart_of_accounts.update" },
-  // The fuel book sits beside the daily book: the same rights.
-  { path: "/fuel", perm: "day_close.read" },
-  { path: "/fuel/grades", perm: "day_close.read" },
-  { path: "/fuel/invoices", perm: "day_close.read" },
-  { path: "/fuel/payments", perm: "day_close.read" },
+  // The fuel book: the day, and what the fuel cost, are two boxes
+  // (owner, 2026-12-28). Whoever sets grades up sees them.
+  { path: "/fuel", perm: "fuel.read" },
+  { path: "/fuel/grades", anyPerm: ["fuel.read", "fuel_setup.update", "fuel_setup.delete"] },
+  { path: "/fuel/invoices", perm: "fuel_invoices.read" },
+  { path: "/fuel/payments", perm: "fuel_invoices.read" },
   { path: "/transactions", perm: "day_close.read" },
   { path: "/transactions/items", perm: "day_close.read" },
   { path: "/transactions/:id", perm: "day_close.read" },

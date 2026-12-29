@@ -16,7 +16,7 @@
 > | [`api/Modules/Notifications/`](api/Modules/Notifications/CLAUDE.md) | the top-bar bell: how items are built, how to add one; every store email has its own switch (`email_*`, Modules → Emails, on by default) |
 > | [`api/Modules/StoreBook/`](api/Modules/StoreBook/CLAUDE.md) | the store daily book: its lines, the register's day close on them (opt-in, never over a typed number), and the chart of accounts that says which line each register department goes to, every line an account with a code, and formulas worked out on read (never stored); one date for a register day (its majority date) on every page that shows register data but Transactions, where each has its own |
 > | [`api/Modules/Catalog/`](api/Modules/Catalog/CLAUDE.md) | the price book: product vs store item, price groups, purchases (an invoice adds to the stock and says its costs once, when it is verified), cost by date, stock |
-> | [`api/Modules/Fuel/`](api/Modules/Fuel/CLAUDE.md) | the fuel book (opt-in `fuel_book`): gallons sold by grade from the register, delivered from the day's fuel invoices unless typed, the closing stick typed, book inventory and over / short; a blend (Plus) has no tank; a day nobody stuck never opens the next at 0 |
+> | [`api/Modules/Fuel/`](api/Modules/Fuel/CLAUDE.md) | the fuel book (on in every Retail store; `fuel_book` switches it off): gallons sold by grade from the register, delivered from the day's fuel invoices unless typed, the closing stick typed, book inventory and over / short; a blend (Plus) has no tank; a day nobody stuck never opens the next at 0 |
 > | [`api/Modules/Staff/`](api/Modules/Staff/CLAUDE.md) | platform staff: the superadmin makes staff roles from every superadmin feature (`STAFF_AREAS`) and staff logins; every `/superadmin` route asks `require_platform(area, action)`, never `role == "superadmin"`; one untouchable superadmin, a staff user gives only what they hold, delete reaches downward only; a staff role holds platform permissions only, and a staff user signed in as a store login may do what that login may; the team is the ONE superadmin Team page under System (tabs Team · Team roles), store logins are Customers → Users, and there is no support role (those logins are staff) |
 > | [`api/Modules/RetailPL/`](api/Modules/RetailPL/CLAUDE.md) | the Retail P&L: where each figure comes from, why no money counts twice, typed amounts and changed figures beside the bank |
 > | [`api/Modules/PosImport/`](api/Modules/PosImport/CLAUDE.md) | the register's files: stored first, then booked; late and training transactions, unreadable files |
@@ -125,7 +125,7 @@ is in the file named after the arrow.
    shared across linked stores (`sibling_store_ids`). → `api/CLAUDE.md`,
    `api/Modules/Transfers/INVARIANTS.md`
 6. **Feature flags** — `store_feature_enabled()` resolves per-store →
-   business type (modules only) → global default → fail-open; declare
+   business type (modules; fuel follows its module) → global default → fail-open; declare
    defaults in `DEFAULT_FEATURE_FLAGS`; a module still being built
    (check cashing, `check_desk`) is opt-in instead and connects to
    nothing else until finished. An upgrade that became how the app

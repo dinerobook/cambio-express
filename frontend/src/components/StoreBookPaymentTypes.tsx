@@ -25,16 +25,19 @@ import styles from "./StoreBookPaymentTypes.module.css";
 // Passport's day close names a way of paying by a NUMBER only
 // (`sales / MOP / <n>`), and the number is each store's own Passport
 // setup (Tender maintenance): 3 can be a card in one store and a check
-// in the next. So the store says what each number is. Cards on the
+// in the next. Every store starts with the six usual numbers set up
+// (owner, 2026-12-28) and changes what is different there. Cards on the
 // daily book adds up the numbers placed as cards, Gas POS cards the
-// ones paid at the pump; cash and "Don't show" go on no line. A number nobody set is not placed (no
-// starting guess, owner 2026-12-15) and the bell asks for it. The
+// ones paid at the pump; cash and "Don't show" go on no line. Any other
+// number is not placed until somebody says what it is (never guessed,
+// owner 2026-12-15) and the bell asks for it. The
 // rules live on the server (`api/Modules/StoreBook/Services/payment_types.py`).
 //
 // "Add payment type" (owner, 2026-12-24) is for a store the register
 // has sent nothing for yet, or a way of paying it has not used yet: a
-// day close names only the ones used that day. A number typed by
-// mistake can be deleted while the register has not sent it.
+// day close names only the ones used that day. One this store does not
+// have, typed by mistake or there from the start, can be deleted while
+// the register has not sent it.
 //
 // The draft (what was changed and not saved) and its unsaved guard
 // belong to the page, like the Departments tab's: switching to another

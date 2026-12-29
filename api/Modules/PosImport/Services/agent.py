@@ -38,7 +38,7 @@ from datetime import date, timedelta
 
 from typing import Any
 
-from sqlalchemy import func, or_, text
+from sqlalchemy import and_, func, or_, text
 from sqlalchemy.orm import Session
 
 from api.Core.Clock import utc_now
@@ -87,6 +87,17 @@ LATE_FILE_QUIET = timedelta(seconds=10)
 # staging table (raw kept, idempotent per filename) but are never a
 # journal: no day booking, error count or price-book harvest reads them.
 IS_JOURNAL = PosJournalFile.event_kind != MOVEMENT_KIND
+
+# The day report Passport also prints into the folder
+# (StoreClose….pdf): kept like every file, but nothing in it to read,
+# so it is no file that failed (owner, 2026-12-28). Told by its name,
+# which also covers the ones taken before this rule; a file of that
+# name that could be read is what was read.
+PDF_SUFFIX = ".pdf"
+IS_PDF = and_(
+    PosJournalFile.event_kind == "",
+    func.lower(PosJournalFile.filename).endswith(PDF_SUFFIX),
+)
 
 
 def _hash(raw_key: str) -> str:
@@ -567,7 +578,8 @@ def stage_journal_file(
     it) and more of this one can: then it takes its place.
 
     A combined file with some unreadable events keeps the others, and
-    ``parse_error`` says how many were left out.
+    ``parse_error`` says how many were left out. A PDF (``IS_PDF``) is
+    only kept: no error, no day, no event.
 
     The same transaction in another file (same register, transaction
     number and event start — P11) is indexed as a repeat of the first
@@ -647,6 +659,9 @@ def stage_journal_file(
     ).filter(PosJournalEvent.file_id == existing.id).count():
         # No better than the copy we have.
         return StageResult(file=existing, duplicate=True)
+    if event_kind == "" and filename.lower().endswith(PDF_SUFFIX):
+        # Nothing was expected of it (``IS_PDF``).
+        parse_error = ""
     row = existing if existing is not None else PosJournalFile(
         store_id=store_id, filename=filename,
     )
@@ -1327,8 +1342,8 @@ def staged_events_for_day(
 
 
 __all__ = [
-    "IS_JOURNAL", "KEY_PREFIX", "LATE_FILE_QUIET", "LATE_FILES_WHY",
-    "MAX_AGENT_FILE_BYTES", "AgentStoreBlock",
+    "IS_JOURNAL", "IS_PDF", "KEY_PREFIX", "LATE_FILE_QUIET", "LATE_FILES_WHY",
+    "MAX_AGENT_FILE_BYTES", "PDF_SUFFIX", "AgentStoreBlock",
     "StageResult", "agent_store_block",
     "authenticate_agent", "issue_agent_key", "list_agent_keys",
     "booked_days", "is_booked", "mark_late_day", "newest_business_date",

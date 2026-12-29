@@ -13017,7 +13017,7 @@
       },
       "FuelCardRow": {
         "additionalProperties": false,
-        "description": "One book day's card money the jobber holds, for one payment\nnumber (named as the store named it on Payment types).",
+        "description": "One book day's card money the jobber holds, for one payment\nnumber (named as on Chart of accounts \u2192 Payment types).",
         "properties": {
           "code": {
             "title": "Code",
@@ -28906,7 +28906,7 @@
       },
       "StoreBookPaymentType": {
         "additionalProperties": false,
-        "description": "One register payment type number on the Chart of accounts page.\n`place` is where it goes (null: not placed, the day lists it and\nthe bell asks for it) and `line` the Daily book line that is (null:\nno line); `last_*` is the latest business day it was on and its amount\nthat day (null when the store set it but it never came).",
+        "description": "One register payment type number on the Chart of accounts page:\nthe store's own answer, or the ready-made one every store starts\nwith. `place` is where it goes (null: not placed, the day lists it and\nthe bell asks for it) and `line` the Daily book line that is (null:\nno line); `last_*` is the latest business day it was on and its amount\nthat day (null when the register never sent it).",
         "properties": {
           "code": {
             "title": "Code",
@@ -55957,7 +55957,7 @@
     },
     "/developer/files": {
       "get": {
-        "description": "Every Passport file the store's register sent, newest first,\nwith why one did not import. ``status`` is ``not_imported`` /\n``imported`` / \"\" (all); ``kind`` is ``journal`` / ``movement``\n/ ``unknown`` / \"\" (all); the dates filter on business date.",
+        "description": "Every Passport file the store's register sent, newest first,\nwith why one did not import. ``status`` is ``not_imported`` /\n``imported`` / \"\" (all); ``kind`` is ``journal`` / ``movement``\n/ ``pdf`` / ``unknown`` / \"\" (all); the dates filter on business\ndate.",
         "operationId": "list_files_route_developer_files_get",
         "parameters": [
           {
@@ -56447,7 +56447,7 @@
     },
     "/feature-flags/{key}/stores/{store_id}": {
       "delete": {
-        "description": "Clear a per-store override \u2014 the store reverts to the\nflag's global default. 404 only when no override exists, so\nDELETE is idempotent for existing overrides.",
+        "description": "Clear a per-store override \u2014 the store reverts to what it\nwould have without one. 404 only when no override exists, so\nDELETE is idempotent for existing overrides.",
         "operationId": "clear_override_route_feature_flags__key__stores__store_id__delete",
         "parameters": [
           {
@@ -66430,7 +66430,7 @@
     },
     "/storebook/payment-types/{code}": {
       "delete": {
-        "description": "Take a payment type number typed by mistake off the list. One\nthe register has sent is refused (409).",
+        "description": "Take a payment type number this store does not have off the\nlist: one typed by mistake, or one every store starts with. One the\nregister has sent is refused (409).",
         "operationId": "storebook_payment_type_delete_route_storebook_payment_types__code__delete",
         "parameters": [
           {
@@ -71223,7 +71223,7 @@
     },
     "/superadmin/stores/{store_id}/features": {
       "get": {
-        "description": "Every module, add-on and platform flag as it applies to ONE\nstore: the default it would get (business-type bundle for\n``module_*``, global default otherwise), the per-store override\nif any, and the effective value its users see right now.\n\nRead-only. Changes go through\n``PUT`` / ``DELETE /feature-flags/{key}/stores/{store_id}``.\nRows come from the flag registry (``DEFAULT_FEATURE_FLAGS``)\nplus any other flag row in the database; modules first.",
+        "description": "Every module, add-on and platform flag as it applies to ONE\nstore: the default it would get (business-type bundle for\n``module_*``, its module for one that follows it, global default\notherwise), the per-store override\nif any, and the effective value its users see right now.\n\nRead-only. Changes go through\n``PUT`` / ``DELETE /feature-flags/{key}/stores/{store_id}``.\nRows come from the flag registry (``DEFAULT_FEATURE_FLAGS``)\nplus any other flag row in the database; modules first.",
         "operationId": "store_features_route_superadmin_stores__store_id__features_get",
         "parameters": [
           {

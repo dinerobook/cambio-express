@@ -1,7 +1,7 @@
+import { HomeLink } from "../components/ErrorPages";
 import { StatusPage } from "../components/StatusPage";
 import { ButtonLink } from "../components/ui";
 import { getCurrentIdentity } from "../lib/auth";
-import { homePathFor } from "../lib/access";
 import { useT } from "../i18n";
 
 // Catch-all for unknown SPA routes. Mounted twice in App.tsx — once
@@ -21,9 +21,7 @@ export default function NotFound() {
       title={t("notFound.title")}
       body={t("notFound.message")}
       actions={identity ? (
-        <ButtonLink to={homePathFor(identity)} tone="primary">
-          {t("status.goHome")}
-        </ButtonLink>
+        <HomeLink />
       ) : (
         <ButtonLink to="/login" tone="primary">{t("notFound.backSignIn")}</ButtonLink>
       )}

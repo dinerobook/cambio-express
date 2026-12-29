@@ -4655,7 +4655,8 @@ export interface paths {
          * @description Every Passport file the store's register sent, newest first,
          *     with why one did not import. ``status`` is ``not_imported`` /
          *     ``imported`` / "" (all); ``kind`` is ``journal`` / ``movement``
-         *     / ``unknown`` / "" (all); the dates filter on business date.
+         *     / ``pdf`` / ``unknown`` / "" (all); the dates filter on business
+         *     date.
          */
         get: operations["list_files_route_developer_files_get"];
         put?: never;
@@ -4774,8 +4775,8 @@ export interface paths {
         post?: never;
         /**
          * Clear Override Route
-         * @description Clear a per-store override — the store reverts to the
-         *     flag's global default. 404 only when no override exists, so
+         * @description Clear a per-store override — the store reverts to what it
+         *     would have without one. 404 only when no override exists, so
          *     DELETE is idempotent for existing overrides.
          */
         delete: operations["clear_override_route_feature_flags__key__stores__store_id__delete"];
@@ -6650,8 +6651,9 @@ export interface paths {
         post?: never;
         /**
          * Storebook Payment Type Delete Route
-         * @description Take a payment type number typed by mistake off the list. One
-         *     the register has sent is refused (409).
+         * @description Take a payment type number this store does not have off the
+         *     list: one typed by mistake, or one every store starts with. One the
+         *     register has sent is refused (409).
          */
         delete: operations["storebook_payment_type_delete_route_storebook_payment_types__code__delete"];
         options?: never;
@@ -7689,7 +7691,8 @@ export interface paths {
          * Store Features Route
          * @description Every module, add-on and platform flag as it applies to ONE
          *     store: the default it would get (business-type bundle for
-         *     ``module_*``, global default otherwise), the per-store override
+         *     ``module_*``, its module for one that follows it, global default
+         *     otherwise), the per-store override
          *     if any, and the effective value its users see right now.
          *
          *     Read-only. Changes go through
@@ -14405,7 +14408,7 @@ export interface components {
         /**
          * FuelCardRow
          * @description One book day's card money the jobber holds, for one payment
-         *     number (named as the store named it on Payment types).
+         *     number (named as on Chart of accounts → Payment types).
          */
         FuelCardRow: {
             /** Code */
@@ -20941,11 +20944,12 @@ export interface components {
         };
         /**
          * StoreBookPaymentType
-         * @description One register payment type number on the Chart of accounts page.
-         *     `place` is where it goes (null: not placed, the day lists it and
+         * @description One register payment type number on the Chart of accounts page:
+         *     the store's own answer, or the ready-made one every store starts
+         *     with. `place` is where it goes (null: not placed, the day lists it and
          *     the bell asks for it) and `line` the Daily book line that is (null:
          *     no line); `last_*` is the latest business day it was on and its amount
-         *     that day (null when the store set it but it never came).
+         *     that day (null when the register never sent it).
          */
         StoreBookPaymentType: {
             /** Code */

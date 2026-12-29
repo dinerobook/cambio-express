@@ -6,7 +6,7 @@ import {
   favoriteStoreIds, switchStore, toggleFavoriteStore, useMyStores,
 } from "../api/switchStore";
 import { useT } from "../i18n";
-import { homePathFor } from "../lib/access";
+import { STORE_HOME } from "../lib/home";
 import { apiErrorMessage } from "../lib/api";
 import {
   Alert, Button, EmptyState, ErrorState, Input, Loading, Modal, Pill,
@@ -72,7 +72,7 @@ function SwitchStoreBody({ onClose }: { onClose: () => void }) {
         tone: "success",
       });
       onClose();
-      navigate(homePathFor({ role: result.role, permissions: result.permissions }));
+      navigate(STORE_HOME);
     } catch (err) {
       setError(apiErrorMessage(err, t("switchStore.couldNotSwitch")));
     } finally {

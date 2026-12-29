@@ -721,6 +721,33 @@ public class CollectorTests
         Assert.Equal(0, rig.Collector.MissedCount);
     }
 
+    /// <summary>The register keeps a folder of its own in BOInBox. Windows
+    /// reports it each time something in it changes, like a file.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_folder_inside_is_left_alone_without_a_word(bool othersMayWrite)
+    {
+        using var rig = new Rig(watch: true, othersMayWrite: othersMayWrite);
+        var inside = Directory.CreateDirectory(rig.Share.File("Pending")).FullName;
+        File.WriteAllText(Path.Combine(inside, "ITT0.xml"), "<x/>");
+        rig.Put("ITT1.xml", "<x/>");
+        for (var i = 0; i < 4; i++)
+        {
+            rig.Pass();
+            rig.Watcher!.Names.Add("Pending");
+            rig.Clock.Advance(TimeSpan.FromMinutes(31));
+        }
+        rig.Pass();
+
+        Assert.Equal(["ITT1.xml"], Directory.EnumerateFiles(rig.Paths.Inbox, "*", SearchOption.AllDirectories).Select(Path.GetFileName));
+        Assert.Equal(1, rig.Copied);
+        Assert.Equal(0, rig.Collector.Pending);
+        Assert.Equal("", rig.Collector.Problem);
+        Assert.DoesNotContain("Pending", rig.Log.All, StringComparison.Ordinal);
+        Assert.True(File.Exists(Path.Combine(inside, "ITT0.xml")));
+    }
+
     [Fact]
     public void The_clock_set_back_does_not_stop_the_listing()
     {

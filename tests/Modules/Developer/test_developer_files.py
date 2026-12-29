@@ -11,6 +11,7 @@ Fixtures are SYNTHETIC — no store data in the repo.
 """
 import pytest
 
+from api.Modules.PosImport.Models import PosJournalFile
 from api.Modules.PosImport.Services import stage_journal_file
 from tests._app import db, db_session
 from tests.conftest import login_admin, login_employee, login_superadmin
@@ -213,6 +214,127 @@ def test_filters_narrow_the_list(client, test_store_id, files):
     assert files["movement"] not in {r["id"] for r in day}
 
 
+PDF = b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n1 0 obj\n<<>>\nendobj\n%%EOF\n"
+
+
+@pytest.fixture
+def printout(test_store_id):
+    """The day report Passport also writes as a PDF. ``old`` was taken
+    before this rule and still carries the reason of a broken file."""
+    stamp = unique()
+    kept = {
+        "new": _stage(test_store_id, f"StoreClose2025030523{stamp}.pdf", PDF),
+        "old": _stage(test_store_id, f"StoreClose2025030423{stamp}.PDF", PDF),
+    }
+    with db_session():
+        db.session.get(PosJournalFile, kept["old"]).parse_error = (
+            "Not well-formed XML."
+        )
+        db.session.commit()
+    return kept
+
+
+def test_a_pdf_is_kept_and_is_no_failed_file(
+    client, test_store_id, files, printout,
+):
+    headers = _impersonate(client, test_store_id)
+    both = set(printout.values())
+    listed = _list(client, headers, per_page=200)
+    rows = {r["id"]: r for r in listed["rows"]}
+    for file_id in both:
+        row = rows[file_id]
+        assert (row["kind"], row["imported"], row["partly"], row["reason"]) == (
+            "pdf", False, False, "",
+        )
+    failed = _list(client, headers, status="not_imported", per_page=200)["rows"]
+    assert both.isdisjoint(r["id"] for r in failed)
+    assert listed["summary"]["not_imported"] == len(failed)
+    # The reason an old one still carries finds nothing.
+    assert printout["old"] not in {
+        r["id"] for r in _list(client, headers, q="well-formed", per_page=200)["rows"]
+    }
+    # Nor was it imported, or a file nobody could read.
+    for other in ({"status": "imported"}, {"kind": "unknown"}, {"kind": "journal"}):
+        assert both.isdisjoint(
+            r["id"] for r in _list(client, headers, per_page=200, **other)["rows"]
+        )
+    only = _list(client, headers, kind="pdf", per_page=200)["rows"]
+    assert {r["id"] for r in only} == both
+
+
+def test_a_pdf_brings_no_day_and_is_known_when_it_comes_again(test_store_id):
+    name = f"StoreClose{unique()}.pdf"
+    with db_session():
+        first = stage_journal_file(
+            db.session, test_store_id, filename=name, content=PDF,
+        )
+        assert (first.duplicate, first.file.parse_error, first.file.event_kind,
+                first.file.business_date) == (False, "", "", None)
+        again = stage_journal_file(
+            db.session, test_store_id, filename=name, content=PDF,
+        )
+        assert again.duplicate
+        db.session.commit()
+
+
+def test_a_pdf_never_takes_the_place_of_a_file_already_kept(test_store_id):
+    """The same name again with other bytes, both ways round: what was
+    read stays, and so does an old PDF."""
+    from api.Modules.PosImport.Models import PosJournalEvent
+
+    read, old = f"read-{unique()}.pdf", f"StoreClose{unique()}.pdf"
+    with db_session():
+        def stage(name, content):
+            return stage_journal_file(
+                db.session, test_store_id, filename=name, content=content,
+            )
+        kept = {
+            read: stage(read, _sale(business_date="2025-03-06").encode("ISO-8859-1")).file,
+            old: stage(old, PDF).file,
+        }
+        kept[read].parse_error = "1 of 2 events not read: x"
+        kept[old].parse_error = "Not well-formed XML."
+        db.session.flush()
+        for name, row in kept.items():
+            before = (row.event_kind, row.business_date, bytes(row.content_gz))
+            assert stage(name, PDF + b"other bytes").duplicate, name
+            assert (row.event_kind, row.business_date, bytes(row.content_gz)) == before
+        assert db.session.query(PosJournalEvent).filter_by(
+            file_id=kept[read].id,
+        ).count() == 1
+        db.session.commit()
+
+
+def test_a_file_named_pdf_that_can_be_read_is_what_it_holds(
+    client, test_store_id,
+):
+    file_id = _stage(
+        test_store_id, f"named-{unique()}.pdf", _sale(business_date="2025-03-06"),
+    )
+    headers = _impersonate(client, test_store_id)
+    rows = {r["id"]: r for r in _list(client, headers, per_page=200)["rows"]}
+    assert (rows[file_id]["kind"], rows[file_id]["imported"]) == ("journal", True)
+    for params, listed in (
+        ({"kind": "journal"}, True), ({"status": "imported"}, True),
+        ({"kind": "pdf"}, False),
+    ):
+        ids = {r["id"] for r in _list(client, headers, per_page=200, **params)["rows"]}
+        assert (file_id in ids) is listed, params
+
+
+def test_a_pdf_is_downloaded_not_shown_as_text(client, test_store_id, printout):
+    headers = _impersonate(client, test_store_id)
+    detail = client.get(
+        f"/api/v2/developer/files/{printout['new']}", headers=headers,
+    ).json()
+    assert (detail["xml"], detail["size_bytes"]) == ("", len(PDF))
+    raw = client.get(
+        f"/api/v2/developer/files/{printout['new']}/raw?download=1",
+        headers=headers,
+    )
+    assert raw.content == PDF
+
+
 def test_the_summary_counts_the_whole_store(client, test_store_id, files):
     headers = _impersonate(client, test_store_id)
     filtered = _list(client, headers, kind="movement")
@@ -230,7 +352,7 @@ def test_sort_by_file_name(client, test_store_id, files):
 
 
 @pytest.mark.parametrize("params", [
-    {"status": "lost"}, {"kind": "pdf"}, {"sort": "size"},
+    {"status": "lost"}, {"kind": "zip"}, {"sort": "size"},
     {"direction": "up"}, {"start": "2025-03-05", "end": "2025-03-04"},
     {"start": "yesterday"},
 ])

@@ -1,11 +1,12 @@
 import { Navigate } from "react-router-dom";
 import { useLocation } from "react-router-dom";
 
-import {
-  canAccessWith, findAccess, homePathFor, isStorePageForPlatform,
-} from "../lib/access";
-import { getCurrentIdentity } from "../lib/auth";
+import { canAccessWith, findAccess, isStorePageForPlatform } from "../lib/access";
+import { useSessionStatus } from "../api/account";
+import { getCurrentIdentity, type IdentityClaims } from "../lib/auth";
+import { homePathFor } from "../lib/home";
 import { NoAccessPage, StorePageForPlatform } from "./ErrorPages";
+import { Loading } from "./ui";
 
 /** Route guard driven by `lib/access.ts`.
  *
@@ -18,6 +19,10 @@ import { NoAccessPage, StorePageForPlatform } from "./ErrorPages";
  *  - a platform login (superadmin, staff) on one store's page: "This
  *    page belongs to a store", with Stores (where Sign in as is);
  *  - anyone else without the page's access: the 403 page.
+ *
+ *  The dashboard is where signing in puts everyone: a person whose
+ *  role has no dashboard box did nothing wrong, so they go on to their
+ *  own home page (`lib/home.ts`), never to a 403.
  *
  *  A route with no entry is refused rather than allowed: the
  *  coverage test in `access.test.ts` should catch that first, but
@@ -35,6 +40,19 @@ export default function Gate({ children }: { children: React.ReactNode }) {
     }
     return <StorePageForPlatform />;
   }
-  if (!canAccessWith(identity, pathname)) return <NoAccessPage />;
+  if (!canAccessWith(identity, pathname)) {
+    return pathname === "/dashboard"
+      ? <Landing identity={identity} /> : <NoAccessPage />;
+  }
   return <>{children}</>;
+}
+
+/** On to the person's home page, once the store's modules are known. */
+function Landing({ identity }: { identity: IdentityClaims }) {
+  const { state } = useLocation();
+  const session = useSessionStatus();
+  if (session.isLoading) return <Loading />;
+  const home = homePathFor(identity, session.data?.features);
+  // `state` may ask the shell to offer the person's other stores.
+  return <Navigate to={home} state={state} replace />;
 }

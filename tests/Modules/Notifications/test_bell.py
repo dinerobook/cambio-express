@@ -783,34 +783,42 @@ class TestPaymentTypesUnplaced:
     def test_numbers_used_and_not_placed_show_as_one_item(
         self, client, admin, on,
     ):
-        _paid_under(on, "3", day=TODAY - timedelta(days=4))
-        _paid_under(on, "8", day=TODAY - timedelta(days=2), seq=2)
+        _paid_under(on, "7", day=TODAY - timedelta(days=4))
+        _paid_under(on, "9", day=TODAY - timedelta(days=2), seq=2)
         item = _item(client, admin, "payment_types.unplaced")
         assert item["count"] == 2
         assert item["day"] == (TODAY - timedelta(days=4)).isoformat()
         assert item["urgency"] == "overdue"
 
     def test_gone_once_every_number_is_placed(self, client, admin, on):
-        _paid_under(on, "3", day=TODAY - timedelta(days=1))
-        _paid_under(on, "8", day=TODAY - timedelta(days=1), seq=2)
+        _paid_under(on, "7", day=TODAY - timedelta(days=1))
+        _paid_under(on, "9", day=TODAY - timedelta(days=1), seq=2)
         r = client.put("/api/v2/storebook/accounts", headers=admin, json={
-            "payment_types": [{"code": "3", "place": "card", "name": ""}],
+            "payment_types": [{"code": "7", "place": "card", "name": ""}],
         })
         assert r.status_code == 200, r.text
         assert _item(client, admin, "payment_types.unplaced")["count"] == 1
         r = client.put("/api/v2/storebook/accounts", headers=admin, json={
-            "payment_types": [{"code": "8", "place": "none", "name": ""}],
+            "payment_types": [{"code": "9", "place": "none", "name": ""}],
         })
         assert r.status_code == 200, r.text
         assert "payment_types.unplaced" not in _kinds(client, admin)
 
+    def test_the_six_every_store_starts_with_are_not_asked_for(
+        self, client, admin, on,
+    ):
+        """Owner, 2026-12-28 (StoreBook ``READY_MADE``)."""
+        for seq, code in enumerate(("1", "3", "4", "8", "202", "203"), 1):
+            _paid_under(on, code, day=TODAY - timedelta(days=1), seq=seq)
+        assert "payment_types.unplaced" not in _kinds(client, admin)
+
     def test_old_or_zero_amounts_do_not_count(self, client, admin, on):
-        _paid_under(on, "3", day=TODAY - timedelta(days=31))
-        _paid_under(on, "8", day=TODAY - timedelta(days=1), cents=0, seq=2)
+        _paid_under(on, "7", day=TODAY - timedelta(days=31))
+        _paid_under(on, "9", day=TODAY - timedelta(days=1), cents=0, seq=2)
         assert "payment_types.unplaced" not in _kinds(client, admin)
 
     def test_hidden_without_the_chart_of_accounts_box(self, client, on):
-        _paid_under(on, "3", day=TODAY - timedelta(days=1))
+        _paid_under(on, "7", day=TODAY - timedelta(days=1))
         _c, jwt_ = make_employee_client(on)
         assert "payment_types.unplaced" not in _kinds(client, _h(jwt_))
         _c, jwt_ = make_employee_client(on, permissions={
@@ -823,7 +831,7 @@ class TestPaymentTypesUnplaced:
         self, client, admin, on,
     ):
         from api.Modules.Billing.Models import StoreFeatureOverride
-        _paid_under(on, "3", day=TODAY - timedelta(days=1))
+        _paid_under(on, "7", day=TODAY - timedelta(days=1))
         with db_session():
             db.session.query(StoreFeatureOverride).filter_by(
                 store_id=on, flag_key="register_day_book",
@@ -833,7 +841,7 @@ class TestPaymentTypesUnplaced:
 
     def test_another_stores_numbers_never_show(self, client, admin, on):
         other = _second_store()
-        _paid_under(other, "3", day=TODAY - timedelta(days=1))
+        _paid_under(other, "7", day=TODAY - timedelta(days=1))
         assert "payment_types.unplaced" not in _kinds(client, admin)
 
 

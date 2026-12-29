@@ -10,8 +10,9 @@
   font-weight: 600;
 }
 
+/* Wide enough for "Pump credit" beside "Pump debit" on a tablet. */
 .name {
-  min-width: 0;
+  min-width: 8.5rem;
   width: min(14rem, 100%);
 }
 

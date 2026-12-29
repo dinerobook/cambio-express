@@ -30,7 +30,7 @@ export const PRODUCT_GROUPS: ProductGroup[] = [
     modules: [
       { name: "site.store.book", body: "site.store.bookBody" },
       { name: "site.store.tickets", body: "site.store.ticketsBody" },
-      { name: "site.store.fuel", body: "site.store.fuelBody", onRequest: true },
+      { name: "site.store.fuel", body: "site.store.fuelBody" },
       { name: "site.store.price", body: "site.store.priceBody" },
     ],
   },

@@ -124,8 +124,8 @@ def clear_override_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> None:
-    """Clear a per-store override — the store reverts to the
-    flag's global default. 404 only when no override exists, so
+    """Clear a per-store override — the store reverts to what it
+    would have without one. 404 only when no override exists, so
     DELETE is idempotent for existing overrides."""
     user = require_platform(db, claims, "sa_feature_flags", "update")
     from api.Modules.Billing.Models import StoreFeatureOverride

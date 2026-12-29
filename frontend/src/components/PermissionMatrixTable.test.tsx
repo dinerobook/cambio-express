@@ -38,6 +38,25 @@ describe("PermissionMatrixTable grouped", () => {
     expect(screen.queryByRole("region", { name: "Money" })).not.toBeInTheDocument();
   });
 
+  // Fuel is three rows of Retail (owner, 2026-12-28): the gallons,
+  // what the fuel cost, the grades, each with only its own boxes.
+  it("gives Fuel its own rows, apart from the Daily book", () => {
+    const onToggle = vi.fn();
+    render(
+      <PermissionMatrixTable
+        resources={["day_close", "fuel", "fuel_invoices", "fuel_setup"]}
+        actions={ACTIONS} checked={() => false} onToggle={onToggle} grouped
+      />,
+    );
+    const boxes = (name: string) => within(
+      screen.getByText(name).closest("tr") as HTMLElement,
+    ).queryAllByRole("checkbox");
+    expect(boxes("Daily book")).toHaveLength(2);
+    expect(boxes("Fuel: gallons by day")).toHaveLength(2);
+    expect(boxes("Fuel: invoices and payments")).toHaveLength(4);
+    expect(boxes("Fuel: grades")).toHaveLength(2);
+  });
+
   it("stays one plain table when not grouped", () => {
     render(
       <PermissionMatrixTable

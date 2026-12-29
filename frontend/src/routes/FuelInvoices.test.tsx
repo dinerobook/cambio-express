@@ -98,13 +98,36 @@ describe("Fuel invoices", () => {
     expect(screen.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
   });
 
-  it("offers no add, edit or delete without day_close.update", async () => {
-    signInAs({ role: "employee", permissions: ["day_close.read"] });
+  // Each button follows its own box of Fuel: invoices and payments
+  // (owner, 2026-12-28).
+  it.each([
+    [["read"], { add: false, save: false, remove: false }],
+    [["read", "create"], { add: true, save: false, remove: false }],
+    [["read", "update"], { add: false, save: true, remove: false }],
+    [["read", "delete"], { add: false, save: false, remove: true }],
+  ])("shows the buttons of the boxes held: %j", async (actions, shown) => {
+    signInAs({
+      role: "employee",
+      permissions: ["day_close.read", "day_close.update", ...actions.map((a) => `fuel_invoices.${a}`)],
+    });
     mockFetch(routes());
     renderRoute(<FuelInvoices />, { path: "/fuel/invoices" });
     await screen.findByText("IN-958583");
-    expect(screen.queryByRole("button", { name: "Add invoice" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
+    expect(screen.queryAllByRole("button", { name: "Add invoice" })).toHaveLength(shown.add ? 1 : 0);
+    expect(screen.queryAllByRole("button", { name: "Delete" })).toHaveLength(shown.remove ? 1 : 0);
+    await userEvent.click(screen.getByText("IN-958583"));
+    const opened = within(await screen.findByRole("dialog"));
+    expect(opened.queryAllByRole("button", { name: "Save" })).toHaveLength(shown.save ? 1 : 0);
+  });
+
+  it("lets someone who may only add save a new one", async () => {
+    signInAs({ role: "employee", permissions: ["fuel_invoices.read", "fuel_invoices.create"] });
+    mockFetch(routes());
+    renderRoute(<FuelInvoices />, { path: "/fuel/invoices" });
+    await userEvent.click(await screen.findByRole("button", { name: "Add invoice" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByRole("button", { name: "Save" })).toBeEnabled();
+    expect(dialog.getByLabelText("Net gallons of Regular")).toBeEnabled();
   });
 
   it("opens an unpaid invoice by its row; a paid one opens to read", async () => {

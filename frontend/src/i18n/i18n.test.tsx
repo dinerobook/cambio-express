@@ -67,6 +67,8 @@ const SAME_IN_BOTH: MessageKey[] = [
   "perm.actCreateShort", "perm.actReadShort", "perm.actUpdateShort",
   // Passport's own folder names.
   "dev.tab.outbox", "dev.tab.inbox",
+  // A file format's name.
+  "dev.kindPdf",
   // Only placeholders and symbols: "{count} {label}", "{label} (USD)".
   "daily.countOpen", "transfer.inUsd", "transfer.outOfHoursOpen",
 ];

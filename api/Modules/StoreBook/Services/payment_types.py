@@ -27,10 +27,10 @@ A store says what each number is, on the Chart of accounts page:
   drive off. Every one of them paid for a sale that is in In, so on no
   line the day looks short by it.
 
-EBT, Loyalty rewards and House account are built-in lines that start
-off; the first number a store places on one switches it on
-(``save_payment_types``), so a store that never has EBT never sees the
-line.
+EBT, Loyalty rewards and House account are built-in lines that are on
+while a number is on them and off without one (``lines.off_lines``),
+unless the store said otherwise. A number newly put on one switches it
+on again (``save_payment_types``).
 
 A store may add a number itself, before the register ever sent it
 (owner, 2026-12-24: "agar new store hua toh us mein toh dalna
@@ -40,11 +40,22 @@ tenders used that day, so waiting for it would leave the first days
 short. One added by mistake can be deleted while the register has not
 sent it (``delete_payment_type``).
 
-There is no starting guess (owner, 2026-12-15: "har store ka MOP alag
-hota, map karna parega; jo missing hoga woh apne ko bata de k bhai yeh
-set karo"): a number the store never set is not placed, goes on no
-line, and the bell says so (``payment_types.unplaced``) once the
-register has used it in the last ``LOOK_BACK_DAYS`` store days.
+**Every store starts with the six usual Passport numbers set up**
+(``READY_MADE``; owner, 2026-12-28: "haar store k liya uper wala hi
+kardo but agar usko edit karna ho toh kar sake aur delete ki permission
+ho toh delete bhi kar sake"; until then nothing was filled in). They
+are worked out here, never written into a store: the store's own row
+for a number takes the place of the ready-made one, and one it deleted
+is a row too (``REMOVED``), or it would come back. Only where the
+register fills the Daily book (``register_day_book``): without it there
+is no Chart of accounts to change one on. Every case:
+``SCENARIOS.md`` beside the module's ``CLAUDE.md``.
+
+Any other number is never guessed (owner, 2026-12-15: "har store ka MOP
+alag hota, map karna parega; jo missing hoga woh apne ko bata de k bhai
+yeh set karo"): it is not placed, goes on no line, and the bell says so
+(``payment_types.unplaced``) once the register has used it in the last
+``LOOK_BACK_DAYS`` store days.
 """
 from __future__ import annotations
 
@@ -68,6 +79,21 @@ PLACE_LINES: dict[str, str] = {
     LOYALTY: "loyalty_rewards", HOUSE: "house_account",
 }
 NAME_MAX = 40
+# What every store starts with: (number, name, kind). The numbers in
+# the day closes of the real registers seen, named from what their
+# receipts say was paid with (2026-12-25).
+READY_MADE: tuple[tuple[str, str, str], ...] = (
+    ("1", "Cash", CASH),
+    ("3", "Credit card", CARD),
+    ("4", "Debit card", CARD),
+    ("8", "EBT Food", EBT),
+    ("202", "Pump credit", PUMP),
+    ("203", "Pump debit", PUMP),
+)
+READY_MADE_CODES = frozenset(code for code, _, _ in READY_MADE)
+# The ``place`` of a ready-made number the store deleted. Kept inside
+# this file: to everything else such a number is simply not there.
+REMOVED = "removed"
 # How far back a number the register used still counts for the bell
 # (the same window as an unset department number).
 LOOK_BACK_DAYS = 30
@@ -77,15 +103,56 @@ class PaymentTypeNotFound(StoreBookError):
     """The store has no payment type of that number."""
 
 
-def saved_places(db: Session, store_id: int) -> dict[str, StorePaymentType]:
+def _rows(db: Session, store_id: int) -> dict[str, StorePaymentType]:
+    """The store's own answers, a deleted ready-made number too."""
     return {
         str(r.code): r
         for r in db.query(StorePaymentType).filter_by(store_id=store_id)
     }
 
 
+def payment_places(db: Session, store_id: int) -> dict[str, StorePaymentType]:
+    """{number: what it is in this store}: the store's own answer, else
+    the ready-made one. A ready-made one is not a row of the table: it
+    is read here, never saved (``_rows`` is what a save works on)."""
+    # Imported here: ``register_day`` reads this file.
+    from api.Modules.StoreBook.Services.register_day import (
+        register_day_enabled,
+    )
+    places = {
+        code: StorePaymentType(code=code, name=name, place=place)
+        for code, name, place in READY_MADE
+    } if register_day_enabled(db, store_id) else {}
+    places.update(_rows(db, store_id))
+    return {c: r for c, r in places.items() if str(r.place) != REMOVED}
+
+
+def kinds(db: Session, store_id: int) -> dict[str, tuple[str, bool]]:
+    """{number: (its kind, whether the store itself chose that kind)}.
+    One it only gave another name still has the ready-made kind."""
+    rows = _rows(db, store_id)
+    start = {code: place for code, _, place in READY_MADE}
+    return {
+        code: (str(r.place), code in rows and str(r.place) != start.get(code))
+        for code, r in payment_places(db, store_id).items()
+    }
+
+
+def first_answers(
+    db: Session, store_id: int, before: dict[str, tuple[str, bool]],
+) -> set[str]:
+    """The numbers whose kind the store said for the first time since
+    ``before`` (``kinds``): one nobody had set, one it had deleted, or a
+    ready-made one that is something else here. A later change of mind
+    is not among them."""
+    return {
+        code for code, (place, _) in kinds(db, store_id).items()
+        if (was := before.get(code, ("", False)))[0] != place and not was[1]
+    }
+
+
 def place_of(code: str, saved: dict[str, StorePaymentType]) -> str | None:
-    """Where a number goes: the store's choice; None = not placed."""
+    """Where a number goes; None = not placed."""
     row = saved.get(code)
     return str(row.place) if row is not None else None
 
@@ -151,9 +218,10 @@ def days_with(db: Session, store_id: int, codes: set[str]) -> set[date]:
 
 
 def payment_type_rows(db: Session, store_id: int) -> list[dict[str, Any]]:
-    """Every number the register has reported or the store has set,
-    in number order, with where it goes and what it took last."""
-    saved = saved_places(db, store_id)
+    """Every number the register has reported, the store has set or
+    every store starts with, in number order, with where it goes and
+    what it took last."""
+    saved = payment_places(db, store_id)
     seen = _seen(db, store_id)
     rows: list[dict[str, Any]] = []
     for code in sorted(set(saved) | set(seen), key=_sort_key):
@@ -173,7 +241,7 @@ def payment_type_rows(db: Session, store_id: int) -> list[dict[str, Any]]:
 def numbers_by_line(db: Session, store_id: int) -> dict[str, list[str]]:
     """{line: the numbers put on it, in order} (the page's read-only
     list of what the register fills)."""
-    saved = saved_places(db, store_id)
+    saved = payment_places(db, store_id)
     out: dict[str, list[str]] = {}
     for code in sorted(saved, key=_sort_key):
         line = line_of(code, saved)
@@ -197,8 +265,8 @@ def unplaced_summary(
 ) -> tuple[int, date | None]:
     """(how many numbers, the oldest day one was used) — the bell's
     item: numbers the register used (a non-zero amount) in the last
-    ``LOOK_BACK_DAYS`` store days that the store has not placed."""
-    saved = set(saved_places(db, store_id))
+    ``LOOK_BACK_DAYS`` store days that are not placed."""
+    saved = set(payment_places(db, store_id))
     first: dict[str, date] = {}
     q = _mop_rows(db, store_id).filter(
         PosMiscSummaryMovement.book_date >= today - timedelta(days=LOOK_BACK_DAYS),
@@ -247,6 +315,32 @@ def _check_name(code: str, name: str) -> None:
             f"The Daily book has a line {label!r} already. Choose that "
             f"kind of payment, or give payment type {code} another name.",
         )
+
+
+def check_line_name(
+    db: Session, store_id: int, name: str, *,
+    column: str | None = None, key: str = "",
+) -> None:
+    """A line a person adds or renames in Out may not be called like a
+    payment line their Daily book shows there ("EBT"): the money typed
+    there would be counted again on the line the register fills. In In
+    it is other money (a customer paying a house account). ``key``: the
+    line renamed; one called so before keeps its name."""
+    from api.Modules.StoreBook.Services.lines import off_lines, own_lines
+    wanted = _clean(name).lower()
+    line = next((
+        x for x in own_lines(db, store_id) if line_key(int(x.id)) == key
+    ), None)
+    if line is not None and str(line.name or "").lower() == wanted:
+        return
+    if (column or (line.column if line is not None else None)) != "tenders":
+        return
+    shown = set(PLACE_LINES.values()) - off_lines(db, store_id)
+    for field in sorted(shown):
+        if LINE_LABELS[field].lower() == wanted:
+            raise StoreBookError(
+                f"There is already a line named {LINE_LABELS[field]!r}.",
+            )
 
 
 def _line_called(
@@ -362,7 +456,10 @@ def save_payment_types(
     ``add`` true for one that must be new. Returns
     one short line per thing that changed, for the audit log; raises
     ``StoreBookError`` on a bad item (the caller rolls back)."""
-    saved = saved_places(db, store_id)
+    # Imported here: ``lines`` reads this file.
+    from api.Modules.StoreBook.Services.lines import off_lines, update_line
+    saved, rows = payment_places(db, store_id), _rows(db, store_id)
+    off = off_lines(db, store_id)
     seen: set[str] = set()
     changed: list[str] = []
     switched_on: set[str] = set()
@@ -387,13 +484,17 @@ def save_payment_types(
                 f"Give payment type {code} a name: its line on the Daily "
                 "book is called that.",
             )
-        row = saved.get(code)
-        if row is not None and item.get("add"):
+        now = saved.get(code)
+        if now is not None and item.get("add"):
             raise StoreBookError(
                 f"Number {code} is in the list already. Close this and "
                 "change it there.",
             )
-        before = (place_of(code, saved), str(row.name or "") if row else "")
+        before = (place_of(code, saved), str(now.name or "") if now else "")
+        row = rows.get(code)
+        if row is None and before == (place, name):
+            # Ready-made and left as it is: nothing to keep.
+            continue
         line_before = str(row.line) if row is not None and row.line else None
         if place == OWN and before != (place, name):
             _check_name(code, name)
@@ -424,34 +525,41 @@ def save_payment_types(
         gone = _drop_empty_line(db, store_id, key, name)
         if gone:
             changed.append(gone)
-    # A line that is off (EBT, Loyalty rewards and House account start
-    # so) is switched on by a number put on it: the register never
-    # fills a line that is off, so its money would otherwise go on no
-    # line.
-    if switched_on:
-        # Imported here: ``lines`` reads the Services package too.
-        from api.Modules.StoreBook.Services.lines import off_lines, update_line
-        off = off_lines(db, store_id)
-        for line in sorted(switched_on & off):
-            update_line(db, store_id, line, hidden=False, user_id=user_id)
-            changed.append(f"daily book line {line}: on")
+    # A number put on a line (any but Cards) switches it on, also one the
+    # store had switched off: the register never fills a line that is
+    # off, so its money would otherwise go on no line.
+    for line in sorted(switched_on & off):
+        update_line(db, store_id, line, hidden=False, user_id=user_id)
+        changed.append(f"daily book line {line}: on")
     return changed
 
 
-def delete_payment_type(db: Session, store_id: int, code: str) -> list[str]:
-    """Take off a number that was typed by mistake. What changed, in
-    words. One the register has sent stays: it would only come back
-    with no place, and the days it is on need one."""
-    row = saved_places(db, store_id).get(code)
-    if row is None:
+def delete_payment_type(
+    db: Session, store_id: int, code: str, *, user_id: int | None = None,
+) -> list[str]:
+    """Take off a number this store does not have: one typed by mistake,
+    or a ready-made one. What changed, in words. One the register has
+    sent stays: it would only come back with no place, and the days it
+    is on need one."""
+    now = payment_places(db, store_id).get(code)
+    if now is None:
         raise PaymentTypeNotFound("Payment type not found.")
     if code in _seen(db, store_id):
         raise StoreBookError(
             f"The register has sent payment type {code}, so it stays in the "
             "list. Change its kind instead.",
         )
-    name, key = str(row.name or ""), row.line
-    db.delete(row)
+    name, key = str(now.name or ""), now.line
+    row = _rows(db, store_id).get(code)
+    if code in READY_MADE_CODES:
+        # Kept as deleted: with no row it would be ready-made again.
+        if row is None:
+            row = StorePaymentType(store_id=store_id, code=code)
+            db.add(row)
+        row.place, row.name, row.line = REMOVED, "", None
+        row.updated_by = user_id
+    else:
+        db.delete(row)
     db.flush()
     gone = _drop_empty_line(db, store_id, str(key) if key else None, name)
     label = f"{code} ({name})" if name else code
@@ -460,8 +568,9 @@ def delete_payment_type(db: Session, store_id: int, code: str) -> list[str]:
 
 __all__ = [
     "CARD", "CASH", "EBT", "HOUSE", "LOOK_BACK_DAYS", "LOYALTY", "NONE",
-    "OWN", "PLACE_LINES", "PUMP", "PaymentTypeNotFound", "days_with",
-    "delete_payment_type", "line_of", "numbers_by_line",
-    "payment_type_rows", "place_of", "placed_lines",
-    "save_payment_types", "saved_places", "unplaced_summary",
+    "OWN", "PLACE_LINES", "PUMP", "PaymentTypeNotFound", "READY_MADE",
+    "check_line_name", "days_with", "delete_payment_type",
+    "first_answers", "kinds", "line_of",
+    "numbers_by_line", "payment_places", "payment_type_rows", "place_of",
+    "placed_lines", "save_payment_types", "unplaced_summary",
 ]

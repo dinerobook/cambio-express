@@ -336,7 +336,8 @@ describe("FuelDay", () => {
   });
 
   it("is read only for someone who may only view the book", async () => {
-    signInAs({ role: "employee", permissions: ["day_close.read"] });
+    // The Daily book's Edit types nothing here: Fuel has its own.
+    signInAs({ role: "employee", permissions: ["day_close.read", "day_close.update", "fuel.read"] });
     renderPage();
     const regular = await gradeRow("Regular");
     expect(regular.getByLabelText("Closing stick gallons, Regular")).toBeDisabled();

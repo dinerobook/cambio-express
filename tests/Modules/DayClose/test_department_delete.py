@@ -240,7 +240,7 @@ def test_deleting_is_audited(client, test_store_id):
 
 def test_whoever_could_edit_departments_keeps_adding():
     from api.Core.Permissions.split_resources import ACTION_WAVES, added_actions
-    (_marker, wave), = ACTION_WAVES
+    wave = dict(ACTION_WAVES)["casbin_actions:departments_create"]
     assert added_actions([("departments", "update")], wave) == [
         ("departments", "create"),
     ]

@@ -16,7 +16,7 @@ from api.Modules.Fuel.Services.payments import (
 )
 from api.Modules.StoreBook.Services.payment_types import save_payment_types
 from tests._app import db, db_session
-from tests._modules import give_admin_boxes
+from tests._modules import give_admin_boxes, set_store_modules
 from tests.conftest import login_admin, make_employee_client
 from tests.Modules.Fuel.test_fuel_book import _flag_on, _grades, _h, _store
 from tests.Modules.Fuel.test_fuel_invoices import _invoice
@@ -74,6 +74,41 @@ def test_the_jobber_holds_every_card_inside_and_at_the_pump():
         assert o.invoices_cents == 2_120_970
         assert o.cards_cents == 48_699 + 85_740 + 97_223 + 31_849
         assert o.due_cents == 2_120_970 - o.cards_cents
+
+
+def test_ready_made_card_numbers_are_the_jobbers():
+    """A store that never opened Payment types: every store starts with
+    the six usual numbers (StoreBook SCENARIOS). One without the
+    register's day close has no page to change them on, so none is
+    taken for a card there."""
+    from api.Modules.Billing.Models import StoreFeatureOverride
+    from api.Modules.StoreBook.Services.payment_types import (
+        delete_payment_type,
+    )
+    sent = {"1": 100_000, "3": 48_699, "4": 85_740, "8": 700,
+            "202": 97_223, "203": 31_849}
+    with db_session():
+        sid, other = _store("fp-ready"), _store("fp-ready-changed")
+        no_feed = _store("fp-ready-no-feed")
+        _cards(no_feed, D, sent)
+        assert open_items(db.session, no_feed).cards == []
+        for store_id in (sid, other):
+            db.session.add(StoreFeatureOverride(
+                store_id=store_id, flag_key="register_day_book", enabled=True))
+        db.session.commit()
+        _cards(sid, D, sent)
+        assert {(r.code, r.name, r.gross_cents)
+                for r in open_items(db.session, sid).cards} == {
+            ("3", "Credit card", 48_699), ("4", "Debit card", 85_740),
+            ("202", "Pump credit", 97_223), ("203", "Pump debit", 31_849),
+        }
+        # Made cash, or deleted: not the jobber's.
+        save_payment_types(db.session, other, [
+            {"code": "3", "place": "cash", "name": "Check"}], user_id=None)
+        delete_payment_type(db.session, other, "203")
+        db.session.commit()
+        _cards(other, D, sent)
+        assert {r.code for r in open_items(db.session, other).cards} == {"4", "202"}
 
 
 def test_a_fee_takes_off_the_card_money_and_a_fee_of_its_own_adds():
@@ -188,10 +223,11 @@ def test_the_routes(client, test_store_id):
 
 
 def test_reading_needs_the_switch_and_writing_the_box(client, test_store_id):
+    set_store_modules(test_store_id, "fuel_book", enabled=False)
     h = _h(login_admin(client, test_store_id))
     assert client.get("/api/v2/fuel/payments/open", headers=h).status_code == 404
     _flag_on(test_store_id)
-    _c, jwt_ = make_employee_client(test_store_id, permissions={"day_close": {"read": True}})
+    _c, jwt_ = make_employee_client(test_store_id, permissions={"fuel_invoices": {"read": True}})
     assert client.get("/api/v2/fuel/payments/open", headers=_h(jwt_)).status_code == 200
     assert client.post("/api/v2/fuel/payments/fees", headers=_h(jwt_), json={
         "day": D.isoformat(), "fee_cents": 1,

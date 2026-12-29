@@ -219,10 +219,10 @@ def test_fuel_grades_need_fuel_setup(client, test_store_id):
     _flag_on(test_store_id, "fuel_book")
     body = {"code": "1", "name": "Regular"}
     h = _employee(client, test_store_id, "box.fuel1@test.com",
-                  {"day_close": {"read": True, "update": True}})
+                  {"fuel": {"read": True, "update": True}})
     assert client.post("/api/v2/fuel/grades", headers=h,
                        json=body).status_code == 403
-    # The daily fuel entry stays Day close work.
+    # Typing the day needs to see them, not to change them.
     assert client.get("/api/v2/fuel/grades", headers=h).status_code == 200
     h = _employee(client, test_store_id, "box.fuel2@test.com",
                   {"day_close": {"read": True}, "fuel_setup": {"update": True}})

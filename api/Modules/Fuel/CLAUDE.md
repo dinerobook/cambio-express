@@ -4,11 +4,20 @@
 > SPA side is `frontend/src/routes/FuelDay.tsx`,
 > `frontend/src/routes/FuelGrades.tsx` and `frontend/src/api/fuel.ts`.
 
-Opt-in per store: flag `fuel_book` (off by default, in
-`OPT_IN_NAV_FLAG_KEYS`), every route a 404 while it is off. Rights are
-the daily book's, `day_close.read` to see and `day_close.update` to
-type; a grade is added or changed with `fuel_setup.update` and deleted
-with `fuel_setup.delete`. The owner asked for it on 2026-11-28, modelled on
+**On by itself in every Retail store, with a switch to turn it off**
+(owner, 2026-12-28: "sub store k lya on rakho ... agar kabhi off karna
+huwa kisi ko toh off kar sake q k sub retail k pass gas nahi honta";
+until then off until switched on). Flag `fuel_book`: the store's own
+switch wins, else the Day close module answers (`FOLLOWS_MODULE` in
+`api/Modules/Billing/Services/feature_flags.py`), never the stored
+default: live still holds the old "off". Every route is a 404 while it
+is off. A store with no grade set up must read the same Retail P&L,
+notes too, with it on as with it off (`fuel_costs` answers nothing then). Every case: [`SCENARIOS.md`](SCENARIOS.md). Its rights
+are its own three areas (owner, 2026-12-28; until then the daily
+book's): `fuel` View / Edit is the day, `fuel_invoices` the invoices,
+the payments and so **every cost** (the day answers no cost per gallon
+without its View), `fuel_setup` Edit / Delete the grades. Never ask
+`day_close` in this module. The owner asked for it on 2026-11-28, modelled on
 the fuel pages of the back office the stores use today; the formula
 below reproduced 17 real days of it (11/11 – 11/27/2026).
 
@@ -75,17 +84,17 @@ No fee / freight / tax breakdown: the owner types the total ("fees alag
 dikhane ki zarurat q ha? total amount likh den gay"); the invoice total
 is its lines, cost per gallon = amount / gallons (shown under Delivered
 on the day; the Retail P&L's fuel profit and over / short at cost read it).
-Rights: `day_close.read` to list, `day_close.update` to add or change,
-`fuel_invoices.delete` to delete an invoice or an own card fee (off
-until the platform turns it on; undoing a payment stays with Edit), all
-audited. The same number from the same payee is refused (409).
+Rights: `fuel_invoices` View to list, Add for a new one, Edit to
+change, Delete for an invoice or an own card fee (off until the
+platform turns it on; undoing a payment stays with Edit), all audited. The same number from the same payee is refused (409).
 
 ## Payments (owner, 2026-12-15)
 `Services/payments.py`, Fuel → Payments tab. The jobber holds the card
 money of **every** card the store takes, inside and at the pump (owner:
-"saare cards"): the register payment numbers the store placed as `card`
-or `pump` on Chart of accounts → Payment types, named as the store named
-them. One card row per book day and payment number:
+"saare cards"): the register payment numbers that are `card` or `pump`
+on Chart of accounts → Payment types (3, 4, 202 and 203 until the store
+says otherwise; read through `payment_places`), named as they are named
+there. One card row per book day and payment number:
 
     net  = gross − fee              (fee optional, empty = 0)
     due  = unpaid invoices − unpaid card rows' net + fees of their own

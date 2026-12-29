@@ -10,7 +10,7 @@ import {
   Alert, ButtonLink, Card, CopyButton, ErrorState, KpiCard, KpiGrid,
   Loading, PageHeader, PageShell, Section, tokens,
 } from "../components/ui";
-import { homePathFor } from "../lib/access";
+import { homePathFor } from "../lib/home";
 import { getCurrentIdentity } from "../lib/auth";
 import { formatTimestamp } from "../lib/datetime";
 import { fmtNumber } from "../lib/formatters";
@@ -28,7 +28,7 @@ export default function DeveloperBoInBoxFile() {
   const query = useDevBoInBoxFile(Number.isFinite(fileId) ? fileId : null, impersonating);
 
   if (session.data && !impersonating) {
-    return <Navigate to={homePathFor(identity)} replace />;
+    return <Navigate to={homePathFor(identity, session.data.features)} replace />;
   }
   if (!session.data || query.isLoading) {
     return (

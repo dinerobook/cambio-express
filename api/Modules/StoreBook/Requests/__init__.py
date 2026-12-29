@@ -376,11 +376,12 @@ PaymentPlace = Literal[
 
 
 class StoreBookPaymentType(BaseModel):
-    """One register payment type number on the Chart of accounts page.
-    `place` is where it goes (null: not placed, the day lists it and
+    """One register payment type number on the Chart of accounts page:
+    the store's own answer, or the ready-made one every store starts
+    with. `place` is where it goes (null: not placed, the day lists it and
     the bell asks for it) and `line` the Daily book line that is (null:
     no line); `last_*` is the latest business day it was on and its amount
-    that day (null when the store set it but it never came)."""
+    that day (null when the register never sent it)."""
     model_config = ConfigDict(extra="forbid")
 
     code: str
@@ -403,7 +404,8 @@ class StoreBookAccountsResponse(BaseModel):
     departments: list[StoreBookAccountDepartment]
     fixed: list[StoreBookAccountFixed]
     last_close: StoreBookAccountLastClose | None
-    # Every payment type number the register reported or the store set.
+    # Every payment type number the register reported, the store set or
+    # every store starts with.
     payment_types: list[StoreBookPaymentType]
 
 

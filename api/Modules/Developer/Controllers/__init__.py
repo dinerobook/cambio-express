@@ -87,7 +87,8 @@ def list_files_route(
     """Every Passport file the store's register sent, newest first,
     with why one did not import. ``status`` is ``not_imported`` /
     ``imported`` / "" (all); ``kind`` is ``journal`` / ``movement``
-    / ``unknown`` / "" (all); the dates filter on business date."""
+    / ``pdf`` / ``unknown`` / "" (all); the dates filter on business
+    date."""
     sid = _developer_store(db, claims)
     start_d = parse_iso_day(start, field="start") if start else None
     end_d = parse_iso_day(end, field="end") if end else None
