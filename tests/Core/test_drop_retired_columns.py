@@ -98,6 +98,14 @@ def test_only_what_was_retired_goes_and_it_can_come_back_empty(database):
             c.exec_driver_sql(
                 "INSERT INTO billing_store_feature_override (store_id, "
                 f"flag_key, enabled) VALUES (1, '{key}', 0)")
+        # Casbin's own library makes this table, not a migration.
+        c.exec_driver_sql(
+            "CREATE TABLE IF NOT EXISTS casbin_rule (id INTEGER PRIMARY KEY, "
+            "ptype TEXT, v0 TEXT, v1 TEXT, v2 TEXT, v3 TEXT)")
+        for role in ("owner", "admin"):
+            c.exec_driver_sql(
+                "INSERT INTO casbin_rule (ptype, v0, v1, v2, v3) "
+                f"VALUES ('p', '{role}', 'global', 'users', 'read')")
     before = _rows(engine)
     shape = _shape(engine)
 
@@ -110,11 +118,12 @@ def test_only_what_was_retired_goes_and_it_can_come_back_empty(database):
             c["name"] for c in insp.get_columns(table)}
     assert _shape(engine) == shape
     assert _rows(engine) == before
-    # The owner overview's switch goes, every other one stays.
+    # The owner overview's switch and boxes go, all others stay.
     with engine.connect() as c:
-        for table, column in m._SWITCH_ROWS:
-            keys = c.execute(text(f"SELECT {column} FROM {table}")).scalars()
-            assert list(keys) == ["bank_sync"]
+        assert [
+            list(c.execute(text(f"SELECT {column} FROM {table}")).scalars())
+            for table, column, _ in m._ROWS
+        ] == [["bank_sync"], ["bank_sync"], ["admin"]]
 
     run("downgrade", m.down_revision)
     insp = inspect(engine)

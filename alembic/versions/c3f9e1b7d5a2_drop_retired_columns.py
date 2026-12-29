@@ -22,10 +22,12 @@ started. That release is gone, and no model maps any of them:
 * The switch of the owner overview, ``multi_store_owner``, out of the
   registry since 2026-12-04: a switch only the database knows is still
   listed on the superadmin's store page, and this one does nothing. Its
-  row goes, with what any store had said about it.
+  row goes, with what any store had said about it. So do the boxes of
+  the ``owner`` role itself (``casbin_rule``), a role no login has had
+  since that day.
 
-The downgrade makes every column and table again, empty; the switch
-stays gone.
+The downgrade makes every column and table again, empty; those rows
+stay gone.
 
 Idempotent. A migration never imports application code.
 
@@ -73,12 +75,12 @@ _COUNTS = (
     "money_order_count", "money_transfer_count", "bill_pay_count",
     "coupon_count", "atm_withdrawal_count", "atm_rejected_count",
 )
-# (table, column) that name a switch, and the one that goes.
-_SWITCH_ROWS = (
-    ("billing_store_feature_override", "flag_key"),
-    ("billing_feature_flag", "key"),
+# table -> (column, value) of the rows that go.
+_ROWS = (
+    ("billing_store_feature_override", "flag_key", "multi_store_owner"),
+    ("billing_feature_flag", "key", "multi_store_owner"),
+    ("casbin_rule", "v0", "owner"),
 )
-_SWITCH = "multi_store_owner"
 # Children first.
 _TABLES = (
     "retail_lottery_day_sheet", "retail_lottery_day_count",
@@ -129,10 +131,10 @@ def upgrade() -> None:
     for table in _TABLES:
         if insp.has_table(table):
             op.drop_table(table)
-    for table, column in _SWITCH_ROWS:
+    for table, column, value in _ROWS:
         if insp.has_table(table):
             rows = sa.table(table, sa.column(column))
-            op.execute(sa.delete(rows).where(rows.c[column] == _SWITCH))
+            op.execute(sa.delete(rows).where(rows.c[column] == value))
 
 
 def downgrade() -> None:
