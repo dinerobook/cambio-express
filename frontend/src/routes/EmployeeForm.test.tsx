@@ -407,7 +407,9 @@ describe("EmployeeForm: on payroll or not", () => {
     expect(screen.queryByLabelText(/^Hourly rate/)).toBeNull();
     expect(screen.queryByLabelText(/^Hired on/)).toBeNull();
     expect(screen.queryByLabelText("Payroll schedule")).toBeNull();
-    expect(screen.getByText("Not offered for a new entry on the Payroll page.")).toBeInTheDocument();
+    expect(screen.getByText(
+      "Not offered on the Time clock, the Schedule or for a new entry on the Payroll page.",
+    )).toBeInTheDocument();
     await user.click(onPayroll);
     expect(screen.getByLabelText(/^Hourly rate/)).toBeInTheDocument();
     expect(screen.getByLabelText(/^Hired on/)).toBeInTheDocument();
