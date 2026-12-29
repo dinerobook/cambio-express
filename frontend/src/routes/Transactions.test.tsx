@@ -94,22 +94,22 @@ describe("POS transactions", () => {
     renderRoute(<Transactions />);
     await screen.findByText("T-1001");
     for (const label of [
-      "All (80)", "Sales (70)", "Refunds (4)", "Voided transactions (2)",
-      "Voided items (3)", "No sales (5)",
+      "All 80", "Sales 70", "Refunds 4", "Voided transactions 2",
+      "Voided items 3", "No sales 5",
     ]) {
       expect(screen.getByRole("tab", { name: label })).toBeInTheDocument();
     }
-    expect(screen.getByRole("tab", { name: "All (80)" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: "All 80" })).toHaveAttribute("aria-selected", "true");
 
-    await user.click(screen.getByRole("tab", { name: "No sales (5)" }));
+    await user.click(screen.getByRole("tab", { name: "No sales 5" }));
     await waitFor(() => expect(calls.at(-1)!.url.searchParams.get("kind")).toBe("no_sale"));
     expect(calls.at(-1)!.url.searchParams.get("voided_only")).toBeNull();
 
-    await user.click(screen.getByRole("tab", { name: "Voided items (3)" }));
+    await user.click(screen.getByRole("tab", { name: "Voided items 3" }));
     await waitFor(() => expect(calls.at(-1)!.url.searchParams.get("voided_only")).toBe("true"));
     expect(calls.at(-1)!.url.searchParams.get("kind")).toBeNull();
 
-    await user.click(screen.getByRole("tab", { name: "Refunds (4)" }));
+    await user.click(screen.getByRole("tab", { name: "Refunds 4" }));
     await waitFor(() => expect(calls.at(-1)!.url.searchParams.get("kind")).toBe("refund"));
   });
 
@@ -285,11 +285,11 @@ describe("POS transactions", () => {
     renderRoute(<Transactions />);
     await screen.findByText("T-1001");
     expect(screen.getByText("Total rung")).toBeInTheDocument();
-    await user.click(screen.getByRole("tab", { name: "Voided transactions (2)" }));
+    await user.click(screen.getByRole("tab", { name: "Voided transactions 2" }));
     await waitFor(() => expect(screen.queryByText("Total rung")).not.toBeInTheDocument());
-    await user.click(screen.getByRole("tab", { name: "No sales (5)" }));
+    await user.click(screen.getByRole("tab", { name: "No sales 5" }));
     expect(screen.queryByText("Total rung")).not.toBeInTheDocument();
-    await user.click(screen.getByRole("tab", { name: "Refunds (4)" }));
+    await user.click(screen.getByRole("tab", { name: "Refunds 4" }));
     expect(await screen.findByText("Total rung")).toBeInTheDocument();
   });
 
@@ -363,7 +363,7 @@ describe("POS transactions", () => {
     expect(row).toHaveTextContent("artículo anulado");
     expect(row).toHaveTextContent("práctica");
     expect(screen.getByRole("heading", { name: /Transacciones/ })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Sin venta (5)" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Sin venta 5" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Nombres de cajeros" })).toBeInTheDocument();
     expect(screen.getAllByRole("columnheader").map((h) => h.textContent))
       .toEqual(expect.arrayContaining(["Hora", "Caja", "Cajero", "Artículos"]));

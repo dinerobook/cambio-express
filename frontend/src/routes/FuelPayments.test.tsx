@@ -66,7 +66,7 @@ describe("Fuel payments", () => {
   it("records a payment of what was ticked, and the amount follows the ticks", async () => {
     const calls = mockFetch(routes());
     renderRoute(<FuelPayments />, { path: "/fuel/payments" });
-    await userEvent.click(await screen.findByRole("button", { name: "Record payment" }));
+    await userEvent.click(await screen.findByRole("button", { name: "+ Add payment" }));
     const dialog = within(await screen.findByRole("dialog"));
     await userEvent.click(dialog.getByRole("checkbox", { name: /invoice IN-958583/ }));
     await userEvent.click(dialog.getByRole("checkbox", { name: /Out side credit/ }));
@@ -85,7 +85,7 @@ describe("Fuel payments", () => {
       status: 409, body: { detail: "What this payment settles has changed since you opened it. Look at the new amount, then save again." },
     } }));
     renderRoute(<FuelPayments />, { path: "/fuel/payments" });
-    await userEvent.click(await screen.findByRole("button", { name: "Record payment" }));
+    await userEvent.click(await screen.findByRole("button", { name: "+ Add payment" }));
     const dialog = within(await screen.findByRole("dialog"));
     await userEvent.click(dialog.getByRole("checkbox", { name: /invoice IN-958583/ }));
     const before = callsTo(calls, "GET /api/v2/fuel/payments/open").length;
@@ -99,7 +99,7 @@ describe("Fuel payments", () => {
   it("ticks a whole section with one button", async () => {
     const calls = mockFetch(routes());
     renderRoute(<FuelPayments />, { path: "/fuel/payments" });
-    await userEvent.click(await screen.findByRole("button", { name: "Record payment" }));
+    await userEvent.click(await screen.findByRole("button", { name: "+ Add payment" }));
     const dialog = within(await screen.findByRole("dialog"));
     await userEvent.click(dialog.getByRole("button", { name: "Tick all" }));
     expect(dialog.getByRole("checkbox", { name: /Credit/ })).toBeChecked();
@@ -137,18 +137,18 @@ describe("Fuel payments", () => {
     await waitFor(() => expect(callsTo(calls, "DELETE /api/v2/fuel/payments/fees/4")).toHaveLength(1));
   });
 
-  it("keeps Record payment shut when nothing is open", async () => {
+  it("keeps Add payment shut when nothing is open", async () => {
     mockFetch(routes({ "GET /api/v2/fuel/payments/open": { body: {
       invoices: [], cards: [], fees: [], invoices_cents: 0, cards_cents: 0, fees_cents: 0, due_cents: 0,
     } } }));
     renderRoute(<FuelPayments />, { path: "/fuel/payments" });
-    await waitFor(() => expect(screen.getByRole("button", { name: "Record payment" })).toBeDisabled());
+    await waitFor(() => expect(screen.getByRole("button", { name: "+ Add payment" })).toBeDisabled());
   });
 
   it("asks for at least one tick", async () => {
     const calls = mockFetch(routes());
     renderRoute(<FuelPayments />, { path: "/fuel/payments" });
-    await userEvent.click(await screen.findByRole("button", { name: "Record payment" }));
+    await userEvent.click(await screen.findByRole("button", { name: "+ Add payment" }));
     const dialog = within(await screen.findByRole("dialog"));
     await userEvent.click(dialog.getByRole("button", { name: "Save" }));
     expect(dialog.getByText("Tick at least one invoice, card row or fee.")).toBeInTheDocument();
@@ -189,8 +189,8 @@ describe("Fuel payments", () => {
     await screen.findByText("Credit (3)");
     await screen.findByText("1 invoice, 1 card amount");
     const there = (name: string | RegExp) => screen.queryAllByRole("button", { name }).length > 0;
-    expect(there("Record payment")).toBe(shown.add);
-    expect(there("Add fee")).toBe(shown.add);
+    expect(there("+ Add payment")).toBe(shown.add);
+    expect(there("+ Add fee")).toBe(shown.add);
     expect(there(/Credit \(3\)/)).toBe(shown.edit); // the row opens its fee
     expect(there("Undo payment")).toBe(shown.edit);
     expect(there("Delete")).toBe(shown.remove);
@@ -201,7 +201,7 @@ describe("Fuel payments", () => {
     mockFetch(routes());
     renderRoute(<FuelPayments />, { path: "/fuel/payments" });
     await screen.findByText("Credit (3)");
-    await userEvent.click(screen.getByRole("button", { name: "Registrar pago" }));
+    await userEvent.click(screen.getByRole("button", { name: "+ Agregar pago" }));
     await screen.findByRole("dialog");
     expect(englishLeftovers(document.body, ["fuel."])).toEqual([]);
   });

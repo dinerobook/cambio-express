@@ -16,11 +16,12 @@ import { InvoiceCount } from "../components/InvoiceScanned";
 import { InvoiceState, InvoiceView } from "../components/InvoiceView";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { PaymentFields } from "../components/PaymentFields";
+import { PickOrAdd } from "../components/PickOrAdd";
 import { VendorModal } from "../components/PriceBookForms";
 import {
   Alert, Button, ButtonLink, Card, DateInput, ErrorState, Field, FormActions,
   Input, Loading, Modal, ModalActions, MoneyInput, PageHeader, PageShell,
-  Section, Select, Textarea, useToast,
+  Section, Textarea, useToast,
 } from "../components/ui";
 import { apiErrorMessage } from "../lib/api";
 import { formatDate, isIsoDay, todayIso } from "../lib/datetime";
@@ -57,9 +58,6 @@ import { t, tn, useT } from "../i18n";
 // missing on it; Verify is somebody saying "this is right", and only
 // then its goods count in stock and in what items cost.
 
-/** The vendor picker's "+ New vendor" choice (never a vendor id). */
-const NEW_VENDOR = "new";
-
 export default function PurchaseInvoiceForm() {
   const params = useParams();
   const id = params.id != null ? Number(params.id) : null;
@@ -69,7 +67,7 @@ export default function PurchaseInvoiceForm() {
   // A later refresh that failed takes no half-keyed invoice away.
   if (id != null && !existing.data) {
     return (
-      <PageShell maxWidth="72rem">
+      <PageShell>
         {existing.isLoading ? <Loading /> : (
           <ErrorState
             message={t("invForm.loadFailed")}
@@ -95,7 +93,7 @@ const listOf = (cameFrom: unknown) =>
 function LookOnly({ invoice }: { invoice: InvoiceDetail }) {
   const { state: cameFrom } = useLocation();
   return (
-    <PageShell maxWidth="72rem">
+    <PageShell>
       <PageCrumbs current={invoice.invoice_number} />
       <PageHeader
         title={titleOf(invoice)} subtitle={<InvoiceState invoice={invoice} />}
@@ -451,6 +449,10 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
   const known = vendors.data?.vendors ?? [];
   const vendorName = known.find((v) => String(v.id) === vendorId)?.name
     ?? existing?.vendor_name ?? "";
+  // The invoice's own vendor too when it is no longer in the list
+  // (deleted since).
+  const pickable = existing == null || known.some((v) => v.id === existing.vendor_id)
+    ? known : [{ id: existing.vendor_id, name: existing.vendor_name }, ...known];
   const title = existing == null ? t("invForm.newCrumb")
     : titleOf(existing);
   const leave = (label: string) => (
@@ -466,7 +468,7 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
     : step === "scan" ? t("invForm.stepScan")
       : t(way === "scan" ? "invForm.stepCheck" : "invForm.stepHand");
   return (
-    <PageShell maxWidth="72rem">
+    <PageShell>
       <PageCrumbs current={existing == null ? title : existing.invoice_number} />
       <PageHeader
         title={title} tip={t("invForm.tip")}
@@ -488,31 +490,15 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
             />
           )}
           <div className={styles.who}>
-            <Field
+            <PickOrAdd
               label={t("inv.colVendor")} required error={refused.vendor}
               hint={vendors.data != null && known.length === 0 && !canAddVendor
                 ? t("invForm.noVendors") : undefined}
-            >
-              <Select
-                value={vendorId}
-                onChange={(e) => {
-                  if (e.target.value === NEW_VENDOR) return setAddingVendor(true);
-                  setVendorId(e.target.value);
-                  clear("vendor");
-                }}
-              >
-                <option value="" disabled>{t("invForm.pickVendor")}</option>
-                {/* The invoice's own vendor, also when it is no
-                    longer in the list (deleted since). */}
-                {existing != null && !known.some((v) => v.id === existing.vendor_id) && (
-                  <option value={existing.vendor_id}>{existing.vendor_name}</option>
-                )}
-                {known.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
-                {canAddVendor && (
-                  <option value={NEW_VENDOR}>{t("invForm.newVendor")}</option>
-                )}
-              </Select>
-            </Field>
+              value={vendorId} rows={pickable}
+              onChange={(next) => { setVendorId(next); clear("vendor"); }}
+              add={t("pb.addVendor")}
+              onAdd={canAddVendor ? () => setAddingVendor(true) : undefined}
+            />
             <Field label={t("invForm.number")} required error={refused.number}>
               <Input
                 type="text" value={number} maxLength={60} data-own-scan

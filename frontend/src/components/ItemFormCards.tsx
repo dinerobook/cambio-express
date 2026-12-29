@@ -13,6 +13,7 @@ import {
   costFromCase, marginOf, priceForMargin, suggestedPrice,
 } from "../lib/itemPrice";
 import { FindItem } from "./FindItem";
+import { PickOrAdd } from "./PickOrAdd";
 import {
   Alert, Button, Card, Checkbox, CopyButton, Disclosure, Field, InfoList,
   InfoRow, Input, MoneyInput, Section, Select,
@@ -34,42 +35,6 @@ export interface CardProps {
 const digits = (text: string) => text.replace(/\D/g, "").slice(0, 7);
 
 const pct = (n: number) => `${n.toFixed(2)}%`;
-
-/** A picker with the button that adds a new row to its list. */
-function Pick({
-  label, value, name, required = false, onChange, rows, addLabel, onAdd, hint,
-}: {
-  label: string;
-  value: string;
-  name?: string;
-  /** One must be picked: "Select" on top, not "None". */
-  required?: boolean;
-  onChange: (next: string) => void;
-  rows: { id: number; name: string }[];
-  addLabel: string;
-  /** Left out for who may not add one: no button then. */
-  onAdd?: () => void;
-  hint?: ReactNode;
-}) {
-  return (
-    <div className={onAdd && styles.pick}>
-      <Field label={label} hint={hint} required={required}>
-        <Select
-          name={name} value={value} required={required}
-          onChange={(e) => onChange(e.target.value)}
-        >
-          <option value="">{t(required ? "common.selectPlaceholder" : "pb.noneOption")}</option>
-          {rows.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
-        </Select>
-      </Field>
-      {onAdd && (
-        <Button tone="secondary" className={styles.pickAdd} onClick={onAdd}>
-          {addLabel}
-        </Button>
-      )}
-    </div>
-  );
-}
 
 // ── Item details ─────────────────────────────────────────────
 
@@ -96,7 +61,7 @@ export function ItemDetailsCard({
     <Card>
       <Section title={t("item.details")}>
         <div className={styles.grid}>
-          <div className={`${styles.pick} ${styles.wide}`}>
+          <div className={`${styles.beside} ${styles.wide}`}>
             <Field label={t("item.upc")} required error={codeError}>
               <Input
                 type="text" name="item-code" value={d.code} required maxLength={30}
@@ -114,7 +79,7 @@ export function ItemDetailsCard({
               />
             </Field>
             <CopyButton
-              text={d.code} className={styles.pickAdd} disabled={!d.code}
+              text={d.code} className={styles.button} disabled={!d.code}
               aria-label={t("item.copyUpc")}
             />
           </div>
@@ -124,23 +89,23 @@ export function ItemDetailsCard({
               onChange={(e) => set({ name: e.target.value })}
             />
           </Field>
-          <Pick
+          <PickOrAdd
             label={t("dept.colDepartment")} value={d.departmentId}
             name="item-department" required={!noDepartments}
             onChange={(departmentId) => set({ departmentId })}
             rows={departments ?? []}
-            addLabel={t("item.addDepartment")}
+            none={noDepartments ? t("pb.noneOption") : undefined} add={t("dept.add")}
             onAdd={canDo("departments.create") ? () => onAdd("department") : undefined}
             hint={!noDepartments ? undefined
               : t(canDo("departments.create") ? "item.noDepartments" : "item.departmentsByOthers")}
           />
-          <Pick
+          <PickOrAdd
             label={t("item.category")} value={d.categoryId}
             onChange={(categoryId) => set({ categoryId })}
             rows={categories}
-            addLabel={t("itemList.addCategory")} onAdd={() => onAdd("category")}
+            none={t("pb.noneOption")} add={t("itemList.addCategory")} onAdd={() => onAdd("category")}
           />
-          <Pick
+          <PickOrAdd
             label={t("item.priceGroup")} value={d.priceGroupId}
             onChange={(priceGroupId) => {
               // The items of a group cost the same: joining one takes
@@ -152,16 +117,16 @@ export function ItemDetailsCard({
               });
             }}
             rows={groups}
-            addLabel={t("itemList.addGroup")} onAdd={() => onAdd("group")}
+            none={t("pb.noneOption")} add={t("itemList.addGroup")} onAdd={() => onAdd("group")}
             hint={group?.price != null
               ? t("item.groupPriceIs", { price: fmtMoney2(group.price) })
               : undefined}
           />
-          <Pick
+          <PickOrAdd
             label={t("inv.colVendor")} value={d.vendorId}
             onChange={(vendorId) => set({ vendorId })}
             rows={vendors}
-            addLabel={t("item.addVendor")} onAdd={() => onAdd("vendor")}
+            none={t("pb.noneOption")} add={t("pb.addVendor")} onAdd={() => onAdd("vendor")}
           />
         </div>
         <Disclosure summary={t("item.moreDetails")}>
@@ -543,12 +508,12 @@ function ItemFinder({ label, hint, code: own, picked, onPick, onClear }: {
     );
   }
   return (
-    <div className={styles.pick}>
+    <div className={styles.beside}>
       <FindItem
         label={label} hint={hint} error={error} value={code} busy={busy}
         onChange={(next) => { setCode(next); setError(null); }}
         onPick={take} onCode={(typed) => { void find(typed); }}
-        button={t("item.find")} className={styles.pickAdd}
+        button={t("item.find")} className={styles.button}
       />
     </div>
   );

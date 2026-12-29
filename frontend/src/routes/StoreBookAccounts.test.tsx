@@ -416,16 +416,16 @@ describe("Chart of accounts", () => {
   it("search and Show narrow the list", async () => {
     renderPage();
     await row("Grocery");
-    await userEvent.type(screen.getByLabelText("Search departments"), "lott");
+    await userEvent.type(screen.getByLabelText("Search"), "lott");
     expect(screen.queryByText("Grocery")).not.toBeInTheDocument();
     expect(screen.getByText("Lottery Paid Out")).toBeInTheDocument();
     expect(screen.getByText("Lotto Paid In")).toBeInTheDocument();
     // A register number finds its department too.
-    await userEvent.clear(screen.getByLabelText("Search departments"));
-    await userEvent.type(screen.getByLabelText("Search departments"), "1024");
+    await userEvent.clear(screen.getByLabelText("Search"));
+    await userEvent.type(screen.getByLabelText("Search"), "1024");
     expect(screen.getByText("Fuel 1")).toBeInTheDocument();
     expect(screen.queryByText("Lottery Paid Out")).not.toBeInTheDocument();
-    await userEvent.clear(screen.getByLabelText("Search departments"));
+    await userEvent.clear(screen.getByLabelText("Search"));
 
     await userEvent.selectOptions(screen.getByLabelText("Show"), "waiting");
     expect(screen.getByText("Phone cards")).toBeInTheDocument();
@@ -812,7 +812,7 @@ describe("Chart of accounts: lines and payment types", () => {
     expect(await screen.findByText("No payment types yet")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Save changes" })).not.toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("button", { name: "Add payment type" }));
+    await userEvent.click(screen.getAllByRole("button", { name: "+ Add payment type" })[1]);
     const popup = within(await screen.findByRole("dialog", { name: "Add payment type" }));
     expect(popup.getByText(/Tender Code Report/)).toBeInTheDocument();
     const add = popup.getByRole("button", { name: "Add payment type" });
@@ -840,7 +840,7 @@ describe("Chart of accounts: lines and payment types", () => {
   it("payment types: a refused one keeps what was typed", async () => {
     saveStoreBookAccounts.mockRejectedValue(new Error("boom"));
     renderPage("/account/chart-of-accounts?tab=payments");
-    await userEvent.click(await screen.findByRole("button", { name: "Add payment type" }));
+    await userEvent.click(await screen.findByRole("button", { name: "+ Add payment type" }));
     const popup = within(await screen.findByRole("dialog"));
     await userEvent.type(popup.getByLabelText(/^Number/), "9");
     await userEvent.type(popup.getByLabelText(/^Name/), "Coupon");

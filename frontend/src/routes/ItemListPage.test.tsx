@@ -128,7 +128,7 @@ describe("ItemListPage: what is in it", () => {
       },
     });
     open("/price-book?tab=categories");
-    await userEvent.click(await screen.findByRole("button", { name: "+ Category" }));
+    await userEvent.click(await screen.findByRole("button", { name: "+ Add category" }));
     await userEvent.type(screen.getByLabelText(/^Category name/), "Soda{Enter}");
     const gone = vi.fn();
     await waitFor(() => {
@@ -150,7 +150,7 @@ describe("ItemListPage: what is in it", () => {
     mock();
     open();
     expect(await screen.findByText("Cola 12oz")).toBeInTheDocument();
-    for (const name of ["Choose items", "+ New item", "Take out", "Change name"]) {
+    for (const name of ["Choose items", "+ Add new item", "Take out", "Change name"]) {
       expect(screen.queryByRole("button", { name })).toBeNull();
     }
     expect(screen.queryByLabelText(SCAN)).toBeNull();

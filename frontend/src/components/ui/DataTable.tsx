@@ -156,6 +156,9 @@ export interface DataTableProps<T> {
   errorMessage?: string;
   emptyTitle: string;
   emptyBody?: ReactNode;
+  /** The next step from an empty list: its Add button (not when a
+   *  search matched nothing). */
+  emptyCta?: ReactNode;
   page?: DataTablePage;
   sort?: DataTableSort;
   /** Rows that open to a full-width panel under them. */
@@ -174,7 +177,7 @@ export interface DataTableProps<T> {
 export function DataTable<T>({
   columns, rows, rowKey, onRowClick, rowOpens, rowLabel, rowClassName,
   isLoading = false, isError = false, error, onRetry,
-  errorMessage, emptyTitle, emptyBody, page, sort, expandable, footer,
+  errorMessage, emptyTitle, emptyBody, emptyCta, page, sort, expandable, footer,
   exportCsv, toolbar,
 }: DataTableProps<T>) {
   const t = useT();
@@ -212,6 +215,7 @@ export function DataTable<T>({
           errorMessage={errorMessage}
           emptyTitle={emptyTitle}
           emptyBody={emptyBody}
+          emptyCta={emptyCta}
           cols={Math.min(columns.length, 6)}
         />
       </>

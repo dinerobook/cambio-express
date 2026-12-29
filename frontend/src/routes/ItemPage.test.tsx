@@ -451,8 +451,8 @@ describe("ItemPage: a new item", () => {
     open("/price-book/new");
     await screen.findByRole("option", { name: "Drinks" });
     await fillItem("77", "Marlboro Gold", "9.5");
-    await userEvent.click(screen.getByRole("button", { name: "+ Department" }));
-    const add = within(await screen.findByRole("dialog", { name: "Add a department" }));
+    await userEvent.click(screen.getByRole("button", { name: "+ Add department" }));
+    const add = within(await screen.findByRole("dialog", { name: "Add department" }));
     await userEvent.type(add.getByRole("textbox", { name: /^Name/ }), "Cigarettes");
     await userEvent.selectOptions(add.getByRole("combobox", { name: /^Department type/ }), "merchandise");
     const save = add.getByRole("button", { name: "Add department" });
@@ -470,8 +470,8 @@ describe("ItemPage: a new item", () => {
     mockFetch(routes());
     open("/price-book/new");
     await screen.findByRole("option", { name: "Drinks" });
-    expect(screen.queryByRole("button", { name: "+ Department" })).toBeNull();
-    expect(screen.getByRole("button", { name: "+ Category" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "+ Add department" })).toBeNull();
+    expect(screen.getByRole("button", { name: "+ Add category" })).toBeInTheDocument();
   });
 
   it.each([
@@ -511,7 +511,7 @@ describe("ItemPage: a new item", () => {
     }));
     open("/price-book/new");
     await userEvent.type(box("Item name"), "Cola");
-    await userEvent.click(screen.getByRole("button", { name: "+ Category" }));
+    await userEvent.click(screen.getByRole("button", { name: "+ Add category" }));
     const dialog = within(await screen.findByRole("dialog", { name: "Add category" }));
     await userEvent.type(dialog.getByLabelText(/^Category name/), "Soda");
     await userEvent.click(dialog.getByRole("button", { name: "Add category" }));
@@ -639,7 +639,7 @@ describe("ItemPage: the box on top finds, the UPC box is the item's own", () => 
     expect(await screen.findByText(/049000006346 is not in your store yet/)).toBeInTheDocument();
     expect(box("UPC")).toHaveValue(COLA_UPC);
     await userEvent.click(screen.getByRole("button", { name: "Add it as a new item" }));
-    await screen.findByRole("heading", { level: 1, name: "Add an item" });
+    await screen.findByRole("heading", { level: 1, name: "Add item" });
     expect(router.state.location.pathname).toBe("/price-book/new");
     expect(box("UPC")).toHaveValue("049000006346");
     expect(box("Item name")).toHaveValue("Coke 20oz");
@@ -651,7 +651,7 @@ describe("ItemPage: the box on top finds, the UPC box is the item's own", () => 
     await screen.findByRole("heading", { level: 1, name: "Cola 12oz" });
     await userEvent.type(scanBox(), "Blue cup");
     await userEvent.click(await screen.findByRole("button", { name: '+ Add "Blue cup" as a new item' }));
-    await screen.findByRole("heading", { level: 1, name: "Add an item" });
+    await screen.findByRole("heading", { level: 1, name: "Add item" });
     expect(box("Item name")).toHaveValue("Blue cup");
     expect(box("UPC")).toHaveFocus();
   });

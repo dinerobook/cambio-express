@@ -71,7 +71,7 @@ async function item(name: string) {
 
 // "Add grade" opens a popup from the page header.
 async function openAdd() {
-  await userEvent.click(await screen.findByRole("button", { name: "Add grade" }));
+  await userEvent.click(await screen.findByRole("button", { name: "+ Add grade" }));
   return within(await screen.findByRole("dialog"));
 }
 
@@ -217,7 +217,7 @@ describe("FuelGrades", () => {
     signInAs({ role: "employee", permissions: ["fuel.read"] });
     renderPage();
     await item("Regular");
-    expect(screen.queryByRole("button", { name: "Add grade" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "+ Add grade" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Open / })).not.toBeInTheDocument();
   });
 

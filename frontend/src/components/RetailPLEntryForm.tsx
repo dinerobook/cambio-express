@@ -79,7 +79,7 @@ export function RetailPLEntryForm({ row, options, day, onClose, onSaved }: {
   return (
     <Modal
       open onClose={onClose} disabled={busy}
-      title={row ? t("rpl.entry.editTitle") : t("rpl.add")}
+      title={row ? t("rpl.entry.editTitle") : t("rpl.addTitle")}
     >
       <form onSubmit={onSubmit} className="ds-form" noValidate>
         {error && <Alert tone="error">{error}</Alert>}

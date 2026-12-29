@@ -307,10 +307,10 @@ export function InvoiceLines({
         <div className={styles.finish}>
           <strong>{tn("invForm.toFinish", toFinish.length, fmtNumber)}</strong>
           {noDepartment.length > 1 && departments.length > 0 && (
-            <label className={styles.forAll}>
-              {t("invForm.departmentForAll")}
-              <DepartmentPicker value={null} onPick={departmentForAll} />
-            </label>
+            <DepartmentPicker
+              label={t("invForm.departmentForAll")} value={null}
+              onPick={departmentForAll}
+            />
           )}
           <Button className={styles.start} onClick={() => onFinishing(toFinish[0].code)}>
             {t(toFinish.length > 1 ? "invForm.finishThem" : "invForm.finishIt")}

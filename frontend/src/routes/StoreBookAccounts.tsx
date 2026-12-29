@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 
@@ -18,11 +18,12 @@ import {
   usualEffect, waitingDepartments,
   type LineGroup,
 } from "../lib/storeBookLines";
+import { useAddPopup } from "../lib/useAddPopup";
 import { useUnsavedGuard } from "../lib/useUnsavedGuard";
 import {
   Alert, Button, ButtonLink, Card, Disclosure, EmptyState, ErrorState, Field,
-  FormActions, InfoTip, Input, PageHeader, PageShell, PageSkeleton,
-  Pill, Section, SegmentedControl, Select, TabsBar, TabsButton,
+  FormActions, Input, PageHeader, PageShell, PageSkeleton,
+  Pill, SegmentedControl, Select, TabsBar, TabsButton,
   useToast,
 } from "../components/ui";
 import { PageCrumbs } from "../components/PageCrumbs";
@@ -114,6 +115,7 @@ export default function StoreBookAccounts() {
   const missingNumbers = useMissingDepartmentNumbers(canDo("departments.create"));
   const [params, setParams] = useSearchParams();
   const tab: Tab = params.get("tab") === "payments" ? "payments" : "departments";
+  const adding = useAddPopup("chart_of_accounts.update");
   function openTab(next: Tab) {
     setParams((prev) => {
       const out = new URLSearchParams(prev);
@@ -200,18 +202,17 @@ export default function StoreBookAccounts() {
     }
   }
 
-  const title = (
-    <>
-      {navWord("Chart of accounts")}
-      <InfoTip text={t("coa.tip")} />
-    </>
+  const header = (actions?: ReactNode) => (
+    <PageHeader
+      title={navWord("Chart of accounts")} tip={t("coa.tip")} actions={actions}
+    />
   );
 
   if (isLoading) {
     return (
       <PageShell>
         <PageCrumbs />
-        <PageHeader title={title} />
+        {header()}
         <PageSkeleton header={false} />
       </PageShell>
     );
@@ -222,7 +223,7 @@ export default function StoreBookAccounts() {
     return (
       <PageShell>
         <PageCrumbs />
-        <PageHeader title={title} />
+        {header()}
         {off ? (
           <Card>
             <EmptyState title={t("coa.off.title")} body={t("coa.off.body")} />
@@ -262,12 +263,18 @@ export default function StoreBookAccounts() {
   const stepSaysIt = lastClose?.problem === "departments"
     && (missingNumbers.data?.numbers.length ?? 0) > 0;
 
+  const addPayment = (
+    <Button perm="chart_of_accounts.update" onClick={adding.show}>
+      {t("pay.add")}
+    </Button>
+  );
+
   return (
     <PageShell>
       <PageCrumbs />
-      <PageHeader title={title} />
+      {header(tab === "payments" && addPayment)}
 
-      <TabsBar>
+      <TabsBar tip={tab === "payments" ? t("pay.intro") : undefined}>
         <TabsButton active={tab === "departments"} onClick={() => openTab("departments")}>
           {t("coa.tab.departments")}
         </TabsButton>
@@ -280,6 +287,7 @@ export default function StoreBookAccounts() {
         <StoreBookPaymentTypes
           data={data} onChange={replaceData}
           draft={payDraft} setDraft={setPayDraft} guard={payGuard}
+          add={addPayment} adding={adding.open} onAdded={adding.close}
         />
       ) : (
       <>
@@ -308,64 +316,60 @@ export default function StoreBookAccounts() {
         </Card>
       ) : (
         <form onSubmit={onSubmit} className={styles.form}>
-          <Section title={t("coa.departments")}>
-            <div className={styles.controls}>
+          <div className="ds-filter-bar">
+            <Field label={t("posTx.search")}>
               <Input
                 type="search" value={search}
-                className={styles.search}
-                placeholder={t("coa.search")}
-                aria-label={t("coa.search")}
+                placeholder={t("dept.searchPlaceholder")}
                 onChange={(e) => setSearch(e.target.value)}
                 // Enter looks, it does not save the page.
                 onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault(); }}
               />
-              <Select
-                className={styles.show}
-                value={show} aria-label={t("coa.show")}
-                onChange={(e) => setShow(e.target.value as Show)}
-              >
-                <option value="all">{t("coa.show.all")}</option>
+            </Field>
+            <Field label={t("coa.show")}>
+              <Select value={show} onChange={(e) => setShow(e.target.value as Show)}>
+                <option value="all">{t("pb.all")}</option>
                 <option value="waiting">
                   {t("coa.show.waiting", { count: fmtNumber(waitingCount) })}
                 </option>
                 <option value="none">{t("coa.show.none")}</option>
               </Select>
-            </div>
+            </Field>
+          </div>
 
-            <Card padding="0">
-              <div className={styles.head} aria-hidden="true">
-                <span>{t("coa.col.department")}</span>
-                <span className={styles.right}>
-                  {lastClose
-                    ? t("coa.col.soldOn", { day: formatDayLabel(lastClose.date) })
-                    : t("coa.col.lastClose")}
-                </span>
-                <span>{t("coa.col.goesTo")}</span>
-                <span className={styles.right}>{t("coa.col.onLine")}</span>
-              </div>
-              {rows.length === 0 ? (
-                <p className={styles.noMatch}>{t("coa.noMatch")}</p>
-              ) : (
-                <ul className={styles.rows}>
-                  {rows.map((d) => (
-                    <DepartmentRow
-                      key={d.department_id}
-                      department={d}
-                      choice={choiceOf(d)}
-                      isSaved={isSaved(d)}
-                      groups={groups}
-                      lineNames={lineNames}
-                      disabled={busy}
-                      usual={(line) => usualEffect(data, line)}
-                      side={(line) => sideOf(data, line)}
-                      saved={saved(d)}
-                      onChoose={(next) => choose(d, next)}
-                    />
-                  ))}
-                </ul>
-              )}
-            </Card>
-          </Section>
+          <Card padding="0">
+            <div className={styles.head} aria-hidden="true">
+              <span>{t("coa.col.department")}</span>
+              <span className={styles.right}>
+                {lastClose
+                  ? t("coa.col.soldOn", { day: formatDayLabel(lastClose.date) })
+                  : t("coa.col.lastClose")}
+              </span>
+              <span>{t("coa.col.goesTo")}</span>
+              <span className={styles.right}>{t("coa.col.onLine")}</span>
+            </div>
+            {rows.length === 0 ? (
+              <p className={styles.noMatch}>{t("coa.noMatch")}</p>
+            ) : (
+              <ul className={styles.rows}>
+                {rows.map((d) => (
+                  <DepartmentRow
+                    key={d.department_id}
+                    department={d}
+                    choice={choiceOf(d)}
+                    isSaved={isSaved(d)}
+                    groups={groups}
+                    lineNames={lineNames}
+                    disabled={busy}
+                    usual={(line) => usualEffect(data, line)}
+                    side={(line) => sideOf(data, line)}
+                    saved={saved(d)}
+                    onChoose={(next) => choose(d, next)}
+                  />
+                ))}
+              </ul>
+            )}
+          </Card>
 
           {saveError && <Alert tone="error">{saveError}</Alert>}
           <FormActions guard={guard} note={t("coa.applies")}>

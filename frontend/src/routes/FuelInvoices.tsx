@@ -13,7 +13,7 @@ import { fmtMoney2, fmtQuantity } from "../lib/formatters";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
 import {
   Alert, Button, ButtonLink, Card, ConfirmDelete, DataTable, DateInput, EmptyState, ErrorState,
-  Field, InfoTip, Input, Modal, ModalActions, MoneyInput, PageHeader, PageShell,
+  Field, Input, Modal, ModalActions, MoneyInput, PageHeader, PageShell,
   Pill, RowActions, useToast, type DataColumn,
 } from "../components/ui";
 import { FuelTabs } from "../components/FuelTabs";
@@ -103,18 +103,19 @@ export default function FuelInvoices() {
     void qc.invalidateQueries({ queryKey: ["retail-pl"] });
   }
 
+  const add = (
+    <Button perm="fuel_invoices.create" onClick={() => setEditing("new")}
+      disabled={tanks.length === 0}
+      title={noTanks ? t("fuel.inv.noTanksTitle") : undefined}>
+      {t("fuel.inv.add")}
+    </Button>
+  );
+
   return (
     <PageShell>
       <PageCrumbs under="/fuel" current={t("fuel.tab.invoices")} />
       <PageHeader
-        title={<>{navWord("Fuel")}<InfoTip text={t("fuel.inv.tip")} /></>}
-        actions={(
-          <Button perm="fuel_invoices.create" onClick={() => setEditing("new")}
-            disabled={tanks.length === 0}
-            title={noTanks ? t("fuel.inv.noTanksTitle") : undefined}>
-            {t("fuel.inv.add")}
-          </Button>
-        )}
+        title={navWord("Fuel")} tip={t("fuel.inv.tip")} actions={add}
       />
       <FuelTabs />
       {off ? (
@@ -165,6 +166,7 @@ export default function FuelInvoices() {
           onRetry={() => { void refetch(); }}
           emptyTitle={filters.params.q ? t("fuel.inv.noMatches") : t("fuel.inv.empty")}
           emptyBody={filters.params.q ? undefined : t("fuel.inv.emptyBody")}
+          emptyCta={!filters.params.q && add}
           page={data && {
             page: data.page, totalPages: data.total_pages, total: data.total,
             onPage: filters.setPage,
@@ -269,7 +271,7 @@ function InvoiceModal({ row, tanks, readOnly, onClose, onSaved }: {
       open onClose={onClose} size="lg" disabled={busy}
       title={readOnly
         ? t("fuel.inv.viewTitle", { number: row?.invoice_no || formatDate(row?.invoice_date ?? "") })
-        : row ? t("fuel.inv.editTitle") : t("fuel.inv.add")}
+        : row ? t("fuel.inv.editTitle") : t("fuel.inv.addTitle")}
     >
       <form onSubmit={onSubmit} className={styles.form} noValidate>
         {error && <Alert tone="error">{error}</Alert>}

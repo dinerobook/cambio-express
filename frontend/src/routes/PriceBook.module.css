@@ -2,14 +2,7 @@
    primitives don't cover (CLAUDE.md inline-styles-vs-modules). The
    item and vendor popups have their own (components/PriceBookForms). */
 
-.toolbarActions {
-  display: flex;
-  gap: 0.5rem;
-  flex-wrap: wrap;
-  align-items: end;
-}
-
-/* Scan codes read as machine identifiers — JetBrains Mono per the
+/* UPCs read as machine identifiers — JetBrains Mono per the
    design system's money/dates/IDs rule. */
 .posCode {
   font-family: "JetBrains Mono", ui-monospace, monospace;

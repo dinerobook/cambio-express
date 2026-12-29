@@ -14,7 +14,7 @@ import { fmtMoney2, fmtNumber, fmtQuantity } from "../lib/formatters";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
 import {
   Alert, Button, ButtonLink, Card, Checkbox, ConfirmDelete, ConfirmDialog, DataTable, DateInput, EmptyState, Field,
-  InfoTip, Input, KpiCard, KpiGrid, Modal, ModalActions, MoneyInput,
+  Input, KpiCard, KpiGrid, Modal, ModalActions, MoneyInput,
   PageHeader, PageShell, RowActions, Section, useToast, type DataColumn,
 } from "../components/ui";
 import { FuelTabs } from "../components/FuelTabs";
@@ -144,7 +144,7 @@ export default function FuelPayments() {
     <PageShell>
       <PageCrumbs under="/fuel" current={t("fuel.tab.payments")} />
       <PageHeader
-        title={<>{navWord("Fuel")}<InfoTip text={t("fuel.pay.tip")} /></>}
+        title={navWord("Fuel")} tip={t("fuel.pay.tip")}
         actions={(
           <Button
             perm="fuel_invoices.create"
@@ -267,7 +267,7 @@ export default function FuelPayments() {
       )}
       {addingFee && (
         <FeeModal
-          title={t("fuel.pay.addFee")}
+          title={t("fuel.pay.addFeeTitle")}
           withDay
           initial={0}
           onClose={() => setAddingFee(false)}
@@ -442,7 +442,7 @@ function PayModal({ open, onStale, onClose, onSaved }: {
   }
 
   return (
-    <Modal open onClose={onClose} title={t("fuel.pay.record")} size="lg" disabled={busy}>
+    <Modal open onClose={onClose} title={t("fuel.pay.recordTitle")} size="lg" disabled={busy}>
       <form onSubmit={onSubmit} className={styles.form} noValidate>
         {error && <Alert tone="error">{error}</Alert>}
         <div className={styles.head}>

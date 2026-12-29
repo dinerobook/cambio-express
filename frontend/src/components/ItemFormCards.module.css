@@ -13,8 +13,8 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
-/* A picker and the button that adds to its list, on one row. */
-.pick {
+/* A box and its button, on one row. */
+.beside {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 0.5rem;
@@ -23,7 +23,7 @@
 
 /* Beside the box, not beside its label: the label's line plus the
    field's own gap; as tall as the box. */
-.pickAdd {
+.button {
   margin-top: 1.685rem;
   min-height: 2.75rem !important;
 }

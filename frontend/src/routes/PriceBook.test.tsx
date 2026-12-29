@@ -195,7 +195,7 @@ describe("PriceBook", () => {
     renderPage();
     const tabs = screen.getAllByRole("tab").map((tab) => tab.textContent);
     expect(tabs).toEqual([
-      "Items", "Stock", "Prices to check", "Categories", "Price groups", "Vendors",
+      "Items", "Stock", "Prices to check 0", "Categories", "Price groups", "Vendors",
     ]);
   });
 
@@ -286,7 +286,7 @@ describe("PriceBook", () => {
   it("a new price group has no price to type yet, and opens to be filled", async () => {
     renderPage("/price-book?tab=groups");
     expect(screen.getByText("Soda 20 oz").closest("tr")).toHaveTextContent("$2.29");
-    await userEvent.click(screen.getByRole("button", { name: "+ Group" }));
+    await userEvent.click(screen.getByRole("button", { name: "+ Add price group" }));
     const dialog = within(await screen.findByRole("dialog", { name: "Add price group" }));
     expect(dialog.queryByLabelText(/^Price of every item/)).toBeNull();
     await userEvent.type(dialog.getByLabelText(/^Price group name/), "Chips");
@@ -316,7 +316,7 @@ describe("PriceBook", () => {
     setLanguage("es");
     renderPage();
     expect(screen.getByRole("heading", { name: /Lista de precios/ })).toBeInTheDocument();
-    expect(screen.getByRole("columnheader", { name: /^Código de barras/ })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: /^UPC/ })).toBeInTheDocument();
     for (const tab of ["Artículos", "Existencias", "Precios por revisar", "Categorías", "Grupos de precio", "Proveedores"]) {
       await userEvent.click(screen.getByRole("tab", { name: tab }));
       expect(englishLeftovers(document.body, ["pb.", "itemList.", "item.", "stock.", "checks."])).toEqual([]);

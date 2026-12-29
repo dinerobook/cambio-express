@@ -7,7 +7,7 @@ import {
 } from "../api/fuel";
 import {
   Alert, Button, Card, ConfirmDelete, DataTable, EmptyState, ErrorState, Field,
-  InfoTip, Input, Loading, Modal, ModalActions, PageHeader, PageShell, Pill,
+  Input, Loading, Modal, ModalActions, PageHeader, PageShell, Pill,
   RowActions, SegmentedControl, useToast, type DataColumn,
 } from "../components/ui";
 import { FuelTabs } from "../components/FuelTabs";
@@ -48,20 +48,14 @@ export default function FuelGrades() {
     void qc.invalidateQueries({ queryKey: ["retail-pl"] });
   }
 
-  const title = (
-    <>
-      {navWord("Fuel")}
-      <InfoTip text={t("fuel.grades.tip")} />
-    </>
+  const add = canEdit && (
+    <Button onClick={() => setAdding(true)}>{t("fuel.grades.add")}</Button>
   );
   const head = (
     <>
       <PageCrumbs under="/fuel" current={t("fuel.tab.grades")} />
       <PageHeader
-        title={title}
-        actions={canEdit ? (
-          <Button onClick={() => setAdding(true)}>{t("fuel.grades.add")}</Button>
-        ) : undefined}
+        title={navWord("Fuel")} tip={t("fuel.grades.tip")} actions={add}
       />
       <FuelTabs />
     </>
@@ -117,6 +111,7 @@ export default function FuelGrades() {
           rowLabel={(g) => t("common.openNamed", { name: g.name })}
           emptyTitle={t("fuel.grades.none")}
           emptyBody={canEdit ? t("fuel.grades.noneBody") : undefined}
+          emptyCta={add}
         />
       </Card>
 
@@ -291,7 +286,7 @@ function AddGrade({
             type="submit" busy={busy}
             disabled={!code.trim() || !name.trim() || !mixOk}
           >
-            {t("fuel.grades.add")}
+            {t("fuel.grades.addTitle")}
           </Button>
         </ModalActions>
       </form>

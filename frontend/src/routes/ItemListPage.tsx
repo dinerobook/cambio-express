@@ -50,7 +50,7 @@ export default function ItemListPage({ kind }: { kind: ItemListKind }) {
 
   if (row) {
     return (
-      <PageShell maxWidth="72rem">
+      <PageShell>
         <PageCrumbs via={trail} current={row.name} />
         <ItemsOfList key={row.id} kind={kind} row={row} />
       </PageShell>
@@ -59,7 +59,7 @@ export default function ItemListPage({ kind }: { kind: ItemListKind }) {
   // One made a moment ago is not in the list the tab had read.
   if (list.isFetching) return <PageSkeleton />;
   return (
-    <PageShell maxWidth="72rem">
+    <PageShell>
       <PageCrumbs via={trail} />
       <ErrorState
         message={list.isError

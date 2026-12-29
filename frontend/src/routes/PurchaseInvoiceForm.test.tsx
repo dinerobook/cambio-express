@@ -147,7 +147,7 @@ async function type(user: ReturnType<typeof userEvent.setup>, el: HTMLElement, t
   await user.type(el, text);
 }
 /** The popup of a new item. */
-const popup = async () => within(await screen.findByRole("dialog", { name: "New item" }));
+const popup = async () => within(await screen.findByRole("dialog", { name: /^(New|Add new) item$/ }));
 type Popup = Awaited<ReturnType<typeof popup>>;
 const field = (dialog: Popup, name: string) => dialog.getByLabelText(new RegExp(`^${name}`));
 /** The button on the line of a new code. */
@@ -237,7 +237,7 @@ describe("entering a paper invoice", () => {
     const user = start();
     openNew();
     await scan(user, COLA);
-    await user.click(button("+ Delivery, deposit or other charge"));
+    await user.click(button("+ Add delivery, deposit or other charge"));
     await user.type(await screen.findByLabelText("What the charge is for"), "Delivery");
     await user.type(box("Delivery: cost"), "4.5");
     await user.click(button("Sent back"));
@@ -330,7 +330,7 @@ describe("entering a paper invoice", () => {
     });
     const user = start();
     openPaper();
-    await user.selectOptions(box("Vendor"), "new");
+    await user.click(button("+ Add vendor"));
     const dialog = await screen.findByRole("dialog");
     await user.type(within(dialog).getByLabelText(/^Vendor name/), "Frito-Lay");
     await user.click(within(dialog).getByRole("button", { name: "Add vendor" }));
@@ -351,7 +351,7 @@ describe("entering a paper invoice", () => {
   it("offers no new vendor without the Price book's Edit", () => {
     signInAs({ without: ["catalog.update"] });
     openPaper();
-    expect(screen.queryByRole("option", { name: "+ New vendor" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "+ Add vendor" })).toBeNull();
   });
 
   it("says why the server refused, at the box it is about", async () => {
@@ -425,7 +425,7 @@ describe("step by step", () => {
     await waitFor(() => expect(button("Chips: change")).toHaveFocus());
     expect(button("Next: check the list")).toBeInTheDocument();
     // One without a UPC on the paper.
-    await user.click(button("+ New item"));
+    await user.click(button("+ Add new item"));
     dialog = await popup();
     await user.type(field(dialog, "Item name"), "Lids");
     await user.type(field(dialog, "UPC"), "55{Enter}");
@@ -447,7 +447,7 @@ describe("step by step", () => {
     expect(screen.getByText("Add the first item")).toBeInTheDocument();
     expect(screen.getByText("Step 2: put the items in, then save")).toBeInTheDocument();
     expect(scanBox()).toHaveFocus();
-    expect(button("+ New item")).toBeInTheDocument();
+    expect(button("+ Add new item")).toBeInTheDocument();
     expect(box("Total on the paper")).toBeInTheDocument();
   });
 
@@ -525,7 +525,7 @@ describe("step by step", () => {
   it("counts what goes back apart, and has no place for a charge", async () => {
     const user = start();
     openNew();
-    await user.click(button("+ Delivery, deposit or other charge"));
+    await user.click(button("+ Add delivery, deposit or other charge"));
     await user.type(await screen.findByLabelText("What the charge is for"), "Delivery");
     await user.click(button("Scan many at once"));
     expect(screen.getByText("Scan the first item")).toBeInTheDocument();
@@ -667,7 +667,7 @@ describe("the scan box", () => {
       lookupScanCode.mockResolvedValue(scanOf({ code: "101" }));
       const user = start();
       openNew();
-      await user.click(button("+ New item"));
+      await user.click(button("+ Add new item"));
       const dialog = await popup();
       await user.type(field(dialog, "Item name"), "Blue cup");
       await user.type(field(dialog, "Sells at"), "1.5");
@@ -691,11 +691,11 @@ describe("the scan box", () => {
       departmentList = departmentList.map((d) => ({ ...d, pos_codes: [] }));
       const user = start();
       openNew();
-      await user.click(button("+ New item"));
+      await user.click(button("+ Add new item"));
       const dialog = await popup();
       await user.type(field(dialog, "Item name"), "Blue cup");
-      await user.selectOptions(field(dialog, "Department"), "+ New department");
-      const add = within(await screen.findByRole("dialog", { name: "Add a department" }));
+      await user.click(dialog.getByRole("button", { name: "+ Add department" }));
+      const add = within(await screen.findByRole("dialog", { name: "Add department" }));
       await user.type(add.getByRole("textbox", { name: /^Name/ }), "Cups");
       await user.selectOptions(add.getByRole("combobox", { name: /^Department type/ }), "merchandise");
       const save = add.getByRole("button", { name: "Add department" });
@@ -711,11 +711,11 @@ describe("the scan box", () => {
     it("closed again, the cursor is back where it was", async () => {
       const user = start();
       openNew();
-      await user.click(button("+ New item"));
+      await user.click(button("+ Add new item"));
       const dialog = await popup();
       expect(field(dialog, "Item name")).toHaveFocus();
       await user.click(dialog.getByRole("button", { name: "Cancel" }));
-      await waitFor(() => expect(button("+ New item")).toHaveFocus());
+      await waitFor(() => expect(button("+ Add new item")).toHaveFocus());
       // From the search: the name is still in the box.
       await user.type(scanBox(), "Blue cup");
       await user.click(await screen.findByRole("button", { name: '+ Add "Blue cup" as a new item' }));
@@ -728,7 +728,7 @@ describe("the scan box", () => {
     it("asks for what is missing, and a scan goes in its number", async () => {
       const user = start();
       openNew();
-      await user.click(button("+ New item"));
+      await user.click(button("+ Add new item"));
       const dialog = await popup();
       await user.click(dialog.getByRole("button", { name: "Add to invoice" }));
       expect(dialog.getByText("Type the item's name.")).toBeInTheDocument();
@@ -753,7 +753,7 @@ describe("the scan box", () => {
       const user = start();
       openNew();
       await user.type(scanBox(), COLA);
-      await user.click(button("+ New item"));
+      await user.click(button("+ Add new item"));
       const dialog = await popup();
       expect(field(dialog, "UPC")).toHaveValue(COLA);
       await user.type(field(dialog, "Item name"), "Kola");
@@ -769,7 +769,7 @@ describe("the scan box", () => {
     it("another number after that is asked anew; no answer keeps the popup", async () => {
       const user = start();
       openNew();
-      await user.click(button("+ New item"));
+      await user.click(button("+ Add new item"));
       const dialog = await popup();
       await user.type(field(dialog, "Item name"), "Lids");
       const number = field(dialog, "UPC");
@@ -795,7 +795,7 @@ describe("the scan box", () => {
       lookupScanCode.mockReturnValueOnce(new Promise((resolve) => { done = resolve; }));
       const user = start();
       openNew();
-      await user.click(button("+ New item"));
+      await user.click(button("+ Add new item"));
       const dialog = await popup();
       await user.type(field(dialog, "Item name"), "Lids");
       await user.type(field(dialog, "UPC"), "102{Enter}");
@@ -816,7 +816,7 @@ describe("the scan box", () => {
       await scan(user, "101");
       await waitFor(() => expect(lines()).toHaveLength(1));
       for (const [name, by] of [["Lids", "Add to invoice"], ["Tops", "Add Lids"]]) {
-        await user.click(button("+ New item"));
+        await user.click(button("+ Add new item"));
         const dialog = await popup();
         await user.type(field(dialog, "Item name"), name);
         await user.type(field(dialog, "UPC"), "101");
@@ -1448,7 +1448,7 @@ describe("the lines", () => {
     await user.keyboard(".5");
     expect(box("Cola 12oz: cost")).toHaveValue("30.5");
     // Words are not marked.
-    await user.click(button("+ Delivery, deposit or other charge"));
+    await user.click(button("+ Add delivery, deposit or other charge"));
     await user.type(box("What the charge is for"), "Fuel");
     await user.click(scanBox());
     await user.click(box("What the charge is for"));
@@ -1473,7 +1473,7 @@ describe("the lines", () => {
   it("writes a delivery or a deposit as a charge", async () => {
     const user = start();
     openNew();
-    await user.click(button("+ Delivery, deposit or other charge"));
+    await user.click(button("+ Add delivery, deposit or other charge"));
     // Ready to type what it is for.
     await waitFor(() => expect(box("What the charge is for")).toHaveFocus());
     await user.type(await screen.findByLabelText("What the charge is for"), "Delivery");
@@ -1489,7 +1489,7 @@ describe("the lines", () => {
   it("a charge without a word is removed as a charge", async () => {
     const user = start();
     openNew();
-    await user.click(button("+ Delivery, deposit or other charge"));
+    await user.click(button("+ Add delivery, deposit or other charge"));
     await user.type(box("Charge: cost"), "4.5");
     await user.click(button("Remove Charge"));
     expect(await screen.findByText("Charge removed.")).toBeInTheDocument();
@@ -1502,7 +1502,7 @@ describe("the lines", () => {
     const user = start();
     openNew();
     await scan(user, COLA);
-    await user.click(button("+ Delivery, deposit or other charge"));
+    await user.click(button("+ Add delivery, deposit or other charge"));
     await user.click(button("Save"));
     await waitFor(() => expect(createInvoice.mock.calls[0][0].lines).toHaveLength(1));
   });
@@ -1660,14 +1660,14 @@ describe("new items", () => {
     await openItem(user, NEW);
     const dialog = await popup();
     await user.type(field(dialog, "Item name"), "Marlboro Gold");
-    await user.selectOptions(field(dialog, "Department"), "+ New department");
-    const add = within(await screen.findByRole("dialog", { name: "Add a department" }));
+    await user.click(dialog.getByRole("button", { name: "+ Add department" }));
+    const add = within(await screen.findByRole("dialog", { name: "Add department" }));
     await user.type(add.getByRole("textbox", { name: /^Name/ }), "Cigarettes");
     await user.selectOptions(add.getByRole("combobox", { name: /^Department type/ }), "merchandise");
     const save = add.getByRole("button", { name: "Add department" });
     await waitFor(() => expect(save).toBeEnabled());
     await user.click(save);
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add a department" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add department" })).toBeNull());
     expect(createDepartment.mock.calls[0][0]).toMatchObject({ name: "Cigarettes" });
     // The item's own popup is still open, and nothing in it was sent.
     expect(field(dialog, "Item name")).toHaveValue("Marlboro Gold");
@@ -1682,8 +1682,7 @@ describe("new items", () => {
     const { unmount } = openNew();
     await scan(user, NEW);
     await openItem(user, NEW);
-    expect(within(field(await popup(), "Department")).getAllByRole("option").map((o) => o.textContent))
-      .toEqual(["Pick one", "+ New department"]);
+    expect((await popup()).getByRole("button", { name: "+ Add department" })).toBeInTheDocument();
     unmount();
     signInAs({ without: ["departments.create"] });
     openNew();

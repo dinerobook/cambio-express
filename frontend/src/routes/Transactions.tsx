@@ -148,7 +148,7 @@ export default function Transactions() {
   const showsMoney = tab.key !== "void" && tab.key !== "no_sale";
 
   return (
-    <PageShell maxWidth="92rem">
+    <PageShell>
       <TransactionsHeader start={filters.params.start} end={filters.params.end} />
 
       {/* The kit filter bar: search first, then the range, on one row. */}
@@ -181,7 +181,7 @@ export default function Transactions() {
               label={t("posTx.totalRung")}
               value={fmtMoney2(data.total_grand)}
               tone="positive"
-              sub={tab.key ? t(tab.label, { count: fmtNumber(data.total) }) : undefined}
+              sub={tab.key ? t(tab.label) : undefined}
             />
           )}
           <KpiCard
@@ -204,8 +204,9 @@ export default function Transactions() {
               key={x.key || "all"}
               active={tab.key === x.key}
               onClick={() => filters.setParam("tab", x.key)}
+              count={counts && (counts[x.count] ?? 0)}
             >
-              {t(x.label, { count: counts ? fmtNumber(counts[x.count] ?? 0) : "—" })}
+              {t(x.label)}
             </TabsButton>
           ))}
         </TabsBar>

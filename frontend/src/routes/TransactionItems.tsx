@@ -173,7 +173,7 @@ export default function TransactionItems() {
     : null;
 
   return (
-    <PageShell maxWidth="92rem">
+    <PageShell>
       <TransactionsHeader
         start={filters.params.start} end={filters.params.end}
         current={t("posTx.viewItems")}
@@ -200,7 +200,7 @@ export default function TransactionItems() {
             value={filters.params.department}
             onChange={(e) => filters.setParam("department", e.target.value)}
           >
-            <option value="">{t("posItems.allDepartments")}</option>
+            <option value="">{t("pb.all")}</option>
             {/* Every number rung in the range; an unmapped one by its number. */}
             {data?.departments.map((d) => (
               <option key={d.code} value={d.code}>

@@ -9,9 +9,9 @@ import {
 } from "../api/fuel";
 import {
   Alert, Button, ButtonLink, Card, ConfirmDialog, EmptyState, ErrorState, Field, InfoTip, Input,
-  Loading, PageShell, PeriodStepper, Pill, Textarea, useToast,
+  Loading, PageHeader, PageShell, PeriodStepper, Pill, Textarea, useToast,
 } from "../components/ui";
-import { DayStepLabel, DayToolbar } from "../components/DayBookChrome";
+import { DayStepLabel } from "../components/DayBookChrome";
 import { FuelTabs } from "../components/FuelTabs";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { RegisterFigure } from "../components/RegisterFigure";
@@ -23,6 +23,7 @@ import { fmtMoney2, fmtQuantity } from "../lib/formatters";
 import { useInTurn } from "../lib/useInTurn";
 import { useUnsavedGuard } from "../lib/useUnsavedGuard";
 import { useT } from "../i18n";
+import { navWord } from "../i18n/navWords";
 import styles from "./FuelDay.module.css";
 
 // /app/fuel?date=YYYY-MM-DD — the fuel book for one day.
@@ -259,26 +260,31 @@ export default function FuelDay() {
   const notFound = error instanceof ApiError && error.status === 404;
 
   return (
-    <PageShell gap="1rem">
-      <DayToolbar
-        lead={<PageCrumbs current={formatDayLabel(day)} />}
-        // Never "Saved" beside a row that was not.
-        trail={savedAt && failed.size === 0 ? (
-          <Pill tone="accent">{t("daily.savedAt", { time: formatTime(savedAt) })}</Pill>
-        ) : null}
-      >
-        <PeriodStepper
-          unit="day"
-          variant="chevrons"
-          arrowKeys
-          onPrev={() => { void goToDay(addDaysIso(day, -1)); }}
-          onNext={() => { void goToDay(addDaysIso(day, 1)); }}
-          onToday={day === todayIso() ? undefined : () => { void goToDay(todayIso()); }}
-        >
-          <DayStepLabel>{formatDayLabel(day)}</DayStepLabel>
-        </PeriodStepper>
-      </DayToolbar>
-
+    <PageShell>
+      <PageCrumbs current={formatDayLabel(day)} />
+      {/* The day is picked in the header, so the Fuel tabs stay where
+          they are on every tab. */}
+      <PageHeader
+        title={navWord("Fuel")} tip={t("fuel.tip")}
+        actions={(
+          <>
+            {/* Never "Saved" beside a row that was not. */}
+            {savedAt && failed.size === 0 && (
+              <Pill tone="accent">{t("daily.savedAt", { time: formatTime(savedAt) })}</Pill>
+            )}
+            <PeriodStepper
+              unit="day"
+              variant="chevrons"
+              arrowKeys
+              onPrev={() => { void goToDay(addDaysIso(day, -1)); }}
+              onNext={() => { void goToDay(addDaysIso(day, 1)); }}
+              onToday={day === todayIso() ? undefined : () => { void goToDay(todayIso()); }}
+            >
+              <DayStepLabel>{formatDayLabel(day)}</DayStepLabel>
+            </PeriodStepper>
+          </>
+        )}
+      />
       <FuelTabs />
 
       {isLoading && <Loading />}

@@ -2,8 +2,8 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import PriceBook from "../routes/PriceBook";
 import { PriceChecksTab } from "./PriceChecksTab";
-import { StockTab } from "./StockTab";
 import type { StockList } from "../api/catalog";
 import { callsTo, mockFetch } from "../test/fetchMock";
 import { renderRoute, signInAs } from "../test/renderRoute";
@@ -30,18 +30,26 @@ const DEPARTMENTS = { "GET /api/v2/dayclose/departments": { body: { departments:
 beforeEach(() => signInAs());
 afterEach(() => vi.unstubAllGlobals());
 
+/** The tab on its page: its button stands in the page header. */
+const renderStock = () => renderRoute(<PriceBook />, {
+  path: "/price-book", at: "/price-book?tab=stock",
+});
+
 describe("Stock", () => {
   it("tells a brand new store how to begin", async () => {
     mockFetch({ ...DEPARTMENTS, [`GET ${API}/stock`]: { body: EMPTY } });
-    renderRoute(<StockTab />);
+    renderStock();
     expect(await screen.findByText("No item has been counted yet")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Count stock" }));
+    // In the page header and in the empty list.
+    const count = screen.getAllByRole("link", { name: "Count stock" });
+    expect(count).toHaveLength(2);
+    await userEvent.click(count[1]);
     expect(screen.getByText("Navigated to /price-book/count")).toBeInTheDocument();
   });
 
   it("shows what is left, what runs low and what cannot be", async () => {
     const calls = mockFetch({ ...DEPARTMENTS, [`GET ${API}/stock`]: { body: LIST } });
-    renderRoute(<StockTab />);
+    renderStock();
     const cola = (await screen.findByText("Cola 12oz")).closest("tr")!;
     expect(cola).toHaveTextContent("Running low");
     expect(screen.getByText("Chips").closest("tr")).toHaveTextContent("Count again");
@@ -54,7 +62,7 @@ describe("Stock", () => {
   it("someone who only looks gets no count button", async () => {
     signInAs({ without: ["catalog.update"] });
     mockFetch({ ...DEPARTMENTS, [`GET ${API}/stock`]: { body: LIST } });
-    renderRoute(<StockTab />);
+    renderStock();
     await screen.findByText("Cola 12oz");
     expect(screen.queryByRole("link", { name: "Count stock" })).toBeNull();
   });

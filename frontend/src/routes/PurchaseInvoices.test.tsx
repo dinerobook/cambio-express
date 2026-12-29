@@ -193,7 +193,8 @@ describe("the list", () => {
     list = { data: { rows: [], total: 0, page: 1, total_pages: 0, counts: NONE } };
     open();
     expect(screen.getByText("No invoices yet")).toBeInTheDocument();
-    expect(screen.getAllByRole("link", { name: "+ Add invoice" })).toHaveLength(1);
+    // In the page header, where it always is, and as the next step.
+    expect(screen.getAllByRole("link", { name: "+ Add invoice" })).toHaveLength(2);
     expect(screen.queryByRole("tab", { name: /^To verify/ })).toBeNull();
   });
 

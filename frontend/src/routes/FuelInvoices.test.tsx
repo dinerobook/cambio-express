@@ -54,7 +54,7 @@ describe("Fuel invoices", () => {
   it("adds an invoice: tank grades only, cost per gallon worked out, cents sent", async () => {
     const calls = mockFetch(routes());
     renderRoute(<FuelInvoices />, { path: "/fuel/invoices" });
-    await userEvent.click(await screen.findByRole("button", { name: "Add invoice" }));
+    await userEvent.click(await screen.findByRole("button", { name: "+ Add invoice" }));
     const dialog = within(await screen.findByRole("dialog"));
     expect(dialog.queryByLabelText("Net gallons of Plus")).not.toBeInTheDocument();
     await userEvent.type(dialog.getByLabelText("Payee"), "SC Fuels");
@@ -73,7 +73,7 @@ describe("Fuel invoices", () => {
   it("asks for at least one grade's gallons", async () => {
     const calls = mockFetch(routes());
     renderRoute(<FuelInvoices />, { path: "/fuel/invoices" });
-    await userEvent.click(await screen.findByRole("button", { name: "Add invoice" }));
+    await userEvent.click(await screen.findByRole("button", { name: "+ Add invoice" }));
     const dialog = within(await screen.findByRole("dialog"));
     await userEvent.click(dialog.getByRole("button", { name: "Save" }));
     expect(dialog.getByText("Give the gallons of at least one grade.")).toBeInTheDocument();
@@ -94,7 +94,7 @@ describe("Fuel invoices", () => {
     mockFetch(routes());
     renderRoute(<FuelInvoices />, { path: "/fuel/invoices" });
     await screen.findByText("IN-958583");
-    expect(screen.getByRole("button", { name: "Add invoice" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "+ Add invoice" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
   });
 
@@ -113,7 +113,7 @@ describe("Fuel invoices", () => {
     mockFetch(routes());
     renderRoute(<FuelInvoices />, { path: "/fuel/invoices" });
     await screen.findByText("IN-958583");
-    expect(screen.queryAllByRole("button", { name: "Add invoice" })).toHaveLength(shown.add ? 1 : 0);
+    expect(screen.queryAllByRole("button", { name: "+ Add invoice" })).toHaveLength(shown.add ? 1 : 0);
     expect(screen.queryAllByRole("button", { name: "Delete" })).toHaveLength(shown.remove ? 1 : 0);
     await userEvent.click(screen.getByText("IN-958583"));
     const opened = within(await screen.findByRole("dialog"));
@@ -124,7 +124,7 @@ describe("Fuel invoices", () => {
     signInAs({ role: "employee", permissions: ["fuel_invoices.read", "fuel_invoices.create"] });
     mockFetch(routes());
     renderRoute(<FuelInvoices />, { path: "/fuel/invoices" });
-    await userEvent.click(await screen.findByRole("button", { name: "Add invoice" }));
+    await userEvent.click(await screen.findByRole("button", { name: "+ Add invoice" }));
     const dialog = within(await screen.findByRole("dialog"));
     expect(dialog.getByRole("button", { name: "Save" })).toBeEnabled();
     expect(dialog.getByLabelText("Net gallons of Regular")).toBeEnabled();
@@ -183,7 +183,7 @@ describe("Fuel invoices", () => {
     mockFetch(routes());
     renderRoute(<FuelInvoices />, { path: "/fuel/invoices" });
     await screen.findByText("IN-958583");
-    await userEvent.click(screen.getByRole("button", { name: "Agregar factura" }));
+    await userEvent.click(screen.getByRole("button", { name: "+ Agregar factura" }));
     await screen.findByRole("dialog");
     expect(englishLeftovers(document.body, ["fuel."])).toEqual([]);
   });

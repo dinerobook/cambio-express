@@ -154,7 +154,7 @@ describe("Retail P&L", () => {
     const calls = mockFetch(routes());
     show();
     await screen.findAllByText("$2,050.00");
-    await userEvent.click(screen.getByRole("button", { name: "Add an amount" }));
+    await userEvent.click(screen.getByRole("button", { name: "+ Add amount" }));
     const dialog = within(await screen.findByRole("dialog"));
     await userEvent.click(dialog.getByRole("button", { name: "Save" }));
     expect(dialog.getByText("Pick what the money was for.")).toBeInTheDocument();
@@ -249,7 +249,7 @@ describe("Retail P&L", () => {
     mockFetch(routes());
     show();
     await screen.findAllByText("$2,050.00");
-    for (const name of ["Add an amount", "Change", "Leave out", "Delete", "Count Water"]) {
+    for (const name of ["+ Add amount", "Change", "Leave out", "Delete", "Count Water"]) {
       expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
     }
   });
@@ -262,7 +262,7 @@ describe("Retail P&L", () => {
     const calls = mockFetch(routes());
     show();
     await screen.findAllByText("$2,050.00");
-    await userEvent.click(screen.getByRole("button", { name: "Add an amount" }));
+    await userEvent.click(screen.getByRole("button", { name: "+ Add amount" }));
     const dialog = within(await screen.findByRole("dialog"));
     await userEvent.selectOptions(
       dialog.getByLabelText(/What was it for/), "Rent, payroll or something else…",
@@ -308,7 +308,7 @@ describe("Retail P&L", () => {
     second.unmount();
     mockFetch(withPl({ fuel: { ...fuel, has_invoices: false } }));
     show();
-    expect(await screen.findByText(/Type the fuel bill with “Add an amount”/)).toBeInTheDocument();
+    expect(await screen.findByText(/Type the fuel bill with “\+ Add amount”/)).toBeInTheDocument();
   });
 
   it("keeps the line of a fuel cost changed to nothing", async () => {
@@ -349,7 +349,7 @@ describe("Retail P&L", () => {
     show("/retail-pl?from=2026-10-01&to=2026-11-30");
     expect(await screen.findByText("No expenses yet.")).toBeInTheDocument();
     expect(await screen.findByText("Nothing typed for these days.")).toBeInTheDocument();
-    expect(document.body.textContent).not.toMatch(/Add an amount|show one whole month/);
+    expect(document.body.textContent).not.toMatch(/Add amount|show one whole month/);
     expect(screen.getByText(/Nov 29, 2026/)).toBeInTheDocument();
     expect(screen.getByText(/pick one in/).textContent).toMatch(/Reconcile/);
   });
@@ -371,7 +371,7 @@ describe("Retail P&L", () => {
     show();
     await screen.findAllByText("$2,050.00");
     expect(englishLeftovers(document.body, ["rpl."])).toEqual([]);
-    await userEvent.click(screen.getByRole("button", { name: "Agregar un monto" }));
+    await userEvent.click(screen.getByRole("button", { name: "+ Agregar monto" }));
     await screen.findByRole("dialog");
     expect(englishLeftovers(document.body, ["rpl."])).toEqual([]);
   });

@@ -1,0 +1,15 @@
+/* A picker and the button that adds to its list (PickOrAdd.tsx). */
+
+.pick {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.5rem;
+  align-items: start;
+}
+
+/* Beside the box, not beside its label: the label's line plus the
+   field's own gap; as tall as the box. */
+.add {
+  margin-top: 1.685rem;
+  min-height: 2.75rem !important;
+}

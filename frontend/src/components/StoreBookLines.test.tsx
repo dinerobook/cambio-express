@@ -73,7 +73,7 @@ afterEach(() => { vi.unstubAllGlobals(); setLanguage("en"); });
 describe("Add line", () => {
   it("asks a name and whether it is sales, on the card that was pressed", async () => {
     const calls = open("sales");
-    const dialog = await press("Add line");
+    const dialog = await press("+ Add line");
     await userEvent.type(await dialog.findByLabelText(/^Name/), "Propane");
     expect(dialog.getByRole("checkbox", { name: "Count it as sales on the Retail P&L" })).toBeChecked();
     // Out's ready-made ones are not offered on In.
@@ -89,7 +89,7 @@ describe("Add line", () => {
 
   it("a ready-made one fills the form and keeps its own kind of money", async () => {
     const calls = open("sales");
-    const dialog = await press("Add line");
+    const dialog = await press("+ Add line");
     await userEvent.click(await dialog.findByRole("button", { name: "Owner put in" }));
     // The owner's own money is no sale.
     expect(dialog.getByRole("checkbox")).not.toBeChecked();
@@ -100,7 +100,7 @@ describe("Add line", () => {
 
   it("on Out it is an expense only when the person says so", async () => {
     const calls = open("tenders");
-    const dialog = await press("Add line");
+    const dialog = await press("+ Add line");
     await userEvent.click(await dialog.findByRole("button", { name: "Bank deposit" }));
     expect(dialog.getByText("Cash taken to the bank.")).toBeInTheDocument();
     const box = dialog.getByRole("checkbox", { name: "Count it as an expense on the Retail P&L" });
@@ -114,7 +114,7 @@ describe("Add line", () => {
   it("says why a name was refused, and keeps it", async () => {
     open("tenders", { [`POST ${URL}`]: {
       status: 422, body: { detail: "There is already a line named 'Cards'." } } });
-    const dialog = await press("Add line");
+    const dialog = await press("+ Add line");
     await userEvent.type(await dialog.findByLabelText(/^Name/), "Cards");
     await userEvent.click(dialog.getByRole("button", { name: "Add line" }));
     expect(await dialog.findByRole("alert")).toHaveTextContent("Cards");
@@ -125,7 +125,7 @@ describe("Add line", () => {
     const calls = open("tenders", { [`GET ${URL}`]: { body: {
       ...ALL, lines: LINES.map((l) => (l.key === "line:7" ? { ...l, hidden: true } : l)),
     } } });
-    const dialog = await press("Add line");
+    const dialog = await press("+ Add line");
     await userEvent.type(await dialog.findByLabelText(/^Name/), "rent  PAID");
     await userEvent.click(dialog.getByRole("button", { name: "Add line" }));
     await waitFor(() => expect(callsTo(calls, `PATCH ${URL}/line%3A7`)).toHaveLength(1));
@@ -193,7 +193,7 @@ describe("Edit lines", () => {
   it("reads in Spanish", async () => {
     setLanguage("es");
     open("tenders");
-    const add = await press("Agregar línea");
+    const add = await press("+ Agregar línea");
     expect(await add.findByText("Básico")).toBeInTheDocument();
     expect(englishLeftovers(screen.getByRole("dialog"), ["sbLines."])).toEqual([]);
     await userEvent.click(add.getByRole("button", { name: "Cancelar" }));

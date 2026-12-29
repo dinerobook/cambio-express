@@ -70,7 +70,7 @@ export default function AddPaymentType({
   }
 
   return (
-    <Modal open onClose={onClose} disabled={busy} title={t("pay.add")}>
+    <Modal open onClose={onClose} disabled={busy} title={t("pay.addTitle")}>
       <form onSubmit={onSubmit} className="ds-form">
         {error && <Alert tone="error">{error}</Alert>}
         <Alert tone="info">{t("pay.add.where")}</Alert>
@@ -116,7 +116,7 @@ export default function AddPaymentType({
             {t("pay.addAnother")}
           </Button>
           <Button type="submit" busy={busy} disabled={busy || !ready}>
-            {t("pay.add")}
+            {t("pay.addTitle")}
           </Button>
         </ModalActions>
       </form>

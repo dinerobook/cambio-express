@@ -22,17 +22,6 @@
   color: var(--db-warning);
 }
 
-.forAll {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.35rem 0.6rem;
-}
-
-.forAll :global(.ds-select) {
-  width: 12rem;
-}
-
 .start {
   margin-left: auto;
 }

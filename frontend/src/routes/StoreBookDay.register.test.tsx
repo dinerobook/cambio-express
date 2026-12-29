@@ -157,7 +157,7 @@ describe("Store daily book: a line that is off", () => {
     renderPage();
     expect(await screen.findByText("Cards (switched off)")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Switch on Cards" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Add line" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "+ Add line" })).toBeNull();
     setCurrentIdentity(TEST_ADMIN as never);
   });
 });

@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { fetchStockPage, useStock, type StockRow } from "../api/catalog";
@@ -9,17 +10,18 @@ import type { ItemArrival } from "../lib/itemForm";
 import { hasPermission } from "../lib/permissions";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
 import {
-  Button, ButtonLink, Card, Checkbox, DataTable, EmptyState, Field, Input,
-  KpiCard, KpiGrid, Pill, Section, Select, type DataColumn,
+  Card, Checkbox, DataTable, EmptyState, Field, Input, KpiCard, KpiGrid, Pill,
+  Select, type DataColumn,
 } from "./ui";
 import { t, useT } from "../i18n";
-
-const COUNT = "/price-book/count";
 
 /** Price book → Stock: every item somebody counted, and how many are
  *  left now (the last count, plus what was bought, minus what the
  *  register sold). */
-export function StockTab() {
+export function StockTab({ add }: {
+  /** "Count stock", for the empty list. */
+  add: ReactNode;
+}) {
   useT(); // re-render on a language switch
   const navigate = useNavigate();
   const canManage = hasPermission("catalog", "update");
@@ -34,25 +36,16 @@ export function StockTab() {
   const departments = useDepartments();
   const data = stock.data;
   const filtered = Boolean(q || departmentId || low);
-  const countButton = (
-    <ButtonLink to={COUNT} tone="primary" size="sm">
-      {t("count.title")}
-    </ButtonLink>
-  );
 
   if (data && data.total === 0 && !filtered) {
     return (
-      <Section title={t("pb.tabStock")}>
-        <Card>
-          <EmptyState
-            title={t("stock.none")}
-            body={t(canManage ? "stock.noneBody" : "stock.noneView")}
-            cta={canManage && (
-              <Button onClick={() => navigate(COUNT)}>{t("count.title")}</Button>
-            )}
-          />
-        </Card>
-      </Section>
+      <Card>
+        <EmptyState
+          title={t("stock.none")}
+          body={t(canManage ? "stock.noneBody" : "stock.noneView")}
+          cta={add}
+        />
+      </Card>
     );
   }
 
@@ -90,10 +83,7 @@ export function StockTab() {
   ];
 
   return (
-    <Section
-      title={t("pb.tabStock")} tip={t("stock.tip")}
-      actions={canManage ? countButton : undefined}
-    >
+    <>
       {data && (
         <KpiGrid>
           <KpiCard
@@ -167,7 +157,7 @@ export function StockTab() {
           }}
         />
       </Card>
-    </Section>
+    </>
   );
 }
 

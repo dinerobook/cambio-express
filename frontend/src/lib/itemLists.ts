@@ -10,11 +10,11 @@ export type ItemListKind = "category" | "group";
 export type ItemListRow = Category | PriceGroup;
 
 export const LIST_WORDS: Record<ItemListKind, Record<
-  "tab" | "tip" | "add" | "addTitle" | "name" | "none" | "noneBody"
+  "tab" | "one" | "tip" | "add" | "addTitle" | "name" | "none" | "noneBody"
   | "loadFailed" | "deleteBody" | "change" | "gone", MessageKey
 >> = {
   category: {
-    tab: "pb.tabCategories", tip: "itemList.categoryTip",
+    tab: "pb.tabCategories", one: "item.category", tip: "itemList.categoryTip",
     add: "itemList.addCategory", addTitle: "itemList.addCategoryTitle",
     name: "itemList.categoryName", none: "itemList.noCategories",
     noneBody: "itemList.noCategoriesBody",
@@ -23,7 +23,7 @@ export const LIST_WORDS: Record<ItemListKind, Record<
     change: "itemList.changeName", gone: "itemList.categoryGone",
   },
   group: {
-    tab: "pb.tabGroups", tip: "itemList.groupTip",
+    tab: "pb.tabGroups", one: "item.priceGroup", tip: "itemList.groupTip",
     add: "itemList.addGroup", addTitle: "itemList.addGroupTitle",
     name: "itemList.groupName", none: "itemList.noGroups",
     noneBody: "itemList.noGroupsBody",

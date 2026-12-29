@@ -79,25 +79,19 @@ function Boxes({ item, onChange, gap, startsLower = false, children }: {
       {loaded.data != null && !canPick && (
         <p className={`ds-muted ${styles.note}`}>{t("item.departmentsByOthers")}</p>
       )}
-      <div className={styles.pair}>
-        {canPick && (
-          <Field
-            label={t("dept.colDepartment")}
-            error={gap === "department" ? t("invForm.departmentNeeded") : undefined}
-          >
-            <DepartmentPicker
-              value={item.departmentId}
-              onPick={(departmentId) => onChange({ departmentId })}
-            />
-          </Field>
-        )}
-        <MoneyInput
-          label={t("invForm.sellsAt")} value={item.price} fullWidth
-          onChange={(price) => onChange({ price })}
-          error={gap === "wrongPrice" ? t("invForm.tooMuch")
-            : gap === "price" ? t("invForm.priceNeeded") : undefined}
+      {canPick && (
+        <DepartmentPicker
+          label={t("dept.colDepartment")} value={item.departmentId}
+          onPick={(departmentId) => onChange({ departmentId })}
+          error={gap === "department" ? t("invForm.departmentNeeded") : undefined}
         />
-      </div>
+      )}
+      <MoneyInput
+        label={t("invForm.sellsAt")} value={item.price} fullWidth
+        onChange={(price) => onChange({ price })}
+        error={gap === "wrongPrice" ? t("invForm.tooMuch")
+          : gap === "price" ? t("invForm.priceNeeded") : undefined}
+      />
     </>
   );
 }
@@ -210,7 +204,7 @@ export function InvoiceNewItem({
   return (
     <Modal
       open={draft != null} disabled={busy} onClose={onClose} focusAfter={focusAfter}
-      title={t("invForm.newItem")}
+      title={t("itemList.newItemTitle")}
     >
       {draft != null && (
         <NewItemForm

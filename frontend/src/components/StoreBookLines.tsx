@@ -252,7 +252,7 @@ function LineForm({
           {t("common.cancel")}
         </Button>
         <Button type="submit" busy={busy} disabled={busy || !name.trim()}>
-          {t(line ? "common.save" : "sbLines.add")}
+          {t(line ? "common.save" : "sbLines.addSubmit")}
         </Button>
       </ModalActions>
     </form>
