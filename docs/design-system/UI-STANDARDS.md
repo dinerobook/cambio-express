@@ -1294,6 +1294,7 @@ Departments and Chart of accounts) does the same thing in the same way;
 | Where Add is | `PageHeader actions`, for the tab that is open, with Import / Count stock before it, always there. An empty list shows it once more in its middle (`emptyCta`, `EmptyState cta`), at the same size. A second list on a page has its own Add at its `Section` title; the Daily book's "+ Add line" stands under its column |
 | Titles | one `h1`, the sidebar's name. A page with tabs keeps that one title on every tab, and a tab's list has no title of its own that says the tab again. The (i) is the kit's `tip` (`PageHeader`, `TabsBar`, `Section`, `Field`), never an `<InfoTip>` put into a title by hand |
 | Width | `<PageShell>` with no `maxWidth` |
+| Day by day, month by month | `<PeriodStepper variant="chevrons">`: the same two arrows on the Daily book, the Fuel book and the Retail P&L |
 | A list's tools | one row (§7 "Filter bar"): "Search" over the box, its hint says what it looks through ("UPC or name"), with no "Search ..." and no dots; each filter has its label and starts with "All" |
 | Tab counts | `<TabsButton count>`, `todo` when they wait for the person; never "(3)" typed into the name |
 | Empty lists | a title with no full stop, one sentence of what to do, the button. A list that never had anything shows no search or filters over it |

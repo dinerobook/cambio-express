@@ -84,7 +84,7 @@ export default function StoreBookMonth() {
         subtitle={formatMonthYear(year, month)}
         actions={
           <PeriodStepper
-            unit="month"
+            unit="month" variant="chevrons"
             onPrev={() => shift(-1)}
             onNext={() => shift(1)}
           >

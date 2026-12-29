@@ -65,13 +65,13 @@ describe("SuperadminStarterLines", () => {
     expect(lottery.getByText("Offered only to a store without a register")).toBeInTheDocument();
     expect(screen.getAllByText(/Offered only/)).toHaveLength(1);
     expect(screen.getByRole("heading", { name: "Advanced" })).toBeInTheDocument();
-    expect(screen.getByText("No lines at this level yet.")).toBeInTheDocument();
+    expect(screen.getByText("No lines at this level yet")).toBeInTheDocument();
   });
 
   it("adds a line to In or Out", async () => {
     const calls = mockFetch(routes());
     open();
-    await userEvent.click(await screen.findByRole("button", { name: "Add starting line" }));
+    await userEvent.click(await screen.findByRole("button", { name: "+ Add starting line" }));
     const dialog = within(await screen.findByRole("dialog"));
     await userEvent.type(dialog.getByLabelText(/^Name/), "Money orders");
     await userEvent.selectOptions(dialog.getByLabelText("Level"), "more");
@@ -79,7 +79,7 @@ describe("SuperadminStarterLines", () => {
     expect(within(column).getAllByRole("option").map((o) => o.textContent)).toEqual(["In", "Out"]);
     await userEvent.selectOptions(column, "tenders");
     await userEvent.type(dialog.getByLabelText("Explanation"), "Sold here.");
-    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Add starting line" }));
     await waitFor(() => expect(callsTo(calls, `POST ${URL}`)).toHaveLength(1));
     expect(callsTo(calls, `POST ${URL}`)[0].body).toEqual({
       level: "more", name: "Money orders", column: "tenders",
@@ -119,7 +119,7 @@ describe("SuperadminStarterLines", () => {
     mockFetch(routes());
     open();
     expect(await screen.findByText("Bank deposit")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Add starting line" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "+ Add starting line" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Open Bank deposit" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
   });
@@ -129,10 +129,10 @@ describe("SuperadminStarterLines", () => {
       [`POST ${URL}`]: { status: 422, body: { detail: "The list already has a line with that name." } },
     }));
     open();
-    await userEvent.click(await screen.findByRole("button", { name: "Add starting line" }));
+    await userEvent.click(await screen.findByRole("button", { name: "+ Add starting line" }));
     const dialog = within(await screen.findByRole("dialog"));
     await userEvent.type(dialog.getByLabelText(/^Name/), "Bank deposit");
-    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Add starting line" }));
     expect(await dialog.findByText("The list already has a line with that name."))
       .toBeInTheDocument();
   });

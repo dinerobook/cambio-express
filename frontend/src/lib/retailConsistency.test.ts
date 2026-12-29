@@ -21,7 +21,7 @@ const RETAIL_PAGES = [
   "PurchaseInvoices", "PurchaseInvoiceForm", "Transactions", "TransactionItems",
   "TransactionDetail", "ItemMovement", "Departments", "StoreBookAccounts",
   "StoreBookMonth", "StoreBookDay", "FuelDay", "FuelInvoices", "FuelPayments",
-  "FuelGrades", "RetailPL", "SuperadminProducts",
+  "FuelGrades", "RetailPL", "SuperadminProducts", "SuperadminStarterLines",
 ];
 const RETAIL_PARTS = [
   "AddPaymentType", "CountBoxes", "DepartmentAnswerFields", "DepartmentImportModal",
@@ -48,7 +48,7 @@ const keysIn = (src: string) =>
   [...src.matchAll(/"([a-zA-Z]+(?:\.[A-Za-z0-9_]+)+)"/g)].map((m) => m[1]).filter(isKey);
 
 /** The names only Retail's words have, for a key a screen builds. */
-const PREFIX = /^(pb|dept|deptImport|item|itemList|inv|invForm|bought|count|stock|checks|move|posTx|posItems|coa|pay|sb|sbDay|sbMonth|sbLines|fuel|rpl)\./;
+const PREFIX = /^(pb|starterLine|dept|deptImport|item|itemList|inv|invForm|bought|count|stock|checks|move|posTx|posItems|coa|pay|sb|sbDay|sbMonth|sbLines|fuel|rpl)\./;
 const words = [...new Set([
   ...files.flatMap(([, src]) => keysIn(src ?? "")),
   ...(Object.keys(en) as MessageKey[]).filter((k) => PREFIX.test(k)),
@@ -115,6 +115,14 @@ describe("Retail — one way on every page", () => {
 
   it("gives every page the same width", () => {
     expect(files.filter(([, src]) => /<PageShell[^>]*maxWidth/.test(src)).map(([p]) => p)).toEqual([]);
+  });
+
+  it("steps through days and months with the same two arrows", () => {
+    const steppers = files.flatMap(([path, src]) =>
+      [...src.matchAll(/<PeriodStepper\b[\s\S]*?>\n/g)].map((m) => [path, m[0]]));
+    expect(steppers.length).toBeGreaterThan(2);
+    expect(steppers.filter(([, tag]) => !tag.includes('variant="chevrons"')).map(([path]) => path))
+      .toEqual([]);
   });
 
   it("puts no (i) into a title by hand", () => {

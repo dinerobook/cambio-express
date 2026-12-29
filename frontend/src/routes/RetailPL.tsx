@@ -132,7 +132,10 @@ export default function RetailPL() {
         actions={(
           <div className={styles.actions}>
             {month ? (
-              <PeriodStepper unit="month" onPrev={() => step(-1)} onNext={() => step(1)}>
+              <PeriodStepper
+                unit="month" variant="chevrons"
+                onPrev={() => step(-1)} onNext={() => step(1)}
+              >
                 {picker}
               </PeriodStepper>
             ) : picker}

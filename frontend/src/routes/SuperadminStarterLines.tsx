@@ -71,14 +71,14 @@ export default function SuperadminStarterLines() {
     {
       key: "note", header: t("starterLine.note"), label: t("starterLine.note"),
       render: (r) => (
-        <>
+        <div>
           {r.note}
           {/* Lottery, money orders: with a register the department's own
               In or Out makes the line, so it is not offered there. */}
           {r.from_register && (
             <div className="ds-muted">{t("starterLine.byHand")}</div>
           )}
-        </>
+        </div>
       ),
     },
     {
@@ -192,7 +192,7 @@ function StarterForm({
   return (
     <Modal
       open onClose={onClose} disabled={busy}
-      title={row ? t("starterLine.editTitle") : t("starterLine.add")}
+      title={t(row ? "starterLine.editTitle" : "starterLine.addTitle")}
     >
       <form onSubmit={onSubmit} className="ds-form">
         {err && <Alert tone="error">{err}</Alert>}
@@ -229,7 +229,7 @@ function StarterForm({
             {t("common.cancel")}
           </Button>
           <Button type="submit" busy={busy} disabled={busy || name.trim() === ""}>
-            {t("common.save")}
+            {t(row ? "common.save" : "starterLine.addTitle")}
           </Button>
         </ModalActions>
       </form>
