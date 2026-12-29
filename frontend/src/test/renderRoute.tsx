@@ -3,7 +3,7 @@
 // host, and a MemoryRouter positioned at `at` with the element mounted
 // on `path` (so `useParams` sees the URL's params). Any navigation
 // away lands on a route that prints "Navigated to <path>".
-import type { ReactElement } from "react";
+import { lazy, Suspense, type ReactElement } from "react";
 import { render } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
@@ -54,18 +54,24 @@ export function signInAs(
   });
 }
 
+/** A page whose file is still on its way (a slow connection): the app
+ *  keeps the old one on the screen until it is there. */
+const StillLoading = lazy(() => new Promise<never>(() => {}));
+
 /** Like renderRoute, but on a data router with the app's
  *  <UnsavedChangesHost>, the way main.tsx + App mount pages — so a
  *  test can leave the page (`router.navigate("/elsewhere")`, the
  *  sidebar's path) and see the unsaved-changes prompt. */
 export function renderRouteWithGuard(
   element: ReactElement,
-  { path = "/", at = path, from, state }: {
+  { path = "/", at = path, from, state, slow = false }: {
     path?: string; at?: string;
     /** What the page it came from handed along (`location.state`). */
     state?: unknown;
     /** A page in history before `at`, so the back button has somewhere to go. */
     from?: string;
+    /** The next page never arrives, so this one stays to be looked at. */
+    slow?: boolean;
   } = {},
 ) {
   const qc = new QueryClient({
@@ -75,13 +81,13 @@ export function renderRouteWithGuard(
     [{
       path: "*",
       element: (
-        <>
+        <Suspense>
           <Routes>
             <Route path={path} element={element} />
-            <Route path="*" element={<Elsewhere />} />
+            <Route path="*" element={slow ? <StillLoading /> : <Elsewhere />} />
           </Routes>
           <UnsavedChangesHost />
-        </>
+        </Suspense>
       ),
     }],
     { initialEntries: [...(from ? [from] : []), state == null ? at : { pathname: at, state }] },

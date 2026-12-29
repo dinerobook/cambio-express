@@ -276,6 +276,25 @@ describe("entering a paper invoice", () => {
     await leftFor("/price-book");
   });
 
+  it("once saved it asks nothing more, however long the next page takes", async () => {
+    createInvoice.mockResolvedValue(answer(
+      { verified_at: "2026-10-02T15:00:00Z" }, { prices_to_check: 2 },
+    ));
+    const user = start();
+    renderRouteWithGuard(<PurchaseInvoiceForm />, { path: "/purchase-invoices/new", slow: true });
+    typePaper();
+    fireEvent.click(button(/^By hand/));
+    await scan(user, COLA);
+    await user.type(box("Total on the paper"), "20.4");
+    await user.click(button("Save and verify"));
+    await user.click(await screen.findByRole("button", { name: "Check them" }));
+    // Still on the page: neither a question about leaving, nor a Save
+    // that would write the same invoice a second time.
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(button("Save and verify")).toBeDisabled();
+    expect(createInvoice).toHaveBeenCalledTimes(1);
+  });
+
   it("a double click saves once", async () => {
     let done: (saved: unknown) => void = () => {};
     createInvoice.mockReturnValue(new Promise((resolve) => { done = resolve; }));

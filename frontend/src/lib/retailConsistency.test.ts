@@ -90,18 +90,27 @@ describe("Retail — one way on every page", () => {
   });
 
   it("titles the popup and its button with the same words", () => {
+    // "fuel.inv.add" opens what "fuel.inv.addTitle" names; it may say
+    // where too ("Add line to In").
+    expect(words.filter((k) => isKey(`${k}Title`) && en[k].startsWith("+")).filter((k) => {
+      const title = `${k}Title` as MessageKey;
+      return !en[title].startsWith(en[k].slice(2)) || !es[title].startsWith(es[k].slice(2));
+    })).toEqual([]);
     // Every "+ Add x" has its "Add x".
     const said = new Set<string>(words.map((k) => en[k]));
     expect(wrong((e) => /^\+ Add [^{]*$/.test(e) && !said.has(e.slice(2)))
       .filter((w) => !w.startsWith("invForm.addCharge:"))).toEqual([]);
-    expect(inMarkup(/<(?:PageHeader|Modal)\b[^>]*?title=\{[^\n]*/g,
+    expect(inMarkup(/<(?:PageHeader|Modal)\b[\s\S]{0,300}?\btitle=\{[^}]*\}/g,
       (e) => /^(New|Create|Record) |^Add an? /.test(e))).toEqual([]);
   });
 
   it("hides no “add” among a picker's choices, and asks for a choice in one word", () => {
     expect(inMarkup(/<option[^>]*>\s*\{[^}]*\}/g, (e) => e.startsWith("+"))).toEqual([]);
-    expect(inMarkup(/<option value="" disabled[^>]*>\s*\{[^}]*\}/g,
-      (_e, _s, key) => key !== "common.selectPlaceholder")).toEqual([]);
+    // A filter starts with "All"; a department's own sales line is the
+    // one list whose empty choice is an answer.
+    const NOTHING_PICKED = ["common.selectPlaceholder", "pb.all", "coa.apart.inSales"];
+    expect(inMarkup(/<option\s+value=""[^>]*>[\s\S]*?<\/option>/g,
+      (_e, _s, key) => !NOTHING_PICKED.includes(key))).toEqual([]);
   });
 
   it("gives every page the same width", () => {

@@ -407,7 +407,8 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
       setSame(twin && { ...twin, said });
       setCounted(goods && { ...goods, said });
       if (twin == null && goods == null) refuse(err);
-    } finally {
+      // Only here: once saved the page stays busy until the next one is
+      // there, so nothing asks about "unsaved" edits or saves it twice.
       setBusy(false);
     }
   }
