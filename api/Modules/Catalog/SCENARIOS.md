@@ -75,6 +75,10 @@ own "UPC" box (owner, 2026-12-28).
 | A UPC is typed for a new item | The name the shared products have is filled; Enter never saves | `ItemPage: a typed UPC fills the name the shared products have, and Enter never saves` |
 | What is typed is no UPC | It says so under the box | `ItemPage: says so when what is typed is no UPC` |
 | A new item is half typed and another UPC is scanned | The item's own stays | `ItemPage: another UPC never replaces the one of a new item somebody has typed` |
+| A UPC filled the form, then another name is added from the box on top | The UPC and size go with the product they came from; both boxes are empty again | `ItemPage: another name from the box on top never keeps the UPC of the product filled in before` |
+| The UPC could not be looked up | It says so under the box; Save still works, the server checks it | `ItemPage: says under the UPC box that it could not be looked up, and still saves` |
+| A refused or waiting UPC goes back into the box | No list opens over the message | `FindItem: a UPC the page puts back into the box opens no list over its message` `CountStock: keeps the number when the save is refused` |
+| A UPC of the shared products is added as new on an invoice | Its name comes along | `PurchaseInvoiceForm: a UPC of the shared products brings its name along` |
 
 ## Everything a person does there
 A button that is missing breaks no test, so this list was walked first to
