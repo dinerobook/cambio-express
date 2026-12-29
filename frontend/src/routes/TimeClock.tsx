@@ -11,12 +11,11 @@ import {
 import { useStoreInfo } from "../api/account";
 import { apiErrorMessage } from "../lib/api";
 import { formatTimestamp } from "../lib/datetime";
-import { useApiErrorToast } from "../lib/useApiErrorToast";
 import { getCurrentCoordinates } from "../lib/geolocation";
 import { passkeysSupported, performPasskeyAssert } from "../lib/webauthn";
 import {
   Button, Card, EmptyState, ErrorState, Field, InfoTip, Input,
-  Loading, PageHeader, PageShell, PageSkeleton, SectionTitle, Select,
+  PageHeader, PageShell, PageSkeleton, SectionTitle, Select,
   Table, tdStyle, thStyle, useToast,
 } from "../components/ui";
 import styles from "./TimeClock.module.css";
@@ -26,7 +25,8 @@ import { useT } from "../i18n";
 import { navWord } from "../i18n/navWords";
 
 // /app/timeclock — employee punch page. Pick your roster name,
-// clock in / out. The "who's currently clocked in?" panel below
+// clock in / out; any number of people can be on the clock at once.
+// Every case: api/Modules/TimeClock/SCENARIOS.md. The panel below
 // reflects every open entry at the store so a cashier can see if
 // their name is already punched (e.g. by a different terminal).
 
@@ -40,10 +40,12 @@ export default function TimeClock() {
   const startBrk  = useStartBreakMutation();
   const stopBrk   = useStopBreakMutation();
 
-  const [picked, setPicked] = useState<number | "">("");
-  const [notes, setNotes]             = useState("");
+  const [picked, setPicked] = useState<{ id: number; shift: string } | null>(null);
+  const [notes, setNotes]   = useState("");
+  // From the first press to the answer, the passkey prompt and the
+  // location included.
+  const [busy, setBusy]     = useState<"clock" | "break" | null>(null);
   const toast = useToast();
-  const toastApiError = useApiErrorToast();
   const t = useT();
 
   const openByEmp = useMemo(() => {
@@ -59,17 +61,48 @@ export default function TimeClock() {
   const people = (roster.data?.employees ?? []).filter(
     (m) => m.payroll_enabled || openByEmp.has(m.id),
   );
-  // The name can leave the list while it is picked.
-  const pickedEmpId = people.some((m) => m.id === picked) ? picked : "";
+  const shiftOf = (id: number) => {
+    const open = openByEmp.get(id);
+    return open ? `${open.id} ${open.break_started_at ?? ""}` : "";
+  };
+  // The name can leave the list while it is picked, and the shift can
+  // change on another screen (or be recorded while the answer is lost).
+  // The button would then turn into its opposite under the finger, so
+  // the person picks their name again and sees where they stand. What
+  // they wrote goes with them, never onto the next person's shift.
+  if (picked && !(people.some((m) => m.id === picked.id)
+                  && shiftOf(picked.id) === picked.shift)) {
+    setPicked(null);
+    setNotes("");
+  }
 
-  const pickedEntry = pickedEmpId !== ""
-    ? openByEmp.get(Number(pickedEmpId)) ?? null
-    : null;
+  const pickedEntry    = picked ? openByEmp.get(picked.id) ?? null : null;
   const pickedIsOpen   = pickedEntry !== null;
   const pickedOnBreak  = pickedEntry?.break_started_at != null;
 
-  function refresh() {
-    queryClient.invalidateQueries({ queryKey: ["timeclock", "status"] });
+  /** The one path of all four buttons. The screen is shared, so a punch
+   *  that is recorded lets go of the person: the next one picks their own
+   *  name, and a double click has nobody left to clock out again. */
+  async function punch(
+    which: "clock" | "break",
+    act: () => Promise<unknown>, done: string, failed: string,
+  ) {
+    setBusy(which);
+    try {
+      await act();
+      toast({ message: done, tone: "success" });
+      setPicked(null);
+      setNotes("");
+    } catch (err) {
+      // The passkey and location prompts throw sentences of their own.
+      const anyError = which === "clock";
+      toast({ message: apiErrorMessage(err, failed, { anyError }), tone: "error" });
+      // Refused may mean the list is old: payroll switched off on
+      // another screen. The shifts are read again below.
+      void roster.refetch();
+    }
+    setBusy(null);
+    void queryClient.invalidateQueries({ queryKey: ["timeclock", "status"] });
   }
 
   // True when the store has flipped on the passkey gate.
@@ -80,60 +113,52 @@ export default function TimeClock() {
   const geofenceRequired =
     Boolean(storeInfo?.store?.timeclock_require_geofence);
 
-  async function onSubmit(e: FormEvent) {
-    e.preventDefault();
-    if (pickedEmpId === "") return;
-    const empId = Number(pickedEmpId);
-    const empName =
-      roster.data?.employees.find((m) => m.id === empId)?.name
-        ?? t("clock.rosterNumber", { id: empId });
-    try {
-      // Optional WebAuthn pre-step. When the store requires a
-      // passkey, fetch a challenge → run the OS prompt → echo
-      // the assertion back on the punch call. Skipped entirely
-      // when the toggle is off so the existing punch flow keeps
-      // its zero-prompt UX.
-      const punch: PunchInput = {
-        store_employee_id: empId, notes,
-      };
-      if (passkeyRequired) {
-        if (!passkeysSupported()) {
-          throw new Error(t("clock.noWebauthn"));
-        }
-        const challenge = await fetchPunchChallenge(empId);
-        const assertion = await performPasskeyAssert(
-          challenge.options_json,
-        );
-        punch.assert_token = challenge.assert_token;
-        punch.assertion    = assertion;
+  const empId   = picked?.id ?? 0;
+  const empName = people.find((m) => m.id === empId)?.name ?? "";
+
+  async function clock() {
+    // Optional WebAuthn pre-step. When the store requires a
+    // passkey, fetch a challenge → run the OS prompt → echo
+    // the assertion back on the punch call. Skipped entirely
+    // when the toggle is off so the existing punch flow keeps
+    // its zero-prompt UX.
+    const body: PunchInput = { store_employee_id: empId, notes };
+    if (passkeyRequired) {
+      if (!passkeysSupported()) {
+        throw new Error(t("clock.noWebauthn"));
       }
-      if (geofenceRequired) {
-        // Browser GPS prompt — throws GeolocationDeniedError if
-        // the user blocks it. The error message bubbles up to
-        // the flash banner via the catch below.
-        const coords = await getCurrentCoordinates();
-        punch.geo_lat = coords.lat;
-        punch.geo_lng = coords.lng;
-      }
-      if (pickedIsOpen) {
-        await clockOut.mutateAsync(punch);
-        toast({ message: t("clock.clockedOut", { name: empName }), tone: "success" });
-      } else {
-        await clockIn.mutateAsync(punch);
-        toast({ message: t("clock.clockedIn", { name: empName }), tone: "success" });
-      }
-      setNotes("");
-      refresh();
-    } catch (err) {
-      toast({
-        message: apiErrorMessage(err, t("clock.punchFailed"), { anyError: true }),
-        tone: "error",
-      });
-      // Refused may mean the list is old: payroll switched off, or the
-      // shift opened or closed, on another screen.
-      refresh();
-      void roster.refetch();
+      const challenge = await fetchPunchChallenge(empId);
+      body.assertion = await performPasskeyAssert(challenge.options_json);
+      body.assert_token = challenge.assert_token;
     }
+    if (geofenceRequired) {
+      // Browser GPS prompt — throws GeolocationDeniedError if
+      // the user blocks it; ``punch`` shows its message.
+      const coords = await getCurrentCoordinates();
+      body.geo_lat = coords.lat;
+      body.geo_lng = coords.lng;
+    }
+    await (pickedIsOpen ? clockOut : clockIn).mutateAsync(body);
+  }
+
+  function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (!picked || busy) return;
+    void punch(
+      "clock",
+      clock,
+      t(pickedIsOpen ? "clock.clockedOut" : "clock.clockedIn", { name: empName }),
+      t("clock.punchFailed"),
+    );
+  }
+
+  function onBreak() {
+    void punch(
+      "break",
+      () => (pickedOnBreak ? stopBrk : startBrk).mutateAsync({ store_employee_id: empId }),
+      t(pickedOnBreak ? "clock.backFromBreak" : "clock.breakStarted", { name: empName }),
+      t("clock.breakFailed"),
+    );
   }
 
   if (roster.isError && !roster.data) {
@@ -148,7 +173,8 @@ export default function TimeClock() {
     );
   }
 
-  if (roster.isLoading) {
+  // Both, or a person on the clock would be offered "Clock in" first.
+  if (roster.isLoading || status.isLoading) {
     return (
       <PageShell maxWidth="56rem">
         <PageHeader title={navWord("Time clock")} />
@@ -167,7 +193,7 @@ export default function TimeClock() {
         tip={t("clock.subtitle")}
       />
 
-      {people.length === 0 && !status.isLoading && (
+      {people.length === 0 && (
         <Card>
           <NobodyOnPayroll />
         </Card>
@@ -178,11 +204,12 @@ export default function TimeClock() {
           <form onSubmit={onSubmit} className={styles.form}>
             <Field label={t("payroll.rosterName")}>
               <Select
-                value={pickedEmpId === "" ? "" : String(pickedEmpId)}
+                value={picked ? String(picked.id) : ""}
                 onChange={(e) => {
-                  const v = e.target.value;
-                  setPicked(v === "" ? "" : Number(v));
+                  const id = Number(e.target.value);
+                  setPicked(id ? { id, shift: shiftOf(id) } : null);
                 }}
+                disabled={busy !== null}
                 required
               >
                 <option value="">{t("clock.pickName")}</option>
@@ -207,6 +234,7 @@ export default function TimeClock() {
                 type="text" maxLength={500}
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
+                disabled={busy !== null}
               />
             </Field>
             <div className={styles.actions}>
@@ -214,32 +242,9 @@ export default function TimeClock() {
                 <Button
                   type="button"
                   tone="secondary"
-                  busy={startBrk.isPending || stopBrk.isPending}
-                  disabled={
-                    pickedEmpId === ""
-                    || startBrk.isPending
-                    || stopBrk.isPending
-                  }
-                  onClick={async () => {
-                    if (pickedEmpId === "") return;
-                    const empId = Number(pickedEmpId);
-                    try {
-                      if (pickedOnBreak) {
-                        await stopBrk.mutateAsync({
-                          store_employee_id: empId,
-                        });
-                        toast({ message: t("clock.backFromBreak"), tone: "success" });
-                      } else {
-                        await startBrk.mutateAsync({
-                          store_employee_id: empId,
-                        });
-                        toast({ message: t("clock.breakStarted"), tone: "success" });
-                      }
-                      refresh();
-                    } catch (err) {
-                      toastApiError(err, t("clock.breakFailed"));
-                    }
-                  }}
+                  busy={busy === "break"}
+                  disabled={busy !== null}
+                  onClick={onBreak}
                 >
                   {pickedOnBreak ? t("clock.endBreak") : t("clock.startBreak")}
                 </Button>
@@ -247,12 +252,8 @@ export default function TimeClock() {
               <Button
                 type="submit"
                 tone={pickedIsOpen ? "secondary" : "primary"}
-                busy={clockIn.isPending || clockOut.isPending}
-                disabled={
-                  pickedEmpId === ""
-                  || clockIn.isPending
-                  || clockOut.isPending
-                }
+                busy={busy === "clock"}
+                disabled={!picked || busy !== null}
               >
                 {pickedIsOpen ? t("clock.clockOut") : t("clock.clockIn")}
               </Button>
@@ -263,7 +264,6 @@ export default function TimeClock() {
 
       <Card>
         <SectionTitle>{t("clock.current")}</SectionTitle>
-        {status.isLoading && <Loading />}
         {status.isError && (
           <ErrorState
             message={t("clock.currentFailed")}

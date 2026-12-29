@@ -139,6 +139,9 @@ export const HELP_REGISTRY: readonly HelpEntry[] = [
       + "the shift, pick the same name and click "
       + "<strong>Clock out</strong>. Notes are optional but "
       + "encouraged — they survive in the audit log.</p>"
+      + "<p>Any number of people can be clocked in at once: nobody "
+      + "has to clock out for the next person. The name empties "
+      + "after every punch, so everyone picks their own.</p>"
       + "<p>A name that is not there is not on payroll: switch it on "
       + "on that person's page, on the <strong>Payroll</strong> "
       + "tab.</p>",

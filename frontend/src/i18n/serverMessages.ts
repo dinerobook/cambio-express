@@ -215,6 +215,11 @@ export const SERVER_PATTERNS: Record<string, MessageKey> = {
   "{name} has payroll, hours or transfers of their own, so the two can't be joined.": "srv.personHasOwn",
   "Payroll is off for {name}. Switch it on in Edit employee, on the Payroll tab.": "srv.payrollOff",
   "No shift {id} on this store's schedule.": "srv.shiftGone",
+  "{name} is already clocked in.": "srv.alreadyIn",
+  "{name} is not currently clocked in.": "srv.notIn",
+  "{name} is not currently clocked in — start a shift before taking a break.": "srv.breakNotIn",
+  "{name} is already on break.": "srv.alreadyOnBreak",
+  "{name} is not currently on break.": "srv.notOnBreak",
 };
 
 const PATTERNS = Object.entries(SERVER_PATTERNS).map(([template, key]) => ({
