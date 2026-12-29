@@ -59,6 +59,36 @@ describe("<Modal>", () => {
     ).toBe("Hello");
   });
 
+  // People double click a button (owner, 2026-12-29: found on the
+  // Schedule): the second press lands on the backdrop, and every Add
+  // popup in the app closed the moment it had opened.
+  it("stays open for the second press of a double click, then closes on the backdrop", async () => {
+    const now = vi.spyOn(performance, "now").mockReturnValue(1000);
+    try {
+      const user = userEvent.setup({ pointerEventsCheck: 0 });
+      function Page() {
+        const [open, setOpen] = useState(false);
+        return (
+          <>
+            <button onClick={() => setOpen(true)}>+ Add shift</button>
+            <Modal open={open} onClose={() => setOpen(false)} title="Add shift">body</Modal>
+          </>
+        );
+      }
+      render(<Page />);
+      await user.click(screen.getByRole("button", { name: "+ Add shift" }));
+      const backdrop = screen.getByRole("dialog").parentElement as HTMLElement;
+      now.mockReturnValue(1400);
+      await user.click(backdrop);
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
+      now.mockReturnValue(1600);
+      await user.click(backdrop);
+      expect(screen.queryByRole("dialog")).toBeNull();
+    } finally {
+      now.mockRestore();
+    }
+  });
+
   it("fires onClose on Escape", async () => {
     const user = userEvent.setup();
     const onClose = vi.fn();

@@ -1309,7 +1309,7 @@ gaps. Ordered by "what I'd do next" at the top.
       created_at, created_by_user_id) + admin CRUD endpoints
       (``GET/POST/PATCH/DELETE /api/v2/admin/timeclock/shifts``)
       + a /app/admin/timeclock/schedule weekly grid (7-day
-      columns, inline add/edit form per day, today highlight).
+      columns, add / edit in a popup, today highlight).
       Tenancy: every CRUD path resolves ``store_id`` from the
       JWT and 404s cross-tenant ids.  Times are store-local
       (Date + Time, no tz) so a schedule survives a timezone

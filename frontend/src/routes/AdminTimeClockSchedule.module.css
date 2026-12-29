@@ -144,11 +144,6 @@
   text-decoration-color: var(--db-accent);
 }
 
-.linkBtn[disabled] {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
 /* The day the popup's shift is on. */
 .formDay {
   font-weight: 600;

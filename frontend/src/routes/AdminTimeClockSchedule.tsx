@@ -10,7 +10,7 @@ import {
 } from "../api/timeclock";
 import { apiErrorMessage } from "../lib/api";
 import {
-  Alert, Button, Card, ConfirmDialog, ErrorState, Field,
+  Alert, Button, Card, ConfirmDelete, ErrorState, Field,
   Input, Loading, Modal, ModalActions, PageHeader, PageShell, PageSkeleton,
   PeriodStepper, Select, useToast,
 } from "../components/ui";
@@ -46,12 +46,12 @@ export default function AdminTimeClockSchedule() {
   // the people again, and the popup keeps saying why whatever that
   // changes behind it.
   const [form, setForm] = useState<ShiftDraft | null>(null);
+  const [deleting, setDeleting] = useState<ShiftRow | null>(null);
   const toast = useToast();
   const t = useT();
 
-  function saved(message: string) {
-    toast({ message, tone: "success" });
-    queryClient.invalidateQueries({ queryKey: ["timeclock", "shifts"] });
+  function readWeek() {
+    void queryClient.invalidateQueries({ queryKey: ["timeclock", "shifts"] });
   }
 
   const shiftsByDay = useMemo(() => {
@@ -139,8 +139,7 @@ export default function AdminTimeClockSchedule() {
                 canAdd={people.length > 0}
                 onAdd={() => setForm({ date: iso })}
                 onEdit={(shift) => setForm({ date: iso, existing: shift })}
-                onDeleted={saved}
-                onError={(message) => toast({ message, tone: "error" })}
+                onDelete={setDeleting}
               />
             );
           })}
@@ -153,11 +152,31 @@ export default function AdminTimeClockSchedule() {
           existing={form.existing}
           people={people}
           onClose={() => setForm(null)}
-          onSaved={(message) => { setForm(null); saved(message); }}
-          // Refused may mean payroll was switched off meanwhile.
-          onRefused={() => { void roster.refetch(); }}
+          onSaved={(message) => {
+            setForm(null);
+            toast({ message, tone: "success" });
+            readWeek();
+          }}
+          // Refused may mean payroll was switched off meanwhile, the
+          // shift is gone, or only the answer to a save was lost: what
+          // is there now shows behind the popup.
+          onRefused={() => { void roster.refetch(); readWeek(); }}
         />
       )}
+
+      <ConfirmDelete
+        item={deleting}
+        title={() => t("schedule.deleteTitle")}
+        message={(s) => t("schedule.deleteBody", {
+          time: trimSeconds(s.start_time), name: s.employee_name,
+        })}
+        run={async (s) => {
+          try { await deleteShift(s.id); } finally { readWeek(); }
+        }}
+        done={(s) => t("schedule.deleted", { name: s.employee_name })}
+        failed={t("schedule.deleteFailed")}
+        onClose={() => setDeleting(null)}
+      />
     </PageShell>
   );
 }
@@ -169,7 +188,7 @@ interface Person { id: number; name: string }
 interface ShiftDraft { date: string; existing?: ShiftRow }
 
 function DayColumn({
-  date, shifts, canAdd, onAdd, onEdit, onDeleted, onError,
+  date, shifts, canAdd, onAdd, onEdit, onDelete,
 }: {
   /** YYYY-MM-DD. */
   date: string;
@@ -178,8 +197,7 @@ function DayColumn({
   canAdd: boolean;
   onAdd: () => void;
   onEdit: (shift: ShiftRow) => void;
-  onDeleted: (msg: string) => void;
-  onError: (msg: string) => void;
+  onDelete: (shift: ShiftRow) => void;
 }) {
   const t = useT();
   const isToday = date === todayIso();
@@ -197,8 +215,8 @@ function DayColumn({
         )}
         {shifts.map((s) => (
           <ShiftCard
-            key={s.id} shift={s} onEdit={() => onEdit(s)}
-            onDeleted={onDeleted} onError={onError}
+            key={s.id} shift={s}
+            onEdit={() => onEdit(s)} onDelete={() => onDelete(s)}
           />
         ))}
         {canAdd && (
@@ -213,30 +231,13 @@ function DayColumn({
 
 
 function ShiftCard({
-  shift, onEdit, onDeleted, onError,
+  shift, onEdit, onDelete,
 }: {
   shift: ShiftRow;
   onEdit: () => void;
-  onDeleted: (msg: string) => void;
-  onError: (msg: string) => void;
+  onDelete: () => void;
 }) {
-  const [busy, setBusy] = useState(false);
-  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const t = useT();
-
-  async function doDelete() {
-    setBusy(true);
-    try {
-      await deleteShift(shift.id);
-      onDeleted(t("schedule.deleted", { name: shift.employee_name }));
-      setConfirmingDelete(false);
-    } catch (err) {
-      onError(apiErrorMessage(err, t("schedule.deleteFailed")));
-    } finally {
-      setBusy(false);
-    }
-  }
-
   return (
     <div className={styles.shift}>
       <div className={styles.shiftTimes}>
@@ -255,24 +256,11 @@ function ShiftCard({
         </button>
         <button
           type="button" className={styles.linkBtn}
-          onClick={() => setConfirmingDelete(true)}
-          disabled={busy}
+          onClick={onDelete}
         >
-          {busy ? "…" : t("payroll.delete")}
+          {t("payroll.delete")}
         </button>
       </div>
-      <ConfirmDialog
-        open={confirmingDelete}
-        title={t("schedule.deleteTitle")}
-        message={t("schedule.deleteBody", {
-          time: trimSeconds(shift.start_time), name: shift.employee_name,
-        })}
-        confirmLabel={t("payroll.delete")}
-        confirmTone="danger"
-        busy={busy}
-        onConfirm={() => { void doDelete(); }}
-        onCancel={() => setConfirmingDelete(false)}
-      />
     </div>
   );
 }

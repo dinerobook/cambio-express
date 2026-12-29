@@ -149,7 +149,7 @@ export const HELP_REGISTRY: readonly HelpEntry[] = [
     title: "Schedule a shift",
     keywords: "schedule shift plan roster weekly calendar",
     body:
-      "<p>Open Schedule (under Finance), pick the week, then click "
+      "<p>Open Schedule (under People), pick the week, then click "
       + "<strong>+ Add shift</strong> on the day you want. "
       + "Scheduled shifts power the late-arrival pill and the "
       + "missed-shift digest — neither fires for unscheduled "

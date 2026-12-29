@@ -20,6 +20,9 @@ const useShifts = vi.fn();
 const refetch = vi.fn();
 const createShift = vi.fn();
 const updateShift = vi.fn();
+const deleteShift = vi.fn();
+/** The page asks for the week again. */
+const readWeek = vi.fn();
 const roster = vi.fn();
 const readPeople = vi.fn();
 
@@ -30,6 +33,7 @@ vi.mock("../api/timeclock", async (importOriginal) => {
     useShifts: () => useShifts(),
     createShift: (...a: unknown[]) => createShift(...a),
     updateShift: (...a: unknown[]) => updateShift(...a),
+    deleteShift: (...a: unknown[]) => deleteShift(...a),
     // The schedule reads the time clock's own roster (2026-12-09).
     useTimeClockRoster: () => {
       const [, draw] = useState(0);
@@ -43,6 +47,10 @@ vi.mock("../api/timeclock", async (importOriginal) => {
 
 function renderPage() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  qc.invalidateQueries = (filters) => {
+    readWeek(filters?.queryKey);
+    return Promise.resolve();
+  };
   return render(
     <QueryClientProvider client={qc}>
       <ToastProvider>
@@ -58,6 +66,8 @@ beforeEach(() => {
   readPeople.mockReset();
   createShift.mockReset();
   updateShift.mockReset();
+  deleteShift.mockReset();
+  readWeek.mockReset();
 });
 
 describe("AdminTimeClockSchedule", () => {
@@ -122,7 +132,8 @@ describe("AdminTimeClockSchedule", () => {
         start_time: "09:00", end_time: "17:00", notes: "",
       });
       expect(await screen.findByText("Scheduled Ana.")).toBeInTheDocument();
-      expect(screen.queryByLabelText("Cashier")).not.toBeInTheDocument();
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(readWeek).toHaveBeenCalledWith(["timeclock", "shifts"]);
     });
 
     it("saves nothing before a cashier is picked", async () => {
@@ -144,6 +155,24 @@ describe("AdminTimeClockSchedule", () => {
       expect(await within(screen.getByRole("dialog")).findByRole("alert"))
         .toHaveTextContent("Ana already works then.");
       expect(screen.getByLabelText(/^Cashier/)).toHaveValue("1");
+      // Only the answer may have been lost: the week shows what is there.
+      expect(readWeek).toHaveBeenCalledWith(["timeclock", "shifts"]);
+    });
+
+    it("cannot be closed or saved twice while it saves", async () => {
+      let answer: (shift: object) => void = () => {};
+      createShift.mockReturnValue(new Promise((done) => { answer = done; }));
+      const user = userEvent.setup();
+      renderPage();
+      await openFirstDay(user);
+      await user.selectOptions(screen.getByLabelText(/^Cashier/), "1");
+      await user.dblClick(screen.getByRole("button", { name: "Add shift" }));
+      await user.keyboard("{Escape}");
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
+      expect(createShift).toHaveBeenCalledTimes(1);
+      answer({ employee_name: "Ana" });
+      expect(await screen.findByText("Scheduled Ana.")).toBeInTheDocument();
     });
 
     it("Cancel saves nothing, and the next one opens empty", async () => {
@@ -247,6 +276,34 @@ describe("Who a shift can be for", () => {
     });
     expect(await screen.findByText("Updated Boss's shift.")).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("deletes a planned shift after asking", async () => {
+    deleteShift.mockResolvedValue(undefined);
+    week([bossShift()]);
+    renderPage();
+    await userEvent.click(screen.getByRole("button", { name: "Delete" }));
+    const question = screen.getByRole("dialog", { name: "Delete this shift?" });
+    expect(question).toHaveTextContent("Delete the 09:00 shift for Boss?");
+    expect(deleteShift).not.toHaveBeenCalled();
+    await userEvent.click(within(question).getByRole("button", { name: "Delete" }));
+    expect(deleteShift).toHaveBeenCalledWith(5);
+    expect(await screen.findByText("Deleted Boss's shift.")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(readWeek).toHaveBeenCalledWith(["timeclock", "shifts"]);
+  });
+
+  it("says in the question why a delete was refused, and reads the week again", async () => {
+    deleteShift.mockRejectedValue(
+      new ApiError(404, "No shift 5 on this store's schedule.", null));
+    week([bossShift()]);
+    renderPage();
+    await userEvent.click(screen.getByRole("button", { name: "Delete" }));
+    const question = screen.getByRole("dialog");
+    await userEvent.click(within(question).getByRole("button", { name: "Delete" }));
+    expect(await within(question).findByRole("alert"))
+      .toHaveTextContent("No shift 5 on this store's schedule.");
+    expect(readWeek).toHaveBeenCalledWith(["timeclock", "shifts"]);
   });
 
   it("still shows the planned shifts when nobody is on payroll", () => {

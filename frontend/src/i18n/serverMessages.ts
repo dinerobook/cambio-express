@@ -171,6 +171,9 @@ export const SERVER_MESSAGES: Record<string, MessageKey> = {
   "This person signs in with this email at their own store. Only they can change it.": "employee.emailTheirs",
   "This person already has a login. Unlink it first.": "srv.personHasLogin",
   "This person signs in at their own store. Use Remove from this store.": "srv.personOfOtherStore",
+  // Schedule (TimeClock/Services/shifts.py)
+  "End time must be after start time. Split overnight shifts into two rows (one per calendar day).": "srv.shiftTimes",
+  "That roster member isn't on this store's team.": "srv.notOnTeam",
 };
 
 /** Sentences with a name, a number or a date in them: `{name}` stands
@@ -211,6 +214,7 @@ export const SERVER_PATTERNS: Record<string, MessageKey> = {
   "Somebody at your store already uses this email.": "srv.emailOfColleague",
   "{name} has payroll, hours or transfers of their own, so the two can't be joined.": "srv.personHasOwn",
   "Payroll is off for {name}. Switch it on in Edit employee, on the Payroll tab.": "srv.payrollOff",
+  "No shift {id} on this store's schedule.": "srv.shiftGone",
 };
 
 const PATTERNS = Object.entries(SERVER_PATTERNS).map(([template, key]) => ({
