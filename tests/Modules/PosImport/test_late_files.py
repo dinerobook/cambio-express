@@ -45,11 +45,16 @@ def _gross(client, h, day):
 
 
 def _transactions(store_id, day):
+    """The day's BOOKED transactions; one that only came in is listed
+    already (test_arrivals.py) and is in no day's books."""
     from api.Modules.PosImport.Models import PosTransaction
     with db_session():
         return sorted(
             t.source_file for t in db.session.query(PosTransaction)
-            .filter_by(store_id=store_id, business_date=date.fromisoformat(day))
+            .filter_by(
+                store_id=store_id, business_date=date.fromisoformat(day),
+                unbooked=False,
+            )
         )
 
 

@@ -12,7 +12,7 @@ Read-only, and the same money rules as the ticket list
 
 * Only tickets that count are listed (``counts_toward_sales``: sales
   and refunds, minus a fuel prepay deposit its completion restated),
-  so the totals here agree with the day's books.
+  so the totals here agree with the day's books once it is booked.
 * A voided line is never summed. The default view lists the lines that
   sold; "voided" lists the lines the cashiers cancelled instead, at the
   price they rang (a cancelled line carries no amount).
@@ -29,7 +29,7 @@ from __future__ import annotations
 from datetime import date
 from typing import Any
 
-from sqlalchemy import Subquery, and_, case, func
+from sqlalchemy import ColumnElement, Subquery, and_, case, func
 from sqlalchemy.orm import Session, aliased
 
 from api.Core.Money import to_dollars
@@ -45,7 +45,8 @@ from api.Modules.PosImport.Services.naxml import (
 )
 from api.Modules.PosImport.Services.transactions import (
     MAX_PER_PAGE, MAX_RANGE_DAYS, TransactionQueryError, cashier_names,
-    counts_toward_sales, department_names, register_stamp, store_timezone,
+    counts_toward_sales, department_names, happened_between, lines_near,
+    own_time, register_stamp, store_timezone,
 )
 
 # The Items view's "Show" filter.
@@ -57,11 +58,6 @@ SHOWS = (SHOW_BELOW_REGULAR, SHOW_DEPARTMENT_KEY, SHOW_VOIDED)
 # Half a cent: a line rings in whole cents, so "below regular" means
 # at least a cent under regular × quantity.
 _HALF_CENT = 0.5
-
-
-def _event_time() -> Any:
-    """The ticket's own end time, else its start (transactions.py)."""
-    return func.coalesce(PosTransaction.ended_at, PosTransaction.started_at)
 
 
 def _signed(column: Any) -> Any:
@@ -106,7 +102,7 @@ def _voided_amount() -> Any:
 
 
 SORTS: dict[str, Any] = {
-    "time": _event_time(),
+    "time": own_time(),
     "description": func.lower(PosTransactionLine.description),
     "qty": PosTransactionLine.quantity,
     "amount": PosTransactionLine.amount_cents,
@@ -114,21 +110,19 @@ SORTS: dict[str, Any] = {
 
 
 def _written_another_way(
-    db: Session, store_id: int, start: date, end: date,
+    db: Session, store_id: int, near: ColumnElement[bool],
 ) -> Subquery | None:
-    """The codes of these days that are no live item's own, but a sale of
-    one whose barcode the price book writes another way, or of a deleted
-    one; each with its item. One row a code, so the query looks each
-    line's up once: a price book may have thousands (codes without their
-    check digit)."""
+    """The codes of these lines (``near`` the range) that are no live
+    item's own, but a sale of one whose barcode the price book writes
+    another way, or of a deleted one; each with its item. One row a
+    code, so the query looks each line's up once: a price book may have
+    thousands (codes without their check digit)."""
     codes = db.query(PosTransactionLine.pos_code).outerjoin(PriceBookItem, and_(
         PriceBookItem.store_id == PosTransactionLine.store_id,
         PriceBookItem.pos_code == PosTransactionLine.pos_code,
         PriceBookItem.is_active.is_(True),
     )).filter(
-        PosTransactionLine.store_id == store_id,
-        PosTransactionLine.reporting_date >= start,
-        PosTransactionLine.reporting_date <= end,
+        near,
         PosTransactionLine.pos_code != "",
         PosTransactionLine.is_fuel.is_(False),
         PriceBookItem.id.is_(None),
@@ -168,7 +162,8 @@ def list_transaction_lines(
     costs = costs_by_day(db, store_id)
     item_id: Any = PriceBookItem.id
     item_cost: Any = PriceBookItem.cost_cents
-    others = _written_another_way(db, store_id, start, end)
+    near = lines_near(db, store_id, start, end)
+    others = _written_another_way(db, store_id, near)
     other = aliased(PriceBookItem)
     if others is not None:
         item_id = func.coalesce(item_id, other.id)
@@ -194,9 +189,8 @@ def list_transaction_lines(
             costs, item_id, PosTransactionLine.reporting_date,
         ))
         .filter(
-            PosTransactionLine.store_id == store_id,
-            PosTransactionLine.reporting_date >= start,
-            PosTransactionLine.reporting_date <= end,
+            near,
+            happened_between(store_id, start, end),
             counts_toward_sales(),
             PosTransactionLine.status == (
                 LINE_STATUS_CANCEL if show == SHOW_VOIDED else LINE_STATUS_NORMAL
@@ -251,8 +245,7 @@ def list_transaction_lines(
     ordered = order_by_slug(
         query, {**SORTS, "amount": amount}, sort, direction,
         default=(
-            PosTransactionLine.reporting_date.desc(), _event_time().desc(),
-            PosTransactionLine.id.desc(),
+            own_time().desc(), PosTransactionLine.id.desc(),
         ),
         tiebreak=(PosTransactionLine.id.desc(),),
     )
@@ -262,18 +255,13 @@ def list_transaction_lines(
     names = cashier_names(db, store_id)
     departments = department_names(db, store_id)
     # The Department filter offers every number the register rang in
-    # the range, mapped or not (an unmapped one shows as its number),
-    # plus every mapped one: a filter limited to the mapped numbers
-    # hid exactly the lines a manager needs to find.
+    # the range (or on a day beside it), mapped or not (an unmapped one
+    # shows as its number), plus every mapped one: a filter limited to
+    # the mapped numbers hid exactly the lines a manager needs to find.
     rung = {
         str(code) for (code,) in (
             db.query(PosTransactionLine.merchandise_code)
-            .filter(
-                PosTransactionLine.store_id == store_id,
-                PosTransactionLine.reporting_date >= start,
-                PosTransactionLine.reporting_date <= end,
-                PosTransactionLine.merchandise_code != "",
-            )
+            .filter(near, PosTransactionLine.merchandise_code != "")
             .distinct()
         )
     }

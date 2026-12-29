@@ -259,7 +259,7 @@ export default function TransactionItems() {
             rowClassName={(r) => receipt.rowClass(r.transaction_id)}
             sort={filters.sort}
             isLoading={!rangeError && list.isLoading}
-            isError={!rangeError && list.isError} error={list.error}
+            isError={!rangeError && !data && list.isError} error={list.error}
             onRetry={() => { void list.refetch(); }}
             errorMessage={listErrorMessage(list.error, t("posItems.loadFailed"))}
             emptyTitle={rangeError || t("posItems.empty")}
