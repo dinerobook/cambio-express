@@ -583,9 +583,10 @@ export interface paths {
         };
         /**
          * Admin Credentials List Route
-         * @description List every active roster member at the store with a
-         *     has_passkey flag. Powers the admin enrollment page so the
-         *     operator sees who's pending vs registered.
+         * @description Who punches at the store, with a has_passkey flag: the active
+         *     people on payroll, and whoever still has a passkey or an open shift
+         *     from before their payroll was switched off. Powers the admin
+         *     enrollment page so the operator sees who's pending vs registered.
          */
         get: operations["admin_credentials_list_route_admin_timeclock_credentials_get"];
         put?: never;
@@ -5627,7 +5628,8 @@ export interface paths {
          *     enumeration hints). Idempotent per filename so retries are
          *     free. Commits its own transactions: the file first, so it is kept
          *     whatever happens next, then what it makes due
-         *     (``book_after_upload``). Staging isn't an operator mutation, so
+         *     (``book_after_upload``), then its transactions on the list
+         *     (``_list_arrivals``). Staging isn't an operator mutation, so
          *     there's no audit row to co-commit. A store closed to uploads
          *     (``_uploading_store``) stages and books nothing.
          */
@@ -8483,10 +8485,10 @@ export interface paths {
          * @description The store's active people, for the time clock, the shift
          *     schedule and Payroll. Something new is offered for those with
          *     payroll on; the others are here too, for what they have from before
-         *     (an open shift, old hours). It used to be read from ``/transfers/employees``, which
-         *     asks the Money services box: a store with that module off (a
-         *     convenience store) had no time clock at all. Time clock View or
-         *     Payroll Edit (the schedule) opens it.
+         *     (an open shift, old hours). It used to be read from
+         *     ``/transfers/employees``, which asks the Money services box: a store
+         *     with that module off (a convenience store) had no time clock at all.
+         *     Time clock View or Payroll Edit (the schedule) opens it.
          */
         get: operations["roster_route_timeclock_roster_get"];
         put?: never;
