@@ -1551,8 +1551,6 @@ export const en = {
   "punch.gateOff": "The passkey gate is {off}: punches work without a passkey.",
   "punch.off": "off",
   "punch.loadFailed": "Couldn't load roster credentials.",
-  "punch.noRoster": "No active roster members yet.",
-  "punch.noRosterBody": "Add your employees under People → Employees first.",
   "punch.registered": "Registered",
   "punch.lastUsed": "Last used",
   "punch.reenroll": "Re-enroll",

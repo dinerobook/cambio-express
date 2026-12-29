@@ -116,7 +116,7 @@ Written `File: title`, a test is a page test (`File.test.tsx`).
 | Payroll switched on, and New entry right after | The person is there: every list of people is read again | `employees: reads every list of the store's people again, and nothing else` |
 | Nobody has payroll on | It says where to switch it on | `AdminTimeClock: says where to switch payroll on when nobody has it` |
 | The list of people could not be read | It says that, not "nobody" | `AdminTimeClock: does not say nobody is on payroll while the list is missing` |
-| An entry sent for a person with payroll off | Refused | `test_no_new_entry_for_a_person_with_payroll_off` |
+| An entry sent for a person with payroll off | Refused, and the name goes from the form | `test_no_new_entry_for_a_person_with_payroll_off`, `AdminTimeClock: reads the people again when an entry is refused` |
 | Hours from before it was switched off | Still there, and can be corrected | `test_old_hours_stay_when_payroll_is_switched_off` |
 | That entry opened on Payroll | It keeps its person | `AdminTimeClock: keeps an old entry's person when their payroll is off by now` |
 | Payroll's own filter by person | Everybody, so old hours of somebody off payroll are still found | `AdminTimeClock: the filter by person still lists somebody whose payroll is off` |
@@ -129,15 +129,19 @@ Written `File: title`, a test is a page test (`File.test.tsx`).
 | Their breaks and their clock out | Taken as ever, the hours count | `test_a_shift_that_is_open_can_be_finished_with_payroll_off` |
 | Payroll switched off while a Time clock is open on another screen, then Clock in | Refused, it says where payroll is switched on, and the name goes | `test_no_clock_in_with_payroll_off`, `TimeClock: reads the people again when a punch is refused` |
 | Payroll switched on again | They can clock in | `test_no_clock_in_with_payroll_off` |
+| Payroll switched on in the office while a Time clock stands open on the counter | Their name comes by itself, within a minute | `TimeClock: shows a person by itself once their payroll is switched on` |
+| The list of people cannot be read again, for a moment | The page stays as it is, so a clock out can be tried again | `TimeClock: keeps the form when the people cannot be read again` |
 | Nobody has payroll on | It says where to switch it on | `TimeClock: says where to switch payroll on when nobody has it` |
+| The same, for somebody who may not change people | No button that leads nowhere | `TimeClock: does not send somebody to Employees who cannot change a person` |
+| Punch credentials | People with payroll on, and whoever still has a passkey or an open shift | `test_punch_credentials_list_who_punches` |
 | Add shift on the Schedule | Only people with payroll on | `AdminTimeClockSchedule: offers only people with payroll on for a new shift` |
-| A shift sent for a person with payroll off | Refused | `test_no_new_shift_for_a_person_with_payroll_off` |
+| A shift sent for a person with payroll off | Refused, and the name goes from the form | `test_no_new_shift_for_a_person_with_payroll_off`, `AdminTimeClockSchedule: reads the people again when a shift is refused` |
 | A shift planned before it was switched off | Still on the week; its time can be changed and it can be deleted | `test_a_planned_shift_stays_when_payroll_is_switched_off` |
 | That shift opened | It keeps its person | `AdminTimeClockSchedule: keeps the person of a planned shift whose payroll is off by now` |
 | That shift given to somebody else with payroll off | Refused | `test_a_planned_shift_stays_when_payroll_is_switched_off` |
 | Nobody has payroll on, shifts were planned | They are still shown, no Add shift, and it says where to switch it on | `AdminTimeClockSchedule: still shows the planned shifts when nobody is on payroll` |
 | Nobody has payroll on, an empty week | It says where to switch it on | `AdminTimeClockSchedule: says where to switch payroll on when nobody has it` |
-| The missed shifts email | Not about a person who cannot clock in | `test_no_missed_shift_for_a_person_with_payroll_off` |
+| The missed shifts email | Not about a person who cannot clock in: payroll off, or inactive | `test_no_missed_shift_for_a_person_with_payroll_off` |
 
 ## The lists
 | What happens | What is right | Test |

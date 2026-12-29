@@ -1151,9 +1151,10 @@ def admin_credentials_list_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> TimeClockCredentialList:
-    """List every active roster member at the store with a
-    has_passkey flag. Powers the admin enrollment page so the
-    operator sees who's pending vs registered."""
+    """Who punches at the store, with a has_passkey flag: the active
+    people on payroll, and whoever still has a passkey or an open shift
+    from before their payroll was switched off. Powers the admin
+    enrollment page so the operator sees who's pending vs registered."""
     _require_payroll(claims)
     store_id = resolve_store_scope(claims)
     from api.Modules.TimeClock.Repositories import list_active_employees
@@ -1163,9 +1164,14 @@ def admin_credentials_list_route(
         pk.store_employee_id: pk
         for pk in list_passkeys_for_store(db, store_id)
     }
+    clocked_in = {
+        e.store_employee_id for e in open_entries_for_store(db, store_id)
+    }
     rows = []
     for emp in employees:
         pk = passkeys_by_emp.get(emp.id)
+        if not (emp.payroll_enabled or pk or emp.id in clocked_in):
+            continue
         rows.append(TimeClockCredentialRow(
             store_employee_id=emp.id,
             employee_name=emp.name,

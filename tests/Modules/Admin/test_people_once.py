@@ -1245,6 +1245,25 @@ def test_a_shift_that_is_open_can_be_finished_with_payroll_off(client, test_stor
     assert _punch(client, tok, "clock-in", ali).status_code == 409
 
 
+def test_punch_credentials_list_who_punches(client, test_store_id):
+    from api.Modules.TimeClock.Models import StoreEmployeePasskey
+    tok = login_admin(client, test_store_id)
+    ids = {n: _add(client, tok, name=n).get_json()["id"]
+           for n in ("Ali", "Luis", "Mona", "Rosa")}
+    assert _punch(client, tok, "clock-in", ids["Luis"]).status_code == 201
+    with db_session():
+        db.session.add(StoreEmployeePasskey(
+            store_id=test_store_id, store_employee_id=ids["Mona"],
+            credential_id=b"mona", public_key=b"k", sign_count=0, name="Mona"))
+        db.session.commit()
+    for name in ("Luis", "Mona", "Rosa"):
+        assert _save(client, tok, ids[name], payroll_enabled=False).status_code == 200
+    rows = client.get("/api/v2/admin/timeclock/credentials",
+                      headers=_h(tok)).get_json()["rows"]
+    # Rosa has nothing from before; the Admin's own line is off too.
+    assert [r["employee_name"] for r in rows] == ["Ali", "Luis", "Mona"]
+
+
 def _plan(client, tok, employee_id):
     return client.post("/api/v2/admin/timeclock/shifts", headers=_h(tok), json={
         "store_employee_id": employee_id, "shift_date": "2026-12-07",
@@ -1300,9 +1319,11 @@ def test_no_missed_shift_for_a_person_with_payroll_off(client, test_store_id):
     tok = login_admin(client, test_store_id)
     ali = _add(client, tok, name="Ali").get_json()["id"]
     rosa = _add(client, tok, name="Rosa").get_json()["id"]
-    for person in (ali, rosa):
+    luis = _add(client, tok, name="Luis").get_json()["id"]
+    for person in (ali, rosa, luis):
         assert _plan(client, tok, person).status_code == 201
     assert _save(client, tok, rosa, payroll_enabled=False).status_code == 200
+    assert _save(client, tok, luis, is_active=False).status_code == 200
     with db_session():
         missed = find_missed_shifts(
             db.session, store_id=test_store_id, on_date=date(2026, 12, 7))

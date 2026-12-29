@@ -138,7 +138,10 @@ export const HELP_REGISTRY: readonly HelpEntry[] = [
       + "dropdown, then click <strong>Clock in</strong>. To end "
       + "the shift, pick the same name and click "
       + "<strong>Clock out</strong>. Notes are optional but "
-      + "encouraged — they survive in the audit log.</p>",
+      + "encouraged — they survive in the audit log.</p>"
+      + "<p>A name that is not there is not on payroll: switch it on "
+      + "on that person's page, on the <strong>Payroll</strong> "
+      + "tab.</p>",
     deepLink: { label: "Open time clock", to: "/timeclock" },
     weight: 8,
   },
@@ -257,7 +260,9 @@ export const HELP_REGISTRY: readonly HelpEntry[] = [
       + "already there opens that person.</p>"
       + "<p>Not everybody is paid through DineroBook: on the person's "
       + "page, the <strong>Payroll</strong> tab has the switch that puts "
-      + "them on payroll or takes them off.</p>",
+      + "them on payroll or takes them off. Only people on payroll are "
+      + "offered on the Time clock, the Schedule and the Payroll "
+      + "page.</p>",
     deepLink: { label: "Open employees", to: "/employees" },
   },
   {

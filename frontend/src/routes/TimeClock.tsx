@@ -32,7 +32,7 @@ import { navWord } from "../i18n/navWords";
 
 export default function TimeClock() {
   const queryClient   = useQueryClient();
-  const roster        = useTimeClockRoster();
+  const roster        = useTimeClockRoster({ live: true });
   const status        = useTimeClockStatus();
   const { data: storeInfo } = useStoreInfo();
   const clockIn   = useClockInMutation();
@@ -136,7 +136,7 @@ export default function TimeClock() {
     }
   }
 
-  if (roster.isError) {
+  if (roster.isError && !roster.data) {
     return (
       <PageShell maxWidth="56rem">
         <PageHeader title={navWord("Time clock")} />

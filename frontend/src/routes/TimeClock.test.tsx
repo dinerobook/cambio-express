@@ -1,10 +1,10 @@
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import TimeClock from "./TimeClock";
 import { callsTo, mockFetch, type MockHandler } from "../test/fetchMock";
-import { renderRoute } from "../test/renderRoute";
+import { renderRoute, signInAs } from "../test/renderRoute";
 import { setLanguage } from "../i18n";
 import { englishLeftovers } from "../test/i18n";
 
@@ -246,6 +246,63 @@ describe("Who the Time clock lists", () => {
     renderRoute(<TimeClock />);
     expect(await screen.findByText("Nobody is on payroll yet")).toBeInTheDocument();
     expect(screen.queryByRole("combobox")).toBeNull();
+    expect(screen.getByRole("link", { name: "Open Employees" }))
+      .toHaveAttribute("href", "/employees");
+  });
+});
+
+describe("A Time clock that stands open on the counter", () => {
+  const ana = { id: 3, name: "Ana", payroll_enabled: true };
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("shows a person by itself once their payroll is switched on", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let on = false;
+    mockFetch(routes({
+      "GET /api/v2/timeclock/roster": () => ({ body: { employees: [
+        { ...ana, payroll_enabled: on },
+      ] } }),
+      "GET /api/v2/timeclock/status": { body: { open_entries: [] } },
+    }));
+    renderRoute(<TimeClock />);
+    expect(await screen.findByText("Nobody is on payroll yet")).toBeInTheDocument();
+    on = true;
+    await act(() => vi.advanceTimersByTimeAsync(61_000));
+    expect(await screen.findByRole("option", { name: "Ana" })).toBeInTheDocument();
+    expect(screen.queryByText("Nobody is on payroll yet")).toBeNull();
+  });
+
+  it("keeps the form when the people cannot be read again", async () => {
+    let down = false;
+    const calls = mockFetch(routes({
+      "GET /api/v2/timeclock/roster": () => (down
+        ? { status: 503, body: {} } : { body: ROSTER }),
+      "POST /api/v2/timeclock/clock-out": () => {
+        down = true;
+        return { status: 503, body: {} };
+      },
+    }));
+    renderRoute(<TimeClock />);
+    await screen.findByRole("option", { name: /Ana\s+\(clocked in\)/ });
+    await pick("Ana");
+    await userEvent.click(screen.getByRole("button", { name: "Clock out" }));
+    await waitFor(() => expect(
+      callsTo(calls, "GET /api/v2/timeclock/roster")).toHaveLength(2));
+    expect(await screen.findByRole("button", { name: "Clock out" })).toBeEnabled();
+    expect(screen.queryByText("Couldn't load the store roster.")).toBeNull();
+  });
+
+  it("does not send somebody to Employees who cannot change a person", async () => {
+    signInAs({ role: "employee", without: ["users.update"] });
+    mockFetch(routes({
+      "GET /api/v2/timeclock/roster": { body: { employees: [
+        { ...ana, payroll_enabled: false },
+      ] } },
+      "GET /api/v2/timeclock/status": { body: { open_entries: [] } },
+    }));
+    renderRoute(<TimeClock />);
+    expect(await screen.findByText("Nobody is on payroll yet")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Open Employees" })).toBeNull();
   });
 });
 

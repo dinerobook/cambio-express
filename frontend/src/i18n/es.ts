@@ -1555,8 +1555,6 @@ export const es: Record<MessageKey, string> = {
   "punch.gateOff": "El requisito de llave está {off}: se puede marcar sin llave de acceso.",
   "punch.off": "desactivado",
   "punch.loadFailed": "No se pudieron cargar las llaves de la lista.",
-  "punch.noRoster": "Aún no hay personas activas en la lista.",
-  "punch.noRosterBody": "Primero agregue a sus empleados en Personas → Empleados.",
   "punch.registered": "Registrado",
   "punch.lastUsed": "Último uso",
   "punch.reenroll": "Volver a registrar",

@@ -212,7 +212,8 @@ export default function AdminTimeClock() {
         <EntryModal
           state={modal}
           roster={roster.data && onPayroll(roster.data.employees)}
-          rosterFailed={roster.isError}
+          rosterFailed={roster.isError && !roster.data}
+          onRefused={() => { void roster.refetch(); }}
           onClose={() => setModal({ kind: "closed" })}
           onSaved={() => {
             setModal({ kind: "closed" });
@@ -520,13 +521,15 @@ function HistoryPanel({ entryId }: { entryId: number }) {
 interface Person { id: number; name: string }
 
 function EntryModal({
-  state, roster, rosterFailed, onClose, onSaved,
+  state, roster, rosterFailed, onRefused, onClose, onSaved,
 }: {
   state: ModalState;
   /** Who a new entry can be for: the active people with payroll on
    *  (owner, 2026-12-28). Undefined until the list is here. */
   roster: Person[] | undefined;
   rosterFailed: boolean;
+  /** It may be that payroll was switched off meanwhile. */
+  onRefused: () => void;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -587,6 +590,7 @@ function EntryModal({
       setErr(
         apiErrorMessage(e2, t("payroll.entrySaveFailed")),
       );
+      onRefused();
     } finally {
       setBusy(false);
     }

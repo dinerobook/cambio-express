@@ -59,8 +59,9 @@ def find_missed_shifts(
     from api.Modules.Tenancy.Models import StoreEmployee
     from api.Modules.TimeClock.Models import TimeClockEntry, TimeClockShift
 
-    # A shift planned before payroll was switched off stays on the
-    # Schedule, but its person cannot clock in: nobody missed it.
+    # A shift planned before payroll was switched off, or the person
+    # made inactive, stays on the Schedule, but its person cannot clock
+    # in: nobody missed it.
     shifts = (
         db.query(TimeClockShift)
           .join(StoreEmployee, StoreEmployee.id == TimeClockShift.store_employee_id)
@@ -68,6 +69,7 @@ def find_missed_shifts(
               TimeClockShift.store_id == store_id,
               TimeClockShift.shift_date == on_date,
               StoreEmployee.payroll_enabled.is_(True),
+              StoreEmployee.is_active.is_(True),
           )
           .all()
     )

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -19,6 +20,7 @@ const useShifts = vi.fn();
 const refetch = vi.fn();
 const createShift = vi.fn();
 const roster = vi.fn();
+const readPeople = vi.fn();
 
 vi.mock("../api/timeclock", async (importOriginal) => {
   const real = await importOriginal<typeof import("../api/timeclock")>();
@@ -27,10 +29,13 @@ vi.mock("../api/timeclock", async (importOriginal) => {
     useShifts: () => useShifts(),
     createShift: (...a: unknown[]) => createShift(...a),
     // The schedule reads the time clock's own roster (2026-12-09).
-    useTimeClockRoster: () => ({
-      data: { employees: roster() },
-      isLoading: false, isError: false, refetch: vi.fn(),
-    }),
+    useTimeClockRoster: () => {
+      const [, draw] = useState(0);
+      return {
+        data: { employees: roster() }, isLoading: false, isError: false,
+        refetch: () => { readPeople(); draw((n) => n + 1); },
+      };
+    },
   };
 });
 
@@ -48,6 +53,7 @@ function renderPage() {
 beforeEach(() => {
   roster.mockReset().mockReturnValue([{ id: 1, name: "Ana", payroll_enabled: true }]);
   refetch.mockReset();
+  readPeople.mockReset();
   createShift.mockReset();
 });
 
@@ -152,6 +158,26 @@ describe("Who a shift can be for", () => {
     renderPage();
     await userEvent.click(screen.getAllByRole("button", { name: "+ Add shift" })[0]);
     expect(names()).toEqual(["Ana"]);
+  });
+
+  it("reads the people again when a shift is refused", async () => {
+    const ana = { id: 1, name: "Ana", payroll_enabled: true };
+    const eva = { id: 2, name: "Eva", payroll_enabled: true };
+    roster.mockReturnValue([ana, eva]);
+    week([]);
+    createShift.mockRejectedValue(new ApiError(422,
+      "Payroll is off for Eva. Switch it on in Edit employee, on the Payroll tab.", null));
+    // Switched off on another computer while this form was open.
+    readPeople.mockImplementation(() => {
+      roster.mockReturnValue([ana, { ...eva, payroll_enabled: false }]);
+    });
+    renderPage();
+    await userEvent.click(screen.getAllByRole("button", { name: "+ Add shift" })[0]);
+    await userEvent.selectOptions(screen.getByLabelText("Cashier"), "2");
+    await userEvent.click(screen.getByRole("button", { name: "Add" }));
+    expect(await screen.findByText(/Payroll is off for Eva/)).toBeInTheDocument();
+    expect(names()).toEqual(["Ana"]);
+    expect(screen.getByLabelText("Cashier")).toHaveValue("");
   });
 
   it("keeps the person of a planned shift whose payroll is off by now", async () => {

@@ -60,7 +60,7 @@ export default function AdminTimeClockSchedule() {
     return map;
   }, [shifts.data]);
 
-  if (roster.isError) {
+  if (roster.isError && !roster.data) {
     return (
       <PageShell>
         <PageHeader title={navWord("Schedule")} />
@@ -137,8 +137,11 @@ export default function AdminTimeClockSchedule() {
                   toast({ message: msg, tone: "success" });
                   refresh();
                 }}
-                onError={(msg) =>
-                  toast({ message: msg, tone: "error" })}
+                onError={(msg) => {
+                  toast({ message: msg, tone: "error" });
+                  // Refused may mean payroll was switched off meanwhile.
+                  void roster.refetch();
+                }}
               />
             );
           })}

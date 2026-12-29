@@ -85,12 +85,15 @@ export function onPayroll(people: RosterMember[]): RosterMember[] {
 /** The store's active people, for the time clock, the shift schedule
  *  and Payroll. They read it from the time clock (its own box), not
  *  the transfer form's list: a store with Money services off had no
- *  time clock (2026-12-09). */
-export function useTimeClockRoster() {
+ *  time clock (2026-12-09). `live`: a screen that stays open all day,
+ *  so somebody whose payroll is switched on in the office shows up on
+ *  it by themselves. */
+export function useTimeClockRoster({ live = false } = {}) {
   return useQuery<components["schemas"]["TimeClockRosterResponse"]>({
     queryKey: ["timeclock", "roster"],
     queryFn: () => api<components["schemas"]["TimeClockRosterResponse"]>("/api/v2/timeclock/roster"),
     staleTime: 5 * 60_000,
+    refetchInterval: live ? 60_000 : false,
   });
 }
 
