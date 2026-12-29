@@ -63,11 +63,18 @@ function isBarcode(text: string): boolean {
     .reduce((sum, digit, i) => sum + Number(digit) * (i % 2 ? 1 : 3), 0) % 10 === 0;
 }
 
-/** The barcode of the paper itself, scanned into the empty box that
- *  asks for it (`data-own-scan`): that one stays where it is. */
-const isItsOwn = (run: Run<unknown>) => [...run.before].some(
-  ([box, before]) => box.dataset.ownScan != null && before === "",
-);
+/** Scanned into a box that keeps what is scanned into it, so it stays
+ *  there: a search, a UPC box ("always"), or any other box that asks for
+ *  one (`data-own-scan`) while it is empty. */
+const isItsOwn = (run: Run<unknown>) => [...run.before].some(([box, before]) => (
+  box.type === "search" || box.dataset.ownScan === "always"
+    || (box.dataset.ownScan != null && before === "")
+));
+
+/** A popup is open: it asks for something else than the page's box. A
+ *  list under a box or a calendar is none. */
+export const popupIsOpen = () => (
+  document.querySelector("[role=dialog]:not(.ds-popover)") != null);
 
 /** The scan these runs end with. `atOnce`: its Enter came right behind
  *  it, as a scanner's does. `typed`: the last keys, whatever the pauses

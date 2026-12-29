@@ -1,6 +1,5 @@
-import type {
-  ItemUpdate, ItemWrite, PriceBookItem, ScanLookup,
-} from "../api/catalog";
+import type { ItemUpdate, ItemWrite, PriceBookItem } from "../api/catalog";
+import type { NewItemStart } from "./findItem";
 import { cents, costFromCase } from "./itemPrice";
 
 // What the item page's boxes hold, and the way there and back. A box
@@ -68,9 +67,7 @@ export interface ItemDraft {
 }
 
 /** What the page before the item page hands it (router state). */
-export interface ItemArrival {
-  /** What the scanned code is, for a new item. */
-  scan?: ScanLookup;
+export interface ItemArrival extends NewItemStart {
   /** The scan found this item. */
   found?: boolean;
   /** Boxes a new item starts with: the category or price group it is

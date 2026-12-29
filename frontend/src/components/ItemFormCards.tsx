@@ -12,8 +12,9 @@ import { goalOf, type Follows, type ItemDraft } from "../lib/itemForm";
 import {
   costFromCase, marginOf, priceForMargin, suggestedPrice,
 } from "../lib/itemPrice";
+import { FindItem } from "./FindItem";
 import {
-  Alert, Button, Card, Checkbox, Disclosure, Field, InfoList,
+  Alert, Button, Card, Checkbox, CopyButton, Disclosure, Field, InfoList,
   InfoRow, Input, MoneyInput, Section, Select,
 } from "./ui";
 import styles from "./ItemFormCards.module.css";
@@ -75,14 +76,18 @@ function Pick({
 export type AddingList = "category" | "group" | "vendor" | "department";
 
 export function ItemDetailsCard({
-  d, set, departments, categories, groups, vendors, isNew, onAdd,
+  d, set, departments, categories, groups, vendors, onAdd,
+  onCode, onCodeDone, codeError,
 }: CardProps & {
   departments: Department[] | undefined;
   categories: Category[];
   groups: PriceGroup[];
   vendors: Vendor[];
-  isNew: boolean;
   onAdd: (list: AddingList) => void;
+  onCode: (code: string) => void;
+  /** Left, or Enter in it (`onward`). */
+  onCodeDone: (onward: boolean) => void;
+  codeError: ReactNode;
 }) {
   useT(); // re-render on a language switch
   const noDepartments = departments != null && departments.length === 0;
@@ -91,6 +96,28 @@ export function ItemDetailsCard({
     <Card>
       <Section title={t("item.details")}>
         <div className={styles.grid}>
+          <div className={`${styles.pick} ${styles.wide}`}>
+            <Field label={t("item.upc")} required error={codeError}>
+              <Input
+                type="text" name="item-code" value={d.code} required maxLength={30}
+                className="ds-mono" data-own-scan="always"
+                autoComplete="off" autoCorrect="off" spellCheck={false}
+                onFocus={(e) => e.currentTarget.select()}
+                onChange={(e) => onCode(e.target.value)}
+                onBlur={() => onCodeDone(false)}
+                onKeyDown={(e) => {
+                  if (e.key !== "Enter") return;
+                  e.preventDefault(); // a scanner's Enter, not Save
+                  e.currentTarget.select(); // the next scan replaces it
+                  onCodeDone(true);
+                }}
+              />
+            </Field>
+            <CopyButton
+              text={d.code} className={styles.pickAdd} disabled={!d.code}
+              aria-label={t("item.copyUpc")}
+            />
+          </div>
           <Field label={t("pb.itemName")} required style={{ gridColumn: "1 / -1" }}>
             <Input
               type="text" name="item-name" value={d.name} required maxLength={160}
@@ -139,14 +166,6 @@ export function ItemDetailsCard({
         </div>
         <Disclosure summary={t("item.moreDetails")}>
           <div className={styles.grid}>
-            {!isNew && (
-              <Field label={t("posTx.colScanCode")} required>
-                <Input
-                  type="text" value={d.code} maxLength={30}
-                  onChange={(e) => set({ code: e.target.value })}
-                />
-              </Field>
-            )}
             <Field label={t("item.receiptName")}>
               <Input
                 type="text" value={d.receiptName} maxLength={160}
@@ -476,7 +495,7 @@ function PackOf({ d, set }: CardProps) {
   );
 }
 
-/** A box that finds another item by its scan code. */
+/** A box that finds another item, by its UPC or its name. */
 function ItemFinder({ label, hint, code: own, picked, onPick, onClear }: {
   label: string;
   hint: string;
@@ -491,20 +510,19 @@ function ItemFinder({ label, hint, code: own, picked, onPick, onClear }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function find() {
-    const typed = code.trim();
-    if (!typed || busy) return;
+  function take(item: PriceBookItem) {
+    if (item.pos_code === own.trim()) return setError(t("item.linkedSelf"));
+    onPick(item);
+    setCode("");
+  }
+
+  async function find(typed: string) {
     setBusy(true);
     setError(null);
     try {
-      const found = await lookupScanCode(typed);
-      const { item } = found;
+      const { item } = await lookupScanCode(typed);
       if (item == null) setError(t("item.linkedMissing"));
-      else if (item.pos_code === own.trim()) setError(t("item.linkedSelf"));
-      else {
-        onPick(item);
-        setCode("");
-      }
+      else take(item);
     } catch {
       setError(t("item.findFailed"));
     } finally {
@@ -512,36 +530,27 @@ function ItemFinder({ label, hint, code: own, picked, onPick, onClear }: {
     }
   }
 
-  return (
-    <Field label={label} error={error} hint={picked == null ? hint : undefined}>
-      {picked != null ? (
+  if (picked != null) {
+    return (
+      <Field label={label}>
         <span className="ds-input-row">
           <span>{picked}</span>
           <Button tone="secondary" onClick={onClear}>
             {t("item.linkedRemove")}
           </Button>
         </span>
-      ) : (
-        <span className="ds-input-row">
-          <Input
-            type="text" value={code} maxLength={30}
-            placeholder={t("item.scanPlaceholder")}
-            onChange={(e) => { setCode(e.target.value); setError(null); }}
-            onKeyDown={(e) => {
-              if (e.key !== "Enter") return;
-              e.preventDefault(); // a scanner's Enter, not Save
-              void find();
-            }}
-          />
-          <Button
-            tone="secondary" busy={busy} disabled={!code.trim()}
-            onClick={() => { void find(); }}
-          >
-            {t("item.find")}
-          </Button>
-        </span>
-      )}
-    </Field>
+      </Field>
+    );
+  }
+  return (
+    <div className={styles.pick}>
+      <FindItem
+        label={label} hint={hint} error={error} value={code} busy={busy}
+        onChange={(next) => { setCode(next); setError(null); }}
+        onPick={take} onCode={(typed) => { void find(typed); }}
+        button={t("item.find")} className={styles.pickAdd}
+      />
+    </div>
   );
 }
 

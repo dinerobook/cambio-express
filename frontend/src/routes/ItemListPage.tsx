@@ -4,10 +4,11 @@ import { useQueryClient } from "@tanstack/react-query";
 
 import {
   changeListItems, lookupScanCode, useCategories, useItems, usePriceGroups,
-  type PriceBookItem, type ScanLookup,
+  type PriceBookItem,
 } from "../api/catalog";
 import { ApiError, apiErrorMessage } from "../lib/api";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
+import type { FindNotice, NewItemStart } from "../lib/findItem";
 import type { ItemArrival } from "../lib/itemForm";
 import {
   arrivalFrom, LIST_WORDS, listOf, listPage, listPrice, listTab,
@@ -20,11 +21,10 @@ import { useUrlFilterState } from "../lib/useUrlFilterState";
 import { ItemListModal } from "../components/ItemLists";
 import { ItemPicker } from "../components/ItemPicker";
 import { PageCrumbs } from "../components/PageCrumbs";
-import { ScanBox } from "../components/ScanBox";
+import { ScanBox, ScanNotice } from "../components/ScanBox";
 import {
-  Alert, Button, Card, DataTable, ErrorState, Field, Input, PageHeader,
-  PageShell, PageSkeleton, RowActions, useToast, type AlertTone,
-  type DataColumn,
+  Button, Card, DataTable, ErrorState, Field, Input, PageHeader,
+  PageShell, PageSkeleton, RowActions, useToast, type DataColumn,
 } from "../components/ui";
 import styles from "./ItemListPage.module.css";
 import { t, tn, useT } from "../i18n";
@@ -70,9 +70,6 @@ export default function ItemListPage({ kind }: { kind: ItemListKind }) {
   );
 }
 
-/** What the last scan did; `scan` = a code to add as a new item. */
-interface Notice { tone: AlertTone; text: string; scan?: ScanLookup }
-
 function ItemsOfList({ kind, row }: { kind: ItemListKind; row: ItemListRow }) {
   const navigate = useNavigate();
   const toast = useToast();
@@ -95,7 +92,7 @@ function ItemsOfList({ kind, row }: { kind: ItemListKind; row: ItemListRow }) {
   });
 
   const [code, setCode] = useState("");
-  const [notice, setNotice] = useState<Notice | null>(null);
+  const [notice, setNotice] = useState<FindNotice | null>(null);
   const [changing, setChanging] = useState(false);
   const [choosing, setChoosing] = useState<{ ticked?: PriceBookItem } | null>(null);
   const [leaving, setLeaving] = useState<number | null>(null);
@@ -109,34 +106,35 @@ function ItemsOfList({ kind, row }: { kind: ItemListKind; row: ItemListRow }) {
     void qc.invalidateQueries({ queryKey: ["catalog"] });
   }
 
-  function newItem(scan?: ScanLookup) {
+  function newItem(start: NewItemStart = {}) {
     navigate("/price-book/new", {
-      state: { ...arrivalFrom(kind, row), scan } satisfies ItemArrival,
+      state: { ...arrivalFrom(kind, row), ...start } satisfies ItemArrival,
     });
   }
 
   /** The box empties at once, so the next one can be scanned while the
    *  last is on its way; they go in one after another. */
-  function scanned() {
-    const wanted = code.trim();
-    if (!wanted) return;
+  function scanned(wanted: string, picked: PriceBookItem | null = null) {
     setCode("");
-    void inTurn(() => putIn(wanted));
+    scanRow.current?.querySelector("input")?.focus();
+    void inTurn(() => putIn(wanted, picked));
   }
 
-  async function putIn(wanted: string) {
-    let item: PriceBookItem | null = null;
+  async function putIn(wanted: string, picked: PriceBookItem | null) {
+    let item = picked;
     try {
-      const found = await lookupScanCode(wanted);
-      item = found.item;
       if (!item) {
-        setNotice(found.kind === "invalid"
-          ? { tone: "error", text: t("item.scanBad") }
-          : {
-            tone: "warning", scan: found,
-            text: t("itemList.notInBook", { code: wanted }),
-          });
-        return;
+        const found = await lookupScanCode(wanted);
+        item = found.item;
+        if (!item) {
+          setNotice(found.kind === "invalid"
+            ? { tone: "error", text: `${wanted}: ${t("item.scanBad")}` }
+            : {
+              tone: "warning", start: { scan: found },
+              text: t("itemList.notInBook", { code: wanted }),
+            });
+          return;
+        }
       }
       const was = listOf(kind, item);
       if (was.id === row.id) {
@@ -250,12 +248,11 @@ function ItemsOfList({ kind, row }: { kind: ItemListKind; row: ItemListRow }) {
         )}
       />
       {canManage && (
-        <Card className={styles.add}>
+        <Card>
           <ScanBox
-            ref={scanRow} label={t("itemList.scanLabel")}
-            value={code} onChange={setCode} onEnter={scanned}
-            button={t("itemList.addScanned")}
-            placeholder={t("item.scanPlaceholder")}
+            ref={scanRow} value={code} onChange={setCode}
+            onPick={(item) => scanned(item.pos_code, item)} onCode={scanned}
+            onNew={newItem} button={t("itemList.addScanned")}
           >
             <div className={styles.ways}>
               <Button size="lg" onClick={() => setChoosing({})}>
@@ -266,21 +263,7 @@ function ItemsOfList({ kind, row }: { kind: ItemListKind; row: ItemListRow }) {
               </Button>
             </div>
           </ScanBox>
-          {notice && (
-            <Alert tone={notice.tone}>
-              {notice.text}
-              {notice.scan && (
-                <div className="ds-alert-actions">
-                  <Button
-                    size="sm" tone="secondary"
-                    onClick={() => newItem(notice.scan)}
-                  >
-                    {t("itemList.addNew")}
-                  </Button>
-                </div>
-              )}
-            </Alert>
-          )}
+          {notice && <ScanNotice notice={notice} onNew={newItem} />}
         </Card>
       )}
       <Card>

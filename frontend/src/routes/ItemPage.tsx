@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import {
+  useCallback, useEffect, useRef, useState, type FormEvent,
+} from "react";
 import {
   useLocation, useNavigate, useParams, useSearchParams,
 } from "react-router-dom";
@@ -13,6 +15,7 @@ import { useDepartments } from "../api/dayclose";
 import { hasPermission } from "../lib/permissions";
 import { apiErrorMessage } from "../lib/api";
 import { formatTimestamp } from "../lib/datetime";
+import type { FindNotice, NewItemStart } from "../lib/findItem";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import {
   bodyOf, changesOf, draftOf, EMPTY_ITEM, repeatOf, withChange, type ItemArrival,
@@ -31,19 +34,20 @@ import { ItemPurchases } from "../components/ItemPurchases";
 import { ItemStockCard } from "../components/ItemStockCard";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { VendorModal } from "../components/PriceBookForms";
-import { ScanBox } from "../components/ScanBox";
+import { ScanBox, ScanNotice } from "../components/ScanBox";
 import {
   Alert, Button, Card, Checkbox, ConfirmDialog, DataTable, ErrorState,
   FormActions, PageHeader, PageShell, PageSkeleton, TabsBar,
-  TabsButton, useToast, type AlertTone, type DataColumn,
+  TabsButton, useToast, type DataColumn,
 } from "../components/ui";
 import styles from "./ItemPage.module.css";
 import { t, tn, useT, type MessageKey } from "../i18n";
 
 // /app/price-book/new and /price-book/:id — one item of the price
-// book (owner, 2026-12-25). Scan a code on top: an item the store has
-// opens; a code the shared products know fills the name; any other
-// code is typed in. The boxes are Gilbarco's Item Maintenance plus
+// book (owner, 2026-12-25). The box on top only finds (owner,
+// 2026-12-28): an item the store has opens with everything filled in, a
+// UPC it does not have goes into the item's own UPC box below, with the
+// name when the shared products know it. The boxes are Gilbarco's Item Maintenance plus
 // what the store pays (api/Modules/Catalog/CLAUDE.md); nothing else is
 // asked.
 
@@ -81,10 +85,8 @@ export default function ItemPage() {
   return <ItemForm key={itemId} existing={item.data.item} arrived={arrived} />;
 }
 
-interface Notice { tone: AlertTone; text: string }
-
-/** What a lookup says about a code the store does not sell yet. */
-function noticeOf(found: ScanLookup): Notice {
+/** What a lookup says about a UPC the store does not sell yet. */
+function noticeOf(found: ScanLookup): FindNotice {
   if (found.kind === "invalid") return { tone: "error", text: t("item.scanBad") };
   return found.product
     ? { tone: "success", text: t("item.scanKnown") }
@@ -92,13 +94,13 @@ function noticeOf(found: ScanLookup): Notice {
 }
 
 function startOf(
-  existing: PriceBookItem | null, { scan, start }: ItemArrival,
+  existing: PriceBookItem | null, { scan, name, start }: ItemArrival,
 ): ItemDraft {
   if (existing) return draftOf(existing);
   return {
     ...EMPTY_ITEM, ...start,
     code: scan?.code ?? "",
-    name: scan?.product?.name ?? "",
+    name: name ?? scan?.product?.name ?? "",
     size: scan?.product?.size ?? "",
   };
 }
@@ -129,6 +131,9 @@ function ItemForm({ existing, arrived }: {
   const [opened] = useState(() => startOf(existing, arrived));
   const [d, setDraft] = useState(opened);
   const set = (change: Partial<ItemDraft>) => setDraft((cur) => withChange(cur, change));
+  // As it is when a lookup comes back, not when it left.
+  const latest = useRef(d);
+  useEffect(() => { latest.current = d; }, [d]);
   // A code alone is no work to lose: the next scan replaces it.
   const { dirty, markSaved } = useDirtyBaseline(
     { ...d, costFrom: null, packCost: 0, ...(existing ? {} : { code: "" }) },
@@ -140,19 +145,22 @@ function ItemForm({ existing, arrived }: {
   const [adding, setAdding] = useState<AddingList | null>(null);
   const guard = useUnsavedGuard(dirty && !busy, { message: t("item.unsaved") });
 
-  // The scan box. On a new item it holds the item's own code.
+  // The box on top, and what the last find said.
   const [typed, setTyped] = useState("");
   const [finding, setFinding] = useState(false);
-  const [notice, setNotice] = useState<Notice | null>(() =>
+  const [notice, setNotice] = useState<FindNotice | null>(() =>
     arrived.found ? { tone: "info", text: t("item.scanHere") }
       : arrived.scan ? noticeOf(arrived.scan) : null);
-  // What the last lookup filled in, so another code takes it out again
+  // What the last lookup filled in, so another UPC takes it out again
   // and never what a person typed.
   const filled = useRef({
     name: arrived.scan?.product?.name ?? "",
     size: arrived.scan?.product?.size ?? "",
   });
-  const code = existing ? typed : d.code;
+  // The UPC box: what was looked up last, and what was wrong with it.
+  const checked = useRef(d.code);
+  const [wrong, setWrong] = useState<
+    { code: string; text: string; item?: PriceBookItem } | null>(null);
   const scanBox = useRef<HTMLDivElement>(null);
   const form = useRef<HTMLFormElement>(null);
 
@@ -163,65 +171,134 @@ function ItemForm({ existing, arrived }: {
   function focusScan() {
     scanBox.current?.querySelector("input")?.focus();
   }
-  useEffect(() => { if (!existing) focusScan(); }, [existing]);
+  const focusBox = useCallback((name: string) => {
+    const next = form.current?.elements.namedItem(name);
+    if (next instanceof HTMLElement) next.focus();
+  }, []);
+  /** On to the first box that is still the person's to fill. */
+  const focusNext = () => focusBox(
+    latest.current.name.trim() || filled.current.name ? "item-department" : "item-name",
+  );
+  useEffect(() => {
+    if (existing) return;
+    // Its name is there, typed on the page before: its UPC is next.
+    if (arrived.name) focusBox("item-code");
+    else focusScan();
+  }, [existing, arrived.name, focusBox]);
 
-  function codeTyped(next: string) {
-    setNotice(null);
-    if (existing) { setTyped(next); return; }
-    const was = filled.current;
-    filled.current = { name: "", size: "" };
-    setDraft((cur) => ({
-      ...cur,
-      code: next,
-      name: was.name && cur.name === was.name ? "" : cur.name,
-      size: was.size && cur.size === was.size ? "" : cur.size,
-    }));
+  const openItem = (item: PriceBookItem) => guard.confirmLeave(() => navigate(
+    `${LIST}/${item.id}`, { state: { ...keep, found: true } satisfies ItemArrival },
+  ));
+
+  /** The item of the list, or the one that has the UPC. */
+  function pick(item: PriceBookItem) {
+    setTyped("");
+    if (item.id === existing?.id) {
+      setNotice({ tone: "info", text: t("item.scanHere") });
+    } else openItem(item);
   }
 
-  async function find() {
-    const wanted = code.trim();
-    if (!wanted || finding) return;
+  /** What came of a UPC goes into the form: the UPC, and the name and the
+   *  size when the shared products know them and nobody typed one. */
+  function take(found: ScanLookup, wanted: string) {
+    const own = (now: string, was: string) => (was && now === was ? "" : now);
+    const name = own(latest.current.name, filled.current.name);
+    const size = own(latest.current.size, filled.current.size);
+    filled.current = {
+      name: name.trim() ? "" : found.product?.name ?? "",
+      size: size.trim() ? "" : found.product?.size ?? "",
+    };
+    const code = found.code || wanted;
+    checked.current = code;
+    setWrong(null);
+    set({
+      code, name: name.trim() ? name : filled.current.name,
+      size: size.trim() ? size : filled.current.size,
+    });
+  }
+
+  /** "Add as a new item", from the list or the line under the box. */
+  function addNew(start: NewItemStart) {
+    setTyped("");
+    if (existing) {
+      guard.confirmLeave(() => navigate(
+        `${LIST}/new`, { state: { ...keep, ...start } satisfies ItemArrival },
+      ));
+    } else if (start.scan) {
+      take(start.scan, "");
+      setNotice(noticeOf(start.scan));
+      focusNext();
+    } else {
+      set({ name: start.name });
+      setNotice(null);
+      focusBox("item-code");
+    }
+  }
+
+  async function find(wanted: string) {
     setFinding(true);
+    setNotice(null);
     try {
       const found = await lookupScanCode(wanted);
-      const theirs = found.item;
-      if (theirs) {
-        if (theirs.id === existing?.id) {
-          setNotice({ tone: "info", text: t("item.scanHere") });
-          return;
-        }
-        guard.confirmLeave(() => navigate(
-          `${LIST}/${theirs.id}`, { state: { ...keep, found: true } satisfies ItemArrival },
-        ));
-      } else if (existing) {
-        if (found.kind === "invalid") setNotice(noticeOf(found));
-        else {
-          guard.confirmLeave(() => navigate(
-            `${LIST}/new`, { state: { ...keep, scan: found } satisfies ItemArrival },
-          ));
-        }
-      } else {
-        const product = found.product;
-        const name = !d.name.trim() && product ? product.name : "";
-        const size = !d.size.trim() && product ? product.size : "";
-        filled.current = { name, size };
-        set({
-          code: found.code || wanted,
-          ...(name ? { name } : {}), ...(size ? { size } : {}),
-        });
+      if (found.item) pick(found.item);
+      else if (found.kind === "invalid") {
+        setTyped(wanted);
         setNotice(noticeOf(found));
-        // On to the first box that is still the person's to fill.
-        const next = form.current?.elements.namedItem(
-          product || d.name.trim() ? "item-department" : "item-name",
-        );
-        if (next instanceof HTMLElement) next.focus();
-      }
+      } else if (existing) {
+        setTyped("");
+        setNotice({
+          tone: "warning", start: { scan: found },
+          text: t("itemList.notInBook", { code: wanted }),
+        });
+      } else addNew({ scan: found });
     } catch (err) {
+      setTyped(wanted);
       setNotice({ tone: "error", text: apiErrorMessage(err, t("item.findFailed")) });
     } finally {
       setFinding(false);
     }
   }
+
+  // ── The UPC box ──
+  function codeTyped(code: string) {
+    setNotice(null);
+    if (existing) return set({ code });
+    const was = filled.current;
+    filled.current = { name: "", size: "" };
+    setDraft((cur) => ({
+      ...cur, code,
+      name: was.name && cur.name === was.name ? "" : cur.name,
+      size: was.size && cur.size === was.size ? "" : cur.size,
+    }));
+  }
+
+  /** Left, or Enter in it: whose UPC is this? `onward`: to the next box
+   *  when it is nobody's. */
+  async function checkCode(onward: boolean) {
+    const wanted = latest.current.code.trim();
+    if (!wanted || wanted === existing?.pos_code) return setWrong(null);
+    if (wanted === checked.current) return;
+    checked.current = wanted;
+    try {
+      const found = await lookupScanCode(wanted);
+      if (latest.current.code.trim() !== wanted) return;
+      if (found.kind === "invalid") setWrong({ code: wanted, text: t("item.scanBad") });
+      else if (found.item && found.item.id !== existing?.id) {
+        setWrong({
+          code: wanted, item: found.item,
+          text: t("item.codeTaken", { name: found.item.name }),
+        });
+      } else if (existing) setWrong(null);
+      else {
+        take(found, wanted);
+        setNotice(noticeOf(found));
+        if (onward) focusNext();
+      }
+    } catch {
+      checked.current = ""; // Save asks again, and says what is wrong
+    }
+  }
+  const wrongNow = wrong?.code === d.code.trim() ? wrong : null;
 
   async function save(again: boolean, wholeGroup = false) {
     setBusy(true);
@@ -243,6 +320,7 @@ function ItemForm({ existing, arrived }: {
       setLast(d);
       setDraft(repeat ? repeatOf(d) : { ...EMPTY_ITEM, ...start });
       filled.current = { name: "", size: "" };
+      checked.current = "";
       setNotice(null);
       markSaved();
       focusScan();
@@ -260,11 +338,7 @@ function ItemForm({ existing, arrived }: {
 
   function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!d.code.trim()) {
-      setNotice({ tone: "error", text: t("item.codeNeeded") });
-      focusScan();
-      return;
-    }
+    if (wrongNow) return focusBox("item-code");
     const holds = form.current?.elements.namedItem("item-pack-units");
     if (d.packId != null && Number(d.packUnits) < 2) {
       setError(t("srv.packUnits"));
@@ -288,14 +362,16 @@ function ItemForm({ existing, arrived }: {
       <PageCrumbs current={existing ? existing.name : t("pb.addItemTitle")} />
       <PageHeader
         title={title}
-        subtitle={existing && <span className="ds-mono">{existing.pos_code}</span>}
+        subtitle={existing && (
+          <>{t("item.upc")} <span className="ds-mono">{existing.pos_code}</span></>
+        )}
       />
       <Card className={styles.scan}>
         <ScanBox
-          ref={scanBox} label={t("posTx.colScanCode")} required={!existing}
-          value={code} onChange={codeTyped} onEnter={() => { void find(); }}
-          button={t("item.find")} busy={finding}
-          placeholder={t(existing ? "item.scanOther" : "item.scanPlaceholder")}
+          ref={scanBox} value={typed} onChange={setTyped} busy={finding}
+          onPick={pick} onCode={(code) => { void find(code); }} onNew={addNew}
+          onScanStart={() => { const was = latest.current; return () => setDraft(was); }}
+          button={t("item.find")}
         >
           {!existing && (
             <Checkbox
@@ -313,7 +389,7 @@ function ItemForm({ existing, arrived }: {
             </Checkbox>
           )}
         </ScanBox>
-        {notice && <Alert tone={notice.tone}>{notice.text}</Alert>}
+        {notice && <ScanNotice notice={notice} onNew={addNew} />}
       </Card>
       {existing && (
         <TabsBar>
@@ -339,7 +415,21 @@ function ItemForm({ existing, arrived }: {
         <div className={styles.columns}>
           <div className={styles.cards}>
             <ItemDetailsCard
-              d={d} set={set} isNew={!existing}
+              d={d} set={set}
+              onCode={codeTyped} onCodeDone={(onward) => { void checkCode(onward); }}
+              codeError={wrongNow && (
+                <>
+                  {wrongNow.text}{" "}
+                  {wrongNow.item && (
+                    <Button
+                      size="sm" tone="ghost"
+                      onClick={() => openItem(wrongNow.item!)}
+                    >
+                      {t("itemList.open", { name: wrongNow.item.name })}
+                    </Button>
+                  )}
+                </>
+              )}
               departments={departments.data?.departments}
               categories={categories.data?.categories ?? []}
               groups={groupRows}

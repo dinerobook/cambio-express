@@ -1,0 +1,17 @@
+import type { ScanLookup } from "../api/catalog";
+import type { AlertTone } from "../components/ui";
+
+// What is typed into the box that finds an item (components/FindItem.tsx).
+
+/** Letters: a name, not a UPC. */
+export const isName = (text: string) => /\p{L}/u.test(text);
+
+/** A UPC with letters in it, not a name ("AB12345"). */
+export const looksLikeCode = (text: string) =>
+  !/\s/.test(text) && text.replace(/\D/g, "").length >= 4;
+
+/** What a new item starts with: its name as typed, or what its UPC is. */
+export interface NewItemStart { name?: string; scan?: ScanLookup }
+
+/** What the last find said; `start`: it can be added as a new item. */
+export interface FindNotice { tone: AlertTone; text: string; start?: NewItemStart }
