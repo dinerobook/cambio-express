@@ -3545,6 +3545,7 @@ export const en = {
   "srv.personHasOwn": "{name} has payroll, hours or transfers of their own, so the two can't be joined.",
   "srv.payrollOff": "Payroll is off for {name}. Switch it on in Edit employee, on the Payroll tab.",
   "srv.alreadyIn": "{name} is already clocked in.",
+  "srv.secondOpenShift": "{name} is already clocked in, since {date}. Fill in Clock out for this shift, or finish the other one first.",
   "srv.notIn": "{name} is not currently clocked in.",
   "srv.breakNotIn": "{name} is not currently clocked in — start a shift before taking a break.",
   "srv.alreadyOnBreak": "{name} is already on break.",

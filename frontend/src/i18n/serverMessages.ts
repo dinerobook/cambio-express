@@ -10,7 +10,7 @@
 // rewording can't silently fall back to English.
 
 import { getLanguage, t, type MessageKey } from "./index";
-import { formatDate, isIsoDay } from "../lib/datetime";
+import { formatDate, formatTimestamp, isIsoDay } from "../lib/datetime";
 
 export const SERVER_MESSAGES: Record<string, MessageKey> = {
   "Invalid username or password": "login.invalidCredentials",
@@ -216,6 +216,8 @@ export const SERVER_PATTERNS: Record<string, MessageKey> = {
   "Payroll is off for {name}. Switch it on in Edit employee, on the Payroll tab.": "srv.payrollOff",
   "No shift {id} on this store's schedule.": "srv.shiftGone",
   "{name} is already clocked in.": "srv.alreadyIn",
+  "{name} is already clocked in, since {date}. Fill in Clock out for this shift, or finish the other one first.":
+    "srv.secondOpenShift",
   "{name} is not currently clocked in.": "srv.notIn",
   "{name} is not currently clocked in — start a shift before taking a break.": "srv.breakNotIn",
   "{name} is already on break.": "srv.alreadyOnBreak",
@@ -231,13 +233,17 @@ const PATTERNS = Object.entries(SERVER_PATTERNS).map(([template, key]) => ({
     .replace(/\{\w+\}/g, "(.+?)")}$`),
 }));
 
+/** A stored moment (UTC), shown on the store's clock as in a list. */
+const ISO_MOMENT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/;
+
 function withValues(text: string): string | null {
   for (const p of PATTERNS) {
     const found = p.match.exec(text);
     if (found) {
       return t(p.key, Object.fromEntries(p.names.map((name, i) => {
         const value = found[i + 1];
-        return [name, isIsoDay(value) ? formatDate(value) : value];
+        return [name, isIsoDay(value) ? formatDate(value)
+          : ISO_MOMENT.test(value) ? formatTimestamp(value) : value];
       })));
     }
   }

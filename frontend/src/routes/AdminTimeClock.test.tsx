@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
@@ -37,7 +37,7 @@ const LIST = {
     rows: [ROW], total_hours: 8.5, approved_hours: 0, pending_hours: 8.5,
     late_threshold_minutes: 5,
   },
-  isLoading: false, isError: false,
+  isLoading: false, isError: false, refetch: vi.fn(),
 };
 
 vi.mock("../api/timeclock", async (importOriginal) => ({
@@ -145,6 +145,30 @@ describe("Who a new entry can be for", () => {
     expect(within(dialog).getByLabelText(/^Roster name/)).toHaveValue("");
   });
 
+  it("says since when they are clocked in when the entry has no clock out", async () => {
+    const ana = { id: 3, name: "Ana", payroll_enabled: true };
+    roster.mockReturnValue({ data: { employees: [ana] } });
+    readPeople.mockImplementation(() => {});
+    adminCreateEntry.mockRejectedValueOnce(new ApiError(409,
+      "Ana is already clocked in, since 2026-12-01T03:00:00. Fill in Clock out for this shift, "
+      + "or finish the other one first.", null)).mockResolvedValue({});
+    LIST.refetch.mockClear();
+    renderPage();
+    await userEvent.click(screen.getByRole("button", { name: "+ New entry" }));
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.type(input(dialog, /^Clock in/), "2026-12-01T09:00");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Create entry" }));
+    expect(await within(dialog).findByText(
+      "Ana is already clocked in, since Nov 30, 2026, 21:00 CST. Fill in Clock out for this shift, "
+      + "or finish the other one first.")).toBeInTheDocument();
+    // The page behind shows the other shift, and what was typed is kept.
+    expect(LIST.refetch).toHaveBeenCalledTimes(1);
+    expect(input(dialog, /^Clock in/)).toHaveValue("2026-12-01T09:00");
+    await userEvent.type(input(dialog, /^Clock out/), "2026-12-01T17:00");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Create entry" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
   it("the filter by person still lists somebody whose payroll is off", () => {
     roster.mockReturnValue({ data: { employees: [
       { id: 9, name: "Boss", payroll_enabled: false },
@@ -203,17 +227,45 @@ describe("Payroll history on the store clock", () => {
     expect(screen.getByText("Oct 9, 2026, 18:30 CDT")).toBeInTheDocument();
   });
 
-  it("prefills the edit form on the store clock and saves the same instant", async () => {
+  it("prefills the edit form on the store clock and saves only the time changed", async () => {
     renderPage();
     await userEvent.click(screen.getAllByRole("button", { name: /^Open / })[0]);
     const dialog = await screen.findByRole("dialog");
     expect(input(dialog, /^Clock in/).value).toBe("2026-10-09T10:00");
     expect(input(dialog, /^Clock out/).value).toBe("2026-10-09T18:30");
+    fireEvent.change(input(dialog, /^Clock out/), { target: { value: "2026-10-09T19:00" } });
     await userEvent.click(within(dialog).getByRole("button", { name: "Save changes" }));
-    await waitFor(() => expect(adminUpdateEntry).toHaveBeenCalledWith(41, expect.objectContaining({
-      clock_in_at: "2026-10-09T15:00:00.000Z",
-      clock_out_at: "2026-10-09T23:30:00.000Z",
-    })));
+    await waitFor(() => expect(adminUpdateEntry).toHaveBeenCalledWith(41, {
+      clock_out_at: "2026-10-10T00:00:00.000Z", notes: "", status: "pending",
+    }));
+  });
+
+  it("opens a shift again only when its clock out is emptied here", async () => {
+    // The list still shows Ana at work; she has clocked out since.
+    LIST.data.rows = [{ ...ROW, clock_out_at: null as unknown as string }];
+    try {
+      renderPage();
+      await userEvent.click(screen.getAllByRole("button", { name: /^Open / })[0]);
+      const dialog = await screen.findByRole("dialog");
+      await userEvent.type(within(dialog).getByLabelText(/^Notes/), "late bus");
+      await userEvent.click(within(dialog).getByRole("button", { name: "Save changes" }));
+      await waitFor(() => expect(adminUpdateEntry).toHaveBeenCalledWith(41, {
+        notes: "late bus", status: "pending",
+      }));
+    } finally { LIST.data.rows = [ROW]; }
+  });
+
+  it("empties the clock out and moves the clock in when a person does", async () => {
+    renderPage();
+    await userEvent.click(screen.getAllByRole("button", { name: /^Open / })[0]);
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(input(dialog, /^Clock in/), { target: { value: "2026-10-09T09:45" } });
+    fireEvent.change(input(dialog, /^Clock out/), { target: { value: "" } });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(adminUpdateEntry).toHaveBeenCalledWith(41, {
+      clock_in_at: "2026-10-09T14:45:00.000Z", clock_out_at: null,
+      notes: "", status: "pending",
+    }));
   });
 
   it("reads a back-filled punch as store time", async () => {

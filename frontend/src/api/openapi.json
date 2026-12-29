@@ -37985,7 +37985,7 @@
         ]
       },
       "post": {
-        "description": "Admin back-fill: create a TimeClockEntry from scratch.\nUse case: cashier forgot to punch and the admin reconstructs\nthe shift from memory / camera footage / a paper sign-in.",
+        "description": "Admin back-fill: create a TimeClockEntry from scratch.\nUse case: cashier forgot to punch and the admin reconstructs\nthe shift from memory / camera footage / a paper sign-in. 409\nfor a second shift without an end for the same person.",
         "operationId": "admin_create_route_admin_timeclock_post",
         "parameters": [
           {
@@ -38946,7 +38946,7 @@
         ]
       },
       "put": {
-        "description": "Admin edit: replace timestamps / notes on an existing\nentry. Hours are recomputed. Field-level diff lands in the\naudit summary.",
+        "description": "Admin edit: replace timestamps / notes on an existing\nentry. Hours are recomputed. Field-level diff lands in the\naudit summary. 409 when it would leave the person with two\nopen shifts.",
         "operationId": "admin_update_route_admin_timeclock__entry_id__put",
         "parameters": [
           {

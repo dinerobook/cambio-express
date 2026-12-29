@@ -514,7 +514,8 @@ export interface paths {
          * Admin Create Route
          * @description Admin back-fill: create a TimeClockEntry from scratch.
          *     Use case: cashier forgot to punch and the admin reconstructs
-         *     the shift from memory / camera footage / a paper sign-in.
+         *     the shift from memory / camera footage / a paper sign-in. 409
+         *     for a second shift without an end for the same person.
          */
         post: operations["admin_create_route_admin_timeclock_post"];
         delete?: never;
@@ -724,7 +725,8 @@ export interface paths {
          * Admin Update Route
          * @description Admin edit: replace timestamps / notes on an existing
          *     entry. Hours are recomputed. Field-level diff lands in the
-         *     audit summary.
+         *     audit summary. 409 when it would leave the person with two
+         *     open shifts.
          */
         put: operations["admin_update_route_admin_timeclock__entry_id__put"];
         post?: never;

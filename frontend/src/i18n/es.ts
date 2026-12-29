@@ -3549,6 +3549,7 @@ export const es: Record<MessageKey, string> = {
   "srv.personHasOwn": "{name} tiene nómina, horas o envíos propios, así que no se pueden unir los dos.",
   "srv.payrollOff": "La nómina está apagada para {name}. Enciéndala en Editar empleado, en la pestaña Nómina.",
   "srv.alreadyIn": "{name} ya marcó su entrada.",
+  "srv.secondOpenShift": "{name} ya está en turno desde el {date}. Complete la salida de este turno o termine primero el otro.",
   "srv.notIn": "{name} no está en turno ahora.",
   "srv.breakNotIn": "{name} no está en turno ahora: marque la entrada antes de tomar un descanso.",
   "srv.alreadyOnBreak": "{name} ya está en descanso.",
