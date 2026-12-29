@@ -2,7 +2,8 @@ import { useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
 import {
-  addFuelGrade, deleteFuelGrade, updateFuelGrade, useFuelGrades,
+  addFuelGrade, deleteFuelGrade, readAgainWhenOpened, updateFuelGrade,
+  useFuelGrades,
   type FuelGrade, type FuelGradeKind, type FuelGrades as FuelGradesData,
 } from "../api/fuel";
 import {
@@ -28,6 +29,10 @@ import styles from "./FuelGrades.module.css";
 // Super, Diesel: it is stuck every day) or is a blend mixed at the
 // pump from grades with a tank (Plus = 66% Regular + 34% Super): a
 // blend's gallons come out of those tanks.
+//
+// Every store starts with Regular, Plus and Super (owner, 2026-12-29:
+// ready like the payment types; Edit for whoever may, Delete only with
+// its box). They get ids of their own with the store's first save.
 
 export default function FuelGrades() {
   const t = useT();
@@ -107,9 +112,17 @@ export default function FuelGrades() {
         />
       )}
 
+      {canEdit && data.grades.length > 0 && data.register_codes.length > 0 && (
+        <Alert tone="warning">
+          {t("fuel.grades.unset", {
+            codes: data.register_codes.map((c) => c.code).join(", "),
+          })}
+        </Alert>
+      )}
+
       <Card>
         <DataTable
-          columns={gradeColumns(setDeleting)}
+          columns={gradeColumns(data.grades, setDeleting)}
           rows={data.grades}
           rowKey={(g) => g.id}
           // The row opens the grade (UI-STANDARDS §7 "Opening a row").
@@ -124,6 +137,7 @@ export default function FuelGrades() {
         <EditGrade
           grade={editing}
           grades={data.grades}
+          registerCodes={data.register_codes}
           onClose={() => setEditing(null)}
           onSaved={(next) => {
             replace(next);
@@ -137,7 +151,14 @@ export default function FuelGrades() {
         item={deleting}
         title={() => t("fuel.grades.deleteTitle")}
         message={(g) => t("fuel.grades.deleteMessage", { name: g.name })}
-        run={async (g) => { replace(await deleteFuelGrade(g.id)); }}
+        run={async (g) => {
+          try {
+            replace(await deleteFuelGrade(g.id));
+          } catch (err) {
+            readAgainWhenOpened(qc);
+            throw err;
+          }
+        }}
         done={(g) => t("fuel.grades.deleted", { name: g.name })}
         failed={t("fuel.grades.deleteFailed")}
         onClose={() => setDeleting(null)}
@@ -147,8 +168,20 @@ export default function FuelGrades() {
 }
 
 
+/** Why a grade has no Delete: its figures, which stay whatever is
+ *  done, before a mix, which can be changed. */
+function whyItStays(grade: FuelGrade, grades: FuelGrade[]): string {
+  if (grade.has_figures) return translate("fuel.grades.staysFigures");
+  const blends = grades.filter((b) => (
+    b.blend.some((p) => p.source_grade_id === grade.id)
+  ));
+  return translate("fuel.grades.staysInMix", {
+    blends: blends.map((b) => b.name).join(", "),
+  });
+}
+
 function gradeColumns(
-  onDelete: (g: FuelGrade) => void,
+  grades: FuelGrade[], onDelete: (g: FuelGrade) => void,
 ): DataColumn<FuelGrade>[] {
   const t = translate;
   return [
@@ -178,8 +211,10 @@ function gradeColumns(
       )),
     },
     {
-      key: "actions", header: "", label: "", align: "right",
-      render: (g) => (g.in_use ? null : (
+      key: "actions", header: "", label: "",
+      render: (g) => (g.in_use ? (canDo("fuel_setup.delete") && (
+        <span className={styles.stays}>{whyItStays(g, grades)}</span>
+      )) : (
         <RowActions
           title={g.name}
           actions={[{
@@ -206,6 +241,7 @@ function AddGrade({
   onClose: () => void;
 }) {
   const t = useT();
+  const qc = useQueryClient();
   const [code, setCode] = useState("");
   const [name, setName] = useState("");
   const [kind, setKind] = useState<FuelGradeKind>("tank");
@@ -227,6 +263,7 @@ function AddGrade({
       );
       onAdded(next, name.trim());
     } catch (err) {
+      readAgainWhenOpened(qc);
       setError(apiErrorMessage(err, t("fuel.grades.addFailed")));
     } finally {
       setBusy(false);
@@ -267,22 +304,7 @@ function AddGrade({
           </Field>
         </div>
         {kind === "blend" && <BlendMix mix={mix} />}
-        {registerCodes.length > 0 && (
-          <div className={styles.seen}>
-            <span>{t("fuel.grades.seen")}</span>
-            {registerCodes.map((c) => (
-              <button
-                key={c.code}
-                type="button"
-                className={styles.seenCode}
-                title={t("fuel.grades.seenLast", { date: formatDate(c.last_day) })}
-                onClick={() => setCode(c.code)}
-              >
-                {c.code}
-              </button>
-            ))}
-          </div>
-        )}
+        <RegisterCodes codes={registerCodes} onPick={setCode} />
         <ModalActions>
           <Button tone="secondary" type="button" onClick={onClose} disabled={busy}>
             {t("common.cancel")}
@@ -300,17 +322,46 @@ function AddGrade({
 }
 
 
+/** The numbers the register sold that no grade has: a press on one
+ *  fills it in. Shared by the Add and the Edit popups. */
+function RegisterCodes({ codes, onPick }: {
+  codes: FuelGradesData["register_codes"];
+  onPick: (code: string) => void;
+}) {
+  const t = useT();
+  if (codes.length === 0) return null;
+  return (
+    <div className={styles.seen}>
+      <span>{t("fuel.grades.seen")}</span>
+      {codes.map((c) => (
+        <button
+          key={c.code}
+          type="button"
+          className={styles.seenCode}
+          title={t("fuel.grades.seenLast", { date: formatDate(c.last_day) })}
+          onClick={() => onPick(c.code)}
+        >
+          {c.code}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+
 /** Rename a grade, make it a tank or a blend, and set a blend's mix:
  *  a share for each grade with a tank, adding up to 100%. */
 function EditGrade({
-  grade, grades, onClose, onSaved,
+  grade, grades, registerCodes, onClose, onSaved,
 }: {
   grade: FuelGrade;
   grades: FuelGrade[];
+  registerCodes: FuelGradesData["register_codes"];
   onClose: () => void;
   onSaved: (next: FuelGradesData) => void;
 }) {
   const t = useT();
+  const qc = useQueryClient();
   const [name, setName] = useState(grade.name);
   const [code, setCode] = useState(grade.code);
   const [kind, setKind] = useState<FuelGradeKind>(grade.kind);
@@ -322,9 +373,11 @@ function EditGrade({
     parts.map((p) => `${p.source_grade_id}:${p.percent}`).sort().join(" ");
   // The past days are worked out with the same mix (a wrong one is put
   // right everywhere): say so before it is saved.
-  const changesPast = grade.in_use && (
+  const changesPast = (grade.has_figures && (
     kind !== grade.kind || code.trim() !== grade.code
-    || (kind === "blend" && mixText(mix.parts) !== mixText(grade.blend)));
+    || (kind === "blend" && mixText(mix.parts) !== mixText(grade.blend))))
+    // The days the register sold that number are this grade's then.
+    || registerCodes.some((c) => c.code === code.trim());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -341,6 +394,7 @@ function EditGrade({
         ...(kind === "blend" ? { blend: mix.parts } : {}),
       }));
     } catch (err) {
+      readAgainWhenOpened(qc);
       setError(apiErrorMessage(err, t("fuel.grades.saveFailed")));
     } finally {
       setBusy(false);
@@ -362,6 +416,7 @@ function EditGrade({
             <Input value={name} maxLength={40} onChange={(e) => setName(e.target.value)} />
           </Field>
         </div>
+        <RegisterCodes codes={registerCodes} onPick={setCode} />
         <Field label={t("fuel.grades.kind")} hint={t("fuel.grades.kindHint")}>
           <SegmentedControl
             aria-label={t("fuel.grades.kind")}
@@ -396,8 +451,11 @@ type BlendPart = { source_grade_id: number; percent: number };
  *  share at all is fine (the mix is set later); otherwise the shares
  *  add up to 100%. Shared by the Add and the Edit popups. */
 function useBlendMix(
-  tanks: FuelGrade[], initial: FuelGrade["blend"],
+  offered: FuelGrade[], initial: FuelGrade["blend"],
 ) {
+  // The grades as the popup opened: a list read again behind it can
+  // carry other ids, and the shares typed would be on none of them.
+  const [tanks] = useState(offered);
   const [shares, setShares] = useState<Record<number, string>>(() =>
     Object.fromEntries(initial.map((p) => [p.source_grade_id, String(p.percent)])));
   const parts: BlendPart[] = tanks

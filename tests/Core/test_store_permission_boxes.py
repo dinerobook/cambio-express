@@ -217,7 +217,7 @@ def test_departments_need_their_box_not_day_close_edit(client, test_store_id):
 
 def test_fuel_grades_need_fuel_setup(client, test_store_id):
     _flag_on(test_store_id, "fuel_book")
-    body = {"code": "1", "name": "Regular"}
+    body = {"code": "021", "name": "Diesel"}
     h = _employee(client, test_store_id, "box.fuel1@test.com",
                   {"fuel": {"read": True, "update": True}})
     assert client.post("/api/v2/fuel/grades", headers=h,

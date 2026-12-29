@@ -28,14 +28,18 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Any, Iterable
 
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from api.Core.Clock import utc_now
 from api.Modules.Billing.Services.feature_flags import opt_in_flag_enabled
-from api.Core.Database import one_row
+from api.Core.Database import lock_store, one_row
 from api.Modules.Fuel.Models import (
     BLEND, GRADE_KINDS, TANK, FuelBlendPart, FuelDay, FuelDayLine, FuelGrade,
+)
+from api.Modules.Fuel.Services.ready_grades import (
+    GRADES_CHANGED, forget_removed, make_own, remove_grade, store_grades,
+    stored_id,
 )
 from api.Modules.PosImport.Models import PosFuelGradeMovement
 from api.Modules.PosImport.Services.movement_ingest import (
@@ -84,25 +88,33 @@ def _gal(value: float | None) -> float | None:
 # ── Grades ───────────────────────────────────────────────────
 
 
-def store_grades(db: Session, store_id: int) -> list[FuelGrade]:
-    return list(
-        db.query(FuelGrade)
-        .filter(FuelGrade.store_id == store_id)
-        .order_by(FuelGrade.code, FuelGrade.id)
-        .all()
+def _grade(db: Session, store_id: int, grade_id: int) -> FuelGrade:
+    """The store's grade of that id: a row of its own, or a ready-made
+    one while it has none (``ready_grades``)."""
+    wanted = stored_id(db, store_id, grade_id) or grade_id
+    for grade in store_grades(db, store_id):
+        if int(grade.id) == wanted:
+            return grade
+    raise FuelGradeNotFound(
+        GRADES_CHANGED if grade_id < 0 else "That fuel grade was not found.",
     )
 
 
-def _grade(db: Session, store_id: int, grade_id: int) -> FuelGrade:
-    grade = db.get(FuelGrade, grade_id)
-    if grade is None or int(grade.store_id) != store_id:
-        raise FuelGradeNotFound("That fuel grade was not found.")
-    return grade
+def own_grade(
+    db: Session, store_id: int, grade_id: int, user_id: int | None,
+) -> FuelGrade:
+    """The same grade as a row something can be saved on."""
+    grade = _grade(db, store_id, grade_id)
+    if int(grade.id) > 0:
+        return grade
+    make_own(db, store_id, user_id)
+    return _grade(db, store_id, grade_id)
 
 
 def register_codes(db: Session, store_id: int) -> dict[str, date]:
     """Every grade number the register's day reports have sold, with
-    the last day it did."""
+    the last day it did. A report also lists the grades that sold
+    nothing: those hold no figure."""
     rows = (
         db.query(
             PosFuelGradeMovement.fuel_grade_id,
@@ -111,6 +123,10 @@ def register_codes(db: Session, store_id: int) -> dict[str, date]:
         .filter(
             PosFuelGradeMovement.store_id == store_id,
             is_day_report(PosFuelGradeMovement),
+            or_(
+                PosFuelGradeMovement.sales_volume != 0,
+                PosFuelGradeMovement.sales_amount_cents != 0,
+            ),
         )
         .group_by(PosFuelGradeMovement.fuel_grade_id)
         .all()
@@ -118,7 +134,7 @@ def register_codes(db: Session, store_id: int) -> dict[str, date]:
     return {str(code): last for code, last in rows if code}
 
 
-def _has_figures(db: Session, grade: FuelGrade) -> bool:
+def _typed_on(db: Session, grade: FuelGrade) -> bool:
     """A typed number on any day, or a delivery on an invoice."""
     from api.Modules.Fuel.Models import FuelInvoiceLine
     has_lines = db.query(FuelDayLine.id).filter(
@@ -130,23 +146,17 @@ def _has_figures(db: Session, grade: FuelGrade) -> bool:
     return has_lines or on_invoice
 
 
-def _in_use(
-    db: Session, grade: FuelGrade, sold: Collection[str] | None = None,
+def _has_figures(
+    db: Session, grade: FuelGrade, sold: Collection[str],
 ) -> bool:
-    """A grade holds figures (a typed number on any day, a delivery on
-    an invoice, gallons the register sold), or another grade is mixed
-    from it. An invoice line has no cascade: deleting its grade would
-    fail or orphan it; a sold blend's gallons would go back into the
-    tanks of every past day. ``sold``: ``register_codes``, when the
-    caller has them."""
-    is_source = db.query(FuelBlendPart.id).filter(
-        FuelBlendPart.source_grade_id == grade.id,
-    ).first() is not None
-    return (
-        is_source or _has_figures(db, grade)
-        or grade.code in (
-            register_codes(db, int(grade.store_id)) if sold is None else sold
-        )
+    """Something is typed on the grade, or the register sold it
+    (``sold``: ``register_codes``)."""
+    return grade.code in sold or _typed_on(db, grade)
+
+
+def _in_a_mix(grade: FuelGrade, grades: Iterable[FuelGrade]) -> bool:
+    return any(
+        p.source_grade_id == grade.id for g in grades for p in g.blend_parts
     )
 
 
@@ -166,9 +176,10 @@ def grades_overview(db: Session, store_id: int) -> dict[str, Any]:
 
 def grade_row(
     db: Session, grade: FuelGrade, grades: list[FuelGrade],
-    sold: Collection[str] | None = None,
+    sold: Collection[str],
 ) -> dict[str, Any]:
     names = {g.id: g.name for g in grades}
+    has_figures = _has_figures(db, grade, sold)
     return {
         "id": int(grade.id),
         "code": grade.code,
@@ -182,7 +193,8 @@ def grade_row(
             }
             for p in grade.blend_parts
         ],
-        "in_use": _in_use(db, grade, sold),
+        "has_figures": has_figures,
+        "in_use": has_figures or _in_a_mix(grade, grades),
     }
 
 
@@ -228,7 +240,12 @@ def add_grade(
     name = _clean_name(name)
     if kind not in GRADE_KINDS:
         raise FuelError("A grade is a tank or a blend.")
+    # Beside somebody deleting the last one, or the row that says there
+    # is none would stay with this one.
+    lock_store(db, store_id)
+    make_own(db, store_id, user_id)
     _assert_free(db, store_id, name=name, code=code)
+    forget_removed(db, store_id)
     grade = FuelGrade(
         store_id=store_id, code=code, name=name, kind=kind,
         updated_by=user_id,
@@ -249,7 +266,7 @@ def _set_blend(
     db: Session, store_id: int, grade: FuelGrade,
     parts: list[tuple[int, float]],
 ) -> None:
-    seen: set[int] = set()
+    mix: dict[int, float] = {}
     for source_id, percent in parts:
         source = _grade(db, store_id, source_id)
         if source.id == grade.id:
@@ -259,16 +276,16 @@ def _set_blend(
                 f"{source.name} is a blend: a blend is mixed from grades "
                 "with a tank.",
             )
-        if source.id in seen:
+        if source.id in mix:
             raise FuelError(f"{source.name} is in the mix twice.")
         if not 0 < percent <= 100:
             raise FuelError("Each share is more than 0% and at most 100%.")
-        seen.add(source.id)
+        mix[int(source.id)] = percent
     if parts and abs(sum(p for _s, p in parts) - 100) > 0.01:
         raise FuelError("The shares of a blend add up to 100%.")
     grade.blend_parts.clear()
     db.flush()
-    for source_id, percent in parts:
+    for source_id, percent in mix.items():
         grade.blend_parts.append(FuelBlendPart(
             store_id=store_id, source_grade_id=source_id,
             percent=round(float(percent), 2),
@@ -280,8 +297,15 @@ def update_grade(
     name: str | None = None, code: str | None = None, kind: str | None = None,
     blend: list[tuple[int, float]] | None = None, user_id: int | None,
 ) -> str:
-    """Change a grade. Returns what changed, for the audit log."""
-    grade = _grade(db, store_id, grade_id)
+    """Change a grade. Returns what changed, for the audit log; nothing
+    changed is nothing to save (the caller rolls back)."""
+    grade = own_grade(db, store_id, grade_id, user_id)
+    if blend is not None:
+        # A mix read before the grades were the store's own.
+        blend = [
+            (stored_id(db, store_id, source) or source, percent)
+            for source, percent in blend
+        ]
     changed: list[str] = []
     if name is not None:
         cleaned = _clean_name(name)
@@ -308,7 +332,7 @@ def update_grade(
             raise FuelError(
                 f"{grade.name} is in another grade's mix: it keeps its tank.",
             )
-        if kind == BLEND and _has_figures(db, grade):
+        if kind == BLEND and _typed_on(db, grade):
             # A blend has no tank: its typed sticks and invoice
             # deliveries would drop out of the books.
             raise FuelError(
@@ -332,15 +356,26 @@ def update_grade(
     return "; ".join(changed)
 
 
-def delete_grade(db: Session, store_id: int, grade_id: int) -> str:
-    grade = _grade(db, store_id, grade_id)
-    if _in_use(db, grade):
+def delete_grade(
+    db: Session, store_id: int, grade_id: int, user_id: int | None = None,
+) -> str:
+    """Only a grade with no figures that no blend is mixed from. An
+    invoice line has no cascade: deleting its grade would fail or orphan
+    it; a sold blend's gallons would go back into the tanks of every
+    past day."""
+    # Two people deleting the last two at once must leave the "none
+    # here" row (``remove_grade``).
+    lock_store(db, store_id)
+    grade = own_grade(db, store_id, grade_id, user_id)
+    if (
+        _in_a_mix(grade, store_grades(db, store_id))
+        or _has_figures(db, grade, register_codes(db, store_id))
+    ):
         raise FuelGradeInUse(
             f"{grade.name} holds figures or is in a blend, so it stays.",
         )
     name = grade.name
-    db.delete(grade)
-    db.flush()
+    remove_grade(db, grade)
     return name
 
 
@@ -624,7 +659,7 @@ def fuel_day(db: Session, store_id: int, day: date) -> DayFigures:
         unset=[
             (code, gallons, cents)
             for code, (gallons, cents) in sorted(today_register.items())
-            if code not in known
+            if code not in known and (gallons or cents)
         ],
         has_register_data=bool(today_register),
         notes=day_row.notes if day_row is not None else "",
@@ -728,6 +763,7 @@ def save_day(
                 row.lines.remove(line)
             continue
         if line is None:
+            grade = own_grade(db, store_id, int(grade.id), user_id)
             line = FuelDayLine(store_id=store_id, grade_id=grade.id)
             row.lines.append(line)
             existing[int(grade.id)] = line
@@ -743,6 +779,7 @@ __all__ = [
     "LARGE_OVER_SHORT_GALLONS", "LINE_FIELDS", "LOOKBACK_DAYS",
     "DayFigures", "LineFigures", "add_grade", "delete_grade",
     "first_day_without_sales", "fuel_day",
-    "fuel_enabled", "grade_row", "grades_overview", "register_codes",
+    "fuel_enabled", "grade_row", "grades_overview", "own_grade",
+    "register_codes",
     "register_sales", "sale_on_no_tank", "save_day", "store_grades", "update_grade",
 ]

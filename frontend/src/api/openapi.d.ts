@@ -14381,6 +14381,8 @@ export interface components {
             blend: components["schemas"]["FuelBlendPartRow"][];
             /** Code */
             code: string;
+            /** Has Figures */
+            has_figures: boolean;
             /** Id */
             id: number;
             /** In Use */

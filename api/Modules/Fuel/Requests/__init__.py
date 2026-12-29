@@ -17,12 +17,16 @@ class FuelBlendPartRow(BaseModel):
 class FuelBookGrade(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    # Below zero: a ready-made grade, in a store that has saved nothing
+    # on Fuel yet.
     id: int
     code: str
     name: str
     kind: GradeKind
     blend: list[FuelBlendPartRow]
-    # Holds figures or is in a blend: it cannot be deleted.
+    # The register sold it, or a figure is typed on it.
+    has_figures: bool
+    # That, or a blend is mixed from it: it cannot be deleted.
     in_use: bool
 
 
@@ -170,7 +174,7 @@ __all__ = [
 class FuelInvoiceLineIn(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
-    grade_id: int = Field(..., ge=1)
+    grade_id: int
     net_gallons: float = Field(..., gt=0, le=1_000_000)
     amount_cents: int = Field(0, ge=0, le=10_000_000_000)
 

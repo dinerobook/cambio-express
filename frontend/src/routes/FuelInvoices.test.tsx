@@ -1,6 +1,7 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it } from "vitest";
+import { QueryClient } from "@tanstack/react-query";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import FuelInvoices from "./FuelInvoices";
 import { setLanguage } from "../i18n";
@@ -14,9 +15,9 @@ import { englishLeftovers } from "../test/i18n";
 
 const GRADES = {
   grades: [
-    { id: 1, code: "001", name: "Regular", kind: "tank", blend: [], in_use: true },
-    { id: 2, code: "002", name: "Plus", kind: "blend", in_use: false, blend: [] },
-    { id: 3, code: "003", name: "Super", kind: "tank", blend: [], in_use: true },
+    { id: 1, code: "001", name: "Regular", kind: "tank", blend: [], in_use: true, has_figures: true },
+    { id: 2, code: "002", name: "Plus", kind: "blend", in_use: false, has_figures: false, blend: [] },
+    { id: 3, code: "003", name: "Super", kind: "tank", blend: [], in_use: true, has_figures: true },
   ],
   register_codes: [],
 };
@@ -162,6 +163,107 @@ describe("Fuel invoices", () => {
     await userEvent.click(dialog.getByRole("button", { name: "Save" }));
     expect(await dialog.findByText("Give the gallons for Regular, or clear its amount.")).toBeInTheDocument();
     expect(callsTo(calls, "PUT /api/v2/fuel/invoices/7")).toHaveLength(0);
+  });
+
+  // Ready-made grades have ids below zero until the store's first save
+  // (api/Modules/Fuel/Services/ready_grades.py): this page read them
+  // before it, the invoice was saved with it.
+  const READY = {
+    ...GRADES,
+    grades: GRADES.grades.map((g) => ({ ...g, id: -g.id })),
+  };
+
+  it("reads the grades again before it opens an invoice on a grade it does not know", async () => {
+    let asked = 0;
+    const calls = mockFetch(routes({
+      "GET /api/v2/fuel/grades": () => { asked += 1; return { body: asked === 1 ? READY : GRADES }; },
+    }));
+    renderRoute(<FuelInvoices />, { path: "/fuel/invoices" });
+    await userEvent.click(await screen.findByText("IN-958583"));
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByLabelText("Net gallons of Regular")).toHaveValue(7442);
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(callsTo(calls, "PUT /api/v2/fuel/invoices/7")).toHaveLength(1));
+    expect(callsTo(calls, "PUT /api/v2/fuel/invoices/7")[0].body).toMatchObject({
+      lines: [{ grade_id: 1, net_gallons: 7442, amount_cents: 2_120_970 }],
+    });
+  });
+
+  it("reads the grades afresh at the next opening after a refusal", async () => {
+    const again = vi.spyOn(QueryClient.prototype, "invalidateQueries");
+    mockFetch(routes({
+      "POST /api/v2/fuel/invoices": {
+        status: 422, body: { detail: "The fuel grades changed. Open the page again." },
+      },
+    }));
+    renderRoute(<FuelInvoices />, { path: "/fuel/invoices" });
+    await userEvent.click(await screen.findByRole("button", { name: "Add invoice" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Add invoice" }));
+    await userEvent.type(dialog.getByLabelText("Net gallons of Regular"), "100");
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    expect(await dialog.findByText("The fuel grades changed. Open the page again."))
+      .toBeInTheDocument();
+    expect(again).toHaveBeenCalledWith({ queryKey: ["fuel"], refetchType: "none" });
+    expect(dialog.getByLabelText("Net gallons of Regular")).toHaveValue(100);
+    again.mockRestore();
+  });
+
+  it("never opens an invoice over a new one", async () => {
+    let asked = 0;
+    let land: () => void = () => {};
+    const waiting = new Promise<void>((ok) => { land = ok; });
+    mockFetch(routes({
+      "GET /api/v2/fuel/grades": async () => {
+        asked += 1;
+        if (asked === 1) return { body: READY };
+        await waiting;
+        return { body: GRADES };
+      },
+    }));
+    renderRoute(<FuelInvoices />, { path: "/fuel/invoices" });
+    await userEvent.click(await screen.findByText("IN-958583"));
+    await userEvent.click(screen.getByRole("button", { name: "Add invoice" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Add invoice" }));
+    await userEvent.type(dialog.getByLabelText("Net gallons of Regular"), "100");
+    await act(async () => { land(); await waiting; });
+    await waitFor(() => expect(asked).toBe(2));
+    expect(screen.getByRole("dialog", { name: "Add invoice" })).toBeInTheDocument();
+    expect(dialog.getByLabelText("Net gallons of Regular")).toHaveValue(100);
+  });
+
+  it("opens no empty invoice when the grades cannot be read again", async () => {
+    let asked = 0;
+    mockFetch(routes({
+      "GET /api/v2/fuel/grades": () => {
+        asked += 1;
+        return asked === 1 ? { body: READY } : { status: 500, body: { detail: "x" } };
+      },
+    }));
+    renderRoute(<FuelInvoices />, { path: "/fuel/invoices" });
+    await userEvent.click(await screen.findByText("IN-958583"));
+    expect(await screen.findByRole("button", { name: "Retry" })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("keeps a new invoice being typed when the grades are read again behind it", async () => {
+    let asked = 0;
+    const calls = mockFetch(routes({
+      "GET /api/v2/fuel/grades": () => { asked += 1; return { body: asked === 1 ? READY : GRADES }; },
+    }));
+    renderRoute(<FuelInvoices />, { path: "/fuel/invoices" });
+    await userEvent.click(await screen.findByRole("button", { name: "Add invoice" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await userEvent.type(dialog.getByLabelText("Net gallons of Regular"), "100");
+    // Back on the window: the list is read again.
+    await act(async () => { window.dispatchEvent(new Event("visibilitychange")); });
+    await waitFor(() => expect(asked).toBe(2));
+    await userEvent.type(dialog.getByLabelText("Net gallons of Super"), "50");
+    expect(dialog.getByLabelText("Net gallons of Regular")).toHaveValue(100);
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(callsTo(calls, "POST /api/v2/fuel/invoices")).toHaveLength(1));
+    expect(callsTo(calls, "POST /api/v2/fuel/invoices")[0].body).toMatchObject({
+      lines: [{ grade_id: -1, net_gallons: 100 }, { grade_id: -3, net_gallons: 50 }],
+    });
   });
 
   it("says the grades failed to load instead of asking to set them up", async () => {

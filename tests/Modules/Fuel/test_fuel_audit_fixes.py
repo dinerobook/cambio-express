@@ -57,9 +57,7 @@ def test_a_grade_number_typo_is_fixed_in_place():
         db.session.commit()
         assert "004 to 040" in changed
         assert db.session.get(type(diesel), diesel.id).code == "040"
-        # Two grades never share a number.
-        add_grade(db.session, sid, code="001", name="Regular", user_id=None)
-        db.session.commit()
+        # Two grades never share a number (001 was there from the start).
         with pytest.raises(FuelError, match="already set up"):
             update_grade(db.session, sid, diesel.id, code="001", user_id=None)
         db.session.rollback()

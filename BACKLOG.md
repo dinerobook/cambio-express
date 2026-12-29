@@ -636,6 +636,8 @@ fixtures of the same shape (`tests/Modules/PosImport/movement_fixtures.py`).
       inventory and over / short; Plus as a blend of the tanks
       (`api/Modules/Fuel/CLAUDE.md`).
 - [x] Fuel invoices (#1152) and fuel payments (#1153), 2026-12-16.
+- [x] Regular, Plus and Super ready in every store (owner,
+      2026-12-29; `api/Modules/Fuel/Services/ready_grades.py`).
 - [ ] Fuel book, not built yet: the fuel page's link to the daily
       book's fuel line; a fuel payment's card total typed by hand; a
       low-tank alert (a bell item).

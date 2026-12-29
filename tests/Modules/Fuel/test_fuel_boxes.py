@@ -10,6 +10,7 @@ from api.Core.Permissions import (
     RBAC_DEFAULTS, actions_for, check_permission,
 )
 from tests._app import db, db_session
+from tests._fuel_grades import no_grades
 from tests._modules import give_admin_boxes, set_store_modules
 from tests.conftest import login_admin, login_employee, make_employee_client
 from tests.Modules.Fuel.test_fuel_switch import DAY, _h, _new_store
@@ -163,6 +164,8 @@ def test_the_admin_holds_them_all_but_the_deletes(client):
 
 def test_the_cost_per_gallon_needs_the_invoices_box(client):
     sid = _new_store("gas_station")
+    with db_session():
+        no_grades(sid)
     h = _h(login_admin(client, sid))
     grades = client.post("/api/v2/fuel/grades", headers=h, json=GRADE).get_json()
     gid = grades["grades"][0]["id"]

@@ -12952,6 +12952,10 @@
             "title": "Code",
             "type": "string"
           },
+          "has_figures": {
+            "title": "Has Figures",
+            "type": "boolean"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -12979,6 +12983,7 @@
           "name",
           "kind",
           "blend",
+          "has_figures",
           "in_use"
         ],
         "title": "FuelBookGrade",
@@ -13652,7 +13657,6 @@
             "type": "integer"
           },
           "grade_id": {
-            "minimum": 1.0,
             "title": "Grade Id",
             "type": "integer"
           },
@@ -56920,7 +56924,7 @@
             "name": "grade_id",
             "required": true,
             "schema": {
-              "minimum": 1,
+              "minimum": -3,
               "title": "Grade Id",
               "type": "integer"
             }
@@ -56993,7 +56997,7 @@
             "name": "grade_id",
             "required": true,
             "schema": {
-              "minimum": 1,
+              "minimum": -3,
               "title": "Grade Id",
               "type": "integer"
             }

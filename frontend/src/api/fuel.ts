@@ -1,7 +1,7 @@
 // The fuel book — typed client for /api/v2/fuel/*. Shapes come from
 // the generated OpenAPI types. A store's `fuel_book` switch may be off: a
 // store without it gets a 404, which is an answer, not a failure.
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, type QueryClient } from "@tanstack/react-query";
 
 import { api } from "../lib/api";
 import { getCurrentIdentity } from "../lib/auth";
@@ -39,6 +39,13 @@ export function useFuelGrades() {
     queryFn: () => api<FuelGrades>(FUEL_GRADES_URL),
     retry: false,
   });
+}
+
+/** After a refused save: somebody may have changed the grades, so each
+ *  fuel page reads afresh the next time it is opened. Nothing is read
+ *  behind the page that is open: what is typed on it stays. */
+export function readAgainWhenOpened(qc: QueryClient): void {
+  void qc.invalidateQueries({ queryKey: ["fuel"], refetchType: "none" });
 }
 
 /** Store what a person typed: a line changes only the numbers sent

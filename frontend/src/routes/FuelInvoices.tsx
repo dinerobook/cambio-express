@@ -2,8 +2,9 @@ import { useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
 import {
-  deleteFuelInvoice, fetchFuelInvoicesPage, saveFuelInvoice, useFuelGrades,
-  useFuelInvoices, type FuelGrade, type FuelInvoice,
+  deleteFuelInvoice, fetchFuelInvoicesPage, readAgainWhenOpened,
+  saveFuelInvoice, useFuelGrades, useFuelInvoices, type FuelGrade,
+  type FuelInvoice,
 } from "../api/fuel";
 import { ApiError, apiErrorMessage } from "../lib/api";
 import { canDo } from "../lib/access";
@@ -96,6 +97,20 @@ export default function FuelInvoices() {
   const [editing, setEditing] = useState<FuelInvoice | "new" | null>(null);
   const [deleting, setDeleting] = useState<FuelInvoice | null>(null);
 
+  /** Open an invoice with its lines on the grades it was saved on. A
+   *  list of grades read before the store's first save has other ids,
+   *  and the boxes would open empty. */
+  async function openInvoice(row: FuelInvoice) {
+    const known = new Set(tanks.map((g) => g.id));
+    if (
+      row.lines.some((l) => !known.has(l.grade_id))
+      // The page says so, with its Retry.
+      && (await grades.refetch()).isError
+    ) return;
+    // Never over a popup somebody opened meanwhile.
+    setEditing((now) => now ?? row);
+  }
+
   function refresh() {
     // The day's Delivered and the Payments tab's unpaid invoices both
     // follow the invoices, and so does the fuel's cost on the P&L.
@@ -157,7 +172,7 @@ export default function FuelInvoices() {
           rowKey={(r) => r.id}
           // The row opens the invoice (UI-STANDARDS §7 "Opening a row");
           // a paid one is settled: it opens to read.
-          onRowClick={grades.isSuccess ? (r) => setEditing(r) : undefined}
+          onRowClick={grades.isSuccess ? (r) => { void openInvoice(r); } : undefined}
           rowLabel={(r) => t("fuel.inv.openNamed", {
             number: r.invoice_no || formatDate(r.invoice_date),
           })}
@@ -202,7 +217,7 @@ export default function FuelInvoices() {
 
 type LineDraft = { gallons: string; amount: number };
 
-function InvoiceModal({ row, tanks, readOnly, onClose, onSaved }: {
+function InvoiceModal({ row, tanks: offered, readOnly, onClose, onSaved }: {
   row: FuelInvoice | null;
   tanks: FuelGrade[];
   readOnly: boolean;
@@ -210,7 +225,10 @@ function InvoiceModal({ row, tanks, readOnly, onClose, onSaved }: {
   onSaved: () => void;
 }) {
   const t = useT();
+  const qc = useQueryClient();
   const toast = useToast();
+  // The tanks as the popup opened: what is typed is kept by their ids.
+  const [tanks] = useState(offered);
   const [date, setDate] = useState(row?.invoice_date ?? todayIso());
   const [payee, setPayee] = useState(row?.payee ?? "");
   const [number, setNumber] = useState(row?.invoice_no ?? "");
@@ -258,6 +276,7 @@ function InvoiceModal({ row, tanks, readOnly, onClose, onSaved }: {
       toast({ message: t("fuel.inv.saved"), tone: "success" });
       onSaved();
     } catch (err) {
+      readAgainWhenOpened(qc);
       setError(apiErrorMessage(err, t("fuel.inv.saveFailed")));
     } finally {
       setBusy(false);

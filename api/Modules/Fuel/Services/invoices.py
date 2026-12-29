@@ -20,7 +20,10 @@ from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from api.Core.Database import lock_store
-from api.Modules.Fuel.Models import TANK, FuelGrade, FuelInvoice, FuelInvoiceLine
+from api.Modules.Fuel.Models import TANK, FuelInvoice, FuelInvoiceLine
+from api.Modules.Fuel.Services.ready_grades import (
+    GRADES_CHANGED, make_own, own_grades, stored_id,
+)
 
 TEXT_MAX = {"payee": 80, "invoice_no": 40, "bol_no": 40}
 MAX_GALLONS = 1_000_000.0
@@ -85,18 +88,20 @@ def list_invoices(
 
 def _clean_lines(
     db: Session, store_id: int, lines: list[dict[str, Any]],
+    user_id: int | None,
 ) -> list[tuple[int, float, int]]:
     if not lines:
         raise FuelInvoiceError("An invoice needs at least one grade.")
+    make_own(db, store_id, user_id)
     tanks = {
-        int(g.id): g for g in db.query(FuelGrade).filter(
-            FuelGrade.store_id == store_id, FuelGrade.kind == TANK,
-        )
+        int(g.id): g for g in own_grades(db, store_id) if g.kind == TANK
     }
     out: list[tuple[int, float, int]] = []
     seen: set[int] = set()
     for line in lines:
-        gid = int(line.get("grade_id") or 0)
+        gid = stored_id(db, store_id, int(line.get("grade_id") or 0))
+        if gid == 0 and int(line.get("grade_id") or 0) < 0:
+            raise FuelInvoiceError(GRADES_CHANGED)
         if gid not in tanks:
             raise FuelInvoiceError(
                 "An invoice line must be one of the store's tank grades.",
@@ -138,11 +143,12 @@ def _refuse_twin(
 
 def _apply(
     db: Session, inv: FuelInvoice, store_id: int, body: dict[str, Any],
+    user_id: int | None,
 ) -> None:
     inv.invoice_date = body["invoice_date"]
     for key, size in TEXT_MAX.items():
         setattr(inv, key, str(body.get(key) or "").strip()[:size])
-    lines = _clean_lines(db, store_id, list(body.get("lines") or []))
+    lines = _clean_lines(db, store_id, list(body.get("lines") or []), user_id)
     inv.lines.clear()
     db.flush()
     for gid, gallons, cents in lines:
@@ -159,7 +165,7 @@ def create_invoice(
     _refuse_twin(db, store_id, body, None)
     inv = FuelInvoice(store_id=store_id, updated_by=user_id)
     db.add(inv)
-    _apply(db, inv, store_id, body)
+    _apply(db, inv, store_id, body, user_id)
     db.flush()
     return inv
 
@@ -182,7 +188,7 @@ def update_invoice(
     inv = get_invoice(db, store_id, invoice_id)
     _not_paid(db, inv)
     _refuse_twin(db, store_id, body, invoice_id)
-    _apply(db, inv, store_id, body)
+    _apply(db, inv, store_id, body, user_id)
     inv.updated_by = user_id
     db.flush()
     return inv

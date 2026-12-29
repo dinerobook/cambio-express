@@ -140,6 +140,8 @@ export const SERVER_MESSAGES: Record<string, MessageKey> = {
   "Give the fee's amount.": "fuel.server.feeAmount",
   "Give the grade a name.": "fuel.server.gradeName",
   "The shares of a blend add up to 100%.": "fuel.server.blendSum",
+  "That fuel grade was not found.": "fuel.server.gradeGone",
+  "The fuel grades changed. Open the page again.": "fuel.server.gradesChanged",
   // The rest of Retail (Daily book, Departments, Price book, Purchases)
   "This day is locked. Unlock it before making changes.": "srv.dayLocked",
   "This day is before the register Daily book was switched on, so it stays as it was.": "srv.beforeRegister",
@@ -205,6 +207,7 @@ export const SERVER_PATTERNS: Record<string, MessageKey> = {
   "There is already a grade named '{name}'.": "srv.gradeNameTaken",
   "{name} is in another grade's mix: it keeps its tank.": "srv.gradeInMix",
   "{name} has stick readings or deliveries: it keeps its tank.": "srv.gradeHasStick",
+  "{name} holds figures or is in a blend, so it stays.": "srv.gradeStays",
   "The file has more than {max} items.": "srv.tooManyItems",
   "The file has more than {max} departments.": "srv.tooManyDepts",
   "{name} already uses this email at this store.": "srv.emailOfPerson",
