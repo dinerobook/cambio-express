@@ -39,9 +39,6 @@ def test_toggle_requires_jwt(client):
     assert resp.status_code == 401
 
 
-# ── List ────────────────────────────────────────────────────
-
-
 # ── Toggle ──────────────────────────────────────────────────
 
 

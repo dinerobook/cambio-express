@@ -341,7 +341,6 @@ describe("nothing overflows its box: pills and tables", () => {
       "LanguageSwitch.module.css .switch",
       "LanguageSwitch.module.css .option",
       "auth.module.css .statusPill",
-      "auth.module.css .badgePill",
       "auth.module.css .pillDot",
       "FuelGrades.module.css .seenCode",
       "RegisterFigure.module.css .use",

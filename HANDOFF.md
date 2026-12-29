@@ -337,7 +337,8 @@ changes which store it shows.
   owner-context; rules in Auth INVARIANTS.md). SPA: topbar store
   chip + Switch Store modal; silent refresh re-enters the
   remembered store ("db.owner_active_store").
-- ✅ U-3 (PR #882) — per-user module access grants:
+- ✅ U-3 (PR #882, taken out again on 2026-12-09) — per-user module
+  access grants:
   `User.module_access` CSV (NULL = all store modules, "" = none),
   intersected with the store's module flags in
   `/auth/session-status`; edited from the Add/Edit User form
@@ -483,7 +484,7 @@ minus their Legacy POS tab).
 2026-08-29, "permissions and roles to be perfect… custom user with
 custom access… can't see any numbers"; PRs #894 R-1 + R-2):**
 custom access per USER, layered above roles, as a real security
-boundary (unlike `User.module_access`, which stays nav-only UX).
+boundary (unlike `User.module_access`, nav-only and gone since 2026-12-09).
 - ✅ R-1 (#894) — Casbin overlay rows `user:<id>` in the store
   domain, same per-resource mention semantics as the U-1 store
   overlay; `check_permission`/`permissions_for` take `user_id`;

@@ -31,9 +31,6 @@ WAITING: dict[str, set[str]] = {
     "retail_fuel_grade": {"sort_order"},
     "retail_product": {"brand", "nacs_code"},
     "tenancy_user": {"module_access"},
-    # Its box on the Daily book is going; it holds figures of past days,
-    # so the owner is asked before it is dropped.
-    "retail_store_daily_entry": {"fuel_gallons"},
 }
 
 
@@ -99,8 +96,11 @@ def test_every_model_column_is_in_the_database(columns):
 
 def test_a_waiting_column_is_still_there_and_fills_itself(columns):
     """Dropped: its entry goes. NOT NULL without a default would refuse
-    every new row, now that no model names it."""
+    every new row, now that no model names it. And the next release drops
+    what is listed here, so nothing a model maps may be."""
+    mapped = _mapped()
     for table, names in WAITING.items():
+        assert not names & mapped[table], table
         for name in names:
             column = columns[table].get(name)
             assert column is not None, f"{table}.{name} is dropped: out of WAITING"
