@@ -167,6 +167,10 @@ export const SERVER_MESSAGES: Record<string, MessageKey> = {
   "No header row with Scan Code and Item Description was found. Export the price book from Modisoft and upload that file.": "srv.noItemHeader",
   "That bank category was not found.": "srv.bankCategoryGone",
   "Payment type not found.": "srv.payTypeGone",
+  // Employees (Admin/Services/employees.py): every person once
+  "This person signs in with this email at their own store. Only they can change it.": "employee.emailTheirs",
+  "This person already has a login. Unlink it first.": "srv.personHasLogin",
+  "This person signs in at their own store. Use Remove from this store.": "srv.personOfOtherStore",
 };
 
 /** Sentences with a name, a number or a date in them: `{name}` stands
@@ -203,6 +207,10 @@ export const SERVER_PATTERNS: Record<string, MessageKey> = {
   "{name} has stick readings or deliveries: it keeps its tank.": "srv.gradeHasStick",
   "The file has more than {max} items.": "srv.tooManyItems",
   "The file has more than {max} departments.": "srv.tooManyDepts",
+  "{name} already uses this email at this store.": "srv.emailOfPerson",
+  "Somebody at your store already uses this email.": "srv.emailOfColleague",
+  "{name} has payroll, hours or transfers of their own, so the two can't be joined.": "srv.personHasOwn",
+  "Payroll is off for {name}. Switch it on in Edit employee, on the Payroll tab.": "srv.payrollOff",
 };
 
 const PATTERNS = Object.entries(SERVER_PATTERNS).map(([template, key]) => ({

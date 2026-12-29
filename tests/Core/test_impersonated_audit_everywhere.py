@@ -235,14 +235,16 @@ class TestAuditOperatorActor:
 
 
 def test_no_controller_writes_operator_audit_around_the_helper():
-    """Only ``api/Core/Audit.py`` calls the raw recorder, plus two
-    known exceptions: TimeClock (its punch rows name an explicit
-    user and use ``operator_display_name``) and the POS site agent
-    with its connect code (a system actor with no claims)."""
+    """Only ``api/Core/Audit.py`` calls the raw recorder, plus
+    three known exceptions: TimeClock (its punch rows name an explicit
+    user and use ``operator_display_name``), the POS site agent with
+    its connect code, and the start's joining of old logins (system
+    actors with no claims)."""
     root = Path(__file__).resolve().parents[2] / "api"
     allowed = {
         "Core/Audit.py",
         "Modules/TimeClock/Controllers/__init__.py",
+        "Modules/Admin/Services/people_at_start.py",
         "Modules/PosImport/Services/agent.py",
         "Modules/PosImport/Services/pairing.py",
         "Modules/Audit/Services/__init__.py",
@@ -253,8 +255,8 @@ def test_no_controller_writes_operator_audit_around_the_helper():
         rel = path.relative_to(root).as_posix()
         if rel in allowed:
             continue
-        if "record_operator_action(" in path.read_text():
+        if "record_operator_action(" in path.read_text(encoding="utf-8"):
             offenders.append(rel)
     assert offenders == [], offenders
-    tc = (root / "Modules/TimeClock/Controllers/__init__.py").read_text()
+    tc = (root / "Modules/TimeClock/Controllers/__init__.py").read_text(encoding="utf-8")
     assert "user_name=operator_display_name(claims)" in tc

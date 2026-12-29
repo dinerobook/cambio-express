@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import JoinStore from "./JoinStore";
 import MyInvites from "./MyInvites";
 import { InviteModal } from "../components/InviteModal";
+import type { StoreInviteRow } from "../api/invites";
 import { StoreInvites } from "../components/StoreInvites";
 import { ToastProvider } from "../components/ui";
 import { ApiError } from "../lib/api";
@@ -28,8 +29,6 @@ import { TEST_ADMIN } from "../test/setup";
 const api = vi.hoisted(() => ({
   sendInvite: vi.fn(),
   cancelInvite: vi.fn(),
-  changeMemberRole: vi.fn(),
-  removeMember: vi.fn(),
   acceptInvite: vi.fn(),
   acceptInviteLink: vi.fn(),
   switchStore: vi.fn(),
@@ -37,24 +36,18 @@ const api = vi.hoisted(() => ({
   lookUpInvite: vi.fn(),
   joinWithInvite: vi.fn(),
   myInvites: vi.fn(),
-  storeInvites: vi.fn(),
-  storeMembers: vi.fn(),
 }));
 
 vi.mock("../api/invites", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../api/invites")>()),
   sendInvite: (...a: unknown[]) => api.sendInvite(...a),
   cancelInvite: (...a: unknown[]) => api.cancelInvite(...a),
-  changeMemberRole: (...a: unknown[]) => api.changeMemberRole(...a),
-  removeMember: (...a: unknown[]) => api.removeMember(...a),
   acceptInvite: (...a: unknown[]) => api.acceptInvite(...a),
   acceptInviteLink: (...a: unknown[]) => api.acceptInviteLink(...a),
   declineInvite: (...a: unknown[]) => api.declineInvite(...a),
   lookUpInvite: (...a: unknown[]) => api.lookUpInvite(...a),
   joinWithInvite: (...a: unknown[]) => api.joinWithInvite(...a),
   useMyInvites: () => api.myInvites(),
-  useStoreInvites: () => api.storeInvites(),
-  useStoreMembers: () => api.storeMembers(),
 }));
 
 vi.mock("../api/switchStore", async (importOriginal) => ({
@@ -86,6 +79,13 @@ const LOOKUP = {
   full_name: "", phone: "", address_line1: "", address_line2: "",
   city: "", state: "", zip_code: "",
 };
+
+const STORE_INVITES: StoreInviteRow[] = [{
+  id: 1, email: "wait@x.com", role: "employee", store_role_id: 7,
+  role_name: "Cashier", invited_by_name: "Rosa", store_employee_id: null,
+  created_at: "2026-12-08T10:00:00", expires_at: "2026-12-15T10:00:00",
+  status: "pending",
+}];
 
 function wrap(node: ReactNode, url = "/") {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -124,25 +124,6 @@ beforeEach(() => {
   api.myInvites.mockReturnValue({
     data: { rows: [MY_INVITE] }, isLoading: false, isError: false,
     error: null, refetch: vi.fn(),
-  });
-  api.storeInvites.mockReturnValue({
-    data: {
-      rows: [{
-        id: 1, email: "wait@x.com", role: "employee", store_role_id: 7,
-        role_name: "Cashier", invited_by_name: "Rosa",
-        created_at: "2026-12-08T10:00:00", expires_at: "2026-12-15T10:00:00",
-        status: "pending",
-      }],
-    },
-  });
-  api.storeMembers.mockReturnValue({
-    data: {
-      rows: [{
-        user_id: 4, name: "Bob", email: "bob@b.com", role: "employee",
-        store_role_id: 7, role_name: "Cashier", added_at: "2026-12-08T10:00:00",
-        can_manage: true, is_last_admin: false,
-      }],
-    },
   });
 });
 
@@ -190,10 +171,8 @@ describe("The store's invites and people from other stores", () => {
   it("lists both and cancels an invite after asking", async () => {
     api.cancelInvite.mockResolvedValue(undefined);
     const user = userEvent.setup();
-    wrap(<StoreInvites />);
+    wrap(<StoreInvites rows={STORE_INVITES} />);
     expect(screen.getByText("wait@x.com")).toBeInTheDocument();
-    expect(screen.getByText("From other stores")).toBeInTheDocument();
-    expect(screen.getByText("Bob")).toBeInTheDocument();
     await user.click(screen.getAllByRole("button", { name: "Cancel invite" })[0]);
     expect(screen.getByText("Cancel this invite?")).toBeInTheDocument();
     const dialog = screen.getByRole("dialog");
@@ -204,9 +183,7 @@ describe("The store's invites and people from other stores", () => {
   });
 
   it("shows nothing when there is nothing", () => {
-    api.storeInvites.mockReturnValue({ data: { rows: [] } });
-    api.storeMembers.mockReturnValue({ data: { rows: [] } });
-    const { container } = wrap(<StoreInvites />);
+    const { container } = wrap(<StoreInvites rows={[]} />);
     expect(container.textContent).toBe("");
   });
 });
@@ -345,7 +322,7 @@ describe("In Spanish", () => {
 
   it("the store's popup and lists", () => {
     setLanguage("es");
-    wrap(<><InviteModal onClose={onClose} /><StoreInvites /></>);
+    wrap(<><InviteModal onClose={onClose} /><StoreInvites rows={STORE_INVITES} /></>);
     expect(englishLeftovers(document.body, AREAS)).toEqual([]);
   });
 

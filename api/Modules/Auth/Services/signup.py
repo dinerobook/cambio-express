@@ -110,6 +110,8 @@ def create_store_and_admin(
     admin.set_password(password)
     db.add(admin)
     db.flush()
+    from api.Modules.Admin.Services.employees import ensure_record_for_login
+    ensure_record_for_login(db, admin)
     # Every store starts with its Employee and Accountant roles
     # (Admin Services/starter_roles.py).
     from api.Modules.Admin.Services.starter_roles import seed_starter_roles

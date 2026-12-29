@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   adminCreateEntry, adminDeleteEntry, adminUpdateEntry,
   TIMECLOCK_STATUS_TONES, timeClockStatusLabel, useAdminTimeClock, useTimeClockHistory,
-  useTimeClockRoster,
+  onPayroll, useTimeClockRoster,
   type TimeClockEntryRow, type TimeClockStatus,
 } from "../api/timeclock";
 import { updateStoreInfo, useStoreInfo } from "../api/account";
@@ -22,6 +22,7 @@ import {
   Empty,
   ModalActions,
 } from "../components/ui";
+import { NobodyOnPayroll } from "../components/NobodyOnPayroll";
 import { canDo } from "../lib/access";
 import styles from "./AdminTimeClock.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
@@ -210,7 +211,9 @@ export default function AdminTimeClock() {
       {modal.kind !== "closed" && (
         <EntryModal
           state={modal}
-          roster={roster.data?.employees ?? []}
+          roster={roster.data && onPayroll(roster.data.employees)}
+          rosterFailed={roster.isError && !roster.data}
+          onRefused={() => { void roster.refetch(); }}
           onClose={() => setModal({ kind: "closed" })}
           onSaved={() => {
             setModal({ kind: "closed" });
@@ -515,22 +518,30 @@ function HistoryPanel({ entryId }: { entryId: number }) {
 // ── Create / edit modal ─────────────────────────────────────
 
 
-interface RosterMember { id: number; name: string }
+interface Person { id: number; name: string }
 
 function EntryModal({
-  state, roster, onClose, onSaved,
+  state, roster, rosterFailed, onRefused, onClose, onSaved,
 }: {
   state: ModalState;
-  roster: RosterMember[];
+  /** Who a new entry can be for: the active people with payroll on
+   *  (owner, 2026-12-28). Undefined until the list is here. */
+  roster: Person[] | undefined;
+  rosterFailed: boolean;
+  /** It may be that payroll was switched off meanwhile. */
+  onRefused: () => void;
   onClose: () => void;
   onSaved: () => void;
 }) {
   const t = useT();
   const isEdit = state.kind === "edit";
   const row    = state.kind === "edit" ? state.row : null;
+  // An entry stays its person's, in payroll now or not.
+  const people = row
+    ? [{ id: row.store_employee_id, name: row.employee_name }] : roster ?? [];
 
   const [empId, setEmpId] = useState<number | "">(
-    row ? row.store_employee_id : (roster[0]?.id ?? ""),
+    row ? row.store_employee_id : (roster?.[0]?.id ?? ""),
   );
   const [clockIn, setClockIn]   = useState(
     row ? utcToZonedInput(row.clock_in_at) : "",
@@ -579,9 +590,18 @@ function EntryModal({
       setErr(
         apiErrorMessage(e2, t("payroll.entrySaveFailed")),
       );
+      onRefused();
     } finally {
       setBusy(false);
     }
+  }
+
+  if (!isEdit && roster?.length === 0) {
+    return (
+      <Modal open onClose={onClose} title={t("payroll.newEntryTitle")}>
+        <NobodyOnPayroll />
+      </Modal>
+    );
   }
 
   return (
@@ -594,6 +614,9 @@ function EntryModal({
       {/* `ds-form`: the grid, an error and the button row get the
           kit's gap instead of touching. */}
       <form onSubmit={onSubmit} className="ds-form">
+        {!isEdit && rosterFailed && (
+          <Alert tone="error">{t("schedule.rosterFailed")}</Alert>
+        )}
         <div className={styles.modalGrid}>
           <Field label={t("payroll.rosterName")} style={{ gridColumn: "1 / -1" }}>
             <Select
@@ -606,7 +629,7 @@ function EntryModal({
               disabled={isEdit}   // can't reattribute on edit
             >
               <option value="">{t("payroll.pickPlaceholder")}</option>
-              {roster.map((m) => (
+              {people.map((m) => (
                 <option key={m.id} value={m.id}>{m.name}</option>
               ))}
             </Select>

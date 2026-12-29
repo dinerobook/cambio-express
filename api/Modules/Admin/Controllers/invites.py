@@ -1,4 +1,5 @@
-"""A store's invites, and the people from other stores who work there.
+"""A store's invites, and changing the people from other stores who
+work there (they are listed with everybody else: ``GET /employees``).
 
 Mounted at ``/admin`` (``api/main.py``). The owner (2026-12-04,
 2026-12-08): a store brings someone in by inviting their email with a
@@ -23,7 +24,7 @@ from api.Core.RateLimit import limiter as _rate_limiter
 from api.Core.Responses import OkResponse
 from api.Modules.Admin.Requests.invites import (
     InviteCreateRequest, MemberRoleRequest, StoreInviteListResponse,
-    StoreInviteRow, StoreMemberListResponse, StoreMemberRow,
+    StoreInviteRow,
 )
 from api.Modules.Auth.Controllers import get_principal
 from api.Modules.Auth.Services import resolve_store_scope
@@ -223,37 +224,6 @@ def _member_or_404(db: Session, store_id: int, user_id: int) -> tuple[Any, Any]:
     if row is None or user is None or user.deleted_at is not None:
         raise HTTPException(status_code=404, detail="Not found")
     return row, user
-
-
-@router.get("/members", response_model=StoreMemberListResponse)
-def list_members_route(
-    db: Session = Depends(get_db),
-    claims: dict[str, Any] = Depends(get_principal),
-) -> StoreMemberListResponse:
-    """The people whose own store is elsewhere and who work here (an
-    accepted invite), with the role they hold HERE."""
-    from api.Modules.Admin.Controllers import _can_manage_member
-    from api.Modules.Auth.Services.members import (
-        store_admin_ids, store_member_rows,
-    )
-    require_permission(claims, "users", "read")
-    store_id = resolve_store_scope(claims)
-    names = role_names(db, store_id)
-    admins = store_admin_ids(db, store_id)
-    return StoreMemberListResponse(rows=[
-        StoreMemberRow(
-            user_id=int(u.id), name=_name(u), email=str(u.email or ""),
-            role=str(m.role), store_role_id=m.store_role_id,
-            role_name=(
-                names.get(int(m.store_role_id), "")
-                if m.store_role_id is not None else ""
-            ),
-            added_at=_iso(m.created_at),
-            can_manage=_can_manage_member(claims, store_id, u, str(m.role)),
-            is_last_admin=(admins == {int(u.id)}),
-        )
-        for m, u in store_member_rows(db, store_id)
-    ])
 
 
 def _require_member_change(

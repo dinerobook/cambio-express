@@ -15,17 +15,15 @@ import { useApiErrorToast } from "../lib/useApiErrorToast";
 import { getCurrentCoordinates } from "../lib/geolocation";
 import { passkeysSupported, performPasskeyAssert } from "../lib/webauthn";
 import {
-  Button, Card, Empty, EmptyState, ErrorState, Field, InfoTip, Input,
+  Button, Card, EmptyState, ErrorState, Field, InfoTip, Input,
   Loading, PageHeader, PageShell, PageSkeleton, SectionTitle, Select,
   Table, tdStyle, thStyle, useToast,
 } from "../components/ui";
 import styles from "./TimeClock.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
-import { tNodes, useT } from "../i18n";
+import { NobodyOnPayroll } from "../components/NobodyOnPayroll";
+import { useT } from "../i18n";
 import { navWord } from "../i18n/navWords";
-
-// A URL, the same in every language.
-const SETTINGS_PATH = "/app/settings";
 
 // /app/timeclock — employee punch page. Pick your roster name,
 // clock in / out. The "who's currently clocked in?" panel below
@@ -34,7 +32,7 @@ const SETTINGS_PATH = "/app/settings";
 
 export default function TimeClock() {
   const queryClient   = useQueryClient();
-  const roster        = useTimeClockRoster();
+  const roster        = useTimeClockRoster({ live: true });
   const status        = useTimeClockStatus();
   const { data: storeInfo } = useStoreInfo();
   const clockIn   = useClockInMutation();
@@ -42,7 +40,7 @@ export default function TimeClock() {
   const startBrk  = useStartBreakMutation();
   const stopBrk   = useStopBreakMutation();
 
-  const [pickedEmpId, setPickedEmpId] = useState<number | "">("");
+  const [picked, setPicked] = useState<number | "">("");
   const [notes, setNotes]             = useState("");
   const toast = useToast();
   const toastApiError = useApiErrorToast();
@@ -55,6 +53,14 @@ export default function TimeClock() {
     }
     return map;
   }, [status.data]);
+
+  // Off payroll nobody clocks in; somebody whose shift is open when it
+  // is switched off stays until they clock out.
+  const people = (roster.data?.employees ?? []).filter(
+    (m) => m.payroll_enabled || openByEmp.has(m.id),
+  );
+  // The name can leave the list while it is picked.
+  const pickedEmpId = people.some((m) => m.id === picked) ? picked : "";
 
   const pickedEntry = pickedEmpId !== ""
     ? openByEmp.get(Number(pickedEmpId)) ?? null
@@ -123,10 +129,14 @@ export default function TimeClock() {
         message: apiErrorMessage(err, t("clock.punchFailed"), { anyError: true }),
         tone: "error",
       });
+      // Refused may mean the list is old: payroll switched off, or the
+      // shift opened or closed, on another screen.
+      refresh();
+      void roster.refetch();
     }
   }
 
-  if (roster.isError) {
+  if (roster.isError && !roster.data) {
     return (
       <PageShell maxWidth="56rem">
         <PageHeader title={navWord("Time clock")} />
@@ -147,9 +157,6 @@ export default function TimeClock() {
     );
   }
 
-  // ``useTimeClockRoster`` already filters to active-only server-side.
-  const activeRoster = roster.data?.employees ?? [];
-
   return (
     <PageShell maxWidth="56rem">
 
@@ -160,13 +167,13 @@ export default function TimeClock() {
         tip={t("clock.subtitle")}
       />
 
-      {activeRoster.length === 0 && (
-        <Empty>
-          {tNodes("clock.noRoster", { path: <code>{SETTINGS_PATH}</code> })}
-        </Empty>
+      {people.length === 0 && !status.isLoading && (
+        <Card>
+          <NobodyOnPayroll />
+        </Card>
       )}
 
-      {activeRoster.length > 0 && (
+      {people.length > 0 && (
         <Card>
           <form onSubmit={onSubmit} className={styles.form}>
             <Field label={t("payroll.rosterName")}>
@@ -174,12 +181,12 @@ export default function TimeClock() {
                 value={pickedEmpId === "" ? "" : String(pickedEmpId)}
                 onChange={(e) => {
                   const v = e.target.value;
-                  setPickedEmpId(v === "" ? "" : Number(v));
+                  setPicked(v === "" ? "" : Number(v));
                 }}
                 required
               >
                 <option value="">{t("clock.pickName")}</option>
-                {activeRoster.map((m) => {
+                {people.map((m) => {
                   const open = openByEmp.get(m.id);
                   return (
                     <option key={m.id} value={m.id}>

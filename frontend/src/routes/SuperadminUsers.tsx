@@ -15,6 +15,7 @@ import { canAccess } from "../lib/access";
 import { apiErrorMessage } from "../lib/api";
 import { startImpersonation } from "../lib/impersonation";
 import { formatDate } from "../lib/datetime";
+import { signInNames } from "../lib/signInNames";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
 import {
   Alert,
@@ -250,10 +251,7 @@ function userColumns({ busyId, onAction }: {
       render: (u) => (
         <div>
           <div className={styles.userName}>{nameOf(u)}</div>
-          <div className={styles.userMeta}>
-            {u.username}
-            {u.email ? ` · ${u.email}` : ""}
-          </div>
+          <div className={styles.userMeta}>{signInNames(u, nameOf(u))}</div>
         </div>
       ),
     },

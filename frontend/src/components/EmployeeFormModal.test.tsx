@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { EmployeeFormModal } from "./EmployeeFormModal";
@@ -49,9 +50,11 @@ function renderModal() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <ToastProvider>
-        <EmployeeFormModal onClose={onClose} />
-      </ToastProvider>
+      <MemoryRouter>
+        <ToastProvider>
+          <EmployeeFormModal onClose={onClose} />
+        </ToastProvider>
+      </MemoryRouter>
     </QueryClientProvider>,
   );
 }
@@ -75,7 +78,7 @@ describe("Add employee popup", () => {
     await waitFor(() => expect(createEmployee).toHaveBeenCalledWith({
       name: "Luis Paz", hourly_rate: 0, email: "luis@x.com", phone: "",
       address_line1: "", address_line2: "", city: "", state: "", zip_code: "",
-      payroll_schedule: "weekly",
+      payroll_schedule: "weekly", payroll_enabled: true,
     }));
     expect(await screen.findByText("Employee created.")).toBeInTheDocument();
     expect(onClose).toHaveBeenCalled();

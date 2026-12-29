@@ -240,6 +240,12 @@ def authenticate_password(
     with check cashing gets in (`CheckDeskRefused`, `desk_login`).
     """
     user = find_user_by_username_in_store(db, store_id, username)
+    if user is None and store_id is not None:
+        # The store picker sends on what the person typed, which may be
+        # the email or phone beside an old username. Two people who share
+        # it, password and all, are not guessed between.
+        found = _authenticating_users(db, username, password, store_id)
+        user = found[0] if len(found) == 1 else None
     if user is None or not user.check_password(password):
         raise AuthenticationError("Invalid username or password")
     if not user.is_active:
@@ -265,10 +271,10 @@ def _store_name(db: Session, store_id: int | None) -> str:
 
 
 def _authenticating_users(
-    db: Session, username: str, password: str,
+    db: Session, username: str, password: str, store_id: int | None = None,
 ) -> list[User]:
     """Every active user whose `username` + `password` both check
-    out, across all stores.
+    out, across all stores (or at `store_id` alone).
 
     Usually 0 (bad credentials) or 1. More than one means the same
     person is set up identically at several stores — the caller
@@ -281,7 +287,9 @@ def _authenticating_users(
     if not username or not password:
         return []
     return [
-        u for u in find_active_users_by_identifier(db, username)
+        u for u in find_active_users_by_identifier(
+            db, username, store_id=store_id,
+        )
         if u.check_password(password)
     ]
 

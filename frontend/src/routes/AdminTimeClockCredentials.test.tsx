@@ -58,10 +58,10 @@ describe("Time-clock credentials", () => {
     expect(within(ana).getByRole("button", { name: "Re-enroll" })).toBeInTheDocument();
   });
 
-  it("shows the empty state for a store with no roster", async () => {
+  it("says where to switch payroll on when nobody punches", async () => {
     mockFetch(routes({ "GET /api/v2/admin/timeclock/credentials": { body: { rows: [] } } }));
     renderRoute(<AdminTimeClockCredentials />);
-    expect(await screen.findByText("No active roster members yet.")).toBeInTheDocument();
+    expect(await screen.findByText("Nobody is on payroll yet")).toBeInTheDocument();
   });
 
   it("shows nothing to someone without the Payroll & shifts box", () => {

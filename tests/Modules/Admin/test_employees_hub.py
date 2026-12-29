@@ -1,11 +1,10 @@
-"""Unified Employees hub (E-1) — the person-centric merge of the
-old Cashiers roster + Team Users tabs.
+"""The Employees page's routes. Every person once, and every way to
+get there: ``test_people_once.py``.
 
-Invariants under test:
-  * the listing unions HR records (with linked login info) and
-    login-only accounts, so no person is invisible,
-  * links are 1:1, same-store, store-roles-only — violations are
-    opaque 422s,
+Under test here:
+  * the list and what a row says of the person's login,
+  * a login is linked to one person, of its own store, store roles
+    only — violations are opaque 422s,
   * HR fields PATCH with clear-flags for the nullable dates and
     validate payroll_schedule,
   * everything is permission-gated on users.* and audited.
@@ -32,7 +31,14 @@ def _mk_user(store_id, username, role="employee",
         return u.id
 
 
-def test_create_list_and_login_only(client, test_store_id):
+def _link(client, token, emp_id, uid):
+    return client.post(
+        f"/api/v2/admin/employees/{emp_id}/link",
+        headers=_headers(token), json={"user_id": uid},
+    )
+
+
+def test_create_link_and_list(client, test_store_id):
     token = login_admin(client, test_store_id)
     uid = _mk_user(test_store_id, "e1_hub_login", full_name="Amber R.")
 
@@ -45,27 +51,24 @@ def test_create_list_and_login_only(client, test_store_id):
             "email": "amber@example.com",
             "phone": "512 555 0100",
             "payroll_schedule": "weekly",
-            "user_id": uid,
         },
     )
     assert made.status_code == 201, made.get_data(as_text=True)
-    row = made.get_json()
+    assert made.get_json()["login"] is None
+    row = _link(client, token, made.get_json()["id"], uid).get_json()
     assert row["name"] == "Amber R."
     assert row["hired_on"] == "2026-03-02"
     assert row["payroll_schedule"] == "weekly"
     assert row["login"]["user_id"] == uid
     assert row["login"]["role"] == "employee"
 
-    # A second login with no HR record shows up as login-only.
-    lonely = _mk_user(test_store_id, "e1_hub_lonely")
     listing = client.get(
         "/api/v2/admin/employees", headers=_headers(token),
     ).get_json()
     by_name = {r["name"]: r for r in listing["rows"]}
-    assert by_name["Amber R."]["login"]["username"] == "e1_hub_login"
-    assert lonely in [r["user_id"] for r in listing["login_only"]]
-    # The linked login is NOT also listed as login-only.
-    assert uid not in [r["user_id"] for r in listing["login_only"]]
+    login = by_name["Amber R."]["login"]
+    assert login["username"] == "e1_hub_login"
+    assert (login["from_other_store"], login["is_last_admin"]) == (False, False)
 
 
 def test_hr_patch_and_clear_flags(client, test_store_id):
@@ -132,11 +135,9 @@ def test_link_guards_and_unlink(client, test_store_id):
     assert linked.status_code == 200, linked.get_data(as_text=True)
     assert linked.get_json()["login"]["user_id"] == uid
 
-    # 1:1 — the same login can't attach to a second person.
-    stolen = client.post(
-        f"/api/v2/admin/employees/{rival_id}/link",
-        headers=_headers(token), json={"user_id": uid},
-    )
+    # One login, one person: a person with something on their line
+    # keeps it.
+    stolen = _link(client, token, rival_id, uid)
     assert stolen.status_code == 422
 
     # Cross-store logins are opaque 422s.
@@ -169,7 +170,7 @@ def test_link_guards_and_unlink(client, test_store_id):
     )
     assert refused.status_code == 422
 
-    # Unlink restores login-only visibility; User row untouched.
+    # Unlinked, the login has a line of its own; User row untouched.
     undone = client.delete(
         f"/api/v2/admin/employees/{emp_id}/link",
         headers=_headers(token),
@@ -179,7 +180,8 @@ def test_link_guards_and_unlink(client, test_store_id):
     listing = client.get(
         "/api/v2/admin/employees", headers=_headers(token),
     ).get_json()
-    assert uid in [r["user_id"] for r in listing["login_only"]]
+    assert [r["id"] != emp_id for r in listing["rows"]
+            if r["login"] and r["login"]["user_id"] == uid] == [True]
 
 
 def test_permission_gates_and_audit(client, test_store_id):

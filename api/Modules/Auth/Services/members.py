@@ -254,12 +254,18 @@ def store_member_rows(db: Session, store_id: int) -> list[Any]:
 
 
 def remove_member(db: Session, row: Any) -> None:
-    """Delete a member row and the person's grid at that store.
-    Flushes, does not commit. The person's sessions at that store end
-    on their next call (live principal); their own store is
+    """Delete a member row, the person's grid at that store and their
+    line on its Employees page (kept, switched off, when something is on
+    it). Flushes, does not commit. The person's sessions at that store
+    end on their next call (live principal); their own store is
     untouched."""
     from api.Core.Permissions import clear_user_permissions
+    from api.Modules.Admin.Services.employees import let_login_go
+    from api.Modules.Tenancy.Models import User
     clear_user_permissions(int(row.store_id), int(row.user_id), session=db)
+    user = db.get(User, int(row.user_id))
+    if user is not None:
+        let_login_go(db, user, int(row.store_id))
     db.delete(row)
     db.flush()
 

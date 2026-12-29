@@ -36,17 +36,17 @@ export default function AdminUserForm() {
                 <span className="ds-muted">{t("userForm.signsInWith")}</span>{" "}
                 <strong>{user.username}</strong>
               </div>
-              <p className="ds-muted" style={{ margin: 0 }}>
-                {record
-                  ? tNodes("userForm.profileOnRecord", {
-                      link: (
-                        <AppLink to={`/employees/${record.id}/edit`}>
-                          {t("userForm.openRecord", { name: record.name })}
-                        </AppLink>
-                      ),
-                    })
-                  : t("userForm.noRecord")}
-              </p>
+              {record && (
+                <p className="ds-muted" style={{ margin: 0 }}>
+                  {tNodes("userForm.profileOnRecord", {
+                    link: (
+                      <AppLink to={`/employees/${record.id}/edit`}>
+                        {t("userForm.openRecord", { name: record.name })}
+                      </AppLink>
+                    ),
+                  })}
+                </p>
+              )}
             </div>
           )}
           onSaved={() => navigate("/employees")}

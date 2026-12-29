@@ -5,12 +5,12 @@ import {
   createShift,
   deleteShift,
   updateShift,
-  useShifts, useTimeClockRoster,
+  onPayroll, useShifts, useTimeClockRoster,
   type ShiftRow,
 } from "../api/timeclock";
 import { apiErrorMessage } from "../lib/api";
 import {
-  Button, Card, ConfirmDialog, EmptyState, ErrorState, Field,
+  Button, Card, ConfirmDialog, ErrorState, Field,
   FormActions, Input, Loading, PageHeader, PageShell, PageSkeleton,
   PeriodStepper, Select, useToast,
 } from "../components/ui";
@@ -20,6 +20,7 @@ import {
   addDaysIso, formatWeekRange, mondayOfIso, todayIso, weekdayNamesShort,
   weekdayOfIso,
 } from "../lib/datetime";
+import { NobodyOnPayroll } from "../components/NobodyOnPayroll";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { useT } from "../i18n";
 import { navWord } from "../i18n/navWords";
@@ -59,7 +60,7 @@ export default function AdminTimeClockSchedule() {
     return map;
   }, [shifts.data]);
 
-  if (roster.isError) {
+  if (roster.isError && !roster.data) {
     return (
       <PageShell>
         <PageHeader title={navWord("Schedule")} />
@@ -78,7 +79,7 @@ export default function AdminTimeClockSchedule() {
       </PageShell>
     );
   }
-  const activeRoster = roster.data?.employees ?? [];
+  const people = onPayroll(roster.data?.employees ?? []);
 
   return (
     <PageShell>
@@ -106,14 +107,13 @@ export default function AdminTimeClockSchedule() {
         </PeriodStepper>
       </Card>
 
-      {activeRoster.length === 0 ? (
+      {people.length === 0 && (
         <Card>
-          <EmptyState
-            title={t("schedule.noRoster")}
-            body={t("schedule.noRosterBody")}
-          />
+          <NobodyOnPayroll />
         </Card>
-      ) : shifts.isLoading ? (
+      )}
+
+      {shifts.isLoading ? (
         <Card><Loading /></Card>
       ) : shifts.isError && !shifts.data ? (
         // A failed load is not an empty week: an empty grid would
@@ -123,7 +123,7 @@ export default function AdminTimeClockSchedule() {
           onRetry={() => { void shifts.refetch(); }}
           busy={shifts.isFetching}
         />
-      ) : (
+      ) : (people.length > 0 || shiftsByDay.size > 0) && (
         <div className={styles.weekGrid}>
           {Array.from({ length: 7 }, (_, i) => {
             const iso = addDaysIso(weekStart, i);
@@ -132,13 +132,16 @@ export default function AdminTimeClockSchedule() {
                 key={iso}
                 date={iso}
                 shifts={shiftsByDay.get(iso) ?? []}
-                roster={activeRoster}
+                people={people}
                 onSaved={(msg) => {
                   toast({ message: msg, tone: "success" });
                   refresh();
                 }}
-                onError={(msg) =>
-                  toast({ message: msg, tone: "error" })}
+                onError={(msg) => {
+                  toast({ message: msg, tone: "error" });
+                  // Refused may mean payroll was switched off meanwhile.
+                  void roster.refetch();
+                }}
               />
             );
           })}
@@ -149,13 +152,15 @@ export default function AdminTimeClockSchedule() {
 }
 
 
+interface Person { id: number; name: string }
+
 function DayColumn({
-  date, shifts, roster, onSaved, onError,
+  date, shifts, people, onSaved, onError,
 }: {
   /** YYYY-MM-DD. */
   date: string;
   shifts: ShiftRow[];
-  roster: { id: number; name: string }[];
+  people: Person[];
   onSaved: (msg: string) => void;
   onError: (msg: string) => void;
 }) {
@@ -176,19 +181,19 @@ function DayColumn({
         )}
         {shifts.map((s) => (
           <ShiftCard
-            key={s.id} shift={s} roster={roster}
+            key={s.id} shift={s} people={people}
             onSaved={onSaved} onError={onError}
           />
         ))}
         {adding ? (
           <ShiftForm
             defaultDate={date}
-            roster={roster}
+            people={people}
             onCancel={() => setAdding(false)}
             onSaved={(msg) => { setAdding(false); onSaved(msg); }}
             onError={onError}
           />
-        ) : (
+        ) : people.length > 0 && (
           <Button
             type="button" tone="secondary"
             onClick={() => setAdding(true)}
@@ -203,10 +208,10 @@ function DayColumn({
 
 
 function ShiftCard({
-  shift, roster, onSaved, onError,
+  shift, people, onSaved, onError,
 }: {
   shift: ShiftRow;
-  roster: { id: number; name: string }[];
+  people: Person[];
   onSaved: (msg: string) => void;
   onError: (msg: string) => void;
 }) {
@@ -233,7 +238,7 @@ function ShiftCard({
       <ShiftForm
         existing={shift}
         defaultDate={shift.shift_date}
-        roster={roster}
+        people={people}
         onCancel={() => setEditing(false)}
         onSaved={(msg) => { setEditing(false); onSaved(msg); }}
         onError={onError}
@@ -282,11 +287,11 @@ function ShiftCard({
 
 
 function ShiftForm({
-  existing, defaultDate, roster, onCancel, onSaved, onError,
+  existing, defaultDate, people, onCancel, onSaved, onError,
 }: {
   existing?: ShiftRow;
   defaultDate: string;
-  roster: { id: number; name: string }[];
+  people: Person[];
   onCancel: () => void;
   onSaved: (msg: string) => void;
   onError: (msg: string) => void;
@@ -300,6 +305,10 @@ function ShiftForm({
   const [endTime, setEndTime] = useState(
     existing ? trimSeconds(existing.end_time) : "17:00",
   );
+  // A planned shift keeps its person, on payroll by now or not.
+  const choices = !existing || people.some((m) => m.id === existing.store_employee_id)
+    ? people
+    : [{ id: existing.store_employee_id, name: existing.employee_name }, ...people];
   const [notes, setNotes] = useState(existing?.notes ?? "");
   const [busy, setBusy] = useState(false);
   const t = useT();
@@ -351,7 +360,7 @@ function ShiftForm({
           required
         >
           <option value="">{t("schedule.pick")}</option>
-          {roster.map((m) => (
+          {choices.map((m) => (
             <option key={m.id} value={m.id}>{m.name}</option>
           ))}
         </Select>
