@@ -16117,7 +16117,7 @@
       },
       "ItemChangeRow": {
         "additionalProperties": false,
-        "description": "What an item's price and cost were from ``changed_at`` on.",
+        "description": "What an item's price and cost were from then on. ``changed_at`` is\nin UTC; a price the register brought has ``sold_at`` too, the sale's\nown time as the register wrote it, and that is the one shown.",
         "properties": {
           "changed_at": {
             "title": "Changed At",
@@ -16134,6 +16134,17 @@
           "price": {
             "title": "Price",
             "type": "number"
+          },
+          "sold_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sold At"
           },
           "source": {
             "enum": [
@@ -16156,6 +16167,7 @@
         "required": [
           "id",
           "changed_at",
+          "sold_at",
           "price",
           "cost",
           "source",

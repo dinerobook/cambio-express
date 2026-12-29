@@ -15480,7 +15480,9 @@ export interface components {
         };
         /**
          * ItemChangeRow
-         * @description What an item's price and cost were from ``changed_at`` on.
+         * @description What an item's price and cost were from then on. ``changed_at`` is
+         *     in UTC; a price the register brought has ``sold_at`` too, the sale's
+         *     own time as the register wrote it, and that is the one shown.
          */
         ItemChangeRow: {
             /** Changed At */
@@ -15491,6 +15493,8 @@ export interface components {
             id: number;
             /** Price */
             price: number;
+            /** Sold At */
+            sold_at: string | null;
             /**
              * Source
              * @enum {string}

@@ -147,8 +147,14 @@ page tests in `frontend/src`.
 | The CSV | The same time as the list | `RegisterClock: writes the register's own time in the CSV` |
 | The time the register's file arrived | A real moment: UTC, like every other timestamp, never the register's clock | `test_the_day_closes_period` |
 | The register gave no time | "—", or the date alone, as before | `test_no_time_stays_no_time` |
-| A sale comes after a person typed another price, in a store with no timezone | The later one counts: the sale's time is read as US Central there, like a cost's date, not as UTC | `test_a_store_with_no_timezone_takes_the_later_price` |
+| A sale comes after a person typed another price, in a store with no timezone | The later one counts: the sale's time is read in the state's timezone there, or US Central, like a cost's date, not as UTC | `test_a_store_with_no_timezone_takes_the_later_price` |
+| The item's Price history, where a sale brought the price | The sale's own time; what a person changed is a moment, on the store's clock | `test_the_price_history_has_the_registers_own_time`, `ItemPage: lists its price history` |
 | A new page shows a register time as a real moment | A test fails | `sourceGuards: shows a register time on the register's own clock` |
+
+Known, and left as it is: the Price history keeps a register's price as a
+moment, to put it in order with what people typed. A store that saves its
+first timezone later, and another one than its state's, sees the rows of
+before move by the difference.
 
 # A new store's timezone: every case
 
@@ -169,3 +175,8 @@ answer: Store settings → General changes it. Tests:
 
 A store that exists already changes nothing by itself: its timezone is
 on Store settings → General, with "Detect from address".
+
+Known, and left as it is: a state with two timezones gets the one most of
+it is in, so a shop in El Paso, Knoxville or Pensacola is one hour off
+until somebody changes it on Store settings. Sign-up asks one address,
+the person's: a shop in another state than theirs is changed there too.

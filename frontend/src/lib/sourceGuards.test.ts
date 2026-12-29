@@ -78,9 +78,11 @@ describe("source guards", () => {
       && !path.endsWith("/RegisterComputers.tsx"));
     expect(sales.length).toBeGreaterThan(4);
     expect(sales.filter(([, src]) => plain.test(src)).map(([path]) => path)).toEqual([]);
-    expect(
-      offenders(new RegExp(`${call}\\(\\w+\\.period_(start|end)\\)`)),
-    ).toEqual([]);
+    // Wherever one of these fields is drawn, whatever the file imports.
+    const field = "\\.(started_at|ended_at|receipt_at|sold_at|period_start|period_end)";
+    expect(offenders(new RegExp(
+      `\\b(format(?!Relative)\\w+|csv(Date|Timestamp))\\([\\w.]+${field}\\)`,
+    ))).toEqual([]);
   });
 
   it("never derives a calendar day from the UTC clock", () => {

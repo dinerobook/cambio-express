@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ItemPage from "./ItemPage";
 import type { ItemStock } from "../api/catalog";
 import { setCurrentIdentity } from "../lib/auth";
+import { setDisplayTimezone } from "../lib/datetime";
 import { SEED_GROUPS, SEED_TYPES, seedSuggestion } from "../test/departmentTypes";
 import type { MockHandler } from "../test/fetchMock";
 import { callsTo, mockFetch } from "../test/fetchMock";
@@ -857,20 +858,25 @@ describe("ItemPage: an item the store has", () => {
       [`GET ${API}/items/9/changes`]: {
         body: {
           rows: [
-            { id: 2, changed_at: "2026-12-20T18:00:00", price: 2.49, cost: 1.5, source: "item", user_name: "Sara" },
-            { id: 1, changed_at: "2026-10-02T18:00:00", price: 1.99, cost: 0, source: "register", user_name: "" },
+            { id: 2, changed_at: "2026-12-20T18:00:00", sold_at: null, price: 2.49, cost: 1.5, source: "item", user_name: "Sara" },
+            { id: 1, changed_at: "2026-10-02T18:00:00", sold_at: "2026-10-02T13:00:00", price: 1.99, cost: 0, source: "register", user_name: "" },
           ],
           total: 2, page: 1, total_pages: 1,
         },
       },
     });
+    setDisplayTimezone("Asia/Karachi");
     open("/price-book/9");
     await userEvent.click(await screen.findByRole("tab", { name: "Price history" }));
     const newest = (await screen.findByText("Sara")).closest("tr")!;
     expect(newest).toHaveTextContent("$2.49");
     expect(newest).toHaveTextContent("39.76%");
     expect(newest).toHaveTextContent("Item page");
+    // A person's change is a real moment, on the display clock; the
+    // register's is the sale's own time, as the register wrote it.
+    expect(newest).toHaveTextContent("Dec 20, 2026, 23:00");
     expect(screen.getByText("Register").closest("tr")).toHaveTextContent("—");
+    expect(screen.getByText("Oct 2, 2026, 13:00")).toBeInTheDocument();
     // The form behind it is out of sight, with what was typed kept.
     expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
   });

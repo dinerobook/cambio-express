@@ -12,7 +12,7 @@ import {
 import { useDepartments } from "../api/dayclose";
 import { hasPermission } from "../lib/permissions";
 import { apiErrorMessage } from "../lib/api";
-import { formatTimestamp } from "../lib/datetime";
+import { REGISTER_CLOCK, formatTimestamp } from "../lib/datetime";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import {
   bodyOf, changesOf, draftOf, EMPTY_ITEM, repeatOf, withChange, type ItemArrival,
@@ -435,7 +435,12 @@ function PriceHistory({ itemId }: { itemId: number }) {
   const [page, setPage] = useState(1);
   const changes = useItemChanges(itemId, page);
   const columns: DataColumn<ItemChange>[] = [
-    { key: "date", header: t("item.colDate"), render: (c) => formatTimestamp(c.changed_at) },
+    {
+      key: "date", header: t("item.colDate"),
+      render: (c) => (c.sold_at
+        ? formatTimestamp(c.sold_at, REGISTER_CLOCK)
+        : formatTimestamp(c.changed_at)),
+    },
     {
       key: "cost", header: t("item.costOfOne"), align: "right",
       render: (c) => (c.cost > 0 ? fmtMoney2(c.cost) : "—"),

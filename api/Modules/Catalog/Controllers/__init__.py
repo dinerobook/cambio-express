@@ -58,6 +58,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from sqlalchemy.orm import Session
 
 from api.Core.Audit import audit_operator, operator_display_name
+from api.Core.Clock import utc_to_local
 from api.Core.Responses import OkResponse
 from api.Core.Database import get_db
 from api.Core.Uploads import decode_base64
@@ -146,7 +147,7 @@ from api.Modules.Catalog.Services.modisoft_import import (
     run_import,
 )
 from api.Modules.Catalog.Services.price_checks import look_at
-from api.Modules.Catalog.Services.prices import By, changes_query
+from api.Modules.Catalog.Services.prices import By, changes_query, cost_zone
 from api.Modules.Catalog.Services.products import lookup_scan_code
 from api.Modules.Catalog.Services.register_items import sold_as
 
@@ -415,9 +416,13 @@ def item_changes_route(
     sid = resolve_store_scope(claims)
     require_permission(claims, "catalog", "read")
 
+    zone = cost_zone(db, sid)
+
     def row(c: PriceBookItemChange) -> ItemChangeRow:
         return ItemChangeRow(
             id=c.id, changed_at=c.changed_at.isoformat(),
+            sold_at=utc_to_local(c.changed_at, zone).isoformat()
+            if c.source == "register" else None,
             price=c.price_cents / 100.0, cost=c.cost_cents / 100.0,
             source=c.source, user_name=c.user_name,
         )
