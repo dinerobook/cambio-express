@@ -264,23 +264,23 @@ def rebuild_transactions(
     ``superseded`` set, which is what every total over these rows
     filters on.
 
-    Events with no ``source_file`` are skipped: without it there is
-    no idempotence key, and a re-commit would duplicate them.
+    The ones listed as they came in (``arrivals.py``) go too, and a
+    transaction keeps the id it had, so a page or a link that has it
+    open still finds it.
     """
     from api.Modules.PosImport.Models import (
         PosTransaction, PosTransactionLine, PosTransactionTender,
     )
-    from api.Modules.PosImport.Services.naxml import LINE_STATUS_NORMAL
 
     # Children go first — the FK is ON DELETE CASCADE in Postgres,
     # but SQLite doesn't enforce it by default, so be explicit.
-    existing = [
-        row.id for row in
-        db.query(PosTransaction.id)
+    ids = {
+        str(row.source_file): int(row.id) for row in
+        db.query(PosTransaction.id, PosTransaction.source_file)
         .filter_by(store_id=store_id, business_date=day)
-        .all()
-    ]
-    if existing:
+    }
+    if ids:
+        existing = list(ids.values())
         for model in (PosTransactionLine, PosTransactionTender):
             (
                 db.query(model)
@@ -293,16 +293,40 @@ def rebuild_transactions(
             .delete(synchronize_session=False)
         )
         db.flush()
+    return write_transactions(
+        db, store_id, day, events, unbooked=False, ids=ids,
+    )
 
+
+def write_transactions(
+    db: Session, store_id: int, day: date, events: list[PjrEvent], *,
+    unbooked: bool, ids: dict[str, int] | None = None,
+) -> int:
+    """One row per event of BusinessDate ``day``, with its items and
+    payments: the one place a transaction is written, for a day being
+    booked and for a sale that just came in (``unbooked``). ``ids`` gives
+    a row the id its transaction had ({``source_file``: id}); those are
+    written first, so no new row can be given one of them.
+
+    Events with no ``source_file`` are skipped: without it there is
+    no idempotence key, and a re-commit would duplicate them."""
+    from api.Modules.PosImport.Models import (
+        PosTransaction, PosTransactionLine, PosTransactionTender,
+    )
+    from api.Modules.PosImport.Services.naxml import LINE_STATUS_NORMAL
+
+    had = ids or {}
     written = 0
-    for e in events:
+    for e in sorted(events, key=lambda e: e.source_file[:120] not in had):
         if e.business_date != day or not e.source_file:
             continue
         # The day the books show it on (reporting_date module); an
         # undated event keeps its BusinessDate, as before.
         shown = e.reporting_date or day
         txn = PosTransaction(
+            id=had.get(e.source_file[:120]),
             store_id=store_id,
+            unbooked=unbooked,
             business_date=day,
             reporting_date=shown,
             dated_by_period=e.reporting_date is not None,
@@ -454,6 +478,7 @@ def commit_business_day(
         .filter(
             PosTransaction.store_id == store_id,
             PosTransaction.business_date == day,
+            PosTransaction.unbooked.is_(False),
         )
         .distinct()
         .all()
@@ -525,8 +550,10 @@ def _events_shown_on(
     day: date, events: list[PjrEvent],
 ) -> list[PjrEvent]:
     """Every event the books show on ``shown``: this booking's own
-    (``day``) plus those of other business days whose stored
-    transactions carry that date, re-read from their staged files."""
+    (``day``) plus those of other booked business days whose stored
+    transactions carry that date, re-read from their staged files. A
+    day still open is in no books: its sales may be listed on the same
+    date (``unbooked``) and never count here."""
     from api.Modules.PosImport.Models import PosTransaction
     from api.Modules.PosImport.Services.agent import staged_events_for_day
 
@@ -541,6 +568,7 @@ def _events_shown_on(
             PosTransaction.store_id == store_id,
             PosTransaction.reporting_date == shown,
             PosTransaction.business_date != day,
+            PosTransaction.unbooked.is_(False),
         )
         .all()
     ):
@@ -667,4 +695,5 @@ __all__ = [
     "rebuild_hourly_sales", "rebuild_item_day_sales",
     "rebuild_transactions",
     "register_label_for", "signed_quantity", "staged_prepay_completions",
+    "write_transactions",
 ]

@@ -255,8 +255,9 @@ doubt, write it here rather than leaving it in chat.
    computer (DineroBook Manager, `desktop/windows/Processor/`;
    the older stdlib-only agent in agent/) pushes each to a
    key-authenticated staging endpoint the moment Passport writes
-   it, and a day books itself once the register's day rolls (a
-   late file re-books its day). The manual upload page
+   it. Its transactions are on Retail → Transactions at once
+   (2026-12-28), and a day books itself once the register's day
+   rolls (a late file re-books its day). The manual upload page
    (/pos-import) was removed 2026-12-16; the computer is
    connected on Account → Devices. Parse stays SERVER-side by design — fleet
    agents never need updates for parser work; raw gzipped XML is

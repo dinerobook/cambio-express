@@ -130,9 +130,10 @@ def test_store_b_day_shows_on_its_majority_date_everywhere(
     client, test_store_id,
 ):
     """The prompt's example: 5 Dec 23:50 → 6 Dec 23:50, with a $10
-    sale at 5 Dec 23:55. Daily book, Transactions, the register close
-    and item movement all show the day on 6 Dec, and 5 Dec gets
-    nothing from it."""
+    sale at 5 Dec 23:55. Daily book, the register close and item
+    movement all show the day on 6 Dec, and 5 Dec gets nothing from it.
+    Transactions alone lists each sale under its own date (owner,
+    2026-12-28)."""
     h, key = _setup(client, test_store_id)
     _agent_upload(client, key, "MCM-5.xml", _report(
         "2025-12-05", "2025-12-05 23:50:00", "2025-12-06 23:50:00",
@@ -153,11 +154,18 @@ def test_store_b_day_shows_on_its_majority_date_everywhere(
 
     assert _closes(client, h, "2025-12-06") == [17.99]
     assert _closes(client, h, "2025-12-05") == []
-    rows = _transactions(client, h, "2025-12-06")
-    assert len(rows) == 3
-    assert {r["business_date"] for r in rows} == {"2025-12-05"}
-    assert {r["reporting_date"] for r in rows} == {"2025-12-06"}
-    assert _transactions(client, h, "2025-12-05") == []
+    of_the_day = [
+        r for d in ("2025-12-05", "2025-12-06")
+        for r in _transactions(client, h, d) if r["business_date"] == "2025-12-05"
+    ]
+    assert len(of_the_day) == 3
+    assert {r["reporting_date"] for r in of_the_day} == {"2025-12-06"}
+    assert [r["ended_at"][:16] for r in _transactions(client, h, "2025-12-05")] == [
+        "2025-12-05T23:55",
+    ]
+    assert [r["ended_at"][:16] for r in _transactions(client, h, "2025-12-06")] == [
+        "2025-12-06T23:55", "2025-12-06T23:30", "2025-12-06T14:15",
+    ]
     assert _items(client, h, "2025-12-06") == 1
     assert _items(client, h, "2025-12-05") == 0
     # The chart runs in time order: 11 PM on 5 Dec is slot -1, 11 PM on
@@ -333,7 +341,7 @@ def test_old_days_move_to_their_date_one_per_upload(client, test_store_id):
 
 def test_daily_book_reads_the_same_date(client, test_store_id):
     """The day close report itself sits on 6 Dec too (book_date), so
-    the Daily book and the transactions agree on one date."""
+    the Daily book has one date for the report and the transactions."""
     from api.Modules.PosImport.Models import PosMerchandiseCodeMovement
 
     h, key = _setup(client, test_store_id)
@@ -350,6 +358,6 @@ def test_daily_book_reads_the_same_date(client, test_store_id):
             .filter_by(store_id=test_store_id)
         }
     assert book_dates == {date(2025, 12, 6)}
-    assert [r["reporting_date"] for r in _transactions(client, h, "2025-12-06")] == [
+    assert [r["reporting_date"] for r in _transactions(client, h, "2025-12-05")] == [
         "2025-12-06",
     ]

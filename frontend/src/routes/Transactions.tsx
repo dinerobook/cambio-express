@@ -219,7 +219,7 @@ export default function Transactions() {
               rowLabel={(r) => t("posTx.openTicket", { ticket: r.transaction_no || r.id })}
               rowClassName={(r) => receipt.rowClass(r.id)}
               isLoading={!rangeError && list.isLoading}
-              isError={!rangeError && list.isError} error={list.error}
+              isError={!rangeError && !data && list.isError} error={list.error}
               onRetry={() => { void list.refetch(); }}
               errorMessage={listErrorMessage(list.error, t("posTx.loadFailed"))}
               emptyTitle={rangeError || t("posTx.empty")}

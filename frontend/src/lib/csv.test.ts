@@ -131,6 +131,31 @@ describe("fetchAllPages", () => {
     expect(fetchPage).toHaveBeenCalledTimes(1);
   });
 
+  it("reads a list that grew meanwhile again", async () => {
+    // Newest first: a sale rung while the file is made pushes every row
+    // one place on, so page 2 begins with the last row of page 1.
+    let list = ["d", "c", "b", "a"];
+    const fetchPage = vi.fn((p: number, n: number) => {
+      const answer = {
+        rows: list.slice((p - 1) * n, p * n), total: list.length,
+        total_pages: Math.ceil(list.length / n),
+      };
+      if (fetchPage.mock.calls.length === 1) list = ["e", ...list];
+      return Promise.resolve(answer);
+    });
+    expect(await fetchAllPages(fetchPage, { perPage: 2 })).toEqual(["e", "d", "c", "b", "a"]);
+  });
+
+  it("gives up reading again when the list never stands still", async () => {
+    let total = 4;
+    const fetchPage = vi.fn((p: number) => {
+      total += 1;
+      return Promise.resolve({ rows: [`r${p}`], total, total_pages: 2 });
+    });
+    expect(await fetchAllPages(fetchPage, { perPage: 2 })).toEqual(["r1", "r2"]);
+    expect(fetchPage).toHaveBeenCalledTimes(6);
+  });
+
   it("passes a failed page on to the caller", async () => {
     const fetchPage = vi.fn((p: number) => (
       p === 3 ? Promise.reject(new Error("boom")) : Promise.resolve(pageOf(p, 4, 8))

@@ -1154,12 +1154,16 @@ needed if the kit had been checked first.
     keeps its page and a link reopens it; on a window narrower than
     1100px a row opens the transaction's own page, which draws the same
     receipt with its register facts beside it. The transaction number in
-    a row is plain text (the row opens it). A booked day the register
-    re-sends is booked again with new ids, so a link
+    a row is plain text (the row opens it). A transaction keeps its id
+    when its day is booked, but a file sent again whole can replace what
+    a cut off one had, so a link
     that finds nothing (404) says the transaction was re-read and leads
     back to the list (`isGone`), never a Retry; the page's "Back to
     transactions" returns to the list as it was left
-    (`useBackToTransactions`).
+    (`useBackToTransactions`). A transaction is listed the moment the
+    register sends it, under its own date and time, whatever the day
+    close does; while the range reaches today the list asks again every
+    30 seconds by itself (`comesIn`, `api/posimport.ts`).
     The kinds a manager hunts for (refunds, voided transactions, transactions
     with a voided item, drawer opens with no sale) are tabs with
     their counts over the list, the bank page's pattern. Never a
