@@ -23,6 +23,15 @@ existing DBs upgrade in place. There is no `db.create_all()`.
   boot then refuses to run. The branch that merges second re-points its
   `down_revision` at the other's revision first;
   `tests/Core/test_alembic_single_head.py` fails otherwise.
+- **What a removal takes out of the app, it takes out of the database**
+  (owner, 2026-12-28), in two releases: the server of the release before
+  still names every column its models map while the new one starts. First
+  the model lets go of it (NOT NULL needs a server default) and it is
+  listed in `WAITING` (`tests/Core/test_no_leftover_columns.py`, which
+  fails for a column nobody maps) and in `BACKLOG.md`; the next release
+  drops it. Rows go too: a removed switch in `billing_feature_flag`, a
+  removed area or role in `casbin_rule`. Columns that hold what a person
+  typed are dropped only on the owner's word.
 - **Never drop a column from a running database without a backfill
   step** — rename it in one revision, copy the data, drop the old
   column in a follow-up once the dual-write window has passed.

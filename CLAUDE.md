@@ -246,6 +246,8 @@ files that count as part of a module are listed in `frontend/CLAUDE.md`.
   the same PR.
 - ❌ Inline-style hex colors — use a `--db-*` token.
 - ❌ Drop columns or tables from a running DB without a backfill step.
+- ❌ Remove a thing and leave its tables, columns, CSS, words or tests
+  behind (owner, 2026-12-28; how: `alembic/CLAUDE.md`).
 - ❌ Import application code in a migration.
 - ❌ Skip audit logging on a superadmin / admin mutation.
 - ❌ Add a new `Store.plan` value without updating `get_trial_status`
