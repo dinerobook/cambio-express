@@ -60,6 +60,7 @@ Written `File: title`, a test is a page test (`File.test.tsx`).
 | Saved again as it was | Saved | `test_saving_a_person_again_changes_nothing_about_their_login` |
 | An old login with a username only is saved | Saved; the username still signs them in | `test_an_old_username_login_can_be_saved` |
 | It is given an email and a phone | The username, the email and the phone all sign them in, after picking the store too | `test_an_old_username_keeps_working_beside_an_email` |
+| Another store is picked beside that email or phone | Refused: a login opens at its own store only | `test_an_email_signs_in_at_its_own_store_only` |
 | A phone that signs a colleague in | Refused; their own again is saved | `test_a_phone_signs_in_one_person` |
 | Two people have shared a phone and a password from before | Neither is opened by it; their emails still sign them in | `test_two_who_share_a_phone_are_not_guessed_between` |
 | Their own profile gets a colleague's email | Refused, under the box | `test_a_profile_takes_no_colleagues_email` |

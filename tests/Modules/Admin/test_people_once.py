@@ -649,6 +649,20 @@ def test_an_old_username_keeps_working_beside_an_email(client, test_store_id):
         assert not _signs_in(client, test_store_id, typed, password="wrong-one")
 
 
+def test_an_email_signs_in_at_its_own_store_only(client, test_store_id):
+    """The store picked beside an email or a phone is where it is looked
+    for: a login of another store never opens."""
+    b_id = _store("b-store")
+    _login(b_id, "bob_1", email="bob@b.com", name="Bob", phone="3055550155")
+    for typed in ("bob_1", "bob@b.com", "3055550155"):
+        said = {"username": typed, "password": PW}
+        here = client.post("/api/v2/auth/login",
+                           json={**said, "store_id": test_store_id})
+        assert here.status_code == 401, (typed, here.text)
+        there = client.post("/api/v2/auth/login", json={**said, "store_id": b_id})
+        assert there.status_code == 200, (typed, there.text)
+
+
 def test_the_email_of_a_person_from_another_store_is_theirs(
     client, test_store_id, links,
 ):
