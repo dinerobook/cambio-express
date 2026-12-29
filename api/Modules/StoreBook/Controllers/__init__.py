@@ -32,9 +32,7 @@ from api.Modules.Auth.Services.principal import (
     require_permission, resolve_store_scope,
 )
 from api.Modules.StoreBook.Models import FIELD_GROUPS, StoreDailyEntry
-from api.Modules.PosImport.Services.transactions import (
-    register_stamp, store_timezone,
-)
+from api.Modules.PosImport.Services.transactions import register_clock
 from api.Modules.StoreBook.Requests import (
     StoreBookAccountsResponse, StoreBookAccountsUpdateRequest,
     StoreBookCardBrand, StoreBookCardBrandList, StoreBookSalesCheck,
@@ -137,14 +135,13 @@ def _register_payload(
     if not register_day_open(db, store_id, entry.entry_date):
         return None
     figures = register_day(db, store_id, entry.entry_date)
-    zone = store_timezone(db, store_id)
     return StoreBookRegisterDay(
         has_data=figures.has_data,
         ready=figures.ready,
         pending=is_pending(entry, figures),
         problem=figures.problem,
-        period_start=register_stamp(figures.period_start, zone),
-        period_end=register_stamp(figures.period_end, zone),
+        period_start=register_clock(figures.period_start),
+        period_end=register_clock(figures.period_end),
         received_at=(
             figures.received_at.isoformat() if figures.received_at else None
         ),

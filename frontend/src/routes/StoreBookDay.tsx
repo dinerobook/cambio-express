@@ -27,7 +27,7 @@ import { OWN_SECTION } from "../lib/storeBookLines";
 import { useUnsavedGuard } from "../lib/useUnsavedGuard";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import {
-  addDaysIso, formatDateTime, formatDayLabel, formatTime, todayIso,
+  REGISTER_CLOCK, addDaysIso, formatDateTime, formatDayLabel, formatTime, todayIso,
 } from "../lib/datetime";
 import styles from "./StoreBookDay.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
@@ -992,8 +992,8 @@ function RegisterStrip({
 
   const period = register.period_start && register.period_end
     ? t("sbDay.reg.period", {
-      from: formatDateTime(register.period_start),
-      to: formatDateTime(register.period_end),
+      from: formatDateTime(register.period_start, REGISTER_CLOCK),
+      to: formatDateTime(register.period_end, REGISTER_CLOCK),
     })
     : "";
   const itemName = (i: StoreBookRegisterItem) => (

@@ -123,3 +123,49 @@ Known, and left as it is:
   sale's own date: after a close before midnight the two can differ by
   the sales rung since. Whether the tile should count by the sale's own
   date is the owner's to say.
+
+# The register's own clock: every case
+
+**The rule (owner, 2026-12-29): a register time shows as the register
+wrote it.** The register's files carry the store's wall clock and no
+timezone, so the time leaves the server as written (`register_clock` in
+`Services/transactions.py`) and every page reads it with `REGISTER_CLOCK`
+(`frontend/src/lib/datetime.ts`). Until then it was turned into UTC with
+the store's timezone and back on the page: a store with none saved had
+every register time five or six hours early. Tests: `test_register_clock.py`
+and `test_register_prices.py` in `tests/Modules/PosImport/`, the
+page tests in `frontend/src`.
+
+| What happens | What is right | Test |
+|---|---|---|
+| The store has no timezone, the register closed at 11:02 PM | 11:02 PM, on the Daily book, Transactions, its Items tab, the receipt, the transaction's page and the Dashboard | `test_every_page_gets_the_registers_own_time`, `test_the_day_closes_period`, `RegisterClock: shows what the register wrote on every page` |
+| Any timezone is saved, the right one or a wrong one | The same 11:02 PM | `test_the_day_closes_period`, `StoreBookDay.register: shows the period on the register's own clock` |
+| Someone looks from a computer in another country | The same 11:02 PM | `RegisterClock: shows what the register wrote on every page` |
+| The timezone is changed later | No register time moves | `test_every_page_gets_the_registers_own_time` |
+| The night the clocks change: 1:30 AM twice, 2:30 AM that does not exist | As written | `test_the_nights_the_clocks_change` |
+| A sale at 11:59 PM | Shown on the date the From / To range lists it under | `test_the_date_shown_is_the_date_it_is_listed_under` |
+| The CSV | The same time as the list | `RegisterClock: writes the register's own time in the CSV` |
+| The time the register's file arrived | A real moment: UTC, like every other timestamp, never the register's clock | `test_the_day_closes_period` |
+| The register gave no time | "—", or the date alone, as before | `test_no_time_stays_no_time` |
+| A sale comes after a person typed another price, in a store with no timezone | The later one counts: the sale's time is read as US Central there, like a cost's date, not as UTC | `test_a_store_with_no_timezone_takes_the_later_price` |
+| A new page shows a register time as a real moment | A test fails | `sourceGuards: shows a register time on the register's own clock` |
+
+# A new store's timezone: every case
+
+**The rule (owner, 2026-12-29): a new store takes its timezone from its
+state** (`timezone_for_state` in `api/Core/Address.py`). It is a first
+answer: Store settings → General changes it. Tests:
+`tests/Modules/Auth/test_state_timezone.py`.
+
+| What happens | What is right | Test |
+|---|---|---|
+| Someone signs up with a state | The state's timezone | `test_sign_up_takes_the_timezone_of_the_state` |
+| Someone signs up without one | None saved, as before: Store settings asks for it, register times show right all the same | `test_sign_up_without_a_state_saves_none` |
+| The superadmin adds a store with its address | The store's state, not its Admin's | `test_the_superadmins_new_store` |
+| The store's address is left empty, the Admin's is not | The Admin's state | `test_the_superadmins_new_store` |
+| A state in two timezones (Texas, Florida, Tennessee...) | The one most of it is in | `test_every_state_has_its_timezone` |
+| Puerto Rico, Guam and the other territories | None: not on the list Store settings offers | `test_every_state_has_its_timezone` |
+| The list here and the page's "Detect from address" | The same answer for every state | `test_the_page_and_the_server_say_the_same` |
+
+A store that exists already changes nothing by itself: its timezone is
+on Store settings → General, with "Detect from address".

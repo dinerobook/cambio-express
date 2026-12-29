@@ -750,6 +750,10 @@ General). The shell sets it once from session-status
 page never fetches or passes a timezone. With none saved, the device's
 zone is used. The server-side twin is `api.Core.Clock.local_today
 (store.timezone)` — never `date.today()` in a store-scoped route.
+**A time the cash register wrote is the exception** (owner, 2026-12-29):
+a sale's time and a day close's period show as the register wrote them,
+`formatTimestamp(r.ended_at, REGISTER_CLOCK)`, with no zone named after
+them. A new store starts with its state's timezone.
 
 `src/lib/sourceGuards.test.ts` fails on the banned patterns in
 this table and on a hand-written API-error toast (use

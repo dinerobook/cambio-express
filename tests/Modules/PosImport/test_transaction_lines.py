@@ -267,15 +267,6 @@ def test_sort_by_amount(client, test_store_id, day):
     assert [r["amount"] for r in rows] == [6.0, 6.0, 6.98, 30.0]
 
 
-def test_times_leave_as_utc_in_the_stores_zone(client, test_store_id, day):
-    from api.Modules.Tenancy.Models import Store
-    with db_session():
-        db.session.get(Store, test_store_id).timezone = "America/Chicago"
-        db.session.commit()
-    rows = _get(client, _admin(client, test_store_id), q="taco").json()["rows"]
-    assert rows[0]["at"] == "2025-12-08T15:00:05"
-
-
 @pytest.mark.parametrize("params", [
     {"show": "lottery"},
     {"start": "2025-12-09"},

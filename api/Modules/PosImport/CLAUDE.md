@@ -34,6 +34,12 @@ later, whichever server process gets it.
   register was closed at 10:07 PM, is under tonight there and in
   tomorrow's Daily book. The books, stock, Item movement and the
   Dashboard keep the register day's one date (`reporting_date`).
+- **A register time shows as the register wrote it** (owner, 2026-12-29):
+  it is sent as written (`register_clock`) and drawn with
+  `REGISTER_CLOCK` (`frontend/src/lib/datetime.ts`), never turned into
+  UTC and back: a store with no timezone saved had every one hours early.
+  Only to compare one with a stored moment is it read in a timezone
+  (`local_to_utc`, `cost_zone`: the price a sale brings).
 - **`unbooked` is for the books alone.** A row with it is listed like any
   other and read by no figure of the books, and a stored row says "this
   day is booked" only without it: every new reader of

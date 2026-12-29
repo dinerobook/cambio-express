@@ -37,7 +37,7 @@ from api.Modules.StoreBook.Requests import (
 )
 from api.Core.Address import (
     AddressError, address_of, address_row, clean_address,
-    format_address, set_address, update_address,
+    format_address, set_address, timezone_for_state, update_address,
 )
 from api.Core.Database import get_db
 from api.Core.RateLimit import limiter as _rate_limiter
@@ -1177,6 +1177,8 @@ def create_store_route(
         phone=body.phone.strip(),
         plan=body.plan,
         business_type=body.business_type,
+        # The store's own state; its Admin's only when it has none.
+        timezone=timezone_for_state(store_addr.state or who.addr.state),
     )
     set_address(s, store_addr)
     db.add(s)

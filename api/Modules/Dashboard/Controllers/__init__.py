@@ -231,10 +231,9 @@ def _recent_receipts(
 
     from api.Modules.PosImport.Models import PosTransaction
     from api.Modules.PosImport.Services.transactions import (
-        cashier_names, counts_toward_sales, register_stamp, store_timezone,
+        cashier_names, counts_toward_sales, register_clock,
     )
 
-    tz = store_timezone(db, store_id)
     names = cashier_names(db, store_id)
     rows = (
         db.query(PosTransaction)
@@ -265,7 +264,7 @@ def _recent_receipts(
             "kind": t.kind or "",
             # What the panel shows: the event's own end time, else its
             # start (the Transactions page's rule).
-            "ended_at": register_stamp(t.ended_at or t.started_at, tz),
+            "ended_at": register_clock(t.ended_at or t.started_at),
             "business_date": (t.reporting_date or t.business_date).isoformat(),
             "total": int(t.grand_total_cents or 0) / 100.0,
             "has_voided_line": bool(t.has_voided_line),

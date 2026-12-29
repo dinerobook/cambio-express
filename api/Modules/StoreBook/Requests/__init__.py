@@ -120,9 +120,8 @@ class StoreBookRegisterDay(BaseModel):
 
     `pending` means the register holds figures this sheet has not
     taken yet; the page takes them (POST …/register) when the person
-    may edit and the day is open. Times are naive UTC like every API
-    timestamp; `period_*` are the register's own clock read in the
-    store's zone.
+    may edit and the day is open. `received_at` is naive UTC like every
+    API timestamp; `period_*` are the register's own clock, as written.
     """
     model_config = ConfigDict(extra="forbid")
 

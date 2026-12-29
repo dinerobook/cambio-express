@@ -174,3 +174,17 @@ def test_an_item_the_register_has_not_sold_yet(test_store_id, item):
     _send(test_store_id, _file("2026-12-03", "10:00:00", price="2.49"))
     assert _price(item)[0] == 269
     assert _at_register(test_store_id) == [(269, 249)]
+
+
+def test_a_store_with_no_timezone_takes_the_later_price(test_store_id, item):
+    """The price was typed at noon in Austin. The register's clock is
+    read as US Central there, as a cost's date is: read as UTC, every
+    sale of that afternoon counted as older than the typed price."""
+    from api.Modules.Tenancy.Models import Store
+    with db_session():
+        db.session.get(Store, test_store_id).timezone = ""
+        db.session.commit()
+    _send(test_store_id, _file("2026-12-01", "11:59:00", price="3.09"))
+    assert _price(item)[0] == 249
+    _send(test_store_id, _file("2026-12-01", "12:01:00", price="2.79"))
+    assert _price(item)[0] == 279

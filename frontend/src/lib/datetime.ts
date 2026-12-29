@@ -101,7 +101,20 @@ function calendarDay(iso: string): Date | null {
   return new Date(Date.UTC(y, m - 1, d, 12));
 }
 
-type TzOpt = { timeZone?: string | null };
+type TzOpt = {
+  timeZone?: string | null;
+  /** ``false``: ``formatTimestamp`` names no zone after the time. */
+  nameZone?: boolean;
+};
+
+/** For a time the cash register wrote (a sale's start and end, the
+ *  period of a day close): ``formatTimestamp(r.ended_at,
+ *  REGISTER_CLOCK)``. The register keeps the store's wall clock and
+ *  names no timezone, so the server sends it as written and it shows
+ *  as written, whatever timezone the store or the device is in
+ *  (owner, 2026-12-29). Every other API timestamp is a moment in UTC
+ *  and takes no option. */
+export const REGISTER_CLOCK: TzOpt = { timeZone: "UTC", nameZone: false };
 
 function render(
   iso: string | null | undefined,
@@ -137,7 +150,8 @@ export function formatTimestamp(
     month: "short", day: "numeric", year: "numeric",
     hour: "numeric", minute: "2-digit", hourCycle: "h23",
   }, o.timeZone);
-  const tzLabel = formatTzAbbrev(d, zoneFor(o.timeZone));
+  const tzLabel = o.nameZone === false
+    ? "" : formatTzAbbrev(d, zoneFor(o.timeZone));
   return tzLabel ? `${base} ${tzLabel}` : base;
 }
 

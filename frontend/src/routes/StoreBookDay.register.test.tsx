@@ -2,11 +2,12 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import StoreBookDay from "./StoreBookDay";
 import { ToastProvider } from "../components/ui";
 import { setCurrentIdentity } from "../lib/auth";
+import { setDisplayTimezone } from "../lib/datetime";
 import { TEST_ADMIN } from "../test/setup";
 import { tipText } from "../test/tips";
 
@@ -74,7 +75,7 @@ const LAYOUT = [
 
 const REGISTER = {
   has_data: true, ready: true, pending: false, problem: "",
-  period_start: "2026-09-15T04:59:45", period_end: "2026-09-16T04:59:18",
+  period_start: "2026-09-13T23:59:45", period_end: "2026-09-14T23:59:18",
   received_at: "2026-09-16T05:01:00", unmapped: [], unplaced: [],
   department_split: {}, period_count: 1,
   sales_check: null, card_brands: [], chevron_rewards_cents: 0,
@@ -132,6 +133,20 @@ beforeEach(() => {
   updateStoreBookDay.mockReset();
   restoreStoreBookField.mockReset();
   updateStoreBookLine.mockReset();
+});
+
+describe("Store daily book: when the register day ran", () => {
+  afterEach(() => setDisplayTimezone(null));
+
+  // "" is a store with no timezone saved.
+  it.each(["", "America/Chicago", "Asia/Karachi"])(
+    "shows the period on the register's own clock", async (zone) => {
+      setDisplayTimezone(zone);
+      fetchDay.mockResolvedValue(TAKEN);
+      renderPage();
+      expect(await screen.findByText(/Sep 13, 11:59 PM to Sep 14, 11:59 PM/)).toBeInTheDocument();
+    },
+  );
 });
 
 describe("Store daily book: a line that is off", () => {

@@ -5,7 +5,7 @@ import {
   ticketKindLabel, type PosTransactionDetail,
 } from "../api/posimport";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
-import { formatDayLabel, formatTime } from "../lib/datetime";
+import { REGISTER_CLOCK, formatDayLabel, formatTime } from "../lib/datetime";
 import { useT } from "../i18n";
 import styles from "./Receipt.module.css";
 
@@ -52,7 +52,7 @@ export function Receipt({
         {storeName && <div className={styles.store}>{storeName}</div>}
         {at && (
           <div className={styles.when}>
-            {formatDayLabel(at)} · {formatTime(at)}
+            {formatDayLabel(at, REGISTER_CLOCK)} · {formatTime(at, REGISTER_CLOCK)}
           </div>
         )}
         <dl className={styles.facts}>
