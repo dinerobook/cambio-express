@@ -138,10 +138,13 @@ def _shown_date() -> Any:
     return func.coalesce(PosTransaction.reporting_date, PosTransaction.business_date)
 
 
-def _shown_between(start: date, end: date) -> Any:
+def _booked_between(start: date, end: date) -> Any:
     """``_shown_date()`` within [start, end], written so each half can
-    use its index (store + reporting date, business date)."""
-    return or_(
+    use its index (store + reporting date, business date). Booked
+    transactions only: one that just came in is listed at once, and is
+    no figure of the books before its day is booked (PosImport
+    ``arrivals.py``)."""
+    return and_(PosTransaction.unbooked.is_(False), or_(
         and_(
             PosTransaction.reporting_date >= start,
             PosTransaction.reporting_date <= end,
@@ -151,7 +154,7 @@ def _shown_between(start: date, end: date) -> Any:
             PosTransaction.business_date >= start,
             PosTransaction.business_date <= end,
         ),
-    )
+    ))
 
 
 def transaction_sales_by_day(
@@ -168,7 +171,7 @@ def transaction_sales_by_day(
         )
         .filter(
             PosTransaction.store_id == store_id,
-            _shown_between(start, end),
+            _booked_between(start, end),
             counts_toward_sales(),
         )
         .group_by(shown)
@@ -240,7 +243,7 @@ def card_brands(db: Session, store_id: int, day: date) -> list[BrandList]:
         )
         .filter(
             PosTransaction.store_id == store_id,
-            _shown_between(day, day),
+            _booked_between(day, day),
             counts_toward_sales(),
             PosTransactionTender.status == LINE_STATUS_NORMAL,
             PosTransactionTender.code.in_(CARD_TENDER_CODES),
@@ -281,7 +284,7 @@ def chevron_rewards_cents(db: Session, store_id: int, day: date) -> int:
         )
         .filter(
             PosTransaction.store_id == store_id,
-            _shown_between(day, day),
+            _booked_between(day, day),
             counts_toward_sales(),
             PosTransactionLine.status == LINE_STATUS_NORMAL,
             PosTransactionLine.promotion_reason == LOYALTY_DISCOUNT,

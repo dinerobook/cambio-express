@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -216,6 +216,26 @@ describe("POS transactions", () => {
     mockFetch({ "GET /api/v2/posimport/transactions": { status: 500, body: { detail: "x" } } });
     renderRoute(<Transactions />);
     expect(await screen.findByText("Could not load transactions.")).toBeInTheDocument();
+  });
+
+  it("keeps the list when one refresh by itself fails", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      let asked = 0;
+      mockFetch({
+        "GET /api/v2/posimport/transactions": () => (
+          ++asked === 1 ? { body: list() } : { status: 502, body: { detail: "x" } }
+        ),
+      });
+      renderRoute(<Transactions />);
+      expect(await screen.findByText("T-1001")).toBeInTheDocument();
+      await act(() => vi.advanceTimersByTimeAsync(35_000));
+      expect(asked).toBeGreaterThan(1);
+      expect(screen.getByText("T-1001")).toBeInTheDocument();
+      expect(screen.queryByText("Could not load transactions.")).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("says why the server refused a range rather than 'Could not load'", async () => {

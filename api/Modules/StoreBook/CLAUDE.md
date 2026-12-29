@@ -114,10 +114,11 @@ before changing it; the short version:
   date"). Every transaction takes its register day's date, its
   `reporting_date` (`PosImport/Services/reporting_date.py`): the
   `book_date` of the day close period that holds it, or a provisional
-  date until that report arrives. Retail → Transactions, the Dashboard
+  date until that report arrives. The Dashboard
   (register closes, hourly, department and store sales) and Store
   reports → Item movement read it, so they show a day where the Daily
-  book does. `RegisterClose.report_date`, `HourlySale.report_date` and
+  book does; Retail → Transactions lists each one under its own date and
+  time (`api/Modules/PosImport/CLAUDE.md`). `RegisterClose.report_date`, `HourlySale.report_date` and
   `PosItemDaySale.business_date` hold that date; a transaction keeps
   Passport's `business_date` only as its booking link. A page that
   lists or sums register data never files it under BusinessDate.

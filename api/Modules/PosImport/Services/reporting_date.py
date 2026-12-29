@@ -4,9 +4,10 @@ The books show a register day on its majority date: the calendar day
 that holds most of the period between the day close's begin and end
 (``book_date_for``). The Daily book and the Fuel book read the day
 close reports by that date already. Every transaction of the same
-period takes the same date, its **reporting date**, so Retail →
-Transactions, the Dashboard cards and Store reports → Item movement
-show the period on the day the Daily book does.
+period takes the same date, its **reporting date**, so the Dashboard
+cards and Store reports → Item movement show the period on the day the
+Daily book does. Retail → Transactions lists each one under its own date
+and time instead (``transactions.own_time``, owner 2026-12-28).
 
 Passport's ``BusinessDate`` (the day the register day began) stays on
 every transaction as the link to its booking; it is never the date a
