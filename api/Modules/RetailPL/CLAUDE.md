@@ -29,15 +29,13 @@ engine (2026-12-22). Every total is worked out on each read
    **It never counts money twice:** what another line counts since then
    (`MOVED`, `moved_cents`: the person typed that bill) comes off it,
    and with no money left on its line it is named under "Not counted"
-   (`changed`). On the three lines vendor invoices are on it is known
-   where the money went (`Services/invoice_moves.py`): the figure keeps
-   what stood on the line when it was given (`invoices_then`), only what
-   counts on another line or month since comes off, and the rest stays
-   also when nothing else is on the line. One that came later, or was
-   corrected or deleted, takes nothing off. **Cash purchases is a sum of
-   days, not of invoices**: a day whose cash did not change lost nothing
-   when an invoice left it (the register rang it anyway), and a day
-   whose cash turned out to be bags did. Never tell by a time stamp.
+   (`changed`). On the three lines vendor invoices are on, an invoice
+   may move at any time: there a changed figure is what was said, and
+   **never more than what the line comes to by itself now and what the
+   person had put on top of it** (`_counting`, `auto_then_cents`). That
+   one sentence is the whole rule. Never follow single invoices, days or
+   time stamps for it: that was built four ways (2026-12-29), and each
+   time a reader found money counted twice.
 
 ## Where each figure comes from
 | Part | From |
@@ -51,9 +49,9 @@ engine (2026-12-22). Every total is worked out on each read
 | Expenses | typed here and the bank's P&L categories, by booking day |
 | Over / short | only days whose closing cash is typed. **A lock is not a count** |
 
-- **Every vendor invoice is on the statement once, and `stands`
-  (`Services/invoices.py`) alone says on which line and day.** Whatever
-  asks about an invoice's money asks it. Cash purchases is what a day
+- **Every vendor invoice is on the statement once, and
+  `Services/invoices.py` alone says on which line and day.** Cash
+  purchases is what a day
   comes to (`cash_days`, StoreBook), not what its box holds: a locked
   sheet cannot take an invoice that came later. The day's over / short
   moves with it, and the page names the day (`cash_days_differ`).

@@ -226,7 +226,7 @@ def test_the_migration_makes_the_models_tables():
             assert made == {
                 c.name: c.nullable for c in model.__table__.columns
                 # later revisions: e4b9c7a1d3f6, d5a9c3e7b1f4
-                if c.name not in ("for_days", "invoices_then")
+                if c.name not in ("for_days", "auto_then_cents")
             }
         assert "paid_from_register" in {
             c["name"] for c in seen.get_columns("retail_purchase_invoice")

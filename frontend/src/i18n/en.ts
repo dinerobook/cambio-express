@@ -6326,7 +6326,7 @@ export const en = {
   "rpl.why.lotteryLine": "A Daily book line already gives the commission.",
   "rpl.why.typed": "You typed this amount, so the bank’s copy is not counted again.",
   "rpl.why.choice": "You left it out.",
-  "rpl.why.changed": "You changed this line, and its money is now on another line, so your figure is not counted too.",
+  "rpl.why.changed": "You changed this line, and none of its own money is on it any more, so your figure is not counted.",
   "rpl.why.realCommission": "The real commission is here, so our estimate is not counted.",
   "rpl.why.toVerify": "These invoices wait to be verified (Purchases → To verify).",
   "rpl.why.paidFromRegister": "Paid from the register’s cash, so it counts through the Daily book’s Cash purchases, not here.",
