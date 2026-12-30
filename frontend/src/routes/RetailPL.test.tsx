@@ -331,6 +331,20 @@ describe("Retail P&L", () => {
     expect(rowOf("Power").queryByRole("button", { name: "Leave out" })).not.toBeInTheDocument();
   });
 
+  it("keeps a changed line whose invoices all went to another line", async () => {
+    mockFetch(withPl({
+      cost: [line("invoices", "", 200_000, "invoices", { auto_cents: 0 })],
+    }));
+    show();
+    await screen.findAllByText("$2,050.00");
+    const row = rowOf("Vendor invoices");
+    expect(row.getByText("-$2,000.00")).toBeInTheDocument();
+    expect(row.getByText("You changed it. Automatic: $0.00")).toBeInTheDocument();
+    await userEvent.click(row.getByRole("button", { name: "Change" }));
+    expect(within(await screen.findByRole("dialog"))
+      .getByRole("button", { name: "Use the automatic figure" })).toBeInTheDocument();
+  });
+
   it("asks for a shorter period instead of failing to load", async () => {
     const calls = mockFetch(routes());
     show("/retail-pl?from=2025-01-01&to=2026-11-30");

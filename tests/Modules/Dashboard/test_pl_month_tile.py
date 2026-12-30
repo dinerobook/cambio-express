@@ -245,6 +245,7 @@ def test_a_retail_store_gets_its_retail_profit(client, test_store_id):
         db.session.add(StoreDailyEntry(
             store_id=test_store_id, entry_date=first,
             taxable_sales_cents=1_000_00, paid_out_purchases_cents=400_00,
+            typed_zeros="paid_out_purchases",      # as a person's typing says it
         ))
         db.session.commit()
     h = _h(login_admin(client, test_store_id))
