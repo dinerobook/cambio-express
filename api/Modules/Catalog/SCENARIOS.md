@@ -145,6 +145,8 @@ alag hi product count honga".
 | Scanned once, the quantity typed; or − and + | The quantity of that row | `InvoiceScanStep: scanned once and the quantity typed; a scan leaves it as typed` |
 | Scanned while the cursor is in a quantity | A row more; the quantity stays as typed | `InvoiceScanStep: scanned once and the quantity typed; a scan leaves it as typed` |
 | No scanner: a whole UPC typed, Enter | A row like a scanned one | `InvoiceScanStep: a UPC typed by hand is a row too; a word is none` |
+| The same while the list under the box shows items like it (its own UPC, one that begins so, a vendor's number) | The row at once all the same: Enter and "Add" ask nobody | `InvoiceScanStep: typed while the list shows items like it, it is a row at once` |
+| A number is typed before the vendor is picked, Next | "Pick the vendor first.": two vendors may have that number. The rows stay | `InvoiceScanStep: typed by hand before the paper is filled in, Next asks for the vendor` |
 | No scanner: a part of the name, picked from the list | A row with its name: it is known already | `InvoiceScanStep: an item picked by its name has it on its row` |
 | The vendor's own number is typed | A row; Next finds the item of this invoice's vendor | `InvoiceScanStep: the vendor's own number, typed, is found at Next` `test_many_codes_say_what_each_alone_says` |
 | A word, zeros, or a square code longer than any UPC | "This is not a UPC", at once; it holds nothing else up | `InvoiceScanStep: a UPC typed by hand is a row too; a word is none` `invoiceLines: %j is no UPC` |
@@ -160,19 +162,24 @@ alag hi product count honga".
 | A UPC is changed or its row removed while Next looks up | The old answer changes nothing | `InvoiceScanStep: a row changed while Next looks up is not filled with the old answer` |
 | Back in the list | The rows with their names, "New item" on what nobody sells yet; nothing typed is lost; Next asks only for what is new | `InvoiceScanStep: Back keeps all that was typed, and Next asks only for what is new` |
 | Back, and a wrong UPC is put right | How many, its cost, discount and case stay; name, price and department of the wrong item go. Next looks the new one up | `InvoiceScanStep: Back, and a wrong UPC is put right` `invoiceLines: another UPC keeps what the paper says, and drops what the wrong item said` |
+| How many are in a case, and nobody typed it | The right item's own; a new item is asked at Verify. A number somebody typed off the paper stays | `invoiceLines: how many are in a case is the item's own, unless somebody typed it` `InvoiceScanStep: Back, and a wrong UPC is put right` |
 | The wrong UPC was a new item somebody named | What they typed stays; a name the shared products or the register said goes | `invoiceLines: another UPC keeps the name a person typed for a new item` |
 | It is put right to a UPC that is on the list | One row, both quantities | `InvoiceScanStep: a UPC put right to one that is there is one row` |
 | The same UPC is on the list twice, received and sent back | What is said beside the scan box is about the row that was put right | `InvoiceScanStep: a UPC put right on a row sent back says that row, not the one received` |
 | The same, each with another cost typed | Two lines: neither cost is lost | `invoiceLines: two costs typed for one UPC stay two lines` |
 | Its box is emptied, or a word is typed | Said at the box, also at Next; the row keeps the UPC it had | `InvoiceScanStep: an empty UPC box, or a word, is said there, and Next waits` |
+| Its box is left empty, and the person goes back to the paper | The row has the UPC it had; nothing is in the way of "By hand" | `InvoiceScanStep: By hand after it: no box nobody sees is in the way, and what failed fits there` |
+| The UPC is changed far down the list | Done: that row is in sight. A click somewhere else: the page stays there | `InvoiceScanStep: the page goes to the row that changed, and stays where the person clicked` |
 | Esc in that box | The UPC it had | `InvoiceScanStep: Esc leaves the UPC as it was` |
 | Scanned while that box is open | It is the UPC of that row, not one more row | `InvoiceScanStep: a scan while the UPC box is open is the UPC of that row` |
 | The cross | The row is gone; Undo puts it back where it was, with its quantity | `InvoiceScanStep: the cross takes a row off, and Undo puts it back` |
+| The same UPC is scanned again before Undo | One row, both quantities | `InvoiceScanStep: the cross takes a row off, and Undo puts it back` `invoiceLines: a row that Undo brings back joins the one scanned since` `invoiceLines: two rows of one UPC are one line after Next, also beside one sent back` |
 | The cross is double-clicked | One row is gone, not the next one with it | `InvoiceScanStep: a double click on the cross takes one row` |
 | Next is pressed while "Undo" is still offered | The message goes: a row not looked up cannot come into the list | `InvoiceScanStep: Undo of the scan list is over in the list with the costs` |
 | The short 8 digits and the 12 digits of one can | Two rows while scanning; Next sees it is one item: one line | `InvoiceScanStep: one barcode written two ways is one line after Next` `invoiceLines: a short and a long barcode of one item are one line, new or known` |
 | The UPC of a deleted item | "New item" | `test_many_codes_say_what_each_alone_says` |
 | A saved invoice, "Scan many at once" | The same rows, the same Next; what was on it stays | `InvoiceScanStep: a saved invoice is scanned on to the same way` |
+| A verified invoice, "Scan many at once", Next, nothing changed | "Back" is there like on any other | `InvoiceScanStep: a verified invoice has its way back to the scanning too` |
 | "By hand" is chosen with something scanned already | It is looked up first, then the list | `InvoiceScanStep: scanned on the paper step, then By hand: looked up first` |
 | 1,000 UPCs in one question | Answered in as many queries as 10 | `test_a_thousand_codes_are_as_few_queries_as_ten` |
 | More than that, or none; another store; without the box | Refused; only this store's items; 403 | `test_the_question_for_many_codes_is_checked` `test_who_may_ask_for_many_codes` |

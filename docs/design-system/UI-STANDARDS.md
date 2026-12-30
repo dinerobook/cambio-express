@@ -343,7 +343,9 @@ missing.
 invoice, owner 2026-12-28): first what identifies the thing, then two big
 buttons, "Scan" and "By hand", each with a line that says what it does;
 the scanning shows only what a scan needs (the UPC and how many), and the
-full list comes after "Next". Every step has its "Back", which loses
+full list comes after "Next". The list has its "Back" to the scanning, and
+the scanning its "Back" to the first step until the list was seen (the
+first step's boxes stand over the list too); it loses
 nothing: what is wrong is put right where it was put in. A step that has
 to ask the server first is busy meanwhile, and stays where it is with the
 reason when it could not ask. The steps are said

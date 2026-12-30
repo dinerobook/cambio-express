@@ -115,14 +115,16 @@ Two steps, like the paper: somebody enters it, somebody compares it.
   kuch check nahi karo k product ha k nahi", "next k button per dekh leve
   k kon se product ha aur kon se nahi"). A scan is a row at once: the UPC,
   how many, a cross (`addRow`). The same UPC again is one more. Nothing is
-  looked up, so nothing waits, and no internet stops nobody. **"Next"**
+  looked up, scanned or typed (`asTyped` of the find box), so nothing
+  waits, and no internet stops nobody. **"Next"**
   asks for all of them in one question (`POST /products/lookup`; as many
   queries for a thousand as for ten) and opens the list: what is known has
   its name and cost, what is not is a new item with its button
   (`lookedUp`). It could not ask: it says so and the rows stay. **"Back"**
   in the list goes to the scanning with everything typed: a wrong UPC is
-  put right there ("Edit", or a scan while its box is open: `recoded`; the
-  paper's quantity and cost stay, the wrong item's name and price go), and
+  put right there ("Edit", or a scan while its box is open: `recoded`; what
+  a person typed off the paper stays, what the wrong item said, its case
+  size too, goes), and
   Next asks only for what is new.
 - **Two UPCs are two products, always** (owner, 2026-12-27, and again
   2026-12-30: "do alag upc ha toh woo alag hi product count honga"): two

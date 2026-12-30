@@ -472,11 +472,23 @@ const ofPaper = ({ unit, caseSize, cost, discount, typed }: LineDraft) =>
   ({ unit, caseSize, cost, discount, typed });
 const isOwn = (l: LineDraft) => l.typed !== false
   || l.unit !== filled(l.book).unit || l.caseSize !== filled(l.book).caseSize;
+/** Only that: how many are in a case is the item's own word, unless
+ *  somebody typed another. A typed cost is of the case, or the piece,
+ *  it was typed for. */
+const typedOf = (l: LineDraft): Partial<LineDraft> => {
+  const { unit, caseSize } = filled(l.book);
+  const { cost, discount, typed } = l;
+  return {
+    ...(typed !== false && { cost, discount, typed, unit: l.unit }),
+    ...(l.unit !== unit && { unit: l.unit }),
+    ...(l.caseSize !== caseSize && l.caseSize !== "" && { caseSize: l.caseSize }),
+  };
+};
 
 /** What is known about `line` now, in its place: what was typed off the
  *  paper stays on it. */
 const inPlaceOf = (line: LineDraft, fresh: LineDraft): LineDraft => ({
-  ...(isOwn(line) ? fromBook({ ...fresh, ...ofPaper(line) }) : fresh),
+  ...fromBook({ ...fresh, ...typedOf(line) }),
   key: line.key, quantity: line.quantity, scanned: line.scanned,
 });
 
@@ -509,8 +521,10 @@ function newLine(found: ScanLookup, sentBack: boolean): LineDraft {
 
 /** Added to the price book since its code was scanned, or picked by its
  *  name while its row still waits for "Next": it is that item. */
-const withItem = (lines: LineDraft[], item: PriceBookItem, counted: boolean) =>
-  lines.map((l) => ((isNew(l) || isWaiting(l)) && l.code === item.pos_code
+const withItem = (
+  lines: LineDraft[], item: PriceBookItem, counted: boolean, alsoWaiting = true,
+) => lines.map((l) => (
+  (isNew(l) || (alsoWaiting && isWaiting(l))) && l.code === item.pos_code
     ? withTheirPrice(inPlaceOf(l, itemLine(item, l.sentBack, counted)), lines) : l));
 
 /** What was scanned (`times`: that often) goes on top: one more on the
@@ -587,11 +601,12 @@ export function addRow(
 function joined(
   lines: LineDraft[], twin: LineDraft, line: LineDraft,
 ): LineDraft[] | null {
-  if (isOwn(twin) && isOwn(line) && PAPER.some((part) => twin[part] !== line[part])) {
+  const typed = inPlaceOf(line, twin);
+  if (isOwn(twin) && isOwn(line) && PAPER.some((part) => twin[part] !== typed[part])) {
     return null;
   }
   const both: LineDraft = {
-    ...(isOwn(twin) ? twin : { ...inPlaceOf(line, twin), key: twin.key }),
+    ...(isOwn(twin) ? twin : { ...typed, key: twin.key }),
     scanned: twin.scanned || line.scanned, quantity: added(twin, num(line.quantity)),
     ...(twin.itemId == null && {
       name: twin.name || line.name, price: twin.price || line.price,
@@ -601,6 +616,15 @@ function joined(
   return lines.flatMap((l) => (
     l.key === twin.key ? [both] : l.key === line.key ? [] : [l]));
 }
+
+/** Back on the list (Undo) where the same UPC was scanned again since:
+ *  one row, like any UPC scanned again. */
+export const onOneRow = (lines: LineDraft[], back: LineDraft[]): LineDraft[] =>
+  back.reduce((all, { key }) => {
+    const line = all.find((l) => l.key === key);
+    const twin = line && all.find((l) => l !== line && sameUpc(l, line.code, line.sentBack));
+    return (line && twin && joined(all, twin, line)) ?? all;
+  }, lines);
 
 /** Another UPC on the row that has the wrong one. How many came and what
  *  they cost is on the paper, so it stays; what the wrong item said goes,
@@ -614,7 +638,7 @@ export function recoded(
   const next: LineDraft = {
     ...blank(), key, code, lookUp: by, unit: "case",
     quantity: line.quantity, sentBack: line.sentBack,
-    ...(isOwn(line) && ofPaper(line)),
+    ...typedOf(line),
     ...(line.itemId == null && {
       name: line.name === told.name ? "" : line.name,
       departmentId: line.departmentId === told.departmentId ? null : line.departmentId,
@@ -641,7 +665,10 @@ export function lookedUp(
     const found = line && isWaiting(line) ? answers.get(askedAs(line)) : undefined;
     if (!line || !found) return all;
     const { item } = found;
-    const now = item == null ? all : withItem(all, item, inStock.has(item.id));
+    // (The others that wait have their own turn: a second row of it is
+    // joined to this one there.)
+    const now = item == null ? all
+      : withItem(all, item, inStock.has(item.id), false);
     const fresh = item != null
       ? withTheirPrice(itemLine(item, line.sentBack, inStock.has(item.id)), now)
       : withKnown(newLine(found, line.sentBack), now);

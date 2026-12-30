@@ -3922,7 +3922,7 @@ export const en = {
   "invForm.nItems.other": "{count} items",
   "invForm.nInAll": "Quantity {quantity}",
   "invForm.nBack": "{quantity} sent back",
-  "invForm.nothingLost": "What you scanned stays here. Press \"Next\" again.",
+  "invForm.nothingLost": "What you scanned stays here.",
   "invForm.editUpc": "Edit",
   "invForm.editUpcOf": "Edit the UPC of {name}",
   "invForm.upcOf": "UPC of {name}",

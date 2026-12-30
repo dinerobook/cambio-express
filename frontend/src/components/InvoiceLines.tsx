@@ -11,7 +11,7 @@ import { fmtNumber, fmtQuantity } from "../lib/formatters";
 import {
   addRow, addScan, asCameIn, asItWas, asStoreUse, askedAs, chargeLine, costsOfOne, couldBeUpc,
   isCharge, isNew, isUsed, isWaiting, lineName, lookedUp, MOST_LINES, newItemGap,
-  newItemLines, patchNewItem, putBack, recoded, withPrice, type LineDraft,
+  newItemLines, onOneRow, patchNewItem, putBack, recoded, withPrice, type LineDraft,
   type NewItemPart,
 } from "../lib/invoiceLines";
 import { hasPermission } from "../lib/permissions";
@@ -112,7 +112,8 @@ export function InvoiceLines({
   const [sentBack, setSentBack] = useState(false);
   const [said, setSaid] = useState<Said | null>(null);
   // The line the last scan went on: `n` tells two scans of it apart.
-  const [hot, setHot] = useState<{ key: string; n: number } | null>(null);
+  // `still`: the person is somewhere else already, the page stays there.
+  const [hot, setHot] = useState<{ key: string; n: number; still: boolean } | null>(null);
   // The view a scan finds that began in another one.
   const seen = useRef(view);
   const undos = useRef<(() => void)[]>([]);
@@ -126,9 +127,9 @@ export function InvoiceLines({
   }, [setLines]);
 
   /** It is seen where it went, and said beside the scan box. */
-  const show = useCallback((line: LineDraft) => {
+  const show = useCallback((line: LineDraft, still = false) => {
     setSaid({ line, table: seen.current === "table" });
-    setHot((cur) => ({ key: line.key, n: (cur?.n ?? 0) + 1 }));
+    setHot((cur) => ({ key: line.key, n: (cur?.n ?? 0) + 1, still }));
   }, []);
 
   // ── Only scanning ──
@@ -147,8 +148,8 @@ export function InvoiceLines({
     setEdit(next);
   }, []);
   /** That row's UPC is this one now; false = it is none, and its box
-   *  says so. */
-  const setUpc = useCallback((code: string, by: "scan" | "hand") => {
+   *  says so. `left`: the cursor went somewhere else. */
+  const setUpc = useCallback((code: string, by: "scan" | "hand", left = false) => {
     const { current: box } = editing;
     if (box == null) return true;
     if (!couldBeUpc(code)) {
@@ -164,7 +165,7 @@ export function InvoiceLines({
       const back = before.find((l) => l.key === box.key)?.sentBack;
       const line = next.find((l) => l.key === box.key)
         ?? next.find((l) => l.code === code && l.sentBack === back);
-      if (line) show(line);
+      if (line) show(line, left);
     }
     return true;
   }, [editUpc, put, show]);
@@ -235,8 +236,10 @@ export function InvoiceLines({
     if (seen.current !== view && view !== "wait") scan.current?.focus();
     // A row nobody looked up yet does not come back into the list.
     if (view === "table") undos.current.splice(0).forEach((close) => close());
+    // Nor is a UPC put right where nobody sees its box.
+    if (view !== "scan" && editing.current) editUpc(null);
     seen.current = view;
-  }, [view]);
+  }, [view, editUpc]);
 
   // A scan while the cursor is in a box of a line leaves the line as it
   // was: also its cost, which is kept finer than the box shows it.
@@ -259,8 +262,10 @@ export function InvoiceLines({
 
   // Never under the bar at the bottom: seen without a hand on the mouse.
   useEffect(() => {
-    if (hot == null) return;
-    list.current?.firstElementChild?.scrollIntoView?.({ block: "nearest" });
+    if (hot == null || hot.still) return;
+    [...list.current?.children ?? []]
+      .find((row) => (row as HTMLElement).dataset.line === hot.key)
+      ?.scrollIntoView?.({ block: "nearest" });
   }, [hot]);
 
   // "Undo" is about this page: it goes when the page does.
@@ -272,7 +277,10 @@ export function InvoiceLines({
       message, tone: "info", duration: 9000,
       action: {
         label: t("bell.undo"),
-        onClick: () => put(putBack(now.current, before, gone, at)),
+        onClick: () => {
+          const back = putBack(now.current, before, gone, at);
+          put(seen.current === "scan" ? onOneRow(back, gone) : back);
+        },
       },
     }));
   }, [put, toast]);
@@ -301,7 +309,7 @@ export function InvoiceLines({
   const rowActions = useMemo(() => ({
     patch: actions.patch, remove: actions.remove, editUpc,
     setUpc: (on: boolean) => {
-      const ok = setUpc(editing.current?.text.trim() ?? "", "hand");
+      const ok = setUpc(editing.current?.text.trim() ?? "", "hand", !on);
       if (ok && on) scan.current?.focus();
     },
   }), [actions, editUpc, setUpc]);

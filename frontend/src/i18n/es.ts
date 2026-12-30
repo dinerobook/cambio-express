@@ -3926,7 +3926,7 @@ export const es: Record<MessageKey, string> = {
   "invForm.nItems.other": "{count} artículos",
   "invForm.nInAll": "Cantidad {quantity}",
   "invForm.nBack": "Devuelto: {quantity}",
-  "invForm.nothingLost": "Lo que escaneó sigue aquí. Presione \"Siguiente\" otra vez.",
+  "invForm.nothingLost": "Lo que escaneó sigue aquí.",
   "invForm.editUpc": "Editar",
   "invForm.editUpcOf": "Editar el UPC de {name}",
   "invForm.upcOf": "UPC de {name}",

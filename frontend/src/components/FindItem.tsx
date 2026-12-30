@@ -30,7 +30,8 @@ import { useT } from "../i18n";
 /** The box with its list, and its button beside it: two cells of the
  *  row they are put in. */
 export function FindItem({
-  label, hint, error, value, onChange, onPick, onCode, vendorId = null, onNew, button,
+  label, hint, error, value, onChange, onPick, onCode, asTyped = false,
+  vendorId = null, onNew, button,
   busy = false, big = false, scans = false, className,
 }: {
   /** Left out: "Scan an item, or type its UPC or name". */
@@ -43,6 +44,8 @@ export function FindItem({
   onPick: (item: PriceBookItem) => void;
   /** A UPC to look up, typed whole (`lookupScanCode` by hand). */
   onCode: (code: string) => void;
+  /** What is typed is handed over as it is: nobody asks what it is. */
+  asTyped?: boolean;
   /** Of an invoice: a vendor's number is this one's. */
   vendorId?: number | null;
   /** "Add as a new item" under the list; left out = none here. */
@@ -149,7 +152,7 @@ export function FindItem({
       if (!settled || items.isLoading || rows.length > 0) return;
       // Nothing is called that: the next one typed takes its place.
       if (!looksLikeCode(text)) return input()?.select();
-    } else if ((listed && rows.length > 0) || theirs) {
+    } else if (!asTyped && ((listed && rows.length > 0) || theirs)) {
       // (Nobody's alone, it is for the person to choose: never a new item.)
       setOpen(true);
       return void exact();

@@ -7,7 +7,7 @@ import {
   addRow, addScan, addsUpTo, asCameIn, asItWas, askedAs, asksPrice, asStoreUse, chargeLine, costOfOne,
   costsOfOne, couldBeUpc, explainGap, hasNewPrice,
   invoiceSums, isNew, isUsed, isWaiting, lineAmount, lineBody, lineFromDetail, lineProblem,
-  lineTotal, lookedUp, needsCaseSize, newItemGap, newItemLines, patchNewItem, pieces,
+  lineTotal, lookedUp, needsCaseSize, newItemGap, newItemLines, onOneRow, patchNewItem, pieces,
   linesFromDetail, priceNow, priceToKeep, putBack, recoded, signedPaper, signedTax, stepped, taxInItsBox,
   withCaseSize, withCost, withDiscount, withPrice, withTotal, withUnit, type LineDraft,
 } from "./invoiceLines";
@@ -992,6 +992,42 @@ describe("a UPC that is put right", () => {
     // Nothing typed: the other one's case and cost.
     expect(next(right([cola()], CIGS.pos_code), { [CIGS.pos_code]: { item: CIGS } })[0])
       .toMatchObject({ caseSize: "10", cost: 60 });
+  });
+
+  it("how many are in a case is the item's own, unless somebody typed it", () => {
+    const paid = withCost(cola(), 55); // Cola's case is 24
+    const said = { [CIGS.pos_code]: { item: CIGS } };
+    const [line] = right([paid], CIGS.pos_code);
+    expect(line).toMatchObject({ caseSize: "", unit: "case", cost: 55 });
+    expect(next([line], said)[0]).toMatchObject({ caseSize: "10", unit: "case", cost: 55 });
+    // Nobody sells it yet: Verify asks how many.
+    expect(needsCaseSize(next(right([paid], CAN))[0])).toBe(true);
+    // On to a row that is there already: that one's own.
+    const both = next(recoded([paid, next(row(CIGS.pos_code), said)[0]],
+      paid.key, CIGS.pos_code, "scan"), said);
+    expect(both).toHaveLength(1);
+    expect(both[0]).toMatchObject({ caseSize: "10", cost: 55, quantity: "2" });
+    // Typed by the piece, it is the cost of a piece.
+    const [piece] = right([withCost(withUnit(cola(), "each"), 3)], CIGS.pos_code);
+    expect(next([piece], said)[0]).toMatchObject({ unit: "each", cost: 3 });
+  });
+
+  it("a row that Undo brings back joins the one scanned since", () => {
+    const [gone] = row(ROLL, ROLL);
+    const now = [...row(ROLL), ...row(CAN)];
+    const back = onOneRow([gone, ...now], [gone]);
+    expect(back.map((l) => [l.code, l.quantity])).toEqual([[ROLL, "3"], [CAN, "1"]]);
+    // Another way, another row; and what is not there stays away.
+    const sent = { ...gone, sentBack: true };
+    expect(onOneRow([sent, ...now], [sent])).toHaveLength(3);
+    expect(onOneRow(now, [gone])).toBe(now);
+  });
+
+  it("two rows of one UPC are one line after Next, also beside one sent back", () => {
+    const [a, b] = [row(ITEM.pos_code)[0], row(ITEM.pos_code, ITEM.pos_code)[0]];
+    const back = { ...row(ITEM.pos_code)[0], sentBack: true };
+    expect(next([a, back, b], COLA).map((l) => [l.itemId, l.sentBack, l.quantity]))
+      .toEqual([[9, false, "3"], [9, true, "1"]]);
   });
 
   it("another UPC keeps the name a person typed for a new item", () => {

@@ -68,7 +68,8 @@ function serve(existing?: InvoiceDetail) {
     [MANY]: (req) => (instead ?? answerAll)(req),
     [`GET ${API}/items`]: (req) => {
       const text = (req.url.searchParams.get("q") ?? "").toLowerCase();
-      const rows = Object.values(book).filter((i) => i.name.toLowerCase().includes(text));
+      const rows = Object.values(book).filter((i) => i.name.toLowerCase().includes(text)
+        || i.pos_code.startsWith(text) || i.item_number === text);
       return { body: { rows, page: 1, per_page: 8, total: rows.length, total_pages: 1 } };
     },
     "GET /api/v2/dayclose/departments": {
@@ -288,6 +289,52 @@ describe("InvoiceScanStep: scanning", () => {
     await inTheList();
     expect(asked()).toEqual([[
       { code: COLA, by_hand: false }, { code: "55210", by_hand: true }]]);
+  });
+
+  it("typed while the list shows items like it, it is a row at once", async () => {
+    book[COLA] = { ...ITEM, item_number: "12" };
+    const as = await openScan();
+    const type = async (upc: string) => {
+      await as.clear(scanBox());
+      await slowly(as, upc);
+      await screen.findByRole("option", { name: /Cola 12oz/ });
+    };
+    // Its own UPC, a short one that Cola's begins with, its vendor's number.
+    await type(COLA);
+    pause();
+    await as.keyboard("{Enter}");
+    expect(seen()).toEqual([[COLA, "1"]]);
+    expect(scanBox()).toHaveValue("");
+    await scan(as, SMOKES); // nothing was on its way
+    await type("0123");
+    await as.click(button("Add"));
+    await type("12");
+    pause();
+    await as.keyboard("{Enter}");
+    expect(seen()).toEqual([["12", "1"], ["0123", "1"], [SMOKES, "1"], [COLA, "1"]]);
+    expect(callsTo(calls, ONE)).toHaveLength(0);
+  });
+
+  it("typed by hand before the paper is filled in, Next asks for the vendor", async () => {
+    const as = user();
+    serve();
+    renderRouteWithGuard(<PurchaseInvoiceForm />, { path: "/purchase-invoices/new" });
+    await screen.findByRole("option", { name: "Frio" });
+    await scan(as, COLA); // before anything else
+    await as.clear(scanBox());
+    await slowly(as, "7712");
+    pause();
+    await as.keyboard("{Enter}");
+    await as.click(button(NEXT));
+    // Two vendors may have a 7712: whose is it?
+    expect(await screen.findByText("Pick the vendor first.")).toBeInTheDocument();
+    expect(asked()).toEqual([]);
+    await typePaper();
+    await as.click(button(/^Scan/));
+    expect(seen()).toEqual([["7712", "1"], [COLA, "1"]]);
+    await as.click(button(NEXT));
+    await inTheList();
+    expect(callsTo(calls, MANY)[0].body).toMatchObject({ vendor_id: 3 });
   });
 
   it("an item picked by its name has it on its row", async () => {
@@ -514,9 +561,10 @@ describe("InvoiceScanStep: Back", () => {
     expect(scanBox()).toHaveFocus();
     await as.click(button(NEXT));
     await inTheList();
-    // The figures of the paper stay; the name and the price are the other's.
+    // The figures of the paper stay; the name, the price and how many are
+    // in a case are the other's.
     expect(await savedLines(as)).toMatchObject([
-      { item_id: SMOKES_ITEM.id, quantity: 3, unit_cost: 55 }]);
+      { item_id: SMOKES_ITEM.id, quantity: 3, unit_cost: 55, units_per_case: 10 }]);
   });
 
   it("a UPC put right to one that is there is one row", async () => {
@@ -588,7 +636,13 @@ describe("InvoiceScanStep: Back", () => {
     expect(said).toHaveTextContent(`${CHIPS}: quantity 1`);
     await as.click(button("Undo"));
     expect(seen()).toEqual([[CHIPS, "1"], [SMOKES, "2"], [COLA, "1"]]);
+    // Scanned again before Undo: one row, with both.
+    await as.click(button(`Remove ${SMOKES}`));
+    await scan(as, SMOKES);
+    await as.click(screen.getAllByRole("button", { name: "Undo" }).at(-1)!);
+    expect(seen()).toEqual([[SMOKES, "3"], [CHIPS, "1"], [COLA, "1"]]);
     // What the last scan did is said till its row is gone.
+    await scan(as, CHIPS);
     await as.click(button(`Remove ${CHIPS}`));
     expect(said).not.toHaveTextContent(CHIPS);
   });
@@ -631,6 +685,20 @@ describe("InvoiceScanStep: the other ways in", () => {
     expect(button(NEXT)).toBeInTheDocument();
   });
 
+  it("a verified invoice has its way back to the scanning too", async () => {
+    const as = user();
+    serve(invoiceDetail({ verified_at: "2026-10-01T18:00:00", verified_by: "Ana" }));
+    renderRouteWithGuard(<PurchaseInvoiceForm />, {
+      path: "/purchase-invoices/:id", at: "/purchase-invoices/5",
+    });
+    await as.click(await screen.findByRole("button", { name: "Scan many at once" }));
+    await as.click(button(NEXT)); // nothing changed
+    await screen.findByRole("button", { name: "Close" });
+    await as.click(button("Back"));
+    await scan(as, SMOKES);
+    expect(seen()[0]).toEqual([SMOKES, "1"]);
+  });
+
   it("scanned on the paper step, then By hand: looked up first", async () => {
     const as = user();
     serve();
@@ -645,6 +713,42 @@ describe("InvoiceScanStep: the other ways in", () => {
     expect(await screen.findByText("Step 2: put the items in, then save")).toBeInTheDocument();
     expect(quantity("Cola 12oz")).toHaveValue("2");
     expect(cost("Cola 12oz")).toHaveValue("20.40");
+  });
+
+  it("By hand after it: no box nobody sees is in the way, and what failed fits there", async () => {
+    const as = await openScan(COLA);
+    await as.click(button(`Edit the UPC of ${COLA}`));
+    await as.clear(upcBox());
+    await as.click(button("Back"));
+    instead = () => { throw new TypeError("Failed to fetch"); };
+    await as.click(button(/^By hand/));
+    const why = await screen.findByText(/What you scanned stays here/);
+    expect(why).not.toHaveTextContent("Next"); // it is not on this step
+    instead = null;
+    await as.click(button(/^By hand/));
+    // The row has the UPC it had.
+    await waitFor(() => expect(quantity("Cola 12oz")).toHaveValue("1"));
+  });
+
+  it("the page goes to the row that changed, and stays where the person clicked", async () => {
+    const to: string[] = [];
+    Element.prototype.scrollIntoView = vi.fn(function rows(this: Element) {
+      if (this.matches("li")) to.push(this.querySelector("[class*=_code]")?.textContent ?? "");
+    });
+    const as = await openScan(COLA, CHIPS, SMOKES);
+    const change = async (from: string, upc: string) => {
+      to.length = 0;
+      await as.click(button(`Edit the UPC of ${from}`));
+      await as.clear(upcBox());
+      await slowly(as, upc);
+    };
+    await change(COLA, CAN);
+    await as.click(button("Done"));
+    expect(to).toEqual([CAN]);
+    await change(CAN, ROLL);
+    await as.click(quantity(CHIPS));
+    expect(seen().map(([upc]) => upc)).toEqual([SMOKES, CHIPS, ROLL]);
+    expect(to).toEqual([]);
   });
 
   it("a scan on its way in the list arrives, wherever the person is by then", async () => {

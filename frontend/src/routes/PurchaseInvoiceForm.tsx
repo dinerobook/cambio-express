@@ -296,6 +296,11 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
 
   /** The table, once it is known what everything scanned is. */
   async function openTable(how = way) {
+    // A number typed by hand may be the vendor's own: which vendor?
+    if (!vendorId && lines.some((l) => l.lookUp === "hand")) {
+      goTo("paper");
+      return stop(null, { vendor: t("invForm.vendorNeeded") });
+    }
     const from = moves.current;
     setLookingUp(true);
     const why = await items.current?.lookUp() ?? null;
@@ -498,6 +503,13 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
       {label}
     </Button>
   );
+  const toTheScans = way === "scan" && (
+    <Button
+      tone="secondary" type="button" disabled={busy} onClick={() => goTo("scan")}
+    >
+      {t("common.back")}
+    </Button>
+  );
   const verifies = canVerify && (!verified || figuresChanged);
   const stepSays = step === "paper" ? t("invForm.stepPaper")
     : step === "scan" ? t("invForm.stepScan")
@@ -646,16 +658,14 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
                 {t("invForm.next")}
               </Button>
             </>
-          ) : verified && !dirty ? leave(t("common.close")) : (
+          ) : verified && !dirty ? (
             <>
-              {way === "scan" && (
-                <Button
-                  tone="secondary" type="button" disabled={busy}
-                  onClick={() => goTo("scan")}
-                >
-                  {t("common.back")}
-                </Button>
-              )}
+              {toTheScans}
+              {leave(t("common.close"))}
+            </>
+          ) : (
+            <>
+              {toTheScans}
               {(verified || !canVerify) && leave(t("common.cancel"))}
               {(!verified || !verifies) && (
                 <Button

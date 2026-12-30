@@ -226,7 +226,7 @@ export function InvoiceScan({
         />
         <FindItem
           big scans value={code} onChange={setCode} onPick={pick} onCode={typed}
-          vendorId={vendorId}
+          asTyped={onRow != null} vendorId={vendorId}
           onNew={onRow ? undefined : ({ name, scan }) => openFresh({
             name: name ?? scan?.product?.name ?? "", code: scan?.code ?? "",
           })}
