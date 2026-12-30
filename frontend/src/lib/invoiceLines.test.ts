@@ -488,6 +488,15 @@ describe("what the customer pays", () => {
     }
   });
 
+  it("a new item made one of the group meanwhile has the group's new price", () => {
+    const spark = { ...ITEM, ...group, id: 24, name: "Spark", pos_code: "070000000012", price: 1.99 };
+    let lines = addScan(scanned([], 21, { price: 1.99 }), unknown(), false);
+    lines = withPrice(lines, lines[1], 2.29);
+    lines = addScan(lines, scanOf({ code: "070000000012", item: spark }), false);
+    expect(lines.map((l) => [l.itemId, l.quantity, lineBody(l).new_price]))
+      .toEqual([[24, "2", 2.29], [21, "1", 2.29]]);
+  });
+
   it("a price group has one new price or none, whatever is done in whatever order", () => {
     // Three of a group; the register raised one and marked one down.
     const OWN: Record<number, number> = { 21: 1.99, 22: 2.19, 23: 1.89 };
