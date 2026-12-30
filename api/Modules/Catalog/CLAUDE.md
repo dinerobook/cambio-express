@@ -126,6 +126,12 @@ Two steps, like the paper: somebody enters it, somebody compares it.
   a person typed off the paper stays, what the wrong item said, its case
   size too, goes), and
   Next asks only for what is new.
+- **When two rows of one item are one**: a row nobody typed anything on is
+  only scans, and goes where the next scan would (`scanGoesOn`). One with a
+  unit, a case size or a cost off the paper stays a row of its own; "Next"
+  makes it one only with a line that says the very same (`saysTheSame`). So
+  cases and pieces are never added up, a typed figure never comes to
+  another line, and the order of the rows changes nothing.
 - **Two UPCs are two products, always** (owner, 2026-12-27, and again
   2026-12-30: "do alag upc ha toh woo alag hi product count honga"): two
   rows and two lines, never joined, also where the store linked a carton

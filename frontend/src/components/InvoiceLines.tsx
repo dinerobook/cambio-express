@@ -277,10 +277,7 @@ export function InvoiceLines({
       message, tone: "info", duration: 9000,
       action: {
         label: t("bell.undo"),
-        onClick: () => {
-          const back = putBack(now.current, before, gone, at);
-          put(seen.current === "scan" ? onOneRow(back, gone, before) : back);
-        },
+        onClick: () => put(onOneRow(putBack(now.current, before, gone, at), gone)),
       },
     }));
   }, [put, toast]);

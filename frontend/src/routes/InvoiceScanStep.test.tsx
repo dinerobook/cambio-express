@@ -317,6 +317,19 @@ describe("InvoiceScanStep: scanning", () => {
     expect(callsTo(calls, ONE)).toHaveLength(0);
   });
 
+  it("in the list, a UPC that only begins like one is asked about first", async () => {
+    book[COLA] = ITEM;
+    const as = await openScan(COLA);
+    await as.click(button(NEXT));
+    await inTheList();
+    await slowly(as, "0123");
+    await screen.findByRole("option", { name: /Cola 12oz/ });
+    pause();
+    await as.keyboard("{Enter}");
+    expect(await screen.findByText(/No item has exactly this UPC/)).toBeInTheDocument();
+    expect(seen()).toHaveLength(1);
+  });
+
   it("typed by hand before the paper is filled in, Next asks for the vendor", async () => {
     const as = user();
     serve();
