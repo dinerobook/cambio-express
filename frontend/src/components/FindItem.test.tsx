@@ -128,6 +128,41 @@ describe("FindItem", () => {
     await waitFor(() => expect(onPick).toHaveBeenCalledWith(expect.objectContaining({ id: 10 })));
   });
 
+  it("the vendor's number is the item, and says so", async () => {
+    const lemon = { ...DIET, id: 11, name: "Lemon", item_number: "0AB-77" };
+    // With letters: Enter takes the item it is the number of, not the first.
+    const calls = open([ITEM, lemon]);
+    await userEvent.type(box(), "ab-77");
+    const [cola, found] = await options();
+    expect(found).toHaveTextContent("Vendor's item number: 0AB-77");
+    expect(cola).not.toHaveTextContent("Vendor's item number");
+    expect(found).toHaveAttribute("aria-selected", "true");
+    await userEvent.keyboard("{Enter}");
+    expect(onPick).toHaveBeenLastCalledWith(expect.objectContaining({ id: 11 }));
+    expect(callsTo(calls, `GET ${API}/products/lookup`)).toHaveLength(0);
+  });
+
+  it("a vendor's number of digits is asked for as typed by hand", async () => {
+    const numbered = { ...DIET, id: 11, item_number: "7712" };
+    const calls = open([ITEM, numbered], { item: numbered });
+    await userEvent.type(box(), "7712");
+    await options();
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(onPick).toHaveBeenCalledWith(expect.objectContaining({ id: 11 })));
+    const [asked] = callsTo(calls, `GET ${API}/products/lookup`);
+    expect(asked.url.searchParams.get("by_hand")).toBe("true");
+  });
+
+  it("added as a new item it is a UPC, whoever's number it is", async () => {
+    const calls = open([ITEM], { code: "7712" });
+    await userEvent.type(box(), "7712");
+    await options();
+    await userEvent.click(screen.getByRole("button", { name: /7712/ }));
+    await waitFor(() => expect(onNew).toHaveBeenCalled());
+    const [asked] = callsTo(calls, `GET ${API}/products/lookup`);
+    expect(asked.url.searchParams.get("by_hand")).not.toBe("true");
+  });
+
   it("a scanner's UPC and Enter go on at once, with no list in between", async () => {
     const calls = open();
     fireEvent.change(box(), { target: { value: "049000006346" } });

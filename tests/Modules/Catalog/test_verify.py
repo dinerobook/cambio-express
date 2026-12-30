@@ -89,7 +89,7 @@ def _as_sent(invoice, **changes):
     """The whole form, as the page sends it back."""
     kept = ("description", "new_code", "new_department_id", "new_price",
             "buy_unit", "units_per_case", "is_return", "quantity",
-            "unit_cost", "line_total", "item_id", "store_use")
+            "unit_cost", "discount", "line_total", "item_id", "store_use")
     return {
         **{k: invoice[k] for k in (
             "vendor_id", "invoice_number", "invoice_date", "due_date", "tax",

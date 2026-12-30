@@ -39,6 +39,9 @@ Written `File: title`, a test is a page test (`File.test.tsx`).
 | A new item is made from a printed code | It gets the code the register sells | `test_an_item_made_from_a_printed_code_is_what_the_register_sells` |
 | As long as there is room for | Kept; one longer is refused | `test_the_longest_code_there_is_room_for` |
 | The store made the code up, with a dash | It keeps the dash | `test_a_code_the_store_made_keeps_its_dash` |
+| The vendor's own number for it is typed (off the paper) | Found by it, zeros in front or not, in the price book, Stock and on an invoice | `test_an_item_is_found_by_the_vendors_number` `FindItem: the vendor's number is the item, and says so` |
+| That number is typed and Enter is pressed before any list | That item, when only one has it; a UPC comes first | `test_a_typed_vendors_number_is_its_item` `InvoicePrices: the vendor's number typed with Enter is that item, never a new one` |
+| A scanned UPC happens to be some item's vendor's number | Never that item | `test_a_scan_is_never_a_vendors_number` |
 | Search in the price book, Stock, Purchases | Finds it however it is typed, halfway too | `test_the_price_book_and_the_stock_find_a_code_however_it_is_typed` `test_a_store_code_with_a_dash_is_not_the_one_without` `test_a_percent_sign_in_a_search_is_a_percent_sign` |
 | The same in Transactions and Item movement | The sale is found, however the register wrote the code | `test_a_sale_is_found_however_its_code_is_typed` |
 | The short 8 digits of a can | Is the item of its 12 digits | `test_a_short_barcode_becomes_the_item_the_register_sells` `test_the_short_barcode_and_its_twelve_digits_are_one_item` |
@@ -98,7 +101,11 @@ button is.
 | Goods go back | "Sent back" over the scan box | `PurchaseInvoiceForm: puts goods sent back on a line of their own, off the total` |
 | Says how it was paid, now or later | On the invoice; under Not paid, several of one vendor at once, and Undo; one that was searched for there, on its row | `PurchaseInvoiceForm: not paid yet, until told otherwise; a check with its number` `PurchaseInvoices: one check pays the ticked ones, what went back comes off it` `PurchaseInvoices: one that was searched for is paid from there, only that one ticked` `PurchaseInvoices: a credit that was searched for is got back; who may only look has no button` |
 | Verifies | "Save and verify"; To verify and the bell list what waits | `PurchaseInvoiceForm: verifies at once, and says how many pieces came` |
-| A cost went up | "Check them" on the message, to Prices to check | `PurchaseInvoiceForm: goes on to the prices to check, for who may change them` |
+| A cost went up | The Retail price and Margin boxes on its line, with "Use $2.29"; left as it was: "Check them" on the message, to Prices to check | `InvoicePrices: a cost that went up offers the price that keeps the margin` `PurchaseInvoiceForm: goes on to the prices to check, for who may change them` |
+| Says what a new item is | Its department, price and margin on its line, or all of it in "Add as a new item" | `InvoicePrices: a new item has its department, price and margin on its line` |
+| Looks what an item's UPC is | Under its name, on every line | `InvoicePrices: every item says its UPC` |
+| Looks for an item by the vendor's number for it | The same box as for a UPC | `test_an_item_is_found_by_the_vendors_number` `FindItem: the vendor's number is the item, and says so` |
+| Adds an item and has some on the shelf | "In stock now" on Add item | `ItemPage: a new item is counted with the same Save` |
 | A cost was typed wrong and is verified | The item's name on the invoice opens the item's page | `PurchaseInvoiceForm: says that a change moves neither the stock nor a cost` |
 | Looks for an old invoice | Tabs, search by vendor, number or check, dates, sorting, CSV | `test_invoice_list_tabs_and_a_bad_tab` `test_invoice_list_of_some_days` `PurchaseInvoices: some days only: the list, the address and the CSV ask for them` `PurchaseInvoices: some days there ask for invoices, not for vendors` `PurchaseInvoices: a search in some days finds nothing: other words, or all dates` |
 | May only look | Opens it to read, no box and no Save | `PurchaseInvoiceForm: sees what came, how many and for how much; no box and no Save` |
@@ -149,7 +156,7 @@ button is.
 | Bought by the case, or each | Pieces and the cost of one follow | `test_two_cases_and_a_free_one` `test_bought_by_the_piece_leaves_the_case_alone` |
 | Half a case | Half its pieces, the same cost | `test_half_a_case` |
 | A free case beside a paid one | The cost is shared over both | `test_two_cases_and_a_free_one` |
-| A vendor's discount | Only in the cost; no box for it | `test_a_case_with_no_discount_says_none` `test_invoice_line_total_keyed_amount_wins_and_unlinked_cost_skipped` |
+| A vendor's discount | A box of its own, below ("The vendor's discount") | `test_a_discount_is_its_own_and_comes_off_the_total` |
 | The total of a line does not divide evenly | Keeps its cents | `invoiceLines: a total from the paper that does not divide keeps its cents` |
 | Another size of case than last time | That is the size now; the old invoice keeps its own | `test_another_size_of_case_next_time` |
 | No size of the case known | Save keeps it, Verify asks | `test_verify_asks_how_many_are_in_a_case_and_save_does_not` |
@@ -170,6 +177,77 @@ button is.
 | Only the paper's total typed, no items | Saved | `PurchaseInvoiceForm: keeps an invoice with only the paper's total` |
 | A very long paper | 1,000 lines are one invoice; more is said, never cut | `test_a_thousand_lines_are_one_invoice` `test_the_page_and_the_server_know_the_same_most_lines` `PurchaseInvoiceForm: says how many lines one holds, and saves nothing cut off` |
 | Figures no column holds, letters, NaN | Refused with a sentence | `test_money_past_what_the_database_holds_is_refused` `test_a_number_no_column_holds_is_refused` `test_the_most_a_line_may_be_is_saved` |
+
+## The vendor's discount
+Typed as the paper prints it: the price of a case (or of one), and what
+is taken off it (owner, 2026-12-29: "Case Disc dikhao").
+
+| What happens | What is right | Test |
+|---|---|---|
+| A case at 45.60, 2.40 off, two of them | 86.40; one costs 1.80. The item keeps both: case cost 45.60, case discount 2.40 | `test_a_discount_is_its_own_and_comes_off_the_total` `invoiceLines: the discount comes off each case` |
+| Bought each, with a discount on one | Off each one; the item's case stays as it was | `test_a_discount_on_one_says_nothing_of_the_case` |
+| Half a case | Half of it all | `test_a_discount_on_half_a_case` |
+| The total from the paper is typed | It stands to the cent; the case cost is worked out, discount on top | `invoiceLines: a typed total says the case cost, the discount stays` `test_the_papers_total_stands_beside_a_discount` |
+| Case to Each and back | The discount goes with the cost | `invoiceLines: by the piece the discount is of one` |
+| The discount is more than the cost | Said at its box; not saved | `test_a_discount_is_never_more_than_the_cost` `invoiceLines: a discount over the cost is said at its box` |
+| Everything off: 24.00 and 24.00 off | Free goods: no cost is said | `test_all_of_it_off_is_free_goods` |
+| Bought before with a discount | Both boxes are filled as last time | `invoiceLines: comes with the case cost and discount of the last time` |
+| Saved and opened again; saved again as it was | The same boxes; still verified | `test_a_discount_comes_back_as_it_was` `invoiceLines: a discount goes there and back` |
+| Verified, then the discount is corrected | To be verified again, also when the total stays; the price book stays | `test_a_discount_corrected_after_verify` |
+| An invoice from before there was a box | Its cost as it was, no discount; still verified when saved | `test_an_older_line_has_no_discount` `test_the_discount_column` |
+| A new item | Its case cost and discount are the item's | `test_a_new_items_discount_is_the_items` |
+| Goods sent back with a discount | Off the total what they came to | `test_sent_back_with_a_discount` |
+| A charge, or a thing for store use | No box; one that was an item keeps its money | `invoiceLines: can be for store use instead: the discount is in its cost` `InvoicePrices: a charge has no price and no discount` |
+| The paper is one case short | Named by what a case comes to, not by its price before the discount | `invoiceLines: one case is missing by what it comes to` |
+| It becomes the next scan's item, or the same item twice | One line, its discount stays | `invoiceLines: a scan of an item with a discount typed keeps it` |
+
+## The retail price on a line
+What the customer pays, decided beside what the item costs now (owner,
+2026-12-29: "margin kese pata chalegi"). It goes in the price book at
+Verify, and never by itself.
+
+| What happens | What is right | Test |
+|---|---|---|
+| Nobody touches it | The price stays; a cost that went up is under Prices to check, as before | `test_a_price_nobody_touched_stays` `InvoicePrices: a price nobody touched is not sent` |
+| A new price is typed | The margin follows; the price is the item's at Verify, not at Save | `test_a_price_typed_on_the_invoice_is_the_items_at_verify` `InvoicePrices: the price and the margin say each other` |
+| The margin is typed | The price follows | `InvoicePrices: the price and the margin say each other` |
+| The cost is typed after the price | The price stays, the margin says what is left | `InvoicePrices: another cost moves the margin, never the price` |
+| The cost went up | "went up, was", the margin it had, and the price ending in 9 that keeps it | `InvoicePrices: a cost that went up offers the price that keeps the margin` |
+| The item has a margin goal | The price offered reaches the goal | `invoiceLines: with a goal the price offered reaches it` |
+| The cost went down | Said too, and the price can be lowered there | `InvoicePrices: a cost that went down says so, and the price can follow` |
+| The price is under the cost | "You lose", in words; saved all the same | `InvoicePrices: under the cost it says what is lost` |
+| The price is typed back to what it was | Untouched again | `InvoicePrices: typed back, it is no new price` |
+| No cost on the line yet | The margin box waits and says for what | `InvoicePrices: without a cost there is no margin to type` |
+| The item is in a price group | Every item of the group, said before with how many | `test_the_price_of_a_group_is_every_items` `InvoicePrices: a price group is one price, on all its lines` |
+| Two lines of one item, or of one group | One price on both | `test_two_lines_of_one_item_have_one_price` `InvoicePrices: a price group is one price, on all its lines` |
+| A price of 0 is sent, or the box is emptied | No new price; a new item still needs one | `test_a_price_of_nothing_is_no_new_price` `InvoicePrices: an emptied price is the one it has` |
+| The cashier types the price of it | No box | `test_an_item_the_cashier_prices_takes_none` `InvoicePrices: an item the cashier prices has no price box` |
+| Goods sent back | No price is asked | `test_goods_sent_back_say_no_price` `InvoicePrices: goods sent back have no price box` |
+| A carton, or its single | Its own price; the other's stays, its cost follows | `test_a_cartons_price_is_its_own` |
+| Saved, verified the next day | The price typed waits on the line and is in the boxes again | `test_a_price_waits_for_verify` |
+| Somebody changed it in the price book, or the register did, meanwhile | The one typed on the invoice is the newer word: it is the item's at Verify; the page says what it is now | `test_a_price_changed_elsewhere_meanwhile` |
+| Verified, saved again, corrected | Said once: the item's price stays what it is by then | `test_a_price_is_said_once` |
+| An item is added to a verified invoice | Its price is taken with it, the others stay | `test_a_price_is_said_once` |
+| An older invoice typed late | The cost of today stays, the price typed is today's | `test_a_price_on_an_older_invoice` |
+| Verified | Decided: not under Prices to check for the cost. Under "Change these at the register" until the register sells at it | `test_a_price_typed_on_the_invoice_is_the_items_at_verify` |
+| Verify is refused (no case size, a question about the count) | No price changed | `test_a_refused_verify_changes_no_price` |
+| The page after Verify | Says how many prices changed and that the register needs them too | `InvoicePrices: after Verify it says which prices to type at the register` |
+| Without the Price book Edit box | Price and margin to read. What is sent is not taken; one typed by who may stays and counts at Verify | `test_who_may_not_change_prices_changes_none` `InvoicePrices: who may not change prices reads them` |
+| Without the Price book box at all | The same; a new item is priced all the same | `test_a_new_item_is_priced_by_who_verifies` |
+| The item is deleted while it waits | A new item again, at the price typed | `test_a_deleted_item_comes_back_at_the_price_typed` |
+| A new code somebody made an item of meanwhile | Its price is the price book's, not the line's | `test_a_new_code_that_became_an_item_keeps_that_price` |
+| Deleted invoice, before Verify and after | No price changed; the price stays | `test_a_deleted_invoice_and_its_prices` |
+| Who changed it | "Purchase invoice" in the price history, with the name | `test_a_price_typed_on_the_invoice_is_the_items_at_verify` |
+| Scanned again while the price is being typed | The box has the figure back, one more is counted | `InvoicePrices: a scan while the price is typed leaves the price alone` |
+
+## What an invoice comes to
+| What happens | What is right | Test |
+|---|---|---|
+| Goods with prices | Total cost, Total retail and the margin of the invoice under the lines | `invoiceLines: an invoice says what its goods sell for` `InvoicePrices: the foot says the cost, the retail and the margin` |
+| Delivery, deposits, things for store use, tax | In none of the three | `invoiceLines: an invoice says what its goods sell for` |
+| Goods sent back | Off both | `invoiceLines: an invoice says what its goods sell for` |
+| An item without a price or a cost yet, or one the cashier prices | Left out of both, and said how many | `invoiceLines: goods with no price yet are left out of both` |
+| No goods | Nothing to say | `invoiceLines: an invoice of a delivery alone says nothing` |
 
 ## Its number, its date, its total
 | What happens | What is right | Test |
@@ -210,6 +288,7 @@ button is.
 | Nobody sells the code yet | A line at once, an item at Verify, its price decided | `test_a_new_code_becomes_an_item_when_the_invoice_is_verified` |
 | Name, price or department missing | Save keeps it; Verify says what is missing | `PurchaseInvoiceForm: Save keeps them as they are; Verify asks for what is missing` `test_a_price_of_nothing_and_a_deleted_department_are_unfinished` |
 | The button on its line | Asks its name, department and price, and says the margin; "Finish later" keeps what was typed | `PurchaseInvoiceForm: the button on its line asks what it is, and says what one makes` |
+| Its line in the list | Has its department, price and margin too; the popup and the line say the same | `InvoicePrices: a new item has its department, price and margin on its line` |
 | Several new ones | One popup after the other, round to the first; one department for all | `PurchaseInvoiceForm: one after the other, down the list and round to the first` `PurchaseInvoiceForm: one department for all of them` |
 | Scanned while that popup is open | The next item; the name stays, on both its lines | `PurchaseInvoiceForm: a scan while its popup is open is the next item, not its name` |
 | New on an invoice that is verified | Asked at the next Verify; no word of a Save that is not there | `PurchaseInvoiceForm: a verified one has no Save to finish a new item later with` |
@@ -255,6 +334,10 @@ button is.
 | Sold before its invoice is verified | Minus until then, right after | `test_sold_before_the_invoice_is_verified` |
 | A customer brings it back | One more; its cost is that day's | `test_brought_back_by_a_customer_after_the_cost_went_up` |
 | A new UPC, alone or with a new single in the same save | The shelf stays | `test_a_new_scan_code_keeps_the_stock` `test_a_new_scan_code_and_a_new_single_in_one_save` |
+| An item is added with how many there are | It is its first count: the stock starts from it. Left empty, nobody follows it | `test_an_item_is_added_with_its_first_count` `ItemPage: a new item is counted with the same Save` |
+| 0 is typed there | Counted: none | `test_an_item_is_added_with_its_first_count` |
+| The same without a timezone | The timezone is asked in its place; sent all the same, nothing is made | `test_a_first_count_needs_the_timezone` `ItemPage: without a timezone Add item asks for it where the count goes` |
+| The item added holds another one | No box: the single is counted | `test_a_carton_is_not_counted_when_it_is_added` `ItemPage: a carton has no count of its own` |
 | Down to its number | Low at the number, not under it | `test_low_is_at_the_number_not_under_it` |
 | No timezone set | Asked before the first count | `test_the_timezone_comes_before_the_first_count` `test_a_new_store_with_no_timezone` |
 

@@ -1303,7 +1303,9 @@ Departments and Chart of accounts) does the same thing in the same way;
 | Empty lists | a title with no full stop, one sentence of what to do, the button. A list that never had anything shows no search or filters over it |
 | A picker of a list | `<PickOrAdd>`; nothing picked reads "— Select —" |
 | What is needed | the star alone (`required`); a box without one may stay empty, and says no "(optional)" |
-| Column names | UPC, Item, Department, Category, Price group, Vendor, Price, Cost of one, Quantity, Units in a case, Invoice number, Total. One word for one thing on every page; no "Qty", "#" or "no." (the register's own "POS no" is Gilbarco's) |
+| Column names | UPC, Item, Department, Category, Price group, Vendor, Quantity, Units in a case, Invoice number, Total (of an invoice). One word for one thing on every page; no "Qty", "#" or "no." (the register's own "POS no" is Gilbarco's) |
+| What an item costs and sells for | **Unit cost**, **Case cost**, **Case discount**, **Total cost** (of a line), **Retail price**, **Margin %**, **Profit** (owner, 2026-12-29: "cost, price, retail price jo bhi sahi naming convention ha"). Never "Price", "Cost" or "Margin" alone, "Cost of one", "Sells at" or "You charge". Margin is the percent of the retail price; percent of the cost is a markup, and is shown nowhere |
+| Price and margin boxes | side by side, each fills the other (`<MarginInput>`); without a cost the margin box waits and says for what. A price ending in 9 is offered, never put in by itself |
 
 ## 8. Access — no access, no control
 
@@ -1843,6 +1845,8 @@ always the same Spanish word):
 | Pair / Unpair (TV) | Vincular / Desvincular |
 | Register (POS) / Tenders / Void | Caja / Formas de pago / Anular |
 | Price book / Vendor / UPC | Lista de precios / Proveedor / UPC |
+| Unit cost / Case cost / Case discount / Total cost | Costo unitario / Costo por caja / Descuento por caja / Costo total |
+| Retail price / Margin % / Total retail | Precio de venta / Margen % / Venta total |
 | Superadmin | Superusuario |
 | Claim / Release (ticket) | Tomar / Soltar |
 | Two-factor (2FA) / Recovery code | Verificación en dos pasos / Código de recuperación |

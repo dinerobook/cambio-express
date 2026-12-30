@@ -435,6 +435,8 @@ class PurchaseInvoiceLine(Base):
     # is only a number here: one deleted since is asked for again.
     new_code          = Column(String(CODE_LENGTH), nullable=False, default="", server_default="")
     new_department_id = Column(Integer, nullable=True)
+    # On the line of an item the store has: the retail price somebody
+    # typed for it here, which it gets at Verify. NULL = nobody did.
     new_price_cents   = Column(BigInteger, nullable=True)
     # Quantity can be fractional (weighted goods, split cases) —
     # Float like gallons/hourly_rate: a measure, not money.
@@ -458,9 +460,12 @@ class PurchaseInvoiceLine(Base):
     )
     unit_cost_cents = Column(BigInteger, nullable=False, default=0)
     unit_cost       = DollarView("unit_cost_cents")
+    # What the vendor takes off each of them, as the paper prints it.
+    discount_cents  = Column(BigInteger, nullable=False, default=0, server_default="0")
+    discount        = DollarView("discount_cents")
     # Stored (not derived) so the operator can key the printed
     # extended amount even when it rounds differently than
-    # quantity × unit cost.
+    # quantity × (unit cost − discount).
     line_total_cents = Column(BigInteger, nullable=False, default=0)
     line_total       = DollarView("line_total_cents")
 

@@ -183,7 +183,7 @@ function ItemsTab({ add }: { add: ReactNode }) {
       csv: (i) => i.category_name },
     { key: "vendor", header: t("inv.colVendor"), render: (i) => i.vendor_name || "—", csv: (i) => i.vendor_name },
     {
-      key: "price", header: t("posTx.colPrice"), align: "right", sortKey: "price", sortFirst: "desc",
+      key: "price", header: t("item.retailPrice"), align: "right", sortKey: "price", sortFirst: "desc",
       render: (i) => fmtMoney2(i.price),
       csv: (i) => csvMoney(i.price),
     },

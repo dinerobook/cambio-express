@@ -99,7 +99,7 @@ describe("Prices to check", () => {
     const calls = open();
     const cola = (await screen.findByText("Cola 12oz")).closest("tr")!;
     expect(cola).toHaveTextContent("was $1.20");
-    expect(within(cola).getByLabelText("New price of Cola 12oz")).toHaveValue("2.49");
+    expect(within(cola).getByLabelText("New retail price of Cola 12oz")).toHaveValue("2.49");
     await userEvent.click(within(cola).getByRole("button", { name: "Use $2.49" }));
     expect(await screen.findByText("Cola 12oz is now $2.49.")).toBeInTheDocument();
     // One decision for the whole price group.

@@ -86,6 +86,7 @@ const loaded = (invoice: InvoiceDetail | undefined, over = {}) => ({
 });
 const answer = (over: Partial<InvoiceDetail> = {}, more = {}) => ({
   invoice: invoiceDetail(over), items_cost_updated: 0, prices_to_check: 0,
+  prices_changed: 0,
   verified_now: false, ...more,
 });
 
@@ -132,6 +133,10 @@ const button = (name: string | RegExp) => screen.getByRole("button", { name });
 /** A box by its label, without the label's "*" and the box's "$". */
 const box = (name: string) => screen.getByLabelText<HTMLInputElement>(
   (text) => text.replace(/[*$]$/, "") === name, { selector: "input, select, textarea" },
+);
+/** What the paper says it cost: of a case, of one, or of a charge. */
+const costBox = (name: string) => screen.getByLabelText<HTMLInputElement>(
+  (text) => ["Case cost", "Unit cost", "Cost"].some((label) => text === `${name}: ${label}`),
 );
 const quantity = (name: string) => box(`How many of ${name}`);
 /** The invoice's lines, top to bottom. */
@@ -188,7 +193,7 @@ describe("entering a paper invoice", () => {
     await scan(user, MILK.pos_code);
     expect(quantity("Cola 12oz")).toHaveValue("2");
     expect(screen.getByText("Items (2)")).toBeInTheDocument();
-    await type(user, box("Milk: cost"), "2.25");
+    await type(user, costBox("Milk"), "2.25");
     await user.type(box("Tax on the paper"), "1.15");
     expect(screen.getByText("Adds up to").parentElement).toHaveTextContent("$44.20");
     await type(user, box("Total on the paper"), "44.20");
@@ -239,7 +244,7 @@ describe("entering a paper invoice", () => {
     await scan(user, COLA);
     await user.click(button("+ Add delivery, deposit or other charge"));
     await user.type(await screen.findByLabelText("What the charge is for"), "Delivery");
-    await user.type(box("Delivery: cost"), "4.5");
+    await user.type(costBox("Delivery"), "4.5");
     await user.click(button("Sent back"));
     await scan(user, MILK.pos_code);
     await user.type(box("Total on the paper"), "22.80");
@@ -409,15 +414,15 @@ describe("step by step", () => {
     for (const code of [COLA, COLA, COLA, MILK.pos_code, NEW]) await scan(user, code);
     await waitFor(() => expect(lines()).toHaveLength(3));
     expect(quantity("Cola 12oz")).toHaveValue("3");
-    expect(screen.queryByLabelText("Cola 12oz: cost")).toBeNull();
+    expect(screen.queryByLabelText("Cola 12oz: Case cost")).toBeNull();
     expect(lines().map((line) => /Case|Each/.exec(line.textContent ?? "")?.[0]))
       .toEqual(["Case", "Each", "Case"]);
     expect(screen.getByText("3 items").parentElement).toHaveTextContent("4 cases, 1 piece");
 
     await user.click(button("Next: check the list"));
     expect(screen.getByText("Step 3: check the list, then save")).toBeInTheDocument();
-    expect(box("Cola 12oz: cost")).toHaveValue("20.40");
-    expect(box("Cola 12oz: total")).toHaveValue("61.20");
+    expect(costBox("Cola 12oz")).toHaveValue("20.40");
+    expect(box("Cola 12oz: Total cost")).toHaveValue("61.20");
     expect(box("Vendor")).toHaveValue("3");
     expect(button(`${NEW}: add as a new item`)).toBeInTheDocument();
     await user.click(button("Save"));
@@ -438,7 +443,7 @@ describe("step by step", () => {
     let dialog = await popup();
     await user.type(field(dialog, "Item name"), "Chips");
     await user.selectOptions(field(dialog, "Department"), "4");
-    await user.type(field(dialog, "Sells at"), "2");
+    await user.type(field(dialog, "Retail price"), "2");
     await user.click(dialog.getByRole("button", { name: "Done" }));
     // Still scanning, and its button is where the cursor is.
     await waitFor(() => expect(button("Chips: change")).toHaveFocus());
@@ -521,7 +526,7 @@ describe("step by step", () => {
     await user.click(button("Next: check the list"));
     expect(lines()).toHaveLength(0);
     answerCola(scanOf({ code: COLA, item: ITEM }));
-    await waitFor(() => expect(box("Cola 12oz: cost")).toHaveValue("20.40"));
+    await waitFor(() => expect(costBox("Cola 12oz")).toHaveValue("20.40"));
     await user.click(await screen.findByRole("button", { name: "Try again" }));
     await waitFor(() => expect(quantity("Milk")).toHaveValue("1"));
   });
@@ -561,14 +566,14 @@ describe("step by step", () => {
   it("a saved one opens whole, and can be scanned on to", async () => {
     const user = start();
     openSaved();
-    expect(box("Cola 12oz: cost")).toHaveValue("20.40");
+    expect(costBox("Cola 12oz")).toHaveValue("20.40");
     expect(screen.queryByText(/^Step /)).toBeNull();
     await user.click(button("Scan many at once"));
     await scan(user, COLA);
     await waitFor(() => expect(quantity("Cola 12oz")).toHaveValue("3"));
     expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
     await user.click(button("Next: check the list"));
-    expect(box("Cola 12oz: total")).toHaveValue("61.20");
+    expect(box("Cola 12oz: Total cost")).toHaveValue("61.20");
   });
 });
 
@@ -584,11 +589,11 @@ describe("the scan box", () => {
     expect(quantity(NEW)).toHaveValue("2");
     expect(screen.getByText("1 new item to finish")).toBeInTheDocument();
     // Its price may wait; none is no price of $0.
-    await type(user, box(`${NEW}: cost`), "24");
+    await type(user, costBox(NEW), "24");
     await type(user, box(`${NEW}: how many in a case`), "12");
     const line = quantity(NEW).closest("li")!;
-    expect(line).toHaveTextContent("One costs $2.00");
-    expect(line).not.toHaveTextContent("sells at");
+    expect(line).toHaveTextContent("Unit cost $2.00");
+    expect(line).not.toHaveTextContent("Profit on one");
   });
 
   it("finds an item by a part of its name and takes the first with Enter", async () => {
@@ -703,7 +708,7 @@ describe("the scan box", () => {
       await user.click(button("+ Add new item"));
       const dialog = await popup();
       await user.type(field(dialog, "Item name"), "Blue cup");
-      await user.type(field(dialog, "Sells at"), "1.5");
+      await user.type(field(dialog, "Retail price"), "1.5");
       await user.type(field(dialog, "UPC"), "101{Enter}");
       await waitFor(() => expect(lines()).toHaveLength(1));
       await user.click(button("Save"));
@@ -906,13 +911,13 @@ describe("the scan box", () => {
     await scan(user, COLA);
     await type(user, quantity("Cola 12oz"), "3");
     // Three for $34.00: a case is $11.3333…, shown as 11.33.
-    await type(user, box("Cola 12oz: total"), "34");
-    await user.click(box("Cola 12oz: cost"));
+    await type(user, box("Cola 12oz: Total cost"), "34");
+    await user.click(costBox("Cola 12oz"));
     pause();
     await user.keyboard(`${MILK.pos_code}{Enter}`);
     await waitFor(() => expect(lines()).toHaveLength(2));
     expect(scanBox()).toHaveFocus();
-    expect(box("Cola 12oz: cost")).toHaveValue("11.33");
+    expect(costBox("Cola 12oz")).toHaveValue("11.33");
     await user.type(box("Total on the paper"), "20.40");
     pause();
     await user.keyboard(`${MILK.pos_code}{Enter}`);
@@ -1173,7 +1178,7 @@ describe("a credit memo", () => {
     const user = start();
     signInAs({ without: ["purchases_verify.update"] });
     memo(-1.65, -42.45, { verified_at: "2026-10-02T15:00:00Z" });
-    await type(user, box("Cola 12oz: cost"), "20.80");
+    await type(user, costBox("Cola 12oz"), "20.80");
     await type(user, box("Tax on the paper"), "1.70");
     await type(user, box("Total on the paper"), "42.50");
     await user.click(button("Save"));
@@ -1379,11 +1384,12 @@ describe("the lines", () => {
     const user = start();
     openNew();
     await scan(user, COLA);
-    await type(user, box("Cola 12oz: cost"), "24");
+    await type(user, costBox("Cola 12oz"), "24");
     const line = quantity("Cola 12oz").closest("li")!;
-    expect(line).toHaveTextContent("One costs $1.00");
-    expect(line).toHaveTextContent("▲ was $0.85");
-    expect(line).toHaveTextContent("margin 50%");
+    expect(line).toHaveTextContent("Unit cost $1.00");
+    expect(line).toHaveTextContent("▲ went up, was $0.85");
+    // $1.99 less $1.00.
+    expect(box("Cola 12oz: Margin %")).toHaveValue("49.75");
     await user.selectOptions(box("Cola 12oz: bought by"), "each");
     expect(screen.queryByLabelText("Cola 12oz: how many in a case")).toBeNull();
   });
@@ -1392,15 +1398,15 @@ describe("the lines", () => {
     const user = start();
     openNew();
     await scan(user, MILK.pos_code);
-    await type(user, box("Milk: cost"), "0");
+    await type(user, costBox("Milk"), "0");
     await user.selectOptions(box("Milk: bought by"), "case");
     const line = quantity("Milk").closest("li")!;
     // One thing asked at a time: the cost first.
     expect(line).toHaveTextContent("Type the cost or the total from the paper");
-    await type(user, box("Milk: cost"), "24");
+    await type(user, costBox("Milk"), "24");
     expect(line).toHaveTextContent("Type how many are in a case");
     await type(user, box("Milk: how many in a case"), "12");
-    expect(line).toHaveTextContent("One costs $2.00");
+    expect(line).toHaveTextContent("Unit cost $2.00");
     await user.click(button("Save"));
     await waitFor(() => expect(createInvoice.mock.calls[0][0].lines).toEqual([
       expect.objectContaining({ item_id: 10, buy_unit: "case", units_per_case: 12, unit_cost: 24 }),
@@ -1433,14 +1439,14 @@ describe("the lines", () => {
     const user = start();
     openNew();
     await scan(user, COLA);
-    const cost = box("Cola 12oz: cost").value;
-    await user.click(box("Cola 12oz: cost"));
+    const cost = costBox("Cola 12oz").value;
+    await user.click(costBox("Cola 12oz"));
     await user.keyboard(MILK.pos_code.slice(0, 5));
     pause();
     await user.keyboard(`${MILK.pos_code.slice(5)}{Enter}`);
     expect(await screen.findByRole("button", { name: "Remove Milk" })).toBeInTheDocument();
     expect(lines()).toHaveLength(2);
-    expect(box("Cola 12oz: cost")).toHaveValue(cost);
+    expect(costBox("Cola 12oz")).toHaveValue(cost);
   });
 
   it("a computer that stops at every digit leaves the cost, and what was answered meanwhile", async () => {
@@ -1448,11 +1454,11 @@ describe("the lines", () => {
     const user = start();
     openNew();
     await scan(user, COLA);
-    const cost = box("Cola 12oz: cost").value;
+    const cost = costBox("Cola 12oz").value;
     // The same item under another number: this one is looked up.
     lookupScanCode.mockImplementationOnce(() => new Promise((done) => { answerIt = done; }));
     await scan(user, "4900001000");
-    await user.click(box("Cola 12oz: cost"));
+    await user.click(costBox("Cola 12oz"));
     pause();
     for (const [i, digit] of [...MILK.pos_code].entries()) {
       await user.keyboard(digit);
@@ -1462,7 +1468,7 @@ describe("the lines", () => {
     await user.keyboard("{Enter}");
     expect(await screen.findByRole("button", { name: "Remove Milk" })).toBeInTheDocument();
     expect(lines()).toHaveLength(2);
-    expect(box("Cola 12oz: cost")).toHaveValue(cost);
+    expect(costBox("Cola 12oz")).toHaveValue(cost);
     expect(quantity("Cola 12oz")).toHaveValue("2");
   });
 
@@ -1481,13 +1487,13 @@ describe("the lines", () => {
     const user = start();
     openNew();
     await scan(user, COLA);
-    await user.click(box("Cola 12oz: cost"));
+    await user.click(costBox("Cola 12oz"));
     await user.keyboard("30");
-    expect(box("Cola 12oz: cost")).toHaveValue("30");
+    expect(costBox("Cola 12oz")).toHaveValue("30");
     // The next click is to change one digit.
-    await user.click(box("Cola 12oz: cost"));
+    await user.click(costBox("Cola 12oz"));
     await user.keyboard(".5");
-    expect(box("Cola 12oz: cost")).toHaveValue("30.5");
+    expect(costBox("Cola 12oz")).toHaveValue("30.5");
     // Words are not marked.
     await user.click(button("+ Add delivery, deposit or other charge"));
     await user.type(box("What the charge is for"), "Fuel");
@@ -1501,12 +1507,18 @@ describe("the lines", () => {
     const user = start();
     openNew();
     await scan(user, COLA);
-    await user.click(box("Cola 12oz: cost"));
+    await user.click(costBox("Cola 12oz"));
     await user.keyboard("{Enter}");
-    expect(box("Cola 12oz: total")).toHaveFocus();
+    expect(box("Cola 12oz: Case discount")).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(box("Cola 12oz: Total cost")).toHaveFocus();
     // What is typed there takes the place of what stood in it.
-    const { selectionStart, selectionEnd, value } = box("Cola 12oz: total");
+    const { selectionStart, selectionEnd, value } = box("Cola 12oz: Total cost");
     expect([selectionStart, selectionEnd]).toEqual([0, value.length]);
+    await user.keyboard("{Enter}");
+    expect(box("Cola 12oz: Retail price")).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(box("Cola 12oz: Margin %")).toHaveFocus();
     await user.keyboard("{Enter}");
     expect(scanBox()).toHaveFocus();
   });
@@ -1518,7 +1530,7 @@ describe("the lines", () => {
     // Ready to type what it is for.
     await waitFor(() => expect(box("What the charge is for")).toHaveFocus());
     await user.type(await screen.findByLabelText("What the charge is for"), "Delivery");
-    await user.type(box("Delivery: cost"), "4.5");
+    await user.type(costBox("Delivery"), "4.5");
     await user.click(button("Save"));
     await waitFor(() => expect(createInvoice.mock.calls[0][0].lines).toEqual([
       expect.objectContaining({
@@ -1531,7 +1543,7 @@ describe("the lines", () => {
     const user = start();
     openNew();
     await user.click(button("+ Add delivery, deposit or other charge"));
-    await user.type(box("Charge: cost"), "4.5");
+    await user.type(costBox("Charge"), "4.5");
     await user.click(button("Remove Charge"));
     expect(await screen.findByText("Charge removed.")).toBeInTheDocument();
     await scan(user, NEW);
@@ -1564,7 +1576,7 @@ describe("for store use", () => {
     // Nothing about a case, a department or a price.
     expect(screen.queryByLabelText("Paper bags: bought by")).toBeNull();
     expect(screen.queryByText(/new item to finish/)).toBeNull();
-    await user.type(box("Paper bags: total"), "20");
+    await user.type(box("Paper bags: Total cost"), "20");
     await user.click(button("Save"));
     await waitFor(() => expect(createInvoice.mock.calls[0][0].lines).toEqual([
       expect.objectContaining({
@@ -1579,7 +1591,7 @@ describe("for store use", () => {
     openNew();
     await scan(user, COLA);
     await user.click(button(ADD));
-    await user.type(box("For store use: cost"), "4");
+    await user.type(costBox("For store use"), "4");
     await user.click(button("Remove For store use"));
     expect(await screen.findByText("For store use removed.")).toBeInTheDocument();
     await user.click(button(ADD));
@@ -1642,7 +1654,7 @@ describe("for store use", () => {
     })] });
     expect(mark()).toBeChecked();
     expect(box("What it is")).toHaveValue("Bags");
-    expect(box("Bags: total")).toHaveValue("20.00");
+    expect(box("Bags: Total cost")).toHaveValue("20.00");
   });
 });
 
@@ -1651,7 +1663,7 @@ describe("new items", () => {
     const user = start();
     openNew();
     await scan(user, NEW);
-    await type(user, box(`${NEW}: total`), "18");
+    await type(user, box(`${NEW}: Total cost`), "18");
     await user.click(button("Save and verify"));
     // The popup of the first one opens; behind it the bar says why.
     const dialog = await popup();
@@ -1663,7 +1675,7 @@ describe("new items", () => {
     await user.type(field(dialog, "Item name"), "Spark 16oz");
     expect(dialog.getByText("Pick a department.")).toBeInTheDocument();
     await user.selectOptions(field(dialog, "Department"), "2");
-    await user.type(field(dialog, "Sells at"), "2.49");
+    await user.type(field(dialog, "Retail price"), "2.49");
     await user.click(dialog.getByRole("button", { name: "Done" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(button("Spark 16oz: change")).toHaveFocus();
@@ -1678,7 +1690,7 @@ describe("new items", () => {
     // Only the box that is asked for is in red, until it is filled.
     const inCase = box("Spark 16oz: how many in a case");
     expect(inCase).toBeInvalid();
-    expect(box("Spark 16oz: cost")).toBeValid();
+    expect(costBox("Spark 16oz")).toBeValid();
     await user.type(inCase, "6");
     expect(inCase).toBeValid();
     await user.clear(inCase);
@@ -1696,20 +1708,20 @@ describe("new items", () => {
     openNew();
     await scan(user, NEW);
     await type(user, box(`${NEW}: how many in a case`), "12");
-    await type(user, box(`${NEW}: cost`), "18");
+    await type(user, costBox(NEW), "18");
     await openItem(user, NEW);
     const dialog = await popup();
     expect(dialog.getByText(NEW)).toBeInTheDocument();
     await user.type(field(dialog, "Item name"), "Spark 16oz");
-    await user.type(field(dialog, "Sells at"), "3");
-    expect(dialog.getByText(/One costs/)).toHaveTextContent("One costs $1.50");
-    expect(dialog.getByText(/margin/)).toHaveTextContent("margin 50%");
+    await user.type(field(dialog, "Retail price"), "3");
+    expect(dialog.getByText(/^Unit cost/)).toHaveTextContent("Unit cost $1.50");
+    expect(field(dialog, "Margin %")).toHaveValue("50.00");
     // Not all of it: what was typed stays, and the line still asks.
     await user.click(dialog.getByRole("button", { name: "Finish later" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(quantity("Spark 16oz")).toHaveValue("1");
     await openItem(user, "Spark 16oz");
-    expect(field(await popup(), "Sells at")).toHaveValue("3.00");
+    expect(field(await popup(), "Retail price")).toHaveValue("3.00");
   });
 
   it("one after the other, down the list and round to the first", async () => {
@@ -1730,7 +1742,7 @@ describe("new items", () => {
       await waitFor(() => expect(field(dialog, "Item name")).toHaveFocus());
       await user.keyboard(name);
       await user.selectOptions(field(dialog, "Department"), "4");
-      await user.type(field(dialog, "Sells at"), "2");
+      await user.type(field(dialog, "Retail price"), "2");
       await user.click(dialog.getByRole("button", { name: more ? "Next new item" : "Done" }));
     };
     await fill(NEW, "Chips", true);
@@ -1767,7 +1779,7 @@ describe("new items", () => {
     const user = start();
     openNew();
     await scan(user, NEW);
-    await type(user, box(`${NEW}: cost`), "18");
+    await type(user, costBox(NEW), "18");
     await openItem(user, NEW);
     const name = field(await popup(), "Item name");
     await user.type(name, "Chips");
@@ -1783,7 +1795,7 @@ describe("new items", () => {
     expect(name).toHaveValue("Chips");
     await user.click((await popup()).getByRole("button", { name: "Finish later" }));
     await waitFor(() => expect(quantity("Chips")).toHaveValue("3"));
-    expect(box("Chips: cost")).toHaveValue("18.00");
+    expect(costBox("Chips")).toHaveValue("18.00");
   });
 
   it("adds the department it belongs to, and picks it", async () => {
@@ -1854,13 +1866,13 @@ describe("new items", () => {
     openNew();
     await scan(user, NEW);
     await openItem(user, NEW);
-    let dialog = await popup();
-    fireEvent.change(field(dialog, "Sells at"), { target: { value: "01234565" } });
+    const dialog = await popup();
+    fireEvent.change(field(dialog, "Retail price"), { target: { value: "01234565" } });
     await user.click(dialog.getByRole("button", { name: "Finish later" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await user.click(button("Save"));
-    dialog = await popup();
-    expect(dialog.getByText("Check this amount.")).toBeInTheDocument();
+    expect(screen.getByText("Check this amount.")).toBeInTheDocument();
+    expect(box(`${NEW}: Retail price`)).toBeInvalid();
     expect(createInvoice).not.toHaveBeenCalled();
   });
 
@@ -1982,7 +1994,7 @@ describe("against the paper", () => {
     openNew();
     await scan(user, COLA);
     await scan(user, MILK.pos_code);
-    await type(user, box("Milk: cost"), "2");
+    await type(user, costBox("Milk"), "2");
     // The paper takes the cola off: 2 − 20.40.
     await user.type(box("Total on the paper"), "-18.4");
     await user.tab();
@@ -2302,7 +2314,7 @@ describe("a saved invoice", () => {
     const user = start();
     openSaved({ verified_at: "2026-10-02T15:00:00Z" });
     await scan(user, MILK.pos_code);
-    await type(user, box("Milk: cost"), "2.50");
+    await type(user, costBox("Milk"), "2.50");
     // What it had cost is today's price book for the new one alone.
     expect(quantity("Milk").closest("li")).toHaveTextContent("was $2.10");
     expect(quantity("Cola 12oz").closest("li")).not.toHaveTextContent(/was/);
@@ -2356,7 +2368,14 @@ describe("a saved invoice", () => {
     openSaved();
     await type(user, quantity("Cola 12oz"), "3");
     expect(screen.queryByText(moves)).toBeNull();
-    expect(screen.queryByRole("link", { name: "Cola 12oz" })).toBeNull();
+  });
+
+  it("an item's name goes to its own page, and asks first when something is not saved", async () => {
+    const user = start();
+    openSaved();
+    await type(user, quantity("Cola 12oz"), "3");
+    await user.click(screen.getByRole("link", { name: "Cola 12oz" }));
+    expect(await screen.findByRole("dialog")).toHaveTextContent(/Leave without saving/);
   });
 
   it("without the Verify box a correction goes back to To verify", async () => {
@@ -2390,7 +2409,7 @@ describe("a saved invoice", () => {
     await openItem(start(), "Spark 16oz");
     const dialog = await popup();
     expect(field(dialog, "Item name")).toHaveValue("Spark 16oz");
-    expect(field(dialog, "Sells at")).toHaveValue("2.49");
+    expect(field(dialog, "Retail price")).toHaveValue("2.49");
     expect(field(dialog, "Department")).toHaveValue("");
   });
 

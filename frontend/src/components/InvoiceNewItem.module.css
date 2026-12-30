@@ -18,3 +18,11 @@
 
 /* The form's own gap stands around it. */
 .note { margin: 0; }
+
+/* The retail price and, once the cost is known, its margin. */
+.price {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
+  gap: 0.9rem;
+  align-items: start;
+}

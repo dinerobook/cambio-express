@@ -232,7 +232,7 @@ describe("PriceBook", () => {
     expect(useItems).toHaveBeenLastCalledWith(expect.objectContaining({
       sort: "name", dir: "asc", page: 1, perPage: 50,
     }));
-    await userEvent.click(screen.getByRole("button", { name: /^Price/ }));
+    await userEvent.click(screen.getByRole("button", { name: /^Retail price/ }));
     expect(useItems).toHaveBeenLastCalledWith(
       expect.objectContaining({ sort: "price", dir: "desc", page: 1 }),
     );
@@ -300,7 +300,7 @@ describe("PriceBook", () => {
     expect(screen.getByText("Soda 20 oz").closest("tr")).toHaveTextContent("$2.29");
     await userEvent.click(screen.getByRole("button", { name: "+ Add price group" }));
     const dialog = within(await screen.findByRole("dialog", { name: "Add price group" }));
-    expect(dialog.queryByLabelText(/^Price of every item/)).toBeNull();
+    expect(dialog.queryByLabelText(/^Retail price of every item/)).toBeNull();
     await userEvent.type(dialog.getByLabelText(/^Price group name/), "Chips");
     await userEvent.click(dialog.getByRole("button", { name: "Add price group" }));
     await waitFor(() => expect(savePriceGroup).toHaveBeenCalledWith(null, { name: "Chips" }));

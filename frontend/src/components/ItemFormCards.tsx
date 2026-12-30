@@ -9,13 +9,13 @@ import { canDo } from "../lib/access";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import { taxText } from "../lib/departmentTypes";
 import { goalOf, type Follows, type ItemDraft } from "../lib/itemForm";
-import {
-  costFromCase, marginOf, priceForMargin, suggestedPrice,
-} from "../lib/itemPrice";
+import { getDisplayTimezone } from "../lib/datetime";
+import { costFromCase, marginOf, suggestedPrice } from "../lib/itemPrice";
 import { FindItem } from "./FindItem";
+import { MarginInput } from "./MarginInput";
 import { PickOrAdd } from "./PickOrAdd";
 import {
-  Alert, Button, Card, Checkbox, CopyButton, Disclosure, Field, InfoList,
+  Alert, AppLink, Button, Card, Checkbox, CopyButton, Disclosure, Field, InfoList,
   InfoRow, Input, MoneyInput, Section, Select,
 } from "./ui";
 import styles from "./ItemFormCards.module.css";
@@ -42,7 +42,7 @@ export type AddingList = "category" | "group" | "vendor" | "department";
 
 export function ItemDetailsCard({
   d, set, departments, categories, groups, vendors, onAdd,
-  onCode, onCodeDone, codeError,
+  onCode, onCodeDone, codeError, isNew,
 }: CardProps & {
   departments: Department[] | undefined;
   categories: Category[];
@@ -53,6 +53,8 @@ export function ItemDetailsCard({
   /** Left, or Enter in it (`onward`). */
   onCodeDone: (onward: boolean) => void;
   codeError: ReactNode;
+  /** Not in the price book yet: its first count is asked here too. */
+  isNew: boolean;
 }) {
   useT(); // re-render on a language switch
   const noDepartments = departments != null && departments.length === 0;
@@ -108,8 +110,8 @@ export function ItemDetailsCard({
           <PickOrAdd
             label={t("item.priceGroup")} value={d.priceGroupId}
             onChange={(priceGroupId) => {
-              // The items of a group cost the same: joining one takes
-              // its price.
+              // The items of a group sell at the same price: joining one
+              // takes it.
               const joined = groups.find((g) => String(g.id) === priceGroupId);
               set({
                 priceGroupId,
@@ -128,6 +130,20 @@ export function ItemDetailsCard({
             rows={vendors}
             none={t("pb.noneOption")} add={t("pb.addVendor")} onAdd={() => onAdd("vendor")}
           />
+          <Field label={t("item.vendorNumber")} hint={t("item.vendorNumberHint")}>
+            <Input
+              type="text" value={d.itemNumber} maxLength={40}
+              onChange={(e) => set({ itemNumber: e.target.value })}
+            />
+          </Field>
+          <Field label={t("item.size")}>
+            <Input
+              type="text" value={d.size} maxLength={40}
+              placeholder={t("item.sizeExample")}
+              onChange={(e) => set({ size: e.target.value })}
+            />
+          </Field>
+          {isNew && d.packId == null && <InStockNow d={d} set={set} />}
         </div>
         <Disclosure summary={t("item.moreDetails")}>
           <div className={styles.grid}>
@@ -136,13 +152,6 @@ export function ItemDetailsCard({
                 type="text" value={d.receiptName} maxLength={160}
                 placeholder={t("item.receiptNameSame")}
                 onChange={(e) => set({ receiptName: e.target.value })}
-              />
-            </Field>
-            <Field label={t("item.size")}>
-              <Input
-                type="text" value={d.size} maxLength={40}
-                placeholder={t("item.sizeExample")}
-                onChange={(e) => set({ size: e.target.value })}
               />
             </Field>
             <Field label={t("item.unit")}>
@@ -154,12 +163,6 @@ export function ItemDetailsCard({
                   <option key={u} value={u}>{t(`item.unit.${u}`)}</option>
                 ))}
               </Select>
-            </Field>
-            <Field label={t("item.vendorNumber")}>
-              <Input
-                type="text" value={d.itemNumber} maxLength={40}
-                onChange={(e) => set({ itemNumber: e.target.value })}
-              />
             </Field>
             <PackOf d={d} set={set} />
             {d.packId == null && (
@@ -177,6 +180,29 @@ export function ItemDetailsCard({
   );
 }
 
+/** How many there are of a new item: its first count, taken with the
+ *  same Save. A count and the register's sales are matched by the minute,
+ *  so a store without a timezone picks that first. */
+function InStockNow({ d, set }: CardProps) {
+  const canCount = getDisplayTimezone() != null;
+  return (
+    <Field
+      label={t("item.inStock")}
+      hint={canCount ? t("item.inStockHint") : (
+        <>
+          {t("item.inStockTimezone")}{" "}
+          <AppLink to="/settings/general">{t("count.timezoneSet")}</AppLink>
+        </>
+      )}
+    >
+      <Input
+        type="text" inputMode="numeric" value={d.inStock} disabled={!canCount}
+        onChange={(e) => set({ inStock: digits(e.target.value) })}
+      />
+    </Field>
+  );
+}
+
 // ── Price details ────────────────────────────────────────────
 
 export function PriceDetailsCard({
@@ -188,10 +214,6 @@ export function PriceDetailsCard({
   group: PriceGroup | undefined;
 }) {
   useT(); // re-render on a language switch
-  // The margin as typed, while typed: the price it makes is a whole
-  // cent, so the real margin is a hair off and would jump under the
-  // person's hands.
-  const [marginTyped, setMarginTyped] = useState<number | null>(null);
   const units = Number(d.caseSize);
   const fromCase = costFromCase(units, d.caseCost, d.caseDiscount);
   const margin = marginOf(d.price, d.cost);
@@ -200,8 +222,6 @@ export function PriceDetailsCard({
   const goalMet = margin != null && goal > 0 && margin >= goal;
   const rebateMargin = d.caseRebate > 0 && units > 0
     ? marginOf(d.price, Math.max(d.cost - d.caseRebate / units, 0)) : null;
-
-
   const others = group == null ? 0
     : group.item_count - (savedPrice != null ? 1 : 0);
   const groupMoves = group != null && others > 0 && group.price != null
@@ -242,25 +262,16 @@ export function PriceDetailsCard({
         </div>
         <h3 className={styles.band}>{t("item.youCharge")}</h3>
         <div className={styles.thirds}>
-          <Field label={t("posTx.colPrice")} required={!d.priceRequired}>
+          <Field label={t("item.retailPrice")} required={!d.priceRequired}>
             <MoneyInput
               value={d.price} fullWidth required={!d.priceRequired}
               onChange={(price) => set({ price })}
             />
           </Field>
-          <div onBlur={() => setMarginTyped(null)}>
-            <MoneyInput
-              label={t("item.margin")} prefix="%" fullWidth allowNegative
-              value={marginTyped ?? Number((margin ?? 0).toFixed(2))}
-              disabled={d.cost <= 0}
-              hint={t(d.cost > 0 ? "item.marginHint" : "item.marginNeedsCost")}
-              onChange={(next) => {
-                setMarginTyped(next);
-                const price = priceForMargin(d.cost, next);
-                if (price != null) set({ price });
-              }}
-            />
-          </div>
+          <MarginInput
+            price={d.price} cost={d.cost} onPrice={(price) => set({ price })}
+            hint={t("item.marginHint")}
+          />
         </div>
         {groupMoves && group && (
           <Alert tone="warning">
@@ -282,7 +293,7 @@ export function PriceDetailsCard({
               onChange={(caseRebate) => set({ caseRebate })}
             />
             <MoneyInput
-              label={t("item.marginGoal")} prefix="%" fullWidth
+              label={t("item.marginGoal")} prefix="" fullWidth
               value={Number.parseFloat(d.marginGoal) || 0}
               onChange={(n) => set({ marginGoal: n > 0 ? String(n) : "" })}
               error={Number.parseFloat(d.marginGoal) >= 100
@@ -485,7 +496,7 @@ function ItemFinder({ label, hint, code: own, picked, onPick, onClear }: {
     setBusy(true);
     setError(null);
     try {
-      const { item } = await lookupScanCode(typed);
+      const { item } = await lookupScanCode(typed, true);
       if (item == null) setError(t("item.linkedMissing"));
       else take(item);
     } catch {
@@ -532,13 +543,13 @@ export function ItemSummary({ d }: { d: ItemDraft }) {
       <p className={styles.summaryName}>{d.name.trim() || t("item.newItem")}</p>
       <InfoList>
         <InfoRow
-          label={t("posTx.colPrice")} emphasis
+          label={t("item.retailPrice")} emphasis
           value={d.price > 0 ? money(d.price)
             : d.priceRequired ? t("item.atRegister") : "—"}
         />
         <InfoRow label={t("item.costOfOne")} money value={money(d.cost > 0 ? d.cost : null)} />
         <InfoRow label={t("item.profitOne")} money value={money(profit)} />
-        <InfoRow label={t("item.marginShort")} mono value={margin == null ? "—" : pct(margin)} />
+        <InfoRow label={t("item.margin")} mono value={margin == null ? "—" : pct(margin)} />
         <InfoRow
           label={t("item.profitCase")} money
           value={money(profit != null && units > 0 ? profit * units : null)}

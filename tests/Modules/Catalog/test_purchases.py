@@ -571,7 +571,9 @@ def test_a_deleted_carton_whose_single_becomes_a_carton(client, h, vendor, day):
 def test_a_case_of_a_line_that_is_opened_again(client, h, vendor, day):
     item = _add(client, h, "1", case_size=24, case_cost=30, case_discount=6)
     saved = _buy(client, h, vendor, day(), _each(item, 1, 0))
-    assert saved["invoice"]["lines"][0]["item_case_cost"] == 24
+    line = saved["invoice"]["lines"][0]
+    # As the paper prints it: the case, and what is taken off it.
+    assert (line["item_case_cost"], line["item_case_discount"]) == (30, 6)
 
 
 # ── Who, and whose ─────────────────────────────────────────

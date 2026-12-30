@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ItemPage from "./ItemPage";
 import type { ItemStock, ScanLookup } from "../api/catalog";
 import { setCurrentIdentity } from "../lib/auth";
+import { setDisplayTimezone } from "../lib/datetime";
 import { SEED_GROUPS, SEED_TYPES, seedSuggestion } from "../test/departmentTypes";
 import type { MockHandler, MockRequest } from "../test/fetchMock";
 import { callsTo, mockFetch } from "../test/fetchMock";
@@ -77,10 +78,8 @@ function open(at: string) {
   );
 }
 
-/** A box by how its label starts; "Price" is never "Price group". */
-const box = (label: string) => screen.getByLabelText(
-  label === "Price" ? /^Price(?! (group|at))/ : new RegExp(`^${label}`),
-);
+/** A box by how its label starts. */
+const box = (label: string) => screen.getByLabelText(new RegExp(`^${label}`));
 /** The box on top, which finds. */
 const scanBox = () => screen.getByLabelText(/^Scan an item/);
 /** A scanner puts the whole code in at once and presses Enter. */
@@ -95,8 +94,8 @@ async function fillItem(code: string, name: string, price: string) {
   await userEvent.click(box("Item name"));
   await userEvent.paste(name);
   await userEvent.selectOptions(box("Department"), "2");
-  await userEvent.clear(box("Price"));
-  await userEvent.type(box("Price"), price);
+  await userEvent.clear(box("Retail price"));
+  await userEvent.type(box("Retail price"), price);
 }
 /** A new carton of the item the lookup finds. */
 async function fillCarton(code: string, name: string, units = "10") {
@@ -131,7 +130,7 @@ describe("ItemPage: a new item", () => {
     expect(callsTo(calls, `POST ${API}/items`)).toHaveLength(0);
 
     await userEvent.selectOptions(box("Department"), "2");
-    await userEvent.type(box("Price"), "2.29");
+    await userEvent.type(box("Retail price"), "2.29");
     await userEvent.click(screen.getByRole("button", { name: "Add item" }));
     expect(await screen.findByText("the price book")).toBeInTheDocument();
     expect(body(calls, `POST ${API}/items`)).toMatchObject({
@@ -182,7 +181,7 @@ describe("ItemPage: a new item", () => {
     await screen.findByRole("option", { name: "Drinks" });
     await userEvent.type(box("Item name"), "Ice");
     await userEvent.selectOptions(box("Department"), "2");
-    await userEvent.type(box("Price"), "2");
+    await userEvent.type(box("Retail price"), "2");
     await userEvent.click(screen.getByRole("button", { name: "Add item" }));
     expect(box("UPC")).toBeInvalid();
     expect(box("UPC")).toBeRequired(); // the browser says so and goes there
@@ -201,7 +200,7 @@ describe("ItemPage: a new item", () => {
     };
     await fill("11111", "Cola");
     await userEvent.selectOptions(box("Department"), "2");
-    await userEvent.type(box("Price"), "2.29");
+    await userEvent.type(box("Retail price"), "2.29");
     await userEvent.click(screen.getByRole("button", { name: "Save and add another" }));
     await waitFor(() => expect(box("UPC")).toHaveValue(""));
     expect(box("Department")).toHaveValue("");
@@ -210,7 +209,7 @@ describe("ItemPage: a new item", () => {
     // Ticked now: the item just saved comes back, without its own name.
     await userEvent.click(screen.getByRole("checkbox", { name: /Repeat last values/ }));
     expect(box("Department")).toHaveValue("2");
-    expect(box("Price")).toHaveValue("2.29");
+    expect(box("Retail price")).toHaveValue("2.29");
     expect(box("Item name")).toHaveValue("");
     await fill("22222", "Diet cola");
     await userEvent.click(screen.getByRole("button", { name: "Save and add another" }));
@@ -231,13 +230,13 @@ describe("ItemPage: a new item", () => {
     open("/price-book/new");
     await screen.findByRole("option", { name: "Drinks" });
     await fillCarton("77", "Carton");
-    expect(box("Cost of one")).toHaveValue("61.00");
+    expect(box("Unit cost")).toHaveValue("61.00");
     if (typed) {
-      await userEvent.clear(box("Cost of one"));
-      await userEvent.type(box("Cost of one"), typed);
+      await userEvent.clear(box("Unit cost"));
+      await userEvent.type(box("Unit cost"), typed);
     } else {
       // Only looked at.
-      await userEvent.click(box("Cost of one"));
+      await userEvent.click(box("Unit cost"));
       await userEvent.tab();
     }
     await userEvent.click(screen.getByRole("button", { name: "Add item" }));
@@ -255,11 +254,11 @@ describe("ItemPage: a new item", () => {
     await screen.findByRole("option", { name: "Drinks" });
     await fillCarton("77", "Carton");
     if (units) await userEvent.type(box("Units in a case"), units);
-    expect(box("Cost of one")).toHaveValue("61.00");
+    expect(box("Unit cost")).toHaveValue("61.00");
     await userEvent.type(box("How many it holds"), "{Backspace}{Backspace}12");
-    expect(box("Cost of one")).toHaveValue("73.20");
+    expect(box("Unit cost")).toHaveValue("73.20");
     await userEvent.click(screen.getByText("Remove"));
-    expect(box("Cost of one")).toHaveValue("");
+    expect(box("Unit cost")).toHaveValue("");
   });
 
   it("repeats nothing that the last carton cost", async () => {
@@ -273,11 +272,11 @@ describe("ItemPage: a new item", () => {
     await fillCarton("77", "Carton");
     await userEvent.click(screen.getByRole("button", { name: "Save and add another" }));
     await waitFor(() => expect(box("UPC")).toHaveValue(""));
-    expect(box("Price")).toHaveValue("70.00");
-    expect(box("Cost of one")).toHaveValue("");
+    expect(box("Retail price")).toHaveValue("70.00");
+    expect(box("Unit cost")).toHaveValue("");
     single = { ...SINGLE, id: 13, pos_code: "89", name: "Other pack", cost: 4 };
     await fillCarton("78", "Other carton");
-    expect(box("Cost of one")).toHaveValue("40.00");
+    expect(box("Unit cost")).toHaveValue("40.00");
     await userEvent.click(screen.getByRole("button", { name: "Add item" }));
     await screen.findByText("the price book");
     expect(callsTo(calls, `POST ${API}/items`)[1].body).toMatchObject({
@@ -297,13 +296,13 @@ describe("ItemPage: a new item", () => {
     await fillItem("88", "Single pack", "2.29");
     await userEvent.type(box("Units in a case"), "24");
     await userEvent.type(box("Case cost"), "40.80");
-    expect(box("Cost of one")).toHaveValue("1.70");
+    expect(box("Unit cost")).toHaveValue("1.70");
     await userEvent.click(screen.getByRole("button", { name: "Save and add another" }));
     await waitFor(() => expect(box("UPC")).toHaveValue(""));
     added = true;
-    expect(box("Cost of one")).toHaveValue("1.70");
+    expect(box("Unit cost")).toHaveValue("1.70");
     await fillCarton("77", "Carton", units);
-    expect(box("Cost of one")).toHaveValue(units === "6" ? "10.20" : "20.40");
+    expect(box("Unit cost")).toHaveValue(units === "6" ? "10.20" : "20.40");
     await userEvent.click(screen.getByRole("button", { name: "Add item" }));
     await screen.findByText("the price book");
     expect(callsTo(calls, `POST ${API}/items`).map((c) => c.body)).toEqual([
@@ -320,7 +319,7 @@ describe("ItemPage: a new item", () => {
     await screen.findByRole("option", { name: "Drinks" });
     await userEvent.click(screen.getByRole("checkbox", { name: /Repeat last values/ }));
     await fillItem("71", "Cherry", "2.29");
-    await userEvent.type(box("Cost of one"), "1.70");
+    await userEvent.type(box("Unit cost"), "1.70");
     await userEvent.click(screen.getByRole("button", { name: "Save and add another" }));
     await waitFor(() => expect(box("UPC")).toHaveValue(""));
     await fillItem("72", "Vanilla", "2.29");
@@ -347,7 +346,7 @@ describe("ItemPage: a new item", () => {
     await screen.findByRole("heading", { level: 1 });
     expect(box("Units in a case")).toHaveValue(was);
     await userEvent.type(box("Units in a case"), keys);
-    expect(box("Cost of one")).toHaveValue(cost);
+    expect(box("Unit cost")).toHaveValue(cost);
     if (sent == null) {
       expect(screen.queryByText("Unsaved changes")).toBeNull();
       return;
@@ -366,10 +365,10 @@ describe("ItemPage: a new item", () => {
     open("/price-book/9");
     await screen.findByRole("heading", { level: 1 });
     await userEvent.type(box("Units in a case"), "{Backspace}{Backspace}12");
-    await userEvent.clear(box("Cost of one"));
-    await userEvent.type(box("Cost of one"), "1.65");
+    await userEvent.clear(box("Unit cost"));
+    await userEvent.type(box("Unit cost"), "1.65");
     await userEvent.type(box("Units in a case"), "{Backspace}{Backspace}20");
-    expect(box("Cost of one")).toHaveValue("1.65");
+    expect(box("Unit cost")).toHaveValue("1.65");
     await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await screen.findByText("the price book");
     expect(body(calls, `PUT ${API}/items/9`)).toEqual({
@@ -386,15 +385,15 @@ describe("ItemPage: a new item", () => {
     await fillCarton("77", "Carton");
     await userEvent.type(box("Units in a case"), "6");
     await userEvent.type(box("Case cost"), "387");
-    expect(box("Cost of one")).toHaveValue("64.50");
+    expect(box("Unit cost")).toHaveValue("64.50");
     await userEvent.type(box("Case cost"), "{Backspace}{Backspace}{Backspace}290");
-    expect(box("Cost of one")).toHaveValue("48.33");
+    expect(box("Unit cost")).toHaveValue("48.33");
     // Twelve in it, not ten: said while the case still says its cost.
     await userEvent.type(screen.getByLabelText(/^How many it holds/), "{Backspace}2");
-    expect(box("Cost of one")).toHaveValue("48.33");
+    expect(box("Unit cost")).toHaveValue("48.33");
     await userEvent.type(box("Case cost"), "{Backspace}".repeat(6));
     expect(box("Case cost")).toHaveValue("");
-    expect(box("Cost of one")).toHaveValue("73.20");
+    expect(box("Unit cost")).toHaveValue("73.20");
     await userEvent.click(screen.getByRole("button", { name: "Add item" }));
     await screen.findByText("the price book");
     expect(body(calls, `POST ${API}/items`)).toMatchObject({
@@ -409,11 +408,11 @@ describe("ItemPage: a new item", () => {
     open("/price-book/new");
     await screen.findByRole("option", { name: "Drinks" });
     await fillCarton("77", "Carton");
-    expect(box("Cost of one")).toHaveValue("61.00");
+    expect(box("Unit cost")).toHaveValue("61.00");
     await userEvent.type(box("Units in a case"), "6");
-    expect(box("Cost of one")).toHaveValue("61.00");
+    expect(box("Unit cost")).toHaveValue("61.00");
     await userEvent.type(box("Case cost"), "387");
-    expect(box("Cost of one")).toHaveValue("64.50");
+    expect(box("Unit cost")).toHaveValue("64.50");
     await userEvent.click(screen.getByRole("button", { name: "Add item" }));
     await screen.findByText("the price book");
     expect(body(calls, `POST ${API}/items`)).toMatchObject({
@@ -431,7 +430,7 @@ describe("ItemPage: a new item", () => {
     expect(box("Department")).not.toBeRequired();
     await userEvent.type(box("UPC"), "77");
     await userEvent.type(box("Item name"), "Coffee");
-    await userEvent.type(box("Price"), "1.5");
+    await userEvent.type(box("Retail price"), "1.5");
     await userEvent.click(screen.getByRole("button", { name: "Add item" }));
     await screen.findByText("the price book");
     expect(body(calls, `POST ${API}/items`)).toMatchObject({ pos_code: "77", department_id: null });
@@ -496,7 +495,7 @@ describe("ItemPage: a new item", () => {
     await userEvent.type(box("UPC"), "77");
     await userEvent.type(box("Item name"), "Coffee");
     await userEvent.selectOptions(box("Department"), "2");
-    await userEvent.type(box("Price"), "1.5");
+    await userEvent.type(box("Retail price"), "1.5");
     await userEvent.click(screen.getByRole("button", { name: "Add item" }));
     const reason = await screen.findByText(/already exists/);
     // The form is longer than the window: the reason comes into sight.
@@ -519,6 +518,80 @@ describe("ItemPage: a new item", () => {
     await waitFor(() => expect(box("Category")).toHaveValue("6"));
     expect(box("Item name")).toHaveValue("Cola");
     expect(callsTo(calls, `POST ${API}/items`)).toHaveLength(0);
+  });
+});
+
+describe("ItemPage: how many there are of a new item", () => {
+  it("a new item is counted with the same Save", async () => {
+    setDisplayTimezone("America/Chicago");
+    const calls = mockFetch(routes({ [`GET ${API}/products/lookup`]: lookup({}) }));
+    open("/price-book/new");
+    await screen.findByRole("option", { name: "Drinks" });
+    await fillItem("88", "Chips", "2");
+    await userEvent.type(box("In stock now"), "24x"); // figures only
+    expect(box("In stock now")).toHaveValue("24");
+    await userEvent.click(screen.getByRole("button", { name: "Save and add another" }));
+    await waitFor(() => expect(callsTo(calls, `POST ${API}/items`)).toHaveLength(1));
+    expect(body(calls, `POST ${API}/items`)).toMatchObject({ pos_code: "88", in_stock: 24 });
+    // The next one is another shelf: nobody counted it.
+    await waitFor(() => expect(box("Item name")).toHaveValue(""));
+    expect(box("In stock now")).toHaveValue("");
+    await fillItem("89", "Dip", "3");
+    await userEvent.click(screen.getByRole("button", { name: "Add item" }));
+    await screen.findByText("the price book");
+    expect((callsTo(calls, `POST ${API}/items`)[1].body as { in_stock: unknown }).in_stock).toBeNull();
+  });
+
+  it("none on the shelf is a count too", async () => {
+    setDisplayTimezone("America/Chicago");
+    const calls = mockFetch(routes());
+    open("/price-book/new");
+    await screen.findByRole("option", { name: "Drinks" });
+    await fillItem("88", "Chips", "2");
+    await userEvent.type(box("In stock now"), "0");
+    await userEvent.click(screen.getByRole("button", { name: "Add item" }));
+    await screen.findByText("the price book");
+    expect(body(calls, `POST ${API}/items`)).toMatchObject({ in_stock: 0 });
+  });
+
+  it("without a timezone Add item asks for it where the count goes", async () => {
+    setDisplayTimezone("");
+    const calls = mockFetch(routes());
+    open("/price-book/new");
+    await screen.findByRole("option", { name: "Drinks" });
+    expect(box("In stock now")).toBeDisabled();
+    expect(screen.getByRole("link", { name: "Pick the timezone" }))
+      .toHaveAttribute("href", "/settings/general");
+    // The item is added all the same.
+    await fillItem("88", "Chips", "2");
+    await userEvent.click(screen.getByRole("button", { name: "Add item" }));
+    await screen.findByText("the price book");
+    expect(body(calls, `POST ${API}/items`)).toMatchObject({ in_stock: null });
+  });
+
+  it("a carton has no count of its own", async () => {
+    setDisplayTimezone("America/Chicago");
+    const calls = mockFetch(routes({
+      [`GET ${API}/products/lookup`]: lookup({ 88: { item: SINGLE } }),
+    }));
+    open("/price-book/new");
+    await screen.findByRole("option", { name: "Drinks" });
+    await userEvent.type(box("In stock now"), "24");
+    await fillCarton("5501", "Carton");
+    expect(await screen.findByText("Single pack")).toBeInTheDocument();
+    expect(screen.queryByLabelText(/^In stock now/)).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Add item" }));
+    await screen.findByText("the price book");
+    // What was typed before it was a carton is not sent.
+    expect(body(calls, `POST ${API}/items`)).toMatchObject({ pack_of_item_id: 12, in_stock: null });
+  });
+
+  it("an item that is there already has its count on its own card", async () => {
+    setDisplayTimezone("America/Chicago");
+    mockFetch(routes());
+    open("/price-book/9");
+    expect(await screen.findByRole("button", { name: "Count now" })).toBeInTheDocument();
+    expect(screen.queryByLabelText(/^In stock now/)).toBeNull();
   });
 });
 
@@ -548,7 +621,7 @@ describe("ItemPage: the box on top finds, the UPC box is the item's own", () => 
     expect(box("UPC")).toHaveValue(COLA_UPC);
     expect(box("Item name")).toHaveValue("Cola 12oz");
     expect(box("Department")).toHaveValue("2");
-    expect(box("Price")).toHaveValue("1.99");
+    expect(box("Retail price")).toHaveValue("1.99");
   });
 
   it("an open item shows its UPC first, and copies it", async () => {
@@ -592,7 +665,7 @@ describe("ItemPage: the box on top finds, the UPC box is the item's own", () => 
     if (at.endsWith("new")) {
       await userEvent.type(box("Item name"), "Again");
       await userEvent.selectOptions(box("Department"), "2");
-      await userEvent.type(box("Price"), "1");
+      await userEvent.type(box("Retail price"), "1");
     }
     await userEvent.click(screen.getByRole("button", { name: /^(Add item|Save changes)$/ }));
     expect(box("UPC")).toHaveFocus();
@@ -722,32 +795,32 @@ describe("ItemPage: prices", () => {
     await openNew();
     await userEvent.type(box("Units in a case"), "24");
     await userEvent.type(box("Case cost"), "36");
-    expect(box("Cost of one")).toHaveValue("1.50");
+    expect(box("Unit cost")).toHaveValue("1.50");
     await userEvent.type(box("Case discount"), "2.40");
-    expect(box("Cost of one")).toHaveValue("1.40");
+    expect(box("Unit cost")).toHaveValue("1.40");
     // Typed by hand: the case no longer moves it, and offers its own.
-    await userEvent.clear(box("Cost of one"));
-    await userEvent.type(box("Cost of one"), "1.45");
+    await userEvent.clear(box("Unit cost"));
+    await userEvent.type(box("Unit cost"), "1.45");
     await userEvent.clear(box("Case discount"));
-    expect(box("Cost of one")).toHaveValue("1.45");
+    expect(box("Unit cost")).toHaveValue("1.45");
     const hint = screen.getByText(/From the case: \$1\.50/);
     await userEvent.click(within(hint).getByRole("button", { name: "Use" }));
-    expect(box("Cost of one")).toHaveValue("1.50");
+    expect(box("Unit cost")).toHaveValue("1.50");
   });
 
   it("margin and price work both ways", async () => {
     await openNew();
-    expect(box("Margin \\(your")).toBeDisabled(); // no cost yet
-    await userEvent.type(box("Cost of one"), "1.5");
-    await userEvent.type(box("Price"), "2.5");
-    expect(box("Margin \\(your")).toHaveValue("40.00");
-    await userEvent.clear(box("Margin \\(your"));
-    await userEvent.type(box("Margin \\(your"), "41");
+    expect(box("Margin %")).toBeDisabled(); // no cost yet
+    await userEvent.type(box("Unit cost"), "1.5");
+    await userEvent.type(box("Retail price"), "2.5");
+    expect(box("Margin %")).toHaveValue("40.00");
+    await userEvent.clear(box("Margin %"));
+    await userEvent.type(box("Margin %"), "41");
     // Not yet 40.94, the margin of the whole-cent price.
-    expect(box("Margin \\(your")).toHaveValue("41");
-    expect(box("Price")).toHaveValue("2.54");
+    expect(box("Margin %")).toHaveValue("41");
+    expect(box("Retail price")).toHaveValue("2.54");
     await userEvent.tab();
-    expect(box("Margin \\(your")).toHaveValue("40.94");
+    expect(box("Margin %")).toHaveValue("40.94");
     const side = within(screen.getByRole("complementary"));
     expect(side.getByText("$1.04")).toBeInTheDocument(); // profit on one
     expect(side.getByText("40.94%")).toBeInTheDocument();
@@ -755,11 +828,11 @@ describe("ItemPage: prices", () => {
 
   it("suggests a price ending in 9 for the margin goal", async () => {
     await openNew();
-    await userEvent.type(box("Cost of one"), "1.5");
+    await userEvent.type(box("Unit cost"), "1.5");
     await userEvent.type(box("Margin goal"), "40");
     const hint = screen.getByText(/Suggested price: \$2\.59/);
     await userEvent.click(within(hint).getByRole("button", { name: "Use" }));
-    expect(box("Price")).toHaveValue("2.59");
+    expect(box("Retail price")).toHaveValue("2.59");
     expect(screen.getByText("Your price meets this goal.")).toBeInTheDocument();
   });
 
@@ -767,19 +840,19 @@ describe("ItemPage: prices", () => {
     await openNew();
     await userEvent.type(box("Units in a case"), "10");
     await userEvent.type(box("Case cost"), "15");
-    await userEvent.type(box("Price"), "2.5");
+    await userEvent.type(box("Retail price"), "2.5");
     await userEvent.type(box("Case rebate"), "2.5");
     expect(screen.getByText("Margin after rebate: 50.00%")).toBeInTheDocument();
-    expect(box("Cost of one")).toHaveValue("1.50");
+    expect(box("Unit cost")).toHaveValue("1.50");
   });
 
   it("joining a price group takes its price", async () => {
     await openNew();
     await userEvent.selectOptions(box("Price group"), "5");
-    expect(box("Price")).toHaveValue("2.29");
+    expect(box("Retail price")).toHaveValue("2.29");
     expect(screen.getByText("Price of the group: $2.29")).toBeInTheDocument();
-    await userEvent.clear(box("Price"));
-    await userEvent.type(box("Price"), "2.49");
+    await userEvent.clear(box("Retail price"));
+    await userEvent.type(box("Retail price"), "2.49");
     expect(screen.getByText(/also changes 6 more items in the group “Soda 20 oz”/)).toBeInTheDocument();
   });
 });
@@ -789,7 +862,7 @@ describe("ItemPage: an item the store has", () => {
     const calls = mockFetch(routes());
     open("/price-book/9");
     expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("Cola 12oz");
-    expect(box("Price")).toHaveValue("1.99");
+    expect(box("Retail price")).toHaveValue("1.99");
     expect(box("Case cost")).toHaveValue("20.40");
     expect(screen.queryByRole("checkbox", { name: /Repeat last/ })).toBeNull();
     await userEvent.type(box("Item name"), " can");
@@ -813,7 +886,7 @@ describe("ItemPage: an item the store has", () => {
     await userEvent.type(box("Units in a case"), "24");
     await userEvent.clear(box("Case cost"));
     await userEvent.type(box("Case cost"), "40.80");
-    expect(box("Cost of one")).toHaveValue("1.70");
+    expect(box("Unit cost")).toHaveValue("1.70");
     await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await screen.findByText("the price book");
     expect(body(calls, `PUT ${API}/items/9`)).toEqual({
@@ -875,8 +948,8 @@ describe("ItemPage: an item the store has", () => {
     }));
     open("/price-book/9");
     await screen.findByRole("option", { name: "Soda 20 oz" });
-    await userEvent.clear(box("Price"));
-    await userEvent.type(box("Price"), "2.49");
+    await userEvent.clear(box("Retail price"));
+    await userEvent.type(box("Retail price"), "2.49");
     // Five others: the item itself is one of the six.
     expect(screen.getByText(/also changes 5 more items/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
@@ -938,7 +1011,7 @@ describe("ItemPage: an item the store has", () => {
     // The single is counted, not the carton.
     expect(screen.queryByLabelText(/^Low stock at/)).toBeNull();
     await userEvent.type(box("How many it holds"), "10");
-    expect(box("Cost of one")).toHaveValue("61.00");
+    expect(box("Unit cost")).toHaveValue("61.00");
     await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await screen.findByText("the price book");
     // The page filled the cost in: nobody typed one.
@@ -958,9 +1031,9 @@ describe("ItemPage: an item the store has", () => {
     const holds = await screen.findByLabelText(/^How many it holds/);
     await userEvent.clear(holds);
     await userEvent.type(holds, "12");
-    expect(box("Cost of one")).toHaveValue("36.00");
-    await userEvent.clear(box("Cost of one"));
-    await userEvent.type(box("Cost of one"), "43.20");
+    expect(box("Unit cost")).toHaveValue("36.00");
+    await userEvent.clear(box("Unit cost"));
+    await userEvent.type(box("Unit cost"), "43.20");
     await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await screen.findByText("the price book");
     expect(body(calls, `PUT ${API}/items/9`)).toEqual({ pack_units: 12, cost: 43.2 });

@@ -114,17 +114,17 @@ function ItemsOfList({ kind, row }: { kind: ItemListKind; row: ItemListRow }) {
 
   /** The box empties at once, so the next one can be scanned while the
    *  last is on its way; they go in one after another. */
-  function scanned(wanted: string, picked: PriceBookItem | null = null) {
+  function scanned(wanted: string, byHand: boolean, picked: PriceBookItem | null = null) {
     setCode("");
     scanRow.current?.querySelector("input")?.focus();
-    void inTurn(() => putIn(wanted, picked));
+    void inTurn(() => putIn(wanted, byHand, picked));
   }
 
-  async function putIn(wanted: string, picked: PriceBookItem | null) {
+  async function putIn(wanted: string, byHand: boolean, picked: PriceBookItem | null) {
     let item = picked;
     try {
       if (!item) {
-        const found = await lookupScanCode(wanted);
+        const found = await lookupScanCode(wanted, byHand);
         item = found.item;
         if (!item) {
           setNotice(found.kind === "invalid"
@@ -203,11 +203,11 @@ function ItemsOfList({ kind, row }: { kind: ItemListKind; row: ItemListRow }) {
       render: (i) => (i.cost > 0 ? fmtMoney2(i.cost) : "—"),
     },
     {
-      key: "price", header: t("posTx.colPrice"), align: "right",
+      key: "price", header: t("item.retailPrice"), align: "right",
       sortKey: "price", sortFirst: "desc", render: (i) => fmtMoney2(i.price),
     },
     {
-      key: "margin", header: t("item.marginShort"), align: "right",
+      key: "margin", header: t("item.margin"), align: "right",
       render: (i) => {
         const margin = marginOf(i.price, i.cost);
         return margin == null ? "—" : `${margin.toFixed(2)}%`;
@@ -251,7 +251,7 @@ function ItemsOfList({ kind, row }: { kind: ItemListKind; row: ItemListRow }) {
         <Card>
           <ScanBox
             ref={scanRow} value={code} onChange={setCode}
-            onPick={(item) => scanned(item.pos_code, item)} onCode={scanned}
+            onPick={(item) => scanned(item.pos_code, true, item)} onCode={scanned}
             onNew={newItem} button={t("itemList.addScanned")}
           >
             <div className={styles.ways}>

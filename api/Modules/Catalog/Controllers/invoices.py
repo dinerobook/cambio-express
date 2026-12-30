@@ -13,7 +13,8 @@
 Verifying is a box of its own (``purchases_verify.update``), on top of
 the one for adding or changing. It makes the items of the codes nobody
 sold yet, also for a person without the price book's box: that is part
-of what verifying is.
+of what verifying is. A new retail price for an item the store has is
+taken only from a person who may change prices (``catalog.update``).
 """
 from __future__ import annotations
 
@@ -32,7 +33,7 @@ from api.Core.Responses import OkResponse
 from api.Core.Sorting import SORT_DIR_PATTERN
 from api.Modules.Auth.Controllers import get_principal
 from api.Modules.Auth.Services.principal import (
-    require_permission, resolve_store_scope,
+    has_permission, require_permission, resolve_store_scope,
 )
 from api.Modules.Catalog.Models import (
     PriceBookItem, PurchaseInvoice, PurchaseInvoiceLine,
@@ -65,13 +66,8 @@ router = APIRouter(prefix="/catalog", tags=["catalog"])
 _TAB_PATTERN = f"^({'|'.join(INVOICE_TABS)})?$"
 
 
-def _case_comes_to(item: PriceBookItem) -> float | None:
-    """A case of it, the vendor's discount taken off."""
-    if item.case_cost_cents is None:
-        return None
-    return to_dollars(max(
-        0, int(item.case_cost_cents) - int(item.case_discount_cents or 0),
-    ))
+def _dollars(cents: int | None) -> float | None:
+    return None if cents is None else to_dollars(cents)
 
 
 def _row_fields(
@@ -121,16 +117,21 @@ def _line_row(
         item_name=item.name if item else "",
         item_pos_code=item.pos_code if item else "",
         item_case_size=item.case_size if item else None,
-        item_case_cost=_case_comes_to(item) if item else None,
+        item_case_cost=_dollars(item.case_cost_cents) if item else None,
+        item_case_discount=_dollars(item.case_discount_cents) if item else None,
         item_cost=item.cost if item else None,
         item_price=item.price if item and not item.price_required else None,
+        item_margin_goal=item.margin_goal if item else None,
+        item_price_group_id=item.price_group_id if item else None,
+        item_price_group_name=(
+            item.price_group.name if item and item.price_group else ""
+        ),
         description=(line.description or "") if new or line.item else "",
         new_code=(line.new_code or "") if new else "",
         new_department_id=line.new_department_id if new else None,
-        new_price=(
-            to_dollars(line.new_price_cents)
-            if new and line.new_price_cents is not None else None
-        ),
+        # One typed for a new item is that item's alone: somebody made it
+        # meanwhile, with a price of its own.
+        new_price=_dollars(line.new_price_cents) if new or line.item else None,
         buy_unit=line.buy_unit,
         units_per_case=line.units_per_case,
         is_return=bool(line.is_return),
@@ -138,6 +139,7 @@ def _line_row(
         in_stock=line.shelf_item_id is not None,
         quantity=float(line.quantity or 0),
         unit_cost=line.unit_cost,
+        discount=line.discount,
         line_total=line.line_total,
     )
 
@@ -165,6 +167,7 @@ def _answer(db: Session, saved: Saved) -> InvoiceResponse:
             (item.price_group_id is None, item.price_group_id or item.id)
             for item in changed if look_at(item)
         }),
+        prices_changed=saved.prices_changed,
     )
 
 
@@ -234,6 +237,12 @@ def _named(invoice: PurchaseInvoice) -> str:
         f"invoice {invoice.invoice_number} ({invoice.vendor.name or ''}) "
         f"${to_dollars(invoice.total_cents):,.2f}"
     )
+
+
+def _priced(saved: Saved) -> str:
+    """The retail prices it changed, for the audit log."""
+    many = saved.prices_changed
+    return f", {many} new price{'' if many == 1 else 's'}" if many else ""
 
 
 @router.get("/invoices", response_model=InvoiceListResponse)
@@ -375,6 +384,7 @@ def create_invoice_route(
         saved = create_invoice(
             db, sid, _changes(body), created_by=int(claims["sub"]),
             by_name=operator_display_name(claims),
+            may_price=has_permission(claims, "catalog", "update"),
         )
     except _REFUSALS as exc:
         raise _refused(exc)
@@ -383,7 +393,7 @@ def create_invoice_route(
         target_type="purchase_invoice", target_id=str(saved.invoice.id),
         summary=_named(saved.invoice) + (
             ", verified" if saved.verified_now else ""
-        ),
+        ) + _priced(saved),
     )
     audit_followed(db, claims, saved.book_days)
     db.commit()
@@ -405,6 +415,7 @@ def update_invoice_route(
         saved = update_invoice(
             db, sid, invoice_id, _changes(body),
             by_name=operator_display_name(claims), seen_at=body.seen_at,
+            may_price=has_permission(claims, "catalog", "update"),
         )
     except _REFUSALS as exc:
         raise _refused(exc)
@@ -416,7 +427,7 @@ def update_invoice_route(
         target_type="purchase_invoice", target_id=str(saved.invoice.id),
         summary=_named(saved.invoice) + (
             ", to be verified again" if saved.taken_back else ""
-        ),
+        ) + _priced(saved),
     )
     audit_followed(db, claims, saved.book_days)
     db.commit()

@@ -27,6 +27,8 @@ TEXAS = ZoneInfo("America/Chicago")
 # Singles in one of each item: 1 is a single, 2 its carton, 3 alone.
 HOLDS = {1: 1, 2: 10, 3: 1}
 SHELF = {1: 1, 2: 1, 3: 3}
+# In every other store these two are one price group.
+GROUP = (1, 3)
 DAYS = 9        # how far back the days are compared
 
 
@@ -159,9 +161,12 @@ class Bill:
 class Paper:
     """The hand count."""
 
-    def __init__(self, clock: Clock) -> None:
+    def __init__(self, clock: Clock, grouped: bool = False) -> None:
         self.clock = clock
         self.bills: dict[int, Bill] = {}
+        # Item → what the customer pays.
+        self.price = dict.fromkeys(HOLDS, 500)
+        self.grouped = grouped
         # Shelf → how many are on it, and the day it was counted. Once an
         # invoice brought something, nothing it does moves this.
         self.shelf: dict[int, int] = {}
@@ -169,6 +174,10 @@ class Paper:
         self.said = Said(clock)
         # Item → its case (holds, price, discount).
         self.case: dict[int, tuple] = {n: (None, None, None) for n in HOLDS}
+
+    def type_price(self, item: int, cents: int) -> None:
+        for n in GROUP if self.grouped and item in GROUP else (item,):
+            self.price[n] = cents
 
     def type_cost(self, item: int, cents: int) -> None:
         """A person types a cost: its carton or single costs as much for
@@ -227,6 +236,9 @@ class Paper:
                 self.shelf[shelf] += bill.came(item)
         bill.verified = True
         self.costs(bill, fresh)
+        for x in bill.lines:
+            if x["item"] in fresh and x["price"] and not x["back"]:
+                self.type_price(x["item"], x["price"])
         return asked
 
 
@@ -276,23 +288,31 @@ def _lines(dice, ids):
         quantity = dice.randint(1, 9)
         cents = dice.choice([0, dice.randint(1, 5000)]) if dice.random() < .3 \
             else dice.randint(20, 5000)
+        # What the paper asks, and what it takes off that.
+        off = dice.choice([0, 0, dice.randint(1, 900)])
+        price = dice.choice([None, None, dice.randint(1, 9000)])
         printed = dice.choice([None, quantity * cents - dice.randint(0, 9)])
         if printed is not None and printed < 0:
             printed = None
         back = dice.random() < .2
         ours.append({
-            "item_id": ids[n], "quantity": quantity, "unit_cost": cents / 100,
+            "item_id": ids[n], "quantity": quantity,
+            "unit_cost": (cents + off) / 100, "discount": off / 100,
+            "new_price": price / 100 if price else None,
             "line_total": printed / 100 if printed is not None else None,
             "buy_unit": "case" if case > 1 else "each",
             "units_per_case": case if case > 1 else None, "is_return": back,
         })
-        paper.append({"item": n, "n": quantity, "case": case, "back": back, "each": cents,
+        paper.append({"item": n, "n": quantity, "case": case, "back": back,
+                      "each": cents + off, "price": price,
                       "cents": printed if printed is not None else quantity * cents})
     return ours, paper
 
 
 def _run(seed: int, clock: Clock, steps: int = 16) -> None:
-    from api.Modules.Catalog.Models import PriceBookItem
+    from api.Modules.Catalog.Models import (
+        PriceBookItem, PriceGroup, PurchaseInvoice,
+    )
     from api.Modules.Catalog.Services.errors import CountQuestion
     from api.Modules.Catalog.Services.invoice_payments import (
         owed_by_vendor, pay_invoices, unpay_invoices,
@@ -306,7 +326,14 @@ def _run(seed: int, clock: Clock, steps: int = 16) -> None:
 
     dice = random.Random(seed)
     sid, vendors, ids = _setup(seed)
-    paper = Paper(clock)
+    paper = Paper(clock, grouped=seed % 2 == 1)
+    if paper.grouped:
+        group = PriceGroup(store_id=sid, name="One price")
+        db.session.add(group)
+        db.session.flush()
+        for n in GROUP:
+            db.session.get(PriceBookItem, ids[n]).price_group_id = group.id
+        db.session.commit()
     done: list[str] = []
 
     def save(write, **fields):
@@ -351,7 +378,7 @@ def _run(seed: int, clock: Clock, steps: int = 16) -> None:
             if verify:
                 assert paper.verify(bill, said) == asked, (seed, done)
         elif do == "change":
-            before = (bill.day, bill.cents, bill.tax, _sorted(bill.lines))
+            before = (bill.day, bill.cents, bill.tax, _said(bill.lines))
             fields: dict = {}
             if dice.random() < .7:
                 ours, bill_lines = _lines(dice, ids)
@@ -370,7 +397,7 @@ def _run(seed: int, clock: Clock, steps: int = 16) -> None:
                 lambda f: update_invoice(db.session, sid, bill.id, f),
                 verify=verify, **fields,
             )
-            changed = before != (bill.day, bill.cents, bill.tax, _sorted(bill.lines))
+            changed = before != (bill.day, bill.cents, bill.tax, _said(bill.lines))
             if verify and (changed or not bill.verified):
                 assert paper.verify(bill, said) == asked, (seed, done)
             elif changed:
@@ -408,6 +435,12 @@ def _run(seed: int, clock: Clock, steps: int = 16) -> None:
             paper.case[n] = case
             if cents != paper.said.on(n, clock.today):
                 paper.type_cost(n, cents)
+            if dice.random() < .5:
+                asks = dice.randint(1, 9000)
+                update_item(db.session, sid, ids[n], {
+                    "price": asks / 100, "price_whole_group": True})
+                db.session.commit()
+                paper.type_price(n, asks)
         elif do == "pay":
             if bill.paid:
                 unpay_invoices(db.session, sid, [bill.id])
@@ -433,12 +466,22 @@ def _run(seed: int, clock: Clock, steps: int = 16) -> None:
                 for back in range(DAYS)
             ] == paper.said.days(n), ("cost", n, where)
             assert cost == paper.said.on(n, clock.today), ("today", n, where)
+            assert item.price_cents == paper.price[n], ("price", n, where)
             assert (
                 item.case_size, item.case_cost_cents, item.case_discount_cents,
             ) == paper.case[n], ("case", n, where)
             stock = stock_of(db.session, sid, item)
             assert (stock and stock.on_hand) == paper.shelf.get(SHELF[n]), (
                 "stock", n, where)
+        for b in paper.bills.values():
+            # The prices that still wait for Verify.
+            assert [
+                line.new_price_cents
+                for line in db.session.get(PurchaseInvoice, b.id).lines
+            ] == [
+                None if x["back"] or x["item"] in b.put_away else x["price"]
+                for x in b.lines
+            ], ("waiting prices", b.id, where)
         owed = sum(row.total_cents for row in owed_by_vendor(db.session, sid))
         assert owed == paper.owed(), ("owed", where)
         pl = automatic_pl(db.session, sid, date(2026, 1, 1), date(2027, 12, 31))
@@ -448,8 +491,12 @@ def _run(seed: int, clock: Clock, steps: int = 16) -> None:
         ) == paper.waits(), ("P&L waits", where)
 
 
-def _sorted(lines):
-    return sorted(tuple(sorted(line.items())) for line in lines)
+def _said(lines):
+    """What the paper says of its goods: the price a customer pays is
+    not on it."""
+    return sorted(
+        tuple(sorted((k, v) for k, v in line.items() if k != "price"))
+        for line in lines)
 
 
 @pytest.mark.parametrize("seed", _seeds())

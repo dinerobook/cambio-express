@@ -178,7 +178,7 @@ describe("ItemListPage: its name and price", () => {
   it("a new price is for every item in the group", async () => {
     const { sent, dialog } = await change();
     expect(dialog.getByText("1 item gets this price when you save.")).toBeInTheDocument();
-    const price = dialog.getByLabelText(/^Price of every item/);
+    const price = dialog.getByLabelText(/^Retail price of every item/);
     await userEvent.clear(price);
     await userEvent.type(price, "2.59");
     await userEvent.click(dialog.getByRole("button", { name: "Save changes" }));
@@ -230,7 +230,7 @@ describe("ItemListPage: scanning", () => {
     expect(screen.getByLabelText(/^UPC/)).toHaveValue("049000006346");
     await userEvent.click(screen.getByLabelText(/^Item name/));
     await userEvent.paste("Coke");
-    await userEvent.type(screen.getByLabelText(/^Price(?! (group|at))/), "2");
+    await userEvent.type(screen.getByLabelText(/^Retail price/), "2");
     await press("Add item");
     expect(await screen.findByRole("button", { name: "Choose items" })).toBeInTheDocument();
     expect(callsTo(calls, `POST ${API}/items`)[0].body)
@@ -298,7 +298,7 @@ describe("ItemListPage: choosing many", () => {
     });
     open("/price-book/groups/5");
     const dialog = await choose();
-    const price = dialog.getByLabelText(/^Price of every item/);
+    const price = dialog.getByLabelText(/^Retail price of every item/);
     await userEvent.click(dialog.getByRole("checkbox", { name: /Sprite/ }));
     expect(price).toHaveValue("2.49");
     await userEvent.click(dialog.getByRole("checkbox", { name: /Twix/ }));

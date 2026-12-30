@@ -19,8 +19,8 @@ import { formatTimestamp } from "../lib/datetime";
 import type { FindNotice, NewItemStart } from "../lib/findItem";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import {
-  bodyOf, changesOf, draftOf, EMPTY_ITEM, repeatOf, withChange, type ItemArrival,
-  type ItemDraft,
+  bodyOf, changesOf, draftOf, EMPTY_ITEM, firstCount, repeatOf, withChange,
+  type ItemArrival, type ItemDraft,
 } from "../lib/itemForm";
 import { marginOf } from "../lib/itemPrice";
 import { showFirstError } from "../lib/showFirstError";
@@ -272,11 +272,11 @@ function ItemForm({ existing, arrived }: {
     }
   }
 
-  async function find(wanted: string) {
+  async function find(wanted: string, byHand: boolean) {
     setFinding(true);
     setNotice(null);
     try {
-      const found = await lookupScanCode(wanted);
+      const found = await lookupScanCode(wanted, byHand);
       if (found.item) pick(found.item);
       else if (found.kind === "invalid") {
         setTyped(wanted);
@@ -351,7 +351,7 @@ function ItemForm({ existing, arrived }: {
     try {
       const { item } = existing
         ? await updateItem(existing.id, changesOf(d, opened, wholeGroup))
-        : await createItem(bodyOf(d, wholeGroup));
+        : await createItem({ ...bodyOf(d, wholeGroup), in_stock: firstCount(d) });
       setGroupAsk(null);
       toast({
         message: t(existing ? "pb.itemSaved" : "pb.itemAdded", { name: item.name }),
@@ -419,7 +419,7 @@ function ItemForm({ existing, arrived }: {
       <Card className={styles.scan}>
         <ScanBox
           ref={scanBox} value={typed} onChange={setTyped} busy={finding}
-          onPick={pick} onCode={(code) => { void find(code); }} onNew={addNew}
+          onPick={pick} onCode={(code, byHand) => { void find(code, byHand); }} onNew={addNew}
           onScanStart={() => { const was = latest.current; return () => setDraft(was); }}
           button={t("item.find")}
         >
@@ -484,7 +484,7 @@ function ItemForm({ existing, arrived }: {
               categories={categories.data?.categories ?? []}
               groups={groupRows}
               vendors={vendors.data?.vendors ?? []}
-              onAdd={setAdding}
+              onAdd={setAdding} isNew={existing == null}
             />
             <PriceDetailsCard
               key={existing?.id ?? "new"}
@@ -581,11 +581,11 @@ function PriceHistory({ itemId }: { itemId: number }) {
       render: (c) => (c.cost > 0 ? fmtMoney2(c.cost) : "—"),
     },
     {
-      key: "price", header: t("posTx.colPrice"), align: "right",
+      key: "price", header: t("item.retailPrice"), align: "right",
       render: (c) => fmtMoney2(c.price),
     },
     {
-      key: "margin", header: t("item.marginShort"), align: "right",
+      key: "margin", header: t("item.margin"), align: "right",
       render: (c) => {
         const margin = marginOf(c.price, c.cost);
         return margin == null ? "—" : `${margin.toFixed(2)}%`;

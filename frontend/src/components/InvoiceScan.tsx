@@ -33,6 +33,7 @@ import { useT } from "../i18n";
 interface Missed {
   code: string;
   sentBack: boolean;
+  byHand: boolean;
   text: string;
   /** It may work the next time (no connection). */
   again: boolean;
@@ -112,7 +113,7 @@ export function InvoiceScan({
     if (fresh != null && !adding) return setFresh({ ...fresh, code: scanned });
     if (!onScan(scanned, before)) return;
     setCode("");
-    look(scanned, sentBack, 1);
+    look(scanned, sentBack, 1, false);
     if (!popupIsOpen()) focus();
   }, onScanStart);
 
@@ -157,32 +158,37 @@ export function InvoiceScan({
 
   /** The box empties at once, so the next one can be scanned while the
    *  last is on its way; they go on one after another. */
-  function look(wanted: string, back: boolean, times: number) {
+  function look(wanted: string, back: boolean, times: number, byHand: boolean) {
     setAsking((n) => n + 1);
     void inTurn(async () => {
       try {
-        const had = known.current.get(wanted);
-        const found = had?.item && isOn(had.item.id) ? had : await lookupScanCode(wanted);
-        known.current.set(wanted, found);
+        // A number typed by hand may be the vendor's own for an item.
+        const key = `${byHand}${wanted}`;
+        const had = known.current.get(key);
+        const found = had?.item && isOn(had.item.id)
+          ? had : await lookupScanCode(wanted, byHand);
+        known.current.set(key, found);
         if (found.kind === "invalid") {
-          miss(wanted, back, t("item.scanBad"), false, times);
+          miss({ code: wanted, sentBack: back, byHand, times, again: false }, t("item.scanBad"));
         } else {
           onFound(found, back, times);
         }
       } catch (err) {
-        miss(wanted, back, apiErrorMessage(err, t("item.findFailed")), true, times);
+        miss(
+          { code: wanted, sentBack: back, byHand, times, again: true },
+          apiErrorMessage(err, t("item.findFailed")),
+        );
       } finally {
         setAsking((n) => n - 1);
       }
     });
   }
 
-  function miss(wanted: string, back: boolean, why: string, again: boolean, times: number) {
+  function miss(one: Omit<Missed, "text">, why: string) {
     setMissed((cur) => {
-      const before = cur.find((m) => m.code === wanted && m.sentBack === back);
+      const before = cur.find((m) => m.code === one.code && m.sentBack === one.sentBack);
       return [...cur.filter((m) => m !== before), {
-        code: wanted, sentBack: back, text: why, again,
-        times: (before?.times ?? 0) + times,
+        ...one, text: why, times: (before?.times ?? 0) + one.times,
       }];
     });
   }
@@ -190,8 +196,8 @@ export function InvoiceScan({
   /** Typed whole, or from a scanner too slow to be told from a person. */
   function typed(wanted: string) {
     setCode("");
-    if (/\d/.test(wanted)) look(wanted, sentBack, 1);
-    else miss(wanted, sentBack, t("item.scanBad"), false, 1);
+    if (/\d/.test(wanted)) look(wanted, sentBack, 1, true);
+    else miss({ code: wanted, sentBack, byHand: true, times: 1, again: false }, t("item.scanBad"));
   }
 
   return (
@@ -263,7 +269,7 @@ export function InvoiceScan({
                 size="sm"
                 onClick={() => {
                   drop(one);
-                  look(one.code, one.sentBack, one.times);
+                  look(one.code, one.sentBack, one.times, one.byHand);
                   focus();
                 }}
               >

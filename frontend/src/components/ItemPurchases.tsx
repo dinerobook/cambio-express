@@ -45,7 +45,7 @@ export function ItemPurchases({ itemId }: { itemId: number }) {
       render: (p) => fmtMoney2(p.cost_of_one),
     },
     {
-      key: "total", header: t("inv.colTotal"), align: "right",
+      key: "total", header: t("invForm.total"), align: "right",
       render: (p) => fmtMoney2(p.is_return ? -p.line_total : p.line_total),
     },
   ];

@@ -17,7 +17,8 @@ def test_every_scenario_test_is_in_the_table() -> None:
     held = {name for row in ROWS for name in named_by(row)}
     tests = {
         name for file in (
-            "Catalog/test_invoice_scenarios", "Catalog/test_store_use",
+            "Catalog/test_invoice_scenarios", "Catalog/test_invoice_prices",
+            "Catalog/test_store_use",
             "RetailPL/test_store_use",
         )
         for name in names_in(ROOT / f"tests/Modules/{file}.py")

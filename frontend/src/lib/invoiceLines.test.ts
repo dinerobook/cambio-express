@@ -3,10 +3,11 @@ import { describe, expect, it } from "vitest";
 import { ITEM, scanOf } from "../test/priceBookItem";
 import { invoiceLine as saved } from "../test/purchaseInvoice";
 import {
-  addScan, addsUpTo, asStoreUse, chargeLine, costOfOne, explainGap, isNew,
-  isUsed, lineAmount, lineBody, lineFromDetail, lineProblem, lineTotal,
-  needsCaseSize, newItemGap, newItemLines, patchNewItem, pieces, signedPaper, signedTax,
-  stepped, taxInItsBox, withCaseSize, withCost, withTotal, withUnit, type LineDraft,
+  addScan, addsUpTo, asksPrice, asStoreUse, chargeLine, costOfOne, explainGap,
+  invoiceSums, isNew, isUsed, lineAmount, lineBody, lineFromDetail, lineProblem,
+  lineTotal, needsCaseSize, newItemGap, newItemLines, patchNewItem, pieces,
+  priceNow, priceToKeep, signedPaper, signedTax, stepped, taxInItsBox,
+  withCaseSize, withCost, withDiscount, withPrice, withTotal, withUnit, type LineDraft,
 } from "./invoiceLines";
 import { gapWords } from "./invoiceWords";
 
@@ -19,12 +20,16 @@ const cola = () => addScan([], colaScan, false)[0];
 const unknown = (over = {}) => scanOf({ code: "070000000012", ...over });
 
 describe("a scanned item", () => {
-  it("is bought by the case at the case's cost, discount off", () => {
+  it("is bought by the case at the case's cost", () => {
     expect(cola()).toMatchObject({
       itemId: 9, unit: "case", caseSize: "24", quantity: "1", cost: 20.4,
     });
-    const cheaper = { ...ITEM, case_discount: 2.4 };
-    expect(addScan([], scanOf({ item: cheaper }), false)[0].cost).toBe(18);
+  });
+
+  it("comes with the case cost and discount of the last time", () => {
+    const line = addScan([], scanOf({ item: { ...ITEM, case_discount: 2.4 } }), false, 2)[0];
+    expect(line).toMatchObject({ cost: 20.4, discount: 2.4 });
+    expect(lineTotal(line)).toBe(36);
   });
 
   it("is bought each when the price book knows no case", () => {
@@ -160,7 +165,7 @@ describe("a code the store does not sell", () => {
       item_id: null, description: "070000000012", new_code: "",
       new_department_id: null, new_price: null, buy_unit: "case",
       units_per_case: null, is_return: false, store_use: true, quantity: 2,
-      unit_cost: 4.5, line_total: 9,
+      unit_cost: 4.5, discount: 0, line_total: 9,
     });
     expect(needsCaseSize(line)).toBe(false);
     // A UPC scanned into the case box went with it: nothing asks for a box
@@ -171,6 +176,19 @@ describe("a code the store does not sell", () => {
     // Only what is no item is for store use: an item never says so.
     expect(lineBody({ ...cola(), storeUse: true }).store_use).toBe(false);
     expect(lineBody(chargeLine(false))).toMatchObject({ store_use: false, buy_unit: "each" });
+  });
+});
+
+describe("no item any more", () => {
+  it("can be for store use instead: the discount is in its cost", () => {
+    const fresh = addScan([], unknown(), false, 2)[0];
+    const bags = asStoreUse(withDiscount(withCost(fresh, 45.6), 2.4));
+    // It has no discount box: what it came to is its cost.
+    expect(bags).toMatchObject({ cost: 43.2, discount: 0, price: 0 });
+    expect(lineTotal(bags)).toBe(86.4);
+    // A total from the paper keeps its cents.
+    const odd = asStoreUse(withTotal(withDiscount({ ...fresh, quantity: "3" }, 1), 34));
+    expect(lineBody(odd)).toMatchObject({ discount: 0, line_total: 34, store_use: true });
   });
 });
 
@@ -196,6 +214,48 @@ describe("cost, total and quantity", () => {
     expect(withCaseSize(cola(), "12").cost).toBe(10.2);
     expect(withCaseSize(withCaseSize(cola(), "12"), "24").cost).toBe(20.4);
     expect(withCaseSize(withCost(cola(), 22), "12").cost).toBe(22);
+  });
+
+  it("the discount comes off each case", () => {
+    const two = withDiscount(withCost({ ...cola(), quantity: "2" }, 45.6), 2.4);
+    expect(lineTotal(two)).toBe(86.4);
+    expect(costOfOne(two)).toBe(1.8);
+    expect(lineBody(two)).toMatchObject({ unit_cost: 45.6, discount: 2.4, line_total: 86.4 });
+    // Printed with its minus, it comes off all the same.
+    expect(withDiscount(two, -2.4).discount).toBe(2.4);
+  });
+
+  it("a typed total says the case cost, the discount stays", () => {
+    const line = withTotal(withDiscount({ ...cola(), quantity: "2" }, 2.4), 86.4);
+    expect(line).toMatchObject({ cost: 45.6, discount: 2.4 });
+    expect(lineTotal(line)).toBe(86.4);
+    // To the cent, also where it does not divide.
+    const odd = withTotal(withDiscount({ ...cola(), quantity: "3" }, 1), 34);
+    expect(lineBody(odd)).toMatchObject({ unit_cost: 12.33, discount: 1, line_total: 34 });
+  });
+
+  it("by the piece the discount is of one", () => {
+    const line = withDiscount(withCost(cola(), 24), 2.4);
+    const each = withUnit(line, "each");
+    expect(each).toMatchObject({ cost: 1, discount: expect.closeTo(0.1, 5) });
+    expect(withUnit(each, "case")).toMatchObject({ cost: 24, discount: expect.closeTo(2.4, 5) });
+  });
+
+  it("a discount over the cost is said at its box", () => {
+    expect(lineProblem(withDiscount(cola(), 20.41))).toBe("discount");
+    expect(lineProblem(withDiscount(cola(), 20.4))).toBeNull(); // free goods
+    expect(lineTotal(withDiscount(cola(), 20.41))).toBe(0); // never under it
+  });
+
+  it("a scan of an item with a discount typed keeps it", () => {
+    const typed = withDiscount(withCost(cola(), 24), 2.4);
+    expect(addScan([typed], colaScan, false)[0])
+      .toMatchObject({ quantity: "2", cost: 24, discount: 2.4 });
+    // A new code that became an item: the discount typed is its too.
+    const fresh = withDiscount(withTotal(withCaseSize(addScan([], unknown(), false)[0], "12"), 18), 1);
+    const spark = { ...ITEM, id: 77, name: "Spark", pos_code: "070000000012" };
+    expect(addScan([fresh], scanOf({ code: "070000000012", item: spark }), false)[0])
+      .toMatchObject({ itemId: 77, quantity: "2", discount: 1 });
   });
 
   it("a minus typed from the paper means it went back", () => {
@@ -243,6 +303,8 @@ describe("a saved line", () => {
       saved({ quantity: 3, unit_cost: 11.33, line_total: 34 }),
       saved({ buy_unit: "each", units_per_case: null, quantity: 5, unit_cost: 0.85, line_total: 4.25 }),
       saved({ is_return: true }),
+      saved({ discount: 2.4, line_total: 36 }),
+      saved({ new_price: 2.29 }),
       saved({ units_per_case: 1 }),
       saved({ item_id: null, item_name: "", item_pos_code: "", item_case_size: null, item_case_cost: null, item_cost: null, item_price: null, description: "Fuel charge", buy_unit: "each", units_per_case: null, quantity: 1, unit_cost: 2.21, line_total: 2.21 }),
       saved({ item_id: null, item_name: "", item_pos_code: "", item_case_size: null, item_case_cost: null, item_cost: null, item_price: null, description: "Spark", new_code: "070000000012", new_department_id: 2, new_price: 2.49, units_per_case: 12 }),
@@ -254,13 +316,25 @@ describe("a saved line", () => {
         new_department_id: line.new_department_id, new_price: line.new_price,
         buy_unit: line.buy_unit, units_per_case: line.units_per_case,
         is_return: line.is_return, store_use: line.store_use, quantity: line.quantity,
-        unit_cost: line.unit_cost, line_total: line.line_total,
+        unit_cost: line.unit_cost, discount: line.discount, line_total: line.line_total,
       });
     }
   });
 
-  it("sends a price for a new item only", () => {
-    expect(lineBody({ ...cola(), price: 1.99 }).new_price).toBeNull();
+  it("a discount goes there and back", () => {
+    const line = lineFromDetail(saved({ discount: 2.4, line_total: 36 }));
+    expect(line).toMatchObject({ cost: 20.4, discount: 2.4 });
+    expect(lineTotal(line)).toBe(36);
+    expect(costOfOne(line)).toBe(0.75);
+    expect(lineBody(line)).toMatchObject({ unit_cost: 20.4, discount: 2.4, line_total: 36 });
+  });
+
+  it("sends the price somebody typed, and none that nobody did", () => {
+    expect(lineBody(cola()).new_price).toBeNull();
+    expect(lineBody({ ...cola(), price: 2.29 }).new_price).toBe(2.29);
+    // Not of goods sent back, nor of one that is in the stock already.
+    expect(lineBody({ ...cola(), price: 2.29, sentBack: true }).new_price).toBeNull();
+    expect(lineBody({ ...cola(), price: 2.29, counted: true }).new_price).toBeNull();
     const fresh = addScan([], unknown(), false)[0];
     expect(lineBody({ ...fresh, price: 1.99 }).new_price).toBe(1.99);
     expect(lineBody({ ...fresh, price: 0 }).new_price).toBeNull(); // not typed yet
@@ -269,6 +343,103 @@ describe("a saved line", () => {
   it("one saved without a cost still takes the price book's", () => {
     const line = lineFromDetail(saved({ unit_cost: 0, line_total: 0 }));
     expect(withUnit(line, "each").cost).toBe(0.85);
+  });
+});
+
+describe("what the customer pays", () => {
+  // A cola costs $0.85 and sells at $1.99: 57.3%.
+  const group = { price_group_id: 5, price_group_name: "20 oz soda" };
+  const inGroup = (id: number, name: string) => addScan(
+    [], scanOf({ code: String(id), item: { ...ITEM, ...group, id, name, pos_code: String(id) } }), false,
+  )[0];
+
+  it("offers the price that keeps the margin, when it makes less", () => {
+    expect(priceToKeep(cola())).toBeNull(); // nothing changed
+    const dearer = withCost(cola(), 24); // one is $1.00
+    const keep = priceToKeep(dearer)!;
+    expect(keep).toMatchObject({ isGoal: false, price: 2.39 });
+    expect(keep.margin).toBeCloseTo(57.29, 1);
+    // At that price there is nothing more to offer; a cost that fell
+    // makes more, not less.
+    expect(priceToKeep({ ...dearer, price: 2.39 })).toBeNull();
+    expect(priceToKeep(withCost(cola(), 18))).toBeNull();
+    // No cost yet, and one that was never bought: nobody can say.
+    expect(priceToKeep(withCost(cola(), 0))).toBeNull();
+    expect(priceToKeep({ ...dearer, book: { ...dearer.book, cost: 0 } })).toBeNull();
+  });
+
+  it("with a goal the price offered reaches it", () => {
+    const line = withCost({ ...cola(), book: { ...cola().book, goal: 40 } }, 48); // one is $2.00
+    expect(priceToKeep(line)).toEqual({ margin: 40, isGoal: true, price: 3.39 });
+    // Still over its goal: nothing to do, whatever it made before.
+    expect(priceToKeep(withCost(line, 24))).toBeNull();
+  });
+
+  it("a price typed is of the item and of its group, on every line", () => {
+    const lines = [inGroup(21, "Cola 20oz"), inGroup(22, "Lemon 20oz"), cola()];
+    expect(withPrice(lines, lines[0], 2.29).map((l) => l.price)).toEqual([2.29, 2.29, 0]);
+    // Its own price again, or an emptied box, is no new price.
+    const typed = withPrice(lines, lines[0], 2.29);
+    expect(withPrice(typed, typed[1], 1.99).map(priceNow)).toEqual([1.99, 1.99, 1.99]);
+    expect(withPrice(typed, typed[1], 0).map((l) => l.price)).toEqual([0, 0, 0]);
+    // Not of one that is in the stock already.
+    const counted = [lines[0], { ...lines[1], counted: true }];
+    expect(withPrice(counted, counted[0], 2.29).map((l) => l.price)).toEqual([2.29, 0]);
+  });
+
+  it("an item of the group scanned later has the group's new price", () => {
+    const first = inGroup(21, "Cola 20oz");
+    const typed = withPrice([first], first, 2.29);
+    const lemon = { ...ITEM, ...group, id: 22, name: "Lemon 20oz", pos_code: "22" };
+    const lines = addScan(typed, scanOf({ code: "22", item: lemon }), false);
+    expect(lines.map((l) => [l.name, priceNow(l)])).toEqual([["Lemon 20oz", 2.29], ["Cola 20oz", 2.29]]);
+  });
+
+  it("is asked of what is sold and came in", () => {
+    expect(asksPrice(cola())).toBe(true);
+    expect(asksPrice({ ...cola(), sentBack: true })).toBe(false);
+    expect(asksPrice({ ...cola(), counted: true })).toBe(false);
+    expect(asksPrice(chargeLine(false))).toBe(false);
+    expect(asksPrice(chargeLine(false, true))).toBe(false);
+    const typedByCashier = { ...ITEM, price: 0, price_required: true };
+    expect(asksPrice(addScan([], scanOf({ item: typedByCashier }), false)[0])).toBe(false);
+    expect(asksPrice(addScan([], unknown(), false)[0])).toBe(true);
+  });
+});
+
+describe("what an invoice comes to", () => {
+  it("an invoice says what its goods sell for", () => {
+    // Two cases of 24 colas at $1.99, and a case sent back.
+    const goods = addScan([], colaScan, false, 2);
+    expect(invoiceSums(goods)).toEqual({
+      cost: 40.8, retail: 95.52, left: 0, margin: expect.closeTo(57.29, 1),
+    });
+    const all = [
+      ...goods, addScan([], colaScan, true)[0],
+      withTotal(chargeLine(false), 5), withTotal(chargeLine(false, true), 20),
+    ];
+    expect(invoiceSums(all)).toMatchObject({ cost: 20.4, retail: 47.76, left: 0 });
+    // The discount is in the cost, the price typed in the retail.
+    const typed = { ...withDiscount(goods[0], 2.4), price: 2 };
+    expect(invoiceSums([typed])).toMatchObject({ cost: 36, retail: 96, margin: 62.5 });
+    // A credit memo: both are minus, the margin is what it is.
+    expect(invoiceSums(addScan([], colaScan, true))).toMatchObject({
+      cost: -20.4, retail: -47.76, margin: expect.closeTo(57.29, 1),
+    });
+  });
+
+  it("goods with no price yet are left out of both", () => {
+    const fresh = withTotal(withCaseSize(addScan([], unknown(), false)[0], "12"), 18);
+    expect(invoiceSums([...addScan([], colaScan, false), fresh]))
+      .toMatchObject({ cost: 20.4, retail: 47.76, left: 1 });
+    expect(invoiceSums([withCost(cola(), 0)])).toEqual({ cost: 0, retail: 0, margin: null, left: 1 });
+    // Free goods cost nothing, and they are sold.
+    expect(invoiceSums([withDiscount(cola(), 20.4)])).toMatchObject({ cost: 0, retail: 47.76, left: 0 });
+  });
+
+  it("an invoice of a delivery alone says nothing", () => {
+    expect(invoiceSums([withTotal(chargeLine(false), 5)])).toBeNull();
+    expect(invoiceSums([])).toBeNull();
   });
 });
 
@@ -365,6 +536,12 @@ describe("against the paper", () => {
     expect(names(-60.96)).toEqual(["wentBack", "Milk"]);
     expect(names(5)).toBeNull();
     expect(names(0)).toBeNull();
+  });
+
+  it("one case is missing by what it comes to", () => {
+    const lines = [withDiscount(cola(), 2.4)]; // 20.40 less 2.40
+    expect(explainGap(lines, 18)).toMatchObject({ kind: "is", lines: [{ one: true }] });
+    expect(explainGap(lines, 20.4)).toBeNull();
   });
 
   it("asks if goods sent back really came in", () => {

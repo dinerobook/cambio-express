@@ -15210,6 +15210,10 @@
             "title": "Description",
             "type": "string"
           },
+          "discount": {
+            "title": "Discount",
+            "type": "number"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -15232,6 +15236,17 @@
               }
             ],
             "title": "Item Case Cost"
+          },
+          "item_case_discount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Case Discount"
           },
           "item_case_size": {
             "anyOf": [
@@ -15266,6 +15281,17 @@
             ],
             "title": "Item Id"
           },
+          "item_margin_goal": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Margin Goal"
+          },
           "item_name": {
             "title": "Item Name",
             "type": "string"
@@ -15284,6 +15310,21 @@
               }
             ],
             "title": "Item Price"
+          },
+          "item_price_group_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Price Group Id"
+          },
+          "item_price_group_name": {
+            "title": "Item Price Group Name",
+            "type": "string"
           },
           "line_total": {
             "title": "Line Total",
@@ -15346,8 +15387,12 @@
           "item_pos_code",
           "item_case_size",
           "item_case_cost",
+          "item_case_discount",
           "item_cost",
           "item_price",
+          "item_margin_goal",
+          "item_price_group_id",
+          "item_price_group_name",
           "description",
           "new_code",
           "new_department_id",
@@ -15359,6 +15404,7 @@
           "in_stock",
           "quantity",
           "unit_cost",
+          "discount",
           "line_total"
         ],
         "title": "InvoiceLineRow",
@@ -15381,6 +15427,13 @@
             "maxLength": 160,
             "title": "Description",
             "type": "string"
+          },
+          "discount": {
+            "default": 0,
+            "maximum": 10000000.0,
+            "minimum": 0.0,
+            "title": "Discount",
+            "type": "number"
           },
           "is_return": {
             "default": false,
@@ -15526,6 +15579,10 @@
             "title": "Items Cost Updated",
             "type": "integer"
           },
+          "prices_changed": {
+            "title": "Prices Changed",
+            "type": "integer"
+          },
           "prices_to_check": {
             "title": "Prices To Check",
             "type": "integer"
@@ -15539,7 +15596,8 @@
           "invoice",
           "verified_now",
           "items_cost_updated",
-          "prices_to_check"
+          "prices_to_check",
+          "prices_changed"
         ],
         "title": "InvoiceResponse",
         "type": "object"
@@ -16172,6 +16230,345 @@
           "user_name"
         ],
         "title": "ItemChangeRow",
+        "type": "object"
+      },
+      "ItemCreateRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "case_cost": {
+            "anyOf": [
+              {
+                "maximum": 10000000000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case Cost"
+          },
+          "case_discount": {
+            "anyOf": [
+              {
+                "maximum": 10000000000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case Discount"
+          },
+          "case_rebate": {
+            "anyOf": [
+              {
+                "maximum": 10000000000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case Rebate"
+          },
+          "case_size": {
+            "anyOf": [
+              {
+                "maximum": 1000000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case Size"
+          },
+          "category_id": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Id"
+          },
+          "cost": {
+            "default": 0,
+            "maximum": 10000000000.0,
+            "minimum": 0.0,
+            "title": "Cost",
+            "type": "number"
+          },
+          "department_id": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Department Id"
+          },
+          "in_stock": {
+            "anyOf": [
+              {
+                "maximum": 10000000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "In Stock"
+          },
+          "is_discountable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Discountable"
+          },
+          "is_ebt": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Ebt"
+          },
+          "is_for_sale": {
+            "default": true,
+            "title": "Is For Sale",
+            "type": "boolean"
+          },
+          "is_taxable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Taxable"
+          },
+          "item_number": {
+            "default": "",
+            "maxLength": 40,
+            "title": "Item Number",
+            "type": "string"
+          },
+          "linked_item_id": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Linked Item Id"
+          },
+          "margin_goal": {
+            "anyOf": [
+              {
+                "exclusiveMaximum": 100.0,
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Margin Goal"
+          },
+          "min_age": {
+            "anyOf": [
+              {
+                "maximum": 99.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Age"
+          },
+          "nacs_code": {
+            "anyOf": [
+              {
+                "maxLength": 10,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nacs Code"
+          },
+          "name": {
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "pack_of_item_id": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pack Of Item Id"
+          },
+          "pack_units": {
+            "anyOf": [
+              {
+                "maximum": 100000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pack Units"
+          },
+          "pos_code": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Pos Code",
+            "type": "string"
+          },
+          "price": {
+            "default": 0,
+            "maximum": 10000000000.0,
+            "minimum": 0.0,
+            "title": "Price",
+            "type": "number"
+          },
+          "price_group_id": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Group Id"
+          },
+          "price_required": {
+            "default": false,
+            "title": "Price Required",
+            "type": "boolean"
+          },
+          "price_whole_group": {
+            "default": false,
+            "title": "Price Whole Group",
+            "type": "boolean"
+          },
+          "quantity_allowed": {
+            "default": true,
+            "title": "Quantity Allowed",
+            "type": "boolean"
+          },
+          "quantity_required": {
+            "default": false,
+            "title": "Quantity Required",
+            "type": "boolean"
+          },
+          "receipt_name": {
+            "default": "",
+            "maxLength": 160,
+            "title": "Receipt Name",
+            "type": "string"
+          },
+          "return_price": {
+            "anyOf": [
+              {
+                "maximum": 10000000000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Return Price"
+          },
+          "size": {
+            "default": "",
+            "maxLength": 40,
+            "title": "Size",
+            "type": "string"
+          },
+          "stock_min": {
+            "anyOf": [
+              {
+                "maximum": 1000000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stock Min"
+          },
+          "unit_of_measure": {
+            "default": "each",
+            "enum": [
+              "each",
+              "pound",
+              "ounce",
+              "gallon",
+              "liter"
+            ],
+            "title": "Unit Of Measure",
+            "type": "string"
+          },
+          "vendor_id": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vendor Id"
+          }
+        },
+        "required": [
+          "pos_code",
+          "name"
+        ],
+        "title": "ItemCreateRequest",
         "type": "object"
       },
       "ItemListResponse": {
@@ -17192,333 +17589,6 @@
           }
         },
         "title": "ItemUpdateRequest",
-        "type": "object"
-      },
-      "ItemWriteRequest": {
-        "additionalProperties": false,
-        "description": "An item, as Gilbarco's Item Maintenance asks it, plus what the\nstore buys it for. A field that follows the department is null.",
-        "properties": {
-          "case_cost": {
-            "anyOf": [
-              {
-                "maximum": 10000000000.0,
-                "minimum": 0.0,
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Case Cost"
-          },
-          "case_discount": {
-            "anyOf": [
-              {
-                "maximum": 10000000000.0,
-                "minimum": 0.0,
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Case Discount"
-          },
-          "case_rebate": {
-            "anyOf": [
-              {
-                "maximum": 10000000000.0,
-                "minimum": 0.0,
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Case Rebate"
-          },
-          "case_size": {
-            "anyOf": [
-              {
-                "maximum": 1000000.0,
-                "minimum": 1.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Case Size"
-          },
-          "category_id": {
-            "anyOf": [
-              {
-                "minimum": 1.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Category Id"
-          },
-          "cost": {
-            "default": 0,
-            "maximum": 10000000000.0,
-            "minimum": 0.0,
-            "title": "Cost",
-            "type": "number"
-          },
-          "department_id": {
-            "anyOf": [
-              {
-                "minimum": 1.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Department Id"
-          },
-          "is_discountable": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Is Discountable"
-          },
-          "is_ebt": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Is Ebt"
-          },
-          "is_for_sale": {
-            "default": true,
-            "title": "Is For Sale",
-            "type": "boolean"
-          },
-          "is_taxable": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Is Taxable"
-          },
-          "item_number": {
-            "default": "",
-            "maxLength": 40,
-            "title": "Item Number",
-            "type": "string"
-          },
-          "linked_item_id": {
-            "anyOf": [
-              {
-                "minimum": 1.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Linked Item Id"
-          },
-          "margin_goal": {
-            "anyOf": [
-              {
-                "exclusiveMaximum": 100.0,
-                "exclusiveMinimum": 0.0,
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Margin Goal"
-          },
-          "min_age": {
-            "anyOf": [
-              {
-                "maximum": 99.0,
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Min Age"
-          },
-          "nacs_code": {
-            "anyOf": [
-              {
-                "maxLength": 10,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Nacs Code"
-          },
-          "name": {
-            "maxLength": 160,
-            "minLength": 1,
-            "title": "Name",
-            "type": "string"
-          },
-          "pack_of_item_id": {
-            "anyOf": [
-              {
-                "minimum": 1.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Pack Of Item Id"
-          },
-          "pack_units": {
-            "anyOf": [
-              {
-                "maximum": 100000.0,
-                "minimum": 1.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Pack Units"
-          },
-          "pos_code": {
-            "maxLength": 100,
-            "minLength": 1,
-            "title": "Pos Code",
-            "type": "string"
-          },
-          "price": {
-            "default": 0,
-            "maximum": 10000000000.0,
-            "minimum": 0.0,
-            "title": "Price",
-            "type": "number"
-          },
-          "price_group_id": {
-            "anyOf": [
-              {
-                "minimum": 1.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Price Group Id"
-          },
-          "price_required": {
-            "default": false,
-            "title": "Price Required",
-            "type": "boolean"
-          },
-          "price_whole_group": {
-            "default": false,
-            "title": "Price Whole Group",
-            "type": "boolean"
-          },
-          "quantity_allowed": {
-            "default": true,
-            "title": "Quantity Allowed",
-            "type": "boolean"
-          },
-          "quantity_required": {
-            "default": false,
-            "title": "Quantity Required",
-            "type": "boolean"
-          },
-          "receipt_name": {
-            "default": "",
-            "maxLength": 160,
-            "title": "Receipt Name",
-            "type": "string"
-          },
-          "return_price": {
-            "anyOf": [
-              {
-                "maximum": 10000000000.0,
-                "minimum": 0.0,
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Return Price"
-          },
-          "size": {
-            "default": "",
-            "maxLength": 40,
-            "title": "Size",
-            "type": "string"
-          },
-          "stock_min": {
-            "anyOf": [
-              {
-                "maximum": 1000000.0,
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Stock Min"
-          },
-          "unit_of_measure": {
-            "default": "each",
-            "enum": [
-              "each",
-              "pound",
-              "ounce",
-              "gallon",
-              "liter"
-            ],
-            "title": "Unit Of Measure",
-            "type": "string"
-          },
-          "vendor_id": {
-            "anyOf": [
-              {
-                "minimum": 1.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Vendor Id"
-          }
-        },
-        "required": [
-          "pos_code",
-          "name"
-        ],
-        "title": "ItemWriteRequest",
         "type": "object"
       },
       "LineItemCreateRequest": {
@@ -48086,7 +48156,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ItemWriteRequest"
+                "$ref": "#/components/schemas/ItemCreateRequest"
               }
             }
           },
@@ -49334,6 +49404,18 @@
               "minLength": 1,
               "title": "Code",
               "type": "string"
+            }
+          },
+          {
+            "description": "Typed, not scanned: it may be the vendor's own number for an item.",
+            "in": "query",
+            "name": "by_hand",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Typed, not scanned: it may be the vendor's own number for an item.",
+              "title": "By Hand",
+              "type": "boolean"
             }
           },
           {

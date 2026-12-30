@@ -19,7 +19,8 @@ export function ScanBox({
   value: string;
   onChange: (next: string) => void;
   onPick: (item: PriceBookItem) => void;
-  onCode: (code: string) => void;
+  /** `byHand`: typed, not scanned. */
+  onCode: (code: string, byHand: boolean) => void;
   onNew?: (start: NewItemStart) => void;
   /** Keys may be the start of a scan: what puts the page back as it is
    *  now, for a figure kept finer than its box shows it. */
@@ -34,13 +35,13 @@ export function ScanBox({
     putBack?.();
     if (popupIsOpen()) return;
     onChange("");
-    onCode(code);
+    onCode(code, false);
   }, onScanStart);
   return (
     <div ref={ref} className={styles.row}>
       <FindItem
         big scans value={value} onChange={onChange} onPick={onPick}
-        onCode={onCode} onNew={onNew} button={button} busy={busy}
+        onCode={(code) => onCode(code, true)} onNew={onNew} button={button} busy={busy}
       />
       {children}
     </div>

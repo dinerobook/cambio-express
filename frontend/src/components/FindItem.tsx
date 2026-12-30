@@ -6,7 +6,9 @@ import {
   lookupScanCode, useItemsNamed, type PriceBookItem, type ScanLookup,
 } from "../api/catalog";
 import { apiErrorMessage } from "../lib/api";
-import { isName, looksLikeCode, type NewItemStart } from "../lib/findItem";
+import {
+  isName, isVendorNumber, looksLikeCode, type NewItemStart,
+} from "../lib/findItem";
 import { fmtMoney2 } from "../lib/formatters";
 import { hasPermission } from "../lib/permissions";
 import { useDebouncedValue } from "../lib/useDebouncedValue";
@@ -22,6 +24,7 @@ import { useT } from "../i18n";
 // stock, a purchase invoice, "A pack of". Part of a UPC or of a name opens
 // the matching items under it; a click takes one. Enter on a whole UPC is
 // that UPC, as a scanner sends it; Enter on a name takes the first match.
+// The vendor's own number for an item finds it too, typed, never scanned.
 // What is not in the store can be added from the same list.
 
 /** The box with its list, and its button beside it: two cells of the
@@ -38,7 +41,7 @@ export function FindItem({
   onChange: (next: string) => void;
   /** An item of the list. */
   onPick: (item: PriceBookItem) => void;
-  /** A UPC to look up: scanned, or typed whole. */
+  /** A UPC to look up, typed whole (`lookupScanCode` by hand). */
   onCode: (code: string) => void;
   /** "Add as a new item" under the list; left out = none here. */
   onNew?: (start: NewItemStart) => void;
@@ -79,9 +82,10 @@ export function FindItem({
   const rows = searches && settled ? items.data?.rows ?? [] : [];
   // A scanner's digits are gone again before the list would say anything.
   const showList = open && searches && (named || settled);
+  const byNumber = rows.findIndex((item) => isVendorNumber(item, text));
   const keys = useSuggestKeys<PriceBookItem>({
     rows, open: showList, close: () => setOpen(false), pick,
-    first: named ? 0 : -1,
+    first: named ? Math.max(byNumber, 0) : -1,
   });
 
   const input = () => box.current?.querySelector("input");
@@ -94,10 +98,10 @@ export function FindItem({
 
   /** Looks the typed UPC up while its list is open; null = it changed
    *  since, or it could not be asked. */
-  async function ask(): Promise<ScanLookup | null> {
+  async function ask(byHand: boolean): Promise<ScanLookup | null> {
     setAsking(true);
     try {
-      const found = await lookupScanCode(text);
+      const found = await lookupScanCode(text, byHand);
       return now.current === text ? found : null;
     } catch (err) {
       setSaid({ about: text, text: apiErrorMessage(err, t("item.findFailed")) });
@@ -110,7 +114,7 @@ export function FindItem({
   /** Enter while the list shows items that begin like it: the one that is
    *  exactly this, else the list stays to choose from. */
   async function exact() {
-    const found = await ask();
+    const found = await ask(true);
     if (found?.item) pick(found.item);
     else if (found) setSaid({ about: text, text: t("find.notExact") });
   }
@@ -121,7 +125,8 @@ export function FindItem({
       onNew?.({ name: text });
       return;
     }
-    const scan = await ask();
+    // As a new item it is a UPC, whatever a vendor's number says.
+    const scan = await ask(false);
     if (scan?.item) pick(scan.item);
     else if (scan?.kind === "invalid") setSaid({ about: text, text: t("item.scanBad") });
     else if (scan) {
@@ -211,6 +216,9 @@ export function FindItem({
                 <>
                   <span className="ds-mono">{item.pos_code}</span>
                   {!item.price_required && <> · {fmtMoney2(item.price)}</>}
+                  {isVendorNumber(item, text) && item.pos_code !== text && (
+                    <> · {t("item.vendorNumber")}: {item.item_number}</>
+                  )}
                 </>
               )}
               active={keys.active === i}

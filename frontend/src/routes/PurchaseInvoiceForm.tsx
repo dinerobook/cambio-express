@@ -5,12 +5,13 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   countQuestion, createInvoice, purchasesChanged, refusedBox,
   sameInvoiceQuestion, updateInvoice, useInvoice, useVendors,
-  type InvoiceDetail, type InvoiceWrite, type Vendor,
+  type InvoiceDetail, type InvoiceSaved, type InvoiceWrite, type Vendor,
 } from "../api/catalog";
 import { useDepartments } from "../api/dayclose";
 import { InvoiceBar } from "../components/InvoiceBar";
 import { BarcodeIcon, PencilIcon } from "../components/InvoiceIcons";
-import { InvoiceLines, type Checked } from "../components/InvoiceLines";
+import type { Checked } from "../components/InvoiceLine";
+import { InvoiceLines } from "../components/InvoiceLines";
 import type { Waiting } from "../components/InvoiceScan";
 import { InvoiceCount } from "../components/InvoiceScanned";
 import { InvoiceState, InvoiceView } from "../components/InvoiceView";
@@ -330,9 +331,6 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
     if (used.length > MOST_LINES) {
       return stop(t("invForm.tooManyLines", { most: fmtNumber(MOST_LINES) }));
     }
-    // Its price stands in its popup only.
-    const wrongPrice = used.find((l) => lineProblem(l) === "price");
-    if (wrongPrice) return setFinishing(wrongPrice.code);
     if (used.some(lineProblem)) return stop(t("invForm.lineMissing"));
     if (scanWaiting) {
       return stop(t(scanWaiting === "looking" ? "invForm.scanLooking" : "invForm.scanWaiting"));
@@ -399,7 +397,7 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
       purchasesChanged(qc);
       setSame(null);
       setCounted(null);
-      say(result.invoice.verified_at != null, verify, result.prices_to_check);
+      say(result.invoice.verified_at != null, verify, result);
       guard.proceed(() => navigate(listOf(cameFrom)));
     } catch (err) {
       const twin = sameInvoiceQuestion(err);
@@ -421,7 +419,10 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
   }
 
   /** What the save did, on the list it goes back to. */
-  function say(counts: boolean, verify: boolean, toCheck: number) {
+  function say(
+    counts: boolean, verify: boolean,
+    { prices_to_check: toCheck, prices_changed: changed }: InvoiceSaved,
+  ) {
     if (!verify) {
       toast({
         message: counts ? t("invForm.saved")
@@ -432,12 +433,13 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
     }
     const units = goingIn.filter((l) => !l.sentBack)
       .reduce((sum, l) => sum + pieces(l), 0);
-    const mayCheck = toCheck > 0 && hasPermission("catalog", "update");
+    const mayCheck = toCheck + changed > 0 && hasPermission("catalog", "update");
     toast({
       message: [
         t("invForm.verifiedNow"),
         units > 0 ? tn("invForm.piecesReceived", units, fmtQuantity) : "",
-        mayCheck ? tn("invForm.pricesToCheck", toCheck, fmtNumber) : "",
+        changed > 0 ? tn("invForm.pricesChanged", changed, fmtNumber) : "",
+        mayCheck && toCheck > 0 ? tn("invForm.pricesToCheck", toCheck, fmtNumber) : "",
       ].filter(Boolean).join(" "),
       tone: "success", duration: 9000,
       action: mayCheck ? {
@@ -554,7 +556,6 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
               lines={lines} setLines={changeLines} checked={checked}
               finishing={finishing} onFinishing={setFinishing}
               onWaiting={setScanWaiting} onScan={takeScan} onAdded={added}
-              links={wasVerified}
             />
           </Card>
         </div>

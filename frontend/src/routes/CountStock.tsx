@@ -93,11 +93,11 @@ export default function CountStock() {
     input?.select();
   }, [box]);
 
-  function scanned(wanted: string, picked: PriceBookItem | null = null) {
+  function scanned(wanted: string, byHand: boolean, picked: PriceBookItem | null = null) {
     setCode("");
     focusScan();
     void inTurn(async () => {
-      if (await saveTyped()) await find(wanted, picked);
+      if (await saveTyped()) await find(wanted, byHand, picked);
       // Not saved: the code waits in its box, it is not lost.
       else setCode((cur) => cur || wanted);
     });
@@ -127,12 +127,12 @@ export default function CountStock() {
     });
   }
 
-  async function find(wanted: string, picked: PriceBookItem | null) {
+  async function find(wanted: string, byHand: boolean, picked: PriceBookItem | null) {
     setBusy(true);
     try {
       let one = picked;
       if (!one) {
-        const found = await lookupScanCode(wanted);
+        const found = await lookupScanCode(wanted, byHand);
         one = found.item;
         if (!one) {
           setNotice(found.kind === "invalid"
@@ -248,7 +248,7 @@ export default function CountStock() {
       <Card className={styles.scan}>
         <ScanBox
           ref={scanRow} value={code} onChange={setCode}
-          onPick={(item) => scanned(item.pos_code, item)} onCode={scanned}
+          onPick={(item) => scanned(item.pos_code, true, item)} onCode={scanned}
           onNew={newItem} button={t("item.find")}
         />
         {noTimezone && <TimezoneFirst />}

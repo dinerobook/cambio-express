@@ -9,7 +9,7 @@ import type { components } from "./openapi";
 export type Vendor = components["schemas"]["VendorRow"];
 export type PriceBookItem = components["schemas"]["ItemRow"];
 export type ItemList = components["schemas"]["ItemListResponse"];
-export type ItemWrite = components["schemas"]["ItemWriteRequest"];
+export type ItemWrite = components["schemas"]["ItemCreateRequest"];
 export type ItemUpdate = components["schemas"]["ItemUpdateRequest"];
 export type VendorWrite = components["schemas"]["VendorWriteRequest"];
 export type VendorUpdate = components["schemas"]["VendorUpdateRequest"];
@@ -387,9 +387,10 @@ export type ModisoftImportReport = components["schemas"]["ModisoftImportResponse
 export type ImportIssue = components["schemas"]["ImportIssueRow"];
 
 /** What a scanned code is: this store's item (any spelling of the
- *  UPC) and/or the shared product. Read-only. */
-export function lookupScanCode(code: string): Promise<ScanLookup> {
-  const qs = new URLSearchParams({ code });
+ *  UPC) and/or the shared product. Read-only. `byHand`: a person typed
+ *  it, so it may be the vendor's own number for an item. */
+export function lookupScanCode(code: string, byHand = false): Promise<ScanLookup> {
+  const qs = new URLSearchParams({ code, ...(byHand && { by_hand: "true" }) });
   return api<ScanLookup>(`/api/v2/catalog/products/lookup?${qs}`);
 }
 
@@ -418,7 +419,7 @@ export type InvoiceWrite = components["schemas"]["InvoiceWriteRequest"];
 export type InvoiceUpdate = components["schemas"]["InvoiceUpdateRequest"];
 export type InvoiceCounts = components["schemas"]["InvoiceTabCounts"];
 export type VendorOwed = components["schemas"]["VendorOwedRow"];
-type InvoiceResponse = components["schemas"]["InvoiceResponse"];
+export type InvoiceSaved = components["schemas"]["InvoiceResponse"];
 type VendorsOwed = components["schemas"]["VendorsOwedResponse"];
 type PayInvoices = components["schemas"]["PayInvoicesRequest"];
 type PaidInvoices = components["schemas"]["PaidInvoicesResponse"];
@@ -495,20 +496,20 @@ export async function unpayInvoices(ids: number[]): Promise<PaidInvoices> {
 }
 
 export function useInvoice(id: number | null) {
-  return useQuery<InvoiceResponse>({
+  return useQuery<InvoiceSaved>({
     enabled: id != null,
     queryKey: ["catalog", "invoice", id],
     // The form copies the invoice once, so it never starts from an old
     // copy (paid since from the list, changed by somebody else).
     gcTime: 0,
-    queryFn: () => api<InvoiceResponse>(`/api/v2/catalog/invoices/${id}`),
+    queryFn: () => api<InvoiceSaved>(`/api/v2/catalog/invoices/${id}`),
   });
 }
 
 export async function createInvoice(
   body: InvoiceWrite,
-): Promise<InvoiceResponse> {
-  return api<InvoiceResponse>("/api/v2/catalog/invoices", {
+): Promise<InvoiceSaved> {
+  return api<InvoiceSaved>("/api/v2/catalog/invoices", {
     method: "POST", json: body,
   });
 }
@@ -518,8 +519,8 @@ export async function updateInvoice(
   // (clear_due_date) required; the API treats absent fields as
   // "leave unchanged".
   id: number, body: Partial<InvoiceUpdate>,
-): Promise<InvoiceResponse> {
-  return api<InvoiceResponse>(`/api/v2/catalog/invoices/${id}`, {
+): Promise<InvoiceSaved> {
+  return api<InvoiceSaved>(`/api/v2/catalog/invoices/${id}`, {
     method: "PUT", json: body,
   });
 }

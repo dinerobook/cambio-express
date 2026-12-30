@@ -2,15 +2,16 @@ import type { components } from "../api/openapi";
 import type {
   InvoiceDetail, PriceBookItem, ScanLookup,
 } from "../api/catalog";
-import { cents } from "./itemPrice";
+import { t } from "../i18n";
+import { cents, marginOf, suggestedPrice } from "./itemPrice";
 
 // The lines of a purchase invoice while they are typed
 // (components/InvoiceLines.tsx), and the way there and back.
 //
-// What one bought unit cost is kept unrounded and is the only figure
-// stored: the total is always quantity × cost. So a total typed from the
-// paper ("3 cases, $34.00") and then a corrected quantity (6) give the
-// right new total ($68.00).
+// What the vendor asks for one bought unit is kept unrounded, with what
+// is taken off it (the discount) beside it: the total is always quantity
+// × what is left. So a total typed from the paper ("3 cases, $34.00")
+// and then a corrected quantity (6) give the right new total ($68.00).
 
 type InvoiceLineWrite = components["schemas"]["InvoiceLineWrite"];
 export type BuyUnit = InvoiceLineWrite["buy_unit"];
@@ -25,29 +26,50 @@ export interface LineDraft {
   name: string;
   /** No item, and a person said the store uses it itself: an expense. */
   storeUse: boolean;
-  /** A new item's department and price. */
+  /** A new item's department. */
   departmentId: number | null;
+  /** What the customer pays. On the line of an item the store has it is
+   *  the new price somebody typed; 0 = its price stays (`priceNow`). */
   price: number;
   /** What was bought: the quantity and the cost count that. */
   unit: BuyUnit;
   /** How many a case holds. */
   caseSize: string;
   quantity: string;
-  /** Of one case, or of one, unrounded. */
+  /** Of one case, or of one, unrounded, before the discount. */
   cost: number;
-  /** A person typed the cost or the total. Until then it is the price
-   *  book's and follows the unit and the case. */
+  /** What the vendor takes off each of them. */
+  discount: number;
+  /** A person typed the cost, the discount or the total. Until then they
+   *  are the price book's and follow the unit and the case. */
   typed: boolean;
   /** Goods sent back to the vendor: the line takes money off. */
   sentBack: boolean;
   /** What the price book says about the item today. */
-  book: { cost: number; price: number; caseSize: number; caseCost: number };
+  book: Book;
   /** In the stock already, and its cost is the item's own since: nothing
    *  is said about a change. */
   counted: boolean;
 }
 
-const NO_BOOK = { cost: 0, price: 0, caseSize: 0, caseCost: 0 };
+interface Book {
+  cost: number;
+  /** null = the cashier types it: there is none to change. */
+  price: number | null;
+  caseSize: number;
+  caseCost: number;
+  caseDiscount: number;
+  /** The margin it should make. */
+  goal: number | null;
+  /** One price for all of the group. */
+  groupId: number | null;
+  groupName: string;
+}
+
+const NO_BOOK: Book = {
+  cost: 0, price: null, caseSize: 0, caseCost: 0, caseDiscount: 0, goal: null,
+  groupId: null, groupName: "",
+};
 
 let made = 0;
 const newKey = () => `line${++made}`;
@@ -56,8 +78,8 @@ const num = (text: string) => Number.parseFloat(text) || 0;
 
 const blank = (): LineDraft => ({
   key: newKey(), itemId: null, code: "", name: "", storeUse: false, departmentId: null,
-  price: 0, unit: "each", caseSize: "", quantity: "1", cost: 0, typed: false,
-  sentBack: false, book: NO_BOOK, counted: false,
+  price: 0, unit: "each", caseSize: "", quantity: "1", cost: 0, discount: 0,
+  typed: false, sentBack: false, book: NO_BOOK, counted: false,
 });
 
 /** A scanned code the store has no item for. */
@@ -67,6 +89,9 @@ export const isNew = (l: LineDraft) => l.itemId == null && l.code !== "";
 export const isCharge = (l: LineDraft) => l.itemId == null && l.code === "";
 /** Bags, cleaner: it came with the goods, and nobody sells it. */
 export const isStoreUse = (l: LineDraft) => isCharge(l) && l.storeUse;
+/** What a line is called, also one with no name yet. */
+export const lineName = (l: LineDraft) => l.name || l.code
+  || t(isStoreUse(l) ? "invForm.storeUse" : "invForm.charge");
 
 export function chargeLine(sentBack: boolean, storeUse = false): LineDraft {
   return { ...blank(), sentBack, storeUse };
@@ -74,17 +99,20 @@ export function chargeLine(sentBack: boolean, storeUse = false): LineDraft {
 
 // ── The figures of one line ──────────────────────────────────
 
-/** What the price book says one case (or one) costs. */
-function bookCost(line: LineDraft): number {
+/** What the price book says one case (or one) costs, and its case's
+ *  discount: only a whole case has one of its own. */
+function bookCost(line: LineDraft): Pick<LineDraft, "cost" | "discount"> {
   const { cost, caseSize, caseCost } = line.book;
-  const one = cost || (caseSize > 0 ? caseCost / caseSize : 0);
-  if (line.unit === "each") return cents(one);
+  const off = Math.min(line.book.caseDiscount, caseCost);
+  const one = cost || (caseSize > 0 ? (caseCost - off) / caseSize : 0);
+  if (line.unit === "each") return { cost: cents(one), discount: 0 };
   const size = num(line.caseSize);
-  return size === caseSize && caseCost > 0 ? caseCost : cents(one * size);
+  return size === caseSize && caseCost > 0
+    ? { cost: caseCost, discount: off } : { cost: cents(one * size), discount: 0 };
 }
 
 const fromBook = (line: LineDraft): LineDraft =>
-  (line.typed ? line : { ...line, cost: bookCost(line) });
+  (line.typed ? line : { ...line, ...bookCost(line) });
 
 /** By the case or by the piece. A cost somebody typed is turned into
  *  the other's; one from the price book is read there again. */
@@ -94,7 +122,8 @@ export function withUnit(line: LineDraft, unit: BuyUnit): LineDraft {
   const next = { ...line, unit };
   if (!line.typed) return fromBook(next);
   if (!(size > 0)) return next;
-  return { ...next, cost: unit === "each" ? line.cost / size : line.cost * size };
+  const other = (n: number) => (unit === "each" ? n / size : n * size);
+  return { ...next, cost: other(line.cost), discount: other(line.discount) };
 }
 
 export function withCaseSize(line: LineDraft, text: string): LineDraft {
@@ -109,8 +138,15 @@ export function withCost(line: LineDraft, cost: number): LineDraft {
   };
 }
 
+/** Printed with a minus or without: it comes off either way. */
+export function withDiscount(line: LineDraft, discount: number): LineDraft {
+  return { ...line, discount: Math.abs(discount), typed: true };
+}
+
+/** The discount stays: what the vendor asks is worked out from both. */
 export function withTotal(line: LineDraft, total: number): LineDraft {
-  return withCost(line, total / (num(line.quantity) || 1));
+  const next = withCost(line, total / (num(line.quantity) || 1));
+  return { ...next, cost: next.cost + line.discount };
 }
 
 /** One more, or one less; never none (that is Remove), and one less of
@@ -127,12 +163,15 @@ export function asStoreUse(line: LineDraft): LineDraft {
   return {
     ...line, itemId: null, name: line.name.trim() || line.code, code: "",
     departmentId: null, price: 0, book: NO_BOOK, storeUse: true,
-    caseSize: "",
+    caseSize: "", cost: paidFor(line), discount: 0,
   };
 }
 
+/** What one case, or one, came to after the discount. */
+const paidFor = (l: LineDraft) => Math.max(l.cost - l.discount, 0);
+
 /** What the line comes to, plus figures. */
-export const lineTotal = (l: LineDraft) => cents(num(l.quantity) * l.cost);
+export const lineTotal = (l: LineDraft) => cents(num(l.quantity) * paidFor(l));
 
 /** Minus for goods sent back. */
 export function lineAmount(line: LineDraft): number {
@@ -152,6 +191,88 @@ export function costOfOne(line: LineDraft): number | null {
   return units > 0 && total > 0 ? cents(total / units) : null;
 }
 
+// ── What the customer pays ───────────────────────────────────
+
+/** The price the item has once this invoice is verified; 0 = none yet,
+ *  or the cashier types it. */
+export const priceNow = (l: LineDraft): number =>
+  (isNew(l) ? l.price : l.price || (l.book.price ?? 0));
+
+/** Its price is decided on this line. Not of goods sent back, nor of one
+ *  that is in the stock already: its own page has it since. */
+export const asksPrice = (l: LineDraft) => !isCharge(l)
+  && (isNew(l) || (!l.sentBack && !l.counted && l.book.price != null));
+
+/** They have one price: the same item, or one price group. */
+const onePrice = (a: LineDraft, b: LineDraft) => a.itemId != null && b.itemId != null
+  && (a.itemId === b.itemId
+    || (a.book.groupId != null && a.book.groupId === b.book.groupId));
+
+/** Typed back to what it was, or emptied, it is no new price. */
+const asNewPrice = (line: LineDraft, price: number) =>
+  (price === line.book.price ? 0 : price);
+
+/** Another retail price for this line's item, on every line it is about. */
+export function withPrice(
+  lines: LineDraft[], line: LineDraft, price: number,
+): LineDraft[] {
+  if (isNew(line)) return patchNewItem(lines, line.code, { price });
+  return lines.map((l) => (
+    !l.counted && onePrice(l, line) ? { ...l, price: asNewPrice(l, price) } : l
+  ));
+}
+
+/** The margin it made before this invoice, in percent; null = not said
+ *  by the price book, or no news any more. */
+export function marginBefore(line: LineDraft): number | null {
+  return isNew(line) || line.counted ? null
+    : marginOf(line.book.price ?? 0, line.book.cost);
+}
+
+/** Less than this is no other margin: a price is a whole cent. */
+const SAME_MARGIN = 0.05;
+export const otherMargin = (a: number, b: number) => Math.abs(a - b) >= SAME_MARGIN;
+
+/** What to sell it for when it makes less than it did: the next price
+ *  ending in 9 that reaches its goal, else the margin it had. */
+export function priceToKeep(
+  line: LineDraft,
+): { margin: number; isGoal: boolean; price: number } | null {
+  const one = costOfOne(line);
+  const was = marginBefore(line);
+  const makes = one == null ? null : marginOf(priceNow(line), one);
+  if (one == null || was == null || makes == null) return null;
+  const margin = line.book.goal ?? was;
+  if (Math.min(was, margin) - makes < SAME_MARGIN) return null;
+  const price = suggestedPrice(one, margin);
+  return price == null || price === priceNow(line) ? null
+    : { margin, isGoal: line.book.goal != null, price };
+}
+
+/** What the goods of an invoice cost and sell for. Delivery, a deposit
+ *  and what the store uses itself are not sold; goods that miss a cost
+ *  or a price are in neither (`left`: how many). null = no goods. */
+export function invoiceSums(lines: LineDraft[]): {
+  cost: number; retail: number; margin: number | null; left: number;
+} | null {
+  const goods = lines.filter((l) => !isCharge(l));
+  if (goods.length === 0) return null;
+  let cost = 0, retail = 0, left = 0;
+  for (const line of goods) {
+    const sells = pieces(line) * priceNow(line);
+    if (!(sells > 0) || !(line.cost > 0)) left += 1;
+    else {
+      cost += lineAmount(line);
+      retail += line.sentBack ? -cents(sells) : cents(sells);
+    }
+  }
+  return {
+    cost: cents(cost), retail: cents(retail), left,
+    // More went back than came: the same margin, both ways round.
+    margin: cost * retail > 0 ? marginOf(Math.abs(retail), Math.abs(cost)) : null,
+  };
+}
+
 // ── What is missing ──────────────────────────────────────────
 
 /** An empty charge is no line. */
@@ -165,7 +286,8 @@ export const MOST_LINES = 1000;
 const MOST = 1_000_000;
 const MOST_IN_A_CASE = 10_000;
 
-export type LineProblem = "quantity" | "caseSize" | "cost" | "total" | "price";
+export type LineProblem =
+  | "quantity" | "caseSize" | "cost" | "discount" | "total" | "price";
 
 /** What cannot be saved as it is. */
 export function lineProblem(line: LineDraft): LineProblem | null {
@@ -173,7 +295,8 @@ export function lineProblem(line: LineDraft): LineProblem | null {
   if (!(quantity > 0) || quantity >= MOST) return "quantity";
   if (line.unit === "case" && num(line.caseSize) >= MOST_IN_A_CASE) return "caseSize";
   if (line.cost >= MOST) return "cost";
-  if (line.price >= MOST) return "price";
+  if (cents(line.discount) > cents(line.cost)) return "discount";
+  if (asksPrice(line) && line.price >= MOST) return "price";
   return lineTotal(line) >= MOST ? "total" : null;
 }
 
@@ -227,9 +350,10 @@ export function patchNewItem(
 function itemLine(item: PriceBookItem, sentBack: boolean): LineDraft {
   const book = bookOf({
     item_cost: item.cost, item_price: item.price_required ? null : item.price,
-    item_case_size: item.case_size,
-    // What a case comes to: the vendor's discount is off it.
-    item_case_cost: Math.max(0, cents((item.case_cost ?? 0) - (item.case_discount ?? 0))),
+    item_case_size: item.case_size, item_case_cost: item.case_cost,
+    item_case_discount: item.case_discount, item_margin_goal: item.margin_goal,
+    item_price_group_id: item.price_group_id,
+    item_price_group_name: item.price_group_name,
   });
   return fromBook({
     ...blank(), itemId: item.id, code: item.pos_code, name: item.name, book,
@@ -258,7 +382,7 @@ export function addScan(
     isNew(l) && l.code === item.pos_code ? becomes(l, item) : l
   ));
   const line = item != null
-    ? itemLine(item, sentBack)
+    ? withItsPrice(itemLine(item, sentBack), now)
     : withKnown(newLine(found, sentBack), now);
   const same = now.filter((l) => l.sentBack === sentBack && (
     item != null ? l.itemId === item.id : isNew(l) && l.code === found.code
@@ -273,13 +397,19 @@ export function addScan(
   return [{ ...line, quantity: String(times) }, ...now];
 }
 
+/** Another of its price group, or it itself, has a new price here. */
+function withItsPrice(line: LineDraft, lines: LineDraft[]): LineDraft {
+  const other = lines.find((l) => l.price > 0 && onePrice(l, line));
+  return other ? { ...line, price: asNewPrice(line, other.price) } : line;
+}
+
 /** Received and sent back: what was typed about the new item stays. */
 function withKnown(line: LineDraft, lines: LineDraft[]): LineDraft {
   const known = lines.find((l) => isNew(l) && l.code === line.code);
   return known ? {
     ...line, name: known.name, departmentId: known.departmentId,
     price: known.price, unit: known.unit, caseSize: known.caseSize,
-    cost: known.cost, typed: known.typed,
+    cost: known.cost, discount: known.discount, typed: known.typed,
   } : line;
 }
 
@@ -288,7 +418,8 @@ function becomes(line: LineDraft, item: PriceBookItem): LineDraft {
   // What was typed about it stays; the rest is the price book's now.
   return line.typed || line.caseSize ? fromBook({
     ...fresh, key: line.key, quantity: line.quantity, unit: line.unit,
-    caseSize: line.caseSize, cost: line.cost, typed: line.typed,
+    caseSize: line.caseSize, cost: line.cost, discount: line.discount,
+    typed: line.typed,
   }) : { ...fresh, key: line.key, quantity: line.quantity };
 }
 
@@ -298,17 +429,21 @@ type SavedLine = InvoiceDetail["lines"][number];
 
 function bookOf(line: Pick<
   SavedLine, "item_cost" | "item_price" | "item_case_size" | "item_case_cost"
->): LineDraft["book"] {
+  | "item_case_discount" | "item_margin_goal" | "item_price_group_id"
+  | "item_price_group_name"
+>): Book {
   return {
-    cost: line.item_cost ?? 0, price: line.item_price ?? 0,
+    cost: line.item_cost ?? 0, price: line.item_price,
     caseSize: line.item_case_size ?? 0, caseCost: line.item_case_cost ?? 0,
+    caseDiscount: line.item_case_discount ?? 0, goal: line.item_margin_goal,
+    groupId: line.item_price_group_id, groupName: line.item_price_group_name,
   };
 }
 
 /** A saved line back into the boxes. (Half a cent of slack: the server
  *  rounds half to even.) */
 export function lineFromDetail(line: SavedLine): LineDraft {
-  const worked = line.quantity * Math.round(line.unit_cost * 100);
+  const worked = line.quantity * Math.round((line.unit_cost - line.discount) * 100);
   const derived = Math.abs(Math.round(line.line_total * 100) - worked) <= 0.5;
   const size = line.units_per_case ?? line.item_case_size;
   return {
@@ -318,11 +453,14 @@ export function lineFromDetail(line: SavedLine): LineDraft {
     name: line.item_id != null ? line.item_name : line.description,
     storeUse: line.store_use,
     departmentId: line.new_department_id,
-    price: line.new_price ?? 0,
+    price: line.item_id != null && line.new_price === line.item_price
+      ? 0 : line.new_price ?? 0,
     unit: line.buy_unit,
     caseSize: size != null && size > 1 ? String(size) : line.units_per_case ? "1" : "",
     quantity: String(line.quantity),
-    cost: derived ? line.unit_cost : line.line_total / line.quantity,
+    cost: derived ? line.unit_cost
+      : line.line_total / line.quantity + line.discount,
+    discount: line.discount,
     typed: line.line_total !== 0 || line.unit_cost !== 0,
     sentBack: line.is_return,
     book: bookOf(line),
@@ -333,18 +471,21 @@ export function lineFromDetail(line: SavedLine): LineDraft {
 export function lineBody(line: LineDraft): InvoiceLineWrite {
   const size = num(line.caseSize);
   const fresh = isNew(line);
+  // Goods sent back, or in the stock already, say no price.
+  const priced = asksPrice(line) && line.price > 0;
   return {
     item_id: line.itemId,
     description: line.itemId == null ? line.name.trim() : "",
     new_code: fresh ? line.code : "",
     new_department_id: fresh ? line.departmentId : null,
-    new_price: fresh && line.price > 0 ? line.price : null,
+    new_price: priced ? line.price : null,
     buy_unit: line.unit,
     units_per_case: line.unit === "case" && size >= 1 ? size : null,
     is_return: line.sentBack,
     store_use: isStoreUse(line),
     quantity: num(line.quantity),
     unit_cost: cents(line.cost),
+    discount: cents(line.discount),
     line_total: lineTotal(line),
   };
 }
@@ -410,7 +551,7 @@ export function explainGap(lines: LineDraft[], gap: number): GapReason | null {
   for (const line of lines) {
     const total = lineTotal(line);
     if (total === 0) continue;
-    if (line.sentBack === back && cents(line.cost) === off) {
+    if (line.sentBack === back && cents(paidFor(line)) === off) {
       is.push({ line, one: true });
     } else if (line.sentBack === back && tooMuch && total === off) {
       is.push({ line, one: false });

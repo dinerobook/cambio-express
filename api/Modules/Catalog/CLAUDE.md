@@ -15,7 +15,9 @@
 > `frontend/src/components/InvoiceScanned.tsx`,
 > `frontend/src/components/DepartmentPicker.tsx`,
 > `frontend/src/components/InvoiceView.tsx` (who may only look),
-> `frontend/src/components/InvoiceLines.tsx` and
+> `frontend/src/components/InvoiceLines.tsx`,
+> `frontend/src/components/InvoiceLine.tsx` (one line),
+> `frontend/src/components/InvoiceSums.tsx` (its foot) and
 > `frontend/src/lib/invoiceLines.ts` (one of them),
 > `frontend/src/components/StockTab.tsx`,
 > `frontend/src/routes/CountStock.tsx`,
@@ -64,8 +66,12 @@ Gilbarco's screen or the owner's word.**
   EBT, discountable, quantity allowed / required, return price, linked
   item, product code (NACS), for sale.
 - The back office's: category, vendor and its item number, size, units
-  in a case, case cost, discount and rebate, cost of one, margin goal,
-  what it is a pack of, low stock at.
+  in a case, case cost, discount and rebate, unit cost, margin goal,
+  what it is a pack of, low stock at, and on Add item "In stock now" (its
+  first count, `in_stock` on the create; empty = nobody counted).
+- **The vendor's own number for an item finds it** where a person types it
+  (`by_hand` on the lookup, every search), never where a scanner sends
+  it: a UPC comes first, and a number two items have is nobody's.
 - Left out on purpose: kitchen print, blue law, NACS category,
   ingredients, shelf tag text, sale type, online price, taxing a
   discounted item (another back office's own); Passport's Fee, Item type
@@ -214,6 +220,29 @@ Two steps, like the paper: somebody enters it, somebody compares it.
   a code the register sold as it is keeps its 8 digits, and a sale is
   found under either (`whose_sales`).
 
+## A line: what it cost, and what the customer pays (owner, 2026-12-29)
+"Case Disc dikhao", "margin kese pata chalegi". The names are UI-STANDARDS
+§7b's: Unit cost, Case cost, Case discount, Total cost, Retail price,
+Margin %, Profit.
+
+- **The discount is its own box** (`discount_cents`), off each case or
+  each one. `unit_cost` stays what the paper asks before it; the total is
+  quantity × what is left. The item keeps both, case cost and case
+  discount. A total typed says the case cost, the discount stays.
+- **The retail price is decided on the line**, beside the cost that made
+  it a question: price and margin fill each other, with what the item
+  made before ("was 20%") and the price ending in 9 that keeps it, or that
+  reaches its margin goal. Untouched, nothing changes.
+- **It is the item's at Verify, once** (`new_price_cents`, `put_prices`):
+  for the whole price group, noted as "Purchase invoice". The line forgets
+  it then. Another cost never moves the price, only the margin.
+- One item, or one group, has one price on every line of the invoice.
+- No price on goods sent back, on a line that is in the stock, on what
+  the cashier prices. Who has no `catalog.update` reads price and margin;
+  the server drops one they send (`may_price`). A new item is priced by
+  whoever verifies it.
+- The register is changed by hand: after Verify the page says how many.
+
 ## Cost, stock and the price (owner, 2026-12-25)
 - **A line is bought by the case or each**: its quantity and cost count
   that, and a scan counts one case. How many are in a case is the item's
@@ -255,7 +284,8 @@ Two steps, like the paper: somebody enters it, somebody compares it.
   two, and a scan counts wherever the cursor is, changes no box it was
   typed into and answers no popup (`useScanner`). A scanner that stops
   for a moment inside a code still gives the whole one, never half of it.
-- **No price changes by itself.** A higher cost puts the item under
+- **No price changes by itself.** A higher cost whose price nobody
+  decided on the invoice puts the item under
   Price book → Prices to check with a price ending in 9
   (`Services/price_checks.py`): the person takes it, types another or
   keeps the old one. The bell says so (`price_book.cost_up`). The same
@@ -296,7 +326,7 @@ Two steps, like the paper: somebody enters it, somebody compares it.
 - **A price changed at the register changes the item**
   (`Services/register_prices.py`); an older sale that arrives late does
   not. The register adds no item.
-- Case → cost of one → margin is worked out on the page
+- Case → unit cost → margin is worked out on the page
   (`frontend/src/lib/itemPrice.ts`) and saved as plain figures. The case
   fills the cost until a person typed another. Who says it is worked out
   from the boxes as they stand (`costOf`, `withChange`): the person, else

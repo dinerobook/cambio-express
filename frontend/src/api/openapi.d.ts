@@ -15196,6 +15196,8 @@ export interface components {
             buy_unit: "each" | "case";
             /** Description */
             description: string;
+            /** Discount */
+            discount: number;
             /** Id */
             id: number;
             /** In Stock */
@@ -15204,18 +15206,26 @@ export interface components {
             is_return: boolean;
             /** Item Case Cost */
             item_case_cost: number | null;
+            /** Item Case Discount */
+            item_case_discount: number | null;
             /** Item Case Size */
             item_case_size: number | null;
             /** Item Cost */
             item_cost: number | null;
             /** Item Id */
             item_id: number | null;
+            /** Item Margin Goal */
+            item_margin_goal: number | null;
             /** Item Name */
             item_name: string;
             /** Item Pos Code */
             item_pos_code: string;
             /** Item Price */
             item_price: number | null;
+            /** Item Price Group Id */
+            item_price_group_id: number | null;
+            /** Item Price Group Name */
+            item_price_group_name: string;
             /** Line Total */
             line_total: number;
             /** New Code */
@@ -15246,6 +15256,11 @@ export interface components {
              * @default
              */
             description: string;
+            /**
+             * Discount
+             * @default 0
+             */
+            discount: number;
             /**
              * Is Return
              * @default false
@@ -15299,6 +15314,8 @@ export interface components {
             invoice: components["schemas"]["InvoiceDetail"];
             /** Items Cost Updated */
             items_cost_updated: number;
+            /** Prices Changed */
+            prices_changed: number;
             /** Prices To Check */
             prices_to_check: number;
             /** Verified Now */
@@ -15507,6 +15524,109 @@ export interface components {
             source: "item" | "group" | "invoice" | "check" | "import" | "register" | "start";
             /** User Name */
             user_name: string;
+        };
+        /** ItemCreateRequest */
+        ItemCreateRequest: {
+            /** Case Cost */
+            case_cost?: number | null;
+            /** Case Discount */
+            case_discount?: number | null;
+            /** Case Rebate */
+            case_rebate?: number | null;
+            /** Case Size */
+            case_size?: number | null;
+            /** Category Id */
+            category_id?: number | null;
+            /**
+             * Cost
+             * @default 0
+             */
+            cost: number;
+            /** Department Id */
+            department_id?: number | null;
+            /** In Stock */
+            in_stock?: number | null;
+            /** Is Discountable */
+            is_discountable?: boolean | null;
+            /** Is Ebt */
+            is_ebt?: boolean | null;
+            /**
+             * Is For Sale
+             * @default true
+             */
+            is_for_sale: boolean;
+            /** Is Taxable */
+            is_taxable?: boolean | null;
+            /**
+             * Item Number
+             * @default
+             */
+            item_number: string;
+            /** Linked Item Id */
+            linked_item_id?: number | null;
+            /** Margin Goal */
+            margin_goal?: number | null;
+            /** Min Age */
+            min_age?: number | null;
+            /** Nacs Code */
+            nacs_code?: string | null;
+            /** Name */
+            name: string;
+            /** Pack Of Item Id */
+            pack_of_item_id?: number | null;
+            /** Pack Units */
+            pack_units?: number | null;
+            /** Pos Code */
+            pos_code: string;
+            /**
+             * Price
+             * @default 0
+             */
+            price: number;
+            /** Price Group Id */
+            price_group_id?: number | null;
+            /**
+             * Price Required
+             * @default false
+             */
+            price_required: boolean;
+            /**
+             * Price Whole Group
+             * @default false
+             */
+            price_whole_group: boolean;
+            /**
+             * Quantity Allowed
+             * @default true
+             */
+            quantity_allowed: boolean;
+            /**
+             * Quantity Required
+             * @default false
+             */
+            quantity_required: boolean;
+            /**
+             * Receipt Name
+             * @default
+             */
+            receipt_name: string;
+            /** Return Price */
+            return_price?: number | null;
+            /**
+             * Size
+             * @default
+             */
+            size: string;
+            /** Stock Min */
+            stock_min?: number | null;
+            /**
+             * Unit Of Measure
+             * @default each
+             * @enum {string}
+             */
+            unit_of_measure: "each" | "pound" | "ounce" | "gallon" | "liter";
+            /** Vendor Id */
+            vendor_id?: number | null;
         };
         /** ItemListResponse */
         ItemListResponse: {
@@ -15772,111 +15892,6 @@ export interface components {
              * Pos Code
              * @default
              */
-            pos_code: string;
-            /**
-             * Price
-             * @default 0
-             */
-            price: number;
-            /** Price Group Id */
-            price_group_id?: number | null;
-            /**
-             * Price Required
-             * @default false
-             */
-            price_required: boolean;
-            /**
-             * Price Whole Group
-             * @default false
-             */
-            price_whole_group: boolean;
-            /**
-             * Quantity Allowed
-             * @default true
-             */
-            quantity_allowed: boolean;
-            /**
-             * Quantity Required
-             * @default false
-             */
-            quantity_required: boolean;
-            /**
-             * Receipt Name
-             * @default
-             */
-            receipt_name: string;
-            /** Return Price */
-            return_price?: number | null;
-            /**
-             * Size
-             * @default
-             */
-            size: string;
-            /** Stock Min */
-            stock_min?: number | null;
-            /**
-             * Unit Of Measure
-             * @default each
-             * @enum {string}
-             */
-            unit_of_measure: "each" | "pound" | "ounce" | "gallon" | "liter";
-            /** Vendor Id */
-            vendor_id?: number | null;
-        };
-        /**
-         * ItemWriteRequest
-         * @description An item, as Gilbarco's Item Maintenance asks it, plus what the
-         *     store buys it for. A field that follows the department is null.
-         */
-        ItemWriteRequest: {
-            /** Case Cost */
-            case_cost?: number | null;
-            /** Case Discount */
-            case_discount?: number | null;
-            /** Case Rebate */
-            case_rebate?: number | null;
-            /** Case Size */
-            case_size?: number | null;
-            /** Category Id */
-            category_id?: number | null;
-            /**
-             * Cost
-             * @default 0
-             */
-            cost: number;
-            /** Department Id */
-            department_id?: number | null;
-            /** Is Discountable */
-            is_discountable?: boolean | null;
-            /** Is Ebt */
-            is_ebt?: boolean | null;
-            /**
-             * Is For Sale
-             * @default true
-             */
-            is_for_sale: boolean;
-            /** Is Taxable */
-            is_taxable?: boolean | null;
-            /**
-             * Item Number
-             * @default
-             */
-            item_number: string;
-            /** Linked Item Id */
-            linked_item_id?: number | null;
-            /** Margin Goal */
-            margin_goal?: number | null;
-            /** Min Age */
-            min_age?: number | null;
-            /** Nacs Code */
-            nacs_code?: string | null;
-            /** Name */
-            name: string;
-            /** Pack Of Item Id */
-            pack_of_item_id?: number | null;
-            /** Pack Units */
-            pack_units?: number | null;
-            /** Pos Code */
             pos_code: string;
             /**
              * Price
@@ -29829,7 +29844,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ItemWriteRequest"];
+                "application/json": components["schemas"]["ItemCreateRequest"];
             };
         };
         responses: {
@@ -30410,6 +30425,8 @@ export interface operations {
         parameters: {
             query: {
                 code: string;
+                /** @description Typed, not scanned: it may be the vendor's own number for an item. */
+                by_hand?: boolean;
             };
             header?: {
                 authorization?: string | null;

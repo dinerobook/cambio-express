@@ -83,6 +83,7 @@ from api.Modules.Catalog.Requests import (
     CategoryResponse,
     CategoryRow,
     GroupItemsRequest,
+    ItemCreateRequest,
     ItemChangeListResponse,
     ItemChangeRow,
     ItemListResponse,
@@ -91,7 +92,6 @@ from api.Modules.Catalog.Requests import (
     ItemResponse,
     ItemRow,
     ItemUpdateRequest,
-    ItemWriteRequest,
     ImportIssueExample,
     ImportIssueRow,
     ListItemsRequest,
@@ -149,6 +149,8 @@ from api.Modules.Catalog.Services.price_checks import look_at
 from api.Modules.Catalog.Services.prices import By, changes_query
 from api.Modules.Catalog.Services.products import lookup_scan_code
 from api.Modules.Catalog.Services.register_items import sold_as
+from api.Modules.Catalog.Services.search import item_numbered
+from api.Modules.Catalog.Services.stock import count_new_item
 
 router = APIRouter(prefix="/catalog", tags=["catalog"])
 
@@ -476,17 +478,19 @@ def _item_conflict(exc: CatalogConflictError) -> HTTPException:
 
 @router.post("/items", response_model=ItemResponse, status_code=201)
 def create_item_route(
-    body: ItemWriteRequest,
+    body: ItemCreateRequest,
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> ItemResponse:
     sid = resolve_store_scope(claims)
     require_permission(claims, "catalog", "update")
+    name = operator_display_name(claims)
     try:
         item = create_item(
-            db, sid, body.model_dump(),
-            by=By(name=operator_display_name(claims)),
+            db, sid, body.model_dump(exclude={"in_stock"}), by=By(name=name),
         )
+        if body.in_stock is not None:
+            count_new_item(db, item, body.in_stock, by_name=name)
     except CatalogNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
     except CatalogConflictError as exc:
@@ -494,7 +498,9 @@ def create_item_route(
     audit_operator(
         db, claims, action="create_price_book_item",
         target_type="price_book_item", target_id=str(item.id),
-        summary=f"item {item.pos_code} {item.name} ${item.price:,.2f}",
+        summary=f"item {item.pos_code} {item.name} ${item.price:,.2f}" + (
+            f", {body.in_stock:g} counted" if body.in_stock is not None else ""
+        ),
     )
     db.commit()
     return ItemResponse(item=_item_row(item))
@@ -793,6 +799,10 @@ def delete_price_group_route(
 @router.get("/products/lookup", response_model=ScanLookupResponse)
 def lookup_product_route(
     code: str = Query(..., min_length=1, max_length=64),
+    by_hand: bool = Query(
+        False, description="Typed, not scanned: it may be the vendor's own "
+                           "number for an item.",
+    ),
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> ScanLookupResponse:
@@ -803,10 +813,13 @@ def lookup_product_route(
         sold_as(db, sid, code)
         if found.item is None and found.code.kind != "invalid" else None
     )
+    item = found.item
+    if by_hand and item is None and found.product is None and sold is None:
+        item = item_numbered(db, sid, code)
     return ScanLookupResponse(
         code=found.code.raw, kind=found.code.kind,
         note=found.code.note,
-        item=_item_row(found.item) if found.item is not None else None,
+        item=_item_row(item) if item is not None else None,
         product=(
             product_row(found.product) if found.product is not None else None
         ),

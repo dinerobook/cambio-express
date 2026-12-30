@@ -35,7 +35,10 @@ def as_new(lines: Iterable[PurchaseInvoiceLine]) -> list[PurchaseInvoiceLine]:
         line.new_code = item.pos_code
         line.description = item.name
         line.new_department_id = item.department_id
-        line.new_price_cents = int(item.price_cents or 0) or None
+        # One typed on the line is the newer word.
+        line.new_price_cents = (
+            line.new_price_cents or int(item.price_cents or 0) or None
+        )
         line.item = line.item_id = None
     return turned
 

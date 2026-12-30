@@ -3,7 +3,8 @@
 A part of the name, or the scan code from its first digit on, also
 while it is being typed: zeros in front, blanks and dashes do not count.
 A whole barcode is found however it is written, as a scan finds it
-(``barcodes.py``).
+(``barcodes.py``). The vendor's own number for the item, as it stands on
+the vendor's paper, finds it the same way; a scan never reads as one.
 ``%`` and ``_`` are letters like any other here.
 """
 from __future__ import annotations
@@ -13,6 +14,7 @@ from operator import or_
 from typing import Any
 
 from sqlalchemy import func
+from sqlalchemy.orm import Session
 
 from api.Modules.Catalog.Models import PriceBookItem
 from api.Modules.Catalog.Services.barcodes import (
@@ -30,13 +32,46 @@ def code_says(column: Any, typed: str) -> Any:
     return reduce(or_, ways)
 
 
+def number_says(typed: str) -> Any:
+    """The items whose vendor's number begins like this."""
+    number, needle = PriceBookItem.item_number, typed.strip()
+    ways = number.istartswith(needle, autoescape=True)
+    if bare := needle.lstrip("0"):
+        ways |= func.ltrim(number, "0").istartswith(bare, autoescape=True)
+    return ways
+
+
 def item_says(typed: str) -> Any:
     """The items these words are about; None = nothing was typed."""
     needle = typed.strip()
     if not needle:
         return None
-    return PriceBookItem.name.icontains(needle, autoescape=True) | code_says(
-        PriceBookItem.pos_code, needle)
+    return (
+        PriceBookItem.name.icontains(needle, autoescape=True)
+        | code_says(PriceBookItem.pos_code, needle)
+        | number_says(needle)
+    )
 
 
-__all__ = ["code_says", "item_says"]
+def item_numbered(
+    db: Session, store_id: int, typed: str,
+) -> PriceBookItem | None:
+    """The one item whose vendor's number this is. None where two have it:
+    that is for the person to choose."""
+    bare = typed.strip().lstrip("0").lower()
+    if not bare:
+        return None
+    found = (
+        db.query(PriceBookItem)
+          .filter(
+              PriceBookItem.store_id == store_id,
+              PriceBookItem.is_active.is_(True),
+              func.lower(func.ltrim(PriceBookItem.item_number, "0")) == bare,
+          )
+          .limit(2)
+          .all()
+    )
+    return found[0] if len(found) == 1 else None
+
+
+__all__ = ["code_says", "item_numbered", "item_says"]

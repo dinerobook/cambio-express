@@ -1,30 +1,28 @@
 import {
-  memo, useCallback, useEffect, useMemo, useRef, useState,
-  type KeyboardEvent, type ReactNode,
+  useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent,
 } from "react";
 import { flushSync } from "react-dom";
 
 import { useDepartments } from "../api/dayclose";
 import type { ScanLookup } from "../api/catalog";
-import { fmtMoney2, fmtNumber, fmtQuantity } from "../lib/formatters";
+import { fmtNumber, fmtQuantity } from "../lib/formatters";
 import {
-  addScan, asStoreUse, chargeLine, costOfOne, isCharge, isNew, isStoreUse,
-  isUsed, lineAmount, lineProblem, needsCaseSize, newItemGap, newItemLines,
-  patchNewItem, withCaseSize, withCost, withTotal, withUnit,
-  type BuyUnit, type LineDraft, type NewItemPart,
+  addScan, asStoreUse, chargeLine, isCharge, isNew, isUsed, lineName,
+  newItemGap, newItemLines, patchNewItem, withPrice, type LineDraft, type NewItemPart,
 } from "../lib/invoiceLines";
-import { marginOf } from "../lib/itemPrice";
 import { hasPermission } from "../lib/permissions";
 import { DepartmentPicker } from "./DepartmentPicker";
-import { FinishButton, InvoiceFinishItem } from "./InvoiceNewItem";
-import { InvoiceQuantity } from "./InvoiceQuantity";
+import {
+  InvoiceLine, type Checked, type LineActions,
+} from "./InvoiceLine";
+import { InvoiceFinishItem } from "./InvoiceNewItem";
 import {
   InvoiceScan, type ScanHandle, type ScanStart, type Waiting,
 } from "./InvoiceScan";
 import { InvoiceScanned } from "./InvoiceScanned";
+import { InvoiceSums } from "./InvoiceSums";
 import {
-  AppLink, Button, Checkbox, EmptyState, ErrorState, Field, Input, MoneyInput, Pill,
-  Section, Select, useToast,
+  Button, EmptyState, ErrorState, Pill, Section, useToast,
 } from "./ui";
 import styles from "./InvoiceLines.module.css";
 import { t, tn, tNodes, useT } from "../i18n";
@@ -37,25 +35,15 @@ import { t, tn, tNodes, useT } from "../i18n";
 // the case or by the piece, the line says what ONE comes to.
 //
 // The same lines are seen two ways: a light list with only how many, to
-// scan the whole paper in one go, and the table with everything.
+// scan the whole paper in one go, and the list with everything about
+// each (InvoiceLine.tsx).
 
 /** What the last scan did. */
 interface Said { name: string; quantity: string; back: boolean; fresh: boolean }
 
-/** What a line may do to the list; the same functions all the time, so
- *  one changed line draws only itself. */
-interface LineActions {
-  patch: (key: string, change: (line: LineDraft) => LineDraft) => void;
-  remove: (line: LineDraft, byKeyboard: boolean) => void;
-  finish: (code: string) => void;
-}
-
 /** Only scanning, or everything about each line; "wait" = the page asks
  *  for something else first, and hears a scan all the same. */
 export type LinesView = "wait" | "scan" | "table";
-
-/** Which missing things a line shows: none before Save was pressed. */
-export type Checked = "no" | "save" | "verify";
 
 const amount = (line: LineDraft) => (line.unit === "case"
   ? tn("invForm.nCases", Number(line.quantity) || 0, fmtQuantity)
@@ -63,7 +51,7 @@ const amount = (line: LineDraft) => (line.unit === "case"
 
 export function InvoiceLines({
   view, onMany, lines, setLines, checked, finishing, onFinishing, onWaiting,
-  onScan, onAdded, links,
+  onScan, onAdded,
 }: {
   view: LinesView;
   /** From the table to only scanning. */
@@ -80,9 +68,6 @@ export function InvoiceLines({
   onScan: (code: string) => boolean;
   /** An item went on the invoice. */
   onAdded: () => void;
-  /** An item's name opens its own page: where its cost and stock are
-   *  put right once this invoice was verified. */
-  links: boolean;
 }) {
   useT(); // re-render on a language switch
   const toast = useToast();
@@ -192,11 +177,12 @@ export function InvoiceLines({
   const actions: LineActions = useMemo(() => ({
     patch: (key, change) =>
       put(now.current.map((l) => (l.key === key ? change(l) : l))),
+    price: (line, price) => put(withPrice(now.current, line, price)),
+    department: (line, departmentId) =>
+      put(patchNewItem(now.current, line.code, { departmentId })),
     remove: (line, byKeyboard) => {
       if (isUsed(line)) {
-        undo([line], t("invForm.removed", {
-          name: line.name || line.code || nameless(line),
-        }));
+        undo([line], t("invForm.removed", { name: lineName(line) }));
       }
       put(now.current.filter((l) => l.key !== line.key));
       // The button is gone; on a phone the keyboard stays down.
@@ -218,9 +204,10 @@ export function InvoiceLines({
   const onEnter = useCallback((e: KeyboardEvent<HTMLLIElement>) => {
     if (e.key !== "Enter" || !(e.target instanceof HTMLInputElement)) return;
     e.preventDefault();
+    // (The margin waits for a cost: nobody can be in its box yet.)
     const boxes = [...e.currentTarget.querySelectorAll<HTMLInputElement | HTMLSelectElement>(
       "input, select",
-    )];
+    )].filter((one) => !one.disabled);
     const next = boxes[boxes.indexOf(e.target) + 1];
     if (next == null) scan.current?.focus();
     else {
@@ -233,7 +220,8 @@ export function InvoiceLines({
 
   // ── New items to finish ──
   const fresh = newItemLines(lines);
-  const toFinish = fresh.filter((l) => newItemGap(l, departments) != null);
+  const gapOf = (l: LineDraft) => newItemGap(l, departments);
+  const toFinish = fresh.filter((l) => gapOf(l) != null);
   const noDepartment = fresh.filter(
     (l) => !departments.some((d) => d.id === l.departmentId),
   );
@@ -272,6 +260,8 @@ export function InvoiceLines({
   }
 
   const table = view === "table";
+  // Another price for an item is the price book's: its Edit box.
+  const mayPrice = hasPermission("catalog", "update");
   // A delivery fee comes in no box: it waits in the list.
   const shown = table ? lines : lines.filter((l) => !isCharge(l) || l.storeUse);
   const used = lines.filter(isUsed).length;
@@ -333,30 +323,21 @@ export function InvoiceLines({
         />
       ) : (
         <div className={styles.lines}>
-          <div className={`${styles.columns} ${styles.head}`} aria-hidden="true">
-            <span>{t("posTx.colItem")}</span>
-            <span>{t("invForm.quantity")}</span>
-            <span>{t("invForm.boughtBy")}</span>
-            <span>{t("invForm.inCase")}</span>
-            <span className={styles.right}>{t("invForm.cost")}</span>
-            <span className={styles.right}>{t("invForm.total")}</span>
-            <span />
-          </div>
           <ol ref={list} className={styles.list}>
             {shown.map((line) => (
-              <Line
-                key={line.key} line={line} open={isNew(line) && open.has(line.code)}
-                checked={checked} actions={actions} link={links}
+              <InvoiceLine
+                key={line.key} line={line} gap={gapOf(line)}
+                checked={checked} actions={actions} mayPrice={mayPrice}
                 flash={hot?.key === line.key ? hot.n % 2 : null}
                 onEnter={onEnter}
               />
             ))}
           </ol>
+          <InvoiceSums lines={lines} />
         </div>
       )}
       <InvoiceFinishItem
         line={inPopup} left={left.length}
-        reading={inPopup && <Reading line={inPopup} />}
         onChange={(change) => {
           if (inPopup) put(patchNewItem(now.current, inPopup.code, change));
         }}
@@ -366,205 +347,5 @@ export function InvoiceLines({
         focusAfter={afterPopup}
       />
     </Section>
-  );
-}
-
-/** What a line that is no item is called while it has no name. */
-const nameless = (line: LineDraft) =>
-  t(isStoreUse(line) ? "invForm.storeUse" : "invForm.charge");
-
-const Line = memo(function Line({
-  line, open, checked, actions, link, flash, onEnter,
-}: {
-  line: LineDraft;
-  /** A new item nobody said enough about yet. */
-  open: boolean;
-  checked: Checked;
-  actions: LineActions;
-  link: boolean;
-  flash: number | null;
-  onEnter: (e: KeyboardEvent<HTMLLIElement>) => void;
-}) {
-  useT(); // re-render on a language switch
-  const fresh = isNew(line);
-  const charge = isCharge(line);
-  const byCase = line.unit === "case";
-  const own = isStoreUse(line);
-  const name = line.name || line.code || nameless(line);
-  const problem = checked !== "no" && isUsed(line) ? lineProblem(line) : null;
-  const change = (next: (l: LineDraft) => LineDraft) => actions.patch(line.key, next);
-  return (
-    <li
-      className={styles.line} onKeyDown={onEnter} data-line={line.key}
-      data-new={fresh || undefined} data-flash={flash ?? undefined}
-    >
-      <div className={styles.columns}>
-        <div className={styles.who}>
-          {fresh ? (
-            <>
-              <span className={styles.tags}>
-                <Pill tone="warning">{t("invForm.newItem")}</Pill>
-                <span className={styles.code}>{line.code}</span>
-              </span>
-              {line.name && <strong className={styles.name}>{line.name}</strong>}
-            </>
-          ) : charge ? (
-            <>
-              <Field label={t(own ? "invForm.storeUseLabel" : "invForm.charge")}>
-                <Input
-                  type="text" value={line.name} maxLength={160}
-                  placeholder={t(own ? "invForm.storeUseExample" : "invForm.chargeExample")}
-                  aria-label={t(own ? "invForm.storeUseLabel" : "invForm.chargeLabel")}
-                  onChange={(e) => {
-                    const typed = e.target.value;
-                    change((l) => ({ ...l, name: typed }));
-                  }}
-                />
-              </Field>
-              <Checkbox
-                checked={own}
-                aria-label={t("invForm.storeUseOf", { name })}
-                onChange={(storeUse) => change((l) => ({ ...l, storeUse }))}
-              >
-                {t("invForm.storeUse")}
-              </Checkbox>
-            </>
-          ) : (
-            <strong className={styles.name}>
-              {link ? (
-                <AppLink to={`/price-book/${line.itemId}`} fallback="text">
-                  {line.name}
-                </AppLink>
-              ) : line.name}
-            </strong>
-          )}
-          {line.sentBack && (
-            <span className={styles.tags}>
-              <Pill tone="warning">{t("bought.sentBack")}</Pill>
-              <button
-                type="button" className="ds-link"
-                onClick={() => change((l) => ({ ...l, sentBack: false }))}
-              >
-                {t("invForm.itCameIn")}
-              </button>
-            </span>
-          )}
-          <Reading line={line} />
-          {fresh && (
-            <FinishButton
-              line={line} open={open} onFinish={actions.finish} className={styles.what}
-            />
-          )}
-        </div>
-        <InvoiceQuantity
-          line={line} name={name} patch={actions.patch}
-          error={problem === "quantity" ? t("invForm.quantityNeeded") : undefined}
-        />
-        {charge ? <><span className={styles.none} /><span className={styles.none} /></> : (
-          <>
-            <Field label={t("invForm.boughtBy")}>
-              <Select
-                value={line.unit}
-                aria-label={t("invForm.boughtByOf", { name })}
-                onChange={(e) => {
-                  const unit = e.target.value as BuyUnit;
-                  change((l) => withUnit(l, unit));
-                }}
-              >
-                <option value="case">{t("invForm.case")}</option>
-                <option value="each">{t("invForm.each")}</option>
-              </Select>
-            </Field>
-            {byCase ? (
-              <Field
-                label={t("invForm.inCase")}
-                error={problem === "caseSize" ? t("invForm.tooMuch")
-                  : checked === "verify" && needsCaseSize(line)
-                    ? t("invForm.caseNeeded") : undefined}
-              >
-                <Input
-                  type="text" inputMode="numeric" value={line.caseSize}
-                  maxLength={20} className={styles.number} autoComplete="off"
-                  aria-label={t("invForm.inCaseOf", { name })}
-                  onChange={(e) => {
-                    const typed = e.target.value;
-                    change((l) => withCaseSize(l, typed));
-                  }}
-                />
-              </Field>
-            ) : <span className={styles.none} />}
-          </>
-        )}
-        <MoneyInput
-          label={t("invForm.cost")} aria-label={t("invForm.costOf", { name })}
-          value={line.cost} placeholder="0.00" prefix=""
-          onChange={(cost) => change((l) => withCost(l, cost))}
-          error={problem === "cost" ? t("invForm.tooMuch") : undefined}
-          allowNegative fullWidth dense
-        />
-        <div className={styles.total}>
-          <MoneyInput
-            label={t("invForm.total")} aria-label={t("invForm.totalOf", { name })}
-            value={lineAmount(line)} placeholder="0.00" prefix=""
-            onChange={(total) => change((l) => withTotal(l, total))}
-            error={problem === "total" ? t("invForm.tooMuch") : undefined}
-            allowNegative fullWidth dense
-          />
-        </div>
-        <Button
-          tone="ghost" className={styles.remove}
-          aria-label={t("invForm.removeOf", { name })}
-          onClick={(e) => actions.remove(line, e.detail === 0)}
-        >
-          {t("invForm.remove")}
-        </Button>
-      </div>
-    </li>
-  );
-});
-
-/** What one costs on this line, and what that means for the price. */
-function Reading({ line }: { line: LineDraft }) {
-  if (isCharge(line)) {
-    return (
-      <p className={styles.reading}>
-        {t(isStoreUse(line) ? "invForm.isStoreUse" : "invForm.isCharge")}
-      </p>
-    );
-  }
-  const one = costOfOne(line);
-  if (one == null) {
-    return (
-      <p className={styles.reading}>
-        {t(line.cost > 0 && needsCaseSize(line)
-          ? "invForm.typeCase" : "invForm.typeCost")}
-      </p>
-    );
-  }
-  const was = line.counted ? 0 : line.book.cost;
-  const price = isNew(line) ? line.price : line.book.price;
-  const margin = marginOf(price, one);
-  const parts: ReactNode[] = [
-    tNodes("invForm.oneCosts", { amount: <strong>{fmtMoney2(one)}</strong> }),
-  ];
-  if (was > 0 && one !== was) {
-    parts.push(
-      <span className={one > was ? styles.up : undefined}>
-        {one > was ? "▲ " : "▼ "}{t("invForm.was", { amount: fmtMoney2(was) })}
-      </span>,
-    );
-  }
-  if (price > 0) parts.push(t("invForm.sellsFor", { amount: fmtMoney2(price) }));
-  if (margin != null) {
-    parts.push(
-      <span className={margin < 0 ? styles.up : undefined}>
-        {t("invForm.margin", { percent: String(Math.round(margin)) })}
-      </span>,
-    );
-  }
-  return (
-    <p className={styles.reading}>
-      {parts.map((part, i) => <span key={i}>{part}</span>)}
-    </p>
   );
 }

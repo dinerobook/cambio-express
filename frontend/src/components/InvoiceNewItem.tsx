@@ -4,12 +4,13 @@ import { lookupScanCode, type ScanLookup } from "../api/catalog";
 import { useDepartments } from "../api/dayclose";
 import { canDo } from "../lib/access";
 import { apiErrorMessage } from "../lib/api";
-import { fmtNumber } from "../lib/formatters";
+import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import {
-  lineProblem, newItemGap, type LineDraft, type NewItemDraft,
+  costOfOne, lineProblem, newItemGap, type LineDraft, type NewItemDraft,
   type NewItemGap, type NewItemPart,
 } from "../lib/invoiceLines";
 import { DepartmentPicker } from "./DepartmentPicker";
+import { MarginInput } from "./MarginInput";
 import {
   Alert, Button, ErrorState, Field, Input, Modal, ModalActions, MoneyInput,
 } from "./ui";
@@ -24,17 +25,15 @@ import { t, tn, useT } from "../i18n";
 
 /** The one button of a new item's line. `open`: nobody said enough about
  *  it yet. */
-export function FinishButton({ line, open, onFinish, className }: {
+export function FinishButton({ line, open, onFinish }: {
   line: LineDraft;
   open: boolean;
   onFinish: (code: string) => void;
-  className?: string;
 }) {
   const name = line.name || line.code;
   return (
     <Button
-      size="sm" tone={open ? "primary" : "secondary"} className={className}
-      data-finish=""
+      size="sm" tone={open ? "primary" : "secondary"} data-finish=""
       aria-label={t(open ? "invForm.addAsNewOf" : "invForm.changeNewOf", { name })}
       onClick={() => onFinish(line.code)}
     >
@@ -45,8 +44,12 @@ export function FinishButton({ line, open, onFinish, className }: {
 
 /** What the store calls it, where it belongs and what it sells at.
  *  `children` come after the name. */
-function Boxes({ item, onChange, gap, whole = false, startsLower = false, children }: {
+function Boxes({
+  item, cost = 0, onChange, gap, whole = false, startsLower = false, children,
+}: {
   item: NewItemPart;
+  /** What one costs on this invoice; 0 = not typed yet. */
+  cost?: number;
   onChange: (change: Partial<NewItemPart>) => void;
   /** The one that is asked for now. */
   gap: NewItemGap | "wrongPrice" | null;
@@ -88,12 +91,20 @@ function Boxes({ item, onChange, gap, whole = false, startsLower = false, childr
           error={gap === "department" ? t("invForm.departmentNeeded") : undefined}
         />
       )}
-      <MoneyInput
-        label={t("invForm.sellsAt")} value={item.price} fullWidth required={whole}
-        onChange={(price) => onChange({ price })}
-        error={gap === "wrongPrice" ? t("invForm.tooMuch")
-          : gap === "price" ? t("invForm.priceNeeded") : undefined}
-      />
+      <div className={styles.price}>
+        <MoneyInput
+          label={t("item.retailPrice")} value={item.price} fullWidth required={whole}
+          onChange={(price) => onChange({ price })}
+          error={gap === "wrongPrice" ? t("invForm.tooMuch")
+            : gap === "price" ? t("invForm.priceNeeded") : undefined}
+        />
+        {cost > 0 && (
+          <MarginInput
+            price={item.price} cost={cost} onPrice={(price) => onChange({ price })}
+            hint={t("invForm.oneCosts", { amount: fmtMoney2(cost) })}
+          />
+        )}
+      </div>
     </>
   );
 }
@@ -107,14 +118,12 @@ function toWrongBox(form: HTMLFormElement) {
 // ── A number that was scanned ──
 
 export function InvoiceFinishItem({
-  line, left, reading, onChange, onNext, onStoreUse, onClose, focusAfter,
+  line, left, onChange, onNext, onStoreUse, onClose, focusAfter,
 }: {
   /** null = closed. What is typed goes on the line at once. */
   line: LineDraft | null;
   /** How many more wait to be finished. */
   left: number;
-  /** What one costs, and the margin. */
-  reading: ReactNode;
   onChange: (change: Partial<NewItemPart>) => void;
   onNext: () => void;
   onStoreUse: () => void;
@@ -129,18 +138,17 @@ export function InvoiceFinishItem({
     >
       {line != null && (
         <FinishForm
-          key={line.code} line={line} left={left} reading={reading}
-          onChange={onChange} onNext={onNext} onStoreUse={onStoreUse} onClose={onClose}
+          key={line.code} line={line} left={left} onChange={onChange}
+          onNext={onNext} onStoreUse={onStoreUse} onClose={onClose}
         />
       )}
     </Modal>
   );
 }
 
-function FinishForm({ line, left, reading, onChange, onNext, onStoreUse, onClose }: {
+function FinishForm({ line, left, onChange, onNext, onStoreUse, onClose }: {
   line: LineDraft;
   left: number;
-  reading: ReactNode;
   onChange: (change: Partial<NewItemPart>) => void;
   onNext: () => void;
   onStoreUse: () => void;
@@ -165,8 +173,10 @@ function FinishForm({ line, left, reading, onChange, onNext, onStoreUse, onClose
         <strong>{line.code}</strong>
         {left > 0 && <span>{tn("invForm.moreAfter", left, fmtNumber)}</span>}
       </p>
-      <Boxes item={line} onChange={onChange} gap={asked || wrongPrice ? gap : null} whole />
-      {reading}
+      <Boxes
+        item={line} cost={costOfOne(line) ?? 0} onChange={onChange} whole
+        gap={asked || wrongPrice ? gap : null}
+      />
       <p className={`ds-muted ${styles.note}`}>{t("invForm.storeUseHint")}</p>
       <ModalActions>
         <Button tone="ghost" type="button" onClick={onStoreUse}>

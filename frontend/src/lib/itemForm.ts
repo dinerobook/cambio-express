@@ -64,6 +64,9 @@ export interface ItemDraft {
   /** What that one costs; 0 when the page does not know. */
   packCost: number;
   packUnits: string;
+  /** A new item: how many there are now, its first count. "" = not
+   *  counted. */
+  inStock: string;
 }
 
 /** What the page before the item page hands it (router state). */
@@ -91,6 +94,7 @@ export const EMPTY_ITEM: ItemDraft = {
   quantityAllowed: true, quantityRequired: false,
   linkedId: null, linkedName: "", forSale: true,
   stockMin: "", packId: null, packName: "", packCost: 0, packUnits: "",
+  inStock: "",
 };
 
 const id = (n: number | null) => (n == null ? "" : String(n));
@@ -140,6 +144,7 @@ export function draftOf(item: PriceBookItem): ItemDraft {
     packName: item.pack_of_name,
     packCost: 0,
     packUnits: id(item.pack_units),
+    inStock: "",
   };
 }
 
@@ -197,7 +202,7 @@ export function withChange(d: ItemDraft, change: Partial<ItemDraft>): ItemDraft 
 export function repeatOf(last: ItemDraft): ItemDraft {
   return {
     ...last, code: "", name: "", receiptName: "", itemNumber: "",
-    packId: null, packName: "", packCost: 0, packUnits: "",
+    packId: null, packName: "", packCost: 0, packUnits: "", inStock: "",
     ...(last.packId == null ? {
       costFrom: {
         own: last.cost, typed: last.costFrom.typed, lastCost: true, lastCase: CASE_BOXES,
@@ -243,7 +248,12 @@ export function changesOf(
   return changes as ItemUpdate;
 }
 
-/** What the server is sent for a new item: everything. */
+/** The first count of a new item; null = nobody counted it. A carton has
+ *  none: what it holds is counted. */
+export const firstCount = (d: ItemDraft): number | null =>
+  (d.packId != null || d.inStock === "" ? null : Number(d.inStock));
+
+/** What the server is sent for an item: everything but its count. */
 export function bodyOf(d: ItemDraft, wholeGroup = false): ItemWrite {
   return {
     pos_code: d.code.trim(),

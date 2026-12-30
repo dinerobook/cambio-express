@@ -9,6 +9,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from api.Core.Money import to_cents
 from api.Core.Uploads import b64_len
 from api.Modules.Catalog.Models import CODE_LENGTH
 
@@ -23,6 +24,8 @@ MAX_IMPORT_BYTES = 20 * 1024 * 1024
 MAX_MONEY = 10_000_000_000
 # What an id column holds.
 MAX_ID = 2**31 - 1
+# The most of one item that is counted.
+MAX_COUNT = 10_000_000
 
 # How the register measures what it sells (Passport's Unit of Measure).
 UnitOfMeasure = Literal["each", "pound", "ounce", "gallon", "liter"]
@@ -129,6 +132,11 @@ class ItemWriteRequest(BaseModel):
     # A carton: it holds ``pack_units`` of that item.
     pack_of_item_id: int | None = Field(None, ge=1)
     pack_units:      int | None = Field(None, ge=1, le=100_000)
+
+
+class ItemCreateRequest(ItemWriteRequest):
+    # How many there are now: its first count. Null = nobody counted.
+    in_stock:        float | None = Field(None, ge=0, le=MAX_COUNT)
 
 
 class ItemUpdateRequest(ItemWriteRequest):
@@ -381,7 +389,7 @@ class CountRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
     # How many are on the shelf, in single items.
-    quantity: float = Field(..., ge=0, le=10_000_000)
+    quantity: float = Field(..., ge=0, le=MAX_COUNT)
 
 
 # ── Categories and price groups ────────────────────────────
@@ -592,6 +600,8 @@ class InvoiceLineWrite(BaseModel):
     # the invoice is verified.
     new_code:    str = Field("", max_length=CODE_LENGTH)
     new_department_id: int | None = Field(None, ge=1, le=MAX_ID)
+    # The retail price: of the new item, or a new one for an item the
+    # store has (null = its price stays). It counts from Verify.
     new_price:   float | None = Field(None, ge=0, le=MAX_MONEY)
     # What was bought: quantity and unit cost count that.
     buy_unit:    Literal["each", "case"] = "each"
@@ -604,13 +614,22 @@ class InvoiceLineWrite(BaseModel):
     # have to fit a money column.
     quantity:    float = Field(1, ge=0.001, le=1_000_000)
     unit_cost:   float = Field(0, ge=0, le=10_000_000)
-    # The printed extended amount — omit to derive quantity × cost.
+    # What the vendor takes off each case, or each one.
+    discount:    float = Field(0, ge=0, le=10_000_000)
+    # The printed extended amount — omit to derive quantity × what is
+    # left of the cost.
     line_total:  float | None = Field(None, ge=0, le=10_000_000)
 
     @model_validator(mode="after")
     def _store_use_is_no_item(self) -> "InvoiceLineWrite":
         if self.store_use and (self.item_id or self.new_code.strip()):
             raise ValueError("A line for store use is no item.")
+        return self
+
+    @model_validator(mode="after")
+    def _discount_leaves_a_cost(self) -> "InvoiceLineWrite":
+        if to_cents(self.discount) > to_cents(self.unit_cost):
+            raise ValueError("The discount is more than the cost.")
         return self
 
 
@@ -696,10 +715,15 @@ class InvoiceLineRow(BaseModel):
     # The item's own case, for a line changed to the case.
     item_case_size: int | None
     item_case_cost: float | None
+    item_case_discount: float | None
     # What the item costs and sells at today. No price = the cashier
     # types it.
     item_cost: float | None
     item_price: float | None
+    item_margin_goal: float | None
+    # A new price is the price of the whole group.
+    item_price_group_id: int | None
+    item_price_group_name: str
     description: str
     new_code: str
     new_department_id: int | None
@@ -713,6 +737,7 @@ class InvoiceLineRow(BaseModel):
     in_stock: bool
     quantity: float
     unit_cost: float
+    discount: float
     line_total: float
 
 
@@ -762,6 +787,9 @@ class InvoiceResponse(BaseModel):
     # and how many of them have a price to check now.
     items_cost_updated: int
     prices_to_check: int
+    # How many items got the retail price typed on it: the register
+    # needs it too.
+    prices_changed: int
 
 
 class InvoiceTabCounts(BaseModel):

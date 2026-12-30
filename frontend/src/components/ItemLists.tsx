@@ -144,7 +144,7 @@ export function ItemListTab({ kind, add, adding, onAdded }: {
       render: (r) => fmtNumber(r.item_count),
     },
     ...(kind === "group" ? [{
-      key: "price", header: t("posTx.colPrice"), align: "right" as const,
+      key: "price", header: t("item.retailPrice"), align: "right" as const,
       render: (r: ItemListRow) => {
         const price = listPrice(r);
         return price == null ? "—" : fmtMoney2(price);
