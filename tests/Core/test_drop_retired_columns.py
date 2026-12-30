@@ -1,6 +1,7 @@
-"""Revision c3f9e1b7d5a2 (owner, 2026-12-28): the columns and tables
-earlier removals left behind are dropped, and nothing beside them moves.
-Run on a real database built by the revisions before it."""
+"""Revisions c3f9e1b7d5a2 (owner, 2026-12-28) and b8e4d2f7a9c3: the
+columns and tables earlier removals left behind are dropped, and nothing
+beside them moves. Run on a real database built by the revisions before
+them."""
 import importlib.util
 from pathlib import Path
 
@@ -9,10 +10,11 @@ from sqlalchemy import create_engine, inspect, text
 
 ROOT = Path(__file__).resolve().parents[2]
 PATH = ROOT / "alembic" / "versions" / "c3f9e1b7d5a2_drop_retired_columns.py"
+LET_GO = PATH.with_name("b8e4d2f7a9c3_drop_let_go_columns.py")
 
 
-def _load():
-    spec = importlib.util.spec_from_file_location(PATH.stem, PATH)
+def _load(path=PATH):
+    spec = importlib.util.spec_from_file_location(path.stem, path)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -34,9 +36,9 @@ def database(tmp_path, monkeypatch):
     engine.dispose()
 
 
-def _shape(engine):
-    """Everything about the three tables but the columns that go."""
-    insp, gone = inspect(engine), _load()._retired()
+def _shape(engine, path=PATH):
+    """Everything about the tables but the columns that go."""
+    insp, gone = inspect(engine), _load(path)._retired()
     shape = {}
     for table, columns in gone.items():
         names = {c.name for c in columns}
@@ -157,6 +159,69 @@ def test_the_money_columns_that_go_are_the_ones_emptied_before():
     assert not gone & {c.name for c in StoreDailyEntry.__table__.columns}
 
 
-def test_the_migration_imports_no_application_code():
-    for line in PATH.read_text(encoding="utf-8").splitlines():
+def _made(sql_type, name):
+    return {"BOOLEAN": 1, "FLOAT": 1.5}.get(str(sql_type)) or (
+        1 if "INT" in str(sql_type) else f"x{name}"[:9])
+
+
+def test_the_columns_the_models_let_go_of_go_and_come_back_empty(database):
+    m = _load(LET_GO)
+    engine, run = database
+    run("upgrade", m.down_revision)
+    # One row in each table, a figure in every box that goes.
+    needs = {
+        "retail_department": {"store_id": 1, "name": "Beer"},
+        "retail_department_type": {
+            "key": "ice", "name": "Ice", "group_key": "misc", "revenue_mode": "item"},
+        "retail_fuel_grade": {"store_id": 1, "code": "001", "name": "Regular"},
+        "retail_product": {"gtin": "00012345678905", "name": "Cola"},
+        "tenancy_user": {"username": "ann", "password_hash": "x"},
+    }
+    assert set(needs) == set(m._retired())
+    with engine.begin() as c:
+        for table, row in needs.items():
+            row = {**row, **{x.name: _made(x.type, x.name) for x in m._retired()[table]}}
+            c.execute(text(
+                f"INSERT INTO {table} ({', '.join(row)}) "
+                f"VALUES ({', '.join(':' + k for k in row)})"), row)
+
+    def kept():
+        gone = {t: {x.name for x in cs} for t, cs in m._retired().items()}
+        with engine.connect() as c:
+            return {
+                t: [
+                    {k: v for k, v in r._mapping.items() if k not in gone[t]}
+                    for r in c.execute(text(f"SELECT * FROM {t} ORDER BY id"))
+                ] for t in needs
+            }
+
+    before, shape = kept(), _shape(engine, LET_GO)
+    # The parent department's own link goes with its column.
+    links = shape["retail_department"][3]
+    links[:] = [x for x in links if x[0] != ("parent_id",)]
+    for _ in range(2):  # a second run changes nothing
+        run("upgrade", m.revision)
+    insp = inspect(engine)
+    for table, columns in m._retired().items():
+        assert not {c.name for c in columns} & {
+            c["name"] for c in insp.get_columns(table)}
+    assert _shape(engine, LET_GO) == shape
+    assert kept() == before
+    # Real figures of older days: not without the owner's word.
+    assert "fuel_gallons" in {
+        c["name"] for c in insp.get_columns("retail_store_daily_entry")}
+
+    run("downgrade", m.down_revision)
+    assert _shape(engine, LET_GO) == shape and kept() == before
+    with engine.connect() as c:
+        for table, columns in m._retired().items():
+            for column in columns:
+                assert not any(c.execute(text(
+                    f"SELECT {column.name} FROM {table}")).scalars()), column.name
+    run("upgrade", m.revision)
+
+
+@pytest.mark.parametrize("path", [PATH, LET_GO], ids=lambda p: p.stem)
+def test_the_migration_imports_no_application_code(path):
+    for line in path.read_text(encoding="utf-8").splitlines():
         assert not line.strip().startswith(("import api", "from api"))

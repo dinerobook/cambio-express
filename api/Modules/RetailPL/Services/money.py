@@ -35,6 +35,9 @@ GOODS = "goods"
 FUEL = "fuel"
 LOTTERY = "lottery"
 BANK_CHARGES = "bank_charges"
+# The Expenses line of what a person marked "For store use" on an
+# invoice.
+STORE_USE = "store_use"
 # A category the starting lists hold (System → Starting categories)
 # that means one of them, by its name.
 MEANS = {"fuel purchases": FUEL, "lottery commission": LOTTERY}
@@ -426,36 +429,115 @@ def _name(money: Money, slug: str) -> str:
     return cat.name if cat is not None else ""
 
 
-def add_invoices(db: Session, store_id: int, out: RetailPL) -> None:
+def add_invoices(
+    db: Session, store_id: int, out: RetailPL,
+    held_by_day: list[tuple[date, dict[str, int]]],
+) -> None:
     """Retail → Purchases, by invoice date, paid or not, once verified.
     One paid from the register's cash is already in the Daily book's
-    Purchases, verified or not."""
-    from api.Modules.Catalog.Models import PurchaseInvoice as Inv
+    Cash purchases, verified or not.
+
+    What a person marked "For store use" on an invoice (bags, cleaning)
+    is an expense, everything else on it the cost of the goods; the two
+    are always the invoice's whole money (owner, 2026-12-29)."""
+    from api.Modules.Catalog.Models import (
+        PurchaseInvoice as Inv, PurchaseInvoiceLine as InvLine,
+    )
     why = case(
         (Inv.paid_from_register.is_(True), "paid_from_register"),
         (Inv.verified_at.is_(None), "to_verify"),
         else_="",
     )
+    shown = (
+        Inv.store_id == store_id,
+        Inv.invoice_date >= out.d_from, Inv.invoice_date <= out.d_to,
+    )
+    used, papers = 0, 0
+    for cents, count in (
+        db.query(func.sum(_signed(InvLine)), func.count(Inv.id.distinct()))
+        .join(InvLine, InvLine.invoice_id == Inv.id)
+        .filter(*shown, why == "", InvLine.store_use.is_(True))
+    ):
+        used, papers = int(cents or 0), int(count)
+    out.to_store_use["invoices"] = used
     for reason, total, count in (
         db.query(why, func.sum(Inv.total_cents), func.count(Inv.id))
-        .filter(
-            Inv.store_id == store_id,
-            Inv.invoice_date >= out.d_from, Inv.invoice_date <= out.d_to,
-        )
-        .group_by(why).order_by(why)
+        .filter(*shown).group_by(why).order_by(why)
     ):
         cents = int(total or 0)
-        if not cents:
-            continue
-        if reason:
+        if reason and cents:
             out.left_out.append(LeftOut(
                 key="invoices", name="", amount_cents=cents, reason=reason,
             ))
-        else:
+        elif not reason and cents != used:
             out.cost.append(Line(
-                key="invoices", name="", amount_cents=cents,
+                key="invoices", name="", amount_cents=cents - used,
                 source="invoices", count=int(count),
             ))
+    cash_used, cash_papers = _cash_store_use(db, store_id, out, held_by_day)
+    if used + cash_used:
+        out.expenses.append(Line(
+            key=STORE_USE, name="", amount_cents=used + cash_used,
+            source="invoices", count=papers + cash_papers,
+        ))
+
+
+def _signed(line: Any) -> Any:
+    """A line's money on its invoice: minus for what went back."""
+    return case(
+        (line.is_return.is_(True), -line.line_total_cents),
+        else_=line.line_total_cents,
+    )
+
+
+def _cash_store_use(
+    db: Session, store_id: int, out: RetailPL,
+    held_by_day: list[tuple[date, dict[str, int]]],
+) -> tuple[int, int]:
+    """What the store used itself of the invoices paid from the
+    register's cash comes off the Daily book's Cash purchases, day by
+    day; the two together stay what the book says. Of a day whose box
+    holds less than its invoices, the goods come first: a person who
+    typed only the goods has the bags somewhere else. Returns the money
+    and how many invoices it is of."""
+    from api.Modules.Catalog.Models import (
+        PurchaseInvoice as Inv, PurchaseInvoiceLine as InvLine,
+    )
+    from api.Modules.StoreBook.Services.cash_purchases import (
+        LINE, cash_invoices,
+    )
+    out.to_store_use[LINE] = 0
+    line = next((x for x in out.cost if x.key == LINE), None)
+    if line is None:
+        return 0, 0
+    paid = func.coalesce(Inv.paid_on, Inv.invoice_date)
+    used = {
+        day: (int(cents or 0), int(count)) for day, cents, count in
+        db.query(paid, func.sum(_signed(InvLine)), func.count(Inv.id.distinct()))
+        .join(InvLine, InvLine.invoice_id == Inv.id)
+        .filter(
+            Inv.store_id == store_id, Inv.paid_from_register.is_(True),
+            paid >= out.d_from, paid <= out.d_to,
+            InvLine.store_use.is_(True),
+        ).group_by(paid)
+    }
+    if not used:
+        return 0, 0
+    whole = cash_invoices(db, store_id, out.d_from, out.d_to)
+    moved, papers = 0, 0
+    for day, held in held_by_day:
+        cents, count = used.get(day, (0, 0))
+        if not cents or not held[LINE]:
+            continue
+        goods = whole[day][0] - cents
+        part = min(max(held[LINE] - goods, min(cents, 0)), max(cents, 0))
+        if part:
+            moved, papers = moved + part, papers + count
+    line.amount_cents -= moved
+    if not line.amount_cents:
+        out.cost.remove(line)
+    out.to_store_use[LINE] = moved
+    return moved, papers
 
 
 def rows_without_category(
@@ -476,6 +558,7 @@ def rows_without_category(
 
 __all__ = [
     "BANK_CHARGES", "FUEL", "GOODS", "LOTTERY", "SAME_MONEY_DAYS",
+    "STORE_USE",
     "Category", "Held", "Money", "add_invoices", "add_money", "categories",
     "held_elsewhere", "meaning", "month_of", "read_money",
     "rows_without_category", "same_money", "whole_months",

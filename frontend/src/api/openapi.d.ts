@@ -15226,6 +15226,8 @@ export interface components {
             new_price: number | null;
             /** Quantity */
             quantity: number;
+            /** Store Use */
+            store_use: boolean;
             /** Unit Cost */
             unit_cost: number;
             /** Units Per Case */
@@ -15267,6 +15269,11 @@ export interface components {
              * @default 1
              */
             quantity: number;
+            /**
+             * Store Use
+             * @default false
+             */
+            store_use: boolean;
             /**
              * Unit Cost
              * @default 0
@@ -20691,6 +20698,16 @@ export interface components {
             /** Total Cents */
             total_cents: number;
         };
+        /**
+         * StoreBookCashInvoices
+         * @description The vendor invoices paid from the register's cash that day.
+         */
+        StoreBookCashInvoices: {
+            /** Cents */
+            cents: number;
+            /** Count */
+            count: number;
+        };
         /** StoreBookColumnSpec */
         StoreBookColumnSpec: {
             /** Column */
@@ -20710,6 +20727,7 @@ export interface components {
          *     for a store without the register feed.
          */
         StoreBookDayResponse: {
+            cash_invoices: components["schemas"]["StoreBookCashInvoices"] | null;
             /** Counts */
             counts?: {
                 [key: string]: number;
@@ -21173,7 +21191,8 @@ export interface components {
          *     silently discarded a number.
          *
          *     ``null`` = the box was left empty: it takes the register's figure
-         *     when there is one (owner, 2026-12-24). 0 is a number a person typed.
+         *     when there is one (owner, 2026-12-24), Cash purchases the vendors'
+         *     cash invoices too. 0 is a number a person typed.
          */
         StoreBookUpdateRequest: {
             /** Counts */

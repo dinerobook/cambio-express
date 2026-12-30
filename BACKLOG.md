@@ -1471,20 +1471,10 @@ The owner role and every `/owner/*` page were removed on 2026-12-04
       -E 'main|pre-prod'`. No-op for production; tidies the
       branch picker only.
 
-- **Drop the columns the models let go of** (2026-12-28, the next release).
-  Only the fields of Gilbarco's Department Maintenance are kept on a
-  department (owner, 2026-12-23). `retail_department.parent_id`,
-  `sort_order`, `track_inventory`, `retail_margin`, `min_ring_cents`,
-  `max_ring_cents`, `age_time_restricted`, `import_to_deli`, `pos_icon`
-  and `retail_department_type.default_track_inventory`, `enable_margin`
-  left the models on 2026-12-28, with four nothing ever read:
-  `retail_fuel_grade.sort_order`, `retail_product.brand` and
-  `nacs_code`, `tenancy_user.module_access`. Any release after that one
-  drops them: a migration (`parent_id` with its foreign key), and their
-  entries out of `WAITING` in `tests/Core/test_no_leftover_columns.py`.
 - **The Daily book's old gallons** (2026-12-28).
   `retail_store_daily_entry.fuel_gallons` is read by nothing since the
-  gallons box went, and is in `WAITING` too, but it holds real figures of
+  gallons box went, and is in `WAITING`
+  (`tests/Core/test_no_leftover_columns.py`), but it holds real figures of
   older days: ask the owner before dropping it. Its rows in
   `retail_store_daily_entry_original` and `RETIRED_COUNT_FIELDS`
   (`api/Modules/StoreBook/Models`) go with it.

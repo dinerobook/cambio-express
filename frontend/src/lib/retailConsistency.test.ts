@@ -113,7 +113,8 @@ describe("Retail — one way on every page", () => {
     // Every "+ Add x" has its "Add x".
     const said = new Set<string>(words.map((k) => en[k]));
     expect(wrong((e) => /^\+ Add [^{]*$/.test(e) && !said.has(e.slice(2)))
-      .filter((w) => !w.startsWith("invForm.addCharge:"))).toEqual([]);
+      // These two put a line in the list, and open nothing.
+      .filter((w) => !/^invForm\.add(Charge|StoreUse):/.test(w))).toEqual([]);
     expect(inMarkup(/<(?:PageHeader|Modal)\b[\s\S]{0,300}?\btitle=\{[^}]*\}/g,
       (e) => /^(New|Create|Record) |^Add an? /.test(e))).toEqual([]);
   });

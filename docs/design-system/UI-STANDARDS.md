@@ -1805,6 +1805,8 @@ always the same Spanish word):
 | Owed to us / We owe | Nos deben / Debemos |
 | Expected back / We pay this back | Se espera de vuelta / Lo devolvemos |
 | Payroll / Purchases / Expenses | Nómina / Compras / Gastos |
+| Cash purchases (Daily book line) | Compras en efectivo |
+| For store use (on an invoice) | Para uso de la tienda |
 | Sales / Sales tax / Taxable | Ventas / Impuesto de venta / Gravable |
 | Payouts | Pagos a beneficiarios |
 | Payout (one transfer) | Pago a beneficiario |

@@ -1549,6 +1549,103 @@ describe("the lines", () => {
   });
 });
 
+describe("for store use", () => {
+  const ADD = "+ Add something for store use";
+  const mark = () => screen.getByRole("checkbox", { name: /for store use$/ });
+
+  it("has a button of its own for what has no barcode: a name and the money", async () => {
+    const user = start();
+    openNew();
+    await user.click(button(ADD));
+    await waitFor(() => expect(box("What it is")).toHaveFocus());
+    await user.type(box("What it is"), "Paper bags");
+    expect(mark()).toBeChecked();
+    expect(screen.getByText("Goes to Expenses, not in the stock")).toBeInTheDocument();
+    // Nothing about a case, a department or a price.
+    expect(screen.queryByLabelText("Paper bags: bought by")).toBeNull();
+    expect(screen.queryByText(/new item to finish/)).toBeNull();
+    await user.type(box("Paper bags: total"), "20");
+    await user.click(button("Save"));
+    await waitFor(() => expect(createInvoice.mock.calls[0][0].lines).toEqual([
+      expect.objectContaining({
+        item_id: null, new_code: "", description: "Paper bags", store_use: true,
+        quantity: 1, unit_cost: 20, line_total: 20,
+      }),
+    ]));
+  });
+
+  it("nobody filled in is not on the invoice, and goes under its own name", async () => {
+    const user = start();
+    openNew();
+    await scan(user, COLA);
+    await user.click(button(ADD));
+    await user.type(box("For store use: cost"), "4");
+    await user.click(button("Remove For store use"));
+    expect(await screen.findByText("For store use removed.")).toBeInTheDocument();
+    await user.click(button(ADD));
+    await user.click(button("Save"));
+    await waitFor(() => expect(createInvoice.mock.calls[0][0].lines).toHaveLength(1));
+  });
+
+  it("is marked while scanning too: it stays in sight and is counted", async () => {
+    const user = start();
+    openPaper();
+    typePaper();
+    await user.click(button(/^Scan/));
+    await scan(user, COLA);
+    await scan(user, NEW);
+    await openItem(user, NEW);
+    const asked = await popup();
+    expect(asked.getByText(/does the store use it itself\?/)).toBeInTheDocument();
+    await user.click(asked.getByRole("button", { name: "For store use" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(lines()).toHaveLength(2);
+    expect(quantity(NEW).closest("li")).toHaveTextContent("For store use");
+    expect(screen.getByText("2 items").parentElement).toHaveTextContent("2 cases");
+    // On with the next one, not into its quantity.
+    await waitFor(() => expect(scanBox()).toHaveFocus());
+    await user.click(button("Next: check the list"));
+    expect(mark()).toBeChecked();
+    expect(box("What it is")).toHaveValue(NEW);
+  });
+
+  it("a line saved as a charge can be marked later, and the other way round", async () => {
+    const user = start();
+    openSaved({
+      verified_at: "2026-10-02T15:00:00",
+      lines: [invoiceLine(), invoiceLine({
+        id: 2, item_id: null, item_name: "", item_pos_code: "", description: "Bags",
+        buy_unit: "each", units_per_case: null, quantity: 1, unit_cost: 20, line_total: 20,
+      })],
+    });
+    // Nobody ever said it: not marked by itself.
+    expect(mark()).not.toBeChecked();
+    expect(screen.getByText("Not an item")).toBeInTheDocument();
+    await user.click(mark());
+    // Its figure on the Retail P&L moves: somebody looks at it again.
+    expect(screen.getByText("Changed, verify again")).toBeInTheDocument();
+    await user.click(mark());
+    expect(screen.queryByText("Changed, verify again")).toBeNull();
+    await user.click(mark());
+    await type(user, box("Total on the paper"), "60.8");
+    await user.click(button("Save and verify"));
+    await waitFor(() => expect(updateInvoice.mock.calls[0][1].lines[1]).toMatchObject({
+      description: "Bags", store_use: true,
+    }));
+  });
+
+  it("opens again as it was saved", () => {
+    openSaved({ lines: [invoiceLine({
+      id: 2, item_id: null, item_name: "", item_pos_code: "", description: "Bags",
+      store_use: true, buy_unit: "case", units_per_case: null, quantity: 2,
+      unit_cost: 10, line_total: 20,
+    })] });
+    expect(mark()).toBeChecked();
+    expect(box("What it is")).toHaveValue("Bags");
+    expect(box("Bags: total")).toHaveValue("20.00");
+  });
+});
+
 describe("new items", () => {
   it("Save keeps them as they are; Verify asks for what is missing", async () => {
     const user = start();
@@ -1809,16 +1906,20 @@ describe("new items", () => {
     }
   });
 
-  it("is not an item we sell: a charge, until Undo", async () => {
+  it("is for store use: no item, until Undo", async () => {
     const user = start();
     openNew();
     await scan(user, NEW);
+    const later = () => screen.queryByText(/Keep scanning, finish it later/);
+    expect(later()).toBeInTheDocument();
     await openItem(user, NEW);
-    await user.click((await popup()).getByRole("button", { name: "Not an item we sell" }));
+    await user.click((await popup()).getByRole("button", { name: "For store use" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(screen.queryByText("1 new item to finish")).toBeNull();
-    expect(box("What the charge is for")).toHaveValue(NEW);
-    await waitFor(() => expect(box("What the charge is for")).toHaveFocus());
+    expect(later()).toBeNull();
+    expect(screen.getByText(`${NEW} is for store use now, not an item to sell.`)).toBeInTheDocument();
+    expect(box("What it is")).toHaveValue(NEW);
+    await waitFor(() => expect(box("What it is")).toHaveFocus());
     await user.click(button("Undo"));
     expect(screen.getByText("1 new item to finish")).toBeInTheDocument();
     // It also went back: both its lines are turned, and both come again.
@@ -1827,10 +1928,10 @@ describe("new items", () => {
     await user.click(button("Received"));
     await waitFor(() => expect(lines()).toHaveLength(2));
     await user.click(screen.getAllByRole("button", { name: /add as a new item/ })[0]);
-    await user.click((await popup()).getByRole("button", { name: "Not an item we sell" }));
-    await waitFor(() => expect(screen.getAllByLabelText(/^What the charge is for/)).toHaveLength(2));
+    await user.click((await popup()).getByRole("button", { name: "For store use" }));
+    await waitFor(() => expect(screen.getAllByLabelText("What it is")).toHaveLength(2));
     await user.click(screen.getAllByRole("button", { name: "Undo" }).at(-1)!);
-    expect(screen.queryByLabelText(/^What the charge is for/)).toBeNull();
+    expect(screen.queryByLabelText("What it is")).toBeNull();
     expect(screen.getAllByRole("button", { name: `${NEW}: add as a new item` })).toHaveLength(2);
     await user.click(screen.getAllByRole("button", { name: `Remove ${NEW}` })[0]);
     // An Undo of this page does not outlive it.
@@ -2382,6 +2483,11 @@ describe("one who may only look", () => {
           description: "Delivery", buy_unit: "each", units_per_case: null,
           quantity: 1, unit_cost: 24, line_total: 24,
         }),
+        invoiceLine({
+          id: 4, item_id: null, item_name: "", item_pos_code: "", item_case_size: null,
+          description: "Bags", store_use: true, units_per_case: null,
+          quantity: 2, unit_cost: 10, line_total: 20,
+        }),
       ],
     });
   };
@@ -2398,6 +2504,8 @@ describe("one who may only look", () => {
     expect(row("Cola 12oz")).toHaveTextContent("$40.80");
     expect(row(NEW)).toHaveTextContent(/New item.*Sent back.*3 pieces.*-\$6\.00/);
     expect(row("Delivery")).toHaveTextContent("$24.00");
+    expect(row("Delivery")).not.toHaveTextContent("For store use");
+    expect(row("Bags")).toHaveTextContent(/For store use.*2 cases.*\$20\.00/);
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(screen.queryByRole("button", { name: /Save|Remove|Verify/ })).toBeNull();
     fireEvent.click(screen.getByRole("link", { name: "Close" }));
@@ -2461,6 +2569,7 @@ it("reads in Spanish", async () => {
   await user.click(button(`${NEW}: agregar como artículo nuevo`));
   expect(englishLeftovers(document.body, ["inv.", "invForm."])).toEqual([]);
   await user.click(button("Completar después"));
+  await user.click(button("+ Agregar algo para uso de la tienda"));
   await user.click(button("Cheque"));
   await user.click(button("Guardar"));
   await user.type(box("Total en el papel"), "99");

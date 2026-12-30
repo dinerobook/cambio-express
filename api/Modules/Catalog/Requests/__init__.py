@@ -7,7 +7,7 @@ SPA's Pager + live-search hooks work unchanged.
 """
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from api.Core.Uploads import b64_len
 from api.Modules.Catalog.Models import CODE_LENGTH
@@ -598,12 +598,20 @@ class InvoiceLineWrite(BaseModel):
     units_per_case: int | None = Field(None, ge=1, le=1_000_000)
     # Sent back to the vendor; the figures stay plus.
     is_return:   bool = False
+    # For the store's own use (bags, cleaning): no item, an expense.
+    store_use:   bool = False
     # Capped apart: their product, and what one of a big case comes to,
     # have to fit a money column.
     quantity:    float = Field(1, ge=0.001, le=1_000_000)
     unit_cost:   float = Field(0, ge=0, le=10_000_000)
     # The printed extended amount — omit to derive quantity × cost.
     line_total:  float | None = Field(None, ge=0, le=10_000_000)
+
+    @model_validator(mode="after")
+    def _store_use_is_no_item(self) -> "InvoiceLineWrite":
+        if self.store_use and (self.item_id or self.new_code.strip()):
+            raise ValueError("A line for store use is no item.")
+        return self
 
 
 PaidHow = Literal["cash", "check", "bank"]
@@ -698,6 +706,7 @@ class InvoiceLineRow(BaseModel):
     buy_unit: Literal["each", "case"]
     units_per_case: int | None
     is_return: bool
+    store_use: bool
     # A Verify put it in the stock already: changed here, neither the
     # stock nor the item's cost moves.
     in_stock: bool

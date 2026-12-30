@@ -107,7 +107,7 @@ function toWrongBox(form: HTMLFormElement) {
 // ── A number that was scanned ──
 
 export function InvoiceFinishItem({
-  line, left, reading, onChange, onNext, onNotItem, onClose, focusAfter,
+  line, left, reading, onChange, onNext, onStoreUse, onClose, focusAfter,
 }: {
   /** null = closed. What is typed goes on the line at once. */
   line: LineDraft | null;
@@ -117,7 +117,7 @@ export function InvoiceFinishItem({
   reading: ReactNode;
   onChange: (change: Partial<NewItemPart>) => void;
   onNext: () => void;
-  onNotItem: () => void;
+  onStoreUse: () => void;
   onClose: () => void;
   focusAfter: () => HTMLElement | null;
 }) {
@@ -130,20 +130,20 @@ export function InvoiceFinishItem({
       {line != null && (
         <FinishForm
           key={line.code} line={line} left={left} reading={reading}
-          onChange={onChange} onNext={onNext} onNotItem={onNotItem} onClose={onClose}
+          onChange={onChange} onNext={onNext} onStoreUse={onStoreUse} onClose={onClose}
         />
       )}
     </Modal>
   );
 }
 
-function FinishForm({ line, left, reading, onChange, onNext, onNotItem, onClose }: {
+function FinishForm({ line, left, reading, onChange, onNext, onStoreUse, onClose }: {
   line: LineDraft;
   left: number;
   reading: ReactNode;
   onChange: (change: Partial<NewItemPart>) => void;
   onNext: () => void;
-  onNotItem: () => void;
+  onStoreUse: () => void;
   onClose: () => void;
 }) {
   const departments = useDepartments().data?.departments ?? [];
@@ -167,9 +167,10 @@ function FinishForm({ line, left, reading, onChange, onNext, onNotItem, onClose 
       </p>
       <Boxes item={line} onChange={onChange} gap={asked || wrongPrice ? gap : null} whole />
       {reading}
+      <p className={`ds-muted ${styles.note}`}>{t("invForm.storeUseHint")}</p>
       <ModalActions>
-        <Button tone="ghost" type="button" onClick={onNotItem}>
-          {t("invForm.notItem")}
+        <Button tone="ghost" type="button" onClick={onStoreUse}>
+          {t("invForm.storeUse")}
         </Button>
         <Button tone="secondary" type="button" onClick={onClose}>
           {t("invForm.finishLater")}

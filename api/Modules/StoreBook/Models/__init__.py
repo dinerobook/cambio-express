@@ -104,7 +104,7 @@ FIELD_GROUPS: list[dict] = [
                  "default_off": True},
             ]},
             {"key": "paid_out", "label": "Paid out", "fields": [
-                {"key": "paid_out_purchases", "label": "Purchases"},
+                {"key": "paid_out_purchases", "label": "Cash purchases"},
             ]},
             {"key": "cash_out", "label": "Cash out", "fields": [
                 {"key": "safe_drop", "label": "Safe drop", "default_off": True},
@@ -282,7 +282,9 @@ class StoreDailyEntry(Base):
     # NULL = not (an open day, or one locked before 2026-12-23).
     worked_kept = Column(Boolean, nullable=True)
     # The boxes a person typed 0 in, comma separated: an empty box takes
-    # the register's figure, a typed 0 stays (owner, 2026-12-24).
+    # the register's figure, a typed 0 stays (owner, 2026-12-24). And
+    # ``paid_out_purchases`` when any number was typed in it, not the
+    # automatic one (``Services/cash_purchases.py``).
     typed_zeros = Column(Text, nullable=True)
 
     __table_args__ = (

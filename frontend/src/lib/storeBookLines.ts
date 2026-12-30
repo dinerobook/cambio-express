@@ -35,7 +35,7 @@ export type LineGroup = {
 export const OWN_SECTION = "store_lines";
 
 /** Every line of the sheet by key, named the way a person reads it:
- *  a built-in line whose own name says little ("Purchases")
+ *  a built-in line whose own name says little ("Expenses")
  *  carries its section's name; the store's own line is its name. */
 export function lineNaming(data: StoreBookAccounts): Map<string, string> {
   const names = new Map<string, string>();

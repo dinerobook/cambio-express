@@ -23,6 +23,8 @@ export interface LineDraft {
   code: string;
   /** The item's name; a new item's; what a charge is for. */
   name: string;
+  /** No item, and a person said the store uses it itself: an expense. */
+  storeUse: boolean;
   /** A new item's department and price. */
   departmentId: number | null;
   price: number;
@@ -53,18 +55,21 @@ const newKey = () => `line${++made}`;
 const num = (text: string) => Number.parseFloat(text) || 0;
 
 const blank = (): LineDraft => ({
-  key: newKey(), itemId: null, code: "", name: "", departmentId: null,
+  key: newKey(), itemId: null, code: "", name: "", storeUse: false, departmentId: null,
   price: 0, unit: "each", caseSize: "", quantity: "1", cost: 0, typed: false,
   sentBack: false, book: NO_BOOK, counted: false,
 });
 
 /** A scanned code the store has no item for. */
 export const isNew = (l: LineDraft) => l.itemId == null && l.code !== "";
-/** Delivery, a deposit: money on the paper that is no item. */
+/** Money on the paper that is no item: delivery, a deposit, or a thing
+ *  for the store's own use. */
 export const isCharge = (l: LineDraft) => l.itemId == null && l.code === "";
+/** Bags, cleaner: it came with the goods, and nobody sells it. */
+export const isStoreUse = (l: LineDraft) => isCharge(l) && l.storeUse;
 
-export function chargeLine(sentBack: boolean): LineDraft {
-  return { ...blank(), sentBack };
+export function chargeLine(sentBack: boolean, storeUse = false): LineDraft {
+  return { ...blank(), sentBack, storeUse };
 }
 
 // ── The figures of one line ──────────────────────────────────
@@ -117,10 +122,10 @@ export function stepped(line: LineDraft, by: number): LineDraft {
 }
 
 /** Not an item the store sells: its code goes, its money stays. */
-export function asCharge(line: LineDraft): LineDraft {
+export function asStoreUse(line: LineDraft): LineDraft {
   return {
     ...line, itemId: null, name: line.name.trim() || line.code, code: "",
-    departmentId: null, price: 0, unit: "each", caseSize: "", book: NO_BOOK,
+    departmentId: null, price: 0, book: NO_BOOK, storeUse: true,
   };
 }
 
@@ -309,6 +314,7 @@ export function lineFromDetail(line: SavedLine): LineDraft {
     itemId: line.item_id,
     code: line.item_id != null ? line.item_pos_code : line.new_code,
     name: line.item_id != null ? line.item_name : line.description,
+    storeUse: line.store_use,
     departmentId: line.new_department_id,
     price: line.new_price ?? 0,
     unit: line.buy_unit,
@@ -334,6 +340,7 @@ export function lineBody(line: LineDraft): InvoiceLineWrite {
     buy_unit: line.unit,
     units_per_case: line.unit === "case" && size >= 1 ? size : null,
     is_return: line.sentBack,
+    store_use: isStoreUse(line),
     quantity: num(line.quantity),
     unit_cost: cents(line.cost),
     line_total: lineTotal(line),
@@ -352,7 +359,7 @@ export function addsUpTo(lines: LineDraft[], tax: number): number {
 export function isCredit(lines: LineDraft[]): boolean {
   const used = lines.filter(isUsed);
   return used.some((l) => l.sentBack)
-    && used.every((l) => l.sentBack || isCharge(l))
+    && used.every((l) => l.sentBack || (isCharge(l) && !l.storeUse))
     && addsUpTo(used, 0) <= 0;
 }
 

@@ -50,6 +50,7 @@ const cents = (n: number) => fmtMoney2(n / 100);
 /** A source's own line has no name of the store's. */
 const OWN_LINES: Record<string, MessageKey> = {
   invoices: "rpl.line.invoices",
+  store_use: "rpl.line.storeUse",
   lottery_estimate: "rpl.kind.lottery",
   commission_estimate: "rpl.line.commission",
   fuel_card_fees: "rpl.line.fuelCardFees",

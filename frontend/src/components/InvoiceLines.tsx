@@ -8,8 +8,8 @@ import { useDepartments } from "../api/dayclose";
 import type { ScanLookup } from "../api/catalog";
 import { fmtMoney2, fmtNumber, fmtQuantity } from "../lib/formatters";
 import {
-  addScan, asCharge, chargeLine, costOfOne, isCharge, isNew, isUsed,
-  lineAmount, lineProblem, needsCaseSize, newItemGap, newItemLines,
+  addScan, asStoreUse, chargeLine, costOfOne, isCharge, isNew, isStoreUse,
+  isUsed, lineAmount, lineProblem, needsCaseSize, newItemGap, newItemLines,
   patchNewItem, withCaseSize, withCost, withTotal, withUnit,
   type BuyUnit, type LineDraft, type NewItemPart,
 } from "../lib/invoiceLines";
@@ -23,7 +23,7 @@ import {
 } from "./InvoiceScan";
 import { InvoiceScanned } from "./InvoiceScanned";
 import {
-  AppLink, Button, EmptyState, ErrorState, Field, Input, MoneyInput, Pill,
+  AppLink, Button, Checkbox, EmptyState, ErrorState, Field, Input, MoneyInput, Pill,
   Section, Select, useToast,
 } from "./ui";
 import styles from "./InvoiceLines.module.css";
@@ -195,7 +195,7 @@ export function InvoiceLines({
     remove: (line, byKeyboard) => {
       if (isUsed(line)) {
         undo([line], t("invForm.removed", {
-          name: line.name || line.code || t("invForm.charge"),
+          name: line.name || line.code || nameless(line),
         }));
       }
       put(now.current.filter((l) => l.key !== line.key));
@@ -205,8 +205,9 @@ export function InvoiceLines({
     finish: onFinishing,
   }), [put, undo, onFinishing]);
 
-  function addCharge() {
-    put([...now.current, chargeLine(sentBack)]);
+  /** A line that is no item goes last, its name box first. */
+  function addNoItem(storeUse: boolean) {
+    put([...now.current, chargeLine(sentBack, storeUse)]);
     setTimeout(() => {
       list.current?.querySelector<HTMLInputElement>("li:last-child input")?.focus();
     });
@@ -244,20 +245,22 @@ export function InvoiceLines({
   const nextUp = left.find((l) => fresh.indexOf(l) > at) ?? left[0];
   const finished = useRef<string | undefined>(undefined);
   useEffect(() => { if (inPopup) finished.current = inPopup.key; }, [inPopup]);
-  /** Its line's button, else the words of what is a charge now, which
-   *  the scanning does not show. */
+  /** Its line's button, else the name of what is no item now; while one
+   *  only scans, the box for the next scan. */
   function afterPopup() {
     const line = [...list.current?.querySelectorAll<HTMLElement>("[data-line]") ?? []]
       .find((el) => el.dataset.line === finished.current);
-    return line?.querySelector<HTMLElement>("[data-finish], input")
+    return line?.querySelector<HTMLElement>(table ? "[data-finish], input" : "[data-finish]")
       ?? scan.current?.input() ?? null;
   }
 
-  function notItem(line: LineDraft) {
+  function forStoreUse(line: LineDraft) {
     // It came in and went back: both lines of it are no item.
     const its = now.current.filter((l) => isNew(l) && l.code === line.code);
-    undo(its, t("invForm.notItemDone", { name: line.name || line.code }));
-    put(now.current.map((l) => (its.includes(l) ? asCharge(l) : l)));
+    undo(its, t("invForm.storeUseDone", { name: line.name || line.code }));
+    put(now.current.map((l) => (its.includes(l) ? asStoreUse(l) : l)));
+    // Nothing of it is left to finish later.
+    setSaid(null);
     onFinishing(null);
   }
 
@@ -269,7 +272,8 @@ export function InvoiceLines({
   }
 
   const table = view === "table";
-  const shown = table ? lines : lines.filter((l) => !isCharge(l));
+  // A delivery fee comes in no box: it waits in the list.
+  const shown = table ? lines : lines.filter((l) => !isCharge(l) || l.storeUse);
   const used = lines.filter(isUsed).length;
   return (
     <Section
@@ -281,7 +285,7 @@ export function InvoiceLines({
         ref={scan} sentBack={sentBack} onSentBack={setSentBack}
         onFound={onFound} onWaiting={onWaiting}
         onScanStart={onScanStart} onScan={taken} nameOf={nameOf} isOn={isOn}
-        onCharge={table ? addCharge : undefined} onMany={table ? onMany : undefined}
+        onNoItem={table ? addNoItem : undefined} onMany={table ? onMany : undefined}
         newestBox={() => list.current?.querySelector("input") ?? null}
         said={said == null ? t("invForm.scanHelp") : (
           <>
@@ -357,13 +361,17 @@ export function InvoiceLines({
           if (inPopup) put(patchNewItem(now.current, inPopup.code, change));
         }}
         onNext={() => onFinishing(nextUp.code)}
-        onNotItem={() => { if (inPopup) notItem(inPopup); }}
+        onStoreUse={() => { if (inPopup) forStoreUse(inPopup); }}
         onClose={() => onFinishing(null)}
         focusAfter={afterPopup}
       />
     </Section>
   );
 }
+
+/** What a line that is no item is called while it has no name. */
+const nameless = (line: LineDraft) =>
+  t(isStoreUse(line) ? "invForm.storeUse" : "invForm.charge");
 
 const Line = memo(function Line({
   line, open, checked, actions, link, flash, onEnter,
@@ -381,7 +389,8 @@ const Line = memo(function Line({
   const fresh = isNew(line);
   const charge = isCharge(line);
   const byCase = line.unit === "case";
-  const name = line.name || line.code || t("invForm.charge");
+  const own = isStoreUse(line);
+  const name = line.name || line.code || nameless(line);
   const problem = checked !== "no" && isUsed(line) ? lineProblem(line) : null;
   const change = (next: (l: LineDraft) => LineDraft) => actions.patch(line.key, next);
   return (
@@ -400,17 +409,26 @@ const Line = memo(function Line({
               {line.name && <strong className={styles.name}>{line.name}</strong>}
             </>
           ) : charge ? (
-            <Field label={t("invForm.charge")}>
-              <Input
-                type="text" value={line.name} maxLength={160}
-                placeholder={t("invForm.chargeExample")}
-                aria-label={t("invForm.chargeLabel")}
-                onChange={(e) => {
-                  const typed = e.target.value;
-                  change((l) => ({ ...l, name: typed }));
-                }}
-              />
-            </Field>
+            <>
+              <Field label={t(own ? "invForm.storeUseLabel" : "invForm.charge")}>
+                <Input
+                  type="text" value={line.name} maxLength={160}
+                  placeholder={t(own ? "invForm.storeUseExample" : "invForm.chargeExample")}
+                  aria-label={t(own ? "invForm.storeUseLabel" : "invForm.chargeLabel")}
+                  onChange={(e) => {
+                    const typed = e.target.value;
+                    change((l) => ({ ...l, name: typed }));
+                  }}
+                />
+              </Field>
+              <Checkbox
+                checked={own}
+                aria-label={t("invForm.storeUseOf", { name })}
+                onChange={(storeUse) => change((l) => ({ ...l, storeUse }))}
+              >
+                {t("invForm.storeUse")}
+              </Checkbox>
+            </>
           ) : (
             <strong className={styles.name}>
               {link ? (
@@ -507,7 +525,13 @@ const Line = memo(function Line({
 
 /** What one costs on this line, and what that means for the price. */
 function Reading({ line }: { line: LineDraft }) {
-  if (isCharge(line)) return <p className={styles.reading}>{t("invForm.isCharge")}</p>;
+  if (isCharge(line)) {
+    return (
+      <p className={styles.reading}>
+        {t(isStoreUse(line) ? "invForm.isStoreUse" : "invForm.isCharge")}
+      </p>
+    );
+  }
   const one = costOfOne(line);
   if (one == null) {
     return (

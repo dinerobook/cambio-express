@@ -25,7 +25,7 @@ Modisoft; until then Sales and Tenders, and the code keeps the keys
   Retail P&L still counts no loss on a day with no closing cash.
 - **Only the register's own lines are built in** (owner, 2026-12-10:
   "bs wahi rehne do jo built in gilbarco se ati ha"): Taxable, Non
-  tax, Sales tax, Fuel, Cards, Gas POS cards, Purchases,
+  tax, Sales tax, Fuel, Cards, Gas POS cards, Cash purchases,
   plus Opening balance and Closing cash, which are always on
   (`ALWAYS_ON_FIELDS`). The register's other day close figures (pay-ins,
   safe loan, refunds, discounts, store coupons, safe drop) start off
@@ -141,6 +141,12 @@ before changing it; the short version:
     `null` for an empty box. A 0 is a typed number: sent as 0, kept in
     `StoreDailyEntry.typed_zeros` and shown as 0.00. Never treat a
     stored 0 as empty without asking `typed_zeros`.
+  - **Cash purchases hears two** (owner, 2026-12-29): the register's paid
+    out and the vendors' invoices paid from the register's cash are the
+    same money, so the box takes the larger and never the two added
+    (`Services/cash_purchases.py`; every case in `SCENARIOS.md`). The
+    column `typed_zeros` also notes that a person typed a number there
+    (`typed_boxes`); what fills it by itself is worked out, never stored.
   - **Nobody has to open the day.** `take_register_days` fills it when
     the last of its day reports arrives (`PosImport` `fill_daily_book`),
     and when a first answer frees days that waited (a register number put
@@ -597,7 +603,7 @@ still take these fields.
   equity) for the Retail P&L; a built-in line's is fixed
   (`BUILTIN_CATEGORY`). `cogs` (Cost of goods, owner 2026-12-11) is
   what the goods sold cost, so the P&L can show gross profit; the
-  register's Purchases line is one, as Modisoft keeps Cash Purchases.
+  register's Cash purchases line is one, as Modisoft keeps it.
 - **In the total**: a store's own line may be a subtotal (`in_total`
   false): shown, never added into its column.
 - **A fourth column, `hidden`** (Hidden, P&L only): on no column of

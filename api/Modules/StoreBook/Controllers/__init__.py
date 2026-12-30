@@ -37,7 +37,8 @@ from api.Modules.PosImport.Services.transactions import (
 )
 from api.Modules.StoreBook.Requests import (
     StoreBookAccountsResponse, StoreBookAccountsUpdateRequest,
-    StoreBookCardBrand, StoreBookCardBrandList, StoreBookSalesCheck,
+    StoreBookCardBrand, StoreBookCardBrandList, StoreBookCashInvoices,
+    StoreBookSalesCheck,
     StoreBookLineCreateRequest, StoreBookLineRow, StoreBookLinesResponse,
     StoreBookLineUpdateRequest, StoreBookSheetLine,
     StoreBookDayResponse, StoreBookLockRequest, StoreBookMonthResponse,
@@ -52,6 +53,7 @@ from api.Modules.StoreBook.Services import (
 from api.Modules.StoreBook.Services.accounts import (
     AccountDepartmentNotFound, overview, waiting_departments,
 )
+from api.Modules.StoreBook.Services.cash_purchases import cash_invoices
 from api.Modules.StoreBook.Services.department_line import place_departments
 from api.Modules.StoreBook.Services.formulas import previous_entry, worked_day
 from api.Modules.StoreBook.Services.payment_types import (
@@ -209,7 +211,18 @@ def _day_payload(db: Session, entry: StoreDailyEntry) -> StoreBookDayResponse:
         layout=layout_for(db, store_id, entry),  # type: ignore[arg-type]
         register_day=_register_payload(db, entry),
         previous_closing=_previous_closing(db, entry),
+        cash_invoices=_cash_invoices(db, entry),
     )
+
+
+def _cash_invoices(
+    db: Session, entry: StoreDailyEntry,
+) -> StoreBookCashInvoices | None:
+    day = entry.entry_date
+    cents, count = cash_invoices(
+        db, int(entry.store_id), day, day,
+    ).get(day, (0, 0))
+    return StoreBookCashInvoices(cents=cents, count=count) if count else None
 
 
 def _previous_closing(

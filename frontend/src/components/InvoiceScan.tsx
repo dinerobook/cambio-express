@@ -23,7 +23,8 @@ import { useT } from "../i18n";
 // The one box everything goes through on a purchase invoice (FindItem.tsx):
 // a scanner types the UPC and presses Enter, a person may type it, or the
 // item's name, and pick it from the list. What the box does not find goes
-// in with the buttons under it: a new item, a charge.
+// in with the buttons under it: a new item, a charge, a thing for the
+// store's own use.
 // What was scanned goes on the invoice at once, wherever the cursor was;
 // only what could not be looked up waits here, so nothing scanned is lost.
 
@@ -52,7 +53,7 @@ const isTyping = (el: EventTarget | null) =>
   el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement;
 
 export function InvoiceScan({
-  sentBack, onSentBack, onFound, onWaiting, onScanStart, onScan, onCharge,
+  sentBack, onSentBack, onFound, onWaiting, onScanStart, onScan, onNoItem,
   onMany, isOn, nameOf, newestBox, said, ref,
 }: {
   /** Which way the next scan goes. */
@@ -69,8 +70,9 @@ export function InvoiceScan({
   onScanStart: () => ScanStart;
   /** The scanner was used, wherever the cursor is; false = not now. */
   onScan: (code: string, before: ScanStart | undefined) => boolean;
-  /** Two more buttons under the box: not while one only scans. */
-  onCharge?: () => void;
+  /** The other buttons under the box: not while one only scans. A
+   *  charge, or a thing for the store's own use. */
+  onNoItem?: (storeUse: boolean) => void;
   onMany?: () => void;
   /** The invoice has this item already. */
   isOn: (itemId: number) => boolean;
@@ -216,17 +218,26 @@ export function InvoiceScan({
         <div className={styles.said} role="status">
           {slow ? t("invForm.lookingUp") : said}
         </div>
-        {onMany && (
-          <Button tone="secondary" onClick={onMany}>{t("invForm.scanMany")}</Button>
-        )}
-        <Button tone="secondary" onClick={() => openFresh(
-          isName(text) ? { name: text } : { code: text },
-        )}>
-          {t("itemList.newItem")}
-        </Button>
-        {onCharge && (
-          <Button tone="secondary" onClick={onCharge}>{t("invForm.addCharge")}</Button>
-        )}
+        <div className={styles.ways}>
+          {onMany && (
+            <Button tone="secondary" onClick={onMany}>{t("invForm.scanMany")}</Button>
+          )}
+          <Button tone="secondary" onClick={() => openFresh(
+            isName(text) ? { name: text } : { code: text },
+          )}>
+            {t("itemList.newItem")}
+          </Button>
+          {onNoItem && (
+            <>
+              <Button tone="secondary" onClick={() => onNoItem(true)}>
+                {t("invForm.addStoreUse")}
+              </Button>
+              <Button tone="secondary" onClick={() => onNoItem(false)}>
+                {t("invForm.addCharge")}
+              </Button>
+            </>
+          )}
+        </div>
       </div>
       <InvoiceNewItem
         draft={fresh} nameOf={nameOf}

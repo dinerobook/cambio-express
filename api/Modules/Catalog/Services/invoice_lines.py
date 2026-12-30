@@ -3,6 +3,9 @@
 * A line was bought by the case or by the piece (``buy_unit``); its
   quantity and unit cost count that, ``units_per_case`` how many a case
   holds. Goods sent back (``is_return``) keep plus figures.
+* A line without an item is a charge of the vendor's (delivery, a
+  deposit), or a thing for the store's own use when a person said so
+  (``store_use``): neither is in the price book or the stock.
 * A scanned code the store has no item for waits on its line
   (``new_code``, with the name, department and price typed so far). The
   item is made when the invoice is verified, once per code however many
@@ -123,6 +126,7 @@ def build_lines(
             buy_unit="case" if by_case else "each",
             units_per_case=line.get("units_per_case") if by_case else None,
             is_return=bool(line.get("is_return")),
+            store_use=bool(line.get("store_use")) and item is None and not code,
             unit_cost_cents=unit_cost_cents,
             # The printed extended amount wins when keyed; otherwise
             # quantity × unit cost.

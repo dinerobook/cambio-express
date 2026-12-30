@@ -132,14 +132,21 @@ def set_cents(entry: StoreDailyEntry, key: str, cents: int) -> None:
     ))
 
 
-def typed_zeros(entry: StoreDailyEntry) -> set[str]:
-    """The boxes a person typed 0 in: a figure like any other typed one,
-    where an empty box takes the register's."""
+def typed_boxes(entry: StoreDailyEntry) -> set[str]:
+    """The boxes the sheet notes a person's own number of: a 0, which
+    would look empty, and any number in "Cash purchases", whose automatic
+    figure may come to the same later and go again."""
     return {k for k in str(entry.typed_zeros or "").split(",") if k}
 
 
-def _note_zero(entry: StoreDailyEntry, key: str, typed: bool) -> None:
-    keys = typed_zeros(entry)
+def typed_zeros(entry: StoreDailyEntry) -> set[str]:
+    """The boxes a person typed 0 in: a figure like any other typed one,
+    where an empty box takes the register's."""
+    return {k for k in typed_boxes(entry) if not get_cents(entry, k)}
+
+
+def note_typed(entry: StoreDailyEntry, key: str, typed: bool) -> None:
+    keys = typed_boxes(entry)
     if typed != (key in keys):
         entry.typed_zeros = ",".join(sorted(keys ^ {key})) or None
 
@@ -230,7 +237,8 @@ def update_entry(
     lo; hath se jo dali hai toh hath wali hi lena"). 0 is typed: kept.
     On a day the register takes no part in (the feed is off, or the day
     is before it was switched on) its old figure is not shown, so an
-    empty box is empty.
+    empty box is empty. "Cash purchases" takes the vendors' cash invoices
+    too (``cash_purchases``).
     """
     from api.Modules.StoreBook.Services.register_day import register_day_open
     _assert_writable(entry)
@@ -244,7 +252,7 @@ def update_entry(
                 "That line is worked out by its formula; it cannot be typed.",
             )
         if key in money or line_id_of(key) in own:
-            _type_money(entry, key, raw, fed)
+            _type_money(db, entry, key, raw, fed)
         elif key == "notes":
             entry.notes = str(raw or "")[:2000]
         else:
@@ -254,12 +262,18 @@ def update_entry(
     return entry
 
 
-def _type_money(entry: StoreDailyEntry, key: str, raw: Any, fed: bool) -> None:
+def _type_money(
+    db: Session, entry: StoreDailyEntry, key: str, raw: Any, fed: bool,
+) -> None:
+    from api.Modules.StoreBook.Services import cash_purchases
+    if key == cash_purchases.LINE:
+        cash_purchases.put_typed(db, entry, None if raw is None else int(raw))
+        return
     if raw is None:
         raw = _original(entry, key) if fed else 0
-        _note_zero(entry, key, False)
+        note_typed(entry, key, False)
     else:
-        _note_zero(entry, key, not int(raw))
+        note_typed(entry, key, not int(raw))
     set_cents(entry, key, int(raw or 0))
 
 
@@ -268,13 +282,15 @@ def set_lock(
 ) -> StoreDailyEntry:
     """Lock or unlock the day. Idempotent. Locking writes the
     worked-out lines' figures down, so nothing set up later moves the
-    day; unlocking lets them be worked out again."""
+    day; unlocking lets them be worked out again, and an empty "Cash
+    purchases" takes the invoices paid meanwhile."""
+    from api.Modules.StoreBook.Services.cash_purchases import unlocked
     if locked:
         if entry.locked_at is None:
             _keep_worked(db, entry)
             entry.locked_at = utc_now()
             entry.locked_by = user_id
-    else:
+    elif entry.locked_at is not None:
         if entry.worked_kept:
             worked = worked_line_ids(db, int(entry.store_id))
             entry.line_values[:] = [
@@ -283,6 +299,7 @@ def set_lock(
         entry.worked_kept = None
         entry.locked_at = None
         entry.locked_by = None
+        unlocked(db, entry)
     db.flush()
     return entry
 
@@ -329,7 +346,10 @@ def apply_import(
     value; only the recorded original is refreshed. A number typed
     BEFORE the register's first figure arrived is the operator's too.
     An empty box always takes the figure, also one emptied earlier; a 0
-    a person typed is a number like any other (``typed_zeros``).
+    a person typed is a number like any other (``typed_boxes``).
+    "Cash purchases" is the larger of the register's figure and the
+    vendors' cash invoices (``cash_purchases``); the original recorded
+    is the register's own.
 
     ``complete`` says ``values`` is everything the source has for
     the day. A line the same source filled before and does not
@@ -341,10 +361,21 @@ def apply_import(
     missing only because the store switched them off: a day already
     filled keeps their money and their original.
     """
+    from api.Modules.StoreBook.Services import cash_purchases
+    invoices = cash_purchases.cash_on(
+        db, int(entry.store_id), entry.entry_date,
+    )
+
+    def filled(key: str, register: int) -> int:
+        """What the box holds by itself with this register figure."""
+        if key != cash_purchases.LINE:
+            return register
+        return cash_purchases.larger(register, invoices)
+
     known = set(MONEY_FIELDS)
     own = store_line_ids(db, int(entry.store_id))
     existing = {row.field_key: row for row in money_originals(entry)}
-    zeros = typed_zeros(entry)
+    typed = typed_boxes(entry)
     for key, cents in values.items():
         if key not in known and line_id_of(key) not in own:
             raise StoreBookError(f"Unknown field {key!r}.")
@@ -352,9 +383,11 @@ def apply_import(
         prior = existing.get(key)
         # What the box held the last time the register filled it: its
         # recorded original, or empty when it never has.
-        baseline = int(prior.amount_cents or 0) if prior is not None else 0
+        baseline = filled(
+            key, int(prior.amount_cents or 0) if prior is not None else 0,
+        )
         held_now = get_cents(entry, key)
-        operator_edited = key in zeros or held_now not in (0, baseline)
+        operator_edited = key in typed or held_now not in (0, baseline)
         if prior is None:
             # Append through the relationship rather than db.add():
             # a bare add leaves `entry.originals` stale in this
@@ -370,17 +403,17 @@ def apply_import(
             prior.source = source
             prior.imported_at = utc_now()
         if not operator_edited:
-            set_cents(entry, key, cents)
+            set_cents(entry, key, filled(key, cents))
     if complete:
         kept = set(keep)
         for key, prior in existing.items():
             if key in values or prior.source != source or key in kept:
                 continue
-            held = int(prior.amount_cents or 0)
-            if get_cents(entry, key) == held and is_money_key(
+            held = filled(key, int(prior.amount_cents or 0))
+            if key not in typed and get_cents(entry, key) == held and is_money_key(
                 db, int(entry.store_id), key,
             ):
-                set_cents(entry, key, 0)
+                set_cents(entry, key, filled(key, 0))
             entry.originals.remove(prior)
     entry.updated_at = utc_now()
     db.flush()
@@ -392,6 +425,7 @@ def restore_original(
 ) -> StoreDailyEntry:
     """Take the register's number back for one field — the refresh
     control next to an overridden value."""
+    from api.Modules.StoreBook.Services import cash_purchases
     _assert_writable(entry)
     if not is_money_key(db, int(entry.store_id), field_key):
         raise StoreBookError(f"Unknown field {field_key!r}.")
@@ -402,8 +436,14 @@ def restore_original(
         raise StoreBookError(
             "That field has no imported value to restore.",
         )
-    set_cents(entry, field_key, int(original.amount_cents or 0))
-    _note_zero(entry, field_key, False)
+    cents = int(original.amount_cents or 0)
+    if field_key == cash_purchases.LINE:
+        # The larger of two figures is there by itself: the register's
+        # own, when it is the smaller, is the person's choice.
+        cash_purchases.put_typed(db, entry, cents)
+    else:
+        set_cents(entry, field_key, cents)
+        note_typed(entry, field_key, False)
     entry.updated_at = utc_now()
     db.flush()
     return entry
@@ -452,5 +492,6 @@ __all__ = [
     "get_or_create_entry", "is_locked", "is_money_key",
     "set_cents", "store_line_ids", "worked_line_ids",
     "money_originals", "month_summary", "originals_for", "over_short_cents",
-    "restore_original", "set_lock", "typed_zeros", "update_entry",
+    "note_typed", "restore_original", "set_lock", "typed_boxes",
+    "typed_zeros", "update_entry",
 ]

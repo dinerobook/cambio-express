@@ -12,7 +12,8 @@ class RetailPLError(ValueError):
 @dataclass
 class Line:
     # A Daily book line, a category's slug, or a source's own word
-    # ("goods", "invoices", "lottery_commission", "fuel_card_fees").
+    # ("goods", "invoices", "store_use", "lottery_commission",
+    # "fuel_card_fees").
     key: str
     name: str               # the store's word; "" for a source's own
     amount_cents: int
@@ -145,6 +146,9 @@ class RetailPL:
     # Never shown: day → (the lottery's estimate, how much of it the
     # real commission replaced), for a figure a person changed.
     lottery_days: dict[date, tuple[int, int]] = field(default_factory=dict)
+    # Never shown: line key → what of it counts under "For store use"
+    # instead, for a figure a person changed.
+    to_store_use: dict[str, int] = field(default_factory=dict)
 
     @property
     def sales_cents(self) -> int:

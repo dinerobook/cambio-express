@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { ITEM, scanOf } from "../test/priceBookItem";
 import { invoiceLine as saved } from "../test/purchaseInvoice";
 import {
-  addScan, addsUpTo, asCharge, chargeLine, costOfOne, explainGap, isNew,
+  addScan, addsUpTo, asStoreUse, chargeLine, costOfOne, explainGap, isNew,
   isUsed, lineAmount, lineBody, lineFromDetail, lineProblem, lineTotal,
   needsCaseSize, newItemGap, newItemLines, patchNewItem, pieces, signedPaper, signedTax,
   stepped, taxInItsBox, withCaseSize, withCost, withTotal, withUnit, type LineDraft,
@@ -151,14 +151,19 @@ describe("a code the store does not sell", () => {
       .toMatchObject({ name: "Spark", price: 2.49, cost: 9, sentBack: true });
   });
 
-  it("can be a charge instead: the money stays, the code goes", () => {
-    const line = asCharge(withTotal(addScan([], unknown(), false, 2)[0], 9));
+  it("can be for store use instead: the money stays, the code goes", () => {
+    const line = asStoreUse(withTotal(addScan([], unknown(), false, 2)[0], 9));
+    // Two cases came, whatever a case of bags holds.
     expect(lineBody(line)).toEqual({
       item_id: null, description: "070000000012", new_code: "",
-      new_department_id: null, new_price: null, buy_unit: "each",
-      units_per_case: null, is_return: false, quantity: 2,
+      new_department_id: null, new_price: null, buy_unit: "case",
+      units_per_case: null, is_return: false, store_use: true, quantity: 2,
       unit_cost: 4.5, line_total: 9,
     });
+    expect(needsCaseSize(line)).toBe(false);
+    // Only what is no item is for store use: an item never says so.
+    expect(lineBody({ ...cola(), storeUse: true }).store_use).toBe(false);
+    expect(lineBody(chargeLine(false))).toMatchObject({ store_use: false, buy_unit: "each" });
   });
 });
 
@@ -234,13 +239,14 @@ describe("a saved line", () => {
       saved({ units_per_case: 1 }),
       saved({ item_id: null, item_name: "", item_pos_code: "", item_case_size: null, item_case_cost: null, item_cost: null, item_price: null, description: "Fuel charge", buy_unit: "each", units_per_case: null, quantity: 1, unit_cost: 2.21, line_total: 2.21 }),
       saved({ item_id: null, item_name: "", item_pos_code: "", item_case_size: null, item_case_cost: null, item_cost: null, item_price: null, description: "Spark", new_code: "070000000012", new_department_id: 2, new_price: 2.49, units_per_case: 12 }),
+      saved({ item_id: null, item_name: "", item_pos_code: "", item_case_size: null, item_case_cost: null, item_cost: null, item_price: null, description: "Bags", store_use: true, units_per_case: null }),
     ]) {
       expect(lineBody(lineFromDetail(line))).toEqual({
         item_id: line.item_id,
         description: line.description, new_code: line.new_code,
         new_department_id: line.new_department_id, new_price: line.new_price,
         buy_unit: line.buy_unit, units_per_case: line.units_per_case,
-        is_return: line.is_return, quantity: line.quantity,
+        is_return: line.is_return, store_use: line.store_use, quantity: line.quantity,
         unit_cost: line.unit_cost, line_total: line.line_total,
       });
     }
@@ -302,6 +308,8 @@ describe("against the paper", () => {
     // A fee that is more than the goods, and a fee alone, are owed.
     expect(signedTax(1.65, [memo[0], withTotal(fee, 30)])).toBe(1.65);
     expect(signedTax(1.65, [fee])).toBe(1.65);
+    // Bags are no fee: something came in, so it is a bill.
+    expect(signedTax(1.65, [memo[0], withTotal(chargeLine(false, true), 5)])).toBe(1.65);
   });
 
   it("keeps a minus that was saved; one nobody typed goes when goods came", () => {

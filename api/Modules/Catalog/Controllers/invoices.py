@@ -51,13 +51,14 @@ from api.Modules.Catalog.Services.invoice_lines import (
     live_departments, sold_by_now, to_finish,
 )
 from api.Modules.Catalog.Services.invoice_payments import (
-    owed_by_vendor, pay_invoices, unpay_invoices,
+    Paid, owed_by_vendor, pay_invoices, unpay_invoices,
 )
 from api.Modules.Catalog.Services.invoices import (
     INVOICE_TABS, Saved, create_invoice, delete_invoice, invoices_query,
     live_invoice, tab_counts, update_invoice,
 )
 from api.Modules.Catalog.Services.price_checks import look_at
+from api.Modules.StoreBook.Services.cash_purchases import audit_followed
 
 router = APIRouter(prefix="/catalog", tags=["catalog"])
 
@@ -133,6 +134,7 @@ def _line_row(
         buy_unit=line.buy_unit,
         units_per_case=line.units_per_case,
         is_return=bool(line.is_return),
+        store_use=bool(line.store_use),
         in_stock=line.shelf_item_id is not None,
         quantity=float(line.quantity or 0),
         unit_cost=line.unit_cost,
@@ -286,9 +288,10 @@ def owed_route(
 
 
 def _paid_answer(
-    db: Session, claims: dict[str, Any], invoices: list[PurchaseInvoice], *,
+    db: Session, claims: dict[str, Any], paid: Paid, *,
     action: str, how: str = "",
 ) -> PaidInvoicesResponse:
+    invoices = paid.invoices
     total = to_dollars(sum(int(i.total_cents) for i in invoices))
     numbers = ", ".join(str(i.invoice_number) for i in invoices)
     audit_operator(
@@ -298,6 +301,7 @@ def _paid_answer(
             f"{invoices[0].vendor.name or ''}: {numbers}, ${total:,.2f}{how}"
         )[:255],
     )
+    audit_followed(db, claims, paid.book_days)
     db.commit()
     return PaidInvoicesResponse(invoices=len(invoices), total=total)
 
@@ -319,7 +323,7 @@ def pay_invoices_route(
         }, total_cents=None if body.total is None else to_cents(body.total))
     except _REFUSALS as exc:
         raise _refused(exc)
-    number = paid[0].check_number
+    number = paid.invoices[0].check_number
     return _paid_answer(
         db, claims, paid, action="pay_purchase_invoices",
         how=f", {body.paid_how}{f' {number}' if number else ''}",
@@ -335,11 +339,11 @@ def unpay_invoices_route(
     sid = resolve_store_scope(claims)
     require_permission(claims, "purchases", "update")
     try:
-        invoices = unpay_invoices(db, sid, body.invoice_ids)
+        open_again = unpay_invoices(db, sid, body.invoice_ids)
     except _REFUSALS as exc:
         raise _refused(exc)
     return _paid_answer(
-        db, claims, invoices, action="unpay_purchase_invoices",
+        db, claims, open_again, action="unpay_purchase_invoices",
     )
 
 
@@ -381,6 +385,7 @@ def create_invoice_route(
             ", verified" if saved.verified_now else ""
         ),
     )
+    audit_followed(db, claims, saved.book_days)
     db.commit()
     return _saved_answer(db, saved)
 
@@ -413,6 +418,7 @@ def update_invoice_route(
             ", to be verified again" if saved.taken_back else ""
         ),
     )
+    audit_followed(db, claims, saved.book_days)
     db.commit()
     return _saved_answer(db, saved)
 
@@ -429,13 +435,14 @@ def delete_invoice_route(
     sid = resolve_store_scope(claims)
     require_permission(claims, "purchases", "delete")
     try:
-        invoice = delete_invoice(db, sid, invoice_id)
+        gone = delete_invoice(db, sid, invoice_id)
     except _REFUSALS as exc:
         raise _refused(exc)
     audit_operator(
         db, claims, action="delete_purchase_invoice",
         target_type="purchase_invoice", target_id=str(invoice_id),
-        summary=f"invoice {invoice.invoice_number} deleted",
+        summary=f"invoice {gone.invoice.invoice_number} deleted",
     )
+    audit_followed(db, claims, gone.book_days)
     db.commit()
     return {"ok": True}

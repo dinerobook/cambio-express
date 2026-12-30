@@ -128,7 +128,11 @@ export function useItemPurchases(id: number, page: number) {
 /** A purchase invoice saved or deleted changes costs, stock, the
  *  prices to check and their bell, the Retail P&L and what sales made. */
 export function purchasesChanged(qc: QueryClient) {
-  for (const queryKey of [["catalog"], ["retail-pl"], ["posimport"], BELL_QUERY_KEY]) {
+  for (const queryKey of [
+    ["catalog"], ["retail-pl"], ["posimport"],
+    // One paid from the register's cash is on the day's Cash purchases.
+    ["storebook"], BELL_QUERY_KEY,
+  ]) {
     void qc.invalidateQueries({ queryKey });
   }
 }

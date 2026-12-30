@@ -94,6 +94,7 @@ button is.
 | Its department is not there | "+ Add department" in the popup and in "one department for all"; also the store's very first. Who may not add one reads who does; who may needs no other box for that popup | `test_who_adds_a_department_or_an_item_reads_what_its_form_asks` `PurchaseInvoiceForm: adds the department it belongs to, and picks it` `PurchaseInvoiceForm: offers a new department to who may add one, also the very first` |
 | An item is added on its own page, its department is not there | "+ Add department" beside the picker, like "+ Add category", "+ Add price group" and "+ Add vendor" | `ItemPage: adds the department it belongs to, and picks it` `ItemPage: who may not add a department has no button for it` `ItemPage: a store without a department says what to do (without %j)` |
 | A delivery, a deposit, or a paper with one amount | "+ Add delivery, deposit or other charge" in the list | `PurchaseInvoiceForm: writes a delivery or a deposit as a charge` |
+| Bags, cleaner, receipt paper: the store uses it itself | Scanned: "For store use" in the popup that asks what it is; no barcode: "+ Add something for store use" in the list | `PurchaseInvoiceForm: is marked while scanning too: it stays in sight and is counted` `PurchaseInvoiceForm: has a button of its own for what has no barcode: a name and the money` |
 | Goods go back | "Sent back" over the scan box | `PurchaseInvoiceForm: puts goods sent back on a line of their own, off the total` |
 | Says how it was paid, now or later | On the invoice; under Not paid, several of one vendor at once, and Undo; one that was searched for there, on its row | `PurchaseInvoiceForm: not paid yet, until told otherwise; a check with its number` `PurchaseInvoices: one check pays the ticked ones, what went back comes off it` `PurchaseInvoices: one that was searched for is paid from there, only that one ticked` `PurchaseInvoices: a credit that was searched for is got back; who may only look has no button` |
 | Verifies | "Save and verify"; To verify and the bell list what waits | `PurchaseInvoiceForm: verifies at once, and says how many pieces came` |
@@ -113,7 +114,7 @@ button is.
 | Back to the paper, on again; from the list back to scanning | Nothing typed or scanned is gone | `PurchaseInvoiceForm: back to the paper and on again: nothing scanned is gone` |
 | Next is pressed while a scan is on its way, or one failed | The first arrives in the list, the second still asks | `PurchaseInvoiceForm: Next does not leave a scan behind that is on its way, or that failed` |
 | One item scanned many times | Looked up once; taken off and scanned again, looked up again | `PurchaseInvoiceForm: asks once what a code is, however often it is scanned` |
-| Goods sent back, or a charge, while scanning | What went back is counted apart; a charge waits in the list | `PurchaseInvoiceForm: counts what goes back apart, and has no place for a charge` |
+| Goods sent back, or a charge, while scanning | What went back is counted apart; a charge waits in the list, what is for store use stays in sight | `PurchaseInvoiceForm: counts what goes back apart, and has no place for a charge` |
 | A saved invoice is opened | Whole, no steps; "Scan many at once" is there too | `PurchaseInvoiceForm: a saved one opens whole, and can be scanned on to` |
 
 ## Scanning and typing
@@ -213,7 +214,7 @@ button is.
 | Scanned while that popup is open | The next item; the name stays, on both its lines | `PurchaseInvoiceForm: a scan while its popup is open is the next item, not its name` |
 | New on an invoice that is verified | Asked at the next Verify; no word of a Save that is not there | `PurchaseInvoiceForm: a verified one has no Save to finish a new item later with` |
 | The register sold it already | Its name and price are filled in | `test_the_registers_words_for_a_code_the_price_book_does_not_have` |
-| It is a bag or a cup nobody sells | A charge, until Undo | `PurchaseInvoiceForm: is not an item we sell: a charge, until Undo` |
+| It is a bag nobody sells | "For store use": no item, until Undo ("For store use", below) | `PurchaseInvoiceForm: is for store use: no item, until Undo` |
 | Somebody adds it to the price book meanwhile | The line is that item's | `test_an_item_made_elsewhere_meanwhile` `test_a_new_code_that_became_an_item_is_not_new_when_it_is_read` |
 | Twice on the paper, spelled two ways, one sent back | One item | `test_one_item_from_two_spellings_received_and_sent_back` `test_two_lines_of_one_new_item_never_stop_verify` |
 | Three hundred new codes | Looked up as fast as one | `test_three_hundred_codes_are_looked_up_as_fast_as_one` |
@@ -292,12 +293,34 @@ button is.
 | A price group | One row, one decision | `test_a_price_group_is_one_row_and_one_decision` |
 | The register sells at another price | Listed until its first sale at the new one | `test_a_price_not_yet_at_the_register_is_listed` |
 
+## For store use
+A person marks the line (owner, 2026-12-29); nothing is ever guessed
+from its words. A cup sold with a drink is goods, not this.
+
+| What happens | What is right | Test |
+|---|---|---|
+| Marked, and verified | No item, no stock; the invoice's money all the same | `test_it_is_money_on_the_invoice_and_nothing_else` `test_a_vendors_words_are_kept_whole` |
+| 120 with 20 for store use, by check, bank or not paid yet | Once verified: 100 cost of goods, 20 Expenses | `test_an_invoice_of_120_with_20_for_store_use` `test_not_verified_yet_it_counts_nowhere` |
+| The same, from the register's cash | The Daily book has 120, the Retail P&L 100 and 20 | `test_the_same_one_paid_from_the_register` |
+| The day's Cash purchases was typed, or the register rang another figure | The two parts are what the box says, the goods first | `test_what_a_person_typed_in_the_daily_book_is_what_is_split` `test_each_day_is_split_by_its_own_invoices` `test_the_register_rang_more_than_the_invoices` |
+| Tax, delivery and deposits on it | Stay with the goods | `test_tax_delivery_and_deposits_stay_with_the_goods` |
+| Nothing but store use on it | No cost of goods at all | `test_an_invoice_of_nothing_but_store_use_has_no_goods` |
+| Sent back | Off the total, and off Expenses | `test_sent_back_it_comes_off_the_total` `test_store_use_sent_back_comes_off_it` |
+| Dated in one month, paid from the register in the next | Both parts in the month it was paid, like the Daily book | `test_paid_in_another_month_the_money_is_in_that_one` |
+| Half a month and the other half | Together the month | `test_halves_of_a_month_add_up_to_it` |
+| The month's goods were changed by hand, then a line is marked | It leaves the goods, and counts once | `test_a_figure_changed_before_the_mark_does_not_count_it_twice` `test_beside_the_stores_other_expenses` |
+| Saved again, opened again | Still marked | `test_it_comes_back_as_it_was_and_goes_only_when_a_person_says_so` `PurchaseInvoiceForm: opens again as it was saved` |
+| A charge saved before this turns out to be bags, or the other way round | The box on its line; a verified one is verified again | `test_a_line_saved_before_this_has_no_mark` `test_marked_on_a_verified_one_it_is_verified_again` `PurchaseInvoiceForm: a line saved as a charge can be marked later, and the other way round` |
+| The line is left empty, or taken off | Not on the invoice | `PurchaseInvoiceForm: nobody filled in is not on the invoice, and goes under its own name` |
+| An item, or a new code, sent with the mark | Refused: it is one or the other | `test_an_item_is_never_for_store_use` `test_the_mark_is_only_ever_a_persons` |
+| A store that marks nothing | No such line on the Retail P&L | `test_a_new_store_with_nothing_has_no_such_line` |
+
 ## Paying
 | What happens | What is right | Test |
 |---|---|---|
 | Not paid yet, cash, check with its number, bank | Kept, and a tab for each | `PurchaseInvoiceForm: not paid yet, until told otherwise; a check with its number` `test_invoice_list_tabs_and_a_bad_tab` |
 | Something else is changed on an invoice that is paid | The payment stays as it was: how, day, check number, which cash | `PurchaseInvoiceForm: paid already (%s): another change leaves the payment as it was` |
-| Cash: from the register, or other cash | Only the register's is in the Daily book already, counted once | `test_only_cash_is_from_the_register_and_only_a_check_has_a_number` `test_an_invoice_paid_from_the_register_is_counted_once` |
+| Cash: from the register, or other cash | Only the register's goes on the Daily book's Cash purchases, by itself, and is counted once (every case: `api/Modules/StoreBook/SCENARIOS.md`) | `test_only_cash_is_from_the_register_and_only_a_check_has_a_number` `test_an_invoice_paid_from_the_register_is_counted_once` |
 | One check for several papers | All or none, what went back taken off | `test_one_check_pays_several_invoices` `PurchaseInvoices: one check pays the ticked ones, what went back comes off it` |
 | Two vendors at once, or one paid already | Refused | `test_what_a_payment_refuses` |
 | The total was corrected while the popup was open | Refused, look again | `test_a_payment_is_of_the_total_the_person_saw` |

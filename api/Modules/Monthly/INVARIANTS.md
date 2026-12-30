@@ -179,7 +179,7 @@ the MSB daily book (`msb_daily_report`) and the Store daily book
 | `check_cashing_fees` | `check_cashing_fees` | — |
 
 Since 2026-12-10 the retail Daily book keeps only the register's own
-lines (`StoreBook/CLAUDE.md`), so Purchases is its one derived line;
+lines (`StoreBook/CLAUDE.md`), so Cash purchases is its one derived line;
 a store's own lines reach the Retail P&L (phase 5), not this one.
 
 **These are NOT plain fields of the monthly PUT** (only `figures`

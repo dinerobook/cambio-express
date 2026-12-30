@@ -33,6 +33,13 @@
   overflow-wrap: anywhere;
 }
 
+/* Together: beside the words, or on a row of their own. */
+.ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
 .said strong {
   color: var(--db-text);
 }

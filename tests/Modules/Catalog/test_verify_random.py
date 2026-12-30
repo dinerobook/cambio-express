@@ -199,8 +199,10 @@ class Paper:
                         size, max(paid, each), each - paid if paid < each else None)
 
     def goods_cost(self) -> int:
+        """From the register's cash it is in the Daily book the day it
+        was paid, verified or not."""
         return sum(b.cents for b in self.bills.values()
-                   if b.verified and b.paid != "register")
+                   if b.verified or b.paid == "register")
 
     def waits(self) -> int:
         return sum(b.cents for b in self.bills.values()
@@ -910,7 +912,8 @@ class Shop:
         before, cost, was = self.seen(), self.goods_cost(), owed()
         invoice = pay_invoices(
             db.session, self.sid, [bill],
-            {"paid_on": self.clock.today, "paid_how": "check", "check_number": "7"})[0]
+            {"paid_on": self.clock.today, "paid_how": "check", "check_number": "7"},
+        ).invoices[0]
         db.session.commit()
         assert owed() == was - invoice.total_cents
         if self.dice.random() < .5:

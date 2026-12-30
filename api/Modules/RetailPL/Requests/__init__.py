@@ -21,7 +21,8 @@ class _Shape(BaseModel):
 
 class RetailPLLine(_Shape):
     # A Daily book line's key, a category's slug, or a source's own
-    # word ("goods", "invoices", "lottery_commission", "fuel_card_fees").
+    # word ("goods", "invoices", "store_use", "lottery_commission",
+    # "fuel_card_fees").
     key: str
     # The name the store gave it; empty for a source's own line.
     name: str

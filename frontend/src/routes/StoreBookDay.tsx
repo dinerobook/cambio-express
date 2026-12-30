@@ -60,6 +60,10 @@ import { navWord } from "../i18n/navWords";
 // (Opening balance, Closing cash, a line with no department on it)
 // shows nothing under the box.
 //
+// Cash purchases hears the same money from two sides, the register and
+// the vendors' invoices paid in cash (owner, 2026-12-29): it holds the
+// larger figure by itself, and both stand under the box.
+//
 // From the day's transactions, never put in a box (owner, 2026-12-16):
 // the register strip says whether they add up to the register's sales
 // (S4); Cards and Gas POS cards open into their card brands (P5); and
@@ -76,6 +80,13 @@ function dollarsToCents(dollars: number): number {
   return Math.round((dollars || 0) * 100);
 }
 
+/** What Cash purchases holds when nobody types in it: the register and
+ *  the invoices say the same money, so the larger of the two and never
+ *  both (the server's rule, `cash_purchases.larger`). */
+function cashPurchases(register: number, invoices: number): number {
+  return register && invoices ? Math.max(register, invoices) : register || invoices;
+}
+
 const COLUMN_TONE: Record<string, ColumnTone> = {
   sales: "accent", tenders: "info", deposit: "neutral",
 };
@@ -85,6 +96,9 @@ const NOTES_MAX = 2000;
 // The counted cash line; the day page shows what it needs to balance.
 const CLOSING_CASH = "closing_cash";
 const OPENING_BALANCE = "opening_balance";
+// Vendors paid from the register's cash: the cashier rings it on the
+// register, and the vendor's invoice says it too.
+const CASH_PURCHASES = "paid_out_purchases";
 // The group holding Taxable and Non tax, where the department sums
 // button sits.
 const SALES_SECTION = "sales";
@@ -96,7 +110,8 @@ type SentBox = {
   key: string;
   stamp: number | undefined;
   kind: "notes" | "money";
-  /** null: left empty, so it takes the register's figure. */
+  /** null: left empty, so it takes the register's figure (or the
+   *  invoices' paid in cash). */
   value: string | number | null;
 };
 
@@ -394,6 +409,13 @@ export default function StoreBookDay() {
     void save([OPENING_BALANCE]);
   }
 
+  /** What the invoices paid in cash come to, into Cash purchases. */
+  function takeCashInvoices(cents: number) {
+    typeMoney(CASH_PURCHASES, centsToDollars(cents));
+    typeZero(CASH_PURCHASES, cents === 0);
+    void save([CASH_PURCHASES]);
+  }
+
   /** Take the register's day close onto the sheet. `quiet` is the
    *  page doing it by itself as a day opens: no toast either way. */
   async function pullRegister(quiet: boolean) {
@@ -516,11 +538,16 @@ export default function StoreBookDay() {
     else guard.confirmLeave(go);
   }
 
-  // Lines where the register's figure and the box disagree.
+  // Lines where the register's figure and the box disagree, because a
+  // person said so: Cash purchases holds the larger of two by itself.
   const changed = data
-    ? Object.entries(data.originals).filter(
-      ([k, cents]) => cents !== dollarsToCents(money[k] ?? 0),
-    ).length
+    ? Object.entries(data.originals).filter(([k, cents]) => {
+      const box = dollarsToCents(money[k] ?? 0);
+      return cents !== box && !(
+        k === CASH_PURCHASES
+        && box === cashPurchases(cents, data.cash_invoices?.cents ?? 0)
+      );
+    }).length
     : 0;
 
   return (
@@ -685,15 +712,22 @@ export default function StoreBookDay() {
                                 ? data.previous_closing ?? undefined : undefined
                             }
                             onUsePrevious={takePreviousClosing}
+                            invoices={
+                              f.key === CASH_PURCHASES
+                                ? data.cash_invoices ?? undefined : undefined
+                            }
+                            onUseInvoices={takeCashInvoices}
                             deptSum={
                               showDeptSums ? deptSplit[f.key] : undefined
                             }
                             onMoney={(v) => typeMoney(f.key, v)}
                             zeroTyped={zeros.has(f.key)}
-                            // Only where the register has a figure an
-                            // empty box would take.
+                            // Only where an empty box takes a figure
+                            // of the register's or the invoices', which
+                            // may come later.
                             onZeroTyped={
-                              register?.lines.includes(f.key)
+                              f.key === CASH_PURCHASES
+                                || register?.lines.includes(f.key)
                                 || data.originals[f.key] != null
                                 ? (z) => typeZero(f.key, z) : undefined
                             }
@@ -759,7 +793,7 @@ function headingRepeats(section: StoreBookSheet["layout"][number]["sections"][nu
  *  reported one. */
 function BookRow({
   field, readOnly, value, original, fed, expected, previous,
-  onUsePrevious, deptSum, onMoney, zeroTyped, onZeroTyped, onCommit, onRestore, brands,
+  onUsePrevious, invoices, onUseInvoices, deptSum, onMoney, zeroTyped, onZeroTyped, onCommit, onRestore, brands,
 }: {
   field: StoreBookField;
   readOnly: boolean;
@@ -776,6 +810,10 @@ function BookRow({
    *  only), with a button that puts it in the box. */
   previous?: { entry_date: string; cents: number };
   onUsePrevious: (cents: number) => void;
+  /** The day's invoices paid from the register's cash (Cash purchases
+   *  only). They and the register say the same money. */
+  invoices?: { cents: number; count: number };
+  onUseInvoices: (cents: number) => void;
   /** Cents the merchandise departments add up to on this line
    *  (Taxable / Non tax), shown while the person asked for it. */
   deptSum?: number;
@@ -798,6 +836,10 @@ function BookRow({
   const hasRegister = fed || original != null;
   const registerCents = original ?? 0;
   const differs = hasRegister && registerCents !== cents;
+  // The box took the larger of the two by itself: the other is no
+  // mistake, it only stands there.
+  const byItself = invoices != null
+    && cents === cashPurchases(registerCents, invoices.cents);
   const amount = fmtMoney2(registerCents / 100);
 
   return (
@@ -815,7 +857,7 @@ function BookRow({
         <MoneyInput
           aria-label={label}
           aria-describedby={
-            hasRegister || expected != null || previous != null
+            hasRegister || expected != null || previous != null || invoices != null
               ? captionId : undefined
           }
           value={value}
@@ -835,9 +877,24 @@ function BookRow({
           className={styles.reg}
           value={amount}
           differs={differs}
+          empty={differs && byItself}
           // "Use" takes back a figure the register sent; with none
           // there is nothing to take.
           onUse={readOnly || original == null ? undefined : onRestore}
+        />
+      )}
+      {invoices != null && (
+        <RegisterFigure
+          id={hasRegister ? undefined : captionId}
+          className={styles.reg}
+          value={fmtMoney2(invoices.cents / 100)}
+          text={tn("sbDay.cashInvoices", invoices.count, fmtNumber, {
+            amount: fmtMoney2(invoices.cents / 100),
+          })}
+          differs={invoices.cents !== cents}
+          empty={invoices.cents !== cents && byItself}
+          useTitle={t("sbDay.cashInvoicesUse")}
+          onUse={readOnly ? undefined : () => onUseInvoices(invoices.cents)}
         />
       )}
       {deptSum != null && (

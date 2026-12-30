@@ -23,7 +23,7 @@ three places (``StoreBookLine.source``):
   are fractions: ``TAXABLE_SALES * SALES_TAX_RATE``;
 * plain numbers, for what no setting holds (``* 100`` for a percent).
 
-A formula reads figures in dollars (``Purchases / Taxable * 100`` is
+A formula reads figures in dollars (``Cash purchases / Taxable * 100`` is
 a percent); its result is rounded half up to the cent and stored as
 cents like every figure. A division by zero is 0. Formulas are worked out in the order they need
 each other; a loop (A uses B, B uses A, or a line in a column's total

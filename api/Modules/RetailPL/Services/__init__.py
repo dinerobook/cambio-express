@@ -88,7 +88,7 @@ def automatic_pl(
     fuel_sales, held_by_day = add_book(
         db, store_id, out, plan, chart, counting=not lines_only,
     )
-    add_invoices(db, store_id, out)
+    add_invoices(db, store_id, out, held_by_day)
     # A store that also runs money services keeps its bank expenses on
     # the Monthly P&L, so one rent is never on two statements (owner).
     with_bank = "module_money_services" not in modules_on(db, store_id)

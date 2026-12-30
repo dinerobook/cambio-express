@@ -2,7 +2,7 @@ import { memo, type KeyboardEvent, type Ref } from "react";
 
 import { fmtNumber, fmtQuantity } from "../lib/formatters";
 import {
-  isCharge, isNew, type BuyUnit, type LineDraft,
+  isCharge, isNew, isStoreUse, type BuyUnit, type LineDraft,
 } from "../lib/invoiceLines";
 import { FinishButton } from "./InvoiceNewItem";
 import { InvoiceQuantity } from "./InvoiceQuantity";
@@ -48,7 +48,8 @@ export function InvoiceScanned({ lines, open, hot, actions, onEnter, ref }: {
 
 /** How much was scanned, to hold against the paper's own count. */
 export function InvoiceCount({ lines }: { lines: LineDraft[] }) {
-  const goods = lines.filter((l) => !isCharge(l));
+  // The bags came in a box too, and the paper counts them.
+  const goods = lines.filter((l) => !isCharge(l) || l.storeUse);
   const amounts = (back: boolean) => (["case", "each"] as BuyUnit[]).map((unit) => {
     const many = goods.filter((l) => l.unit === unit && l.sentBack === back)
       .reduce((sum, l) => sum + (Number(l.quantity) || 0), 0);
@@ -86,7 +87,8 @@ const Row = memo(function Row({ line, open, flash, actions, onEnter }: {
     >
       <span className={styles.who}>
         {line.name && <strong>{line.name}</strong>}
-        <span className={styles.code}>{line.code}</span>
+        {line.code && <span className={styles.code}>{line.code}</span>}
+        {isStoreUse(line) && <Pill tone="info">{t("invForm.storeUse")}</Pill>}
         {isNew(line) && <Pill tone="warning">{t("invForm.newItem")}</Pill>}
         {line.sentBack && <Pill tone="warning">{t("bought.sentBack")}</Pill>}
         {isNew(line) && <FinishButton line={line} open={open} onFinish={actions.finish} />}

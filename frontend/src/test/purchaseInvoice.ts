@@ -15,7 +15,7 @@ export const invoiceLine = (over: Partial<InvoiceLineRow> = {}): InvoiceLineRow 
   id: 1, item_id: 9, item_name: "Cola 12oz", item_pos_code: "012345678905",
   item_case_size: 24, item_case_cost: 20.4, item_cost: 0.85, item_price: 1.99,
   description: "", new_code: "", new_department_id: null, new_price: null,
-  buy_unit: "case", units_per_case: 24, is_return: false, in_stock: false, quantity: 2,
+  buy_unit: "case", units_per_case: 24, is_return: false, store_use: false, in_stock: false, quantity: 2,
   unit_cost: 20.4, line_total: 40.8, ...over,
 });
 

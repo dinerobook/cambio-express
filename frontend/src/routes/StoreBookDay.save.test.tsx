@@ -52,6 +52,7 @@ function sheet(values: Record<string, number> = {}, over: Record<string, unknown
     values: { taxable_sales: 0, lottery_sales: 0, closing_cash: 0, ...values },
     originals: {}, typed_zeros: [], notes: "", layout: LAYOUT, is_locked: false,
     locked_at: null, updated_at: null, register_day: null, previous_closing: null,
+    cash_invoices: null,
     totals: { sales_cents: 0, tenders_cents: 0, deposit_cents: 0, over_short_cents: 0 },
     ...over,
   };

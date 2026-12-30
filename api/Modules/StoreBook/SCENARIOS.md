@@ -69,3 +69,57 @@ fails when one is not there.
 | 19c | A day before the switch day | The register never touches it | `test_a_day_before_the_switch_is_never_pulled` |
 | 20 | The store is purged | Its rows go, "deleted" ones too | `test_a_purged_store_keeps_none_of_them` |
 | 21 | All six are deleted | The page says "No payment types yet" and offers Add | `StoreBookAccounts: payment types: an empty list is filled by hand` |
+
+# Cash purchases: every case
+
+Vendors paid from the register's cash (owner, 2026-12-29). The cashier
+rings a paid out on the register, and the vendor's invoice is saved as
+paid "Cash", "Register cash": the same money, said twice. The rule is in
+`Services/cash_purchases.py`; the box is never locked. A test with its
+own notebook does the same by chance on random stores, the Retail P&L
+beside it (`test_a_random_book_is_what_the_notebook_says`,
+`VERIFY_SEEDS=0-200` runs more).
+
+| # | What happens | What is right | Test |
+|---|---|---|---|
+| 1 | Register and invoices: none / 1,151, 1,151 / 1,151, 1,200 / 1,151, 1,000 / 1,151 | 1,151, 1,151, 1,200, 1,151: the larger, never the two added | `test_the_same_money_said_twice_is_never_added` |
+| 2 | An invoice of yesterday, paid from the register today | In today's box by itself, with its figure under it | `test_an_invoice_paid_from_the_register_fills_the_day_it_was_paid` `StoreBookDay.register: shows the invoices paid in cash under the box that holds them` |
+| 3 | Paid by check, bank or other cash, or not paid yet | Not in the Daily book, no figure, no sheet made | `test_paid_any_other_way_is_not_in_the_daily_book` |
+| 4 | Not verified yet | In the box all the same: the cash left the drawer | `test_verified_or_not_the_cash_left_the_drawer` |
+| 5 | Several on one day; several paid at once; the payment undone | Added up; gone again | `test_several_on_one_day_add_up` `test_several_paid_at_once_and_undone` |
+| 6 | Its total or its paid day is corrected | The box follows, on both days | `test_a_corrected_total_and_another_day_move_with_the_invoice` |
+| 7 | It was a check after all, is made open again, deleted | Its money leaves; a sheet nothing else is on goes too | `test_not_from_the_register_after_all_empties_the_box` |
+| 8 | Saved again as it was | Nothing moves | `test_saved_again_as_it_was_changes_nothing` |
+| 9 | The vendor gave cash back | Comes off; alone it is a minus | `test_a_vendor_who_gives_cash_back_takes_it_off` |
+| 10 | A person typed a number, 0 too, before or after the invoice, also the very number the invoices came to by then | It stays, whatever comes; both figures stand under it, each with "Use" | `test_a_number_a_person_typed_stays` `test_typed_before_the_invoice_it_stays_too` `StoreBookDay.register: a number somebody typed differs from both, and either can be taken` |
+| 11 | The box is emptied | It takes what comes by itself, and follows again | `test_a_number_a_person_typed_stays` `StoreBookDay.register: emptied it takes what comes by itself; a 0 is typed, also before anything came` |
+| 12 | "Use" beside the invoices' figure | It follows them again | `test_the_invoices_figure_taken_with_use_follows_them_again` |
+| 13 | "Use" beside the register's smaller figure | A person's choice, it stays | `test_the_registers_smaller_figure_taken_by_a_person_stays` `test_restore_puts_the_registers_figure_and_keeps_it` |
+| 14 | The register's day close comes after the invoice, or before it | The larger, either way; the register's own figure stays on record | `test_the_invoice_first_then_the_register` `test_the_register_first_then_the_invoice` `StoreBookDay.register: the larger of the two is there by itself: the other is no change of a person's` `StoreBookDay.register: the same where the invoices are the larger` |
+| 15 | The register sends its day again | A typed number stays | `test_a_second_day_close_keeps_what_a_person_typed` |
+| 16 | A day the register does not fill (before the switch-on date) | The invoices alone | `test_a_day_the_register_does_not_fill_hears_only_the_invoices` |
+| 16b | The register's switch is turned off after it filled a day | Its number is the day's own and stays, the invoices' figure beside it | `test_the_register_switched_off_leaves_its_number_as_the_days_own` |
+| 17 | The day is locked | It does not move, and says what the invoices are | `test_a_locked_day_does_not_move` `StoreBookDay.register: a locked day says what the invoices are, and takes nothing` |
+| 18 | It is unlocked | An empty box fills; a number, a typed 0 too, stays | `test_an_empty_box_fills_when_its_day_is_unlocked` `test_a_zero_typed_before_the_lock_is_still_a_zero_after_it` `test_a_locked_day_does_not_move` `test_the_number_a_day_was_closed_with_stays_also_when_the_invoices_meet_it` |
+| 19 | A typed number, not 0 | Is no "typed 0" on the page | `test_a_typed_zero_is_only_a_zero_on_the_page` |
+| 20 | An invoice from before 2026-12-29 | Its figure stands beside the box; "Use" takes it | `test_an_invoice_saved_before_this_shows_and_waits_for_a_person` `test_the_day_answers_one_dated_as_the_invoice_when_no_paid_day_was_kept` |
+| 21 | The Daily book is off for the store | No sheet is made | `test_a_store_without_the_daily_book_gets_no_sheet` |
+| 22 | Saved by a person without the Daily book's boxes | In the box all the same; the audit log names the person and the day | `test_the_book_follows_whoever_saved_the_invoice` `test_every_day_it_changed_is_in_the_audit_log` |
+| 23 | Another store's invoice | Not here | `test_another_stores_invoice_is_not_in_this_book` |
+| 24 | Its name, also in Spanish | "Cash purchases"; the invoices' page stays "Purchases" | `test_the_line_is_called_cash_purchases` `StoreBookDay.register: reads in Spanish` |
+
+# A department's new name on its own line
+
+"In" / "Out" on the Chart of accounts puts a department on a line called
+by its name. Given another name later, the line had stayed as it was
+(the owner's report, 2026-12-29). The rule is `follow_name` in
+`Services/department_line.py`; nothing new is stored for it.
+
+| # | What happens | What is right | Test |
+|---|---|---|---|
+| 1 | The department gets a new name | Its line has it too, on every day of the Daily book | `test_a_departments_line_takes_its_new_name` `test_the_day_shows_a_departments_new_name` |
+| 2 | Somebody gave the line another name | Theirs stays | `test_a_name_somebody_else_gave_the_line_stays` |
+| 3 | Another department, a payment type or a whole type is on the line too | It is not only this one's: the name stays | `test_a_line_that_is_not_only_its_keeps_its_name` |
+| 4 | A line made by hand is called the same, and the department is not on it | Not the department's: the name stays | `test_a_line_typed_by_hand_is_not_the_departments` |
+| 5 | Another line has the new name already | It gets a number, "Empties 2", and loses it with the next name | `test_a_new_name_another_line_has_gets_a_number` |
+| 6 | The department went from In to Out since | The In line takes the name too: its older days show there, and "In" finds it again | `test_the_line_it_was_on_before_takes_the_name_too` |

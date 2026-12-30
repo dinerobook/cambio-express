@@ -30,7 +30,7 @@ from api.Modules.RetailPL.Models import RetailPLBankLine, RetailPLFigure
 from api.Modules.RetailPL.Services.commission import (
     LOTTERY_ESTIMATE, OTHER_ESTIMATE, REAL_FIGURE,
 )
-from api.Modules.RetailPL.Services.money import categories
+from api.Modules.RetailPL.Services.money import STORE_USE, categories
 from api.Modules.RetailPL.Services.shapes import (
     FuelPart, LeftOut, Line, RetailPL, RetailPLError,
 )
@@ -45,8 +45,8 @@ MOVED = frozenset({
 })
 # The lines that are a source's own: the page names them.
 OWN_KEYS = (
-    FUEL_COST, "invoices", "lottery", "fuel_card_fees", LOTTERY_ESTIMATE,
-    OTHER_ESTIMATE,
+    FUEL_COST, "invoices", STORE_USE, "lottery", "fuel_card_fees",
+    LOTTERY_ESTIMATE, OTHER_ESTIMATE,
 )
 
 ESTIMATES = (LOTTERY_ESTIMATE, OTHER_ESTIMATE)
@@ -80,7 +80,7 @@ def _moved(out: RetailPL, key: str) -> int:
     return sum(
         x.amount_cents for x in out.left_out
         if x.key == key and x.reason in MOVED
-    )
+    ) + out.to_store_use.get(key, 0)
 
 
 def apply_figures(

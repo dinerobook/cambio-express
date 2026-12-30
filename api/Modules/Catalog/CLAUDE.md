@@ -166,8 +166,15 @@ Two steps, like the paper: somebody enters it, somebody compares it.
   added there ("+ Add department"). Verify opens the popup by itself. Its
   boxes are filled from the register's newest sale of it where there is one
   (`Services/register_items.py`). Until then nothing is in the price
-  book. A delivery, a deposit or a paper bag is a charge: a line with
-  words and no item, in the cost of goods and never in stock.
+  book. A delivery or a deposit is a charge: a line with words and no
+  item, in the cost of goods and never in stock.
+- **What the store uses itself is marked "For store use"** (owner,
+  2026-12-29; `PurchaseInvoiceLine.store_use`): bags, cleaner, receipt
+  paper. In the popup of a scanned code, with "+ Add something for store
+  use", or with the box on a line that has no item. A mark is a person's
+  word: never guess it from a line's words, never put it on an old line.
+  It is no item and in no stock; the Retail P&L puts its money in
+  Expenses (`RetailPL/CLAUDE.md`).
 - **Nobody needs a scanner** (owner, 2026-12-28): an item is found by a
   part of its name or by its number, and one the price book does not have
   goes in with "+ Add new item" (`InvoiceNewItem.tsx`): its name and number,
@@ -175,7 +182,10 @@ Two steps, like the paper: somebody enters it, somebody compares it.
   says whose; it makes nothing twice.
 - **How it was paid** (`paid_how`): cash, check (with its number) or
   bank; empty on an invoice paid before the question existed. Cash asks
-  which cash: only the register's own is already in the Daily book.
+  which cash: only the register's own is in the Daily book, where it
+  fills Cash purchases on the day it was paid (`follow_invoices`; every
+  save, payment, Undo and delete calls it). An invoice paid any other
+  way is never shown there (owner, 2026-12-29).
   `Services/invoice_payments.py` lists what is owed per vendor and pays
   several invoices of one vendor at once, all or none, what went back
   taken off.

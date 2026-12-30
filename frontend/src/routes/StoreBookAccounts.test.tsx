@@ -76,7 +76,7 @@ const LAYOUT = [
       { key: "cards", label: "Cards", fields: [{ key: "cards", label: "Cards" }] },
       { key: "paid_out", label: "Paid out", fields: [
         { key: "paid_out_expenses", label: "Expenses" },
-        { key: "paid_out_purchases", label: "Purchases" },
+        { key: "paid_out_purchases", label: "Cash purchases" },
       ] },
     ],
   },

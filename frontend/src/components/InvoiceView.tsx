@@ -2,7 +2,7 @@ import type { InvoiceDetail } from "../api/catalog";
 import { formatDate, formatDateTime } from "../lib/datetime";
 import { fmtMoney2, fmtNumber, fmtQuantity } from "../lib/formatters";
 import {
-  isCharge, isNew, lineAmount, lineFromDetail, type LineDraft,
+  isCharge, isNew, isStoreUse, lineAmount, lineFromDetail, type LineDraft,
 } from "../lib/invoiceLines";
 import { paidWord } from "../lib/invoicePayment";
 import {
@@ -17,7 +17,7 @@ import { t, tn, useT } from "../i18n";
 
 const howMany = (line: LineDraft) => {
   const many = Number(line.quantity) || 0;
-  if (isCharge(line)) return fmtQuantity(many);
+  if (isCharge(line) && !line.storeUse) return fmtQuantity(many);
   if (line.unit === "each") return tn("invForm.nPieces", many, fmtQuantity);
   const size = Number(line.caseSize) || 0;
   return size > 0 ? tn("bought.cases", many, fmtQuantity, { units: fmtNumber(size) })
@@ -35,6 +35,7 @@ export function InvoiceView({ invoice }: { invoice: InvoiceDetail }) {
           <strong>{line.name || line.code}</strong>
           {line.name && line.code && <span className="ds-mono ds-muted">{line.code}</span>}
           {isNew(line) && <Pill tone="warning">{t("invForm.newItem")}</Pill>}
+          {isStoreUse(line) && <Pill tone="info">{t("invForm.storeUse")}</Pill>}
           {line.sentBack && <Pill tone="warning">{t("bought.sentBack")}</Pill>}
         </span>
       ),

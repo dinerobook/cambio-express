@@ -15319,6 +15319,10 @@
             "title": "Quantity",
             "type": "number"
           },
+          "store_use": {
+            "title": "Store Use",
+            "type": "boolean"
+          },
           "unit_cost": {
             "title": "Unit Cost",
             "type": "number"
@@ -15351,6 +15355,7 @@
           "buy_unit",
           "units_per_case",
           "is_return",
+          "store_use",
           "in_stock",
           "quantity",
           "unit_cost",
@@ -15445,6 +15450,11 @@
             "minimum": 0.001,
             "title": "Quantity",
             "type": "number"
+          },
+          "store_use": {
+            "default": false,
+            "title": "Store Use",
+            "type": "boolean"
           },
           "unit_cost": {
             "default": 0,
@@ -28221,6 +28231,26 @@
         "title": "StoreBookCardBrandList",
         "type": "object"
       },
+      "StoreBookCashInvoices": {
+        "additionalProperties": false,
+        "description": "The vendor invoices paid from the register's cash that day.",
+        "properties": {
+          "cents": {
+            "title": "Cents",
+            "type": "integer"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "cents",
+          "count"
+        ],
+        "title": "StoreBookCashInvoices",
+        "type": "object"
+      },
       "StoreBookColumnSpec": {
         "additionalProperties": false,
         "properties": {
@@ -28252,6 +28282,16 @@
         "additionalProperties": false,
         "description": "One day's sheet.\n\n`values` is keyed by field key; `originals` holds\nonly the fields an import supplied, so the SPA renders the\nregister's figure exactly where there is one. `register_day` is null\nfor a store without the register feed.",
         "properties": {
+          "cash_invoices": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StoreBookCashInvoices"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "counts": {
             "additionalProperties": {
               "type": "number"
@@ -28350,7 +28390,8 @@
           "locked_at",
           "layout",
           "register_day",
-          "previous_closing"
+          "previous_closing",
+          "cash_invoices"
         ],
         "title": "StoreBookDayResponse",
         "type": "object"
@@ -29446,7 +29487,7 @@
       },
       "StoreBookUpdateRequest": {
         "additionalProperties": false,
-        "description": "Partial update \u2014 only the fields the operator touched.\n\nUnknown keys are rejected by the Service rather than dropped\nhere, so a typo surfaces as an error instead of a save that\nsilently discarded a number.\n\n``null`` = the box was left empty: it takes the register's figure\nwhen there is one (owner, 2026-12-24). 0 is a number a person typed.",
+        "description": "Partial update \u2014 only the fields the operator touched.\n\nUnknown keys are rejected by the Service rather than dropped\nhere, so a typo surfaces as an error instead of a save that\nsilently discarded a number.\n\n``null`` = the box was left empty: it takes the register's figure\nwhen there is one (owner, 2026-12-24), Cash purchases the vendors'\ncash invoices too. 0 is a number a person typed.",
         "properties": {
           "counts": {
             "anyOf": [

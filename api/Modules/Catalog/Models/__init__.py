@@ -350,8 +350,8 @@ class PurchaseInvoice(Base):
     # invoices paid with one check carry the same number.
     paid_how     = Column(String(8), nullable=False, default="", server_default="")
     check_number = Column(String(40), nullable=False, default="", server_default="")
-    # Paid from the register's cash: the register's payouts already
-    # hold it, so the Retail P&L does not count it again.
+    # Paid from the register's cash: it is on the Daily book's Cash
+    # purchases, so the Retail P&L does not count it again.
     paid_from_register = Column(
         Boolean, nullable=False, default=False, server_default=false(),
     )
@@ -446,6 +446,10 @@ class PurchaseInvoiceLine(Base):
     units_per_case  = Column(Integer, nullable=True)
     # Goods that went back to the vendor.
     is_return       = Column(Boolean, nullable=False, default=False, server_default=false())
+    # "For store use": a thing the store uses up itself (bags, cleaning),
+    # no item and in no stock. A person says it, never the program; the
+    # Retail P&L counts it under Expenses, not in cost of goods.
+    store_use       = Column(Boolean, nullable=False, default=False, server_default=false())
     # Whose stock the goods went in when the line was verified for the
     # first time: the item's own, or its single's for a carton. NULL = not
     # yet; what is in goes in no second time.

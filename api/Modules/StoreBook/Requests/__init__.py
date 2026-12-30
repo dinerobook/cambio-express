@@ -166,6 +166,14 @@ class StoreBookPreviousClosing(BaseModel):
     cents: int
 
 
+class StoreBookCashInvoices(BaseModel):
+    """The vendor invoices paid from the register's cash that day."""
+    model_config = ConfigDict(extra="forbid")
+
+    cents: int
+    count: int
+
+
 class StoreBookDayResponse(BaseModel):
     """One day's sheet.
 
@@ -199,6 +207,9 @@ class StoreBookDayResponse(BaseModel):
     # Shown under Opening balance for the person to take; never put in
     # the box by itself. Null when the sheet before has no closing cash.
     previous_closing: StoreBookPreviousClosing | None
+    # Shown under Cash purchases, as they are today (also on a locked
+    # day). Null when there is none.
+    cash_invoices: StoreBookCashInvoices | None
 
 
 class StoreBookUpdateRequest(BaseModel):
@@ -209,7 +220,8 @@ class StoreBookUpdateRequest(BaseModel):
     silently discarded a number.
 
     ``null`` = the box was left empty: it takes the register's figure
-    when there is one (owner, 2026-12-24). 0 is a number a person typed.
+    when there is one (owner, 2026-12-24), Cash purchases the vendors'
+    cash invoices too. 0 is a number a person typed.
     """
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
