@@ -322,7 +322,7 @@ describe("InvoiceScanStep: scanning", () => {
     const as = await openScan(COLA);
     await as.click(button(NEXT));
     await inTheList();
-    await as.click(scanBox());
+    await as.clear(scanBox());
     await slowly(as, "0123");
     await screen.findByRole("option", { name: /Cola 12oz/ });
     pause();
