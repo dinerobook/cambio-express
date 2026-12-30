@@ -638,7 +638,7 @@ export function onOneRow(
 ): LineDraft[] {
   const among = (some: LineDraft[], l: LineDraft) => some.some((s) => s.key === l.key);
   return lines.reduce((all, row) => {
-    const had = isWaiting(row) && isPlain(row) && !among(before, row)
+    const had = isWaiting(row) && !among(before, row)
       ? scanGoesOn(all.filter((l) => among(back, l) && sameUpc(l, row.code, row.sentBack)))
       : undefined;
     return had ? onto(all, had, row) : all;

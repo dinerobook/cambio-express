@@ -1055,6 +1055,9 @@ describe("a UPC that is put right", () => {
         expect(lines.reduce((sum, l) => sum + pieces(l), 0)).toBe(48 + pieces(typed));
       }
     }
+    // Also where a case and a piece cost the same.
+    expect(next(recoded([withCost(two, 1), withCost(wrong, 1)], wrong.key, ITEM.pos_code, "scan"), COLA)
+      .map((l) => [l.quantity, l.unit])).toEqual([["2", "case"], ["3", "each"]]);
     // Waiting both, nobody knows yet how the item is bought: Next does.
     const waits = recoded([...row(ITEM.pos_code), withCost(wrong, 1)], wrong.key, ITEM.pos_code, "scan");
     expect(waits).toHaveLength(2);
