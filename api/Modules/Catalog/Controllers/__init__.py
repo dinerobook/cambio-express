@@ -30,6 +30,9 @@ Mounts at `/api/v2/catalog/*`:
   GET  /products/lookup?code=    what a scanned code is: this store's
                                  item and/or the shared product
                                  (fills the item form). Read-only.
+  POST /products/lookup          the same for everything scanned for one
+                                 invoice ({codes, vendor_id}). It saves
+                                 nothing: a POST for its length.
   GET  /items/{id}/purchases     every time it was bought
   POST /items/{id}/price         a price decided on Prices to check
                                  ({price}; null = the one it has stays)
@@ -104,6 +107,8 @@ from api.Modules.Catalog.Requests import (
     PriceGroupUpdateRequest,
     RegisterItemRow,
     ScanLookupResponse,
+    ScanLookupsRequest,
+    ScanLookupsResponse,
     UniversalProductRow,
     VendorListResponse,
     VendorResponse,
@@ -147,7 +152,7 @@ from api.Modules.Catalog.Services.modisoft_import import (
 )
 from api.Modules.Catalog.Services.price_checks import look_at
 from api.Modules.Catalog.Services.prices import By, changes_query
-from api.Modules.Catalog.Services.products import lookup_scan_code
+from api.Modules.Catalog.Services.products import lookup_scan_codes
 from api.Modules.Catalog.Services.register_items import sold_as
 from api.Modules.Catalog.Services.search import item_numbered
 from api.Modules.Catalog.Services.stock import count_new_item
@@ -796,6 +801,37 @@ def delete_price_group_route(
 # ── Universal products + import ────────────────────────────
 
 
+def _look_up(
+    db: Session, store_id: int, codes: list[tuple[str, bool]],
+    vendor_id: int | None,
+) -> list[ScanLookupResponse]:
+    """What each code is, with whether a person typed it."""
+    known = lookup_scan_codes(db, store_id, [code for code, _ in codes])
+    out = []
+    for code, by_hand in codes:
+        found = known[code]
+        item = found.item
+        sold = (
+            sold_as(db, store_id, code)
+            if item is None and found.code.kind != "invalid" else None
+        )
+        if by_hand and item is None and found.product is None and sold is None:
+            item = item_numbered(db, store_id, code, vendor_id)
+        out.append(ScanLookupResponse(
+            code=found.code.raw, kind=found.code.kind,
+            note=found.code.note,
+            item=_item_row(item) if item is not None else None,
+            product=(
+                product_row(found.product) if found.product is not None else None
+            ),
+            register_item=RegisterItemRow(
+                name=sold.name, department_id=sold.department_id,
+                price=_dollars(sold.price_cents),
+            ) if sold is not None else None,
+        ))
+    return out
+
+
 @router.get("/products/lookup", response_model=ScanLookupResponse)
 def lookup_product_route(
     code: str = Query(..., min_length=1, max_length=64),
@@ -812,26 +848,20 @@ def lookup_product_route(
 ) -> ScanLookupResponse:
     sid = resolve_store_scope(claims)
     _require_picker(claims)
-    found = lookup_scan_code(db, sid, code)
-    sold = (
-        sold_as(db, sid, code)
-        if found.item is None and found.code.kind != "invalid" else None
-    )
-    item = found.item
-    if by_hand and item is None and found.product is None and sold is None:
-        item = item_numbered(db, sid, code, vendor_id)
-    return ScanLookupResponse(
-        code=found.code.raw, kind=found.code.kind,
-        note=found.code.note,
-        item=_item_row(item) if item is not None else None,
-        product=(
-            product_row(found.product) if found.product is not None else None
-        ),
-        register_item=RegisterItemRow(
-            name=sold.name, department_id=sold.department_id,
-            price=_dollars(sold.price_cents),
-        ) if sold is not None else None,
-    )
+    return _look_up(db, sid, [(code, by_hand)], vendor_id)[0]
+
+
+@router.post("/products/lookup", response_model=ScanLookupsResponse)
+def lookup_products_route(
+    body: ScanLookupsRequest,
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> ScanLookupsResponse:
+    sid = resolve_store_scope(claims)
+    _require_picker(claims)
+    return ScanLookupsResponse(found=_look_up(
+        db, sid, [(one.code, one.by_hand) for one in body.codes], body.vendor_id,
+    ))
 
 
 @router.post("/import/modisoft", response_model=ModisoftImportResponse)

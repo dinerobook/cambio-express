@@ -26,6 +26,9 @@ MAX_MONEY = 10_000_000_000
 MAX_ID = 2**31 - 1
 # The most of one item that is counted.
 MAX_COUNT = 10_000_000
+# The page counts them too (``MOST_LINES``, lib/invoiceLines.ts). The
+# longest of 51 real ones had 47.
+MAX_INVOICE_LINES = 1_000
 
 # How the register measures what it sells (Passport's Unit of Measure).
 UnitOfMeasure = Literal["each", "pound", "ounce", "gallon", "liter"]
@@ -540,6 +543,32 @@ class ScanLookupResponse(BaseModel):
     register_item: RegisterItemRow | None
 
 
+class ScannedCode(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    code: str = Field(..., min_length=1, max_length=64)
+    # Typed, not scanned: it may be the vendor's own number for an item.
+    by_hand: bool = False
+
+
+class ScanLookupsRequest(BaseModel):
+    """Everything that was scanned for one invoice, asked in one go."""
+    model_config = ConfigDict(extra="forbid")
+
+    codes: list[ScannedCode] = Field(
+        ..., min_length=1, max_length=MAX_INVOICE_LINES,
+    )
+    # Whose invoice it is: a number typed by hand is theirs.
+    vendor_id: int | None = None
+
+
+class ScanLookupsResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # One for each code, in the order they were asked.
+    found: list[ScanLookupResponse]
+
+
 # ── Modisoft price book import ─────────────────────────────
 
 
@@ -636,11 +665,6 @@ class InvoiceLineWrite(BaseModel):
 
 
 PaidHow = Literal["cash", "check", "bank"]
-
-# The page counts them too (``MOST_LINES``, lib/invoiceLines.ts). The
-# longest of 51 real ones had 47.
-MAX_INVOICE_LINES = 1_000
-
 
 class InvoiceWriteRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
