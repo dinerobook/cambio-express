@@ -114,7 +114,7 @@ describe("accountant sidebar", () => {
   it("shows MSB reports, Reports (with the P&L and tax pack) and Account only", () => {
     // MSB reports sits in the MSB group (owner, 2026-11-19); the rest
     // of the accountant's pages keep their own Reports menu.
-    const groups = filterNavForRole("accountant", accountant.permissions, []);
+    const groups = filterNavForRole("accountant", accountant.permissions, ["module_money_services"]);
     expect(groups.map((g) => g.title)).toEqual(["MSB", "Reports", "Account"]);
     expect(groups[0].items.map((i) => i.to)).toEqual(["/reports"]);
     const reports = groups[1].items.map((i) => i.to);
@@ -130,7 +130,6 @@ describe("accountant sidebar", () => {
     const to = (title: string) => groups.find((g) => g.title === title)?.items.map((i) => i.to);
     expect(to("MSB")).toContain("/reports");
     expect(to("Retail")).toContain("/store-reports");
-    expect(groups.map((g) => g.title)).not.toContain("Reports");
   });
 
   it("names the role Accountant on team lists", () => {

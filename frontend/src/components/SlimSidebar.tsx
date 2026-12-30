@@ -59,10 +59,9 @@ export interface NavGroup {
   /** Direct-link group only: module flag that must be ON for this
    *  store, like `NavItem.flag`. */
   flag?: string;
-  /** Hidden from someone who holds this permission: the group is a
-   *  way in for people who lack it (Reports carries the Monthly P&L
-   *  for those without the store's numbers on the dashboard). A box,
-   *  never a role's name. */
+  /** Hidden from someone who holds this permission: they reach the
+   *  page another way (check cashing's Devices is a tab of its
+   *  Settings). A box, never a role's name. */
   hiddenWith?: string;
 }
 

@@ -38,7 +38,7 @@ export default function AdminAuditLog() {
   return (
     <PageShell>
 
-      <PageCrumbs under="/reports" current={t("audit.logTitle")} />
+      <PageCrumbs />
 
       <PageHeader
         title={

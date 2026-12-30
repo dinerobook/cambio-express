@@ -61,11 +61,9 @@ describe("filterNavForRole → section-hub resolution", () => {
     expect(trail.map((c) => c.label)).toEqual(["Developer"]);
   });
 
-  it("each business carries its own reports; an admin has no Reports menu", () => {
+  it("each business carries its own reports", () => {
     // Owner, 2026-11-19: MSB reports sit in MSB, Store reports in
-    // Retail (sidebar option 2). Reports is the accountant's menu.
-    // An Admin holds the store's numbers on the dashboard, where the
-    // Monthly P&L opens: no Reports menu for them.
+    // Retail (sidebar option 2).
     const groups = filterNavForRole(
       "admin", ["reports.read", "check_cashing.read", "dashboard_overview.read"],
       ["module_day_close", CHECK_DESK_FLAG],
@@ -76,17 +74,43 @@ describe("filterNavForRole → section-hub resolution", () => {
       expect.arrayContaining(["MSB reports", "Check cashing report"]),
     );
     expect(items("Retail")).toContain("Store reports");
-    expect(groups.map((g) => g.title)).not.toContain("Reports");
-    // Whoever lacks that box gets the Reports menu by their boxes,
-    // whatever their role is called (Accountant is a store role).
-    const keeper = filterNavForRole("employee", ["reports.read", "monthly.read"]);
-    expect(keeper.find((g) => g.title === "Reports")?.items.map((i) => i.label))
-      .toEqual(["Monthly P&L", "Data export"]);
     // Store reports is flag-gated — an MSB-profile store (no
     // module_day_close) sees only the MSB center.
     const msbOnly = filterNavForRole("admin", ["reports.read"], []);
     expect(msbOnly.flatMap((g) => g.items.map((i) => i.label)))
       .not.toContain("Store reports");
+  });
+
+  // Owner, 2026-12-30: "jis k pass role k ander permission hongi usko
+  // dikhenga". Each row is a case of api/Modules/Dashboard/SCENARIOS.md.
+  const reportsOf = (role: string, perms: string[], features?: string[]) =>
+    filterNavForRole(role, perms, features)
+      .find((g) => g.title === "Reports")?.items.map((i) => i.label);
+
+  it("Reports is there for whoever holds its pages' boxes, the Admin too", () => {
+    const msb = ["module_money_services"];
+    for (const role of ["admin", "employee"]) {
+      for (const dash of [[], ["dashboard.read"], ["dashboard.read", "dashboard_overview.read"]]) {
+        expect(reportsOf(role, [...dash, "monthly.read", "reports.read"], msb))
+          .toEqual(["Monthly P&L", "Data export", "Audit log"]);
+        expect(reportsOf(role, [...dash, "monthly.read"], msb)).toEqual(["Monthly P&L"]);
+        expect(reportsOf(role, [...dash, "reports.read"], msb)).toEqual(["Data export", "Audit log"]);
+        expect(reportsOf(role, dash, msb)).toBeUndefined();
+      }
+    }
+  });
+
+  it("the Monthly P&L goes and comes back with money services", () => {
+    const perms = ["monthly.read", "reports.read", "dashboard_overview.read"];
+    const retail = ["module_day_close", "module_price_book"];
+    expect(reportsOf("admin", perms, retail)).toEqual(["Data export", "Audit log"]);
+    expect(reportsOf("admin", perms, [...retail, "module_money_services"]))
+      .toEqual(["Monthly P&L", "Data export", "Audit log"]);
+    // The Retail P&L shares its box and never leaves with it.
+    for (const features of [retail, [...retail, "module_money_services"]]) {
+      expect(filterNavForRole("admin", perms, features)
+        .find((g) => g.title === "Retail")?.items.map((i) => i.label)).toContain("Retail P&L");
+    }
   });
 
   it("Money links the rules page so it is reachable from the nav", () => {
@@ -112,7 +136,7 @@ describe("filterNavForRole → section-hub resolution", () => {
       "settings.read", "reports.read", "dashboard.read",
       "dashboard_overview.read",
     ]);
-    expect(admin).toEqual(["Dashboard", "MSB", "Retail", "People", "Money", "Setup", "Account"]);
+    expect(admin).toEqual(["Dashboard", "MSB", "Retail", "People", "Money", "Reports", "Setup", "Account"]);
     // The platform has no People group (owner, 2026-12-09): store
     // logins are Customers → Users, the team is System → Team.
     expect(titles("superadmin", [])).toEqual(
@@ -481,7 +505,7 @@ describe("navTrail", () => {
   });
 
   it("returns nothing for a route the sidebar does not cover", () => {
-    expect(navTrail("/monthly", admin)).toEqual([]);
+    expect(navTrail("/nowhere", admin)).toEqual([]);
   });
 });
 

@@ -1458,6 +1458,13 @@ The owner role and every `/owner/*` page were removed on 2026-12-04
 
 ## Housekeeping (lowest priority)
 
+- **Dashboard: drop `view` from the answer.** `GET /dashboard/summary`
+  still sends `view` ("overview" / "day") for a page opened before the
+  one Dashboard went live (2026-12-30); nothing reads it now. Remove it
+  in a release after that one, with row 18 of
+  `api/Modules/Dashboard/SCENARIOS.md`, its test and `ABOUT` in
+  `Dashboard.tsx`.
+
 - [ ] **Prune stale `claude/*` branches on GitHub.** ~514
       orphan branches accumulated during the multi-month Flask
       removal + SPA cutover + per-module migration arcs. All have

@@ -1,9 +1,9 @@
 """The dashboard's Monthly P&L tile (`pl_month`, owner 2026-11-27).
 
-Store Admins only: the figures leave the server for an Admin who can
-read the Monthly P&L and for nobody else. Not an employee (even one
-granted the P&L), not an Admin whose access takes the P&L away, not
-an accountant (no store dashboard at all). The
+For whoever holds the Monthly P&L's box, as the page itself (owner,
+2026-12-30; Admins only before): the figures leave the server for
+nobody else. Not an employee without it, not an Admin whose access
+takes it away, not an accountant (no Dashboard at all). The
 numbers are `summarize_monthly`'s, so the tile and /monthly agree, and
 `to_reconcile` is the Bank page's own To reconcile count.
 """
@@ -183,13 +183,20 @@ def test_revoking_the_pl_takes_the_tile_away_live(client, test_store_id):
         clear_user_permissions(test_store_id, uid)
 
 
-def test_employee_never_gets_the_tile_even_with_the_pl_granted(
-    client, test_store_id,
-):
+def test_whoever_holds_the_pl_gets_the_tile(client, test_store_id):
+    """An employee without the P&L has no figure of it; given it, they
+    see the tile an Admin sees, whatever the role is called."""
     from api.Core.Permissions import clear_user_permissions, set_user_permissions
     from api.Core.Clock import local_today
     today = local_today("")
     _seed_month(test_store_id, today.year, today.month)
+    _mk_user(test_store_id, "tile_emp_plain", "employee")
+    plain = client.get(SUMMARY, headers=_h(login_employee(
+        client, test_store_id, "tile_emp_plain", password="emppass1234",
+    ))).get_json()
+    assert plain["pl_month"] is None
+    assert "net_profit" not in str(plain)
+
     uid = _mk_user(test_store_id, "tile_emp_pl", "employee")
     set_user_permissions(test_store_id, uid, {
         "monthly": {"read": True}, "reports": {"read": True},
@@ -200,9 +207,14 @@ def test_employee_never_gets_the_tile_even_with_the_pl_granted(
         h = _h(login_employee(client, test_store_id, "tile_emp_pl",
                               password="emppass1234"))
         summary = client.get(SUMMARY, headers=h).get_json()
-        assert summary["view"] == "day"
-        assert "pl_month" not in summary
-        assert "net_profit" not in str(summary)
+        admin = client.get(
+            SUMMARY, headers=_h(login_admin(client, test_store_id)),
+        ).get_json()
+        assert summary["pl_month"] == admin["pl_month"]
+        assert summary["pl_month"]["net_profit"] == 950.0
+        assert summary["pl_month"]["to_reconcile"] == 0
+        # The P&L's card, not the store's other numbers.
+        assert summary["sales"] is None and summary["clocked_in"] is None
     finally:
         clear_user_permissions(test_store_id, uid)
 

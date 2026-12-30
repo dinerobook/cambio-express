@@ -368,9 +368,10 @@ def test_dashboard_hides_numbers_for_restricted_user(
         assert summary["view"] == "day"
         assert summary["store_sales"] is None
         assert summary["register"] is None
-        assert summary["today_transfers"] == []
-        assert summary["totals"]["count"] == 0
-        assert summary["totals"]["sent"] == 0
+        assert summary["pl_month"] is None
+        assert summary["today_transfers"] is None
+        assert summary["totals"] is None
+        assert set(summary["kpis"].values()) == {None}
     finally:
         clear_user_permissions(test_store_id, uid)
 
@@ -378,14 +379,14 @@ def test_dashboard_hides_numbers_for_restricted_user(
 def test_dashboard_hides_numbers_for_restricted_admin(
     client, test_store_id,
 ):
-    """Same overlay on an ADMIN-role user — the admin dashboard's
-    financial blocks all disappear too."""
+    """Same overlay on an ADMIN-role user: every financial card
+    disappears for them too."""
     from api.Core.Permissions import clear_user_permissions, set_user_permissions
 
     uid = _mk_store_user(
         test_store_id, "r1_amber_admin", role="admin",
     )
-    # The store's numbers view is its own box; the overlay keeps it so
+    # The store's numbers are a box of their own; the overlay keeps it so
     # the test still sees each block hidden on its own box.
     set_user_permissions(test_store_id, uid, {
         **HR_ONLY, "dashboard_overview": {"read": True},
@@ -404,10 +405,10 @@ def test_dashboard_hides_numbers_for_restricted_admin(
         assert summary["top_departments"] is None
         assert summary["register"] is None
         assert summary["recent_receipts"] == []
-        assert summary["recent_transfers"] == []
-        assert summary["company_stats"] == []
-        assert summary["stripe_accounts"] == []
-        assert summary["kpis"]["total_transfers"] == 0
+        assert summary["recent_transfers"] is None
+        assert summary["company_stats"] is None
+        assert summary["stripe_accounts"] is None
+        assert set(summary["kpis"].values()) == {None}
         assert summary["pl_month"] is None
         # time_clock.read is granted → the roster block survives.
         assert isinstance(summary["clocked_in"], list)

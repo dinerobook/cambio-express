@@ -9,7 +9,7 @@ The invariants under test:
     no day_close sections,
   * the day-close snapshot prefers today and falls back to the
     most recent booked business day,
-  * employee summaries carry the same module sections.
+  * an employee's Dashboard follows the same modules.
 """
 from tests._app import db, db_session
 from tests._register_close import book_close
@@ -43,10 +43,11 @@ def test_cstore_gets_retail_sections_not_money_services(
     data = _summary(client, token)
     assert "module_day_close" in data["modules"]
     assert "module_money_services" not in data["modules"]
-    # Money-services payload empty without their module.
-    assert data["company_stats"] == []
-    assert data["recent_transfers"] == []
-    assert data["recent_batches"] == []
+    # No money-services card without their module.
+    assert data["company_stats"] is None
+    assert data["recent_transfers"] is None
+    assert data["recent_batches"] is None
+    assert set(data["kpis"].values()) == {None}
     # No day-close data booked yet → section stays None.
     assert data["top_departments"] is None
 
@@ -57,7 +58,7 @@ def test_msb_hybrid_keeps_transfer_shape(client, test_store_id):
     data = _summary(client, token)
     assert "module_money_services" in data["modules"]
     assert data["top_departments"] is None
-    assert "total_transfers" in data["kpis"]
+    assert data["kpis"]["total_transfers"] == 0
 
 
 def _department(client, h, name):
@@ -91,11 +92,11 @@ def test_top_departments_are_the_ones_that_sold_most(client, test_store_id):
     ]
 
 
-def test_employee_summary_carries_module_sections(client, test_store_id):
+def test_an_employees_dashboard_follows_the_modules(client, test_store_id):
     _set_type(test_store_id, "cstore")
     emp_client, emp_jwt = make_employee_client(test_store_id)
     data = _summary(client, emp_jwt)
     assert "module_day_close" in data["modules"]
-    # No transfers section content without money services.
-    assert data["today_transfers"] == []
-    assert data["totals"]["count"] == 0
+    # No transfers card without money services.
+    assert data["today_transfers"] is None
+    assert data["totals"] is None

@@ -241,10 +241,10 @@ Per-user overlay contract (R-1):
   resolution as `permissions_for`) and the shell adopts it on load
   (`syncPermissions`), for changes that do not revoke (a
   store-role edit for a role the person is not in, say).
-- Dashboard summary blocks are permission-gated per resource
-  (`_admin_summary` / `_employee_summary`) — an overlay that
-  denies e.g. `day_close.read` removes the numbers from the
-  landing payload itself, not just the UI.
+- Dashboard cards are permission-gated per resource (`_summary` in
+  the Dashboard controller) — an overlay that denies e.g.
+  `day_close.read` removes the numbers from the landing payload
+  itself, not just the UI.
 
 Legacy compatibility: a lone `__override_active__` sentinel row
 (the old all-off save format) still means zero access; old
@@ -308,8 +308,8 @@ area or on the login's role:
 | `payroll` | update | payroll history, edits, planned shifts, paystubs, passkeys | Time clock Edit |
 | `billing` | update | subscription, add-ons, referral code | role admin |
 | `support_tickets` | create, read, update | file / follow / reply (create, read), status (update) | everyone; status was role admin |
-| `dashboard` | read | "my day" on the dashboard: today's register, transfers | every employee (role name) |
-| `dashboard_overview` | read | the store's numbers on the dashboard: the month, bank, batches | role admin |
+| `dashboard` | read | "my day" on the Dashboard: today's register, today's transfers | every employee (role name) |
+| `dashboard_overview` | read | the store's numbers on the Dashboard: totals of sales, transfers, who is clocked in | role admin |
 | `purchases` | create, read, update, delete | purchase invoices (vendor costs) | Price book Add / Edit (View alone does not carry over: the owner closed vendor costs to cashiers, 2026-12-08) |
 | `purchases_verify` | update | verify a purchase invoice, on top of `purchases` Add / Edit: its goods, costs and money count from then on. It adds the invoice's new items to the price book too, without the Price book's Edit | new (2026-12-26): the Admin's until ticked for others |
 
@@ -318,9 +318,15 @@ area or on the login's role:
 naam kuch bhi ho. warna faida kya"). No store route, page, sidebar
 link or email alert asks `role == "admin"` / `"employee"` to decide
 who may see or do something:
-- the dashboard's view is `dashboard_overview` or `dashboard` (either
-  opens `/dashboard`); each block inside asks its own box (batches:
-  `batches.read`, purchases: `purchases.read`);
+- there is ONE Dashboard (owner, 2026-12-30): `dashboard` or
+  `dashboard_overview` opens it, and each card inside asks its own box
+  (P&L: `monthly.read`, batches: `batches.read`, purchases:
+  `purchases.read`, bank: `bank_sync.read`), whichever of the two the
+  person holds; a total made of what every employee reads (transfers,
+  Daily book, time clock) asks `dashboard_overview` too. The table:
+  `api/Modules/Dashboard/SCENARIOS.md`;
+- the Reports group is in the sidebar of whoever holds a page of it
+  (`monthly.read`, `reports.read`), the Admin too (2026-12-30);
 - the Employee row is edited, and reset to the defaults, by whoever
   holds Roles & access Edit, capped at what they hold and at the
   store's Admin;

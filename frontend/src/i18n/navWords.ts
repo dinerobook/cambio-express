@@ -140,6 +140,8 @@ export const NAV_DESCS_ES: Record<string, string> = {
     "Ganancias y pérdidas, mes por mes.",
   "Year-end tax pack and CSV downloads.":
     "Paquete fiscal de fin de año y descargas CSV.",
+  "Who changed what at your store.":
+    "Quién cambió qué en su tienda.",
   "Store info, money services, billing and referrals.":
     "Datos de la tienda, servicios de dinero, facturación y referidos.",
   "Register numbers, types, tax and age limits.":

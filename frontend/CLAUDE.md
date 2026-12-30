@@ -225,7 +225,10 @@ platform's own team and its roles are System → Team, and every
 store's logins are Customers → Users (`api/Modules/Staff/CLAUDE.md`).
 A store's work is grouped by business: MSB (money services) and Retail
 (convenience store / gas station), each with its own reports
-(UI-STANDARDS §8). A new page belongs to
+(UI-STANDARDS §8); Reports holds the store's own (Monthly P&L, Data
+export, Audit log). A menu row, like a Dashboard card, shows to whoever
+holds its box, the Admin too (owner, 2026-12-30;
+`api/Modules/Dashboard/SCENARIOS.md`). A new page belongs to
 exactly one group: add the link there and the route's access row in
 `src/lib/access.ts`. `filterNavForRole` hides items the person cannot
 open and groups left empty.
@@ -254,9 +257,9 @@ the app ("Check cashing"), and nothing else of it. Check cashing is a
 desk program, every page a `DeskPage`: the rules are UI-STANDARDS §8
 "Check cashing is a desk program" and `api/Modules/CheckCashing/CLAUDE.md`.
 Accountant is an ordinary store role (owner, 2026-12-08): its holders
-are `employee` logins and see what its boxes open (Reports, Monthly
-P&L, Data export; no dashboard box, so they land on the first page of
-their own sidebar, `homePathFor` in `lib/home.ts`). `ACCOUNTANT_PAGES` stays only for a
+are `employee` logins and see what its boxes open (the reports, Monthly
+P&L, Data export, Audit log; no dashboard box, so they land on the first
+page of their own sidebar, `homePathFor` in `lib/home.ts`). `ACCOUNTANT_PAGES` stays only for a
 leftover `role="accountant"` login. A login's page has ONE Role
 picker: Admin, the store's roles, or access for this one person.
 Nobody makes a login there: a person is added on Employees, and "Can

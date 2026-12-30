@@ -1,8 +1,6 @@
-// Dashboard summary client. Hits /api/v2/dashboard/summary,
-// which returns a payload shaped by the caller's box — the route
-// component branches on `view` ("overview" = the store's numbers,
-// "day" = my day) and the TS discriminated union below narrows the
-// payload accordingly.
+// Dashboard summary client. Hits /api/v2/dashboard/summary: one
+// shape for everybody, each card null for someone who lacks its box
+// or whose store has its module off.
 
 import { useQuery } from "@tanstack/react-query";
 
@@ -12,9 +10,8 @@ import type { components } from "./openapi";
 
 type Schemas = components["schemas"];
 
-// One shape per view; `view` narrows the union. Module blocks are
-// null when the module is off or nothing is recorded yet.
-export type AdminDashboardKpis = Schemas["AdminDashboardKpis"];
+export type DashboardSummary = Schemas["DashboardSummaryResponse"];
+export type DashboardKpis = Schemas["DashboardKpis"];
 export type CompanyStat = Schemas["CompanyStat"];
 export type DashboardTransferRow = Schemas["DashboardTransferRow"];
 export type DashboardBatchRow = Schemas["DashboardBatchRow"];
@@ -27,13 +24,7 @@ export type RegisterActivityBlock = Schemas["RegisterActivityBlock"];
 export type ReceiptRow = Schemas["ReceiptRow"];
 export type TransfersRollup = Schemas["TransfersRollup"];
 export type ClockedInRow = Schemas["ClockedInRow"];
-export type AdminDashboard = Schemas["AdminDashboard"];
-export type EmployeeTodayRow = Schemas["EmployeeTodayRow"];
-export type EmployeeDashboard = Schemas["EmployeeDashboard"];
-
-export type DashboardSummary =
-  | AdminDashboard
-  | EmployeeDashboard;
+export type TodayTransferRow = Schemas["TodayTransferRow"];
 
 export function useDashboardSummary() {
   // Platform logins (superadmin, staff, support) have no
