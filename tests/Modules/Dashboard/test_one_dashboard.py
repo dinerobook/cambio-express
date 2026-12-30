@@ -203,6 +203,8 @@ def test_an_admin_sees_every_card(client, full_store):
     body = _get(client, login_admin(client, full_store)).json()
     assert _shown(body) == set(CARDS)
     assert body["store_sales"] is None
+    # The count over the list is the list's own.
+    assert body["kpis"]["today_transfers"] == body["totals"]["count"] == 1
 
 
 def test_an_employee_keeps_todays_work_only(full_store):
