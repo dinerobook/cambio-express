@@ -491,11 +491,13 @@ function typedOf(l: LineDraft): Partial<Paper> {
 const isPlain = (l: LineDraft) => Object.keys(typedOf(l)).length === 0;
 
 /** Where one more of it goes, of the lines it has: the one nobody typed
- *  anything on, else the usual case or piece (not a free one beside it),
- *  else the one there is. */
+ *  anything on, else the usual case or piece, else the one there is. Not
+ *  a free one while another one is paid. */
 function scanGoesOn(same: LineDraft[]): LineDraft | undefined {
-  const usual = same.filter((l) => !isWaiting(l) && l.unit === filled(l.book).unit);
-  return same.find(isPlain) ?? usual.find((l) => l.cost > 0) ?? usual[0] ?? same[0];
+  const paid = same.filter((l) => isWaiting(l) || l.cost > 0);
+  const some = paid.length > 0 ? paid : same;
+  return some.find(isPlain)
+    ?? some.find((l) => !isWaiting(l) && l.unit === filled(l.book).unit) ?? some[0];
 }
 
 /** What is known about `line` now, in its place: what was typed off the

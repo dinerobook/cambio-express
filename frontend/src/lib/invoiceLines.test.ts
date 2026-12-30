@@ -1140,6 +1140,18 @@ describe("a UPC that is put right", () => {
         expect(more.map((l) => [l.quantity, l.cost])).toEqual([["11", 20.4], ["1", 0]]);
       }
     }
+    // The same by the piece, and of a new item.
+    const pieces24 = { buy_unit: "each" as const, units_per_case: null };
+    const unsold = { item_id: null, item_pos_code: "", new_code: ITEM.pos_code, item_cost: null, item_case_cost: null, item_case_size: null };
+    for (const way of [pieces24, { ...unsold, units_per_case: null }]) {
+      const [gift, sold] = [
+        lineFromDetail(saved({ ...way, quantity: 2, unit_cost: 0, line_total: 0 })),
+        lineFromDetail(saved({ ...way, quantity: 24, unit_cost: 1, line_total: 24 }))];
+      for (const lines of [[gift, sold], [sold, gift]]) {
+        expect(addRow(lines, ITEM.pos_code, false, "scan").map((l) => [l.quantity, l.cost]))
+          .toEqual([["25", 1], ["2", 0]]);
+      }
+    }
     expect(next(recoded([free], free.key, CIGS.pos_code, "scan"), { [CIGS.pos_code]: { item: CIGS } }))
       .toMatchObject([{ itemId: 10, cost: 0, quantity: "1" }]);
     // A new item with a cost, and a row of it sent back: that cost.
