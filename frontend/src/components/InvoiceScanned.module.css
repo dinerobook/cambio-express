@@ -72,8 +72,8 @@
   min-height: 2.75rem;
 }
 
-/* As wide as the longest barcode and its button. The row stays as high
-   as it was: nothing moves under the pointer. */
+/* As wide as the longest barcode and its button, and no higher than the
+   UPC was: the rows under it stay where they are. */
 .upcBox {
   display: grid;
   flex: 0 1 19rem;

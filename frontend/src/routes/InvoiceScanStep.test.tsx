@@ -543,8 +543,13 @@ describe("InvoiceScanStep: Back", () => {
     const as = await openScan(COLA, SMOKES, SMOKES, CHIPS);
     await as.click(button(`Remove ${SMOKES}`));
     expect(seen()).toEqual([[CHIPS, "1"], [COLA, "1"]]);
+    const said = document.querySelector("[role=status]")!;
+    expect(said).toHaveTextContent(`${CHIPS}: quantity 1`);
     await as.click(button("Undo"));
     expect(seen()).toEqual([[CHIPS, "1"], [SMOKES, "2"], [COLA, "1"]]);
+    // What the last scan did is said till its row is gone.
+    await as.click(button(`Remove ${CHIPS}`));
+    expect(said).not.toHaveTextContent(CHIPS);
   });
 
   it("a double click on the cross takes one row", async () => {

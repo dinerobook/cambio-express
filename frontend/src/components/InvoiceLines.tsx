@@ -287,6 +287,8 @@ export function InvoiceLines({
         undo([line], t("invForm.removed", { name: lineName(line) }));
       }
       if (editing.current?.key === line.key) editUpc(null);
+      // It is not on the invoice any more: nothing says it is.
+      setSaid((cur) => (cur?.line.key === line.key ? null : cur));
       put(now.current.filter((l) => l.key !== line.key));
       // The button is gone; on a phone the keyboard stays down.
       if (byKeyboard) scan.current?.focus();
