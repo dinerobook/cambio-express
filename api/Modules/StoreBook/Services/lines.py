@@ -274,16 +274,18 @@ def _in_use(
             StoreDailyEntryOriginal.amount_cents != 0,
         ).scalar()
     )
-    payments = (
-        db.query(func.count(StorePaymentType.id))
-        .filter(
-            StorePaymentType.store_id == store_id,
-            StorePaymentType.line == key,
-        ).scalar()
-    )
     return bool(
-        money or figures or payments or _placed(db, store_id, key, but=but)
+        money or figures or payments_on(db, store_id, line)
+        or _placed(db, store_id, key, but=but)
     )
+
+
+def payments_on(db: Session, store_id: int, line: StoreBookLine) -> bool:
+    """Whether one of the register's payment types is on it."""
+    return db.query(StorePaymentType.id).filter(
+        StorePaymentType.store_id == store_id,
+        StorePaymentType.line == line_key(int(line.id)),
+    ).first() is not None
 
 
 def lines_overview(db: Session, store_id: int) -> list[dict[str, Any]]:
@@ -682,5 +684,5 @@ __all__ = [
     "COLUMNS", "HIDDEN_COLUMN", "only_on_it", "others_on", "LineNotFound", "OWN_SECTION_KEY", "add_line", "clean_name", "delete_line",
     "delete_if_unused", "delete_unused_made_line", "departments_on",
     "layout_for", "lines_overview", "off_lines", "own_lines",
-    "own_values", "update_line",
+    "own_values", "payments_on", "update_line",
 ]

@@ -369,6 +369,7 @@ def update_department(
     dated = has_percents(db, dept) or (
         bool(dept.kind_answered) and (not fresh or has_history(db, dept))
     )
+    old_name = str(dept.name or "")
     if name is not None:
         _claim_name(db, store_id, name, dept)
         dept.name = name
@@ -438,8 +439,12 @@ def update_department(
         db, dept, typ, commission_rate, since=commission_since, dated=dated,
     )
     db.flush()
+    from api.Modules.StoreBook.Services.department_line import (
+        follow_name, kind_changed,
+    )
+    if str(dept.name) != old_name:
+        follow_name(db, dept, old_name)
     if before is not None:
-        from api.Modules.StoreBook.Services.department_line import kind_changed
         kind_changed(
             db, dept, before, now, typ, another=another,
             turned=bool(dept.is_negative_sales) != was[1],

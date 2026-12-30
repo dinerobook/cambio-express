@@ -284,7 +284,9 @@ on and `chart_of_accounts.update`). The owner asked for it on 2026-11-28
      `PUT /storebook/accounts`): a line with the department's own name
      in Sales or Tenders, made by that Save. One it is on alone, or one
      of that name there, is used ("Scratch 5" is not Scratch's); a change
-     of mind moves its empty line across (`_side_line`). "Don't show" is `none`; the route still takes a line's key;
+     of mind moves its empty line across (`_side_line`). "Don't show" is `none`; the route still takes a line's key.
+     The department renamed, its line takes the new name (`follow_name`;
+     owner, 2026-12-29), not one somebody gave another name or shares;
   2. Daily book → a day → Add line, under In or Out: a name of its own;
   3. the same popup's ready-made names (below).
   A department with no line stays off the sheet; the day and the

@@ -33,6 +33,7 @@ from api.Modules.StoreBook.Services.accounts import (
 )
 from api.Modules.StoreBook.Services.lines import (
     add_line, delete_unused_made_line, only_on_it, others_on, own_lines,
+    payments_on,
 )
 from api.Modules.StoreBook.Services.type_lines import (
     TYPE_CATEGORY, fit_category, line_category, line_type_key, type_categories,
@@ -59,7 +60,7 @@ def _side_line(
     is the side already and no other department shares it; one of its
     name there; the empty one it is leaving, moved across; a new one."""
     column = SIDES[side]
-    name = " ".join(str(dept.name or "").split())[:NAME_MAX]
+    name = _line_name(dept.name)
     lines = own_lines(db, store_id)
     here = targets_for(db, store_id, [dept])[int(dept.id)].line
     earned = _earned_before(db, dept)
@@ -102,17 +103,50 @@ def _side_line(
             line.updated_by = user_id
             db.flush()
             return line, f"daily book line {line.name!r} moved to {column}"
+    line = add_line(
+        db, store_id, name=_free_name(lines, name), column=column,
+        user_id=user_id,
+        # What the money is: tickets sold are not the store's sales.
+        category=category,
+    )
+    return line, f"new daily book line {line.name!r} ({line.column})"
+
+
+def _line_name(name: object) -> str:
+    """What a line for a department called ``name`` is called."""
+    return " ".join(str(name or "").split())[:NAME_MAX]
+
+
+def _free_name(lines: list[StoreBookLine], name: str) -> str:
+    """``name``, or "Coupons 2" when a line has it already."""
     taken = {str(x.name or "").lower() for x in lines}
     free, n = name, 2
     while free.lower() in taken:
         free = f"{name[:NAME_MAX - len(f' {n}')]} {n}"
         n += 1
-    line = add_line(
-        db, store_id, name=free, column=column, user_id=user_id,
-        # What the money is: tickets sold are not the store's sales.
-        category=category,
-    )
-    return line, f"new daily book line {line.name!r} ({line.column})"
+    return free
+
+
+def follow_name(db: Session, dept: Department, was: str) -> None:
+    """``dept`` was called ``was`` until now: its line on the Daily book
+    takes the new name with it, also one it was on before (its older days
+    show there). Not a line somebody gave another name, nor one that
+    another department, a payment type or a whole type is on."""
+    store_id = int(dept.store_id)
+    here = targets_for(db, store_id, [dept])[int(dept.id)].line
+    its = {here, *_earned_before(db, dept)}
+    lines = own_lines(db, store_id)
+    for line in sorted(lines, key=lambda x: line_key(int(x.id)) != here):
+        if (
+            line_key(int(line.id)) in its and not line.type_key
+            and _is_named(str(line.name or ""), _line_name(was))
+            and not others_on(db, store_id, line, dept)
+            and not payments_on(db, store_id, line)
+        ):
+            line.name = _free_name(
+                [x for x in lines if x is not line], _line_name(dept.name),
+            )
+    db.flush()
 
 
 def _is_named(line: str, name: str) -> bool:
@@ -276,5 +310,5 @@ def leave_type_line(
 
 
 __all__ = [
-    "SIDES", "kind_changed", "leave_type_line", "place_departments",
+    "SIDES", "follow_name", "kind_changed", "leave_type_line", "place_departments",
 ]

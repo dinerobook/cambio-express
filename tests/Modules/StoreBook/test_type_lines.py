@@ -31,7 +31,10 @@ from api.Modules.StoreBook.Services.accounts import (
     ADD, NONE, SUBTRACT, Target, department_places, targets_for,
 )
 from tests._place_department import place_department
-from api.Modules.StoreBook.Services.lines import add_line, lines_overview
+from api.Modules.StoreBook.Services.lines import (
+    add_line, lines_overview, update_line,
+)
+from api.Modules.StoreBook.Services.payment_types import save_payment_types
 from tests._app import db, db_session
 from tests._type_line import ensure_type_line
 from tests.conftest import login_admin
@@ -260,6 +263,134 @@ def test_a_line_a_person_made_changed_or_uses_stays():
 
 
 # ── The route ──────────────────────────────────────────────
+
+
+# ── A department gets another name (owner, 2026-12-29) ─────
+
+
+def _rename(sid, dept, name):
+    update_department(db.session, sid, int(dept.id), name=name)
+
+
+def _names(sid):
+    return [name for name, _column, _type in _own_lines(sid)]
+
+
+def test_a_departments_line_takes_its_new_name():
+    with db_session():
+        sid = _store("tl-name")
+        dept = _dept(sid, "Bottles", "misc")
+        _place(sid, dept, "in")
+        line = db.session.query(StoreBookLine).filter_by(store_id=sid).one()
+        code, key = line.code, _target(sid, dept).line
+        _rename(sid, dept, "Bottle  refunds")
+        assert _names(sid) == ["Bottle refunds"]
+        # The same line: its days, its place and its formulas stay.
+        assert (line.code, _target(sid, dept).line) == (code, key)
+        # Only another spelling, and one too long for a line.
+        _rename(sid, dept, "BOTTLE REFUNDS")
+        assert _names(sid) == ["BOTTLE REFUNDS"]
+        _rename(sid, dept, "B" * 50)
+        assert _names(sid) == ["B" * 40]
+        # A save that changes something else leaves the line alone.
+        update_department(db.session, sid, int(dept.id), min_age=21)
+        assert _names(sid) == ["B" * 40]
+
+
+def test_a_name_somebody_else_gave_the_line_stays():
+    with db_session():
+        sid = _store("tl-named")
+        dept = _dept(sid, "Bottles", "misc")
+        _place(sid, dept, "in")
+        update_line(db.session, sid, _target(sid, dept).line,
+                    name="Empties", user_id=None)
+        _rename(sid, dept, "Bottle refunds")
+        assert _names(sid) == ["Empties"]
+
+
+def test_a_line_that_is_not_only_its_keeps_its_name():
+    with db_session():
+        sid = _store("tl-shared")
+        dept, other = _dept(sid, "Bottles", "misc"), _dept(sid, "Cans", "misc")
+        _place(sid, dept, "in")
+        _place(sid, other, _target(sid, dept).line)
+        _rename(sid, dept, "Bottle refunds")
+        assert _names(sid) == ["Bottles"]
+        # A payment type is on it.
+        coupon = _dept(sid, "Coupon", "misc", is_negative_sales=True)
+        save_payment_types(db.session, sid, [
+            {"code": "55", "place": "own", "name": "Coupon"},
+        ], user_id=None)
+        _place(sid, coupon, "out")
+        assert _names(sid) == ["Bottles", "Coupon"]
+        _rename(sid, coupon, "Paper coupon")
+        assert _names(sid) == ["Bottles", "Coupon"]
+        # The line of a whole type is every department's of it.
+        ensure_type_line(db.session, sid, "lottery_sell")
+        lotto = _dept(sid, _names(sid)[-1], "lottery_sell")
+        _place(sid, lotto, line_key(int(
+            db.session.query(StoreBookLine).filter_by(
+                store_id=sid, type_key="lottery_sell").one().id)))
+        before = _names(sid)
+        _rename(sid, lotto, "Scratch")
+        assert _names(sid) == before
+
+
+def test_a_line_typed_by_hand_is_not_the_departments():
+    """It is called the same, and the department is not on it."""
+    with db_session():
+        sid = _store("tl-hand")
+        add_line(db.session, sid, name="ATM", column="sales", user_id=None)
+        dept = _dept(sid, "ATM", "misc")
+        _place(sid, dept, "none")
+        _rename(sid, dept, "ATM fee")
+        assert _names(sid) == ["ATM"]
+
+
+def test_a_new_name_another_line_has_gets_a_number():
+    with db_session():
+        sid = _store("tl-taken")
+        add_line(db.session, sid, name="Empties", column="sales", user_id=None)
+        dept = _dept(sid, "Bottles", "misc")
+        _place(sid, dept, "in")
+        _rename(sid, dept, "Empties")
+        assert _names(sid) == ["Empties", "Empties 2"]
+        # The number goes with the next name.
+        _rename(sid, dept, "Glass")
+        assert _names(sid) == ["Empties", "Glass"]
+
+
+def test_the_line_it_was_on_before_takes_the_name_too():
+    """Its older days show there, and a change of mind finds it again."""
+    with db_session():
+        sid = _store("tl-before")
+        dept = _dept(sid, "Bottles", "misc", pos_codes=["31"])
+        _place(sid, dept, "in")
+        entry = get_or_create_entry(db.session, sid, date(2026, 10, 1))
+        set_cents(entry, _target(sid, dept).line, 500)
+        db.session.flush()
+        _place(sid, dept, "out")
+        assert _names(sid) == ["Bottles", "Bottles 2"]
+        _rename(sid, dept, "Glass")
+        assert _names(sid) == ["Glass 2", "Glass"]
+        _place(sid, dept, "in")
+        assert len(_names(sid)) == 2
+
+
+def test_the_day_shows_a_departments_new_name(client, admin, test_store_id):
+    dept = _made(client, admin, name="Bottles", type_group="misc")
+    r = client.put(ACCOUNTS, headers=admin, json={"departments": [
+        {"department_id": dept["id"], "line": "in", "effect": 1},
+    ]})
+    assert r.status_code == 200, r.text
+    r = client.put(f"{DEPTS}/{dept['id']}", headers=admin, json={"name": "Glass"})
+    assert r.status_code == 200, r.text
+    day = client.get("/api/v2/storebook/2026-10-01", headers=admin).json()
+    labels = [
+        field["label"] for column in day["layout"]
+        for section in column["sections"] for field in section["fields"]
+    ]
+    assert "Glass" in labels and "Bottles" not in labels
 
 
 @pytest.fixture
