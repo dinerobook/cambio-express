@@ -27,7 +27,7 @@ const RETAIL_PARTS = [
   "AddPaymentType", "CashierNamesModal", "CountBoxes", "DayLinks", "DepartmentAnswerFields", "DepartmentImportModal",
   "DepartmentModal", "DepartmentPicker", "DepartmentTaxFields", "DepartmentsManager",
   "DepartmentsToAnswer", "FindItem", "FuelTabs",
-  "InvoiceBar", "InvoiceLine", "InvoiceLines", "InvoiceNewItem", "InvoiceQuantity",
+  "InvoiceBar", "InvoiceLine", "InvoiceLines", "InvoiceNewItem", "InvoiceQuantity", "InvoiceRemove",
   "InvoiceScan", "InvoiceScanned", "InvoiceSums", "InvoiceView", "ItemFormCards", "ItemLists", "ItemPicker",
   "ItemPurchases", "ItemStockCard", "MarginInput", "PayVendor", "PaymentFields", "PickOrAdd",
   "PriceBookForms", "PriceChecksTab", "Receipt", "ReceiptPanel", "RegisterFigure",

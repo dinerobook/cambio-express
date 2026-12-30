@@ -132,6 +132,7 @@ draws the rest, the same on every screen:
 | Data loading | list/table routes: `<TableStates>` (skeleton→error→empty); a whole page waiting for its data: `<PageSkeleton header={false} />` under its own title (a grey outline of figure cards and a table); a page's code loading: the shell's `<PageSkeleton />` (App.tsx, the sidebar and top bar stay); a small wait inside a card: `<Loading />`. Never bare "Loading…" text, never an info Alert, never a lone spinner for a whole page (owner, 2026-12-09, after the PaceUI study) |
 | Zero rows (whole region: table, tab pane, page section) | `<EmptyState title body>` — never an ad-hoc muted `<p>` |
 | Zero rows (small in-card sub-list) or permission/scope gate | `<Empty>` |
+| Taking a row off a list that is not saved yet | the cross at the row's end with its word, "Remove" (`CrossIcon`; an invoice line: `RemoveButton`): gone at once, no question, and a message offers "Undo", which puts it back where it was. A double click takes one row, not the next one under the pointer |
 | Destructive action | `<ConfirmDialog>` (deleting a record of a list: `<ConfirmDelete>`, below) — never `window.confirm` / `alert()`. The title asks the question ("Delete this rule?", "Disconnect this bank?"), the confirm button repeats the verb ("Delete", "Disconnect"), and a destructive verb (Delete, Remove, Disconnect, Revoke, Deactivate, Unlink, Unpair) gets `confirmTone="danger"` (red) |
 | Buttons at the bottom of a popup | `<Modal actions={…}>`, or `<ModalActions>` as the last child when the body is a `<form>` (the submit button must sit inside it). Cancel first, the primary action last, right-aligned, wrapping on a phone. The row stays pinned to the bottom of a long popup while the fields scroll behind it. Never a page-local `.modalActions` class or an inline flex row |
 | Leaving a popup | every `<Modal>` has the ✕ in its top-right corner ("Close window", disabled while `disabled`), besides Escape and the backdrop. It is last in the DOM, so the first field still takes focus on open. Never a second hand-made ✕ |
@@ -327,19 +328,25 @@ What is left to do somewhere else is one press away (a toast's
 `action`, "Check them").
 
 **Work that comes in one after the other never stops for one of them**
-(purchase invoice, owner 2026-12-26): a person with a scanner in the hand
-looks at the shelf, not at the screen. A code the store does not know is
-a line at once, marked "New item" with one button on it ("Add as a new
-item"), and they go on scanning; "3 new items to finish" stands over the
-lines, with "Finish them" (one popup after the other) and one department
-for all. No popup opens between two scans. Save keeps it unfinished; only
-the step that makes it count (Verify) asks for what is missing.
+(purchase invoice, owner 2026-12-26 and 2026-12-30): a person with a
+scanner in the hand looks at the shelf, not at the screen. While they
+scan, a scan is a row (the UPC, how many, a cross) and nothing is asked,
+of them or of the server: "Next" looks everything up at once and the list
+then says what is known and what is new. A new one is marked "New item"
+with one button on it ("Add as a new item"); "3 new items to finish"
+stands over the lines, with "Finish them" (one popup after the other) and
+one department for all. No popup opens between two scans. Save keeps it
+unfinished; only the step that makes it count (Verify) asks for what is
+missing.
 
 **A long form that starts with a scanner goes step by step** (purchase
 invoice, owner 2026-12-28): first what identifies the thing, then two big
 buttons, "Scan" and "By hand", each with a line that says what it does;
-the scanning shows only what a scan needs (name, number, how many, and
-the one button of a new item), and the full list comes after "Next". Back loses nothing, the steps are said
+the scanning shows only what a scan needs (the UPC and how many), and the
+full list comes after "Next". Every step has its "Back", which loses
+nothing: what is wrong is put right where it was put in. A step that has
+to ask the server first is busy meanwhile, and stays where it is with the
+reason when it could not ask. The steps are said
 under the title ("Step 2: scan the items"), a scan counts at every step,
 and a saved record opens whole. Rows out of sight are not drawn
 (`content-visibility: auto` on the row, with room at its edges for a focus
@@ -349,7 +356,7 @@ new figures over old ones, the first click into a figure marks all of it
 
 **Whatever a scan does, a hand can do** (owner, 2026-12-28): the box's
 label stands over it, not only inside it, and says a name or a number
-works too. A search that finds nothing ends with the way on ("+ Add
+works too. In the list a search that finds nothing ends with the way on ("+ Add
 "Blue cup" as a new item", `SuggestList`'s `footer`), and the same button stands under
 the box, beside the other thing that has no UPC (a charge). Its popup
 insists only on what the line cannot be without (name, number); the
@@ -887,6 +894,7 @@ Known shared components, and what they own:
 | `PageCrumbs` (`components/PageCrumbs.tsx`) | a hand-typed `<Breadcrumbs crumbs={[…]}>` trail |
 | `tn("key", n, fmtNumber)` (`i18n`) | `` `${n.toLocaleString()} ${n === 1 ? "x" : "xs"}` `` |
 | `useUnsavedGuard` / `useDirtyBaseline` + `<FormActions guard>` | your own `beforeunload`, "Unsaved changes" label, leave-confirm dialog, baseline-vs-draft compare, or save bar — see "Unsaved changes" in §2 |
+| `CrossIcon` (kit) | a page's own ✕ drawing (the bell's list, the calendar's popup and an invoice line had three) |
 | `CountBadge` (kit) | a page-local red count circle, an `UnreadBadge`, or a badge that sits in the flow and widens its button — it is drawn on top of its parent so the control never changes size, hides at 0 and caps at `max` ("99+", "9+") |
 | `NotificationBell` (`components/NotificationBell.tsx`) + `BELL_ITEMS` (`lib/bellItems.ts`) | a new top-bar banner, chip or badge that tells someone there is work to do — add a bell item instead (§11) |
 | `toast({ …, action: { label: "Undo", onClick } })` | a hand-built "Undo" link inside a toast message |

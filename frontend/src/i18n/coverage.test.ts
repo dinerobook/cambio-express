@@ -233,6 +233,7 @@ export const COVERED_FILES = [
   "components/InvoiceLines.tsx",
   "components/InvoiceScan.tsx",
   "components/InvoiceScanned.tsx",
+  "components/InvoiceRemove.tsx",
   "components/InvoiceNewItem.tsx",
   "components/InvoiceQuantity.tsx",
   "components/InvoiceView.tsx",

@@ -106,13 +106,30 @@ Two steps, like the paper: somebody enters it, somebody compares it.
   (`purchases.to_verify`).
 - **A new one goes in step by step** (owner, 2026-12-28: "manual dalo ya
   scan kar k phir sub ek sath scan karne k bad table ajaye"): what the
-  paper says; then **Scan** (the scan box, how many of each and a new
-  item's button, no cost) or **By hand** (the list at once); then the
-  list with every cost filled in, and Save. A saved one opens whole. "Scan many at once" goes
-  back to the scanning at any time. The lines are one component through
-  all steps (`InvoiceLines`, `view`), so a scan counts at every step and a
-  lookup still on its way arrives in the next one. A code whose item is on
-  the invoice already is not looked up again.
+  paper says; then **Scan** or **By hand** (the list at once); then the
+  list with every cost filled in, and Save. A saved one opens whole, and
+  "Scan many at once" goes to the scanning. The lines are one component
+  through all steps (`InvoiceLines`, `view`), so a scan counts at every
+  step and a lookup still on its way arrives in the next one.
+- **The scan step only scans** (owner, 2026-12-30: "bs nechai row ajaye
+  kuch check nahi karo k product ha k nahi", "next k button per dekh leve
+  k kon se product ha aur kon se nahi"). A scan is a row at once: the UPC,
+  how many, a cross (`addRow`). The same UPC again is one more. Nothing is
+  looked up, so nothing waits, and no internet stops nobody. **"Next"**
+  asks for all of them in one question (`POST /products/lookup`; as many
+  queries for a thousand as for ten) and opens the list: what is known has
+  its name and cost, what is not is a new item with its button
+  (`lookedUp`). It could not ask: it says so and the rows stay. **"Back"**
+  in the list goes to the scanning with everything typed: a wrong UPC is
+  put right there ("Edit", or a scan while its box is open: `recoded`; the
+  paper's quantity and cost stay, the wrong item's name and price go), and
+  Next asks only for what is new.
+- **Two UPCs are two products, always** (owner, 2026-12-27, and again
+  2026-12-30: "do alag upc ha toh woo alag hi product count honga"): two
+  rows and two lines, never joined, also where the store linked a carton
+  to its single. Only one barcode printed two ways (a can's eight digits
+  and the twelve on its case) is one line after "Next", as it is one item
+  in the price book.
 - **Save refuses nothing that is only unfinished**: a new item without
   its price, a case without its size, an item list that does not add up.
   Verify asks for each, one at a time. A difference with the paper's
@@ -162,11 +179,12 @@ Two steps, like the paper: somebody enters it, somebody compares it.
   what the paper prints; nothing looks for a can inside a box. A person
   may still link the two (`pack_of_item_id`, below).
 - **One box takes everything in**: a scan, a typed number, or a part of
-  the name picked from the list. The same item twice is two; the last
+  the name picked from the list. The same UPC twice is two; the last
   one scanned stands on top. "Sent back" turns the next scans round,
   with plus figures on a line of its own.
-- **A code nobody sells yet is a line at once** (`new_code`), and becomes
-  an item at Verify (`Services/invoice_lines.py`, `make_new_items`). Its
+- **A UPC nobody sells yet is a line of the list like any other**
+  (`new_code`), and becomes an item at Verify
+  (`Services/invoice_lines.py`, `make_new_items`). Its
   line has one button, "Add as a new item": a popup asks its name,
   department and price, then goes on to the next new one ("Next new
   item"), and may be left for later. A department that is not there is
@@ -184,7 +202,7 @@ Two steps, like the paper: somebody enters it, somebody compares it.
   Expenses (`RetailPL/CLAUDE.md`).
 - **Nobody needs a scanner** (owner, 2026-12-28): an item is found by a
   part of its name or by its number, and one the price book does not have
-  goes in with "+ Add new item" (`InvoiceNewItem.tsx`): its name and number,
+  goes in with "+ Add new item" in the list (`InvoiceNewItem.tsx`): its name and number,
   its department and price there or later. A number that is somebody's
   says whose; it makes nothing twice.
 - **How it was paid** (`paid_how`): cash, check (with its number) or
@@ -294,8 +312,8 @@ Margin %, Profit.
   cost with "Repeat last values") it does not send for a carton, and of
   an open item it sends only what was changed on it (`changesOf`), so a
   cost that moved meanwhile is not typed back.
-- **Nothing scanned is lost**: the invoice is not saved while a scan is
-  on its way or could not be looked up; an unknown code scanned twice is
+- **Nothing scanned is lost**: the invoice is not saved from the list
+  while a scan is on its way or could not be looked up; an unknown code scanned twice is
   two, and a scan counts wherever the cursor is, changes no box it was
   typed into and answers no popup (`useScanner`). A scanner that stops
   for a moment inside a code still gives the whole one, never half of it.

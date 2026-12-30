@@ -140,7 +140,7 @@ alag hi product count honga".
 | A UPC is scanned | A row at once, on top: the UPC and how many. The server is asked nothing; no name, no "New item", no button for one | `InvoiceScanStep: a scan is a row at once: the UPC and how many, and nothing is looked up` |
 | The very same UPC again | One more on its row, which comes back on top | `InvoiceScanStep: the same UPC again is one more, on top` |
 | A roll, and the can that is in it | Two UPCs are two products, always: two rows, two lines after Next, two items after Verify | `InvoiceScanStep: two UPCs are two products, always: a roll and its can` `test_two_upcs_of_one_invoice_are_two_items` |
-| The same, and the store linked the two (a carton and its single) | Still two rows and two lines | `InvoiceScanStep: %s` |
+| The same, and the store linked the two (a carton and its single) | Still two rows and two lines | `InvoiceScanStep: a carton and its single the store linked are two lines as well` `invoiceLines: two UPCs are never one line, whatever links them` |
 | The same UPC received and sent back | Two rows, each with its own count | `InvoiceScanStep: the same UPC received and sent back is two rows` |
 | Scanned once, the quantity typed; or − and + | The quantity of that row | `InvoiceScanStep: scanned once and the quantity typed; a scan leaves it as typed` |
 | Scanned while the cursor is in a quantity | A row more; the quantity stays as typed | `InvoiceScanStep: scanned once and the quantity typed; a scan leaves it as typed` |
@@ -152,7 +152,7 @@ alag hi product count honga".
 | Next, and the store has no items yet | Every one is "New item" | `InvoiceScanStep: in a store without any item every one is new` |
 | Next with nothing scanned | The list, empty, with its buttons | `InvoiceScanStep: Next with nothing scanned opens the list and asks nothing` |
 | Next without internet | It says so, everything stays; Next again goes on | `InvoiceScanStep: without internet the scanning goes on, and Next says it could not check` |
-| Next in a store that may not save now (trial over, maintenance) | The server's own sentence, everything stays | `InvoiceScanStep: Next says why the server refused` |
+| Next in a store that may not save now (trial over, maintenance) | The server's own sentence, everything stays | `InvoiceScanStep: Next says why the server refused` `test_a_lapsed_store_hears_why` |
 | Something is scanned while Next looks up | Looked up too, before the list opens | `InvoiceScanStep: scanned while Next looks up, it is looked up too` |
 | Back to the paper is pressed while Next looks up | The person stays where they went | `InvoiceScanStep: who went back meanwhile is not carried on to the list` |
 | A UPC is changed or its row removed while Next looks up | The old answer changes nothing | `InvoiceScanStep: a row changed while Next looks up is not filled with the old answer` |
@@ -167,7 +167,7 @@ alag hi product count honga".
 | The cross | The row is gone; Undo puts it back where it was, with its quantity | `InvoiceScanStep: the cross takes a row off, and Undo puts it back` |
 | The cross is double-clicked | One row is gone, not the next one with it | `InvoiceScanStep: a double click on the cross takes one row` |
 | Next is pressed while "Undo" is still offered | The message goes: a row not looked up cannot come into the list | `InvoiceScanStep: Undo of the scan list is over in the list with the costs` |
-| The short 8 digits and the 12 digits of one can | Two rows while scanning; Next sees it is one item: one line | `InvoiceScanStep: one barcode written two ways is one line after Next` `invoiceLines: %s` |
+| The short 8 digits and the 12 digits of one can | Two rows while scanning; Next sees it is one item: one line | `InvoiceScanStep: one barcode written two ways is one line after Next` `invoiceLines: a short and a long barcode of one item are one line, new or known` |
 | The UPC of a deleted item | "New item" | `test_many_codes_say_what_each_alone_says` |
 | A saved invoice, "Scan many at once" | The same rows, the same Next; what was on it stays | `InvoiceScanStep: a saved invoice is scanned on to the same way` |
 | "By hand" is chosen with something scanned already | It is looked up first, then the list | `InvoiceScanStep: scanned on the paper step, then By hand: looked up first` |

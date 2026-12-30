@@ -507,10 +507,11 @@ function newLine(found: ScanLookup, sentBack: boolean): LineDraft {
   return { ...blank(), ...told, told, code: found.code, unit: "case", sentBack };
 }
 
-/** Added to the price book since its code was scanned: it is that item. */
-const withItem = (lines: LineDraft[], item: PriceBookItem) => lines.map((l) => (
-  isNew(l) && l.code === item.pos_code
-    ? withTheirPrice(inPlaceOf(l, itemLine(item, l.sentBack)), lines) : l));
+/** Added to the price book since its code was scanned, or picked by its
+ *  name while its row still waits for "Next": it is that item. */
+const withItem = (lines: LineDraft[], item: PriceBookItem, counted: boolean) =>
+  lines.map((l) => ((isNew(l) || isWaiting(l)) && l.code === item.pos_code
+    ? withTheirPrice(inPlaceOf(l, itemLine(item, l.sentBack, counted)), lines) : l));
 
 /** What was scanned (`times`: that often) goes on top: one more on the
  *  line it has already, or a new line. `inStock`: the items a Verify of
@@ -521,7 +522,7 @@ export function addScan(
   inStock: ReadonlySet<number | null> = new Set(),
 ): LineDraft[] {
   const { item } = found;
-  const now = item == null ? lines : withItem(lines, item);
+  const now = item == null ? lines : withItem(lines, item, inStock.has(item.id));
   const line = item != null
     ? withTheirPrice(itemLine(item, sentBack, inStock.has(item.id)), now)
     : withKnown(newLine(found, sentBack), now);
@@ -640,7 +641,7 @@ export function lookedUp(
     const found = line && isWaiting(line) ? answers.get(askedAs(line)) : undefined;
     if (!line || !found) return all;
     const { item } = found;
-    const now = item == null ? all : withItem(all, item);
+    const now = item == null ? all : withItem(all, item, inStock.has(item.id));
     const fresh = item != null
       ? withTheirPrice(itemLine(item, line.sentBack, inStock.has(item.id)), now)
       : withKnown(newLine(found, line.sentBack), now);

@@ -292,14 +292,23 @@ describe("InvoiceScanStep: scanning", () => {
 
   it("an item picked by its name has it on its row", async () => {
     const as = await openScan(COLA);
-    expect(scanBox()).toHaveValue("");
-    await as.clear(scanBox()); // (user-event remembers the scanner's keys)
-    await slowly(as, "cigar");
-    await as.click(await screen.findByRole("option", { name: /Cigarettes/ }));
+    const pick = async (words: string, name: RegExp) => {
+      expect(scanBox()).toHaveValue("");
+      await as.clear(scanBox()); // (user-event remembers the scanner's keys)
+      await slowly(as, words);
+      await as.click(await screen.findByRole("option", { name }));
+    };
+    await pick("cigar", /Cigarettes/);
     await waitFor(() => expect(seen()).toEqual([[`Cigarettes ${SMOKES}`, "1"], [COLA, "1"]]));
     // The scanner reads it too: the same one, not another.
     await scan(as, SMOKES);
     expect(quantity("Cigarettes")).toHaveValue("2");
+    // Scanned first and then picked: the row that is there.
+    await scan(as, CHIPS);
+    book[CHIPS] = { ...ITEM, id: 40, pos_code: CHIPS, name: "Chips" };
+    await pick("chi", /Chips/);
+    await waitFor(() => expect(seen()).toEqual([
+      [`Chips ${CHIPS}`, "2"], [`Cigarettes ${SMOKES}`, "2"], [COLA, "1"]]));
     await as.click(button(NEXT));
     await inTheList();
     expect(askedCodes()).toEqual([[COLA]]); // the other is known already
