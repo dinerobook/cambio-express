@@ -4,7 +4,7 @@ Add item. Every case and what is right: ``api/Modules/Catalog/
 SCENARIOS.md``.
 """
 import importlib.util
-
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -442,6 +442,28 @@ def test_a_typed_vendors_number_is_its_item(client, h):
     assert find("ab-115") is None
     _call(client, h, "delete", f"/items/{cola['id']}")
     assert find("ab-115")["pos_code"] == "9"
+
+
+def test_a_number_that_is_a_product_or_was_sold_is_a_upc(
+    client, h, day, test_store_id,
+):
+    from api.Modules.Catalog.Models import Product
+    from api.Modules.PosImport.Models import PosItemDaySale
+    _add(client, h, "1", item_number="55210")
+    _add(client, h, "2", item_number="55220")
+    with db_session():
+        db.session.add_all([
+            Product(gtin="55210", name="Gum", source="manual"),
+            PosItemDaySale(
+                store_id=test_store_id, business_date=date.fromisoformat(day()),
+                pos_code="55220", description="MINTS", merchandise_code="1",
+                quantity=1, amount_cents=99),
+        ])
+        db.session.commit()
+    for code in ("55210", "55220"):
+        found = _call(client, h, "get", f"/products/lookup?by_hand=true&code={code}")
+        assert found["item"] is None
+        assert (found["product"] or found["register_item"])["name"] in ("Gum", "MINTS")
 
 
 def test_a_scan_is_never_a_vendors_number(client, h, vendor, day):

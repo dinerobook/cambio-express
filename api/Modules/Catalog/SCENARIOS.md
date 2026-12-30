@@ -40,7 +40,7 @@ Written `File: title`, a test is a page test (`File.test.tsx`).
 | As long as there is room for | Kept; one longer is refused | `test_the_longest_code_there_is_room_for` |
 | The store made the code up, with a dash | It keeps the dash | `test_a_code_the_store_made_keeps_its_dash` |
 | The vendor's own number for it is typed (off the paper) | Found by it, zeros in front or not, in the price book, Stock and on an invoice | `test_an_item_is_found_by_the_vendors_number` `FindItem: the vendor's number is the item, and says so` |
-| That number is typed and Enter is pressed before any list | That item, when only one has it; a UPC comes first | `test_a_typed_vendors_number_is_its_item` `InvoicePrices: the vendor's number typed with Enter is that item, never a new one` |
+| That number is typed and Enter is pressed before any list | That item, when only one has it; a UPC comes first | `test_a_typed_vendors_number_is_its_item` `test_a_number_that_is_a_product_or_was_sold_is_a_upc` `InvoicePrices: the vendor's number typed with Enter is that item, never a new one` |
 | A scanned UPC happens to be some item's vendor's number | Never that item | `test_a_scan_is_never_a_vendors_number` |
 | Search in the price book, Stock, Purchases | Finds it however it is typed, halfway too | `test_the_price_book_and_the_stock_find_a_code_however_it_is_typed` `test_a_store_code_with_a_dash_is_not_the_one_without` `test_a_percent_sign_in_a_search_is_a_percent_sign` |
 | The same in Transactions and Item movement | The sale is found, however the register wrote the code | `test_a_sale_is_found_however_its_code_is_typed` |
