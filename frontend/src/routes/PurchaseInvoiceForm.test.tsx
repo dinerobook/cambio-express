@@ -801,7 +801,7 @@ describe("the scan box", () => {
     openNew();
     await scan(user, COLA);
     const by = box("Cola 12oz: bought by");
-    const was = (by as HTMLSelectElement).value;
+    const was = by.value;
     pause();
     by.focus();
     await user.keyboard(`${COLA}{Enter}`);
