@@ -796,8 +796,12 @@ describe("ItemPage: prices", () => {
     await userEvent.type(box("Units in a case"), "24");
     await userEvent.type(box("Case cost"), "36");
     expect(box("Unit cost")).toHaveValue("1.50");
+    expect(screen.getByText("Worked out from the case.")).toBeInTheDocument();
     await userEvent.type(box("Case discount"), "2.40");
     expect(box("Unit cost")).toHaveValue("1.40");
+    // Its box may be folded away: the cost says what was taken off.
+    expect(screen.getByText("Worked out from the case, after its $2.40 discount."))
+      .toBeInTheDocument();
     // Typed by hand: the case no longer moves it, and offers its own.
     await userEvent.clear(box("Unit cost"));
     await userEvent.type(box("Unit cost"), "1.45");

@@ -246,18 +246,22 @@ export function PriceDetailsCard({
           <MoneyInput
             label={t("item.costOfOne")} value={d.cost} fullWidth
             onChange={(cost) => set({ cost })}
-            hint={fromCase == null ? undefined
-              : fromCase === d.cost ? t("item.costFilled") : (
-                <>
-                  {t("item.costFromCase", { amount: fmtMoney2(fromCase) })}{" "}
-                  <Button
-                    size="sm" tone="secondary"
-                    onClick={() => set({ cost: fromCase })}
-                  >
-                    {t("item.use")}
-                  </Button>
-                </>
-              )}
+            hint={fromCase == null ? undefined : fromCase === d.cost ? (
+              // The discount's own box waits behind "More price options".
+              d.caseDiscount > 0
+                ? t("item.costFilledLess", { amount: fmtMoney2(d.caseDiscount) })
+                : t("item.costFilled")
+            ) : (
+              <>
+                {t("item.costFromCase", { amount: fmtMoney2(fromCase) })}{" "}
+                <Button
+                  size="sm" tone="secondary"
+                  onClick={() => set({ cost: fromCase })}
+                >
+                  {t("item.use")}
+                </Button>
+              </>
+            )}
           />
         </div>
         <h3 className={styles.band}>{t("item.youCharge")}</h3>

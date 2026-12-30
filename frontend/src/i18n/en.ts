@@ -4457,6 +4457,7 @@ export const en = {
   "item.costOfOne": "Unit cost",
   "item.retailPrice": "Retail price",
   "item.costFilled": "Worked out from the case.",
+  "item.costFilledLess": "Worked out from the case, after its {amount} discount.",
   "item.costFromCase": "From the case: {amount}",
   "item.use": "Use",
   "item.youCharge": "What the customer pays",

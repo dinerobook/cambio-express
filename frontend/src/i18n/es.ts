@@ -4461,6 +4461,7 @@ export const es: Record<MessageKey, string> = {
   "item.costOfOne": "Costo unitario",
   "item.retailPrice": "Precio de venta",
   "item.costFilled": "Calculado de la caja.",
+  "item.costFilledLess": "Calculado de la caja, después de su descuento de {amount}.",
   "item.costFromCase": "Según la caja: {amount}",
   "item.use": "Usar",
   "item.youCharge": "Lo que paga el cliente",

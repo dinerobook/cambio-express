@@ -131,6 +131,9 @@ def test_a_discount_corrected_after_verify(client, h, vendor, day):
     changed = _put(client, h, bill, lines=[_cased(cola, 2, 46, 2.8)])
     assert (changed["total"], changed["verified_at"]) == (86.4, None)
     _put(client, h, bill, lines=[_cased(cola, 2, 46, 6)], verify=True)
+    # The discount alone, under the total somebody typed from the paper.
+    changed = _put(client, h, bill, lines=[_cased(cola, 2, 46, 5, line_total=80)])
+    assert (changed["total"], changed["verified_at"]) == (80, None)
     assert _case_of(client, h, cola) == (24, 45.6, 2.4, 1.8)
 
 
