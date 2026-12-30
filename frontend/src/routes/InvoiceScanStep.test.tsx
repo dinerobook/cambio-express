@@ -337,6 +337,10 @@ describe("InvoiceScanStep: scanning", () => {
     renderRouteWithGuard(<PurchaseInvoiceForm />, { path: "/purchase-invoices/new" });
     await screen.findByRole("option", { name: "Frio" });
     await scan(as, COLA); // before anything else
+    // What a scanner reads is no vendor's number: the list may open.
+    await as.click(button(NEXT));
+    await inTheList();
+    await as.click(screen.getAllByRole("button", { name: "Back" }).at(-1)!);
     await as.clear(scanBox());
     await slowly(as, "7712");
     pause();
@@ -344,13 +348,13 @@ describe("InvoiceScanStep: scanning", () => {
     await as.click(button(NEXT));
     // Two vendors may have a 7712: whose is it?
     expect(await screen.findByText("Pick the vendor first.")).toBeInTheDocument();
-    expect(asked()).toEqual([]);
+    expect(asked()).toHaveLength(1);
     await typePaper();
     await as.click(button(/^Scan/));
-    expect(seen()).toEqual([["7712", "1"], [COLA, "1"]]);
+    expect(seen()).toEqual([["7712", "1"], [`Cola 12oz ${COLA}`, "1"]]);
     await as.click(button(NEXT));
     await inTheList();
-    expect(callsTo(calls, MANY)[0].body).toMatchObject({ vendor_id: 3 });
+    expect(callsTo(calls, MANY)[1].body).toMatchObject({ vendor_id: 3 });
   });
 
   it("an item picked by its name has it on its row", async () => {
@@ -602,6 +606,14 @@ describe("InvoiceScanStep: Back", () => {
     expect(seen()).toEqual([[COLA, "3"], [`${COLA} Sent back`, "1"]]);
     expect(document.querySelector("[role=status]"))
       .toHaveTextContent(`${COLA}: quantity 1, sent back`);
+    // Another one, which goes into that row.
+    await as.click(button("Sent back"));
+    await scan(as, CHIPS);
+    await as.click(button(`Edit the UPC of ${CHIPS}`));
+    await scan(as, COLA);
+    expect(seen()).toEqual([[COLA, "3"], [`${COLA} Sent back`, "2"]]);
+    expect(document.querySelector("[role=status]"))
+      .toHaveTextContent(`${COLA}: quantity 2, sent back`);
   });
 
   it("an empty UPC box, or a word, is said there, and Next waits", async () => {

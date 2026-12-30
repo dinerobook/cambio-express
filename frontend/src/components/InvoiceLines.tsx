@@ -161,10 +161,10 @@ export function InvoiceLines({
     const next = recoded(before, box.key, code, by);
     if (next !== before) {
       put(next);
-      // Its own row, or the one it went into.
-      const back = before.find((l) => l.key === box.key)?.sentBack;
+      // Its own row, or the one it went into: that one has more now.
+      const had = new Map(before.map((l) => [l.key, l.quantity]));
       const line = next.find((l) => l.key === box.key)
-        ?? next.find((l) => l.code === code && l.sentBack === back);
+        ?? next.find((l) => l.quantity !== had.get(l.key));
       if (line) show(line, left);
     }
     return true;

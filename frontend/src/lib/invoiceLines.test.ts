@@ -1058,6 +1058,13 @@ describe("a UPC that is put right", () => {
     // Also where a case and a piece cost the same.
     expect(next(recoded([withCost(two, 1), withCost(wrong, 1)], wrong.key, ITEM.pos_code, "scan"), COLA)
       .map((l) => [l.quantity, l.unit])).toEqual([["2", "case"], ["3", "each"]]);
+    // Nor a case of 24 and one of 30 for the same money, nor with another
+    // discount.
+    const twenty = withCost(cola(), 20);
+    for (const typed of [withCaseSize(twenty, "30"), withDiscount(twenty, 1)]) {
+      const lines = [twenty, { ...typed, key: "wrong", itemId: 30, code: CAN }];
+      expect(next(recoded(lines, "wrong", ITEM.pos_code, "scan"), COLA)).toHaveLength(2);
+    }
     // Waiting both, nobody knows yet how the item is bought: Next does.
     const waits = recoded([...row(ITEM.pos_code), withCost(wrong, 1)], wrong.key, ITEM.pos_code, "scan");
     expect(waits).toHaveLength(2);
@@ -1085,6 +1092,11 @@ describe("a UPC that is put right", () => {
       putBack(row(ITEM.pos_code), [priced], [priced], 0), [priced], [priced]), COLA);
     expect(lines).toHaveLength(1);
     expect(lines[0]).toMatchObject({ itemId: 9, price: 2.49, quantity: "2", unit: "case" });
+    // Undo of something else leaves two rows of one UPC two.
+    const mine = { ...withCost(withUnit(cola(), "each"), 1), key: "wrong", code: CAN };
+    const since = recoded([...row(ITEM.pos_code), mine], "wrong", ITEM.pos_code, "scan");
+    expect(since).toHaveLength(2);
+    expect(onOneRow([...since, bags], [bags], [since[1], bags])).toEqual([...since, bags]);
     // Two rows of it before are two rows after, also while one waits.
     const [scans] = row(ITEM.pos_code);
     const typed = withCost(withUnit(cola(), "each"), 1);
@@ -1166,6 +1178,19 @@ describe("a UPC that is put right", () => {
     const unsaid = lineFromDetail(saved({ ...unsold, units_per_case: null, quantity: 1, unit_cost: 0, line_total: 0 }));
     expect(next(recoded([unsaid], unsaid.key, CIGS.pos_code, "scan"), { [CIGS.pos_code]: { item: CIGS } }))
       .toMatchObject([{ itemId: 10, cost: 60, caseSize: "10" }]);
+    // The can's short barcode, scanned beside a line of it with a cost.
+    const long = "049000006346";
+    const [line] = next(row(long), { [long]: { code: long } });
+    expect(next([...row("04963406"), withCost(line, 9)], { "04963406": { code: long } }))
+      .toMatchObject([{ code: long, quantity: "2", cost: 9 }]);
+    // A new item put right with a cost, and one sent back, both new here:
+    // that cost was not said of the other one.
+    const put = recoded(
+      [wrong(withCost(cola(), 7)), ...addRow([], ROLL, true, "scan")],
+      wrong(cola()).key, ROLL, "scan");
+    for (const lines of [put, [...put].reverse()]) {
+      expect(next(lines).map((l) => [l.sentBack, l.cost]).sort()).toEqual([[false, 7], [true, 0]]);
+    }
     // A new item with a cost, and a row of it sent back: that cost.
     const paid = withCost(next(row(ROLL))[0], 9);
     const [back] = addRow([], ROLL, true, "scan");

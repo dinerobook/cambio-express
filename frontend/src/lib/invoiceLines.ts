@@ -675,8 +675,7 @@ export const askedAs = (l: LineDraft) => `${l.lookUp} ${l.code}`;
 /** The same item, bought the same way for the same money. */
 const saysTheSame = (a: LineDraft, b: LineDraft) => a.unit === b.unit
   && (a.unit === "each" || a.caseSize === b.caseSize)
-  && a.cost === b.cost && a.discount === b.discount
-  && (a.typed === false) === (b.typed === false);
+  && a.cost === b.cost && a.discount === b.discount;
 
 /** "Next": what each UPC that waited is (`answers`, by `askedAs`), in its
  *  place and with what was typed about it. Two spellings of one item are
