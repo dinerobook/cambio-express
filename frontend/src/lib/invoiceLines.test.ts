@@ -295,7 +295,7 @@ describe("cost, total and quantity", () => {
     expect(costs(paid, milk, back, counted, withTotal(chargeLine(false), 5)))
       .toEqual([2, 1, 0.5, 1.5, 5]);
     // How many a case holds is not said yet: it changes nobody's.
-    expect(costs(paid, { ...free, caseSize: "" })).toEqual([2, null]);
+    expect(costs(paid, { ...paid, key: "open", caseSize: "" })).toEqual([2, null]);
     // A new item on two lines is one item.
     const fresh = withCost(withCaseSize(addScan([], unknown(), false)[0], "12"), 24);
     expect(costs(

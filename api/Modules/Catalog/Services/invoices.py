@@ -214,11 +214,11 @@ def live_invoice(db: Session, store_id: int, invoice_id: int) -> PurchaseInvoice
 @dataclass
 class Saved:
     """An invoice that was written, the items that cost something else
-    now, and how many have another retail price."""
+    now, and the ones that have another retail price."""
 
     invoice: PurchaseInvoice
     cost_changed: list[int] = field(default_factory=list)
-    prices_changed: int = 0
+    prices_changed: list[int] = field(default_factory=list)
     # This save verified it, or it is to be verified again since.
     verified_now: bool = False
     taken_back: bool = False
@@ -295,9 +295,9 @@ def _paper(invoice: PurchaseInvoice) -> tuple[Any, ...]:
 def _verify(
     db: Session, invoice: PurchaseInvoice, by_name: str,
     answer: bool | None,
-) -> tuple[list[int], int]:
+) -> tuple[list[int], list[int]]:
     """The price book and the stock hear what it says, once for each
-    line. Which items cost something else now, and how many have another
+    line. Which items cost something else now, and which have another
     price."""
     made = make_new_items(db, invoice, by_name)
     check_cases(invoice)
@@ -439,7 +439,7 @@ def update_invoice(
     changed = _paper(invoice) != paper
     verified_now = bool(changes.get("verify")) and (changed or not counted)
     changed_costs: list[int] = []
-    prices_changed = 0
+    prices_changed: list[int] = []
     if verified_now:
         changed_costs, prices_changed = _verify(
             db, invoice, by_name, changes.get("came_after_count"),

@@ -147,11 +147,11 @@ def _line_row(
 def _answer(db: Session, saved: Saved) -> InvoiceResponse:
     invoice = saved.invoice
     sold = sold_by_now(db, invoice)
+    moved = {*saved.cost_changed, *saved.prices_changed}
     changed = (
         db.query(PriceBookItem).filter(
-            PriceBookItem.id.in_(saved.cost_changed),
-            PriceBookItem.is_active.is_(True),
-        ).all() if saved.cost_changed else []
+            PriceBookItem.id.in_(moved), PriceBookItem.is_active.is_(True),
+        ).all() if moved else []
     )
     return InvoiceResponse(
         invoice=InvoiceDetail(
@@ -161,13 +161,13 @@ def _answer(db: Session, saved: Saved) -> InvoiceResponse:
             lines=[_line_row(line, sold) for line in invoice.lines],
         ),
         verified_now=saved.verified_now,
-        items_cost_updated=len(changed),
+        items_cost_updated=sum(item.id in saved.cost_changed for item in changed),
         # The items of a price group are one price.
         prices_to_check=len({
             (item.price_group_id is None, item.price_group_id or item.id)
             for item in changed if look_at(item)
         }),
-        prices_changed=saved.prices_changed,
+        prices_changed=len(saved.prices_changed),
     )
 
 
@@ -241,7 +241,7 @@ def _named(invoice: PurchaseInvoice) -> str:
 
 def _priced(saved: Saved) -> str:
     """The retail prices it changed, for the audit log."""
-    many = saved.prices_changed
+    many = len(saved.prices_changed)
     return f", {many} new price{'' if many == 1 else 's'}" if many else ""
 
 

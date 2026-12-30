@@ -290,6 +290,8 @@ def test_a_cartons_price_is_its_own(client, h, vendor, day):
     _new(client, h, vendor, day(), _line(roll, 1, 85, new_price=99.99), verify=True)
     assert (_price(client, h, roll), _price(client, h, can)) == (99.99, 9)
     assert (_item(client, h, roll)["cost"], _item(client, h, can)["cost"]) == (85, 8.5)
+    # Decided beside what the carton costs, not one can.
+    assert _item(client, h, roll)["price_to_check"] is False
 
 
 def test_a_price_waits_for_verify(client, h, vendor, day):
@@ -348,11 +350,17 @@ def test_an_older_invoice_says_a_price_beside_its_own_cost(
 ):
     cola = _add(client, h, "1", cost=1.8, price=2.5)
     _new(client, h, vendor, day(1), _line(cola, 1, 1.8), verify=True)
-    _new(client, h, vendor, day(5), _line(cola, 1, older, new_price=price), verify=True)
+    late = _new(client, h, vendor, day(5), _line(cola, 1, older, new_price=price))
+    saved = _call(client, h, "put", f"/invoices/{late['id']}", verify=True)
+    # The message after Verify says it, though no cost changed.
+    assert (saved["items_cost_updated"], saved["prices_to_check"]) == (0, int(asks))
     now = _item(client, h, cola)
     assert (now["cost"], now["price"]) == (1.8, price)
     assert now["price_to_check"] is asks
     assert _checks(client, h)[0] == ([cola["name"]] if asks else [])
+    # Decided at the lower of the two: another rise is asked about.
+    _new(client, h, vendor, day(), _line(cola, 1, 2.1), verify=True)
+    assert _item(client, h, cola)["price_to_check"] is True
 
 
 @pytest.mark.parametrize("price, goal, asks", [
@@ -370,11 +378,17 @@ def test_a_group_price_asks_for_the_item_nobody_saw(
     lime = _add(client, h, "2", cost=1.7, margin_goal=goal)
     _group(client, h, cola, lime)
     before = _item(client, h, lime)["price_to_check"]
-    _new(client, h, vendor, day(), _line(cola, 1, 1.2, new_price=price), verify=True)
+    bill = _new(client, h, vendor, day(), _line(cola, 1, 1.2, new_price=price))
+    saved = _call(client, h, "put", f"/invoices/{bill['id']}", verify=True)
+    assert (saved["prices_changed"], saved["prices_to_check"]) == (2, int(asks or before))
     assert _price(client, h, lime) == price
     assert _item(client, h, cola)["price_to_check"] is False
     assert _item(client, h, lime)["price_to_check"] is (asks or before)
     assert _checks(client, h)[0] == ([lime["name"]] if asks or before else [])
+    if goal is None and not asks:
+        # Decided with it: what it makes from here on is watched.
+        _new(client, h, vendor, day(), _line(lime, 1, 1.74), verify=True)
+        assert _item(client, h, lime)["price_to_check"] is True
 
 
 def test_a_free_case_beside_a_paid_one_prices_by_both(client, h, vendor, day):

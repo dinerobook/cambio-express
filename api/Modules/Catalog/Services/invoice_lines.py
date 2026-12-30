@@ -347,11 +347,11 @@ def put_in_stock(
 
 def put_prices(
     db: Session, fresh: list[PurchaseInvoiceLine], by_name: str,
-) -> int:
+) -> list[int]:
     """The retail prices typed on these lines are their items' now, and
-    their price groups', decided beside what they cost here. How many
-    items changed. Said once: a price on a line is one that still waits."""
-    changed = 0
+    their price groups', decided beside what they cost here. The items
+    that changed. Said once: a price on a line is one that still waits."""
+    changed: list[int] = []
     costs = costs_said(fresh)
     # Two lines of one item or of one price group: the last one says it.
     said: dict[tuple[bool, int], PurchaseInvoiceLine] = {}

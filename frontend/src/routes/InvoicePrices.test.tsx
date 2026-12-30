@@ -194,8 +194,26 @@ describe("InvoicePrices: the boxes", () => {
     expect(box("Retail price")).toHaveValue("2.40");
   });
 
-  it.each(["Retail price", "Margin %"])(
-    "a scan with the cursor in %s leaves every price alone", async (label) => {
+  it("the margin typed again gives the price it had", async () => {
+    // 33.19% of $70.14 alone would be $104.98.
+    open([{
+      buy_unit: "each", units_per_case: null, item_price: 104.99, item_cost: 70.14,
+      unit_cost: 70.14, line_total: 140.28,
+    }]);
+    await ready();
+    const margin = box("Margin %");
+    fireEvent.focus(margin);
+    fireEvent.change(margin, { target: { value: "40" } });
+    expect(box("Retail price")).toHaveValue("116.90");
+    fireEvent.change(margin, { target: { value: "33.19" } });
+    expect(box("Retail price")).toHaveValue("104.99");
+  });
+
+  it.each([
+    ["Retail price", "the end"], ["Retail price", "all of it"],
+    ["Margin %", "the end"], ["Margin %", "all of it"],
+  ])(
+    "a scan with the cursor in %s, on %s, leaves every price alone", async (label, where) => {
       vi.useRealTimers();
       // The margin of $104.99 is 33.19%, and 33.19% of $70.14 is $104.98.
       const carton = {
@@ -207,6 +225,7 @@ describe("InvoicePrices: the boxes", () => {
       const first = priceNow();
       const user = userEvent.setup({ delay: null });
       await user.click(box(label, "Gold carton"));
+      if (where === "all of it") box(label, "Gold carton").select();
       pause();
       await user.keyboard("012345678905{Enter}");
       await waitFor(() => expect(screen.getByLabelText(`How many of ${COLA}`)).toHaveValue("3"));

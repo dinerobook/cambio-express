@@ -174,10 +174,28 @@ class Paper:
         self.said = Said(clock)
         # Item → its case (holds, price, discount).
         self.case: dict[int, tuple] = {n: (None, None, None) for n in HOLDS}
+        # What one costs by the lines of the last Verify, and the items it
+        # gave a price: must a person look at it again?
+        self.told: dict[int, int] = {}
+        self.asks: dict[int, bool] = {}
+
+    def of_one_price(self, item: int) -> tuple[int, ...]:
+        return GROUP if self.grouped and item in GROUP else (item,)
 
     def type_price(self, item: int, cents: int) -> None:
-        for n in GROUP if self.grouped and item in GROUP else (item,):
+        for n in self.of_one_price(item):
             self.price[n] = cents
+
+    def look_again(self, item: int, was: int) -> None:
+        """A price was typed beside the cost on the paper. An item on it
+        costs more today, a point of its price or all of it: look. One
+        that only shares the price was cheapened to a loss: look."""
+        price, costs = self.price[item], self.said.on(item, self.clock.today)
+        if item in self.told:
+            more = costs - self.told[item]
+            self.asks[item] = more > 0 and (costs >= price or more * 100 >= price)
+        elif price < was:
+            self.asks[item] = costs >= price
 
     def type_cost(self, item: int, cents: int) -> None:
         """A person types a cost: its carton or single costs as much for
@@ -197,6 +215,8 @@ class Paper:
             units = sum(x["n"] * x["case"] * HOLDS[x["item"]] for x in got)
             if not cents or not units:
                 continue
+            self.told |= {x["item"]: int(cents * HOLDS[x["item"]] / units + 0.5)
+                          for x in got}
             leads = self.said.invoice(bill.id, bill.day, {shelf, *(x["item"] for x in got)}, {
                 n: int(cents * HOLDS[n] / units + 0.5) for n in here})
             for n, todays in leads.items():
@@ -235,10 +255,14 @@ class Paper:
             if self.counted[shelf] < day or (that_day and came_after):
                 self.shelf[shelf] += bill.came(item)
         bill.verified = True
+        self.told, was = {}, dict(self.price)
         self.costs(bill, fresh)
-        for x in bill.lines:
-            if x["item"] in fresh and x["price"] and not x["back"]:
-                self.type_price(x["item"], x["price"])
+        priced = [x for x in bill.lines
+                  if x["item"] in fresh and x["price"] and not x["back"]]
+        for x in priced:
+            self.type_price(x["item"], x["price"])
+        for item in {n for x in priced for n in self.of_one_price(x["item"])}:
+            self.look_again(item, was[item])
         return asked
 
 
@@ -321,6 +345,7 @@ def _run(seed: int, clock: Clock, steps: int = 16) -> None:
         create_invoice, delete_invoice, update_invoice,
     )
     from api.Modules.Catalog.Services.items import update_item
+    from api.Modules.Catalog.Services.price_checks import look_at
     from api.Modules.Catalog.Services.stock import count_item, stock_of
     from api.Modules.RetailPL.Services import automatic_pl
 
@@ -352,6 +377,7 @@ def _run(seed: int, clock: Clock, steps: int = 16) -> None:
 
     for step in range(steps):
         clock.now += timedelta(minutes=dice.choice([1, 30, 300, 1500]))
+        paper.asks = {}
         do = dice.choice(["new", "new", "change", "change", "verify", "verify",
                           "delete", "count", "count", "typed", "pay"])
         bills = list(paper.bills.values())
@@ -467,6 +493,8 @@ def _run(seed: int, clock: Clock, steps: int = 16) -> None:
             ] == paper.said.days(n), ("cost", n, where)
             assert cost == paper.said.on(n, clock.today), ("today", n, where)
             assert item.price_cents == paper.price[n], ("price", n, where)
+            if n in paper.asks:
+                assert look_at(item) is paper.asks[n], ("to check", n, where)
             assert (
                 item.case_size, item.case_cost_cents, item.case_discount_cents,
             ) == paper.case[n], ("case", n, where)

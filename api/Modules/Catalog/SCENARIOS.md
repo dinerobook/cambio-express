@@ -222,7 +222,7 @@ Verify, and never by itself.
 | The price is typed back to what it was | Untouched again | `InvoicePrices: typed back, it is no new price` |
 | No cost on the line yet | The margin box waits and says for what | `InvoicePrices: without a cost there is no margin to type` |
 | The item is in a price group | Every item of the group, said before with how many | `test_the_price_of_a_group_is_every_items` `InvoicePrices: a price group is one price, on all its lines` |
-| One of the group, on no line, costs more | A lower price that sells it at a loss or under its goal: it is under Prices to check | `test_a_group_price_asks_for_the_item_nobody_saw` |
+| One of the group, on no line, costs more | A lower price that sells it at a loss or under its goal: it is under Prices to check, and the message after Verify counts it | `test_a_group_price_asks_for_the_item_nobody_saw` |
 | Two lines of one item, or of one group | One price on both | `test_two_lines_of_one_item_have_one_price` `InvoicePrices: a price group is one price, on all its lines` |
 | A price of 0 is sent, or the box is emptied | No new price; a new item still needs one | `test_a_price_of_nothing_is_no_new_price` `InvoicePrices: an emptied price is the one it has` |
 | The cashier types the price of it | No box | `test_an_item_the_cashier_prices_takes_none` `InvoicePrices: an item the cashier prices has no price box` |
@@ -232,7 +232,7 @@ Verify, and never by itself.
 | Somebody changed it in the price book, or the register did, meanwhile | The one typed on the invoice is the newer word: it is the item's at Verify; the page says what it is now | `test_a_price_changed_elsewhere_meanwhile` |
 | Verified, saved again, corrected | Said once: the item's price stays what it is by then | `test_a_price_is_said_once` |
 | An item is added to a verified invoice | Its price is taken with it, the others stay | `test_a_price_is_said_once` |
-| An older invoice typed late | The cost of today stays, the price typed is today's. It was typed beside the old cost: worse beside today's, it is under Prices to check | `test_a_price_on_an_older_invoice` `test_an_older_invoice_says_a_price_beside_its_own_cost` |
+| An older invoice typed late | The cost of today stays, the price typed is today's. It was typed beside the old cost: worse beside today's, it is under Prices to check, and the message after Verify counts it | `test_a_price_on_an_older_invoice` `test_an_older_invoice_says_a_price_beside_its_own_cost` |
 | Verified | Decided: not under Prices to check for the cost. Under "Change these at the register" until the register sells at it | `test_a_price_typed_on_the_invoice_is_the_items_at_verify` |
 | Verify is refused (no case size, a question about the count) | No price changed | `test_a_refused_verify_changes_no_price` |
 | The page after Verify | Says how many prices changed and that the register needs them too | `InvoicePrices: after Verify it says which prices to type at the register` |

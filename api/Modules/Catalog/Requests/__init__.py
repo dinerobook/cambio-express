@@ -784,7 +784,8 @@ class InvoiceResponse(BaseModel):
     # This save verified it.
     verified_now: bool
     # How many price-book items cost something else since this write,
-    # and how many of them have a price to check now.
+    # and how many prices are to be checked now: theirs, and the ones
+    # typed on it.
     items_cost_updated: int
     prices_to_check: int
     # How many items got the retail price typed on it: the register
