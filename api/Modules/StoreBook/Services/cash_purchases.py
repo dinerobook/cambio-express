@@ -30,7 +30,7 @@ from datetime import date
 from typing import Any, Iterable
 
 from sqlalchemy import ColumnElement, and_, func
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from api.Modules.StoreBook.Models import (
     MONEY_FIELDS, StoreDailyEntry, StoreDailyEntryOriginal,
@@ -193,13 +193,21 @@ def _let_go_of_hidden_figure(db: Session, entry: StoreDailyEntry) -> None:
 def take_missed(db: Session, entry: StoreDailyEntry) -> bool:
     """A box nobody typed in takes what its day comes to now. True when
     it changed."""
-    from api.Modules.StoreBook.Services import get_cents, is_locked, set_cents
+    store_id = int(entry.store_id)
+    return _take(
+        entry, cash_on(db, store_id, entry.entry_date),
+        off=_is_off(db, store_id),
+    )
+
+
+def _take(entry: StoreDailyEntry, papers: int, *, off: bool) -> bool:
+    from api.Modules.StoreBook.Services import (
+        _original, get_cents, is_locked, set_cents,
+    )
     held = get_cents(entry, LINE)
-    if is_locked(entry) or is_typed(entry) or (
-        not held and _is_off(db, int(entry.store_id))
-    ):
+    if is_locked(entry) or is_typed(entry) or (off and not held):
         return False
-    cents = automatic(db, entry)
+    cents = larger(_original(entry, LINE) or 0, papers)
     set_cents(entry, LINE, cents)
     return cents != held
 
@@ -234,25 +242,37 @@ def line_is_back(db: Session, store_id: int) -> list[date]:
 
 
 def _follow(db: Session, store_id: int, days: list[date]) -> list[date]:
-    from api.Modules.StoreBook.Services import (
-        entry_to_change, get_or_create_entry,
-    )
+    from api.Modules.StoreBook.Services import get_cents, get_or_create_entry
+    if not days:
+        return []
     db.flush()
     off = _is_off(db, store_id)
+    # Held first, read after: two invoices saved on one day wait for each
+    # other, and the second sees both.
+    sheets = {x.entry_date: x for x in db.query(StoreDailyEntry).filter(
+        StoreDailyEntry.store_id == store_id,
+        StoreDailyEntry.entry_date.in_(days),
+    ).options(selectinload(StoreDailyEntry.originals)).order_by(
+        StoreDailyEntry.entry_date,
+    ).populate_existing().with_for_update()}
+    invoices = cash_invoices(db, store_id, min(days), max(days))
     changed: list[date] = []
     for day in sorted(days):
-        entry = entry_to_change(db, store_id, day)
+        papers, _count = invoices.get(day, (0, 0))
+        entry = sheets.get(day)
         if entry is None:
-            if off or not cash_on(db, store_id, day):
+            if off or not papers:
                 continue
             entry = get_or_create_entry(db, store_id, day)
-        if not take_missed(db, entry):
+            papers = cash_on(db, store_id, day)
+        if not _take(entry, papers, off=off):
             continue
         changed.append(day)
+        if get_cents(entry, LINE):
+            continue
         db.flush()
         if db.query(StoreDailyEntry.id).filter(
-            StoreDailyEntry.id == entry.id,
-            StoreDailyEntry.paid_out_purchases_cents == 0, _nothing_else(),
+            StoreDailyEntry.id == entry.id, _nothing_else(),
         ).first():
             # Made by the invoice alone: no $0.00 day stays behind on
             # the calendar.

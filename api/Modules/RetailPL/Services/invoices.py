@@ -1,7 +1,7 @@
 """RetailPL — what a vendor's invoice counts as.
 
 **Every invoice is on the statement once** (owner, 2026-12-29), and one
-function says where: ``places``. Everything else here adds up what it
+function says where: ``stands``. Everything else here adds up what it
 says.
 
 * Paid any other way, or not yet: from its first Verify, on its invoice
@@ -18,7 +18,6 @@ it, or the money would be nowhere (or twice, when it left the day).
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date
 from typing import Any
@@ -28,13 +27,11 @@ from sqlalchemy.orm import Session
 
 from api.Modules.RetailPL.Services.shapes import LeftOut, Line, RetailPL
 from api.Modules.StoreBook.Services.cash_purchases import (
-    LINE as CASH, CashDay, cash_days,
+    LINE as CASH, CashDay,
 )
 
 INVOICES = "invoices"
 STORE_USE = "store_use"
-# The lines an invoice's money may be on.
-INVOICE_LINES = (INVOICES, CASH, STORE_USE)
 
 
 @dataclass(frozen=True)
@@ -48,16 +45,21 @@ class _Paper:
 
 
 @dataclass(frozen=True)
-class Place:
-    """Money of one invoice on one line of the statement."""
-    invoice: int
+class Stand:
+    """Where one invoice counts: its goods on ``line`` (INVOICES or
+    CASH), what the store uses itself on STORE_USE."""
+    id: int
     day: date
     line: str
-    cents: int
-    from_register: bool = False
+    goods: int
+    own: int
+
+    @property
+    def total(self) -> int:
+        return self.goods + self.own
 
 
-def _counted_on(invoice: Any) -> Any:
+def counted_on(invoice: Any) -> Any:
     """The day an invoice counts on."""
     return case(
         (invoice.paid_from_register.is_(True),
@@ -81,7 +83,7 @@ def _papers(
         .filter(InvLine.store_id == store_id, InvLine.store_use.is_(True))
         .group_by(InvLine.invoice_id).subquery()
     )
-    day = _counted_on(Inv)
+    day = counted_on(Inv)
     return [
         _Paper(
             id=int(number), day=on, from_register=bool(from_register),
@@ -115,44 +117,39 @@ def _shares(wholes: list[int], part: int) -> list[int]:
     return out
 
 
-def places(
+def stands(
     db: Session, store_id: int, start: date, end: date,
-    cash: dict[date, CashDay] | None = None,
-) -> list[Place]:
+    cash: dict[date, CashDay],
+) -> list[Stand]:
     """Where every invoice of these days counts. A day whose Cash
-    purchases come to its invoices or more holds the whole of each. Of a
-    day that comes to less, the goods are first: a person who typed only
-    the goods has the bags somewhere else."""
-    papers = _papers(db, store_id, start, end)
-    out: list[Place] = []
+    purchases (``cash``) come to its invoices or more holds the whole of
+    each. Of a day that comes to less, the goods are first: a person who
+    typed only the goods has the bags somewhere else."""
+    out: list[Stand] = []
     drawer: dict[date, list[_Paper]] = defaultdict(list)
-    for paper in papers:
+    for paper in _papers(db, store_id, start, end):
         if paper.from_register:
             drawer[paper.day].append(paper)
             continue
-        out += [
-            Place(paper.id, paper.day, INVOICES, paper.goods),
-            Place(paper.id, paper.day, STORE_USE, paper.own),
-        ]
-    if drawer and cash is None:
-        cash = cash_days(db, store_id, start, end)
+        out.append(Stand(
+            paper.id, paper.day, INVOICES, paper.goods, paper.own))
     for day, them in drawer.items():
-        bought = (cash or {})[day]
-        if bought.off:
+        bought = cash.get(day)
+        # None: saved while this page was read, so not here yet.
+        if bought is None or bought.off:
             continue
         goods, own = [p.goods for p in them], [p.own for p in them]
         goods_part, own_part = sum(goods), sum(own)
         if bought.counts < goods_part + own_part:
             own_part = _between(bought.counts - goods_part, own_part)
             goods_part = _between(bought.counts - own_part, goods_part)
-        for paper, a, b in zip(
-            them, _shares(goods, goods_part), _shares(own, own_part),
-        ):
-            out += [
-                Place(paper.id, day, CASH, a, from_register=True),
-                Place(paper.id, day, STORE_USE, b, from_register=True),
-            ]
-    return [place for place in out if place.cents]
+        out += [
+            Stand(paper.id, day, CASH, a, b)
+            for paper, a, b in zip(
+                them, _shares(goods, goods_part), _shares(own, own_part),
+            )
+        ]
+    return out
 
 
 def add_invoices(
@@ -161,25 +158,24 @@ def add_invoices(
     """Retail → Purchases on the statement. ``cash``: the days' Cash
     purchases; their line is on it already (``book.add_book``) and gives
     up what the store used itself."""
-    there = places(db, store_id, out.d_from, out.d_to, cash)
+    them = stands(db, store_id, out.d_from, out.d_to, cash)
     _name_the_others(db, store_id, out)
 
-    def line(key: str) -> Line:
-        mine = [p for p in there if p.line == key]
+    def line(key: str, amounts: list[int]) -> Line:
+        found = [cents for cents in amounts if cents]
         return Line(
-            key=key, name="", amount_cents=sum(p.cents for p in mine),
-            source="invoices", count=len({p.invoice for p in mine}),
+            key=key, name="", amount_cents=sum(found), source="invoices",
+            count=len(found),
         )
 
-    goods, own = line(INVOICES), line(STORE_USE)
+    goods = line(INVOICES, [x.goods for x in them if x.line == INVOICES])
+    own = line(STORE_USE, [x.own for x in them])
     if goods.amount_cents:
         out.cost.append(goods)
     if own.amount_cents:
         out.expenses.append(own)
     for book in [x for x in out.cost if x.key == CASH]:
-        book.amount_cents -= sum(
-            p.cents for p in there if p.line == STORE_USE and p.from_register
-        )
+        book.amount_cents -= sum(x.own for x in them if x.line == CASH)
         if not book.amount_cents:
             out.cost.remove(book)
 
@@ -204,67 +200,7 @@ def _name_the_others(db: Session, store_id: int, out: RetailPL) -> None:
     ]
 
 
-# ── A figure a person changed ──────────────────────────────────
-
-# invoice id → [its cents on the changed line, its cents on the others]
-Then = dict[str, list[int]]
-
-
-def held_then(
-    db: Session, store_id: int, key: str, start: date, end: date,
-) -> Then | None:
-    """What each invoice has on the line ``key`` now, and on the other
-    lines: written down with the figure a person gives that line."""
-    if key not in INVOICE_LINES:
-        return None
-    here: Then = {}
-    for place in places(db, store_id, start, end):
-        cents = here.setdefault(str(place.invoice), [0, 0])
-        cents[0 if place.line == key else 1] += place.cents
-    return {number: cents for number, cents in here.items() if cents[0]}
-
-
-def places_of(
-    db: Session, store_id: int, numbers: Iterable[str],
-) -> dict[str, list[Place]]:
-    """Where these invoices count now, in whatever month."""
-    from api.Modules.Catalog.Models import PurchaseInvoice as Inv
-    wanted = {int(n) for n in numbers}
-    if not wanted:
-        return {}
-    first, last = db.query(
-        func.min(_counted_on(Inv)), func.max(_counted_on(Inv)),
-    ).filter(Inv.store_id == store_id, Inv.id.in_(wanted)).one()
-    out: dict[str, list[Place]] = defaultdict(list)
-    if first is not None:
-        for place in places(db, store_id, first, last):
-            if place.invoice in wanted:
-                out[str(place.invoice)].append(place)
-    return out
-
-
-def left_since(
-    then: Then, now: dict[str, list[Place]], key: str, start: date, end: date,
-) -> int:
-    """The money that was on the line when its figure was given and
-    counts on another line now, invoice by invoice. A corrected or
-    deleted invoice is on no other line, so it takes nothing off; one
-    that came later was never in the figure."""
-    gone = 0
-    for number, (here_then, others_then) in then.items():
-        found = now.get(number, [])
-        here = sum(
-            p.cents for p in found if p.line == key and start <= p.day <= end
-        )
-        others = sum(p.cents for p in found) - here
-        sign = -1 if here_then < 0 else 1
-        gone += sign * max(min(
-            sign * (here_then - here), sign * (others - others_then),
-        ), 0)
-    return gone
-
-
 __all__ = [
-    "INVOICES", "INVOICE_LINES", "STORE_USE", "Place", "add_invoices",
-    "held_then", "left_since", "places", "places_of",
+    "CASH", "INVOICES", "STORE_USE", "Stand", "add_invoices", "counted_on",
+    "stands",
 ]

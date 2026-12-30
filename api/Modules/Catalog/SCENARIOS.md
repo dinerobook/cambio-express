@@ -300,8 +300,8 @@ from its words. A cup sold with a drink is goods, not this.
 | What happens | What is right | Test |
 |---|---|---|
 | Marked, and verified | No item, no stock; the invoice's money all the same | `test_it_is_money_on_the_invoice_and_nothing_else` `test_a_vendors_words_are_kept_whole` |
-| 120 with 20 for store use, by check, bank or not paid yet | Once verified: 100 cost of goods, 20 Expenses | `test_an_invoice_of_120_with_20_for_store_use` `test_not_verified_yet_it_counts_nowhere` |
-| The same, from the register's cash | The Daily book has 120, the Retail P&L 100 and 20 | `test_the_same_one_paid_from_the_register` |
+| 120 with 20 for store use, by check, bank or not paid yet | Once verified: 100 cost of goods, 20 Expenses | `test_an_invoice_of_120_with_20_for_store_use` `test_not_verified_yet_it_counts_nowhere` `test_paid_by_check_later_it_stays_on_its_own_date` |
+| The same, from the register's cash | The Daily book has 120, the Retail P&L 100 and 20, verified or not | `test_the_same_one_paid_from_the_register` `test_from_the_register_it_is_split_before_anybody_verified_it` |
 | The day's Cash purchases was typed, or the register rang another figure | The two parts are what the box says, the goods first | `test_what_a_person_typed_in_the_daily_book_is_what_is_split` `test_each_day_is_split_by_its_own_invoices` `test_the_register_rang_more_than_the_invoices` |
 | Tax, delivery and deposits on it | Stay with the goods | `test_tax_delivery_and_deposits_stay_with_the_goods` |
 | Nothing but store use on it | No cost of goods at all | `test_an_invoice_of_nothing_but_store_use_has_no_goods` |

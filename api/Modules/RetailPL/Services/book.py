@@ -205,7 +205,9 @@ def add_book(
     not_closed: list[date] = []
     days = _held_by_day(db, store_id, chart, entries)
     for entry, worked, held in days:
-        bought = cash[entry.entry_date]
+        bought = cash.get(entry.entry_date)
+        if bought is None:
+            continue    # made while this page was read: not here yet
         held[CASH_PURCHASES] = bought.counts
         # An invoice alone is no day the store kept.
         by_itself = {CASH_PURCHASES} if bought.from_invoices else set()

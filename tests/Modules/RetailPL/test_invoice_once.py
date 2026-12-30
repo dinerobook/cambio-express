@@ -107,6 +107,13 @@ MOVES = {
     "its total corrected": (
         [_good(10_000)], {}, "invoices", 16_000,
         {"lines": [_good(9_000)]}, (16_000, 0)),
+    "its goods corrected, its bags as they were": (
+        [_good(10_000), _own(2_000)], {}, "invoices", 16_000,
+        {"lines": [_good(9_000), _own(2_000)]}, (16_000, 2_000)),
+    "it was a credit and bags, not goods": (
+        [_good(10_000)], {}, "invoices", 16_000,
+        {"lines": [{**_good(5_000), "is_return": True}, _own(15_000)]},
+        (6_000, 15_000)),
     "paid by check, still the same line": (
         [_good(10_000)], {}, "invoices", 16_000, CHECK, (16_000, 0)),
 }
@@ -164,15 +171,216 @@ def test_money_that_was_never_in_a_changed_figure_takes_nothing_off_it(case):
     assert (goods[key], pl.expenses_cents) == (13_000, 2_000)
 
 
-def test_the_whole_line_gone_its_figure_is_named():
+def test_more_leaves_than_the_figure_says():
+    """60.00 was said for papers of 100.00 and 50.00; the 100.00 leaves:
+    nothing is left of it, and nothing comes off the others."""
+    with db_session():
+        sid = _store("once-more")
+        number = _paper(sid, _good(10_000))
+        _paper(sid, _good(5_000))
+        _change(sid, "invoices", 6_000)
+        _save(sid, number, **_drawer())
+        assert _halves(sid) == (10_000, 0)
+
+
+def test_nothing_said_stays_nothing():
+    """0.00 was said: a paper that leaves takes nothing off it."""
+    with db_session():
+        sid = _store("once-zero")
+        number = _paper(sid, _good(10_000))
+        _paper(sid, _good(5_000))
+        _change(sid, "invoices", 0)
+        _save(sid, number, **_drawer())
+        assert {x.key: x.amount_cents for x in _pl(sid).cost} == {
+            LINE: 10_000, "invoices": 0}
+
+
+def _cost(sid):
+    return {x.key: x.amount_cents for x in _pl(sid).cost}
+
+
+def test_only_what_another_line_has_of_it_leaves():
+    """Paid from the register on a day whose box says 40.00: 40.00 of the
+    invoice counts there, so 40.00 of it leaves the figure."""
+    with db_session():
+        sid = _store("once-part")
+        _day(sid, paid_out_purchases=4_000)
+        number = _paper(sid, _good(10_000))
+        _change(sid, "invoices", 16_000)
+        _save(sid, number, **_drawer())
+        assert _cost(sid) == {LINE: 4_000, "invoices": 12_000}
+
+
+def _rang(sid, cents, day=D):
+    from api.Modules.StoreBook.Services import apply_import
+    apply_import(
+        db.session, get_or_create_entry(db.session, sid, day), {LINE: cents},
+        source="passport")
+    db.session.commit()
+
+
+@pytest.mark.parametrize("typed", [False, True])
+@pytest.mark.parametrize("was", ["not entered yet", "not paid yet"])
+def test_a_days_cash_that_turns_out_to_be_bags_leaves_the_figure(typed, was):
+    """200.00 left the register and 250.00 was said for the month. The
+    invoice comes later, 100.00 of goods and 100.00 for store use: the
+    same 200.00, so the statement still says 250.00."""
+    with db_session():
+        sid = _store("once-bags")
+        lines = [_good(10_000), _own(10_000)]
+        number = _paper(sid, *lines) if was == "not paid yet" else None
+        if typed:
+            _day(sid, paid_out_purchases=20_000)
+        else:
+            _rang(sid, 20_000)
+        _change(sid, LINE, 25_000)
+        if number:
+            _save(sid, number, **_drawer())
+        else:
+            _paper(sid, *lines, **_drawer())
+        assert _halves(sid) == (15_000, 10_000)
+
+
+@pytest.mark.parametrize("typed", [False, True])
+@pytest.mark.parametrize("then", [CHECK, _drawer(date(2026, 12, 2))])
+def test_a_day_whose_cash_stays_keeps_the_figure(typed, then):
+    """The register paid 100.00 out, whoever got it. The invoice beside
+    it was a check, or December's: 120.00 stays, and it counts there."""
+    with db_session():
+        sid = _store("once-stays")
+        number = _paper(sid, _good(10_000), **_drawer())
+        if typed:
+            update_entry(db.session, get_or_create_entry(
+                db.session, sid, D), {LINE: 9_000})
+            db.session.commit()
+        else:
+            _rang(sid, 10_000)
+        _change(sid, LINE, 12_000)
+        _save(sid, number, **then)
+        assert _halves(sid, NOV[0], date(2026, 12, 31)) == (22_000, 0)
+
+
+def test_what_the_register_did_not_pay_leaves_with_the_invoice():
+    """The register rang 60.00 of a day of 100.00: 40.00 leaves."""
+    with db_session():
+        sid = _store("once-rang-less")
+        _rang(sid, 6_000)
+        number = _paper(sid, _good(10_000), **_drawer())
+        _change(sid, LINE, 12_000)
+        _save(sid, number, **CHECK)
+        assert _cost(sid) == {LINE: 8_000, "invoices": 10_000}
+
+
+def test_a_box_corrected_and_an_invoice_that_left_another_day():
+    """Each day answers for itself: the 100.00 typed away on one day did
+    not go with the check of the other, where the cash stayed."""
+    with db_session():
+        sid = _store("once-by-day")
+        _day(sid, paid_out_purchases=10_000)
+        _rang(sid, 10_000, NEXT)
+        number = _paper(sid, _good(10_000), **_drawer(NEXT))
+        _change(sid, LINE, 25_000)
+        update_entry(db.session, find_entry(db.session, sid, D), {LINE: 0})
+        db.session.commit()
+        _save(sid, number, **CHECK)
+        assert _cost(sid) == {LINE: 25_000, "invoices": 10_000}
+
+
+def test_two_on_one_day_and_only_one_of_them_went_elsewhere():
+    """100.00 with bags and 50.00. The 50.00 deleted takes nothing off,
+    whatever bags are on the day. The other corrected to 300.00 and paid
+    by check: the 100.00 the day had of it comes off."""
+    with db_session():
+        sid = _store("once-two-a-day")
+        one = _paper(sid, _good(10_000), _own(2_000), **_drawer())
+        two = _paper(sid, _good(5_000), **_drawer())
+        _change(sid, LINE, 20_000)
+        _delete(sid, two)
+        assert _halves(sid) == (20_000, 2_000)
+        _save(sid, one, lines=[_good(30_000), _own(2_000)], verify=True,
+              **CHECK)
+        assert _cost(sid) == {LINE: 10_000, "invoices": 30_000}
+
+
+def test_paid_on_another_day_it_is_on_the_line_still():
+    """On its new day a line of it is marked for store use too: that much
+    leaves, once."""
+    with db_session():
+        sid = _store("once-other-day")
+        number = _paper(sid, _good(10_000), **_drawer())
+        _change(sid, LINE, 12_000)
+        _save(sid, number, **_drawer(NEXT))
+        assert _halves(sid) == (12_000, 0)
+        _save(sid, number, lines=[_good(7_000), _own(3_000)])
+        assert _halves(sid) == (9_000, 3_000)
+
+
+def test_a_line_a_person_changed_takes_nothing_new():
+    """Both lines were changed: 160.00 and 50.00. The 100.00 paid from
+    the register is Cash purchases now, and what those come to is what
+    the person said, 50.00, until they say otherwise."""
+    with db_session():
+        sid = _store("once-two")
+        number = _paper(sid, _good(10_000))
+        _paper(sid, _good(5_000))
+        _paper(sid, _good(4_000), **_drawer())
+        _change(sid, "invoices", 16_000)
+        _change(sid, LINE, 5_000)
+        _save(sid, number, **_drawer())
+        assert _cost(sid) == {LINE: 5_000, "invoices": 6_000}
+        line = next(x for x in _pl(sid).cost if x.key == LINE)
+        assert line.auto_cents == 14_000        # beside it on the page
+        _change(sid, LINE, None)
+        assert _cost(sid) == {LINE: 14_000, "invoices": 6_000}
+
+
+def test_the_last_invoice_gone_the_rest_of_the_figure_stays():
+    """The same with one invoice as with two: 60.00 more was said than
+    the paper had. It can be changed and taken back like any other."""
     with db_session():
         sid = _store("once-all")
         number = _paper(sid, _good(10_000))
         _change(sid, "invoices", 16_000)
         _save(sid, number, **_drawer())
         pl = _pl(sid)
+        assert _cost(sid) == {LINE: 10_000, "invoices": 6_000}
+        line = next(x for x in pl.cost if x.key == "invoices")
+        assert (line.auto_cents, line.source, pl.left_out[0].reason) == (
+            0, "invoices", "paid_from_register")
+        _change(sid, "invoices", 7_000)
+        assert _cost(sid) == {LINE: 10_000, "invoices": 7_000}
+        _change(sid, "invoices", None)
+        assert _cost(sid) == {LINE: 10_000}
+        with pytest.raises(LookupError):
+            _change(sid, "invoices", 7_000)
+
+
+def test_the_only_invoice_deleted_the_figure_stays_as_it_was_said():
+    with db_session():
+        sid = _store("once-only")
+        number = _paper(sid, _good(10_000), **_drawer())
+        # December's: SQLite would give the number of the deleted one to
+        # the next (Postgres never does).
+        _paper(sid, _good(1_000), on=date(2026, 12, 2))
+        _change(sid, LINE, 12_000)
+        _delete(sid, number)
+        line = next(x for x in _pl(sid).cost if x.key == LINE)
+        assert (line.amount_cents, line.auto_cents) == (12_000, 0)
+        assert (line.name, line.source) == ("Cash purchases", "book")
+        # A check's bags of the same day were never in the register's.
+        _paper(sid, _own(3_000))
+        assert _halves(sid) == (12_000, 3_000)
+
+
+def test_the_whole_figure_gone_it_is_named():
+    with db_session():
+        sid = _store("once-named")
+        number = _paper(sid, _good(10_000))
+        _change(sid, "invoices", 10_000)
+        _save(sid, number, **_drawer())
+        pl = _pl(sid)
     assert pl.cost_cents == 10_000
-    assert _why(pl)[("invoices", "changed")] == 16_000
+    assert _why(pl)[("invoices", "changed")] == 10_000
 
 
 def test_paid_in_another_month_it_leaves_the_changed_one():
@@ -188,6 +396,46 @@ def test_paid_in_another_month_it_leaves_the_changed_one():
         assert _halves(sid, *OCT) == (6_000, 0)
         assert _halves(sid) == (10_000, 0)
         assert _halves(sid, OCT[0], NOV[1]) == (16_000, 0)
+
+
+def test_a_figure_from_before_is_named_when_its_line_is_empty():
+    """Nobody knows what was in it: it counts nowhere, as until now."""
+    from api.Modules.RetailPL.Models import RetailPLFigure
+    with db_session():
+        sid = _store("once-old")
+        number = _paper(sid, _good(10_000))
+        _change(sid, "invoices", 16_000)
+        db.session.query(RetailPLFigure).filter_by(store_id=sid).update(
+            {"invoices_then": None})
+        db.session.commit()
+        _save(sid, number, **_drawer())
+        pl = _pl(sid)
+    assert pl.cost_cents == 10_000
+    assert _why(pl)[("invoices", "changed")] == 16_000
+
+
+def test_register_cash_of_another_month_leaves_the_changed_one():
+    """It was the 2nd of December that the register paid it."""
+    with db_session():
+        sid = _store("once-december")
+        number = _paper(sid, _good(10_000), **_drawer())
+        _change(sid, LINE, 12_000)
+        _save(sid, number, **_drawer(date(2026, 12, 2)))
+        assert _halves(sid) == (2_000, 0)
+        assert _halves(sid, NOV[0], date(2026, 12, 31)) == (12_000, 0)
+
+
+@pytest.mark.parametrize("day", [date(2026, 11, 2), date(2026, 9, 30)])
+def test_given_a_date_in_another_month_it_leaves_the_changed_one(day):
+    """The same line, the month before or after."""
+    with db_session():
+        sid = _store("once-dated")
+        one = _paper(sid, _good(10_000), on=date(2026, 10, 30))
+        _paper(sid, _good(5_000), on=date(2026, 10, 20))
+        _change(sid, "invoices", 16_000, OCT[0])
+        _save(sid, one, invoice_date=day, verify=True)
+        assert _halves(sid, *OCT) == (6_000, 0)
+        assert _halves(sid, date(2026, 9, 1), NOV[1]) == (16_000, 0)
 
 
 def test_a_credit_that_leaves_a_changed_figure_gives_its_minus_back():
@@ -226,8 +474,8 @@ def test_a_bill_typed_by_hand_and_a_paper_that_left_both_come_off():
         one, _two = _paper(sid, _good(10_000)), _paper(sid, _good(5_000))
         _change(sid, "invoices", 16_000)
         row = db.session.query(RetailPLFigure).filter_by(store_id=sid).one()
-        assert row.invoices_then == {
-            str(one): [10_000, 0], str(_two): [5_000, 0]}
+        assert row.invoices_then == {"papers": {
+            str(one): [10_000, 10_000], str(_two): [5_000, 5_000]}}
         # A figure from before this has none: it stays as it was said.
         row.invoices_then = None
         db.session.commit()
@@ -291,6 +539,20 @@ def test_a_day_locked_with_an_invoice_that_left_it(then, box):
         (D, -10_000)]
 
 
+def test_a_changed_figure_knows_what_a_locked_day_comes_to():
+    """The locked sheet says 0.00 and its invoice 100.00. Said as 120.00
+    with that in it, the figure loses it when it was a check."""
+    with db_session():
+        sid = _store("locked-changed")
+        _day(sid, taxable_sales=100_000)
+        _lock(sid)
+        number = _paper(sid, _good(10_000), **_drawer())
+        _change(sid, LINE, 12_000)
+        _save(sid, number, **CHECK)
+        assert _box(sid) == 0
+        assert _cost(sid) == {LINE: 2_000, "invoices": 10_000}
+
+
 def test_a_number_typed_on_a_locked_day_is_the_days():
     with db_session():
         sid = _store("locked-typed")
@@ -336,9 +598,13 @@ def test_a_line_switched_off_is_the_stores_own_word():
         db.session.commit()
         _paper(sid, _good(3_000), **_drawer(NEXT))
         assert _halves(sid) == (10_000, 0)
+        # The same on a day the store kept.
+        _day(sid, NEXT, taxable_sales=50_000)
+        assert _halves(sid) == (10_000, 0)
+        assert _pl(sid).checks.cash_days_differ == []
         _save(sid, number, **CHECK)
         assert _halves(sid) == (10_000, 0)
-        assert _pl(sid).days_in_book == 0
+        assert _pl(sid).days_in_book == 1
 
 
 def test_an_invoice_alone_is_no_day_in_the_book():
@@ -352,6 +618,34 @@ def test_an_invoice_alone_is_no_day_in_the_book():
             db.session, find_entry(db.session, sid, D), {LINE: 9_000})
         db.session.commit()
         assert _pl(sid).days_in_book == 2
+
+
+def test_what_the_register_paid_out_is_a_day_in_the_book():
+    """Its day close is there, with nothing but that on it; a larger
+    invoice beside it changes nothing of that."""
+    from api.Modules.StoreBook.Services import apply_import
+    with db_session():
+        sid = _store("days-rung")
+        entry = get_or_create_entry(db.session, sid, D)
+        apply_import(
+            db.session, entry, {LINE: 5_000, "cards": 0}, source="passport")
+        db.session.commit()
+        assert (_pl(sid).days_in_book, _pl(sid).cost_cents) == (1, 5_000)
+        _paper(sid, _good(9_000), **_drawer())
+        assert (_pl(sid).days_in_book, _pl(sid).cost_cents) == (1, 9_000)
+
+
+def test_the_registers_other_lines_are_not_its_paid_out():
+    from api.Modules.StoreBook.Services import apply_import
+    with db_session():
+        sid = _store("other-lines")
+        entry = get_or_create_entry(db.session, sid, D)
+        apply_import(db.session, entry, {
+            "taxable_sales": 90_000, LINE: 5_000, "cards": 70_000,
+        }, source="passport")
+        db.session.commit()
+        pl = _pl(sid)
+    assert (pl.cost_cents, pl.checks.cash_days_differ) == (5_000, [])
 
 
 def test_a_day_whose_cash_comes_to_nothing_still_has_its_bags():
@@ -375,5 +669,28 @@ def test_a_day_whose_cash_comes_to_nothing_still_has_its_bags():
         db.session.commit()
         _invoice(other, good(10_000), own(2_000), register=True)
         _invoice(other, good(12_000, True), register=True)
+        _day(other, taxable_sales=1_000)
         pl = _pl(other)
         assert (pl.cost, pl.expenses) == ([], [])
+
+
+def test_an_invoice_saved_while_the_page_is_read_is_not_here_yet(monkeypatch):
+    """The days are read first, the sheets and the invoices after them. A
+    day saved in between is on the next reading; the page still opens."""
+    from api.Modules.RetailPL import Services as pl_services
+    with db_session():
+        sid = _store("meanwhile")
+        _day(sid, taxable_sales=100_000)
+        _paper(sid, _good(1_000), **_drawer())
+        _day(sid, NEXT, taxable_sales=50_000)
+        _paper(sid, _good(3_000), **_drawer(NEXT))
+        real = pl_services.cash_days
+
+        def before_it_was_saved(*args):
+            days = real(*args)
+            del days[NEXT]
+            return days
+
+        monkeypatch.setattr(pl_services, "cash_days", before_it_was_saved)
+        pl = pl_services.automatic_pl(db.session, sid, *NOV)
+    assert (sum(x.amount_cents for x in pl.sales), pl.cost_cents) == (100_000, 1_000)
