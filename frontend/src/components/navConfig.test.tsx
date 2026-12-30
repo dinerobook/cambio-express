@@ -32,7 +32,7 @@ describe("filterNavForRole → section-hub resolution", () => {
     it(`drops empty groups for ${role} (no blank hubs)`, () => {
       const groups = filterNavForRole(role, []);
       // Every surviving group is either a real menu (has items) or a
-      // direct-link group (has `to`, e.g. Reports → Report Center).
+      // direct-link group (has `to`, e.g. Dashboard).
       // What we never want is a group with neither — a blank hub.
       for (const g of groups) {
         expect(g.items.length > 0 || !!g.to).toBe(true);

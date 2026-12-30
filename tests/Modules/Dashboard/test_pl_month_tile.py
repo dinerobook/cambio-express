@@ -13,7 +13,7 @@ from tests._app import db, db_session
 from tests.conftest import login_admin, login_employee
 
 
-SUMMARY = "/api/v2/dashboard/summary"
+SUMMARY = "/api/v2/dashboard/summary?one=1"
 
 
 def _h(token):

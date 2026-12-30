@@ -17,7 +17,7 @@ from tests.conftest import (
     login_admin, make_employee_client, seed_transfer,
 )
 
-SUMMARY = "/api/v2/dashboard/summary"
+SUMMARY = "/api/v2/dashboard/summary?one=1"
 
 MSB, RETAIL, SHELF = (
     "module_money_services", "module_day_close", "module_price_book",
@@ -62,12 +62,12 @@ def _expected(boxes: set[str], modules: set[str]) -> set[str]:
 
 
 def _shown(body: dict) -> set[str]:
-    """The cards that carry something; the shape itself is checked by
-    the suite's response contract."""
+    """The cards sent, an empty one too: the page draws "none yet" for
+    an empty list, and nothing for null."""
     flat = {k: v for k, v in body.items() if k not in NOT_CARDS}
     flat |= {f"kpis.{k}": v for k, v in body["kpis"].items()}
     assert set(flat) == set(CARDS) | {"store_sales"}, "a card is not in CARDS"
-    return {k for k, v in flat.items() if v is not None and v != []}
+    return {k for k, v in flat.items() if v is not None}
 
 
 def _switch(store_id: int, flag: str, on: bool) -> None:
@@ -262,16 +262,37 @@ def test_a_brand_new_store_opens(client, test_store_id, business_type):
         db.session.commit()
     body = _get(client, login_admin(client, test_store_id)).json()
     assert body["pl_month"]["days_entered"] == 0
-    assert body["recent_receipts"] == []
     # Not mine is null; mine and empty is an empty list.
     msb = business_type == "msb_hybrid"
+    assert body["recent_receipts"] == (None if msb else [])
     assert body["recent_transfers"] == ([] if msb else None)
     assert body["kpis"]["total_transfers"] == (0 if msb else None)
     who, token = make_employee_client(test_store_id)
     assert _get(who, token).status_code == 200
 
 
-def test_an_old_page_still_finds_its_view(client, full_store):
-    assert _get(client, login_admin(client, full_store)).json()["view"] == "overview"
-    who, token = make_employee_client(full_store)
-    assert _get(who, token).json()["view"] == "day"
+def test_a_page_opened_before_the_deploy_still_works(full_store):
+    """It asks without ``one`` and reads these without a check: a null
+    is a crash there. Every other figure is the one today's page gets."""
+    lists = ("recent_receipts", "clocked_in", "stripe_accounts", "company_stats",
+             "recent_transfers", "recent_batches", "today_transfers")
+    for opens, view in (({NUMBERS}, "overview"), ({MY_DAY}, "day")):
+        for boxes in (opens, opens | set(BOXES)):
+            who, token = make_employee_client(
+                full_store, permissions={b: {"read": True} for b in boxes},
+            )
+            new = _get(who, token).json()
+            old = who.get(SUMMARY.split("?")[0], headers={
+                "Authorization": f"Bearer {token}",
+            }).json()
+            assert old["view"] == view
+            assert set(old) == set(new)
+            for card in lists:
+                assert old[card] == (new[card] or []), (card, boxes)
+            assert old["totals"] == (new["totals"] or {
+                "sent": 0, "paid_out": 0, "fees": 0, "count": 0,
+            })
+            for kpi in ("total_transfers", "today_transfers", "pending_ach"):
+                assert old["kpis"][kpi] == (new["kpis"][kpi] or 0), (kpi, boxes)
+            rest = set(new) - {*lists, "totals", "kpis"}
+            assert {k: old[k] for k in rest} == {k: new[k] for k in rest}

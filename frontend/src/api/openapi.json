@@ -9702,11 +9702,18 @@
             "title": "Recent Batches"
           },
           "recent_receipts": {
-            "items": {
-              "$ref": "#/components/schemas/ReceiptRow"
-            },
-            "title": "Recent Receipts",
-            "type": "array"
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ReceiptRow"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recent Receipts"
           },
           "recent_transfers": {
             "anyOf": [
@@ -54851,9 +54858,19 @@
     },
     "/dashboard/summary": {
       "get": {
-        "description": "The store's Dashboard, the one page every login opens. Either of\nits boxes opens it (``dashboard.read``, today's work, or\n``dashboard_overview.read``, the store's numbers); each card inside\nasks its own (``_summary``), never the login's role name (owner,\n2026-12-08 and 2026-12-30).",
+        "description": "The store's Dashboard, the one page every login opens. Either of\nits boxes opens it (``dashboard.read``, today's work, or\n``dashboard_overview.read``, the store's numbers); each card inside\nasks its own (``_summary``), never the login's role name (owner,\n2026-12-08 and 2026-12-30). ``one`` is how today's page asks; a page\nopened before it existed does not (``_for_an_old_page``).",
         "operationId": "dashboard_summary_dashboard_summary_get",
         "parameters": [
+          {
+            "in": "query",
+            "name": "one",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "One",
+              "type": "boolean"
+            }
+          },
           {
             "in": "header",
             "name": "authorization",

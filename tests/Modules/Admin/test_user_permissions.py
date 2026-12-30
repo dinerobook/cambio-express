@@ -363,7 +363,7 @@ def test_dashboard_hides_numbers_for_restricted_user(
             password="emppass1234",
         )
         summary = client.get(
-            "/api/v2/dashboard/summary", headers=_headers(token),
+            "/api/v2/dashboard/summary?one=1", headers=_headers(token),
         ).get_json()
         assert summary["view"] == "day"
         assert summary["store_sales"] is None
@@ -397,14 +397,14 @@ def test_dashboard_hides_numbers_for_restricted_admin(
             password="emppass1234",
         )
         summary = client.get(
-            "/api/v2/dashboard/summary", headers=_headers(token),
+            "/api/v2/dashboard/summary?one=1", headers=_headers(token),
         ).get_json()
         assert summary["view"] == "overview"
         assert summary["sales"] is None
         assert summary["purchases"] is None
         assert summary["top_departments"] is None
         assert summary["register"] is None
-        assert summary["recent_receipts"] == []
+        assert summary["recent_receipts"] is None
         assert summary["recent_transfers"] is None
         assert summary["company_stats"] is None
         assert summary["stripe_accounts"] is None

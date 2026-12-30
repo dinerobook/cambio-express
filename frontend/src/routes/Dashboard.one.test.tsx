@@ -44,6 +44,26 @@ const CARDS: [string, Partial<DashboardSummary>, RegExp[]][] = [
     net_profit: 6, days_entered: 2, to_reconcile: null,
   } }, [/^Monthly P&L/]],
   ["the day's store sales", { store_sales: { date: "2026-11-25", amount: 12 } }, [/^Store sales/]],
+  ["the store's sales", { sales: {
+    today: 111, yesterday: 0, month_to_date: 0, d7: 0, d15: 0, d30: 0, trend: [], hourly: null,
+  } }, [/^Today's sales/, /^Yesterday's sales/, /^By period/]],
+  ["the register", { register: {
+    date: "2026-11-26", is_today: true, receipts: 6, total_rung: 252, refunds: 0,
+    voided_tickets: 0, fuel_sales: 0, fuel_gallons: 0,
+  } }, [/^Receipts/, /^Total rung/]],
+  ["the latest receipts", { recent_receipts: [{
+    id: 1, transaction_no: "77", kind: "sale", business_date: "2026-11-26", ended_at: null,
+    cashier_id: "3", cashier_name: "", register_id: "1", total: 12, has_voided_line: false,
+  }] }, [/^Latest receipts/]],
+  ["the department sales", { top_departments: {
+    date: "2026-11-26", rows: [{ name: "Grocery", amount: 600 }],
+  } }, [/^Grocery/]],
+  ["the purchases", { purchases: {
+    today: 0, d7: 0, d15: 0, d30: 300, open_count: 1, open_total: 300,
+  } }, [/^Purchases \(/, /^By period/]],
+  ["the transfers by period", { transfers_rollup: {
+    today: 1, d7: 2, d15: 3, d30: 4,
+  } }, [/^By period/]],
   ["who is clocked in", { clocked_in: [{ name: "Dora", clock_in_at: "2026-11-26T14:00:00" }] }, [/Dora/]],
   ["the bank accounts", { stripe_accounts: [] }, [/^Bank accounts/]],
   ["the transfers total", { kpis: { ...NO_KPIS, total_transfers: 40 } }, [/^Total transfers/]],

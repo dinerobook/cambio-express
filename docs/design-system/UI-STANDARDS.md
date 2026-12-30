@@ -1253,8 +1253,8 @@ fails on each rule below.
   typed by hand:
   - a sidebar page: `<PageCrumbs />`;
   - a page under one (`/transfers/12`): `<PageCrumbs current="Transfer #12" />`;
-  - a page the sidebar does not list: `<PageCrumbs under="/reports"
-    via={[{ label: "Monthly P&L", to: "/monthly" }]} current="Edit" />`.
+  - a page the sidebar does not list: `<PageCrumbs under="/transfers"
+    via={[{ label: "Transfer #12", to: "/transfers/12" }]} current="Edit" />`.
 
   The trail replaces "← Back to …" links at the top of a page.
 - **One name per role.** A built-in role is named by `roleLabel()`

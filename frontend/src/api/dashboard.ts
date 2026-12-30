@@ -26,6 +26,20 @@ export type TransfersRollup = Schemas["TransfersRollup"];
 export type ClockedInRow = Schemas["ClockedInRow"];
 export type TodayTransferRow = Schemas["TodayTransferRow"];
 
+/** An answer with no card in it: a server from before the one
+ *  Dashboard (a deploy half done, a revert) leaves keys out. */
+export const NO_CARDS: Omit<DashboardSummary, "view" | "today" | "modules"> = {
+  pl_month: null, sales: null, store_sales: null, top_departments: null,
+  register: null, recent_receipts: null, purchases: null, clocked_in: null,
+  stripe_accounts: null, transfers_rollup: null,
+  kpis: {
+    total_transfers: null, today_transfers: null, pending_ach: null,
+    today_report_entered: null,
+  },
+  company_stats: null, recent_transfers: null, recent_batches: null,
+  today_transfers: null, totals: null,
+};
+
 export function useDashboardSummary() {
   // Platform logins (superadmin, staff, support) have no
   // store_id on their JWT — /api/v2/dashboard/summary 400s for them.
@@ -42,7 +56,9 @@ export function useDashboardSummary() {
     queryKey: ["dashboard", "summary"],
     // Every page's save moves a figure here: read it fresh each visit.
     staleTime: 0,
-    queryFn: async () =>
-      api<DashboardSummary>("/api/v2/dashboard/summary"),
+    queryFn: async () => ({
+      ...NO_CARDS,
+      ...await api<DashboardSummary>("/api/v2/dashboard/summary?one=1"),
+    }),
   });
 }

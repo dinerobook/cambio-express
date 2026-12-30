@@ -4409,7 +4409,8 @@ export interface paths {
          *     its boxes opens it (``dashboard.read``, today's work, or
          *     ``dashboard_overview.read``, the store's numbers); each card inside
          *     asks its own (``_summary``), never the login's role name (owner,
-         *     2026-12-08 and 2026-12-30).
+         *     2026-12-08 and 2026-12-30). ``one`` is how today's page asks; a page
+         *     opened before it existed does not (``_for_an_old_page``).
          */
         get: operations["dashboard_summary_dashboard_summary_get"];
         put?: never;
@@ -13358,7 +13359,7 @@ export interface components {
             /** Recent Batches */
             recent_batches: components["schemas"]["DashboardBatchRow"][] | null;
             /** Recent Receipts */
-            recent_receipts: components["schemas"]["ReceiptRow"][];
+            recent_receipts: components["schemas"]["ReceiptRow"][] | null;
             /** Recent Transfers */
             recent_transfers: components["schemas"]["DashboardTransferRow"][] | null;
             register: components["schemas"]["RegisterActivityBlock"] | null;
@@ -32765,7 +32766,9 @@ export interface operations {
     };
     dashboard_summary_dashboard_summary_get: {
         parameters: {
-            query?: never;
+            query?: {
+                one?: boolean;
+            };
             header?: {
                 authorization?: string | null;
             };

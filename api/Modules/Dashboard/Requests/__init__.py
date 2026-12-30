@@ -205,8 +205,7 @@ class DashboardSummaryResponse(_Strict):
     # ``register`` is a BaseModel method name, so the field takes it
     # as an alias.
     register_: RegisterActivityBlock | None = Field(alias="register")
-    # Empty when it is not the person's: its card draws no empty state.
-    recent_receipts: list[ReceiptRow]
+    recent_receipts: list[ReceiptRow] | None
     purchases: PurchasesBlock | None
     clocked_in: list[ClockedInRow] | None
     stripe_accounts: list[DashboardBankAccount] | None

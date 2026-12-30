@@ -63,7 +63,8 @@ table; a new card joins both.
 | 15 | Money services switched off, on, off again | its cards go, come back as they were, go | `test_switching_money_services_off_and_on` |
 | 16 | Bank sync switched off | no bank accounts card, also for someone who still holds its box | `test_no_bank_card_with_bank_sync_off` |
 | 17 | A brand-new store, nothing typed or sent, no timezone | the page opens: a P&L card that says "Nothing entered yet", no crash | `test_a_brand_new_store_opens` |
-| 18 | A page left open over the deploy, then its Dashboard opened | the old page still finds the `view` it reads (goes in the next release) | `test_an_old_page_still_finds_its_view` |
+| 18 | A page left open over the deploy, then its Dashboard opened | the old page gets the answer it knows, an empty list or 0 where today's page gets null: a null crashed it for a login without one of the boxes (goes in the next release) | `test_a_page_opened_before_the_deploy_still_works` |
+| 18a | Today's page and an older server (a deploy half done, or a revert) | the cards that server sends, and no crash | `dashboard: reads a server from before the one Dashboard` |
 
 ## Reports in the sidebar
 

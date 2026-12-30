@@ -683,6 +683,28 @@ def _bank_accounts(db: Session, store_id: int) -> list[dict[str, Any]]:
     ]
 
 
+def _for_an_old_page(summary: dict[str, Any]) -> dict[str, Any]:
+    """The same answer for a page opened before the one Dashboard went
+    live (2026-12-30): it reads these without asking whether they are
+    there, so a null would crash it. Goes in the next release, with
+    ``view`` and ``one`` (BACKLOG)."""
+    empty: dict[str, Any] = {
+        "recent_receipts": [], "clocked_in": [], "stripe_accounts": [],
+        "company_stats": [], "recent_transfers": [], "recent_batches": [],
+        "today_transfers": [],
+        "totals": {"sent": 0.0, "paid_out": 0.0, "fees": 0.0, "count": 0},
+    }
+    kpis = {"total_transfers": 0, "today_transfers": 0, "pending_ach": 0}
+    return {
+        **summary,
+        **{k: v for k, v in empty.items() if summary[k] is None},
+        "kpis": {
+            k: kpis.get(k) if v is None else v
+            for k, v in summary["kpis"].items()
+        },
+    }
+
+
 def _summary(
     db: Session, store_id: int, claims: dict[str, Any],
 ) -> dict[str, Any]:
@@ -742,7 +764,7 @@ def _summary(
         # their own shift is what they should see without a manager.
         "register": _register_activity(db, store_id, today) if register else None,
         "recent_receipts": (
-            _recent_receipts(db, store_id) if register and numbers else []
+            _recent_receipts(db, store_id) if register and numbers else None
         ),
         "purchases": (
             _purchases_block(db, store_id, today)
@@ -769,9 +791,10 @@ def _summary(
                 if transfers and numbers else None
             ),
             "today_transfers": (
-                db.query(Transfer)
+                None if not transfers
+                else totals["count"] if totals is not None
+                else db.query(Transfer)
                 .filter_by(store_id=store_id, send_date=today).count()
-                if transfers else None
             ),
             "pending_ach": (
                 db.query(ACHBatch)
@@ -803,6 +826,7 @@ def _summary(
     responses={200: {"model": DashboardSummaryResponse}},
 )
 def dashboard_summary(
+    one: bool = False,
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ):
@@ -810,7 +834,8 @@ def dashboard_summary(
     its boxes opens it (``dashboard.read``, today's work, or
     ``dashboard_overview.read``, the store's numbers); each card inside
     asks its own (``_summary``), never the login's role name (owner,
-    2026-12-08 and 2026-12-30)."""
+    2026-12-08 and 2026-12-30). ``one`` is how today's page asks; a page
+    opened before it existed does not (``_for_an_old_page``)."""
     from api.Modules.Auth.Services.principal import has_permission
     store_id = claims.get("store_id")
     if not store_id:
@@ -825,4 +850,5 @@ def dashboard_summary(
         raise HTTPException(
             status_code=403, detail="Missing permission: dashboard.read",
         )
-    return _summary(db, int(store_id), claims)
+    summary = _summary(db, int(store_id), claims)
+    return summary if one else _for_an_old_page(summary)

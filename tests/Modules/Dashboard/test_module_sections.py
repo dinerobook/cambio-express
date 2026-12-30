@@ -29,7 +29,7 @@ def _set_type(test_store_id, business_type):
 
 def _summary(client, token):
     resp = client.get(
-        "/api/v2/dashboard/summary", headers=_headers(token),
+        "/api/v2/dashboard/summary?one=1", headers=_headers(token),
     )
     assert resp.status_code == 200, resp.text
     return resp.json()

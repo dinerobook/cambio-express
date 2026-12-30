@@ -144,9 +144,8 @@ const ABOUT = new Set(["view", "today", "modules"]);
 
 /** Boxes for the Dashboard and for none of its cards, or a store whose
  *  register has not sent anything yet. */
-function hasNoCard({ kpis, recent_receipts, ...rest }: DashboardSummary): boolean {
-  return recent_receipts.length === 0
-    && Object.values(kpis).every((v) => v === null)
+function hasNoCard({ kpis, ...rest }: DashboardSummary): boolean {
+  return Object.values(kpis).every((v) => v === null)
     && Object.entries(rest).every(([key, v]) => ABOUT.has(key) || v === null);
 }
 
@@ -372,7 +371,7 @@ function Cards({ d }: { d: DashboardSummary }) {
         transfers={d.transfers_rollup}
       />
 
-      <RecentReceipts receipts={d.recent_receipts} />
+      {d.recent_receipts && <RecentReceipts receipts={d.recent_receipts} />}
 
       {d.top_departments && (
         <Section title={t("dash.departmentSales", { date: formatShortDate(d.top_departments.date) })}>
