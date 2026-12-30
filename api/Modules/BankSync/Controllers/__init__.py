@@ -191,6 +191,7 @@ def _txn_row(
             schedule_id=pull.schedule_id, company=pull.company, stream=pull.stream,
             scheduled_on=pull.scheduled_on, state=pull.state,
             expected_cents=pull.expected_cents, days=pull.days,
+            suggested_days=pull.suggested_days,
         ) if pull is not None else None,
     )
 

@@ -268,6 +268,7 @@ class AchLink:
     state: str
     expected_cents: int
     days: list[Any] = field(default_factory=list)
+    suggested_days: list[Any] = field(default_factory=list)
 
 
 @dataclass
@@ -307,7 +308,7 @@ def answers(
     needed. ``states`` is ``reconcile.books_states`` for the same rows
     (None when the store has matching off). A fixed number of
     queries per page."""
-    from api.Modules.Batches.Services import ach_auto
+    from api.Modules.Batches.Services import ach_auto, ach_days
     from api.Modules.BankSync.Services import reconcile
 
     from api.Modules.Batches.Models import ACHSchedule
@@ -317,6 +318,7 @@ def answers(
         ((s.company or "").lower(), str(s.stream)): int(s.id)
         for s in db.query(ACHSchedule).filter(ACHSchedule.store_id == store_id)
     } if pulls else {}
+    other_days = ach_days.suggestions_for(db, store_id, pulls.values())
     from api.Modules.BankSync.Services import return_checks, transfers
     from api.Modules.BankSync.Services.categories import counts_on_pl
     from api.Modules.Monthly.Services.suggestions import suggestions_for
@@ -341,6 +343,7 @@ def answers(
             scheduled_on=pull.scheduled_on, state=str(pull.state),
             expected_cents=int(pull.expected_cents or 0),
             days=ach_auto.parse_days(pull.covered_days),
+            suggested_days=other_days.get(int(pull.id), []),
         ) if pull is not None else None
         if t.dismissed_at is not None:
             out[tid] = Answer(DISMISSED)

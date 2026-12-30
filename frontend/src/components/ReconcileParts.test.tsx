@@ -37,7 +37,15 @@ vi.mock("./AchAutoReconcile", () => ({
   AchPullModal: ({ row }: { row: { company: string } }) => (
     <div role="dialog">pull of {row.company}</div>
   ),
+  AchPullByKey: (p: { scheduleId: number; scheduledOn: string; changeDays?: boolean }) => (
+    <div role="dialog">{`pull ${p.scheduleId} ${p.scheduledOn}${p.changeDays ? " days" : ""}`}</div>
+  ),
 }));
+const changeAchDays = vi.fn();
+vi.mock("../api/batches", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../api/batches")>();
+  return { ...real, changeAchDays: (...a: unknown[]) => changeAchDays(...a) };
+});
 
 const PULL = {
   company: "Intermex", scheduled_on: "2026-12-14", schedule_id: 3,
@@ -140,12 +148,57 @@ describe("Transfers between your accounts", () => {
   });
 });
 
+// The company was late around a holiday (owner, 2026-12-30).
+describe("An ACH pull that took other days", () => {
+  const DAYS = ["2026-12-09", "2026-12-10", "2026-12-11"];
+  const off = (suggested: string[]) => wrap(<NextStep
+    row={row({
+      answer: "to_review", review_reason: "ach_amount_off",
+      ach_pull: { ...PULL, days: DAYS.slice(1), suggested_days: suggested },
+    } as Partial<BankTransactionRow>)}
+    groups={[]} labels={new Map()} bookable={new Set()} smallCents={500}
+    onChanged={() => {}} onMakeRule={() => {}}
+  />);
+
+  it("offers the days that add up, in place of a missing send", async () => {
+    changeAchDays.mockResolvedValue({ pull: { scheduled_on: "2026-12-14" }, learned_word: "" });
+    off(DAYS);
+    expect(screen.queryByText(/missing a send/)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "It covers Dec 9 to Dec 11" }));
+    expect(changeAchDays).toHaveBeenCalledWith({
+      schedule_id: 3, scheduled_on: "2026-12-14", days: DAYS });
+    expect(await screen.findByText("Days saved")).toBeInTheDocument();
+  });
+
+  it("says so when the server refuses", async () => {
+    changeAchDays.mockRejectedValue(new Error("no"));
+    off(DAYS);
+    await userEvent.click(screen.getByRole("button", { name: /It covers/ }));
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+  });
+
+  it("opens the pull on its days when none add up", async () => {
+    off([]);
+    expect(screen.queryByRole("button", { name: /It covers/ })).not.toBeInTheDocument();
+    expect(screen.getByText(/missing a send/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Change days" }));
+    expect(screen.getByRole("dialog")).toHaveTextContent("pull 3 2026-12-14 days");
+  });
+
+  it("reads in Spanish", () => {
+    setLanguage("es");
+    off(DAYS);
+    expect(screen.getByRole("button", { name: /^Cubre / })).toBeInTheDocument();
+    expect(englishLeftovers(document.body, ["reconcile.ach", "ach.changeDays"])).toEqual([]);
+  });
+});
+
 describe("RowPanel", () => {
   it("opens the ACH pull popup for someone who may read batches", async () => {
     wrap(<RowPanel row={row({ answer: "ach", ach_pull: PULL } as Partial<BankTransactionRow>)} matching />);
     expect(screen.getByText("books cell")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Open the pull" }));
-    // The popup waits for the pull's detail from the server.
+    expect(screen.getByRole("dialog")).toHaveTextContent("pull 3 2026-12-14");
   });
 
   it("hides the pull button without batches read", () => {

@@ -65,8 +65,7 @@ def _known_from(s: ACHSchedule) -> date:
 def _first_bank_day(s: ACHSchedule) -> date | None:
     """The bank day of the calendar's first pull: money that left
     before it was for days before the calendar."""
-    pulls = cal.scheduled_pulls(
-        s.pull_days, s.starts_on, s.starts_on, s.starts_on + timedelta(days=14))
+    pulls = ach.runs_of(s, s.starts_on, s.starts_on + timedelta(days=14))
     return cal.bank_window(pulls[0])[0] if pulls else None
 
 
@@ -171,7 +170,7 @@ def _one(s: ACHSchedule, money: _Money, book: ach.Book, *, takes_loose: bool) ->
     for (company, stream, scheduled_on), batch in money.covers.items():
         if (company, stream) != (name, s.stream) or batch.ach_date > day:
             continue
-        days = cal.covered_days(s.pull_days, scheduled_on, s.starts_on)
+        days = ach.days_of(s, scheduled_on)
         if not days:
             before_start.add(int(batch.id))
             continue
@@ -201,7 +200,7 @@ def _one(s: ACHSchedule, money: _Money, book: ach.Book, *, takes_loose: bool) ->
             continue
         owed += cents
         row.oldest_day = row.oldest_day or f.day
-        run = cal.scheduled_pull(s.pull_days, f.day)
+        run = ach.run_of(s, f.day)
         if run is not None and cal.bank_window(run)[2] < day:
             row.late_cents += cents
     row.owed_cents, row.difference_cents = owed, difference

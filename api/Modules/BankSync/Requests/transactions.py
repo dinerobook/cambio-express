@@ -34,6 +34,9 @@ class RowAchPull(BaseModel):
     # The daily book days the pull is made of (Reconcile opens them
     # when the daily book is missing something).
     days: list[date] = []
+    # In review: the days in a row that add up to this bank row, when
+    # the pull's own do not (Batches `ach_days`). Empty = none found.
+    suggested_days: list[date] = []
 
 
 class BankTransactionRow(BaseModel):

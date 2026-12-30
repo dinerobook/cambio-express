@@ -441,7 +441,7 @@ def test_each_row_says_its_one_answer_and_why(client, sid, admin):
         "schedule_id": sched_id, "company": "Intermex", "stream": "transfers",
         "scheduled_on": MON.isoformat(), "state": "review", "expected_cents": 159_000,
         # The daily book days the pull is made of (Thu + Fri).
-        "days": ["2026-11-05", "2026-11-06"]}
+        "days": ["2026-11-05", "2026-11-06"], "suggested_days": []}
     assert (rows[pl]["answer"], rows[pl]["review_reason"]) == ("pl_line", "")
     assert rows[tag]["answer"] == "tag"
     assert (rows[none]["answer"], rows[none]["review_reason"]) == ("to_review", "no_rule")

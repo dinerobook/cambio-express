@@ -11,7 +11,7 @@ import { api } from "../lib/api";
 import type { components } from "./openapi";
 import { getCurrentIdentity } from "../lib/auth";
 import { canDo } from "../lib/access";
-import { weekdayNameLong } from "../lib/datetime";
+import { formatShortDate, weekdayNameLong } from "../lib/datetime";
 import type { PillTone } from "../components/ui";
 import { t, type MessageKey } from "../i18n";
 
@@ -283,6 +283,24 @@ export function unmatchAchPull(body: {
 }): Promise<{ pull: AchPullRow }> {
   return api<{ pull: AchPullRow }>("/api/v2/batches/ach/pull/unmatch",
     { method: "POST", json: body });
+}
+
+/** The sales days a pull took, said by a person; none = it did not
+ *  run. Answers the pull that has them now. */
+export function changeAchDays(
+  body: components["schemas"]["AchPullDaysRequest"],
+): Promise<components["schemas"]["AchPullResponse"]> {
+  return api<components["schemas"]["AchPullResponse"]>("/api/v2/batches/ach/pull/days",
+    { method: "PUT", json: body });
+}
+
+/** "Dec 23 to Dec 28": a pull's sales days, first to last. */
+export function achDaysLabel(days: string[]): string {
+  if (days.length === 0) return "—";
+  const first = formatShortDate(days[0]);
+  return days.length === 1
+    ? first
+    : t("ach.daysRange", { first, last: formatShortDate(days[days.length - 1]) });
 }
 
 /** A sales day the company does not take ("-" in `pull_days`). */

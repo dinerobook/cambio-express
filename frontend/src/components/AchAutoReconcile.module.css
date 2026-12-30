@@ -45,12 +45,18 @@
   gap: 0.4rem 1rem;
 }
 
+.pull {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+}
+
 .statusLine {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
-  margin-bottom: 0.75rem;
 }
 
 .table {
@@ -64,6 +70,21 @@
   border-bottom: 1px solid var(--db-border);
   text-align: left;
   white-space: nowrap;
+}
+
+.lead {
+  margin: 0;
+}
+
+/* Where a day is now sits beside it, or under it on a phone, so the
+   amounts never leave the screen. */
+.dayCell {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.15rem 1rem;
+  white-space: normal;
 }
 
 .table tfoot td {
@@ -92,6 +113,20 @@
   cursor: pointer;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.suggestion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  min-width: 0;
+}
+
+.suggestion > :first-child {
+  flex: 1 1 16rem;
+  min-width: 0;
 }
 
 .pill {

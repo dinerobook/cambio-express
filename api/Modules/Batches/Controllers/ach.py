@@ -22,13 +22,14 @@ from api.Modules.Auth.Controllers import get_principal
 from api.Modules.Auth.Services.principal import require_permission, resolve_store_scope
 from api.Modules.Batches.Models import ACHSchedule
 from api.Modules.Batches.Requests.ach import (
-    AchAcceptRequest, AchBankRow, AchDay, AchDayState, AchDayStatesResponse,
-    AchOwedResponse, AchOwedRow,
-    AchPart, AchPlLine, AchPullDetailResponse, AchPullKey, AchPullResponse, AchPullRow,
+    AchAcceptRequest, AchBankRow, AchDay, AchDayChoice, AchDayState, AchDayStatesResponse,
+    AchDaysSuggestion, AchOwedResponse, AchOwedRow,
+    AchPart, AchPlLine, AchPullDaysRequest, AchPullDetailResponse, AchPullKey,
+    AchPullResponse, AchPullRow,
     AchPullsResponse, AchRunResponse, AchSchedule, AchScheduleRequest,
     AchScheduleResponse, AchSetupResponse,
 )
-from api.Modules.Batches.Services import ach_auto, ach_calendar
+from api.Modules.Batches.Services import ach_auto, ach_calendar, ach_days
 from api.Modules.Batches.Services.ach_auto import AchError, PullView
 from api.Modules.Batches.Services.owed import owed_on
 
@@ -36,7 +37,7 @@ router = APIRouter()
 
 _STATUS_CODES = {"not_found": 404, "already_reconciled": 409,
                  "bank_row_taken": 409, "not_matched": 409, "in_use": 409,
-                 "duplicate": 409}
+                 "duplicate": 409, "day_taken": 409}
 
 
 def _fail(exc: AchError) -> HTTPException:
@@ -247,6 +248,9 @@ def pull_route(
     sched = ach_auto.find_schedule(db, sid, schedule_id)
     parts = ach_auto.parse_parts(sched.parts)
     _bank_day, first, last = ach_calendar.bank_window(day)
+    picker = ach_days.around(db, sid, [day])
+    done = view.pull is not None and view.pull.state in ach_days.DONE
+    found = picker.suggest_for(sched, day)
     return AchPullDetailResponse(
         pull=pull_row(view),
         days=[
@@ -258,6 +262,22 @@ def pull_route(
             )
             for f in view.figures
         ],
+        day_choices=[] if done else [
+            AchDayChoice(
+                day=c.day.isoformat(), has_book=c.figures.has_book,
+                total=to_dollars(c.cents), in_pull=c.in_pull, taken=c.taken,
+                pull_day=(ach_calendar.bank_window(c.run)[0].isoformat()
+                          if c.run is not None else None),
+            )
+            for c in picker.choices(sched, day)
+        ],
+        suggestion=AchDaysSuggestion(
+            scheduled_on=found.scheduled_on.isoformat(),
+            days=[d.isoformat() for d in found.days],
+            expected=to_dollars(found.expected_cents),
+            bank_amount=to_dollars(found.bank_cents),
+            bank_date=found.bank_date.isoformat(),
+        ) if found is not None else None,
         candidates=[
             AchBankRow(id=int(c.id), date=bank_date_for(c).isoformat(),
                        amount=to_dollars(abs(int(c.amount_cents))),
@@ -355,6 +375,31 @@ def unmatch_route(
            summary="bank row unmatched")
     db.commit()
     return _pull_answer(db, sid, schedule_id, day)
+
+
+@router.put("/ach/pull/days", response_model=AchPullResponse)
+def days_route(
+    body: AchPullDaysRequest,
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> AchPullResponse:
+    """The sales days the pull really took (a company late around a
+    holiday takes two pulls' days at once). Answers the pull that has the
+    days now: another one when none was left here."""
+    sid = _write_scope(db, claims)
+    schedule_id, day = _key(body)
+    wanted = sorted({parse_iso_day(d, field="days") for d in body.days})
+    try:
+        shown = ach_days.choose_days(db, sid, schedule_id, day, wanted)
+        sched = ach_auto.find_schedule(db, sid, schedule_id)
+    except AchError as exc:
+        raise _fail(exc)
+    _audit(db, claims, "change_days", target_id=f"schedule:{schedule_id}",
+           label=f"{sched.company} {sched.stream} {day.isoformat()}",
+           summary="days=" + (",".join(d.isoformat() for d in wanted)
+                              or f"none, moved to {shown.isoformat()}"))
+    db.commit()
+    return _pull_answer(db, sid, schedule_id, shown)
 
 
 @router.get("/ach/day", response_model=AchDayStatesResponse)

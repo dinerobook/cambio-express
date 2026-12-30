@@ -168,6 +168,36 @@ reaches (`LOOKBACK_DAYS`) are let go, so an old one is never lost.
 Unmatch's "no" keeps only the automatic matcher off a row: the
 person's picker still offers it.
 
+**A person says which days a pull took** (`Services/ach_days.py`,
+`PUT /batches/ach/pull/days`; owner, 2026-12-30). A company late around
+a holiday takes two pulls' days in one debit: the Monday pull after
+Christmas came out inside Tuesday's, which was then $16,054.95 off with
+nothing the store could do. The calendar and the matcher are as they
+were; this is the way out when the company does not keep to them.
+- **Only the days that differ from the calendar are kept**, on the
+  schedule (`ACHSchedule.moved_days`, "<sales day>:<scheduled run>",
+  NULL = none; choosing the calendar's own days keeps nothing).
+  Everything that asks which days a pull has goes through
+  `ach_auto.days_of` / `run_of` / `runs_of`, never `ach_calendar` with
+  `pull_days` alone: a new reader that skips them counts a day twice.
+- **Every sales day is in exactly one pull.** A day put in leaves its
+  old pull; a day left out goes back to its calendar pull or, when that
+  is this one or done, to the company's next one. A pull with no day
+  left did not run and is not listed.
+- **A done pull keeps its days** (reconciled, accepted, or covered by a
+  typed batch of its amount): 409 `already_reconciled` for its own,
+  `day_taken` for one of its days asked elsewhere. Unmatch it first.
+  Days too far from the pull are 422 `bad_days`.
+- The pull keeps its bank row and batch (dates and expected follow), and
+  reconciles at once when it now adds up; a small difference is still
+  answered by the person.
+- **Suggested, never moved by itself** (`Days.suggest`): when a run of
+  days in a row adds up to the bank row within the small difference (or
+  the tolerance), the popup and the Reconcile row offer it ("It covers
+  Dec 23 to Dec 28", `suggested_days`), on the empty pull beside it
+  too.
+- Moving a day never changes what is owed in all, nor the daily book.
+
 **On the P&L** (owner, 2026-12-15). An accepted pull that is off
 is bank money the daily book does not have (a $300 bonus the
 company kept off the pull). On Accept the person picks its line:
@@ -235,13 +265,17 @@ the linked sends.
 Every write route is audited (`audit_operator`, target type
 `ach_pull`); matches made by the sync are not audited one by one.
 
-**Not built (BACKLOG):** one bank debit split across several pulls,
+**Not built (BACKLOG):** one bank debit split across several pulls
+(two pulls of one company in one debit = put the days together, above),
 a bank account picker per schedule, a bank account shared by several
 stores.
 
 SPA: `frontend/src/components/AchAutoReconcile.tsx` (the calendar
 popup `AchScheduleModal`, opened from Settings → Money services, and
-the pull popup `AchPullModal`, opened from Reconcile),
+the pull popup `AchPullModal`, opened from Reconcile and from a batch
+DineroBook made; `AchPullByKey` when only the pull's key is known),
+`frontend/src/components/AchDays.tsx` (the day ticks and the suggested
+days in that popup),
 `frontend/src/components/ReconcileParts.tsx` (`NextStep`: the
 answers on a Reconcile row)
 and `frontend/src/components/AchDayPill.tsx` (the pill on each company
@@ -254,6 +288,8 @@ the small difference),
 `tests/Modules/Batches/test_ach_typed_batch.py` (typed beside the
 calendar, random stores: one batch a pull, whatever came first),
 `tests/Modules/Batches/test_ach_replan.py` (editing a schedule),
+`tests/Modules/Batches/test_ach_days.py` (which days a pull took, random
+picks: every day in one pull),
 `tests/Modules/Batches/test_owed.py` (owed to each company, random
 stores counted by hand),
 `frontend/src/components/AchAutoReconcile.test.tsx`,
