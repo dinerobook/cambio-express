@@ -10,7 +10,7 @@ line there is: their cost is what was typed, nothing is taken off it.
 Idempotent. A migration never imports application code.
 
 Revision ID: b8d2f6a4c1e9
-Revises: b8e4d2f7a9c3
+Revises: d5a9c3e7b1f4
 Create Date: 2026-12-29 20:00:00.000000
 
 """
@@ -23,7 +23,7 @@ from sqlalchemy import inspect
 
 # revision identifiers, used by Alembic.
 revision: str = 'b8d2f6a4c1e9'
-down_revision: Union[str, None] = 'b8e4d2f7a9c3'
+down_revision: Union[str, None] = 'd5a9c3e7b1f4'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
