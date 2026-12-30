@@ -48,7 +48,7 @@ table; a new card joins both.
 | 5 | An Employee, nothing changed on their role | today's work: the day's store sales, the register, today's transfers. No total of the store | `test_an_employee_keeps_todays_work_only` |
 | 6 | An Employee given the Monthly P&L | its card is on their Dashboard (before: Admins only) | `test_whoever_holds_the_pl_gets_the_tile` |
 | 7 | The Monthly P&L taken from someone, Admin or not | the card is gone at once, and its figures never leave the server | `test_admin_whose_access_removes_the_pl_gets_no_tile`, `test_revoking_the_pl_takes_the_tile_away_live` |
-| 8 | Neither Dashboard box (an Accountant) | no Dashboard: refused, and they land on the first page of their own menu | `test_an_accountant_has_no_dashboard`, `Gate: takes a role with no dashboard to its own first page` |
+| 8 | Neither Dashboard box (an Accountant) | no Dashboard: refused, and they land on the first page of their own menu | `test_an_accountant_has_no_dashboard`, `Gate: lands someone with no dashboard, %s, on their first page` |
 | 9 | A Dashboard box and no card's box | "Nothing to show yet", never a row of false zeros | `Dashboard.one: says so when none of the cards are theirs` |
 | 10 | Numbers, but not transfers (or batches, or the MSB daily book) | no "0 transfers", no "All clear", no "Pending": those cards are not there (before: false zeros) | `Dashboard.one: shows no zero for a card that is not theirs` |
 | 11 | ACH batches without transfers | the batches cards (before: hidden with transfers) | `test_each_box_shows_its_own_cards` |
