@@ -25,8 +25,8 @@ export interface LineDraft {
   /** Scanned, or typed by hand, and nobody asked yet what it is ("Next"
    *  does): no item, and no new one either. "" = that is known. */
   lookUp: "" | "scan" | "hand";
-  /** The UPC as the scanner read it: the same one again is one more,
-   *  however the price book writes it. */
+  /** The UPC as the scanner read it, where the price book writes it
+   *  another way: the same one again is one more. */
   scanned: string;
   /** The item's name; a new item's; what a charge is for. */
   name: string;
@@ -516,8 +516,12 @@ export function addScan(
       { ...had, quantity: added(had, times) }, ...now.filter((l) => l !== had),
     ];
   }
-  return [{ ...line, quantity: String(times), scanned: found.code }, ...now];
+  return [{
+    ...line, quantity: String(times), scanned: otherWay(found.code, line.code),
+  }, ...now];
 }
+
+const otherWay = (read: string, code: string) => (read === code ? "" : read);
 
 const added = (line: LineDraft, more: number) =>
   String(cents(num(line.quantity) + more) || "");
@@ -555,7 +559,7 @@ export function addRow(
     ...had, quantity: added(had, 1),
     // What a scanner reads is no vendor's number.
     lookUp: isWaiting(had) && by === "scan" ? "scan" : had.lookUp,
-  } : { ...blank(), code, scanned: code, lookUp: by, unit: "case", sentBack };
+  } : { ...blank(), code, lookUp: by, unit: "case", sentBack };
   return [row, ...lines.filter((l) => l !== had)];
 }
 
@@ -589,7 +593,7 @@ export function recoded(
   if (!line || code === line.code || code === line.scanned) return lines;
   const { told } = line;
   const next: LineDraft = {
-    ...blank(), key, code, scanned: code, lookUp: by, unit: "case",
+    ...blank(), key, code, lookUp: by, unit: "case",
     quantity: line.quantity, sentBack: line.sentBack,
     ...(isOwn(line) && ofPaper(line)),
     ...(line.itemId == null && {
@@ -633,7 +637,7 @@ export function lookedUp(
     const next: LineDraft = {
       ...inPlaceOf(line, fresh), ...(item == null && part),
       // Typed off the paper, it may have been the vendor's number.
-      scanned: line.lookUp === "scan" ? line.code : "",
+      scanned: line.lookUp === "scan" ? otherWay(line.code, fresh.code) : "",
     };
     const twin = now.find((l) => l.key !== key && l.sentBack === next.sentBack && (
       item != null ? l.itemId === item.id : isNew(l) && l.code === next.code));

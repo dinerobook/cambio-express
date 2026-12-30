@@ -48,6 +48,9 @@ vi.mock("../api/catalog", async (importOriginal) => {
     createInvoice: (...a: unknown[]) => createInvoice(...a),
     updateInvoice: (...a: unknown[]) => updateInvoice(...a),
     lookupScanCode: (...a: unknown[]) => lookupScanCode(...a),
+    // "Next" after the scanning: each as if it were asked alone.
+    lookupScanCodes: (codes: { code: string; by_hand: boolean }[], vendorId: number | null) =>
+      Promise.all(codes.map((c) => lookupScanCode(c.code, c.by_hand, vendorId))),
     createVendor: (...a: unknown[]) => createVendor(...a),
     purchasesChanged: (...a: unknown[]) => purchasesChanged(...a),
   };
@@ -388,72 +391,8 @@ describe("entering a paper invoice", () => {
   });
 });
 
+// (The scanning itself: InvoiceScanStep.test.tsx.)
 describe("step by step", () => {
-  it("scans everything first, only how many; then the list with the costs", async () => {
-    const user = start();
-    openPaper();
-    // First the paper alone, and how its items go in.
-    expect(screen.getByText("Step 1: what the paper says")).toBeInTheDocument();
-    expect(scanBox()).not.toBeVisible();
-    expect(screen.queryByLabelText(/Total on the paper/)).toBeNull();
-    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
-    typePaper();
-    await user.click(button(/^Scan/));
-    expect(scanBox()).toHaveFocus();
-    expect(screen.getByText("Nothing scanned yet")).toBeInTheDocument();
-    expect(screen.queryByLabelText(/Vendor/)).toBeNull();
-    for (const code of [COLA, COLA, COLA, MILK.pos_code, NEW]) await scan(user, code);
-    await waitFor(() => expect(lines()).toHaveLength(3));
-    expect(quantity("Cola 12oz")).toHaveValue("3");
-    expect(screen.queryByLabelText("Cola 12oz: Case cost")).toBeNull();
-    expect(lines().map((line) => /Case|Each/.exec(line.textContent ?? "")?.[0]))
-      .toEqual(["Case", "Each", "Case"]);
-    expect(screen.getByText("3 items").parentElement).toHaveTextContent("4 cases, 1 piece");
-
-    await user.click(button("Next: check the list"));
-    expect(screen.getByText("Step 3: check the list, then save")).toBeInTheDocument();
-    expect(costBox("Cola 12oz")).toHaveValue("20.40");
-    expect(box("Cola 12oz: Total cost")).toHaveValue("61.20");
-    expect(box("Vendor")).toHaveValue("3");
-    expect(button(`${NEW}: add as a new item`)).toBeInTheDocument();
-    await user.click(button("Save"));
-    await waitFor(() => expect(createInvoice.mock.calls[0][0]).toMatchObject({
-      vendor_id: 3, invoice_number: "INV-1",
-      lines: [{ new_code: NEW }, { item_id: 10 }, { item_id: 9, quantity: 3 }],
-    }));
-  });
-
-  it("a new item is told what it is while scanning, or put in by hand", async () => {
-    const user = start();
-    openPaper();
-    typePaper();
-    await user.click(button(/^Scan/));
-    expect(screen.getByText("Scan the first item")).toBeInTheDocument();
-    await scan(user, NEW);
-    await openItem(user, NEW);
-    let dialog = await popup();
-    await user.type(field(dialog, "Item name"), "Chips");
-    await user.selectOptions(field(dialog, "Department"), "4");
-    await user.type(field(dialog, "Retail price"), "2");
-    await user.click(dialog.getByRole("button", { name: "Done" }));
-    // Still scanning, and its button is where the cursor is.
-    await waitFor(() => expect(button("Chips: change")).toHaveFocus());
-    expect(button("Next: check the list")).toBeInTheDocument();
-    // One without a UPC on the paper.
-    await user.click(button("+ Add new item"));
-    dialog = await popup();
-    await user.type(field(dialog, "Item name"), "Lids");
-    await user.type(field(dialog, "UPC"), "55{Enter}");
-    await waitFor(() => expect(lines()).toHaveLength(2));
-    // How many of it, and Enter goes back to the scanning.
-    await waitFor(() => expect(quantity("Lids")).toHaveFocus());
-    await user.keyboard("6{Enter}");
-    expect(scanBox()).toHaveFocus();
-    await user.click(button("Next: check the list"));
-    expect(quantity("Lids")).toHaveValue("6");
-    expect(screen.getByText("1 new item to finish")).toBeInTheDocument();
-  });
-
   it("by hand there is the list at once", async () => {
     const user = start();
     openPaper();
@@ -472,11 +411,11 @@ describe("step by step", () => {
     await user.type(box("Invoice number"), "INV-1");
     pause();
     await user.keyboard(`${COLA}{Enter}`);
-    await waitFor(() => expect(quantity("Cola 12oz")).toHaveValue("1"));
+    expect(quantity(COLA)).toHaveValue("1");
     expect(scanBox()).toHaveFocus();
     // The number is as it was typed, and the vendor is asked for at Save.
     await user.click(button("Next: check the list"));
-    expect(box("Invoice number")).toHaveValue("INV-1");
+    expect(await screen.findByLabelText(/^Invoice number/)).toHaveValue("INV-1");
     await user.click(button("Save"));
     expect(screen.getByText("Pick the vendor first.")).toBeInTheDocument();
   });
@@ -487,46 +426,28 @@ describe("step by step", () => {
     typePaper();
     await user.click(button(/^Scan/));
     await scan(user, COLA);
-    await waitFor(() => expect(lines()).toHaveLength(1));
+    expect(lines()).toHaveLength(1);
     await user.click(button("Back"));
     expect(button(/^Scan/)).toHaveFocus();
     expect(screen.getByText("1 item")).toBeInTheDocument();
     expect(box("Invoice number")).toHaveValue("INV-1");
     await user.click(button(/^Scan/));
     await scan(user, COLA);
-    await waitFor(() => expect(quantity("Cola 12oz")).toHaveValue("2"));
+    expect(quantity(COLA)).toHaveValue("2");
     await user.click(button("Next: check the list"));
     // The whole page was there: back to the scanning, not to step one.
-    await user.click(button("Scan many at once"));
+    await waitFor(() => expect(costBox("Cola 12oz")).toHaveValue("20.40"));
+    expect(screen.queryByRole("button", { name: "Scan many at once" })).toBeNull();
+    await user.click(button("Back"));
     expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
     await user.click(button("Next: check the list"));
-    expect(quantity("Cola 12oz")).toHaveValue("2");
-  });
-
-  it("Next does not leave a scan behind that is on its way, or that failed", async () => {
-    let answerCola: (found: ScanLookup) => void = () => {};
-    lookupScanCode
-      .mockReturnValueOnce(new Promise((resolve) => { answerCola = resolve; }))
-      .mockRejectedValueOnce(new ApiError(500, "", null));
-    const user = start();
-    openPaper();
-    typePaper();
-    await user.click(button(/^Scan/));
-    await scan(user, COLA);
-    await scan(user, MILK.pos_code);
-    await user.click(button("Next: check the list"));
-    expect(lines()).toHaveLength(0);
-    answerCola(scanOf({ code: COLA, item: ITEM }));
     await waitFor(() => expect(costBox("Cola 12oz")).toHaveValue("20.40"));
-    await user.click(await screen.findByRole("button", { name: "Try again" }));
-    await waitFor(() => expect(quantity("Milk")).toHaveValue("1"));
+    expect(quantity("Cola 12oz")).toHaveValue("2");
   });
 
   it("asks once what a code is, however often it is scanned", async () => {
     const user = start();
-    openPaper();
-    typePaper();
-    await user.click(button(/^Scan/));
+    openNew();
     for (let n = 0; n < 5; n += 1) await scan(user, COLA);
     await waitFor(() => expect(quantity("Cola 12oz")).toHaveValue("5"));
     expect(lookupScanCode).toHaveBeenCalledTimes(1);
@@ -547,10 +468,10 @@ describe("step by step", () => {
     await scan(user, COLA);
     await user.click(button("Sent back"));
     await scan(user, MILK.pos_code);
-    await waitFor(() => expect(lines()).toHaveLength(2));
-    expect(screen.getByText("2 items").parentElement).toHaveTextContent("1 case1 piece sent back");
+    expect(lines()).toHaveLength(2);
+    expect(screen.getByText("2 items").parentElement).toHaveTextContent("Quantity 11 sent back");
     await user.click(button("Next: check the list"));
-    expect(lines()).toHaveLength(3);
+    await waitFor(() => expect(lines()).toHaveLength(3));
     expect(box("What the charge is for")).toHaveValue("Delivery");
   });
 
@@ -1590,25 +1511,29 @@ describe("for store use", () => {
     await waitFor(() => expect(createInvoice.mock.calls[0][0].lines).toHaveLength(1));
   });
 
-  it("is marked while scanning too: it stays in sight and is counted", async () => {
+  it("is marked in the list; back at the scanning it stays in sight and is counted", async () => {
     const user = start();
     openPaper();
     typePaper();
     await user.click(button(/^Scan/));
     await scan(user, COLA);
     await scan(user, NEW);
+    await user.click(button("Next: check the list"));
+    await waitFor(() => expect(costBox("Cola 12oz")).toHaveValue("20.40"));
     await openItem(user, NEW);
     const asked = await popup();
     expect(asked.getByText(/does the store use it itself\?/)).toBeInTheDocument();
     await user.click(asked.getByRole("button", { name: "For store use" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(mark()).toBeChecked();
+    await user.click(button("Back"));
     expect(lines()).toHaveLength(2);
     expect(quantity(NEW).closest("li")).toHaveTextContent("For store use");
-    expect(screen.getByText("2 items").parentElement).toHaveTextContent("2 cases");
-    // On with the next one, not into its quantity.
-    await waitFor(() => expect(scanBox()).toHaveFocus());
+    // Its UPC went when it stopped being an item.
+    expect(screen.queryByRole("button", { name: `Edit the UPC of ${NEW}` })).toBeNull();
+    expect(screen.getByText("2 items").parentElement).toHaveTextContent("Quantity 2");
     await user.click(button("Next: check the list"));
-    expect(mark()).toBeChecked();
+    await waitFor(() => expect(mark()).toBeChecked());
     expect(box("What it is")).toHaveValue(NEW);
   });
 

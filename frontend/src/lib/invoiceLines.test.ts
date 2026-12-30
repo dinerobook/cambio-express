@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 
+import type { ScanLookup } from "../api/catalog";
 import { ITEM, scanOf } from "../test/priceBookItem";
 import { invoiceLine as saved } from "../test/purchaseInvoice";
 import {
-  addScan, addsUpTo, asCameIn, asksPrice, asStoreUse, chargeLine, costOfOne, costsOfOne, explainGap,
-  invoiceSums, isNew, isUsed, lineAmount, lineBody, lineFromDetail, lineProblem,
-  lineTotal, needsCaseSize, newItemGap, newItemLines, patchNewItem, pieces,
-  linesFromDetail, priceNow, priceToKeep, putBack, signedPaper, signedTax, stepped, taxInItsBox,
+  addRow, addScan, addsUpTo, asCameIn, askedAs, asksPrice, asStoreUse, chargeLine, costOfOne,
+  costsOfOne, couldBeUpc, explainGap,
+  invoiceSums, isNew, isUsed, isWaiting, lineAmount, lineBody, lineFromDetail, lineProblem,
+  lineTotal, lookedUp, needsCaseSize, newItemGap, newItemLines, patchNewItem, pieces,
+  linesFromDetail, priceNow, priceToKeep, putBack, recoded, signedPaper, signedTax, stepped, taxInItsBox,
   withCaseSize, withCost, withDiscount, withPrice, withTotal, withUnit, type LineDraft,
 } from "./invoiceLines";
 import { gapWords } from "./invoiceWords";
@@ -769,5 +771,168 @@ describe("against the paper", () => {
       (cur, id) => addScan(cur, scanOf({ item: { ...ITEM, id } }), false), [],
     );
     expect(explainGap(lines, 20.4)).toBeNull();
+  });
+});
+
+// ── Only scanning, and "Next" (owner, 2026-12-30) ────────────
+
+const ROLL = "070000000036";
+const CAN = "070000000029";
+const CIGS = { ...ITEM, id: 10, pos_code: "070000000043", name: "Cigarettes", case_cost: 60, case_size: 10 };
+const row = (...codes: string[]) => codes.reduce<LineDraft[]>(
+  (all, code) => addRow(all, code, false, "scan"), []);
+/** "Next", where these are in the price book; all others are new. */
+const next = (lines: LineDraft[], known: Record<string, Partial<ScanLookup>> = {}) =>
+  lookedUp(lines, new Map(lines.filter(isWaiting).map((l) => [
+    askedAs(l), scanOf({ code: l.code, ...known[l.code] }),
+  ])));
+const COLA = { [ITEM.pos_code]: { item: ITEM } };
+
+describe("only scanning", () => {
+  it.each(["", "cola", "0", "0000", "00-00 0", "9".repeat(65), "https://a.b/01/" + "1".repeat(60)])(
+    "%j is no UPC", (text) => { expect(couldBeUpc(text)).toBe(false); });
+
+  it.each(["5", "012345678905", "0-12345-67890-5", "AB-1234", "9".repeat(64)])(
+    "%j may be one", (text) => { expect(couldBeUpc(text)).toBe(true); });
+
+  it("a row says nothing but its UPC: no item, and no new one either", () => {
+    const [line] = row(ROLL);
+    expect(line).toMatchObject({ code: ROLL, itemId: null, quantity: "1", unit: "case" });
+    expect([isWaiting(line), isNew(line), newItemLines([line]).length]).toEqual([true, false, 0]);
+    // Saved like that all the same, its UPC is not lost.
+    expect(lineBody(line)).toMatchObject({ item_id: null, new_code: ROLL, quantity: 1 });
+  });
+
+  it("the same UPC is one more of its usual unit, on a line it has already", () => {
+    const paid = { ...cola(), key: "paid" };
+    const single = { ...withUnit(cola(), "each"), key: "single" };
+    const [first, ...rest] = addRow([single, paid], ITEM.pos_code, false, "scan");
+    expect([first.key, first.quantity, first.unit]).toEqual(["paid", "2", "case"]);
+    expect(rest).toEqual([single]);
+    // An empty quantity is none yet.
+    expect(addRow([{ ...paid, quantity: "" }], ITEM.pos_code, false, "scan")[0].quantity).toBe("1");
+  });
+
+  it("scanned after it was typed, it is no vendor's number", () => {
+    const typed = addRow([], "7712", false, "hand");
+    expect(typed[0].lookUp).toBe("hand");
+    expect(addRow(typed, "7712", false, "scan")[0]).toMatchObject({ lookUp: "scan", quantity: "2" });
+    expect(addRow(row("7712"), "7712", false, "hand")[0].lookUp).toBe("scan");
+  });
+});
+
+describe("Next", () => {
+  it("fills what is known and marks what is new, in their places", () => {
+    const lines = next([...row(ROLL, ITEM.pos_code), ...row(CAN)], {
+      ...COLA, [CAN]: { register_item: { name: "CAN", department_id: 4, price: 5 } },
+    });
+    expect(lines.map((l) => [l.name, l.itemId, l.cost, isNew(l)])).toEqual([
+      ["Cola 12oz", 9, 20.4, false], ["", null, 0, true], ["CAN", null, 0, true]]);
+    expect(lines[2]).toMatchObject({ departmentId: 4, price: 5 });
+    expect(lines.some(isWaiting)).toBe(false);
+  });
+
+  it("two UPCs are never one line, whatever links them", () => {
+    const can = { ...ITEM, id: 21, pos_code: CAN };
+    const roll = { ...ITEM, id: 22, pos_code: ROLL, pack_of_item_id: 21, pack_units: 5 };
+    const known = [{}, { [CAN]: { item: can } }, { [CAN]: { item: can }, [ROLL]: { item: roll } }];
+    for (const one of known) {
+      expect(next(row(ROLL, CAN, CAN), one).map((l) => [l.code, l.quantity]))
+        .toEqual([[CAN, "2"], [ROLL, "1"]]);
+    }
+  });
+
+  it("an answer for another UPC, or none, leaves the row waiting", () => {
+    const lines = row(ROLL, CAN);
+    const said = new Map([[askedAs(lines[0]), scanOf({ code: CAN })]]);
+    expect(lookedUp(lines, said).map(isWaiting)).toEqual([false, true]);
+    expect(lookedUp(lines, new Map())).toEqual(lines);
+  });
+
+  it("a short and a long barcode of one item are one line, new or known", () => {
+    const [short, long] = ["04963406", "049000006346"];
+    for (const item of [null, { ...ITEM, pos_code: long }]) {
+      const lines = next(row(short, long, long), {
+        [short]: { code: long, item }, [long]: { code: long, item },
+      });
+      expect(lines.map((l) => [l.code, l.quantity])).toEqual([[long, "3"]]);
+      // Scanned again, either way: the same line.
+      expect(addRow(addRow(lines, short, false, "scan"), long, false, "scan"))
+        .toMatchObject([{ quantity: "5" }]);
+    }
+  });
+
+  it("a new item received and sent back is one item on two lines", () => {
+    const came = patchNewItem(next(row(ROLL)), ROLL, { name: "Roll", departmentId: 4, price: 9 });
+    const lines = next(addRow(came, ROLL, true, "scan"));
+    expect(lines.map((l) => [l.name, l.departmentId, l.price, l.sentBack])).toEqual([
+      ["Roll", 4, 9, true], ["Roll", 4, 9, false]]);
+  });
+
+  it("added to the price book since, the new item's line is that item", () => {
+    const first = next(row(ITEM.pos_code));
+    expect(isNew(first[0])).toBe(true);
+    const lines = next(addRow(withCost(first[0], 19) && [withCost(first[0], 19)],
+      ITEM.pos_code, true, "scan"), COLA);
+    expect(lines.map((l) => [l.itemId, l.cost, l.sentBack])).toEqual([[9, 20.4, true], [9, 19, false]]);
+  });
+
+  it("goods in the stock already say so, scanned again", () => {
+    const [line] = lookedUp(row(ITEM.pos_code), new Map([
+      [`scan ${ITEM.pos_code}`, scanOf({ item: ITEM })]]), new Set([9]));
+    expect(line.counted).toBe(true);
+  });
+});
+
+describe("a UPC that is put right", () => {
+  const right = (lines: LineDraft[], code: string) => recoded(lines, lines[0].key, code, "scan");
+
+  it("another UPC keeps what the paper says, and drops what the wrong item said", () => {
+    const wrong = withPrice([{
+      ...withDiscount(withCost(withCaseSize(cola(), "30"), 55), 5), quantity: "3",
+    }], cola(), 2.5);
+    const [line] = right([{ ...wrong[0], price: 2.5 }], CIGS.pos_code);
+    expect(line).toMatchObject({
+      code: CIGS.pos_code, itemId: null, name: "", price: 0, quantity: "3",
+      unit: "case", caseSize: "30", cost: 55, discount: 5, lookUp: "scan",
+    });
+    expect(next([line], { [CIGS.pos_code]: { item: CIGS } })[0]).toMatchObject({
+      itemId: 10, name: "Cigarettes", quantity: "3", caseSize: "30", cost: 55, discount: 5,
+    });
+    // Nothing typed: the other one's case and cost.
+    expect(next(right([cola()], CIGS.pos_code), { [CIGS.pos_code]: { item: CIGS } })[0])
+      .toMatchObject({ caseSize: "10", cost: 60 });
+  });
+
+  it("another UPC keeps the name a person typed for a new item", () => {
+    const known = { [ROLL]: { register_item: { name: "ROLL", department_id: 4, price: 9 } } };
+    const heard = next(row(ROLL), known);
+    // What the register calls the wrong one goes with it.
+    expect(right(heard, CAN)[0]).toMatchObject({ name: "", departmentId: null, price: 0 });
+    const typed = patchNewItem(heard, ROLL, { name: "Snuff", price: 5 });
+    expect(next(right(typed, CAN), {
+      [CAN]: { register_item: { name: "CAN", department_id: 2, price: 1 } },
+    })[0]).toMatchObject({ name: "Snuff", departmentId: 2, price: 5, code: CAN });
+  });
+
+  it("the same UPC, or the way it was scanned, changes nothing", () => {
+    const lines = next(row("04963406"), { "04963406": { code: "049000006346" } });
+    expect(right(lines, "049000006346")).toBe(lines);
+    expect(right(lines, "04963406")).toBe(lines);
+    expect(recoded(lines, "gone", ROLL, "scan")).toBe(lines);
+  });
+
+  it("two costs typed for one UPC stay two lines", () => {
+    const [a, b] = [withCost(cola(), 19), { ...withCost(cola(), 21), code: ROLL, itemId: 30 }];
+    const lines = next(recoded([a, b], b.key, ITEM.pos_code, "scan"), COLA);
+    expect(lines.map((l) => [l.itemId, l.cost])).toEqual([[9, 19], [9, 21]]);
+    // The same cost, or one of them typed: one line, and its cost.
+    for (const other of [withCost(cola(), 19), cola()]) {
+      const wrong = { ...other, code: ROLL, itemId: 30 };
+      for (const both of [[a, wrong], [wrong, a]]) {
+        expect(next(recoded(both, wrong.key, ITEM.pos_code, "scan"), COLA)
+          .map((l) => [l.itemId, l.cost, l.quantity])).toEqual([[9, 19, "2"]]);
+      }
+    }
   });
 });
