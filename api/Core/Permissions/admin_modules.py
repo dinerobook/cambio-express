@@ -103,7 +103,9 @@ _OPT_IN = frozenset({"check_desk", "register_day_book", "fuel_book"})
 # copy (2 s), so a permission check does not read the flags on every
 # call. The tests set 0.
 _TTL = float(os.environ.get("ADMIN_MODULES_CACHE_SECONDS", "2"))
-_cache: dict[int, tuple[float, frozenset[str], dict[str, bool]]] = {}
+_cache: dict[
+    int, tuple[float, frozenset[str] | None, dict[str, bool]]
+] = {}
 _lock = threading.Lock()
 
 
@@ -129,7 +131,11 @@ def clean_admin_boxes(raw: object) -> dict[str, bool]:
     }
 
 
-def _read_store(store_id: int) -> tuple[frozenset[str], dict[str, bool]]:
+def _read_store(
+    store_id: int,
+) -> tuple[frozenset[str] | None, dict[str, bool]]:
+    """The store's open switches (None: there is no such store) and
+    the Admin boxes the platform changed."""
     from api.Core.Database import SessionLocal
     from api.Modules.Billing.Services.feature_flags import (
         opt_in_flag_enabled, store_feature_enabled,
@@ -138,7 +144,7 @@ def _read_store(store_id: int) -> tuple[frozenset[str], dict[str, bool]]:
     with SessionLocal() as db:
         store = db.get(Store, int(store_id))
         if store is None:
-            return frozenset(), {}
+            return None, {}
         keys = set(RESOURCE_MODULE.values())
         return frozenset(
             key for key in keys
@@ -150,7 +156,9 @@ def _read_store(store_id: int) -> tuple[frozenset[str], dict[str, bool]]:
         ), clean_admin_boxes(store.admin_boxes)
 
 
-def _store_entry(store_id: int) -> tuple[frozenset[str], dict[str, bool]]:
+def _store_entry(
+    store_id: int,
+) -> tuple[frozenset[str] | None, dict[str, bool]]:
     now = time.monotonic()
     with _lock:
         hit = _cache.get(int(store_id))
@@ -164,7 +172,7 @@ def _store_entry(store_id: int) -> tuple[frozenset[str], dict[str, bool]]:
 
 def store_open_modules(store_id: int) -> frozenset[str]:
     """The module switches that are on for the store."""
-    return _store_entry(int(store_id))[0]
+    return _store_entry(int(store_id))[0] or frozenset()
 
 
 def store_admin_boxes(store_id: int) -> dict[str, bool]:
@@ -193,9 +201,13 @@ def closed_money_services(
     store_id: int, grants: set[tuple[str, str]],
 ) -> set[tuple[str, str]]:
     """The boxes of ``grants`` that belong to the money services of a
-    store that has them switched off."""
+    store that has them switched off (nobody switched anything off at a
+    store that is not there)."""
     theirs = {g for g in grants if RESOURCE_MODULE.get(g[0]) == MONEY_SERVICES}
-    if not theirs or MONEY_SERVICES in store_open_modules(int(store_id)):
+    if not theirs:
+        return set()
+    modules = _store_entry(int(store_id))[0]
+    if modules is None or MONEY_SERVICES in modules:
         return set()
     return theirs
 
