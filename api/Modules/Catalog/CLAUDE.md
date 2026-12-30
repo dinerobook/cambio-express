@@ -248,9 +248,10 @@ Margin %, Profit.
   the price makes as much of it again. The items of a group can have two
   prices in the price book (the register raises only what it sold), so a
   price nobody typed is never copied from one line to another.
-- One item, or one group, has one new price on the invoice or none: the
-  page keeps it on every line of them (`LineDraft.price`, 0 = none), also
-  on one that has that price already (`hasNewPrice` says which is new).
+- One item, or one group, has one new price on the invoice or none. The
+  page keeps it on EVERY line of them (`LineDraft.price`, 0 = none), also
+  on goods sent back or in the stock: `asksPrice` decides which show and
+  send it (`priceNow`, `isPriced`), never the figure itself.
 - No price on goods sent back, on a line that is in the stock, on what
   the cashier prices. Who has no `catalog.update` reads price and margin;
   the server drops one they send (`may_price`). A new item is priced by

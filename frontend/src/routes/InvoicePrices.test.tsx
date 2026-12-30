@@ -304,7 +304,18 @@ describe("InvoicePrices: a group the register gave two prices", () => {
     expect(both()).toEqual(["2.19", "2.19"]);
     // Only the lemon says it has a new one.
     expect(screen.getAllByText(/New price, was/)).toHaveLength(1);
-    expect((await save()).map((l) => l.new_price)).toEqual(expect.arrayContaining([null, 2.19]));
+    expect(document.body).toHaveTextContent(
+      "Every item of “20 oz soda” gets this price when you verify.");
+    expect((await save()).map((l) => l.new_price)).toEqual([2.19, 2.19]);
+  });
+
+  it("saved for the group, then sold at it: the others still get it", async () => {
+    open([{ ...GROUP, item_price: 2.49, new_price: 2.49 }]);
+    await ready();
+    expect(line()).toHaveTextContent("Every item of “20 oz soda” gets this price when you verify.");
+    expect(line()).not.toHaveTextContent("New price");
+    typed(screen.getByLabelText(`How many of ${COLA}`), "3");
+    expect(await save()).toMatchObject([{ new_price: 2.49 }]);
   });
 
   it("opened again, the price saved on the one is there on both", async () => {
@@ -621,6 +632,40 @@ describe("InvoicePrices: whose price it is", () => {
     await ready();
     expect(noBox("Retail price")).toBeNull();
     expect(line()).toHaveTextContent("Retail price $2.00");
+  });
+
+  it.each([
+    ["in the stock already", { in_stock: true }],
+    ["sent back", { is_return: true }],
+  ])("a scan with the cursor on one %s leaves the new price of its group", async (_what, over) => {
+    vi.useRealTimers();
+    open([
+      { ...GROUP, ...over },
+      { ...GROUP, item_id: 10, item_name: "Lemon 20oz", item_pos_code: "012345678912", new_price: 2.29 },
+    ], { was_verified: true });
+    await ready();
+    typed(box("Retail price", "Lemon 20oz"), "2.49");
+    const user = userEvent.setup({ delay: null });
+    await user.click(screen.getByLabelText(`How many of ${COLA}`));
+    pause();
+    await user.keyboard("041383090219{Enter}");
+    await waitFor(() => expect(callsTo(calls, `GET ${API}/products/lookup`)).toHaveLength(1));
+    expect(box("Retail price", "Lemon 20oz")).toHaveValue("2.49");
+    typed(box("Retail price", "Lemon 20oz"), "");
+    expect(box("Retail price", "Lemon 20oz")).toHaveValue("2.00");
+  });
+
+  it("one in the stock keeps its own price beside a new one of its group", async () => {
+    open([
+      { ...GROUP, in_stock: true },
+      { ...GROUP, item_id: 10, item_name: "Lemon 20oz", item_pos_code: "012345678912", new_price: 2.49 },
+    ], { was_verified: true });
+    await ready();
+    expect(line()).toHaveTextContent("Retail price $2.00");
+    // 48 at $2.00 and 48 at $2.49.
+    expect(document.body).toHaveTextContent(/Total retail\s*\$215\.52/);
+    typed(box("Retail price", "Lemon 20oz"), "");
+    expect(document.body).toHaveTextContent(/Total retail\s*\$192\.00/);
   });
 
   it("one that is in the stock already is read, not asked", async () => {

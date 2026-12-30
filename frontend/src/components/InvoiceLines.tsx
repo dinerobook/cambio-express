@@ -9,9 +9,9 @@ import { lookupScanCodes, type ScanLookup } from "../api/catalog";
 import { apiErrorMessage } from "../lib/api";
 import { fmtNumber, fmtQuantity } from "../lib/formatters";
 import {
-  addRow, addScan, asCameIn, asStoreUse, askedAs, chargeLine, costsOfOne, couldBeUpc,
+  addRow, addScan, asCameIn, asItWas, asStoreUse, askedAs, chargeLine, costsOfOne, couldBeUpc,
   isCharge, isNew, isUsed, isWaiting, lineName, lookedUp, MOST_LINES, newItemGap,
-  newItemLines, patchNewItem, priceNow, putBack, recoded, withPrice, type LineDraft,
+  newItemLines, patchNewItem, putBack, recoded, withPrice, type LineDraft,
   type NewItemPart,
 } from "../lib/invoiceLines";
 import { hasPermission } from "../lib/permissions";
@@ -246,16 +246,7 @@ export function InvoiceLines({
   const taken = useCallback((code: string, before: ScanStart | undefined) => {
     const at = document.activeElement?.closest<HTMLElement>("[data-line]")?.dataset.line;
     const was = before?.lines.find((l) => l.key === at);
-    if (before && was) {
-      // The price in its box is of its whole price group. (The box itself,
-      // put back by the scanner, says the same.)
-      const back = withPrice(now.current, was, priceNow(was), before.lines)
-        .map((l) => (l.key === at ? was : l));
-      // A new item came in and went back: it is one item on both lines.
-      put(isNew(was) ? patchNewItem(back, was.code, {
-        name: was.name, departmentId: was.departmentId, price: was.price,
-      }) : back);
-    }
+    if (was) put(asItWas(now.current, was));
     if (!onScan(code)) return false;
     // With the box of a UPC open it is that row's, wherever the cursor is.
     if (editing.current == null || seen.current !== "scan") return true;

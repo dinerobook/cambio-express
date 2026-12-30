@@ -5,7 +5,7 @@ import {
 import { usePriceGroups } from "../api/catalog";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import {
-  asksPrice, costOfOne, hasNewPrice, isCharge, isNew, isStoreUse, isUsed, lineAmount,
+  asksPrice, costOfOne, hasNewPrice, isCharge, isPriced, isNew, isStoreUse, isUsed, lineAmount,
   lineName, lineProblem, marginBefore, needsCaseSize, otherMargin, priceNow,
   priceToKeep, withCaseSize, withCost, withDiscount, withTotal, withUnit,
   type BuyUnit, type LineDraft, type NewItemGap,
@@ -318,7 +318,7 @@ function PriceBoxes({ line, one, gap, name, tooMuch, actions }: {
         )}
         <Makes line={line} one={one} />
       </div>
-      {(keep != null || hasNewPrice(line)) && !isNew(line) && (
+      {(keep != null || isPriced(line)) && !isNew(line) && (
         <div className={styles.reading}>
           <NewPrice line={line} />
           {keep != null && (
@@ -366,7 +366,11 @@ function Makes({ line, one }: { line: LineDraft; one: number }) {
 function NewPrice({ line }: { line: LineDraft }): ReactNode {
   const { groupId, groupName } = line.book;
   const groups = usePriceGroups(hasNewPrice(line) && groupId != null);
-  if (!hasNewPrice(line)) return null;
+  if (!hasNewPrice(line)) {
+    // It has that price already, the others of its group may not.
+    return isPriced(line) && groupId != null
+      ? <span>{t("invForm.groupPrice", { group: groupName })}</span> : null;
+  }
   const was = fmtMoney2(line.book.price ?? 0);
   const many = groups.data?.price_groups.find((g) => g.id === groupId)?.item_count ?? 0;
   return (

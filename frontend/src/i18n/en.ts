@@ -3979,6 +3979,7 @@ export const en = {
   "invForm.newPriceGroup.one": "New price, was {was}. The {count} item of “{group}” gets it when you verify.",
   "invForm.newPriceGroup.other": "New price, was {was}. All {count} items of “{group}” get it when you verify.",
   "invForm.newPriceAll": "New price, was {was}. Every item of “{group}” gets it when you verify.",
+  "invForm.groupPrice": "Every item of “{group}” gets this price when you verify.",
   "invForm.sums": "What this invoice costs and sells for",
   "invForm.totalRetail": "Total retail",
   "invForm.marginOfAll": "Margin of the invoice",

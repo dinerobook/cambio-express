@@ -3983,6 +3983,7 @@ export const es: Record<MessageKey, string> = {
   "invForm.newPriceGroup.one": "Precio nuevo, antes {was}. El {count} artículo de “{group}” lo toma cuando usted verifique.",
   "invForm.newPriceGroup.other": "Precio nuevo, antes {was}. Los {count} artículos de “{group}” lo toman cuando usted verifique.",
   "invForm.newPriceAll": "Precio nuevo, antes {was}. Todos los artículos de “{group}” lo toman cuando usted verifique.",
+  "invForm.groupPrice": "Todos los artículos de “{group}” toman este precio cuando usted verifique.",
   "invForm.sums": "Lo que cuesta y se vende esta factura",
   "invForm.totalRetail": "Venta total",
   "invForm.marginOfAll": "Margen de la factura",

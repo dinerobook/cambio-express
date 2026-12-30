@@ -4,8 +4,8 @@ import type { ScanLookup } from "../api/catalog";
 import { ITEM, scanOf } from "../test/priceBookItem";
 import { invoiceLine as saved } from "../test/purchaseInvoice";
 import {
-  addRow, addScan, addsUpTo, asCameIn, askedAs, asksPrice, asStoreUse, chargeLine, costOfOne,
-  costsOfOne, couldBeUpc, explainGap,
+  addRow, addScan, addsUpTo, asCameIn, asItWas, askedAs, asksPrice, asStoreUse, chargeLine, costOfOne,
+  costsOfOne, couldBeUpc, explainGap, hasNewPrice,
   invoiceSums, isNew, isUsed, isWaiting, lineAmount, lineBody, lineFromDetail, lineProblem,
   lineTotal, lookedUp, needsCaseSize, newItemGap, newItemLines, patchNewItem, pieces,
   linesFromDetail, priceNow, priceToKeep, putBack, recoded, signedPaper, signedTax, stepped, taxInItsBox,
@@ -449,7 +449,9 @@ describe("what the customer pays", () => {
     expect(withPrice(typed, typed[1], 0).map((l) => l.price)).toEqual([0, 0, 0]);
     // Not of one that is in the stock already.
     const counted = [lines[0], { ...lines[1], counted: true }];
-    expect(withPrice(counted, counted[0], 2.29).map((l) => l.price)).toEqual([2.29, 0]);
+    const both = withPrice(counted, counted[0], 2.29);
+    expect(both.map(priceNow)).toEqual([2.29, 1.99]);
+    expect(both.map((l) => lineBody(l).new_price)).toEqual([2.29, null]);
   });
 
   it("the group has the price of one of them, and it is said again there", () => {
@@ -457,7 +459,10 @@ describe("what the customer pays", () => {
     const lemon = inGroup(22, "Lemon 20oz");
     const raised = { ...inGroup(21, "Cola 20oz"), book: { ...lemon.book, price: 2.19 } };
     const lines = withPrice([raised, lemon], lemon, 2.19);
-    expect(lines.map((l) => lineBody(l).new_price)).toEqual([null, 2.19]);
+    expect(lines.map(hasNewPrice)).toEqual([false, true]);
+    // Both say it: the lemon may be taken off, and the others of the
+    // group are on no line.
+    expect(lines.map((l) => lineBody(l).new_price)).toEqual([2.19, 2.19]);
     expect(withPrice(lines, lines[0], 2.19).map(priceNow)).toEqual([2.19, 2.19]);
     expect(withPrice(lines, lines[0], 0).map(priceNow)).toEqual([2.19, 1.99]);
   });
@@ -499,75 +504,159 @@ describe("what the customer pays", () => {
       .toEqual([[24, "2", 2.29], [21, "1", 2.29]]);
   });
 
+  // Any order of things on one invoice, held against a hand count that is
+  // one number for the whole group: the price somebody typed, 0 = none.
+  const picker = (seed: number) => {
+    let n = seed;
+    return (many: number) => {
+      n = (n * 48271) % 2147483647;
+      return n % many;
+    };
+  };
+  type Undo = (lines: LineDraft[]) => LineDraft[];
+
   it("a price group has one new price or none, whatever is done in whatever order", () => {
-    // Three of a group; the register raised one and marked one down.
-    const OWN: Record<number, number> = { 21: 1.99, 22: 2.19, 23: 1.89 };
-    for (let seed = 1; seed <= 400; seed += 1) {
-      let n = seed;
-      const pick = (many: number) => {
-        n = (n * 48271) % 2147483647;
-        return n % many;
-      };
+    // Of one group: the register raised 22 and marked 23 down, the cashier
+    // types the price of 24, and 25 is in the stock already.
+    const OWN: Record<number, number | null> = { 21: 1.99, 22: 2.19, 23: 1.89, 24: null, 25: 1.99 };
+    const scan = (lines: LineDraft[], id: number, back: boolean) => addScan(lines, scanOf({
+      code: String(id),
+      item: {
+        ...ITEM, ...group, id, name: `Item ${id}`, pos_code: String(id),
+        price: OWN[id] ?? 0, price_required: OWN[id] == null,
+      },
+    }), back, 1, new Set([25]));
+    for (let seed = 1; seed <= 600; seed += 1) {
+      const pick = picker(seed);
       let lines: LineDraft[] = [];
-      let typed = 0; // the group's new price; 0 = none
-      let undo: (() => void) | null = null;
+      let typed = 0;
+      let undos: Undo[] = [];
       const did: string[] = [];
       const asked = () => lines.filter(asksPrice);
+      const at = (key: string) => lines.find((l) => l.key === key)!;
       for (let step = 0; step < 25; step += 1) {
+        const any = lines[pick(lines.length || 1)];
         const line = asked()[pick(asked().length || 1)];
-        const what = line ? pick(8) : 0;
-        if (what === 0) {
-          const id = 21 + pick(3);
+        const what = any ? pick(11) : 0;
+        if (what <= 1) {
+          const id = 21 + pick(5);
           did.push(`scan ${id}`);
-          if (!line) typed = 0;
-          lines = scanned(lines, id, { price: OWN[id] });
-        } else if (what <= 3) {
+          lines = scan(lines, id, pick(5) === 0);
+        } else if (what <= 4 && line) {
           // Typed key by key; the last key is what stands.
           const said = [0, 1.89, 1.99, 2.19, 2.49, priceNow(line)][pick(6)];
           did.push(`type ${said} on ${line.itemId}`);
           const start = lines;
           const showed = priceNow(line);
-          for (const key of [2, 2.1, said]) {
-            lines = withPrice(lines, lines.find((l) => l.key === line.key)!, key, start);
-          }
+          for (const key of [2, 2.1, said]) lines = withPrice(lines, at(line.key), key, start);
           if (said !== showed) typed = said === OWN[line.itemId!] ? 0 : said;
-        } else if (what === 4) {
-          did.push(`remove ${line.itemId}`);
-          const [before, at, was] = [lines, lines.indexOf(line), typed];
-          lines = lines.filter((l) => l !== line);
-          undo = () => {
-            const stayed = asked().some((l) => (
-              before.some((b) => b.key === l.key && asksPrice(b))));
-            if (!stayed && !(asked().length && typed)) typed = was;
-            lines = putBack(lines, before, [line], at);
-          };
         } else if (what === 5) {
+          did.push(`remove ${any.itemId}`);
+          const [before, place, was] = [lines, lines.indexOf(any), typed];
+          lines = lines.filter((l) => l !== any);
+          if (lines.length === 0) typed = 0;
+          undos.push((now) => {
+            const stayed = now.some((l) => before.some((b) => b.key === l.key));
+            if (!stayed) typed = was || typed;
+            return putBack(now, before, [any], place);
+          });
+        } else if (what === 6 && undos.length > 0) {
           did.push("undo");
-          undo?.();
-          undo = null;
-        } else if (what === 6 && asked().length > 1) {
-          // Sent back by mistake, another price meanwhile, and received.
-          did.push(`send back ${line.itemId}, type 2.59 and receive`);
-          lines = lines.map((l) => (l === line ? { ...l, sentBack: true } : l));
-          const other = asked()[0];
-          lines = withPrice(lines, other, 2.59);
-          typed = 2.59;
-          lines = asCameIn(lines, lines.find((l) => l.key === line.key)!);
+          [lines] = undos.splice(pick(undos.length), 1).map((back) => back(lines));
         } else if (what === 7) {
+          did.push(`send back ${any.itemId}`);
+          lines = lines.map((l) => (l === any ? { ...l, sentBack: true } : l));
+        } else if (what === 8) {
+          did.push(`receive ${any.itemId}`);
+          lines = asCameIn(lines, any);
+        } else if (what === 9) {
+          // The first digits of the next scan land in the box.
+          did.push(`scan with the cursor in ${any.itemId}`);
+          if (asksPrice(any)) lines = withPrice(lines, any, 7);
+          lines = scan(asItWas(lines, any), 21, false);
+        } else if (what === 10) {
           did.push("save and open");
-          // What nobody's line says is new is not saved.
-          if (asked().every((l) => OWN[l.itemId!] === typed)) typed = 0;
+          if (asked().length === 0) typed = 0; // no line that says it
           lines = linesFromDetail(lines.map((l) => saved({
             item_id: l.itemId, item_price: OWN[l.itemId!], new_price: lineBody(l).new_price,
-            item_price_group_id: 5, is_return: l.sentBack,
+            item_price_group_id: 5, is_return: l.sentBack, in_stock: l.counted,
           })));
-          undo = null;
+          undos = [];
         }
-        const says = asked().map((l) => [l.itemId, priceNow(l)]);
-        expect(says, `seed ${seed}: ${did.join(", ")}`)
-          .toEqual(asked().map((l) => [l.itemId, typed || OWN[l.itemId!]]));
+        const story = `seed ${seed}: ${did.join(", ")}`;
+        expect(lines.map((l) => [l.itemId, priceNow(l)]), story).toEqual(lines.map((l) => [
+          l.itemId, (asksPrice(l) && typed) || (OWN[l.itemId!] ?? 0),
+        ]));
+        expect(lines.map((l) => lineBody(l).new_price), story)
+          .toEqual(lines.map((l) => (asksPrice(l) && typed ? typed : null)));
+        // The foot: goods that go back are off at the group's new price.
+        const goesIn = asked().length > 0 ? typed : 0;
+        const retail = lines.reduce((sum, l) => {
+          const own = OWN[l.itemId!] ?? 0;
+          const sells = own > 0 && !l.counted ? goesIn || own : own;
+          return sum + (l.sentBack ? -1 : 1) * 24 * Number(l.quantity) * sells;
+        }, 0);
+        expect(invoiceSums(lines)?.retail ?? 0, story).toBeCloseTo(retail, 2);
       }
     }
+  });
+
+  it("a new item is one, with one name and price, whatever is done in whatever order", () => {
+    // The register sold it, under a name of its own.
+    const SOLD = { name: "SPRK 16", price: 8.99 };
+    const spark = unknown({ register_item: { ...SOLD, department_id: null } });
+    for (let seed = 1; seed <= 300; seed += 1) {
+      const pick = picker(seed);
+      let lines: LineDraft[] = [];
+      let is = SOLD;
+      const undos: Undo[] = [];
+      const did: string[] = [];
+      for (let step = 0; step < 20; step += 1) {
+        const any = lines[pick(lines.length || 1)];
+        const what = any ? pick(7) : 0;
+        if (what <= 1) {
+          did.push("scan");
+          lines = addScan(lines, spark, pick(2) === 0);
+        } else if (what === 2) {
+          const price = pick(4);
+          did.push(`type the price ${price}`);
+          lines = withPrice(lines, any, price);
+          is = { ...is, price };
+        } else if (what === 3) {
+          const name = ["", "Spark", "Spark 16oz"][pick(3)];
+          did.push(`name it "${name}"`);
+          lines = patchNewItem(lines, any.code, { name });
+          is = { ...is, name };
+        } else if (what === 4) {
+          did.push("remove");
+          const [before, place, was] = [lines, lines.indexOf(any), is];
+          lines = lines.filter((l) => l !== any);
+          if (lines.length === 0) is = SOLD;
+          undos.push((now) => {
+            if (!now.some((l) => before.some((b) => b.key === l.key))) {
+              is = { name: was.name || is.name, price: was.price || is.price };
+            }
+            return putBack(now, before, [any], place);
+          });
+        } else if (what === 5 && undos.length > 0) {
+          did.push("undo");
+          [lines] = undos.splice(pick(undos.length), 1).map((back) => back(lines));
+        } else if (what === 6) {
+          did.push("scan with the cursor in its price");
+          lines = addScan(asItWas(withPrice(lines, any, 7), any), spark, false);
+        }
+        expect(lines.map((l) => ({ name: l.name, price: l.price })),
+          `seed ${seed}: ${did.join(", ")}`).toEqual(lines.map(() => is));
+      }
+    }
+  });
+
+  it("two prices saved before the two were one group: the last, as at Verify", () => {
+    const one = { item_price_group_id: 5, item_price: 1.99 };
+    expect(linesFromDetail([
+      saved({ ...one, item_id: 21, new_price: 2.29 }),
+      saved({ ...one, item_id: 22, new_price: 2.49 }),
+    ]).map(priceNow)).toEqual([2.49, 2.49]);
   });
 
   it("an item of the group scanned later has the group's new price", () => {
@@ -578,7 +667,7 @@ describe("what the customer pays", () => {
     expect(lines.map((l) => [l.name, priceNow(l)])).toEqual([["Lemon 20oz", 2.29], ["Cola 20oz", 2.29]]);
   });
 
-  it("a price typed on goods that go back after all is nobody's", () => {
+  it("a price typed on goods that go back after all waits for goods that come", () => {
     const cola20 = inGroup(21, "Cola 20oz");
     const typed = withPrice([cola20], cola20, 12)[0];
     const back = withCost(typed, -20.4);
@@ -587,16 +676,14 @@ describe("what the customer pays", () => {
       ...ITEM, ...group, id: 22, name: "Lemon 20oz", pos_code: "22",
     } });
     const lines = addScan([back], lemon, false);
-    expect(lineBody(lines[0]).new_price).toBeNull();
-    // It came in after all: one price for the group, the one on the page.
-    expect(asCameIn(lines, back).map((l) => [l.sentBack, priceNow(l)]))
-      .toEqual([[false, 1.99], [false, 1.99]]);
+    // The goods that go back say none themselves.
+    expect(lines.map((l) => lineBody(l).new_price)).toEqual([12, null]);
+    expect(asCameIn(lines, lines[1]).map((l) => [l.sentBack, priceNow(l)]))
+      .toEqual([[false, 12], [false, 12]]);
+    // Another one typed meanwhile is the group's.
     const dearer = withPrice(lines, lines[0], 2.49);
     expect(asCameIn(dearer, dearer[1]).map((l) => lineBody(l).new_price)).toEqual([2.49, 2.49]);
-    // Alone, it has the one typed for it, whatever else goes back.
     expect(asCameIn([back], back).map(priceNow)).toEqual([12]);
-    const other = { ...inGroup(22, "Lemon 20oz"), sentBack: true, price: 9 };
-    expect(asCameIn([other, back], back).map(priceNow)).toEqual([9, 12]);
   });
 
   it("one that is in the stock already is so when it is scanned again", () => {
@@ -605,7 +692,7 @@ describe("what the customer pays", () => {
     expect(asksPrice(lines[0])).toBe(false);
     const other = withPrice([inGroup(21, "Cola 20oz")], inGroup(21, "Cola 20oz"), 2.29);
     const known = scanOf({ code: "22", item: { ...ITEM, ...group, id: 22, pos_code: "22" } });
-    expect(addScan(other, known, false, 1, new Set([22])).map((l) => l.price)).toEqual([0, 2.29]);
+    expect(addScan(other, known, false, 1, new Set([22])).map(priceNow)).toEqual([1.99, 2.29]);
     expect(addScan([], colaScan, false, 1, new Set([22]))[0].counted).toBe(false);
   });
 
@@ -633,6 +720,9 @@ describe("what an invoice comes to", () => {
       withTotal(chargeLine(false), 5), withTotal(chargeLine(false, true), 20),
     ];
     expect(invoiceSums(all)).toMatchObject({ cost: 20.4, retail: 47.76, left: 0 });
+    // One came in at a new price and one went back: nothing is sold.
+    const swap = addScan(addScan([], colaScan, false), colaScan, true);
+    expect(invoiceSums(withPrice(swap, swap[1], 2.49))).toMatchObject({ cost: 0, retail: 0 });
     // The discount is in the cost, the price typed in the retail.
     const typed = { ...withDiscount(goods[0], 2.4), price: 2 };
     expect(invoiceSums([typed])).toMatchObject({ cost: 36, retail: 96, margin: 62.5 });
@@ -835,7 +925,7 @@ describe("Next", () => {
   it("two UPCs are never one line, whatever links them", () => {
     const can = { ...ITEM, id: 21, pos_code: CAN };
     const roll = { ...ITEM, id: 22, pos_code: ROLL, pack_of_item_id: 21, pack_units: 5 };
-    const known = [{}, { [CAN]: { item: can } }, { [CAN]: { item: can }, [ROLL]: { item: roll } }];
+    const known: Record<string, Partial<ScanLookup>>[] = [{}, { [CAN]: { item: can } }, { [CAN]: { item: can }, [ROLL]: { item: roll } }];
     for (const one of known) {
       expect(next(row(ROLL, CAN, CAN), one).map((l) => [l.code, l.quantity]))
         .toEqual([[CAN, "2"], [ROLL, "1"]]);

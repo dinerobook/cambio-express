@@ -241,6 +241,23 @@ def test_the_price_of_a_group_is_every_items(client, h, vendor, day):
     assert [_price(client, h, i) for i in (cola, lime, water)] == [2.29, 2.29, 2]
 
 
+def test_a_group_price_the_register_gave_one_of_them_meanwhile(client, h, vendor, day):
+    """Typed for the group, not verified yet, and the cola sells at it."""
+    from api.Modules.Catalog.Models import PriceBookItem
+    cola, lime = (_add(client, h, code, cost=1.6) for code in "12")
+    _group(client, h, cola, lime)
+    line = _line(cola, 1, 1.8, new_price=2.29)
+    bill = _new(client, h, vendor, day(), line)
+    with db_session():
+        db.session.get(PriceBookItem, cola["id"]).price_cents = 229
+        db.session.commit()
+    assert [_price(client, h, i) for i in (cola, lime)] == [2.29, 2]
+    saved = _call(client, h, "put", f"/invoices/{bill['id']}", lines=[line], verify=True)
+    assert saved["prices_changed"] == 1
+    assert [_price(client, h, i) for i in (cola, lime)] == [2.29, 2.29]
+    assert _checks(client, h) == ([], [])
+
+
 @pytest.mark.parametrize("grouped", [False, True])
 def test_two_lines_of_one_item_have_one_price(client, h, vendor, day, grouped):
     """The page keeps them the same; the last one sent is taken."""
@@ -543,6 +560,16 @@ def test_a_deleted_item_comes_back_at_the_price_typed(client, h, vendor, day):
         ("1", 2.29), ("2", 2)]
     done = _put(client, h, bill, verify=True)
     assert [_price(client, h, {"id": x["item_id"]}) for x in done["lines"]] == [2.29, 2]
+
+
+def test_a_deleted_item_that_also_goes_back_has_one_price(client, h, vendor, day):
+    cola = _add(client, h, "1")
+    bill = _new(client, h, vendor, day(), _line(cola, 2, 1.5, new_price=2.29),
+                _line(cola, 1, 1.5, is_return=True))
+    _call(client, h, "delete", f"/items/{cola['id']}")
+    read = _call(client, h, "get", f"/invoices/{bill['id']}")["invoice"]
+    assert [(x["is_return"], x["new_price"]) for x in read["lines"]] == [
+        (False, 2.29), (True, 2.29)]
 
 
 def test_a_new_code_that_became_an_item_keeps_that_price(client, h, vendor, day):

@@ -244,28 +244,43 @@ export function costsOfOne(lines: LineDraft[]): Map<string, number | null> {
 
 // ── What the customer pays ───────────────────────────────────
 
-/** The price the item has once this invoice is verified; 0 = none yet,
- *  or the cashier types it. */
-export const priceNow = (l: LineDraft): number =>
-  (isNew(l) ? l.price : l.price || (l.book.price ?? 0));
-
 /** Its price is decided on this line. Not of goods sent back, nor of one
  *  that is in the stock already: its own page has it since. */
 export const asksPrice = (l: LineDraft) => !isCharge(l)
   && (isNew(l) || (!l.sentBack && !l.counted && l.book.price != null));
 
+/** The price the item has once this invoice is verified; 0 = none yet,
+ *  or the cashier types it. */
+export const priceNow = (l: LineDraft): number =>
+  (asksPrice(l) && l.price) || (l.book.price ?? 0);
+
+/** A price somebody typed for it, or for its price group. (Its own can be
+ *  that already: the register raises one item of a group alone.) */
+export const isPriced = (l: LineDraft) => !isNew(l) && asksPrice(l) && l.price > 0;
+/** Its item gets another price than it has. */
+export const hasNewPrice = (l: LineDraft) => isPriced(l) && l.price !== l.book.price;
+
 /** They have one price: the same item, or one price group. */
-const onePrice = (a: LineDraft, b: LineDraft) => a.itemId != null && b.itemId != null
-  && (a.itemId === b.itemId
+const onePrice = (a: LineDraft, b: LineDraft): boolean => {
+  if (isNew(a) || isNew(b)) return isNew(a) && isNew(b) && a.code === b.code;
+  return a.itemId != null && b.itemId != null && (a.itemId === b.itemId
     || (a.book.groupId != null && a.book.groupId === b.book.groupId));
+};
 
-/** Its item gets another price than it has. (The register can have raised
- *  one item of a price group alone, to what is typed for the others.) */
-export const hasNewPrice = (l: LineDraft) => !isNew(l) && asksPrice(l)
-  && l.price > 0 && l.price !== l.book.price;
+/** What is said once for all of them, on whichever line it is typed. It
+ *  is on EVERY line of them, also on goods sent back or in the stock,
+ *  which show and send no price: so none can bring back an old one. */
+const saidOnce = (l: LineDraft): Partial<NewItemPart> => (isNew(l)
+  ? { name: l.name, departmentId: l.departmentId, price: l.price }
+  : { price: l.price });
+const say = (lines: LineDraft[], of: LineDraft, said: Partial<NewItemPart>) =>
+  lines.map((l) => (onePrice(l, of) ? { ...l, ...said } : l));
 
-const setPrice = (lines: LineDraft[], of: LineDraft, price: number) =>
-  lines.map((l) => (!l.counted && onePrice(l, of) ? { ...l, price } : l));
+/** A line that comes among the others has the price that is on them. */
+function withTheirPrice(line: LineDraft, lines: LineDraft[]): LineDraft {
+  const other = lines.find((l) => l.key !== line.key && onePrice(l, line));
+  return other ? { ...line, price: other.price } : line;
+}
 
 /** Another retail price for this line's item, on every line it is about.
  *  Back to what the box said when the cursor came in (`start`: the lines
@@ -274,47 +289,42 @@ const setPrice = (lines: LineDraft[], of: LineDraft, price: number) =>
 export function withPrice(
   lines: LineDraft[], line: LineDraft, price: number, start = lines,
 ): LineDraft[] {
-  if (isNew(line)) return patchNewItem(lines, line.code, { price });
   const was = start.find((l) => l.key === line.key);
-  if (was && price > 0 && price === priceNow(was)) return setPrice(lines, line, was.price);
-  return setPrice(lines, line, price === line.book.price ? 0 : price);
+  const same = was != null && price > 0 && price === priceNow(was);
+  return say(lines, line, {
+    price: same ? was.price : price === line.book.price ? 0 : price,
+  });
 }
 
-/** The other lines that have its price. */
-const sharing = (lines: LineDraft[], line: LineDraft) => lines.filter((l) => (
-  l.key !== line.key && asksPrice(l) && onePrice(l, line)));
-
-/** A line that comes among the others has the price typed on them, never
- *  one that was typed on it before. */
-function withGroupPrice(line: LineDraft, lines: LineDraft[]): LineDraft {
-  const [other] = sharing(lines, line);
-  return other && !line.counted ? { ...line, price: other.price } : line;
-}
+/** A scan went into a box of this line: the line is what it was when the
+ *  scan began. */
+export const asItWas = (lines: LineDraft[], was: LineDraft): LineDraft[] =>
+  say(lines.map((l) => (l.key === was.key ? was : l)), was, saidOnce(was));
 
 /** Undo: these lines (`gone`) as they were, in their place if they are
- *  still there, else at `at`. `before` = the list they went from. Their
- *  price comes back with them, for all of their price group, unless
- *  somebody typed or took off another one since. */
+ *  still there, else at `at`. `before` = the list they went from. A line
+ *  of theirs that stayed has the last word on what is said once. One that
+ *  came later does not: a scan fills in what the register calls it. */
 export function putBack(
   lines: LineDraft[], before: LineDraft[], gone: LineDraft[], at: number,
 ): LineDraft[] {
+  const isGone = (l: LineDraft) => gone.some((g) => g.key === l.key);
   const lost = gone.filter((g) => !lines.some((l) => l.key === g.key));
   const rest = lines.map((l) => gone.find((g) => g.key === l.key) ?? l);
-  const all = [...rest.slice(0, at), ...lost, ...rest.slice(at)];
-  return gone.filter((g) => !isNew(g) && asksPrice(g)).reduce((cur, g) => {
-    const others = sharing(lines, g).filter((l) => !gone.some((o) => o.key === l.key));
-    const moved = others.find((l) => {
-      const then = before.find((b) => b.key === l.key);
-      return then ? then.price !== l.price : l.price > 0;
+  return gone.reduce((cur, g) => {
+    const others = lines.filter((l) => !isGone(l) && onePrice(l, g));
+    if (others.length === 0) return cur;
+    const theirs = saidOnce(others[0]);
+    const stayed = others.some((l) => before.some((b) => b.key === l.key));
+    return say(cur, g, stayed ? theirs : {
+      ...theirs, ...Object.fromEntries(Object.entries(saidOnce(g)).filter(([, v]) => v)),
     });
-    return setPrice(cur, g, (moved ?? g).price);
-  }, all);
+  }, [...rest.slice(0, at), ...lost, ...rest.slice(at)]);
 }
 
 /** Goods that were to go back came in after all. */
 export const asCameIn = (lines: LineDraft[], line: LineDraft): LineDraft[] =>
-  lines.map((l) => (l.key === line.key
-    ? withGroupPrice({ ...line, sentBack: false }, lines) : l));
+  lines.map((l) => (l.key === line.key ? { ...l, sentBack: false } : l));
 
 /** The margin it made before this invoice, in percent; null = not said
  *  by the price book, or no news any more. */
@@ -343,6 +353,14 @@ export function priceToKeep(
     : { margin, isGoal: line.book.goal != null, price };
 }
 
+/** What one of a line's sells for once this is verified. Goods that go
+ *  back show no price, and theirs is the new one of their group too. */
+function sellsAt(line: LineDraft, lines: LineDraft[]): number {
+  const goesWith = line.sentBack && !line.counted && line.book.price != null
+    && lines.find((l) => isPriced(l) && onePrice(l, line));
+  return goesWith ? goesWith.price : priceNow(line);
+}
+
 /** What the goods of an invoice cost and sell for. Delivery, a deposit
  *  and what the store uses itself are not sold; goods with no cost or no
  *  price are in neither (`left`: how many). A free case beside a paid
@@ -355,7 +373,7 @@ export function invoiceSums(lines: LineDraft[]): {
   const costs = costsOfOne(lines);
   let cost = 0, retail = 0, left = 0;
   for (const line of goods) {
-    const sells = pieces(line) * priceNow(line);
+    const sells = pieces(line) * sellsAt(line, lines);
     if (!(sells > 0) || (!(line.cost > 0) && costs.get(line.key) == null)) left += 1;
     else {
       cost += lineAmount(line);
@@ -492,7 +510,7 @@ function newLine(found: ScanLookup, sentBack: boolean): LineDraft {
 /** Added to the price book since its code was scanned: it is that item. */
 const withItem = (lines: LineDraft[], item: PriceBookItem) => lines.map((l) => (
   isNew(l) && l.code === item.pos_code
-    ? withGroupPrice(inPlaceOf(l, itemLine(item, l.sentBack)), lines) : l));
+    ? withTheirPrice(inPlaceOf(l, itemLine(item, l.sentBack)), lines) : l));
 
 /** What was scanned (`times`: that often) goes on top: one more on the
  *  line it has already, or a new line. `inStock`: the items a Verify of
@@ -505,7 +523,7 @@ export function addScan(
   const { item } = found;
   const now = item == null ? lines : withItem(lines, item);
   const line = item != null
-    ? withGroupPrice(itemLine(item, sentBack, inStock.has(item.id)), now)
+    ? withTheirPrice(itemLine(item, sentBack, inStock.has(item.id)), now)
     : withKnown(newLine(found, sentBack), now);
   const same = now.filter((l) => l.sentBack === sentBack && (
     item != null ? l.itemId === item.id : isNew(l) && l.code === found.code
@@ -624,7 +642,7 @@ export function lookedUp(
     const { item } = found;
     const now = item == null ? all : withItem(all, item);
     const fresh = item != null
-      ? withGroupPrice(itemLine(item, line.sentBack, inStock.has(item.id)), now)
+      ? withTheirPrice(itemLine(item, line.sentBack, inStock.has(item.id)), now)
       : withKnown(newLine(found, line.sentBack), now);
     // Received and sent back, a new item is one: what is said about it
     // there comes first, then what was typed here.
@@ -694,18 +712,19 @@ export function lineFromDetail(line: SavedLine): LineDraft {
   };
 }
 
-/** All of them: a price saved on one line of a price group is on each. */
+/** All of them. Two prices saved for one price group (it was made one
+ *  since): the last one, as at Verify (`put_prices`). */
 export function linesFromDetail(saved: SavedLine[]): LineDraft[] {
   const lines = saved.map(lineFromDetail);
-  return lines.map((line) => (isNew(line) || line.price > 0 ? line
-    : { ...line, price: sharing(lines, line).find((l) => l.price > 0)?.price ?? 0 }));
+  return lines.reduce((all, l) => (
+    l.price > 0 ? say(all, l, { price: l.price }) : all), lines);
 }
 
 export function lineBody(line: LineDraft): InvoiceLineWrite {
   const size = num(line.caseSize);
   const fresh = isNew(line);
   // Goods sent back, or in the stock already, say no price.
-  const priced = fresh ? line.price > 0 : hasNewPrice(line);
+  const priced = fresh ? line.price > 0 : isPriced(line);
   return {
     item_id: line.itemId,
     description: line.itemId == null ? line.name.trim() : "",
