@@ -22,9 +22,9 @@ giving someone transfers to type never gives them the month's money.
 | Card | Shown with | Store has |
 |---|---|---|
 | Monthly P&L, or Retail P&L at a store with no money services (first) | `monthly` View | – |
-| Sales today, yesterday, this month, 14 days, by hour, by period, Top departments, Recent transactions | numbers + `day_close` View | Day close |
+| Sales today, yesterday, this month, 14 days, by hour, By period, Top departments, Latest receipts | numbers + `day_close` View | Day close |
 | Store sales on the last day | `day_close` View, for someone without numbers | Day close |
-| Register: transactions, voids, refunds, fuel | `day_close` View | Day close |
+| Receipts, Total rung, Voided transactions, Refunds, Fuel | `day_close` View | Day close |
 | Purchases, and its column of By period | `purchases` View | Price book |
 | Clocked in now, and who | numbers + `time_clock` View | – |
 | Bank accounts | `bank_sync` View | Bank sync |
