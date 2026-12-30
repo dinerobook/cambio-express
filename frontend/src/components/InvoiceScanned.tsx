@@ -128,10 +128,10 @@ function UpcBox({ line, edit, actions }: {
   const wrong = `${line.key}-wrong`;
   return (
     <span className={styles.upcBox}>
-      <span className={styles.upc}>
+      <span className="ds-input-row">
         <Input
           type="text" value={edit.text} maxLength={80} autoFocus
-          className={styles.code} autoComplete="off" autoCorrect="off" spellCheck={false}
+          autoComplete="off" autoCorrect="off" spellCheck={false}
           aria-label={t("invForm.upcOf", { name: lineName(line) })}
           aria-invalid={edit.wrong || undefined}
           aria-describedby={edit.wrong ? wrong : undefined}
