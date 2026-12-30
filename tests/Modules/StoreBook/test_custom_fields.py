@@ -370,7 +370,7 @@ def test_a_switched_off_name_is_still_taken(client, admin):
 
 @pytest.mark.parametrize("name,column", [
     ("fuel SALES", "sales"), ("Taxable", "sales"), ("Opening balance", "sales"),
-    ("closing CASH", "tenders"), ("Purchases", "tenders"), ("Cards", "tenders"),
+    ("closing CASH", "tenders"), ("Cash purchases", "tenders"), ("Cards", "tenders"),
 ])
 def test_a_built_in_name_is_not_used_twice(client, admin, name, column):
     """Two rows of one name on one side: the same money typed twice."""
@@ -469,7 +469,7 @@ def test_a_line_the_register_makes_takes_another_name(client, test_store_id, adm
     set_store_modules(sid, REGISTER_DAY_FLAG)
     assert "paid_out_purchases" in _shown(_day(client, admin), "tenders")
     r = client.put(f"{BOOK}/accounts", headers=admin, json={
-        "payment_types": [{"code": "9", "place": "own", "name": "Purchases", "add": True}]})
+        "payment_types": [{"code": "9", "place": "own", "name": "Cash purchases", "add": True}]})
     assert r.status_code == 200, r.text
     with db_session():
         db.session.query(Department).filter_by(store_id=sid).delete()
@@ -482,10 +482,10 @@ def test_a_line_the_register_makes_takes_another_name(client, test_store_id, adm
         "departments": [{"department_id": dept_id, "line": "out"}]})
     assert r.status_code == 200, r.text
     names = [x["name"] for x in client.get(URL, headers=admin).json()["lines"] if x["custom"]]
-    assert sorted(names) == ["Closing cash 2", "Purchases payments"]
+    assert sorted(names) == ["Cash purchases payments", "Closing cash 2"]
     # Saved again, a second number of that name: the same line.
     r = client.put(f"{BOOK}/accounts", headers=admin, json={
-        "payment_types": [{"code": "10", "place": "own", "name": "Purchases", "add": True}]})
+        "payment_types": [{"code": "10", "place": "own", "name": "Cash purchases", "add": True}]})
     assert r.status_code == 200, r.text
     assert len([x for x in client.get(URL, headers=admin).json()["lines"] if x["custom"]]) == 2
 

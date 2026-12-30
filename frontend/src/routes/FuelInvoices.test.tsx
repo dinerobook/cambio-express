@@ -197,10 +197,10 @@ describe("Fuel invoices", () => {
       },
     }));
     renderRoute(<FuelInvoices />, { path: "/fuel/invoices" });
-    await userEvent.click(await screen.findByRole("button", { name: "Add invoice" }));
+    await userEvent.click(await screen.findByRole("button", { name: "+ Add invoice" }));
     const dialog = within(await screen.findByRole("dialog", { name: "Add invoice" }));
     await userEvent.type(dialog.getByLabelText("Net gallons of Regular"), "100");
-    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Add invoice" }));
     expect(await dialog.findByText("The fuel grades changed. Open the page again."))
       .toBeInTheDocument();
     expect(again).toHaveBeenCalledWith({ queryKey: ["fuel"], refetchType: "none" });
@@ -222,7 +222,7 @@ describe("Fuel invoices", () => {
     }));
     renderRoute(<FuelInvoices />, { path: "/fuel/invoices" });
     await userEvent.click(await screen.findByText("IN-958583"));
-    await userEvent.click(screen.getByRole("button", { name: "Add invoice" }));
+    await userEvent.click(screen.getByRole("button", { name: "+ Add invoice" }));
     const dialog = within(await screen.findByRole("dialog", { name: "Add invoice" }));
     await userEvent.type(dialog.getByLabelText("Net gallons of Regular"), "100");
     await act(async () => { land(); await waiting; });
@@ -251,7 +251,7 @@ describe("Fuel invoices", () => {
       "GET /api/v2/fuel/grades": () => { asked += 1; return { body: asked === 1 ? READY : GRADES }; },
     }));
     renderRoute(<FuelInvoices />, { path: "/fuel/invoices" });
-    await userEvent.click(await screen.findByRole("button", { name: "Add invoice" }));
+    await userEvent.click(await screen.findByRole("button", { name: "+ Add invoice" }));
     const dialog = within(await screen.findByRole("dialog"));
     await userEvent.type(dialog.getByLabelText("Net gallons of Regular"), "100");
     // Back on the window: the list is read again.
@@ -259,7 +259,7 @@ describe("Fuel invoices", () => {
     await waitFor(() => expect(asked).toBe(2));
     await userEvent.type(dialog.getByLabelText("Net gallons of Super"), "50");
     expect(dialog.getByLabelText("Net gallons of Regular")).toHaveValue(100);
-    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Add invoice" }));
     await waitFor(() => expect(callsTo(calls, "POST /api/v2/fuel/invoices")).toHaveLength(1));
     expect(callsTo(calls, "POST /api/v2/fuel/invoices")[0].body).toMatchObject({
       lines: [{ grade_id: -1, net_gallons: 100 }, { grade_id: -3, net_gallons: 50 }],

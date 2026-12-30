@@ -111,7 +111,8 @@ class Book:
 
 @pytest.fixture
 def book(client, test_store_id):
-    give_admin_boxes(test_store_id, "purchases.delete")
+    # The line is switched off as a field, on the Chart of accounts.
+    give_admin_boxes(test_store_id, "purchases.delete", "custom_fields.update")
     return Book(client, test_store_id)
 
 

@@ -6045,7 +6045,7 @@ export const es: Record<MessageKey, string> = {
   "fuel.grades.codeHint": "Exactamente como lo envía la caja, con los ceros de adelante.",
   "fuel.grades.name": "Nombre",
   "fuel.grades.namePlaceholder": "Diésel",
-  "fuel.grades.colNumber": "N.º de grado",
+  "fuel.grades.colNumber": "Número de grado",
   "fuel.grades.colMix": "Mezcla",
   "fuel.grades.kind": "Tanque o mezcla",
   "fuel.grades.kindHint": "Una mezcla se hace en la bomba y no tiene tanque propio.",

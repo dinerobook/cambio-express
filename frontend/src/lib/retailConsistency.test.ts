@@ -163,7 +163,9 @@ describe("Retail — one way on every page", () => {
   });
 
   it("counts on a tab through the kit, not in its name", () => {
-    expect(inMarkup(/<TabsButton[\s\S]*?<\/TabsButton>/g, (e) => /\{count\}/.test(e))).toEqual([]);
+    const tab = (k: string) => /\.tabs?\./.test(k);
+    expect(words.filter(tab).length).toBeGreaterThan(3);
+    expect(wrong((e, _s, k) => tab(k) && /\{(count|n)\}/.test(e))).toEqual([]);
   });
 
   it("says in the search box what it looks through", () => {
