@@ -1,8 +1,6 @@
 """RetailPL — what a vendor's invoice counts as.
 
-**Every invoice is on the statement once** (owner, 2026-12-29), and one
-function says where: ``stands``. Everything else here adds up what it
-says.
+**Every invoice is on the statement once** (owner, 2026-12-29):
 
 * Paid any other way, or not yet: from its first Verify, on its invoice
   date. What a person marked "For store use" (bags, cleaning) is an
@@ -37,41 +35,16 @@ STORE_USE = "store_use"
 @dataclass(frozen=True)
 class _Paper:
     """One invoice: the day it counts on and what it is made of."""
-    id: int
     day: date
     from_register: bool
     goods: int
     own: int
 
 
-@dataclass(frozen=True)
-class Stand:
-    """Where one invoice counts: its goods on ``line`` (INVOICES or
-    CASH), what the store uses itself on STORE_USE."""
-    id: int
-    day: date
-    line: str
-    goods: int
-    own: int
-
-    @property
-    def total(self) -> int:
-        return self.goods + self.own
-
-
-def counted_on(invoice: Any) -> Any:
-    """The day an invoice counts on."""
-    return case(
-        (invoice.paid_from_register.is_(True),
-         func.coalesce(invoice.paid_on, invoice.invoice_date)),
-        else_=invoice.invoice_date,
-    )
-
-
 def _papers(
     db: Session, store_id: int, start: date, end: date,
 ) -> list[_Paper]:
-    """The invoices that count on these days, the oldest first."""
+    """The invoices that count on these days."""
     from api.Modules.Catalog.Models import (
         PurchaseInvoice as Inv, PurchaseInvoiceLine as InvLine,
     )
@@ -83,73 +56,37 @@ def _papers(
         .filter(InvLine.store_id == store_id, InvLine.store_use.is_(True))
         .group_by(InvLine.invoice_id).subquery()
     )
-    day = counted_on(Inv)
+    day = case(
+        (Inv.paid_from_register.is_(True),
+         func.coalesce(Inv.paid_on, Inv.invoice_date)),
+        else_=Inv.invoice_date,
+    )
     return [
         _Paper(
-            id=int(number), day=on, from_register=bool(from_register),
+            day=on, from_register=bool(from_register),
             goods=int(total or 0) - int(used or 0), own=int(used or 0),
         )
-        for number, on, from_register, total, used in db.query(
-            Inv.id, day, Inv.paid_from_register, Inv.total_cents, own.c.cents,
+        for on, from_register, total, used in db.query(
+            day, Inv.paid_from_register, Inv.total_cents, own.c.cents,
         ).outerjoin(own, own.c.invoice_id == Inv.id).filter(
             Inv.store_id == store_id, day >= start, day <= end,
             Inv.paid_from_register.is_(True) | Inv.verified_at.isnot(None),
-        ).order_by(Inv.id)
+        )
     ]
 
 
-def _between(cents: int, whole: int) -> int:
-    """``cents``, held between nothing and ``whole``."""
-    return min(max(cents, min(whole, 0)), max(whole, 0))
-
-
-def _shares(wholes: list[int], part: int) -> list[int]:
-    """``part`` of what the papers of a day come to, to each paper: all
-    of its own when all of it counts, else the oldest first."""
-    if part == sum(wholes):
-        return wholes
-    out, so_far, given = [], 0, 0
-    for whole in wholes:
-        so_far += whole
-        now = _between(so_far, part)
-        out.append(now - given)
-        given = now
-    return out
-
-
-def stands(
-    db: Session, store_id: int, start: date, end: date,
-    cash: dict[date, CashDay],
-) -> list[Stand]:
-    """Where every invoice of these days counts. A day whose Cash
-    purchases (``cash``) come to its invoices or more holds the whole of
-    each. Of a day that comes to less, the goods are first: a person who
-    typed only the goods has the bags somewhere else."""
-    out: list[Stand] = []
-    drawer: dict[date, list[_Paper]] = defaultdict(list)
-    for paper in _papers(db, store_id, start, end):
-        if paper.from_register:
-            drawer[paper.day].append(paper)
-            continue
-        out.append(Stand(
-            paper.id, paper.day, INVOICES, paper.goods, paper.own))
-    for day, them in drawer.items():
-        bought = cash.get(day)
-        # None: saved while this page was read, so not here yet.
-        if bought is None or bought.off:
-            continue
-        goods, own = [p.goods for p in them], [p.own for p in them]
-        goods_part, own_part = sum(goods), sum(own)
-        if bought.counts < goods_part + own_part:
-            own_part = _between(bought.counts - goods_part, own_part)
-            goods_part = _between(bought.counts - own_part, goods_part)
-        out += [
-            Stand(paper.id, day, CASH, a, b)
-            for paper, a, b in zip(
-                them, _shares(goods, goods_part), _shares(own, own_part),
-            )
-        ]
-    return out
+def _used_of(bought: CashDay | None, them: list[_Paper]) -> int:
+    """What of a day's Cash purchases the store used itself. A day that
+    comes to its invoices or more holds the whole of each. Of a day that
+    comes to less, the goods are first: a person who typed only the goods
+    has the bags somewhere else."""
+    # None: saved while this page was read, so not here yet.
+    if bought is None or bought.off:
+        return 0
+    goods, own = sum(x.goods for x in them), sum(x.own for x in them)
+    if bought.counts >= goods + own:
+        return own
+    return max(bought.counts - goods, min(own, 0))
 
 
 def add_invoices(
@@ -158,24 +95,34 @@ def add_invoices(
     """Retail → Purchases on the statement. ``cash``: the days' Cash
     purchases; their line is on it already (``book.add_book``) and gives
     up what the store used itself."""
-    them = stands(db, store_id, out.d_from, out.d_to, cash)
+    goods: list[int] = []
+    own: list[int] = []
+    drawer: dict[date, list[_Paper]] = defaultdict(list)
+    for paper in _papers(db, store_id, out.d_from, out.d_to):
+        if paper.from_register:
+            drawer[paper.day].append(paper)
+            continue
+        goods.append(paper.goods)
+        own.append(paper.own)
+    papers = len([cents for cents in own if cents])
+    used = 0
+    for day, them in drawer.items():
+        if part := _used_of(cash.get(day), them):
+            used += part
+            papers += len([x for x in them if x.own])
     _name_the_others(db, store_id, out)
-
-    def line(key: str, amounts: list[int]) -> Line:
-        found = [cents for cents in amounts if cents]
-        return Line(
-            key=key, name="", amount_cents=sum(found), source="invoices",
-            count=len(found),
-        )
-
-    goods = line(INVOICES, [x.goods for x in them if x.line == INVOICES])
-    own = line(STORE_USE, [x.own for x in them])
-    if goods.amount_cents:
-        out.cost.append(goods)
-    if own.amount_cents:
-        out.expenses.append(own)
+    if sum(goods):
+        out.cost.append(Line(
+            key=INVOICES, name="", amount_cents=sum(goods), source="invoices",
+            count=len([cents for cents in goods if cents]),
+        ))
+    if sum(own) + used:
+        out.expenses.append(Line(
+            key=STORE_USE, name="", amount_cents=sum(own) + used,
+            source="invoices", count=papers,
+        ))
     for book in [x for x in out.cost if x.key == CASH]:
-        book.amount_cents -= sum(x.own for x in them if x.line == CASH)
+        book.amount_cents -= used
         if not book.amount_cents:
             out.cost.remove(book)
 
@@ -200,7 +147,4 @@ def _name_the_others(db: Session, store_id: int, out: RetailPL) -> None:
     ]
 
 
-__all__ = [
-    "CASH", "INVOICES", "STORE_USE", "Stand", "add_invoices", "counted_on",
-    "stands",
-]
+__all__ = ["CASH", "INVOICES", "STORE_USE", "add_invoices"]

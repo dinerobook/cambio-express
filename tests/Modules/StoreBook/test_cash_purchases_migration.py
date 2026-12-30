@@ -84,7 +84,7 @@ def test_a_number_somebody_typed_is_noted_and_nothing_moves(conn):
     _run(conn, "upgrade")
     assert _days(conn) == (held, NOTES)
     assert conn.execute(sa.text(
-        "SELECT amount_cents, invoices_then FROM retail_pl_figure",
+        "SELECT amount_cents, auto_then_cents FROM retail_pl_figure",
     )).all() == [(13_000, None)]
     # Run again it does nothing, also to a day that is behind by now.
     conn.execute(sa.text(
@@ -92,7 +92,7 @@ def test_a_number_somebody_typed_is_noted_and_nothing_moves(conn):
     _run(conn, "upgrade")
     assert _days(conn) == (held, NOTES)
     _run(conn, "downgrade")
-    assert "invoices_then" not in {
+    assert "auto_then_cents" not in {
         c["name"] for c in sa.inspect(conn).get_columns("retail_pl_figure")}
 
 

@@ -229,7 +229,6 @@ files = [
     "api/Modules/RetailPL/Services/entries.py",
     "api/Modules/RetailPL/Services/figures.py",
     "api/Modules/RetailPL/Services/fuel.py",
-    "api/Modules/RetailPL/Services/invoice_moves.py",
     "api/Modules/RetailPL/Services/invoices.py",
     "api/Modules/RetailPL/Services/money.py",
     "api/Modules/RetailPL/Services/shapes.py",

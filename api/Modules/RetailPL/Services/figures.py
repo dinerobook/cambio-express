@@ -13,10 +13,14 @@ halves of a month still add up to the month.
 **It never counts money twice.** When the line's money goes to another
 line later (the person types that bill, a bank row changes category),
 that part comes off the changed figure; with none of it left the figure
-is named under "Not counted". A line vendor invoices are on keeps what
-stood on it when the figure was given (``invoice_moves``): only that
-money can leave it, for another line or another month. One that came
-later was never in it.
+is named under "Not counted". On a line vendor invoices are on, an
+invoice may go to another line or month at any time (paid from the
+register after all, for store use). There the changed figure is never
+more than **what the line comes to by itself now, and what the person
+had put on top of it** (``_counting``), whatever was moved, corrected
+or deleted: nothing here follows an invoice. What it cannot know (that
+the 20.00 on top is in the invoice too by now) the person sees: the
+automatic amount stands beside the figure.
 """
 from __future__ import annotations
 
@@ -32,9 +36,6 @@ from api.Core.Database import one_row
 from api.Modules.RetailPL.Models import RetailPLBankLine, RetailPLFigure
 from api.Modules.RetailPL.Services.commission import (
     LOTTERY_ESTIMATE, OTHER_ESTIMATE, REAL_FIGURE,
-)
-from api.Modules.RetailPL.Services.invoice_moves import (
-    SECTION, Now, held_then, left_since, now_for,
 )
 from api.Modules.RetailPL.Services.invoices import CASH, INVOICES, STORE_USE
 from api.Modules.RetailPL.Services.money import categories
@@ -57,6 +58,8 @@ OWN_KEYS = (
 )
 
 ESTIMATES = (LOTTERY_ESTIMATE, OTHER_ESTIMATE)
+# The lines vendor invoices are on, and where they stand.
+INVOICE_LINES = {CASH: "cost", INVOICES: "cost", STORE_USE: "expenses"}
 
 WorkOut = Callable[[date, date], RetailPL]
 
@@ -115,10 +118,6 @@ def apply_figures(
     months: dict[date, RetailPL] = {}
     changes: list[tuple[RetailPLFigure, str, int, int]] = []
     names = _names(db, store_id)
-    now = now_for(db, store_id, [
-        (row.month, month_end(row.month), row.invoices_then)
-        for row in rows if row.invoices_then
-    ])
     aside: dict[str, int] = {}
     fuel: list[tuple[RetailPLFigure, FuelPart]] = []
     for row in rows:
@@ -140,15 +139,15 @@ def apply_figures(
         elif (found := _find(month, row.key)) is not None:
             changes.append((
                 row, found[0], found[1].amount_cents,
-                _counting(row, month, now),
+                _counting(row, month, found[1].amount_cents),
             ))
             continue
-        elif row.invoices_then is not None and (
-            rest := _counting(row, month, now)
-        ):
-            # The last of the line's money left it: what of the figure
-            # did not go with it to another line stays as it was said.
-            changes.append((row, SECTION[row.key], 0, rest))
+        elif row.auto_then_cents is not None and (
+            rest := _counting(row, month, 0)
+        ) > 0:
+            # The last invoice left the line: what the person had put on
+            # top stays.
+            changes.append((row, INVOICE_LINES[row.key], 0, rest))
             continue
         elif row.key in ESTIMATES and not _real_there(row.key, month):
             # The percent was taken off since; what was said stands.
@@ -185,26 +184,21 @@ def _real_there(key: str, month: RetailPL) -> bool:
     )
 
 
-def _counting(
-    row: RetailPLFigure, month: RetailPL, now: Now | None,
-) -> int:
+def _counting(row: RetailPLFigure, month: RetailPL, auto: int) -> int:
     """What of a changed figure still counts. A person said what the
     line's money comes to; the part another line counts since then (they
-    typed one of its bills, paid an invoice from the register) is off it,
-    so no bill counts twice."""
+    typed one of its bills) is off it, so no bill counts twice.
+    ``auto``: what the line comes to by itself now."""
     if row.key == LOTTERY_ESTIMATE:
         return _estimate_counting(row, month)
     figure = row.amount_cents
-    if figure > 0:
-        since = max(_moved(month, row.key) - row.moved_cents, 0)
-        figure = max(figure - since, 0)
-    gone = left_since(
-        row.invoices_then, now, row.key, row.month, month_end(row.month),
-    ) if row.invoices_then and now is not None else 0
-    # What leaves uses the figure up at most: it never turns it round.
-    if figure * gone > 0 and abs(gone) > abs(figure):
-        return 0
-    return figure - gone if figure else 0
+    if figure <= 0:
+        return figure
+    if row.auto_then_cents is not None:
+        on_top = max(figure - row.auto_then_cents, 0)
+        return min(figure, auto + on_top)
+    since = max(_moved(month, row.key) - row.moved_cents, 0)
+    return max(figure - since, 0)
 
 
 def _said_for(row: RetailPLFigure, month: RetailPL) -> tuple[int, int]:
@@ -306,13 +300,12 @@ def set_figure(
     if abs(cents) > MAX_CENTS:
         raise RetailPLError("That amount is too large.")
     auto = work_out(first, month_end(first))
-    there = (
-        auto.fuel if key == FUEL_COST else _find(auto, key)
-    ) is not None
+    found = _find(auto, key)
+    there = (auto.fuel if key == FUEL_COST else found) is not None
     # An estimate or an invoice line already changed stays on the page
     # after the money it stood for is gone, so it can still be changed.
     if not there and not (row is not None and (
-        key in ESTIMATES or row.invoices_then is not None
+        key in ESTIMATES or row.auto_then_cents is not None
     )):
         raise LookupError("That line is not on this month's statement.")
     if row is None:
@@ -321,9 +314,9 @@ def set_figure(
         ), amount_cents=cents)
     row.amount_cents, row.updated_by = cents, user_id
     row.moved_cents = _moved(auto, key)
-    row.invoices_then = held_then(
-        db, store_id, key, first, month_end(first),
-    )
+    row.auto_then_cents = (
+        found[1].amount_cents if found else 0
+    ) if key in INVOICE_LINES else None
     row.for_days = ",".join(
         str(day.day) for day, (cents, real) in sorted(auto.lottery_days.items())
         if real != cents

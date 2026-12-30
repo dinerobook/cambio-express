@@ -121,28 +121,29 @@ runs more). What the Retail P&L makes of them: the table after this one.
 
 # Every invoice is on the Retail P&L once
 
-One function says where an invoice's money is (`stands`,
-`RetailPL/Services/invoices.py`), and one file what of it leaves a
-figure somebody changed (`invoice_moves.py`). Below, what an invoice may
-do after a day was locked, or after somebody changed a figure on the
-statement by hand; `tests/Modules/RetailPL/test_invoice_once.py`.
+`RetailPL/Services/invoices.py` says on which line an invoice's money
+is. A figure somebody changed on one of those lines is what they said,
+and **never more than what the line comes to by itself now and what they
+had put on top of it** (`figures.py`, `_counting`). Below, what an
+invoice may do after a day was locked, or after a figure was changed;
+`tests/Modules/RetailPL/test_invoice_once.py`.
 
 | # | What happens | What is right | Test |
 |---|---|---|---|
-| 1 | "Vendor invoices" was changed to 160.00 with two in it, 100.00 and 50.00. The 100.00 turns out to be paid from the register | 60.00 + 100.00 on Cash purchases: still 160.00 | `test_money_that_leaves_a_changed_figure_comes_off_it_once` |
-| 2 | The other way round; a line marked for store use; its total corrected; paid by check | What went to another line comes off, once; a correction or another way of paying that keeps the line takes nothing off | `test_money_that_leaves_a_changed_figure_comes_off_it_once` |
-| 2b | More leaves than the figure says; the day it goes to has a smaller number typed | Nothing is left of the figure, never a minus; what counts on the other line comes off | `test_more_leaves_than_the_figure_says` `test_nothing_said_stays_nothing` `test_only_what_another_line_has_of_it_leaves` |
-| 2c | The register paid 200.00 out and Cash purchases was changed to 250.00; then the invoice of it is entered, or marked paid from the register: 100.00 goods, 100.00 for store use | 150.00 and 100.00: still 250.00, the same money | `test_a_days_cash_that_turns_out_to_be_bags_leaves_the_figure` |
-| 2d | The register paid 100.00 out and Cash purchases was changed to 120.00; the invoice beside it was a check, or December's | 120.00 stays (the day's cash did not change) and the 100.00 counts on its own line; where the register rang less than the invoice, the difference leaves | `test_a_day_whose_cash_stays_keeps_the_figure` `test_what_the_register_did_not_pay_leaves_with_the_invoice` `test_a_box_corrected_and_an_invoice_that_left_another_day` `test_two_on_one_day_and_only_one_of_them_went_elsewhere` |
-| 2e | Paid on another day of the month | On the line still: nothing leaves | `test_paid_on_another_day_it_is_on_the_line_still` |
-| 2f | Both lines were changed, and an invoice goes from one to the other | It leaves the one; the other is what the person said, with its automatic amount beside it | `test_a_line_a_person_changed_takes_nothing_new` |
-| 3 | The mark is taken off again | It leaves the changed "For store use", and is goods | `test_a_mark_taken_off_leaves_the_changed_store_use` |
-| 4 | An invoice that was there, but not on that line or in that month, comes to it | New money: the changed figure stays as it was said | `test_money_that_was_never_in_a_changed_figure_takes_nothing_off_it` |
-| 5 | The last invoice leaves the line, or the only one is deleted | What was said beyond it stays, changed or taken back like any other; with nothing left the figure is named under "Not counted" | `test_the_last_invoice_gone_the_rest_of_the_figure_stays` `test_the_only_invoice_deleted_the_figure_stays_as_it_was_said` `test_the_whole_figure_gone_it_is_named` |
+| 1 | "Vendor invoices" was changed to 160.00 with two in it, 100.00 and 50.00. The 100.00 turns out to be paid from the register | 60.00 (the 50.00 and the 10.00 put on top) + 100.00 on Cash purchases: still 160.00 | `test_money_that_leaves_a_changed_figure_comes_off_it_once` |
+| 2 | The other way round; a line marked for store use, or the mark taken off; its total corrected; paid by check | The same sentence: what the line has now and the 10.00 on top | `test_money_that_leaves_a_changed_figure_comes_off_it_once` `test_a_mark_taken_off_leaves_the_changed_store_use` `test_a_changed_store_use_is_never_more_than_its_line_either` |
+| 2b | A wrong invoice of 100.00: the figure is changed to 80.00, or to 120.00, and the invoice corrected to the same after it | 80.00, and 120.00: the figure was right already | `test_the_figure_first_and_the_invoice_after` |
+| 2c | The figure was made less than the line, and an invoice leaves | As it was said, and never more than the line has | `test_a_figure_made_less_is_never_more_than_its_line` `test_nothing_said_stays_nothing` |
+| 2d | The register paid 200.00 out and Cash purchases was changed to 250.00; then the invoice of it is entered: 100.00 goods, 100.00 for store use | 150.00 and 100.00: still 250.00, the same money | `test_a_days_cash_that_turns_out_to_be_bags_leaves_the_figure` `test_the_register_paid_it_and_the_paper_says_so_later` |
+| 2e | The register paid 100.00 out and Cash purchases was changed to 120.00; the invoice beside it was a check, or December's | 120.00 stays (the line has its 100.00 still) and the invoice counts on its own line; where the register rang less than the invoice, the difference leaves | `test_a_day_whose_cash_stays_keeps_the_figure` `test_what_the_register_did_not_pay_leaves_with_the_invoice` `test_on_a_day_whose_box_says_less_it_is_on_that_line_only` |
+| 2f | Paid on another day of the month; both lines were changed; ten things one after the other | The same sentence each time | `test_paid_on_another_day_it_is_on_the_line_still` `test_a_line_a_person_changed_takes_nothing_new` `test_whatever_happens_next_it_is_the_line_and_what_was_put_on_top` |
+| 4 | An invoice that was there, but not on that line or in that month, comes to it | New money: the changed figure stays as it was said, the automatic amount beside it is more | `test_money_that_was_never_in_a_changed_figure_takes_nothing_off_it` |
+| 5 | The last invoice leaves the line, or the only one is deleted | What was put on top of it stays, changed or taken back like any other; with nothing on top the figure is named under "Not counted" | `test_the_last_invoice_gone_the_rest_of_the_figure_stays` `test_the_only_invoice_deleted_what_was_put_on_top_stays` `test_what_was_put_on_top_of_store_use_stays_an_expense` `test_the_whole_figure_gone_it_is_named` |
 | 6 | An invoice of October, whose figure was changed, is paid from the register in November | It leaves October and is November's; the same when its date is corrected | `test_paid_in_another_month_it_leaves_the_changed_one` `test_register_cash_of_another_month_leaves_the_changed_one` `test_given_a_date_in_another_month_it_leaves_the_changed_one` |
-| 7 | A vendor's credit leaves the line | Its minus goes with it | `test_a_credit_that_leaves_a_changed_figure_gives_its_minus_back` |
-| 8 | The payment is undone, or the invoice is deleted | The figure counts as it was said | `test_a_deleted_paper_and_an_undone_payment_leave_the_figure_alone` |
-| 9 | The same bill was also typed by hand; a figure from before 2026-12-29 | Both come off; an old figure stays as it was said | `test_a_bill_typed_by_hand_and_a_paper_that_left_both_come_off` `test_a_figure_from_before_is_named_when_its_line_is_empty` |
+| 7 | A vendor's credit leaves the line; a month of credits only, with a figure below zero | The line comes to more, like with a new invoice: the figure stays, the automatic amount beside it says so. With nothing at all on the line it is named under "Not counted" | `test_a_credit_that_leaves_is_more_on_the_line_and_the_figure_stays` `test_a_month_of_credits_with_a_figure_below_zero` |
+| 7b | The figure is changed from 100.00 to 120.00, the invoice corrected to 120.00 after it, and then paid another way | 20.00 stays here and 120.00 is on the other line. The 20.00 was put on top, and nobody can tell from the lines that the invoice has it now; "Automatic: $0.00" stands beside it, and the person takes the figure back. Known and left so (2026-12-30): every rule that followed the invoice for it counted money twice elsewhere | `test_what_was_put_on_top_is_the_persons_to_take_back` |
+| 8 | The payment is undone; the invoice is deleted | As before; its money is gone from the figure too | `test_an_undone_payment_and_a_deleted_paper` |
+| 9 | A figure from before 2026-12-29 | Nobody noted what its line came to: it stays as it was said | `test_a_figure_from_before_is_named_when_its_line_is_empty` `test_a_figure_from_before_does_not_hide_that_its_line_is_less` `test_what_a_changed_line_came_to_is_kept` |
 | 10 | Paid from the register on a day already locked | The sheet stays, the statement counts it and names the day; no loss of it in over / short | `test_paid_from_the_register_on_a_day_already_locked` |
 | 11 | An invoice leaves a locked day, or goes to the next | Counted where it is now, not twice | `test_a_day_locked_with_an_invoice_that_left_it` `test_a_changed_figure_knows_what_a_locked_day_comes_to` |
 | 12 | The number on the locked day was typed | It is the day's | `test_a_number_typed_on_a_locked_day_is_the_days` |
