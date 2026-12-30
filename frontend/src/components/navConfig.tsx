@@ -1,5 +1,5 @@
 import { STORE_LOGIN_ROLES, canAccessWith } from "../lib/access";
-import { RETURNED_CHECKS_MODULE } from "../lib/storeModules";
+import { MONEY_SERVICES_MODULE } from "../lib/storeModules";
 import type { NavGroup, NavItem } from "./SlimSidebar";
 
 // Single source of truth for the SPA's primary navigation.  Both
@@ -43,6 +43,9 @@ export const CHECK_DESK_FLAG = "check_desk";
 export const REGISTER_DAY_FLAG = "register_day_book";
 // The fuel book: on in every Retail store, a store's switch turns it off.
 export const FUEL_FLAG = "fuel_book";
+// The rate board's page: money services, or a shop that bought it
+// (`enabled_module_flags` on the server answers both).
+export const TV_DISPLAY_FLAG = "tv_display";
 // The check cashing app's home: every page under it is that app.
 export const CHECK_HOME = "/check-cashing";
 export const CHECK_SETTINGS = "/check-cashing/settings";
@@ -70,10 +73,10 @@ export const NAV: NavGroup[] = [
   },
   {
     // MSB — everything the store does as a money services business:
-    // the MSB daily book, money transfers (module_money_services:
-    // transfers, the sender directory, ACH batches), returned checks
-    // and check cashing (their own switches: plenty of c-stores cash
-    // checks without sending transfers), and the MSB reports.
+    // the MSB daily book, money transfers, the sender directory, ACH
+    // batches, returned checks and the MSB reports, all with the money
+    // services module (owner, 2026-12-30: two modules); and check
+    // cashing, its own switch.
     // Store items carry roles: superadmin is the platform operator,
     // not a store, so store modules stay off their nav (they can
     // still reach any route directly for support).
@@ -82,27 +85,28 @@ export const NAV: NavGroup[] = [
     items: [
       {
         to: "/daily", label: "MSB daily book",
+        flag: MONEY_SERVICES_MODULE,
         roles: STORE_LOGIN_ROLES,
         icon: iconDaily(),
         desc: "MSB cash ledger and daily close-out.",
       },
       {
         to: "/transfers", label: "Transfers",
-        flag: "module_money_services",
+        flag: MONEY_SERVICES_MODULE,
         roles: STORE_LOGIN_ROLES,
         icon: iconTransfers(),
         desc: "Log and review money transfers.",
       },
       {
         to: "/customers", label: "Customers",
-        flag: "module_money_services",
+        flag: MONEY_SERVICES_MODULE,
         roles: STORE_LOGIN_ROLES,
         icon: iconCustomers(),
         desc: "Sender and recipient records.",
       },
       {
         to: "/return-checks", label: "Returned checks",
-        flag: RETURNED_CHECKS_MODULE,
+        flag: MONEY_SERVICES_MODULE,
         roles: STORE_LOGIN_ROLES,
         icon: iconReturnChecks(),
         desc: "Track bounced checks and recovery.",
@@ -122,6 +126,7 @@ export const NAV: NavGroup[] = [
         // Each business carries its own reports (owner, 2026-11-19).
         // The accountant sees this one too: it is their landing page.
         to: "/reports", label: "MSB reports",
+        flag: MONEY_SERVICES_MODULE,
         roles: STORE_LOGIN_ROLES,
         icon: iconReports(),
         desc: "Money-services analytics and exports.",
@@ -131,7 +136,7 @@ export const NAV: NavGroup[] = [
         // only for someone who may read batches but not the bank.
         to: "/batches", label: "ACH batches",
         hiddenWith: "bank_sync.read",
-        flag: "module_money_services",
+        flag: MONEY_SERVICES_MODULE,
         roles: STORE_LOGIN_ROLES,
         icon: iconBatches(),
         desc: "Every ACH batch, past and present.",
@@ -158,8 +163,9 @@ export const NAV: NavGroup[] = [
       {
         // On screen simply "Daily book" (owner, 2026-11-23); the MSB
         // group's book stays "MSB daily book", so the two never share
-        // a name.
+        // a name. Someone with only the Expenses box lands on that tab.
         to: "/store-book", label: "Daily book",
+        alt: ["/store-book/expenses"], also: ["/store-book"],
         roles: STORE_LOGIN_ROLES,
         flag: "module_day_close",
         icon: iconRegister(),
@@ -202,7 +208,7 @@ export const NAV: NavGroup[] = [
       },
       {
         // The store's profit and loss for any dates, fuel and store
-        // apart. The P&L's own rights, like the Monthly P&L.
+        // apart, with a box of its own.
         to: "/retail-pl", label: "Retail P&L",
         roles: STORE_LOGIN_ROLES,
         flag: "module_day_close",
@@ -311,7 +317,7 @@ export const NAV: NavGroup[] = [
         // profit on the Retail P&L.
         to: "/monthly", label: "Monthly P&L",
         roles: STORE_LOGIN_ROLES,
-        flag: "module_money_services",
+        flag: MONEY_SERVICES_MODULE,
         icon: iconRollup(),
         desc: "Profit and loss, month by month.",
       },
@@ -358,30 +364,36 @@ export const NAV: NavGroup[] = [
         icon: iconPriceBook(),
         desc: "Register numbers, types, tax and age limits.",
       },
-      // Every P&L category, built in and the store's own, with their
-      // sub-categories (owner, 2026-12-16). Replaced Monthly P&L ›
-      // Categories; for someone who may change the P&L.
+      // Every category of the Monthly P&L, built in and the store's
+      // own, with their sub-categories (owner, 2026-12-16); for someone
+      // who may change that P&L. Retail's names are the Chart of
+      // accounts' Expense categories (owner, 2026-12-30).
       {
         to: "/account/categories", label: "Categories",
         roles: STORE_LOGIN_ROLES,
+        flag: MONEY_SERVICES_MODULE,
         icon: iconRollup(),
         desc: "Income and expense categories for your P&L.",
       },
       // Which line each register department's sales go to: only where
-      // the register's day close is switched on. Its Custom fields tab
-      // (owner, 2026-12-29) is for every Retail store, for who holds
-      // its box.
+      // the register's day close is switched on. Its Custom fields and
+      // Expense categories tabs (owner, 2026-12-29/30) are for every
+      // Retail store, each for who holds its box.
       {
         to: "/account/chart-of-accounts", label: "Chart of accounts",
         roles: STORE_LOGIN_ROLES,
         flag: REGISTER_DAY_FLAG,
-        orWith: { flag: "module_day_close", perm: "custom_fields.update" },
+        orWith: {
+          flag: "module_day_close",
+          perms: ["custom_fields.update", "expense_categories.update", "expense_categories.delete"],
+        },
         icon: iconAccounts(),
         desc: "What shows on the Daily book, In or Out.",
       },
       // The customer-facing screens the store runs: the TV rate board.
       {
         to: "/tv-display", label: "TV display",
+        flag: TV_DISPLAY_FLAG,
         roles: STORE_LOGIN_ROLES,
         icon: iconDevice(),
         desc: "In-store rate board and pairing.",
@@ -596,7 +608,8 @@ export function filterNavForRole(
     if (i.roles && !i.roles.includes(role)) return false;
     if (!canAccessWith(identity, i.to)) return false;
     if (i.flag && !hasModule(i.flag)
-      && !(i.orWith && permissions.includes(i.orWith.perm) && hasModule(i.orWith.flag))) return false;
+      && !(i.orWith && hasModule(i.orWith.flag)
+        && i.orWith.perms.some((p) => permissions.includes(p)))) return false;
     if (i.hiddenWith && permissions.includes(i.hiddenWith)) return false;
     return true;
   };

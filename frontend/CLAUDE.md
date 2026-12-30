@@ -226,7 +226,9 @@ store's logins are Customers → Users (`api/Modules/Staff/CLAUDE.md`).
 A store's work is grouped by business: MSB (money services) and Retail
 (convenience store / gas station), each with its own reports
 (UI-STANDARDS §8); Reports holds the store's own (Monthly P&L, Data
-export, Audit log). A menu row, like a Dashboard card, shows to whoever
+export, Audit log). A page of one business carries that business's
+switch in `NAV` (`MONEY_SERVICES_MODULE`, `module_day_close`; owner,
+2026-12-30). A menu row, like a Dashboard card, shows to whoever
 holds its box, the Admin too (owner, 2026-12-30;
 `api/Modules/Dashboard/SCENARIOS.md`). A new page belongs to
 exactly one group: add the link there and the route's access row in

@@ -161,7 +161,7 @@ function Cards({ d }: { d: DashboardSummary }) {
   const accounts = d.stripe_accounts ?? [];
   const oldestBalance = accounts
     .flatMap((a) => (a.last_balance_as_of ? [a.last_balance_as_of] : [])).sort()[0];
-  const top = d.pl_month || d.sales || d.store_sales || d.purchases
+  const top = d.pl_month || d.retail_pl_month || d.sales || d.store_sales || d.purchases
     || d.clocked_in || accounts.length > 0;
   const msKpis = Object.values(kpis).some((v) => v !== null);
   const lists = d.recent_transfers || d.recent_batches || d.stripe_accounts;
@@ -174,6 +174,7 @@ function Cards({ d }: { d: DashboardSummary }) {
         {/* First, so the P&L is one click from sign-in (owner,
             2026-11-27). */}
         {d.pl_month && <PLMonthTile pl={d.pl_month} />}
+        {d.retail_pl_month && <PLMonthTile pl={d.retail_pl_month} retail />}
         {d.sales && (
           <>
             <KpiCard

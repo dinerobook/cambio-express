@@ -5,8 +5,8 @@ retail ka nahi ha toh admin ko srif msb ki permission milegi aur baki
 jo msb se link nahi jese users ya team jo bhi tha". A store's Admin
 holds every action of every permission area whose module the store
 has, plus every area that belongs to no module (people, settings,
-reports, the Monthly P&L, locking days); turning a module on or off
-for the store changes the Admin at once.
+reports, locking days); turning a module on or off for the store
+changes the Admin at once.
 
 Two exceptions (owner, 2026-12-10: "admin ka bolo ya owner ka role
 bolo toh woo super admin edit kar sake"; departments "add aur edit ki
@@ -39,8 +39,11 @@ RESOURCE_MODULE: dict[str, str] = {
     "batches": "module_money_services",
     "daily_book": "module_money_services",
     "money_services": "module_money_services",
-    # Returned checks and the check-cashing entries of the daily book.
-    "return_checks": "module_check_cashing",
+    "return_checks": "module_money_services",
+    # The Monthly P&L is the money services' one; Retail has its own.
+    "monthly": "module_money_services",
+    "month_close": "module_money_services",
+    "profit_split": "module_money_services",
     # The check cashing desk (opt-in while it is being built).
     "check_cashing": "check_desk",
     "check_cashing_manage": "check_desk",
@@ -56,15 +59,15 @@ RESOURCE_MODULE: dict[str, str] = {
     "departments": "module_day_close",
     "register_connection": "module_day_close",
     # The page's Departments and Payment types need the register feed
-    # too; its Custom fields do not.
+    # too; its Custom fields and Expense categories do not.
     "chart_of_accounts": "module_day_close",
     "custom_fields": "module_day_close",
     "fuel": "fuel_book",
     "fuel_setup": "fuel_book",
     "fuel_invoices": "fuel_book",
-    # Only the delete of a typed amount: the page itself is the
-    # Monthly P&L's box (``monthly``), which no module closes.
     "retail_pl": "module_day_close",
+    "expenses": "module_day_close",
+    "expense_categories": "module_day_close",
     # TV display belongs to no switch here: the add-on a store pays
     # for is ``Store.addons``, which its routes check themselves
     # (``addon_tv_display`` only shows the add-on for sale).
@@ -81,7 +84,8 @@ ADMIN_OFF_BY_DEFAULT: frozenset[tuple[str, str]] = frozenset({
     ("chart_of_accounts", "delete"),
     ("fuel_setup", "delete"),
     ("fuel_invoices", "delete"),
-    ("retail_pl", "delete"),
+    ("expenses", "delete"),
+    ("expense_categories", "delete"),
     ("catalog", "delete"),
     ("purchases", "delete"),
     ("custom_fields", "update"),

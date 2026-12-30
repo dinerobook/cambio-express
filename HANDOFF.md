@@ -24,7 +24,9 @@ changed since:
   formulas, the register feeding the Daily book (switch per store), the
   fuel book with invoices and payments, bank Reconcile
   with ACH matching, P&L categories.
-- **Live too:** the Retail P&L (switch per store).
+- **Live too:** the Retail P&L.
+- Money services and Retail are two modules, each with its own P&L and
+  its own names for it (2026-12-30).
 - **Next on retail:** the Daily book built from the chart.
 - Open work is in [`BACKLOG.md`](BACKLOG.md), the rules in `CLAUDE.md`.
 

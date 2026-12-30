@@ -70,6 +70,7 @@ from api.Modules.BankSync.Requests import (
     MatchedEntry,
     RowAchPull,
 )
+from api.Modules.BankSync.Services.categories import DAILY_GROUP, past_options
 from api.Modules.BankSync.Services import (
     DailyBookLockedError,
     TransactionDismissedError,
@@ -231,18 +232,23 @@ def list_categories_route(
     this — it must not carry its own slug list."""
     require_permission(claims, "bank_sync", "read")
     sid = resolve_store_scope(claims)
-    groups = [
-        BankCategoryGroup(
-            label=label,
-            posts_to_daily=(idx == 0),
-            options=[
-                BankCategoryOption(slug=slug, label=opt_label)
-                for slug, opt_label in options
-            ],
-        )
-        for idx, (label, options) in enumerate(bank_category_groups(db, sid))
-    ]
-    return BankCategoriesResponse(groups=groups)
+    groups = bank_category_groups(db, sid)
+
+    def options(pairs: list[tuple[str, str]]) -> list[BankCategoryOption]:
+        return [
+            BankCategoryOption(slug=slug, label=label) for slug, label in pairs
+        ]
+
+    return BankCategoriesResponse(
+        groups=[
+            BankCategoryGroup(
+                label=label, posts_to_daily=label == DAILY_GROUP,
+                options=options(pairs),
+            )
+            for label, pairs in groups
+        ],
+        past=options(past_options(db, sid, groups)),
+    )
 
 
 @router.get("/transactions", response_model=BankTransactionListResponse)

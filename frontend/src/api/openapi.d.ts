@@ -4761,6 +4761,106 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/expenses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Expenses Route
+         * @description What was typed for one month, newest first, and what an expense
+         *     can be for.
+         */
+        get: operations["expenses_route_expenses_get"];
+        put?: never;
+        /**
+         * Add Expense Route
+         * @description Add an expense or other income: the rent, the light bill.
+         */
+        post: operations["add_expense_route_expenses_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/expenses/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Categories Route */
+        get: operations["categories_route_expenses_categories_get"];
+        put?: never;
+        /** Add Category Route */
+        post: operations["add_category_route_expenses_categories_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/expenses/categories/{category_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Rename Category Route */
+        put: operations["rename_category_route_expenses_categories__category_id__put"];
+        post?: never;
+        /** Delete Category Route */
+        delete: operations["delete_category_route_expenses_categories__category_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/expenses/starting-categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Starting Categories Route
+         * @description The superadmin's names for the store's kind of shop, to tick.
+         */
+        get: operations["starting_categories_route_expenses_starting_categories_get"];
+        put?: never;
+        /** Add Starting Categories Route */
+        post: operations["add_starting_categories_route_expenses_starting_categories_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/expenses/{entry_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Change Expense Route */
+        put: operations["change_expense_route_expenses__entry_id__put"];
+        post?: never;
+        /** Delete Expense Route */
+        delete: operations["delete_expense_route_expenses__entry_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/feature-flags/{key}/stores/{store_id}": {
         parameters: {
             query?: never;
@@ -6248,49 +6348,6 @@ export interface paths {
         put: operations["bank_line_route_retail_pl_bank_lines__slug__put"];
         post?: never;
         delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/retail-pl/entries": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Entries Route
-         * @description What a person typed on these dates, newest first, and what an
-         *     amount can be for.
-         */
-        get: operations["entries_route_retail_pl_entries_get"];
-        put?: never;
-        /**
-         * Add Entry Route
-         * @description Type an amount on the statement: the rent, a fuel bill.
-         */
-        post: operations["add_entry_route_retail_pl_entries_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/retail-pl/entries/{entry_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Change Entry Route */
-        put: operations["change_entry_route_retail_pl_entries__entry_id__put"];
-        post?: never;
-        /** Delete Entry Route */
-        delete: operations["delete_entry_route_retail_pl_entries__entry_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -10295,12 +10352,16 @@ export interface components {
          * BankCategoriesResponse
          * @description GET /bank/categories — the store's category picker, grouped
          *     the way the operator should read it (daily book, monthly P&L,
-         *     other). The server is the only source of this list: the SPA
-         *     must not hard-code slugs.
+         *     Retail P&L, other; only the businesses the store does). The server
+         *     is the only source of this list: the SPA must not hard-code slugs.
+         *     ``past``: what rows and rules are still on and nobody can pick any
+         *     more, for its name only.
          */
         BankCategoriesResponse: {
             /** Groups */
-            groups?: components["schemas"]["BankCategoryGroup"][];
+            groups: components["schemas"]["BankCategoryGroup"][];
+            /** Past */
+            past: components["schemas"]["BankCategoryOption"][];
         };
         /**
          * BankCategoryGroup
@@ -10312,11 +10373,8 @@ export interface components {
             /** Label */
             label: string;
             /** Options */
-            options?: components["schemas"]["BankCategoryOption"][];
-            /**
-             * Posts To Daily
-             * @default false
-             */
+            options: components["schemas"]["BankCategoryOption"][];
+            /** Posts To Daily */
             posts_to_daily: boolean;
         };
         /** BankCategoryOption */
@@ -13329,9 +13387,8 @@ export interface components {
         };
         /**
          * DashboardPLMonth
-         * @description The month's profit tile (the Monthly P&L box): the Monthly P&L's
-         *     figures, or the Retail P&L's at a store with no money services
-         *     (``retail``; the income is then its gross profit).
+         * @description The month's profit on one of the two statements: the Monthly
+         *     P&L's, or the Retail P&L's (its income is then the gross profit).
          */
         DashboardPLMonth: {
             /** Days Entered */
@@ -13340,8 +13397,6 @@ export interface components {
             month: number;
             /** Net Profit */
             net_profit: number;
-            /** Retail */
-            retail: boolean;
             /** To Reconcile */
             to_reconcile: number | null;
             /** Total Expenses */
@@ -13369,6 +13424,7 @@ export interface components {
             /** Recent Transfers */
             recent_transfers: components["schemas"]["DashboardTransferRow"][] | null;
             register: components["schemas"]["RegisterActivityBlock"] | null;
+            retail_pl_month: components["schemas"]["DashboardPLMonth"] | null;
             sales: components["schemas"]["SalesBlock"] | null;
             store_sales: components["schemas"]["DaySales"] | null;
             /** Stripe Accounts */
@@ -14275,6 +14331,166 @@ export interface components {
             pull?: components["schemas"]["AchPullRow"] | null;
             /** Status */
             status: string;
+        };
+        /** ExpenseBuiltInRow */
+        ExpenseBuiltInRow: {
+            /**
+             * Section
+             * @enum {string}
+             */
+            section: "expense" | "income";
+            /**
+             * Slug
+             * @enum {string}
+             */
+            slug: "goods" | "fuel" | "lottery" | "bank_charges";
+        };
+        /** ExpenseCategoriesResponse */
+        ExpenseCategoriesResponse: {
+            /** Built In */
+            built_in: components["schemas"]["ExpenseBuiltInRow"][];
+            /** Rows */
+            rows: components["schemas"]["ExpenseCategoryRow"][];
+        };
+        /** ExpenseCategoryCreate */
+        ExpenseCategoryCreate: {
+            /** Name */
+            name: string;
+            /**
+             * Section
+             * @enum {string}
+             */
+            section: "expense" | "income";
+        };
+        /** ExpenseCategoryRename */
+        ExpenseCategoryRename: {
+            /** Name */
+            name: string;
+        };
+        /** ExpenseCategoryRow */
+        ExpenseCategoryRow: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /**
+             * Section
+             * @enum {string}
+             */
+            section: "expense" | "income";
+            /** Slug */
+            slug: string;
+            /** Used */
+            used: number;
+        };
+        /** ExpenseChangeRequest */
+        ExpenseChangeRequest: {
+            /** Amount Cents */
+            amount_cents: number;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /**
+             * New Name
+             * @default
+             */
+            new_name: string;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /** Paid By */
+            paid_by?: ("check" | "bank" | "card" | "cash") | null;
+            /**
+             * Section
+             * @enum {string}
+             */
+            section: "expense" | "income";
+            /**
+             * Slug
+             * @default
+             */
+            slug: string;
+            /** Version */
+            version: string;
+        };
+        /** ExpenseOption */
+        ExpenseOption: {
+            /** Name */
+            name: string;
+            /**
+             * Section
+             * @enum {string}
+             */
+            section: "expense" | "income";
+            /** Slug */
+            slug: string;
+        };
+        /** ExpenseRequest */
+        ExpenseRequest: {
+            /** Amount Cents */
+            amount_cents: number;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /**
+             * New Name
+             * @default
+             */
+            new_name: string;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /** Paid By */
+            paid_by?: ("check" | "bank" | "card" | "cash") | null;
+            /**
+             * Section
+             * @enum {string}
+             */
+            section: "expense" | "income";
+            /**
+             * Slug
+             * @default
+             */
+            slug: string;
+        };
+        /** ExpenseRow */
+        ExpenseRow: {
+            /** Amount Cents */
+            amount_cents: number;
+            /** Day */
+            day: string;
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Note */
+            note: string;
+            /** Paid By */
+            paid_by: ("check" | "bank" | "card" | "cash") | null;
+            /**
+             * Section
+             * @enum {string}
+             */
+            section: "expense" | "income";
+            /** Slug */
+            slug: string;
+            /** Version */
+            version: string;
+        };
+        /** ExpensesResponse */
+        ExpensesResponse: {
+            /** Options */
+            options: components["schemas"]["ExpenseOption"][];
+            /** Rows */
+            rows: components["schemas"]["ExpenseRow"][];
         };
         /** FeesVsTaxResponse */
         FeesVsTaxResponse: {
@@ -17691,7 +17907,7 @@ export interface components {
              * Book
              * @enum {string}
              */
-            book: "msb" | "store" | "";
+            book: "msb" | "";
             /** Booked On */
             booked_on: string | null;
             /** Bucket */
@@ -18967,8 +19183,6 @@ export interface components {
         };
         /** RetailPLChecks */
         RetailPLChecks: {
-            /** Bank On Monthly */
-            bank_on_monthly: boolean;
             /** Bank Rows Without Category */
             bank_rows_without_category: number;
             /** Cash Days Differ */
@@ -19002,47 +19216,6 @@ export interface components {
             gallons: number;
             /** Name */
             name: string;
-        };
-        /** RetailPLEntriesResponse */
-        RetailPLEntriesResponse: {
-            /** Options */
-            options: components["schemas"]["RetailPLOption"][];
-            /** Rows */
-            rows: components["schemas"]["RetailPLEntryRow"][];
-        };
-        /** RetailPLEntryRequest */
-        RetailPLEntryRequest: {
-            /** Amount Cents */
-            amount_cents: number;
-            /**
-             * Day
-             * Format: date
-             */
-            day: string;
-            /** New Name */
-            new_name?: string | null;
-            /**
-             * Note
-             * @default
-             */
-            note: string;
-            /** Slug */
-            slug: string;
-        };
-        /** RetailPLEntryRow */
-        RetailPLEntryRow: {
-            /** Amount Cents */
-            amount_cents: number;
-            /** Day */
-            day: string;
-            /** Id */
-            id: number;
-            /** Name */
-            name: string;
-            /** Note */
-            note: string;
-            /** Slug */
-            slug: string;
         };
         /** RetailPLFigureRequest */
         RetailPLFigureRequest: {
@@ -19110,7 +19283,7 @@ export interface components {
              * Reason
              * @enum {string}
              */
-            reason: "derived" | "subtotal" | "carried" | "fuel_invoices" | "lottery_line" | "typed" | "choice" | "paid_from_register" | "to_verify" | "changed" | "real_commission";
+            reason: "derived" | "subtotal" | "carried" | "fuel_invoices" | "lottery_line" | "typed" | "choice" | "paid_from_register" | "to_verify" | "changed" | "real_commission" | "money_services";
         };
         /** RetailPLLine */
         RetailPLLine: {
@@ -19136,18 +19309,6 @@ export interface components {
             key: string;
             /** Name */
             name: string;
-        };
-        /** RetailPLOption */
-        RetailPLOption: {
-            /** Name */
-            name: string;
-            /**
-             * Section
-             * @enum {string}
-             */
-            section: "cost" | "fuel" | "income" | "expense";
-            /** Slug */
-            slug: string;
         };
         /** RetailPLResponse */
         RetailPLResponse: {
@@ -20462,6 +20623,33 @@ export interface components {
         StarterTypesResponse: {
             /** Types */
             types: components["schemas"]["StarterType"][];
+        };
+        /** StartingCategoriesAdded */
+        StartingCategoriesAdded: {
+            /** Added */
+            added: number;
+        };
+        /** StartingCategoriesRequest */
+        StartingCategoriesRequest: {
+            /** Names */
+            names: string[];
+        };
+        /** StartingCategoriesResponse */
+        StartingCategoriesResponse: {
+            /** Rows */
+            rows: components["schemas"]["StartingCategoryRow"][];
+        };
+        /** StartingCategoryRow */
+        StartingCategoryRow: {
+            /** Have */
+            have: boolean;
+            /** Name */
+            name: string;
+            /**
+             * Section
+             * @enum {string}
+             */
+            section: "expense" | "income";
         };
         /**
          * StatusOkResponse
@@ -33578,6 +33766,366 @@ export interface operations {
             };
         };
     };
+    expenses_route_expenses_get: {
+        parameters: {
+            query: {
+                month: string;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpensesResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_expense_route_expenses_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExpenseRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    categories_route_expenses_categories_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpenseCategoriesResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_category_route_expenses_categories_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExpenseCategoryCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rename_category_route_expenses_categories__category_id__put: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                category_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExpenseCategoryRename"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_category_route_expenses_categories__category_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                category_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    starting_categories_route_expenses_starting_categories_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StartingCategoriesResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_starting_categories_route_expenses_starting_categories_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartingCategoriesRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StartingCategoriesAdded"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_expense_route_expenses__entry_id__put: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                entry_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExpenseChangeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_expense_route_expenses__entry_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                entry_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     upsert_override_route_feature_flags__key__stores__store_id__put: {
         parameters: {
             query?: never;
@@ -36636,153 +37184,6 @@ export interface operations {
                 "application/json": components["schemas"]["RetailPLBankLineRequest"];
             };
         };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    entries_route_retail_pl_entries_get: {
-        parameters: {
-            query?: {
-                from?: string | null;
-                to?: string | null;
-            };
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RetailPLEntriesResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    add_entry_route_retail_pl_entries_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RetailPLEntryRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    change_entry_route_retail_pl_entries__entry_id__put: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                entry_id: number;
-            };
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RetailPLEntryRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["OkResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    delete_entry_route_retail_pl_entries__entry_id__delete: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                entry_id: number;
-            };
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

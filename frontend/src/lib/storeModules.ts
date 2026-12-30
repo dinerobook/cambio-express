@@ -2,7 +2,7 @@ import type { MessageKey } from "../i18n";
 
 // A store's work in four parts (and its emails), the way its sidebar groups it
 // (owner, 2026-12-04): MSB (money services), Retail (convenience
-// store / gas station), Money (bank and P&L, used by both) and Store
+// store / gas station), Money (the bank and the Monthly P&L) and Store
 // (people, settings and reports, for every store). Each part names
 // its permission areas (`resources`, api/Core/Permissions) and its
 // modules, add-ons and flags (`features`, the keys of
@@ -11,13 +11,10 @@ import type { MessageKey } from "../i18n";
 // tab per part with that part's switches and permissions together.
 
 /** The switch that gives a store its MSB work: the MSB group of the
- *  sidebar and Store settings → Money services. */
+ *  sidebar (returned checks too), the MSB reports, the Monthly P&L with
+ *  its categories, and Store settings → Money services. Off, none of it
+ *  shows; on again, it is back with what it held (owner, 2026-12-30). */
 export const MONEY_SERVICES_MODULE = "module_money_services";
-
-/** The switch that gives a store its returned checks: the Returned
- *  checks page, the check-cashing lines of the MSB daily book and the
- *  default returned check fee on Store settings → Money services. */
-export const RETURNED_CHECKS_MODULE = "module_check_cashing";
 
 export type StoreModuleKey = "msb" | "retail" | "money" | "store" | "emails";
 
@@ -44,7 +41,8 @@ export const STORE_MODULE_GROUPS: StoreModuleGroup[] = [
     title: "perm.groupRetail",
     resources: [
       "day_close", "catalog", "purchases", "purchases_verify", "departments",
-      "chart_of_accounts", "custom_fields", "retail_pl", "fuel", "fuel_invoices", "fuel_setup",
+      "chart_of_accounts", "custom_fields", "expenses", "expense_categories", "retail_pl",
+      "fuel", "fuel_invoices", "fuel_setup",
       "register_connection",
     ],
     features: [

@@ -94,6 +94,9 @@ def _register_routers(app: FastAPI) -> None:
     # The store's retail profit and loss, read from its books.
     from api.Modules.RetailPL.Controllers import router as retail_pl_router
     app.include_router(retail_pl_router)
+    # The Daily book's Expenses tab, and the names it uses.
+    from api.Modules.RetailPL.Controllers.expenses import router as expenses_router
+    app.include_router(expenses_router)
 
     from api.Modules.Catalog.Controllers import router as catalog_router
     app.include_router(catalog_router)

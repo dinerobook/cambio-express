@@ -14,8 +14,8 @@ are moved into them ONCE, with exactly the access they had:
   (``_resolve_grants("employee", store)``: the store's own settings
   over the platform defaults). Every employee who followed that row
   (no saved role, no access of their own) is given it.
-* ``Accountant`` holds the accountant's fixed set (Reports and the
-  Monthly P&L, view only). Every accountant login becomes an
+* ``Accountant`` holds the accountant's fixed set (Reports, each
+  business's P&L and the Retail expenses, view only). Every accountant login becomes an
   ``employee`` login with that role; their route list is no longer
   needed because every store route asks a box (Auth INVARIANTS).
 * Someone with access of their own ("Custom access") keeps it as it

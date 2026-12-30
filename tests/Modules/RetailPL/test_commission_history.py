@@ -247,16 +247,13 @@ def test_two_departments_sharing_a_refund_line():
 
 
 def _named_income(sid, name, cents, how):
-    from api.Modules.Monthly.Services.custom_categories import create_category
-    from api.Modules.RetailPL.Services.entries import named_category
-    if how == "typed":
-        slug, _made = named_category(db.session, sid, "new_income", name)
-        db.session.commit()
-        _typed(sid, slug, cents)
-        return
-    slug = create_category(db.session, sid, name, "income").slug
+    from api.Modules.RetailPL.Services.entries import named
+    slug, _made = named(db.session, sid, name, "income", user_id=None)
     db.session.commit()
-    _bank(sid, slug, cents)
+    if how == "typed":
+        _typed(sid, slug, cents)
+    else:
+        _bank(sid, "rec_lottery" if slug == "lottery" else slug, cents)
 
 
 @pytest.mark.parametrize("how", ["typed", "bank"])

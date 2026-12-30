@@ -25,7 +25,7 @@ import { TEST_ADMIN } from "../test/setup";
 
 const accountant = {
   role: "accountant",
-  permissions: ["monthly.read", "reports.read"],
+  permissions: ["monthly.read", "reports.read", "retail_pl.read", "expenses.read"],
 };
 
 function signInAccountant() {
@@ -35,9 +35,10 @@ function signInAccountant() {
 afterEach(() => { vi.unstubAllGlobals(); });
 
 describe("accountant page access", () => {
-  it("opens reports, the monthly P&L, the tax pack and their own account", () => {
+  it("opens reports, each business's P&L, the tax pack and their own account", () => {
     for (const to of [
       "/reports", "/reports/sales-by-company", "/monthly",
+      "/retail-pl", "/store-book/expenses",
       "/admin/data-export", "/settings/profile", "/settings/security",
       "/account/activity", "/account/sessions",
     ]) {
@@ -48,6 +49,7 @@ describe("accountant page access", () => {
   it("is refused everything else, open pages included", () => {
     for (const to of [
       "/dashboard", "/hub/msb", "/daily", "/daily/edit", "/monthly/edit",
+      "/store-book", "/account/chart-of-accounts",
       "/account/categories", "/transfers", "/customers", "/batches",
       "/bank-transactions", "/employees", "/team/roles", "/timeclock",
       "/settings/general", "/settings/money-services", "/settings/billing",
@@ -125,8 +127,17 @@ describe("accountant sidebar", () => {
     expect(canAccessWith(accountant, SUPPORT_LINK.to)).toBe(false);
   });
 
+  it("shows a shop's accountant the Retail P&L, and nothing of money services", () => {
+    const groups = filterNavForRole("accountant", accountant.permissions, ["module_day_close"]);
+    expect(groups.map((g) => g.title)).toEqual(["Retail", "Reports", "Account"]);
+    // The Daily book's link opens the one tab they may read.
+    expect(groups[0].items.map((i) => i.to)).toEqual(["/store-book/expenses", "/retail-pl"]);
+    expect(groups[1].items.map((i) => i.to)).toEqual(["/admin/data-export"]);
+  });
+
   it("an admin finds each report center in its business's group", () => {
-    const groups = filterNavForRole("admin", TEST_ADMIN.permissions, ["module_day_close"]);
+    const groups = filterNavForRole(
+      "admin", TEST_ADMIN.permissions, ["module_day_close", "module_money_services"]);
     const to = (title: string) => groups.find((g) => g.title === title)?.items.map((i) => i.to);
     expect(to("MSB")).toContain("/reports");
     expect(to("Retail")).toContain("/store-reports");

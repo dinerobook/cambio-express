@@ -1,15 +1,11 @@
 """RetailPL — Controllers.
 
   GET  /retail-pl?from=&to=          the statement for any dates
-  GET  /retail-pl/entries?from=&to=  what a person typed, and the picker
-  POST /retail-pl/entries            type an amount
-  PUT  /retail-pl/entries/{id}       change it
-  DELETE /retail-pl/entries/{id}     take it off
   PUT  /retail-pl/figures            change an automatic figure
   PUT  /retail-pl/bank-lines/{slug}  count a bank category, or not
 
-On the P&L's own rights (``monthly.read`` / ``monthly.update``): who may
-see one profit and loss may see the other.
+On its own box (``retail_pl``), at a store with the Daily book module on.
+The expenses a person types are on the Daily book: ``expenses.py``.
 """
 from __future__ import annotations
 
@@ -24,24 +20,17 @@ from api.Core.Clock import resolve_period, store_local_today
 from api.Core.Database import get_db
 from api.Core.Responses import OkResponse
 from api.Modules.Auth.Controllers import get_principal
-from api.Modules.Auth.Services.principal import (
-    require_permission, resolve_store_scope,
-)
+from api.Modules.RetailPL.Controllers.scope import retail_store
 from api.Modules.RetailPL.Requests import (
     RetailPLBankLineRequest, RetailPLChecks, RetailPLDayAmount,
-    RetailPLEntriesResponse, RetailPLEntryRequest, RetailPLEntryRow,
     RetailPLFigureRequest, RetailPLFuel, RetailPLFuelGrade, RetailPLLeftOut,
-    RetailPLLine, RetailPLNamedLine, RetailPLOption, RetailPLResponse,
+    RetailPLLine, RetailPLNamedLine, RetailPLResponse,
 )
 from api.Modules.RetailPL.Services import (
     MAX_DAYS, RetailPLError, automatic_pl, retail_pl,
 )
-from api.Modules.RetailPL.Services.entries import (
-    delete_entry, entries_between, entry_options, named_category,
-    save_entry, set_bank_line,
-)
+from api.Modules.RetailPL.Services.entries import set_bank_line
 from api.Modules.RetailPL.Services.figures import set_figure
-from api.Modules.RetailPL.Services.money import categories
 from api.Modules.RetailPL.Services.shapes import DayAmount, FuelPart, Line
 
 router = APIRouter(prefix="/retail-pl", tags=["retail-pl"])
@@ -114,8 +103,7 @@ def retail_pl_route(
 ) -> RetailPLResponse:
     """The store's retail profit and loss, worked out from its books
     (at most a year). No dates = this month so far."""
-    require_permission(claims, "monthly", "read")
-    store_id = resolve_store_scope(claims)
+    store_id = retail_store(db, claims, ("retail_pl", "read"))
     start, end = _dates(db, store_id, raw_from, raw_to)
     pl = retail_pl(db, store_id, start, end)
     c = pl.checks
@@ -156,127 +144,9 @@ def retail_pl_route(
                 for x in c.pass_through_in_sales
             ],
             no_goods_cost=c.no_goods_cost,
-            bank_on_monthly=c.bank_on_monthly,
             bank_rows_without_category=c.bank_rows_without_category,
         ),
     )
-
-
-# ── Money typed by hand ────────────────────────────────────────
-
-
-@router.get("/entries", response_model=RetailPLEntriesResponse)
-def entries_route(
-    raw_from: str | None = Query(None, alias="from", max_length=10),
-    raw_to: str | None = Query(None, alias="to", max_length=10),
-    db: Session = Depends(get_db),
-    claims: dict[str, Any] = Depends(get_principal),
-) -> RetailPLEntriesResponse:
-    """What a person typed on these dates, newest first, and what an
-    amount can be for."""
-    require_permission(claims, "monthly", "read")
-    store_id = resolve_store_scope(claims)
-    start, end = _dates(db, store_id, raw_from, raw_to)
-    names = categories(db, store_id)
-    return RetailPLEntriesResponse(
-        rows=[
-            RetailPLEntryRow(
-                id=row.id, day=row.day.isoformat(), slug=row.slug,
-                name=names[row.slug].name if row.slug in names else "",
-                amount_cents=row.amount_cents, note=row.note,
-            )
-            for row in entries_between(db, store_id, start, end)
-        ],
-        options=[
-            RetailPLOption(
-                slug=o.slug, name=o.name,
-                section=o.section,
-            )
-            for o in entry_options(db, store_id)
-        ],
-    )
-
-
-def _save(
-    db: Session, claims: dict[str, Any], body: RetailPLEntryRequest,
-    entry_id: int | None,
-) -> OkResponse:
-    require_permission(claims, "monthly", "update")
-    store_id = resolve_store_scope(claims)
-    try:
-        slug, made = named_category(db, store_id, body.slug, body.new_name or "")
-        row, name = save_entry(
-            db, store_id, day=body.day, slug=slug,
-            cents=body.amount_cents, note=body.note,
-            user_id=int(claims["sub"]), entry_id=entry_id,
-        )
-    except LookupError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except RetailPLError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    if made is not None:
-        # The same line in the log as one made on Setup → Categories.
-        audit_operator(
-            db, claims, action="monthly_category_create",
-            target_type="monthly_pl_category", target_id=str(made.id),
-            target_label=str(made.name)[:160],
-            summary=f"section={made.section}",
-        )
-    audit_operator(
-        db, claims, action="retail_pl_entry_save",
-        target_type="retail_pl_entry", target_id=str(row.id),
-        summary=(
-            f"{'Added' if entry_id is None else 'Changed'} on the Retail "
-            f"P&L: {name}, {row.day.isoformat()}, "
-            f"${row.amount_cents / 100:,.2f}"
-        ),
-    )
-    db.commit()
-    return OkResponse(ok=True)
-
-
-@router.post("/entries", response_model=OkResponse, status_code=201)
-def add_entry_route(
-    body: RetailPLEntryRequest,
-    db: Session = Depends(get_db),
-    claims: dict[str, Any] = Depends(get_principal),
-) -> OkResponse:
-    """Type an amount on the statement: the rent, a fuel bill."""
-    return _save(db, claims, body, None)
-
-
-@router.put("/entries/{entry_id}", response_model=OkResponse)
-def change_entry_route(
-    body: RetailPLEntryRequest,
-    entry_id: int = Path(..., ge=1),
-    db: Session = Depends(get_db),
-    claims: dict[str, Any] = Depends(get_principal),
-) -> OkResponse:
-    return _save(db, claims, body, entry_id)
-
-
-@router.delete("/entries/{entry_id}", response_model=OkResponse)
-def delete_entry_route(
-    entry_id: int = Path(..., ge=1),
-    db: Session = Depends(get_db),
-    claims: dict[str, Any] = Depends(get_principal),
-) -> OkResponse:
-    require_permission(claims, "retail_pl", "delete")
-    store_id = resolve_store_scope(claims)
-    try:
-        row = delete_entry(db, store_id, entry_id)
-    except LookupError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    audit_operator(
-        db, claims, action="retail_pl_entry_delete",
-        target_type="retail_pl_entry", target_id=str(entry_id),
-        summary=(
-            f"Deleted from the Retail P&L: {row.slug}, "
-            f"{row.day.isoformat()}, ${row.amount_cents / 100:,.2f}"
-        ),
-    )
-    db.commit()
-    return OkResponse(ok=True)
 
 
 @router.put("/figures", response_model=OkResponse)
@@ -287,8 +157,7 @@ def figure_route(
 ) -> OkResponse:
     """Change a figure that filled itself, for one month; the store's
     own then counts. No amount goes back to the automatic one."""
-    require_permission(claims, "monthly", "update")
-    store_id = resolve_store_scope(claims)
+    store_id = retail_store(db, claims, ("retail_pl", "update"))
     try:
         name = set_figure(
             db, store_id, month=body.month, key=body.key,
@@ -323,8 +192,7 @@ def bank_line_route(
 ) -> OkResponse:
     """Count one bank category on the statement, or leave it out
     because the books already hold that money."""
-    require_permission(claims, "monthly", "update")
-    store_id = resolve_store_scope(claims)
+    store_id = retail_store(db, claims, ("retail_pl", "update"))
     try:
         name = set_bank_line(
             db, store_id, slug, body.counted, user_id=int(claims["sub"]),

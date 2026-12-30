@@ -72,6 +72,7 @@ export const ACCOUNTANT_PAGES: string[] = [
   "/reports/*",
   "/monthly",
   "/retail-pl",
+  "/store-book/expenses",
   "/admin/data-export",
   "/settings",
   "/settings/profile",
@@ -83,6 +84,12 @@ export const ACCOUNTANT_PAGES: string[] = [
 // A store's own logins: the pages that work on the store a person
 // signed in to (billing, payroll), never a platform login's.
 const STORE_LOGINS = ["admin", "employee"];
+
+// The Chart of accounts page: each tab's own box.
+const CHART_TABS = [
+  "chart_of_accounts.update", "custom_fields.update",
+  "expense_categories.update", "expense_categories.delete",
+];
 
 export const ROUTE_ACCESS: RouteAccess[] = [
   // ── Landing + hubs ─────────────────────────────────────────
@@ -134,17 +141,14 @@ export const ROUTE_ACCESS: RouteAccess[] = [
   // ── Store (retail) books ───────────────────────────────────
   { path: "/store-book", perm: "day_close.read" },
   { path: "/store-book/day", perm: "day_close.read" },
+  // The Daily book's Expenses tab, a box of its own (owner, 2026-12-30).
+  { path: "/store-book/expenses", perm: "expenses.read" },
   // Setup: Departments and Payment types are one box, Custom fields
-  // another (owner, 2026-12-29); each tab asks its own.
-  {
-    path: "/account/chart-of-accounts",
-    anyPerm: ["chart_of_accounts.update", "custom_fields.update"],
-  },
+  // another (owner, 2026-12-29), Expense categories a third; each tab
+  // asks its own.
+  { path: "/account/chart-of-accounts", anyPerm: CHART_TABS },
   // Its old address, which only redirects to the one above.
-  {
-    path: "/store-book/accounts",
-    anyPerm: ["chart_of_accounts.update", "custom_fields.update"],
-  },
+  { path: "/store-book/accounts", anyPerm: CHART_TABS },
   // The fuel book: the day, and what the fuel cost, are two boxes
   // (owner, 2026-12-28). Whoever sets grades up sees them.
   { path: "/fuel", perm: "fuel.read" },
@@ -175,7 +179,7 @@ export const ROUTE_ACCESS: RouteAccess[] = [
   { path: "/purchase-invoices/new", perm: "purchases.create" },
   // To look at one; changing it takes the Edit box (the page asks).
   { path: "/purchase-invoices/:id", perm: "purchases.read" },
-  { path: "/retail-pl", perm: "monthly.read" },
+  { path: "/retail-pl", perm: "retail_pl.read" },
 
   // ── Reports ────────────────────────────────────────────────
   // A report: Reports AND check cashing View, as the server asks.

@@ -21,7 +21,8 @@ giving someone transfers to type never gives them the month's money.
 
 | Card | Shown with | Store has |
 |---|---|---|
-| Monthly P&L, or Retail P&L at a store with no money services (first) | `monthly` View | – |
+| Monthly P&L (first) | `monthly` View | Money services |
+| Retail P&L (beside it; first at a store without money services) | `retail_pl` View | Day close |
 | Sales today, yesterday, this month, 14 days, by hour, By period, Top departments, Latest receipts | numbers + `day_close` View | Day close |
 | Store sales on the last day | `day_close` View, for someone without numbers | Day close |
 | Receipts, Total rung, Voided transactions, Refunds, Fuel | `day_close` View | Day close |
@@ -58,8 +59,9 @@ table; a new card joins both.
 
 | # | What happens | What is right | Test |
 |---|---|---|---|
-| 13 | A Retail store, no money services | no money services card, for anyone, whatever boxes they hold | `test_a_module_off_takes_its_cards_from_everyone` |
-| 14 | A money services store, no Retail | no sales, register or purchases card | `test_a_module_off_takes_its_cards_from_everyone` |
+| 13 | A Retail store, no money services | no money services card, the Monthly P&L's too, for anyone, whatever boxes they hold | `test_a_module_off_takes_its_cards_from_everyone` |
+| 14 | A money services store, no Retail | no sales, register, purchases or Retail P&L card | `test_a_module_off_takes_its_cards_from_everyone` |
+| 14a | A store with both | both P&L cards, each by its own box and with its own money; what waits in Reconcile is on the first one there | `test_both_businesses_have_both_cards` |
 | 15 | Money services switched off, on, off again | its cards go, come back as they were, go | `test_switching_money_services_off_and_on` |
 | 16 | Bank sync switched off | no bank accounts card, also for someone who still holds its box | `test_no_bank_card_with_bank_sync_off` |
 | 17 | A brand-new store, nothing typed or sent, no timezone | the page opens: a P&L card that says "Nothing entered yet", no crash | `test_a_brand_new_store_opens` |
@@ -79,5 +81,4 @@ table; a new card joins both.
 | 25 | The trail above the three pages | "Reports / Audit log": where the menu has them, no longer under MSB reports | `PageCrumbs: names the Reports pages under Reports` |
 
 Left as it was: the MSB reports page still lists Monthly P&L, Audit log
-and Data export too, and a store with neither business (no such
-business type) opens its Monthly P&L from the Dashboard's card.
+and Data export too.

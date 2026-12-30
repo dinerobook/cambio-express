@@ -19,7 +19,7 @@ from tests.Modules.Fuel.test_fuel_book import (
 from tests.Modules.Fuel.test_fuel_invoices import _invoice
 from tests.Modules.Fuel.test_fuel_payments import _cards, _places
 from tests.Modules.RetailPL.test_retail_pl import (
-    _bank, _day, _fuel_category, _pl, _store as _pl_store,
+    _bank, _day, _pl, _store as _pl_store,
 )
 
 D = date(2026, 11, 10)
@@ -98,7 +98,7 @@ def test_a_refund_alone_is_not_the_months_fuel_bill():
         sid = _pl_store("fa-refund")
         _day(sid, D, fuel_amount=500_000)
         before = _pl(sid).fuel
-        _bank(sid, _fuel_category(sid), 5_000)
+        _bank(sid, "rec_fuel", 5_000)
         after = _pl(sid).fuel
     assert before.no_cost_sales_cents == after.no_cost_sales_cents == 500_000
     assert after.profit_cents == 5_000

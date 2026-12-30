@@ -5,27 +5,25 @@ import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import { AppLink, KpiCard, Pill } from "./ui";
 import styles from "./PLMonthTile.module.css";
 
-/** The dashboard's Monthly P&L tile (owner, 2026-11-27): this
- *  month's live net profit with its income and expenses, how many
- *  days are in the books, the bank rows still to reconcile, and one
- *  click into the full P&L.
+/** The dashboard's P&L tile (owner, 2026-11-27): this month's live net
+ *  profit with its income and expenses, how many days are in the books,
+ *  the bank rows still to reconcile, and one click into the full P&L.
  *
- *  A store with no money services gets its Retail P&L here instead
- *  (`pl.retail`): the same figures that page shows.
- *
- *  The server sends `pl_month` to whoever holds the Monthly P&L's box
- *  (Dashboard `_pl_month_block`) and null to everyone else, so the tile
- *  simply does not render. It is the kit `KpiCard`, wider: it spans two
- *  columns where the row has room. */
-export function PLMonthTile({ pl }: { pl: DashboardPLMonth }) {
+ *  Money services have the Monthly P&L, Retail (`retail`) the Retail
+ *  P&L, and a store with both has both tiles (owner, 2026-12-30). The
+ *  server sends each to whoever holds its box (Dashboard `_pl_cards`)
+ *  and null to everyone else, so a tile simply does not render. It is
+ *  the kit `KpiCard`, wider: it spans two columns where the row has
+ *  room. */
+export function PLMonthTile({ pl, retail = false }: { pl: DashboardPLMonth; retail?: boolean }) {
   const t = useT();
   const empty = pl.days_entered === 0
     && pl.total_income === 0 && pl.total_expenses === 0;
   const tone = pl.net_profit < 0 ? "negative" : "positive";
   return (
-    <div className={styles.tile} data-testid="pl-month-tile">
+    <div className={styles.tile} data-testid={retail ? "retail-pl-month-tile" : "pl-month-tile"}>
       <KpiCard
-        label={t(pl.retail ? "dash.plTile.retailLabel" : "dash.plTile.label", {
+        label={t(retail ? "dash.plTile.retailLabel" : "dash.plTile.label", {
           month: formatMonthYear(pl.year, pl.month),
         })}
         value={empty ? t("dash.plTile.nothingYet") : fmtMoney2(pl.net_profit)}
@@ -36,7 +34,7 @@ export function PLMonthTile({ pl }: { pl: DashboardPLMonth }) {
             {!empty && (
               <span className={styles.figures}>
                 <span>
-                  {t(pl.retail ? "dash.plTile.grossProfit" : "dash.plTile.income")}{" "}
+                  {t(retail ? "dash.plTile.grossProfit" : "dash.plTile.income")}{" "}
                   <span className={styles.money}>{fmtMoney2(pl.total_income)}</span>
                 </span>
                 <span>
@@ -56,7 +54,7 @@ export function PLMonthTile({ pl }: { pl: DashboardPLMonth }) {
                   </Pill>
                 </AppLink>
               )}
-              <AppLink to={pl.retail ? "/retail-pl" : "/monthly"} className={`ds-link ${styles.open}`}>
+              <AppLink to={retail ? "/retail-pl" : "/monthly"} className={`ds-link ${styles.open}`}>
                 {t("dash.plTile.open")}
               </AppLink>
             </span>

@@ -1,0 +1,12 @@
+/* The name of a category made while an expense is typed. */
+
+.naming {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.naming > :first-child {
+  width: 100%;
+}

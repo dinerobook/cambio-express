@@ -139,7 +139,7 @@ module until it is finished.
 features without switches for all"): `PERMANENT_FLAG_KEYS` in
 `api/Modules/Billing/Services/feature_flags.py` (`bank_matching`,
 `notification_bell`, `pl_transactions`, `ach_auto_reconcile`,
-`transfer_receipt`, `module_check_cashing`, `reconcile_one_place`).
+`transfer_receipt`, `reconcile_one_place`).
 Every resolver answers
 on for them whatever is stored; they are not in
 `DEFAULT_FEATURE_FLAGS`, not on the superadmin store page, and
@@ -152,6 +152,13 @@ emails, and `fuel_book`, which not every store needs. When one being built is fi
 2026-12-28): `fuel_book` is on wherever Day close is, until the store's
 own switch says otherwise. Every resolver and the superadmin store page
 ask the module, never the stored row's default.
+**Money services and Retail are two modules** (owner, 2026-12-30: "dono
+alag module ha toh share nahi honi chiya, bs woo shareable ho jo same
+ho"): they share the bank account, the people and the sign-in. Each has
+its own P&L, its own list of names and its own boxes;
+`module_money_services` off takes every page of its business away, with
+the server's jobs for it (rules, matching, the bell), and on again
+brings it back with what it held (`module_on` answers for a job).
 
 **7. Audit log** — every superadmin mutation calls
 `audit_superadmin(db, user, action=..., target_type=..., target_id=...,

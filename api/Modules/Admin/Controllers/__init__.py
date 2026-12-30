@@ -317,7 +317,7 @@ def _refuse_fixed_role(role: str | None) -> None:
             status_code=422,
             detail=(
                 "An accountant's access is fixed: view only reports, "
-                "the monthly P&L and the tax pack."
+                "the P&L, the expenses and the tax pack."
             ),
         )
 

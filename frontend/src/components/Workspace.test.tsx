@@ -44,7 +44,7 @@ vi.mock("../api/support", () => ({
 
 const CASHIER = ["check_cashing.create", "check_cashing.read", "check_cashing.update"];
 const ADMIN = [...TEST_ADMIN.permissions, ...CASHIER, "check_cashing_manage.update"];
-const ON = ["check_desk", "module_money_services", "module_check_cashing"];
+const ON = ["check_desk", "module_money_services"];
 
 function Where() {
   return <p data-testid="where">{useLocation().pathname}</p>;

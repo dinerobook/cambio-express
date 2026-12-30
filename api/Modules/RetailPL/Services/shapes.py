@@ -9,6 +9,10 @@ class RetailPLError(ValueError):
     """A request the page refuses (422)."""
 
 
+class ChangedMeanwhile(ValueError):
+    """Somebody saved it since the person opened it (409)."""
+
+
 @dataclass
 class Line:
     # A Daily book line, a category's slug, or a source's own word
@@ -17,7 +21,8 @@ class Line:
     key: str
     name: str               # the store's word; "" for a source's own
     amount_cents: int
-    # book | invoices | bank | typed | lottery | fuel | estimate
+    # book | invoices | bank | typed (the Expenses tab) | lottery | fuel
+    # | estimate
     source: str
     count: int = 0
     # The automatic figure, when a person changed it (figures.py).
@@ -36,6 +41,8 @@ class LeftOut:
     # bank rows and typed money the books already hold.
     # real_commission: an estimate the real figure replaced.
     # changed: a figure a person changed whose automatic line is gone.
+    # money_services: a bank row still on a name of the money services,
+    # at a store that has them switched off.
     reason: str
     # A bank category the store itself took off: it may count it again.
     bank: bool = False
@@ -122,9 +129,6 @@ class Checks:
     # Lines counted as sales that hold money the store only passes on
     # (lottery, money orders).
     pass_through_in_sales: list[NamedLine] = field(default_factory=list)
-    # The store also runs money services: its bank expenses are on the
-    # Monthly P&L.
-    bank_on_monthly: bool = False
     # Store sales and no cost of goods from anywhere: the profit shown
     # is the whole sale.
     no_goods_cost: bool = False
@@ -196,6 +200,6 @@ def _total(lines: list[Line]) -> int:
 
 
 __all__ = [
-    "Checks", "DayAmount", "FuelGradeTotal", "FuelPart", "LeftOut", "Line",
+    "ChangedMeanwhile", "Checks", "DayAmount", "FuelGradeTotal", "FuelPart", "LeftOut", "Line",
     "NamedLine", "RetailPL", "RetailPLError",
 ]

@@ -5,6 +5,7 @@ import AppShell from "./components/AppShell";
 import RequireAuth from "./components/RequireAuth";
 import Gate from "./components/Gate";
 import { NavigateToAdd } from "./components/NavigateToAdd";
+import { ShopsOwnList } from "./components/ShopsOwnList";
 import { RouteErrorBoundary } from "./components/RouteErrorBoundary";
 import { UnsavedChangesHost } from "./components/UnsavedChangesHost";
 import { Loading, PageSkeleton, ToastProvider } from "./components/ui";
@@ -57,6 +58,7 @@ const Landing = lazy(() => import("./routes/Landing"));
 const Monthly = lazy(() => import("./routes/Monthly"));
 const NewTransfer = lazy(() => import("./routes/NewTransfer"));
 const StoreBookMonth = lazy(() => import("./routes/StoreBookMonth"));
+const StoreBookExpenses = lazy(() => import("./routes/StoreBookExpenses"));
 const StoreBookDay = lazy(() => import("./routes/StoreBookDay"));
 const StoreBookAccounts = lazy(() => import("./routes/StoreBookAccounts"));
 const FuelDay = lazy(() => import("./routes/FuelDay"));
@@ -296,9 +298,10 @@ export default function App() {
           <Route path="monthly/edit"     element={<Gate><EditMonthly /></Gate>} />
           {/* Moved to Setup → Categories (2026-12-18). */}
           <Route path="monthly/categories" element={<MovedTo pathname="/account/categories" />} />
-          <Route path="account/categories" element={<Gate><Categories /></Gate>} />
+          <Route path="account/categories" element={<ShopsOwnList><Gate><Categories /></Gate></ShopsOwnList>} />
           <Route path="store-book"             element={<Gate><StoreBookMonth /></Gate>} />
           <Route path="store-book/day"         element={<Gate><StoreBookDay /></Gate>} />
+          <Route path="store-book/expenses"    element={<Gate><StoreBookExpenses /></Gate>} />
           {/* Moved to Account beside Departments (2026-12-01); old
               links land on the new address, its tab kept. */}
           <Route path="store-book/accounts"    element={<MovedTo pathname="/account/chart-of-accounts" />} />

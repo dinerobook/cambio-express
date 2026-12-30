@@ -29,6 +29,8 @@ import {
 } from "../components/ui";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { REGISTER_DAY_FLAG } from "../components/navConfig";
+import ExpenseCategories from "../components/ExpenseCategories";
+import { canNameExpenses } from "../lib/expenses";
 import StoreBookLines from "../components/StoreBookLines";
 import StoreBookSetupSteps from "../components/StoreBookSetupSteps";
 import StoreBookPaymentTypes, {
@@ -60,14 +62,17 @@ import styles from "./StoreBookAccounts.module.css";
 // sales"; owner 2026-12-16): its sales line then holds the net sale
 // less what was taken apart, so its lines still add up to the net.
 //
-// Three tabs (`?tab=payments` and `?tab=fields` deep-link them):
-// Departments (where each one goes), Payment types (what each register
-// payment number is — components/StoreBookPaymentTypes.tsx) and Custom
-// fields (what the store adds to its Daily book —
-// components/StoreBookLines.tsx; owner, 2026-12-29). The first two need
-// the register's day close and `chart_of_accounts.update`; Custom
-// fields needs only its own box, off for every store until the
-// platform turns it on. Each tab shows to who may use it.
+// Four tabs (`?tab=payments`, `?tab=fields` and `?tab=categories`
+// deep-link them): Departments (where each one goes), Payment types
+// (what each register payment number is —
+// components/StoreBookPaymentTypes.tsx), Custom fields (what the store
+// adds to its Daily book — components/StoreBookLines.tsx; owner,
+// 2026-12-29) and Expense categories (the names an expense is typed on
+// — components/ExpenseCategories.tsx; owner, 2026-12-30). The first two
+// need the register's day close and `chart_of_accounts.update`; each of
+// the other two needs only its own box (Custom fields is off for every
+// store until the platform turns it on). Each tab shows to who may use
+// it.
 
 type Choice = {
   line: string;
@@ -104,11 +109,12 @@ function signedMoney(cents: number): string {
   return (cents > 0 ? "+" : "") + fmtMoney2(cents / 100);
 }
 
-type Tab = "departments" | "payments" | "fields";
+type Tab = "departments" | "payments" | "fields" | "categories";
 const TAB_WORDS: Record<Tab, MessageKey> = {
   departments: "coa.tab.departments",
   payments: "coa.tab.payments",
   fields: "coa.tab.fields",
+  categories: "coa.tab.categories",
 };
 
 export default function StoreBookAccounts() {
@@ -135,6 +141,7 @@ export default function StoreBookAccounts() {
   const tabs: Tab[] = [
     ...(hasFeedTabs && !off ? ["departments", "payments"] as const : []),
     ...(canDo("custom_fields.update") ? ["fields"] as const : []),
+    ...(canNameExpenses() ? ["categories"] as const : []),
   ];
   // A tab this person does not have opens the first one they do.
   const tab = tabs.find((k) => k === params.get("tab")) ?? tabs[0];
@@ -252,6 +259,9 @@ export default function StoreBookAccounts() {
 
   if (tab === "fields") {
     return <PageShell>{top}<StoreBookLines /></PageShell>;
+  }
+  if (tab === "categories") {
+    return <PageShell>{top}<ExpenseCategories /></PageShell>;
   }
   if (isLoading) {
     return <PageShell>{top}<PageSkeleton header={false} /></PageShell>;

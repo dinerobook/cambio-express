@@ -12,7 +12,7 @@ import {
   useBankTransactions,
   usePossibleDoubles,
   useRefreshBank,
-  type BankCategoryGroup,
+  type BankCategories,
   type BankTransactionFilters,
   type BankTransactionRow,
 } from "../api/bankSync";
@@ -288,7 +288,10 @@ export default function BankTransactions() {
                 onChange={(e) => setParam("category_slug", e.target.value)}
               >
                 <option value="">{t("bankTxn.anyCategory")}</option>
-                <BankCategoryOptions groups={groups} />
+                <BankCategoryOptions
+                  groups={groups} current={filters.category_slug}
+                  labels={categoryLabels(categories.data)}
+                />
               </Select>
             </Field>
             <Field label={t("bankTxn.sign")}>
@@ -318,7 +321,7 @@ export default function BankTransactions() {
 
         <TxnTable
           rows={txns.data?.rows}
-          groups={groups}
+          categories={categories.data}
           matching={matching}
           needsYou={needsYou}
           smallCents={smallCents}
@@ -364,10 +367,10 @@ export default function BankTransactions() {
 }
 
 function TxnTable({
-  rows, groups, matching, needsYou, smallCents, ticked, onTick, onMakeRule, ...table
+  rows, categories, matching, needsYou, smallCents, ticked, onTick, onMakeRule, ...table
 }: {
   rows: BankTransactionRow[] | undefined;
-  groups: BankCategoryGroup[] | undefined;
+  categories: BankCategories | undefined;
   /** The store has bank matching on (ticks to dismiss). */
   matching: boolean;
   /** Needs you: "What to do" instead of the category and answer. */
@@ -382,7 +385,8 @@ function TxnTable({
 >) {
   const refresh = useRefreshBank();
   const t = useT();
-  const labels = useMemo(() => categoryLabels(groups), [groups]);
+  const groups = categories?.groups;
+  const labels = useMemo(() => categoryLabels(categories), [categories]);
   const bookable = useMemo(() => dailyBookSlugs(groups), [groups]);
   const columns = useMemo<DataColumn<BankTransactionRow>[]>(() => {
     const canDismiss = matching && hasPermission("bank_dismiss", "update");

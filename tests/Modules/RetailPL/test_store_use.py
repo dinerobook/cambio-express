@@ -18,7 +18,7 @@ from api.Modules.StoreBook.Services.cash_purchases import (
 )
 from tests._app import db, db_session
 from tests.Modules.RetailPL.test_retail_pl import (
-    D, NOV, _amounts, _change, _day, _pl, _store, _typed, _why,
+    D, NOV, RENT, _amounts, _change, _day, _pl, _store, _typed, _why,
 )
 
 GOODS, OWN = ("invoices", "invoices"), ("invoices", "store_use")
@@ -363,7 +363,7 @@ def test_two_halves_add_up_when_the_months_cash_comes_to_nothing():
 def test_beside_the_stores_other_expenses():
     with db_session():
         sid = _store("use-rent")
-        _typed(sid, "pl_money_order_rent", 20_000)
+        _typed(sid, RENT, 20_000)
         _invoice(sid, _good(10_000), _own(2_000))
         pl = _pl(sid)
     assert pl.expenses_cents == 22_000

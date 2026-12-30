@@ -3192,7 +3192,7 @@
       },
       "BankCategoriesResponse": {
         "additionalProperties": false,
-        "description": "GET /bank/categories \u2014 the store's category picker, grouped\nthe way the operator should read it (daily book, monthly P&L,\nother). The server is the only source of this list: the SPA\nmust not hard-code slugs.",
+        "description": "GET /bank/categories \u2014 the store's category picker, grouped\nthe way the operator should read it (daily book, monthly P&L,\nRetail P&L, other; only the businesses the store does). The server\nis the only source of this list: the SPA must not hard-code slugs.\n``past``: what rows and rules are still on and nobody can pick any\nmore, for its name only.",
         "properties": {
           "groups": {
             "items": {
@@ -3200,8 +3200,19 @@
             },
             "title": "Groups",
             "type": "array"
+          },
+          "past": {
+            "items": {
+              "$ref": "#/components/schemas/BankCategoryOption"
+            },
+            "title": "Past",
+            "type": "array"
           }
         },
+        "required": [
+          "groups",
+          "past"
+        ],
         "title": "BankCategoriesResponse",
         "type": "object"
       },
@@ -3221,13 +3232,14 @@
             "type": "array"
           },
           "posts_to_daily": {
-            "default": false,
             "title": "Posts To Daily",
             "type": "boolean"
           }
         },
         "required": [
-          "label"
+          "label",
+          "posts_to_daily",
+          "options"
         ],
         "title": "BankCategoryGroup",
         "type": "object"
@@ -9583,7 +9595,7 @@
       },
       "DashboardPLMonth": {
         "additionalProperties": false,
-        "description": "The month's profit tile (the Monthly P&L box): the Monthly P&L's\nfigures, or the Retail P&L's at a store with no money services\n(``retail``; the income is then its gross profit).",
+        "description": "The month's profit on one of the two statements: the Monthly\nP&L's, or the Retail P&L's (its income is then the gross profit).",
         "properties": {
           "days_entered": {
             "title": "Days Entered",
@@ -9596,10 +9608,6 @@
           "net_profit": {
             "title": "Net Profit",
             "type": "number"
-          },
-          "retail": {
-            "title": "Retail",
-            "type": "boolean"
           },
           "to_reconcile": {
             "anyOf": [
@@ -9628,7 +9636,6 @@
         "required": [
           "year",
           "month",
-          "retail",
           "total_income",
           "total_expenses",
           "net_profit",
@@ -9751,6 +9758,16 @@
               }
             ]
           },
+          "retail_pl_month": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DashboardPLMonth"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "sales": {
             "anyOf": [
               {
@@ -9847,6 +9864,7 @@
           "today",
           "modules",
           "pl_month",
+          "retail_pl_month",
           "sales",
           "store_sales",
           "top_departments",
@@ -12713,6 +12731,395 @@
           "status"
         ],
         "title": "ExpectedRow",
+        "type": "object"
+      },
+      "ExpenseBuiltInRow": {
+        "additionalProperties": false,
+        "properties": {
+          "section": {
+            "enum": [
+              "expense",
+              "income"
+            ],
+            "title": "Section",
+            "type": "string"
+          },
+          "slug": {
+            "enum": [
+              "goods",
+              "fuel",
+              "lottery",
+              "bank_charges"
+            ],
+            "title": "Slug",
+            "type": "string"
+          }
+        },
+        "required": [
+          "slug",
+          "section"
+        ],
+        "title": "ExpenseBuiltInRow",
+        "type": "object"
+      },
+      "ExpenseCategoriesResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "built_in": {
+            "items": {
+              "$ref": "#/components/schemas/ExpenseBuiltInRow"
+            },
+            "title": "Built In",
+            "type": "array"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ExpenseCategoryRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "rows",
+          "built_in"
+        ],
+        "title": "ExpenseCategoriesResponse",
+        "type": "object"
+      },
+      "ExpenseCategoryCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 200,
+            "title": "Name",
+            "type": "string"
+          },
+          "section": {
+            "enum": [
+              "expense",
+              "income"
+            ],
+            "title": "Section",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "section"
+        ],
+        "title": "ExpenseCategoryCreate",
+        "type": "object"
+      },
+      "ExpenseCategoryRename": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 200,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "ExpenseCategoryRename",
+        "type": "object"
+      },
+      "ExpenseCategoryRow": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "section": {
+            "enum": [
+              "expense",
+              "income"
+            ],
+            "title": "Section",
+            "type": "string"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "used": {
+            "title": "Used",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "name",
+          "section",
+          "used"
+        ],
+        "title": "ExpenseCategoryRow",
+        "type": "object"
+      },
+      "ExpenseChangeRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "amount_cents": {
+            "title": "Amount Cents",
+            "type": "integer"
+          },
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "new_name": {
+            "default": "",
+            "maxLength": 60,
+            "title": "New Name",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Note",
+            "type": "string"
+          },
+          "paid_by": {
+            "anyOf": [
+              {
+                "enum": [
+                  "check",
+                  "bank",
+                  "card",
+                  "cash"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid By"
+          },
+          "section": {
+            "enum": [
+              "expense",
+              "income"
+            ],
+            "title": "Section",
+            "type": "string"
+          },
+          "slug": {
+            "default": "",
+            "maxLength": 60,
+            "title": "Slug",
+            "type": "string"
+          },
+          "version": {
+            "maxLength": 40,
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "section",
+          "day",
+          "amount_cents",
+          "version"
+        ],
+        "title": "ExpenseChangeRequest",
+        "type": "object"
+      },
+      "ExpenseOption": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "section": {
+            "enum": [
+              "expense",
+              "income"
+            ],
+            "title": "Section",
+            "type": "string"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          }
+        },
+        "required": [
+          "slug",
+          "name",
+          "section"
+        ],
+        "title": "ExpenseOption",
+        "type": "object"
+      },
+      "ExpenseRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "amount_cents": {
+            "title": "Amount Cents",
+            "type": "integer"
+          },
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "new_name": {
+            "default": "",
+            "maxLength": 60,
+            "title": "New Name",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Note",
+            "type": "string"
+          },
+          "paid_by": {
+            "anyOf": [
+              {
+                "enum": [
+                  "check",
+                  "bank",
+                  "card",
+                  "cash"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid By"
+          },
+          "section": {
+            "enum": [
+              "expense",
+              "income"
+            ],
+            "title": "Section",
+            "type": "string"
+          },
+          "slug": {
+            "default": "",
+            "maxLength": 60,
+            "title": "Slug",
+            "type": "string"
+          }
+        },
+        "required": [
+          "section",
+          "day",
+          "amount_cents"
+        ],
+        "title": "ExpenseRequest",
+        "type": "object"
+      },
+      "ExpenseRow": {
+        "additionalProperties": false,
+        "properties": {
+          "amount_cents": {
+            "title": "Amount Cents",
+            "type": "integer"
+          },
+          "day": {
+            "title": "Day",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "paid_by": {
+            "anyOf": [
+              {
+                "enum": [
+                  "check",
+                  "bank",
+                  "card",
+                  "cash"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid By"
+          },
+          "section": {
+            "enum": [
+              "expense",
+              "income"
+            ],
+            "title": "Section",
+            "type": "string"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "day",
+          "section",
+          "slug",
+          "name",
+          "amount_cents",
+          "paid_by",
+          "note",
+          "version"
+        ],
+        "title": "ExpenseRow",
+        "type": "object"
+      },
+      "ExpensesResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/ExpenseOption"
+            },
+            "title": "Options",
+            "type": "array"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ExpenseRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "rows",
+          "options"
+        ],
+        "title": "ExpensesResponse",
         "type": "object"
       },
       "FeesVsTaxResponse": {
@@ -21193,7 +21600,6 @@
           "book": {
             "enum": [
               "msb",
-              "store",
               ""
             ],
             "title": "Book",
@@ -24376,10 +24782,6 @@
       "RetailPLChecks": {
         "additionalProperties": false,
         "properties": {
-          "bank_on_monthly": {
-            "title": "Bank On Monthly",
-            "type": "boolean"
-          },
           "bank_rows_without_category": {
             "title": "Bank Rows Without Category",
             "type": "integer"
@@ -24463,7 +24865,6 @@
           "fuel_not_set_up",
           "pass_through_in_sales",
           "no_goods_cost",
-          "bank_on_monthly",
           "bank_rows_without_category"
         ],
         "title": "RetailPLChecks",
@@ -24496,115 +24897,6 @@
           "amount_cents"
         ],
         "title": "RetailPLDayAmount",
-        "type": "object"
-      },
-      "RetailPLEntriesResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "options": {
-            "items": {
-              "$ref": "#/components/schemas/RetailPLOption"
-            },
-            "title": "Options",
-            "type": "array"
-          },
-          "rows": {
-            "items": {
-              "$ref": "#/components/schemas/RetailPLEntryRow"
-            },
-            "title": "Rows",
-            "type": "array"
-          }
-        },
-        "required": [
-          "rows",
-          "options"
-        ],
-        "title": "RetailPLEntriesResponse",
-        "type": "object"
-      },
-      "RetailPLEntryRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "amount_cents": {
-            "title": "Amount Cents",
-            "type": "integer"
-          },
-          "day": {
-            "format": "date",
-            "title": "Day",
-            "type": "string"
-          },
-          "new_name": {
-            "anyOf": [
-              {
-                "maxLength": 60,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "New Name"
-          },
-          "note": {
-            "default": "",
-            "maxLength": 200,
-            "title": "Note",
-            "type": "string"
-          },
-          "slug": {
-            "maxLength": 60,
-            "minLength": 1,
-            "title": "Slug",
-            "type": "string"
-          }
-        },
-        "required": [
-          "day",
-          "slug",
-          "amount_cents"
-        ],
-        "title": "RetailPLEntryRequest",
-        "type": "object"
-      },
-      "RetailPLEntryRow": {
-        "additionalProperties": false,
-        "properties": {
-          "amount_cents": {
-            "title": "Amount Cents",
-            "type": "integer"
-          },
-          "day": {
-            "title": "Day",
-            "type": "string"
-          },
-          "id": {
-            "title": "Id",
-            "type": "integer"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "note": {
-            "title": "Note",
-            "type": "string"
-          },
-          "slug": {
-            "title": "Slug",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "day",
-          "slug",
-          "name",
-          "amount_cents",
-          "note"
-        ],
-        "title": "RetailPLEntryRow",
         "type": "object"
       },
       "RetailPLFigureRequest": {
@@ -24785,7 +25077,8 @@
               "paid_from_register",
               "to_verify",
               "changed",
-              "real_commission"
+              "real_commission",
+              "money_services"
             ],
             "title": "Reason",
             "type": "string"
@@ -24872,36 +25165,6 @@
           "name"
         ],
         "title": "RetailPLNamedLine",
-        "type": "object"
-      },
-      "RetailPLOption": {
-        "additionalProperties": false,
-        "properties": {
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "section": {
-            "enum": [
-              "cost",
-              "fuel",
-              "income",
-              "expense"
-            ],
-            "title": "Section",
-            "type": "string"
-          },
-          "slug": {
-            "title": "Slug",
-            "type": "string"
-          }
-        },
-        "required": [
-          "slug",
-          "name",
-          "section"
-        ],
-        "title": "RetailPLOption",
         "type": "object"
       },
       "RetailPLResponse": {
@@ -27732,6 +27995,83 @@
           "types"
         ],
         "title": "StarterTypesResponse",
+        "type": "object"
+      },
+      "StartingCategoriesAdded": {
+        "additionalProperties": false,
+        "properties": {
+          "added": {
+            "title": "Added",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "added"
+        ],
+        "title": "StartingCategoriesAdded",
+        "type": "object"
+      },
+      "StartingCategoriesRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "names": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 200,
+            "title": "Names",
+            "type": "array"
+          }
+        },
+        "required": [
+          "names"
+        ],
+        "title": "StartingCategoriesRequest",
+        "type": "object"
+      },
+      "StartingCategoriesResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/StartingCategoryRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "rows"
+        ],
+        "title": "StartingCategoriesResponse",
+        "type": "object"
+      },
+      "StartingCategoryRow": {
+        "additionalProperties": false,
+        "properties": {
+          "have": {
+            "title": "Have",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "section": {
+            "enum": [
+              "expense",
+              "income"
+            ],
+            "title": "Section",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "section",
+          "have"
+        ],
+        "title": "StartingCategoryRow",
         "type": "object"
       },
       "StatusOkResponse": {
@@ -56820,6 +57160,753 @@
         ]
       }
     },
+    "/expenses": {
+      "get": {
+        "description": "What was typed for one month, newest first, and what an expense\ncan be for.",
+        "operationId": "expenses_route_expenses_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "month",
+            "required": true,
+            "schema": {
+              "maxLength": 7,
+              "title": "Month",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExpensesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Expenses Route",
+        "tags": [
+          "expenses"
+        ]
+      },
+      "post": {
+        "description": "Add an expense or other income: the rent, the light bill.",
+        "operationId": "add_expense_route_expenses_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExpenseRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Expense Route",
+        "tags": [
+          "expenses"
+        ]
+      }
+    },
+    "/expenses/categories": {
+      "get": {
+        "operationId": "categories_route_expenses_categories_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExpenseCategoriesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Categories Route",
+        "tags": [
+          "expenses"
+        ]
+      },
+      "post": {
+        "operationId": "add_category_route_expenses_categories_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExpenseCategoryCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Category Route",
+        "tags": [
+          "expenses"
+        ]
+      }
+    },
+    "/expenses/categories/{category_id}": {
+      "delete": {
+        "operationId": "delete_category_route_expenses_categories__category_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "category_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Category Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Category Route",
+        "tags": [
+          "expenses"
+        ]
+      },
+      "put": {
+        "operationId": "rename_category_route_expenses_categories__category_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "category_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Category Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExpenseCategoryRename"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Rename Category Route",
+        "tags": [
+          "expenses"
+        ]
+      }
+    },
+    "/expenses/starting-categories": {
+      "get": {
+        "description": "The superadmin's names for the store's kind of shop, to tick.",
+        "operationId": "starting_categories_route_expenses_starting_categories_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StartingCategoriesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Starting Categories Route",
+        "tags": [
+          "expenses"
+        ]
+      },
+      "post": {
+        "operationId": "add_starting_categories_route_expenses_starting_categories_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartingCategoriesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StartingCategoriesAdded"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Starting Categories Route",
+        "tags": [
+          "expenses"
+        ]
+      }
+    },
+    "/expenses/{entry_id}": {
+      "delete": {
+        "operationId": "delete_expense_route_expenses__entry_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entry_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Entry Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Expense Route",
+        "tags": [
+          "expenses"
+        ]
+      },
+      "put": {
+        "operationId": "change_expense_route_expenses__entry_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entry_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Entry Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExpenseChangeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change Expense Route",
+        "tags": [
+          "expenses"
+        ]
+      }
+    },
     "/feature-flags/{key}/stores/{store_id}": {
       "delete": {
         "description": "Clear a per-store override \u2014 the store reverts to what it\nwould have without one. 404 only when no override exists, so\nDELETE is idempotent for existing overrides.",
@@ -64204,338 +65291,6 @@
           }
         },
         "summary": "Bank Line Route",
-        "tags": [
-          "retail-pl"
-        ]
-      }
-    },
-    "/retail-pl/entries": {
-      "get": {
-        "description": "What a person typed on these dates, newest first, and what an\namount can be for.",
-        "operationId": "entries_route_retail_pl_entries_get",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "from",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maxLength": 10,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "From"
-            }
-          },
-          {
-            "in": "query",
-            "name": "to",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maxLength": 10,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "To"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RetailPLEntriesResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Entries Route",
-        "tags": [
-          "retail-pl"
-        ]
-      },
-      "post": {
-        "description": "Type an amount on the statement: the rent, a fuel bill.",
-        "operationId": "add_entry_route_retail_pl_entries_post",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RetailPLEntryRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OkResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Add Entry Route",
-        "tags": [
-          "retail-pl"
-        ]
-      }
-    },
-    "/retail-pl/entries/{entry_id}": {
-      "delete": {
-        "operationId": "delete_entry_route_retail_pl_entries__entry_id__delete",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "entry_id",
-            "required": true,
-            "schema": {
-              "minimum": 1,
-              "title": "Entry Id",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OkResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Delete Entry Route",
-        "tags": [
-          "retail-pl"
-        ]
-      },
-      "put": {
-        "operationId": "change_entry_route_retail_pl_entries__entry_id__put",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "entry_id",
-            "required": true,
-            "schema": {
-              "minimum": 1,
-              "title": "Entry Id",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RetailPLEntryRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OkResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Change Entry Route",
         "tags": [
           "retail-pl"
         ]

@@ -18,9 +18,10 @@ export interface NavItem {
   /** Module flag that must be ON for this store (business-type
    *  bundles — e.g. "module_money_services"). Hidden when off. */
   flag?: string;
-  /** Shown with `flag` off too, to someone who holds `perm` where this
-   *  other module is on: a page one of whose tabs needs no `flag`. */
-  orWith?: { flag: string; perm: string };
+  /** Shown with `flag` off too, to someone who holds one of `perms`
+   *  where this other module is on: a page one of whose tabs needs no
+   *  `flag`. */
+  orWith?: { flag: string; perms: string[] };
   /** One-line description shown under the label on the section-hub
    *  tile grid. Optional — tiles without one render label-only. */
   desc?: string;

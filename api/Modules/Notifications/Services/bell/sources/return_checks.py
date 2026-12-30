@@ -39,6 +39,6 @@ PENDING = BellSource(
     kind="return_checks.pending",
     # Recording a payment or a write-off is an edit.
     permissions=("return_checks.update",),
-    module="module_check_cashing",
+    module="module_money_services",
     collect=collect_pending,
 )

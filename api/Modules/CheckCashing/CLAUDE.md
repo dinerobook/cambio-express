@@ -43,8 +43,8 @@ SPA files that count as CheckCashing files:
   Transfers `Customer` table, and no other module may read its tables
   (one exception: the bell's read-only "CTR due", INVARIANTS "CTR").
   Connecting it is a later, separate decision of the owner.
-- **Two switches, not one.** `check_desk` (opt-in, off) shows this
-  module; the older `module_check_cashing` (on for every store) is the
-  Returned checks pages and the daily-book fee boxes. Never merge them.
+- **A switch of its own.** `check_desk` (opt-in, off) shows this
+  module. The Returned checks pages and the MSB daily book's fee boxes
+  belong to money services (`module_money_services`). Never merge them.
 
 @INVARIANTS.md

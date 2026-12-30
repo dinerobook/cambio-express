@@ -13,10 +13,16 @@
 }
 
 /* Beside the box, not beside its label: the label's line plus the
-   field's own gap; as tall as the box. */
+   field's own gap; as tall as the box. The sizes are those of a page's
+   form; a popup's fields are a little smaller (`.inPopup`). */
 .add {
-  margin-top: 1.685rem;
-  min-height: 2.75rem !important;
+  margin-top: var(--pick-top, 1.685rem);
+  min-height: var(--pick-height, 2.75rem) !important;
+}
+
+.inPopup {
+  --pick-top: 1.488rem;
+  --pick-height: 2.637rem;
 }
 
 /* A phone: the picked name whole, the button under it. */

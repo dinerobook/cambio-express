@@ -490,74 +490,81 @@ def _clocked_in_block(db: Session, store_id: int) -> list[dict[str, Any]]:
     ]
 
 
-def _retail_only(modules: list[str]) -> bool:
-    return (
-        "module_day_close" in modules
-        and "module_money_services" not in modules
-    )
-
-
-def _pl_month_block(
-    db: Session, store: Any, store_id: int, claims: dict[str, Any],
-    today: date, modules: list[str],
-) -> dict[str, Any] | None:
-    """The Monthly P&L tile: this month's live income, expenses and net
-    (``summarize_monthly``, so it matches /monthly line for line), the
-    days entered, and how many bank rows still need a person.
-
-    For whoever holds the Monthly P&L (``monthly.read``), as the page
-    itself; anyone else gets nothing, so the figures never leave the
-    server for them. ``to_reconcile`` is None unless the person can tag
-    bank rows and the store has bank sync on (the bell's bank item asks
-    the same two things).
-
-    A store with no money services has its profit on the Retail P&L (the
-    Monthly one knows neither its fuel nor its lottery commission), so
-    its tile is that statement: ``retail`` True, ``total_income`` its
-    gross profit."""
+def _to_reconcile(db: Session, store: Any, claims: dict[str, Any]) -> int | None:
+    """How many bank rows still need a person. None unless this person
+    can tag bank rows and the store has bank sync on (the bell's bank
+    item asks the same two things)."""
     from api.Modules.Auth.Services.principal import has_permission
+    from api.Modules.BankSync.Services.reconcile import to_reconcile_count
     from api.Modules.Billing.Services.feature_flags import (
         store_feature_enabled,
     )
-    from api.Modules.BankSync.Services.reconcile import to_reconcile_count
-
-    if not has_permission(claims, "monthly", "read"):
-        return None
-    to_reconcile = (
-        to_reconcile_count(db, store_id)
-        if has_permission(claims, "bank_sync", "update")
+    if not (
+        has_permission(claims, "bank_sync", "update")
         and store_feature_enabled(db, store, "bank_sync")
-        else None
-    )
-    if _retail_only(modules):
-        from calendar import monthrange
+    ):
+        return None
+    return to_reconcile_count(db, int(store.id))
 
-        from api.Modules.RetailPL.Services import retail_pl
-        pl = retail_pl(
-            db, store_id, date(today.year, today.month, 1),
-            date(today.year, today.month, monthrange(today.year, today.month)[1]),
-        )
-        return {
-            "year": today.year,
-            "month": today.month,
-            "retail": True,
-            "total_income": pl.gross_profit_cents / 100.0,
-            "total_expenses": pl.expenses_cents / 100.0,
-            "net_profit": pl.net_profit_cents / 100.0,
-            "days_entered": pl.days_in_book,
-            "to_reconcile": to_reconcile,
-        }
+
+def _pl_cards(
+    db: Session, store: Any, claims: dict[str, Any], today: date,
+    *, monthly: bool, retail: bool,
+) -> dict[str, Any]:
+    """The two profit cards: the Monthly P&L's, and the Retail P&L's. A
+    store that does both businesses has both statements, and no money is
+    on the two (owner, 2026-12-30: "dono alag module"). The bank rows
+    still to reconcile are the store's, so they are said once, on the
+    first card there is."""
+    cards = {
+        "pl_month": (
+            _pl_month_block(db, int(store.id), today) if monthly else None),
+        "retail_pl_month": (
+            _retail_pl_month_block(db, int(store.id), today) if retail else None),
+    }
+    first = next((card for card in cards.values() if card is not None), None)
+    if first is not None:
+        first["to_reconcile"] = _to_reconcile(db, store, claims)
+    return cards
+
+
+def _pl_month_block(db: Session, store_id: int, today: date) -> dict[str, Any]:
+    """The Monthly P&L card: this month's live income, expenses and net
+    (``summarize_monthly``, so it matches /monthly line for line) and
+    the days entered."""
     from api.Modules.Monthly.Services import summarize_monthly
     summary = summarize_monthly(db, store_id, today.year, today.month)
     return {
         "year": today.year,
         "month": today.month,
-        "retail": False,
         "total_income": summary.total_income if summary else 0.0,
         "total_expenses": summary.total_expenses if summary else 0.0,
         "net_profit": summary.net_profit if summary else 0.0,
         "days_entered": summary.daily.days if summary else 0,
-        "to_reconcile": to_reconcile,
+        "to_reconcile": None,
+    }
+
+
+def _retail_pl_month_block(
+    db: Session, store_id: int, today: date,
+) -> dict[str, Any]:
+    """The Retail P&L card: that statement for this month, its gross
+    profit as the income."""
+    from calendar import monthrange
+
+    from api.Modules.RetailPL.Services import retail_pl
+    pl = retail_pl(
+        db, store_id, today.replace(day=1),
+        today.replace(day=monthrange(today.year, today.month)[1]),
+    )
+    return {
+        "year": today.year,
+        "month": today.month,
+        "total_income": pl.gross_profit_cents / 100.0,
+        "total_expenses": pl.expenses_cents / 100.0,
+        "net_profit": pl.net_profit_cents / 100.0,
+        "days_entered": pl.days_in_book,
+        "to_reconcile": None,
     }
 
 
@@ -748,7 +755,11 @@ def _summary(
         "view": "overview" if numbers else "day",
         "today": today.isoformat(),
         "modules": modules,
-        "pl_month": _pl_month_block(db, store, store_id, claims, today, modules),
+        **_pl_cards(
+            db, store, claims, today,
+            monthly=money_services and _can("monthly"),
+            retail="module_day_close" in modules and _can("retail_pl"),
+        ),
         "sales": sales,
         # The same money as ``sales``, so never beside it.
         "store_sales": (

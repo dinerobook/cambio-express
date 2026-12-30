@@ -1,6 +1,6 @@
 """The Accountant role (idea D1, 2026-11-04): a store's bookkeeper or
-CPA gets a view-only sign-in for Reports, the monthly P&L and the tax
-pack. One sign-in per store (owner's choice, "option A"); the owner
+CPA gets a view-only sign-in for Reports, the P&L of each business, the
+Retail expenses and the tax pack. One sign-in per store (owner's choice, "option A"); the owner
 adds the same person to several stores with "Add user to stores" and
 the sign-in page asks which store to open.
 
@@ -27,6 +27,9 @@ from tests.conftest import login_admin, login_superadmin
 
 ACC_EMAIL = "cpa@books.example"
 ACC_PW = "ledger-pass-1!"
+# What an accountant may look at: the reports, the P&L of each business
+# and the Retail expenses.
+READS = {"reports", "monthly", "retail_pl", "expenses"}
 
 
 # ── helpers ─────────────────────────────────────────────────
@@ -102,7 +105,7 @@ def test_admin_adds_an_accountant_who_can_sign_in(client, test_store_id):
     assert status.status_code == 200
     perms = status.get_json()["permissions"]
     assert sorted(p for p in perms if "." in p and not p.startswith(("store.", "owner.", "platform."))) == [
-        "monthly.read", "reports.read",
+        "expenses.read", "monthly.read", "reports.read", "retail_pl.read",
     ]
 
 
@@ -206,7 +209,7 @@ def test_route_list_is_view_only_and_narrow():
         if (m, p) in own_account_writes:
             continue
         assert m == "GET", (m, p)
-        assert p.startswith(("/reports", "/monthly/", "/retail-pl", "/admin/tax-export", "/auth/", "/announcements/active")), p
+        assert p.startswith(("/reports", "/monthly/", "/retail-pl", "/expenses", "/admin/tax-export", "/auth/", "/announcements/active")), p
 
 
 @pytest.fixture
@@ -317,12 +320,12 @@ def test_fixed_grants_ignore_store_and_user_rows(test_store_id):
     set_user_permissions(test_store_id, uid, full)
     for resource in RBAC_RESOURCES:
         for action in actions_for(resource):
-            expected = (resource, action) in {("reports", "read"), ("monthly", "read")}
+            expected = action == "read" and resource in READS
             assert check_permission(
                 "accountant", test_store_id, resource, action, user_id=uid,
             ) is expected, (resource, action)
     assert set(permissions_for("accountant", store_id=test_store_id, user_id=uid)) == {
-        "reports.read", "monthly.read",
+        *(f"{r}.read" for r in READS),
     }
 
 

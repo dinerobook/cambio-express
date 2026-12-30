@@ -11,7 +11,8 @@ import pytest
 from api.Core.Clock import utc_now
 from api.Modules.RetailPL.Models import RetailPLBankLine, RetailPLEntry
 from api.Modules.RetailPL.Services import automatic_pl, retail_pl
-from api.Modules.RetailPL.Services.entries import save_entry
+from api.Modules.RetailPL.Services import expense_categories as names
+from api.Modules.RetailPL.Services.entries import Said, named, save_entry
 from api.Modules.RetailPL.Services.figures import set_figure
 from api.Modules.RetailPL.Services.money import same_money
 from api.Modules.RetailPL.Services.shapes import RetailPLError
@@ -23,7 +24,17 @@ from tests.Modules.Fuel.test_fuel_book import _fgm, _grades
 
 NOV = (date(2026, 11, 1), date(2026, 11, 30))
 D = date(2026, 11, 10)
-RENT = "pl_money_order_rent"
+# Names a store gives its own expenses; any other word is a slug.
+RENT, TAXES = "Rent", "Other taxes"
+
+
+def _slug(sid, what):
+    """The slug of one of the names above, made when the store has it
+    not."""
+    if what not in (RENT, TAXES):
+        return what
+    slug, _made = named(db.session, sid, what, "expense", user_id=None)
+    return slug
 
 
 def _store(slug, *flags_on, business="cstore"):
@@ -56,7 +67,7 @@ def _day(sid, day=D, *, locked=False, **money):
     return e
 
 
-def _bank(sid, slug, cents, day=D, **kw):
+def _bank(sid, what, cents, day=D, **kw):
     from api.Modules.BankSync.Models import BankTransaction, StripeBankAccount
     acct = db.session.query(StripeBankAccount).filter_by(store_id=sid).first()
     if acct is None:
@@ -70,7 +81,7 @@ def _bank(sid, slug, cents, day=D, **kw):
     row = BankTransaction(
         store_id=sid, stripe_bank_account_id=acct.id,
         stripe_transaction_id=f"txn_{sid}_{n}", amount_cents=cents,
-        description="X", category_slug=slug, status="posted",
+        description="X", category_slug=_slug(sid, what), status="posted",
         posted_at=datetime(day.year, day.month, day.day, 18), **kw,
     )
     db.session.add(row)
@@ -78,17 +89,23 @@ def _bank(sid, slug, cents, day=D, **kw):
     return row
 
 
-def _typed(sid, slug, cents, day=D):
+def _typed(sid, what, cents, day=D, paid_by="check"):
+    slug = _slug(sid, what)
+    half = next(
+        o.section for o in names.expense_options(db.session, sid)
+        if o.slug == slug
+    )
     row, _name = save_entry(
-        db.session, sid, day=day, slug=slug, cents=cents, note="", user_id=None,
+        db.session, sid, Said(half, day, cents, slug, "", paid_by), user_id=None,
     )
     db.session.commit()
     return row
 
 
-def _change(sid, key, cents, month=D):
+def _change(sid, what, cents, month=D):
     set_figure(
-        db.session, sid, month=month, key=key, cents=cents, user_id=None,
+        db.session, sid, month=month, key=_slug(sid, what), cents=cents,
+        user_id=None,
         work_out=lambda a, b: automatic_pl(db.session, sid, a, b),
     )
     db.session.commit()
@@ -98,12 +115,17 @@ def _pl(sid, start=NOV[0], end=NOV[1]):
     return retail_pl(db.session, sid, start, end)
 
 
+def _said(line):
+    """A name of the store's by its name: its slug has an id in it."""
+    return line.name if line.key.startswith(names.PREFIX) else line.key
+
+
 def _amounts(lines):
-    return {(x.source, x.key): x.amount_cents for x in lines}
+    return {(x.source, _said(x)): x.amount_cents for x in lines}
 
 
 def _why(pl):
-    return {(x.key, x.reason): x.amount_cents for x in pl.left_out}
+    return {(_said(x), x.reason): x.amount_cents for x in pl.left_out}
 
 
 # ── A store that reconciles nothing ──────────────────────────
@@ -153,8 +175,8 @@ def test_two_halves_of_a_month_add_up_to_the_month():
         for n in (3, 15, 16, 28):
             _day(sid, date(2026, 11, n), taxable_sales=10_033, closing_cash=9_000)
         _typed(sid, RENT, 20_000, date(2026, 11, 1))
-        _bank(sid, "pl_other_taxes", -7_001, date(2026, 11, 20))
-        _change(sid, "pl_other_taxes", 9_000)
+        _bank(sid, TAXES, -7_001, date(2026, 11, 20))
+        _change(sid, TAXES, 9_000)
         whole = _pl(sid)
         a = _pl(sid, NOV[0], date(2026, 11, 15))
         b = _pl(sid, date(2026, 11, 16), NOV[1])
@@ -214,21 +236,13 @@ def test_dismissed_and_void_bank_rows_are_nowhere():
     assert pl.expenses == [] and pl.checks.bank_rows_without_category == 1
 
 
-def test_a_store_with_money_services_keeps_its_bank_on_the_monthly_pl():
-    with db_session():
-        sid = _store("pl-msb", "module_money_services")
-        _bank(sid, RENT, -200_000)
-        _typed(sid, RENT, 1_000)
-        pl = _pl(sid)
-    assert pl.checks.bank_on_monthly
-    assert _amounts(pl.expenses) == {("typed", RENT): 1_000}
-
-
 def test_a_bank_category_can_be_left_out():
     with db_session():
         sid = _store("pl-off")
         _bank(sid, RENT, -200_000)
-        db.session.add(RetailPLBankLine(store_id=sid, slug=RENT, counted=False))
+        db.session.add(RetailPLBankLine(
+            store_id=sid, slug=_slug(sid, RENT), counted=False,
+        ))
         db.session.commit()
         pl = _pl(sid)
     assert pl.expenses == [] and pl.left_out[0].reason == "choice"
@@ -271,10 +285,10 @@ def test_a_changed_figure_whose_money_moved_is_named_not_counted_twice():
         sid = _store("pl-change-gone")
         row = _bank(sid, RENT, -200_000)
         _change(sid, RENT, 210_000)
-        row.category_slug = "pl_other_taxes"
+        row.category_slug = _slug(sid, TAXES)
         db.session.commit()
         pl = _pl(sid)
-    assert _amounts(pl.expenses) == {("bank", "pl_other_taxes"): 200_000}
+    assert _amounts(pl.expenses) == {("bank", TAXES): 200_000}
     assert _why(pl) == {(RENT, "changed"): 210_000}
 
 
@@ -298,7 +312,7 @@ def test_two_people_saving_the_same_line_share_its_row():
     from api.Core.Database import one_row
     with db_session():
         sid = _store("pl-change-race")
-        which = dict(store_id=sid, month=date(2026, 11, 1), key=RENT)
+        which = dict(store_id=sid, month=date(2026, 11, 1), key="rec_1")
         first = one_row(db.session, RetailPLFigure, which, amount_cents=1)
         assert one_row(db.session, RetailPLFigure, which, amount_cents=2) is first
 
@@ -479,17 +493,12 @@ def test_paying_last_months_delivery_is_not_this_months_fuel():
         sid = _store("pl-fuel-paid-later", "fuel_book")
         reg, _p, _s = _grades(sid)
         _fuel_invoice(sid, reg, 1000, 200_000, date(2026, 10, 30))
-        _bank(sid, _fuel_category(sid), -200_000)
+        _bank(sid, "rec_fuel", -200_000)
         _fuel_day(sid, D, 1000, 300_000)
         pl = _pl(sid)
     assert pl.fuel.cost_cents == 200_000 and pl.fuel.has_invoices
     assert pl.fuel_profit_cents == 100_000
     assert _why(pl) == {("fuel", "fuel_invoices"): 200_000}
-
-
-def _fuel_category(sid):
-    from api.Modules.Monthly.Services.custom_categories import create_category
-    return create_category(db.session, sid, "Fuel purchases", "expense").slug
 
 
 def test_a_store_that_stopped_typing_invoices_goes_back_to_its_bills():

@@ -1,27 +1,27 @@
-"""The Retail P&L's routes: who may read and change it, what is refused,
-and that nothing reaches another store."""
+"""The Retail P&L's routes: reading it, changing a figure that filled
+itself, what is refused, and that nothing reaches another store. Who may
+is ``test_expense_boxes.py``; what is typed, ``test_expenses.py``."""
 from __future__ import annotations
 
 import pytest
 
-from api.Modules.RetailPL.Models import RetailPLEntry, RetailPLFigure
+from api.Modules.RetailPL.Models import (
+    RetailPLBankLine, RetailPLEntry, RetailPLFigure,
+)
 from tests._app import db, db_session
-from tests._modules import give_admin_boxes
-from tests.conftest import login_admin, make_employee_client
-from tests.Modules.RetailPL.test_retail_pl import D, RENT, _day, _store, _typed
+from tests._expenses import NOV, Page, new_shop
+from tests.Modules.RetailPL.test_retail_pl import _day
 
 URL = "/api/v2/retail-pl"
-NOV = "from=2026-11-01&to=2026-11-30"
-BODY = {"day": "2026-11-10", "slug": RENT, "amount_cents": 20_000, "note": " a  b "}
-
-
-def _h(token):
-    return {"Authorization": f"Bearer {token}"}
 
 
 @pytest.fixture
-def admin(client, test_store_id):
-    return _h(login_admin(client, test_store_id))
+def shop(client):
+    return Page(client, new_shop())
+
+
+def _put(shop, path, **body):
+    return shop.client.put(f"{URL}/{path}", headers=shop.headers, json=body)
 
 
 def _audited(action):
@@ -30,52 +30,45 @@ def _audited(action):
         return db.session.query(OperatorAuditLog).filter_by(action=action).count()
 
 
-def test_a_typed_amount_from_adding_to_deleting(client, admin, test_store_id):
+def test_a_figure_is_changed_and_goes_back(shop):
     with db_session():
-        _day(test_store_id, taxable_sales=100_000, closing_cash=100_000)
-    assert client.post(f"{URL}/entries", headers=admin, json=BODY).status_code == 201
-    listed = client.get(f"{URL}/entries?{NOV}", headers=admin).json()
-    row = listed["rows"][0]
-    assert (row["slug"], row["amount_cents"], row["note"]) == (RENT, 20_000, "a b")
-    slugs = [o["slug"] for o in listed["options"]]
-    assert slugs[:3] == ["goods", "fuel", "lottery"] and RENT in slugs
-    assert len(slugs) == len(set(slugs))
-
-    changed = client.put(
-        f"{URL}/entries/{row['id']}", headers=admin,
-        json={**BODY, "amount_cents": 30_000},
-    )
-    assert changed.status_code == 200
-    pl = client.get(f"{URL}?{NOV}", headers=admin).json()
+        _day(shop.store_id, taxable_sales=100_000, closing_cash=100_000)
+    rent = shop.name("Rent")
+    shop.add(rent, 30_000)
+    pl = shop.pl()
     assert pl["net_profit_cents"] == 70_000 and pl["cash_counted"]
-
-    # The line a person typed is not an automatic one to change.
     figure = {"month": "2026-11-15", "key": "taxable_sales", "amount_cents": 90_000}
-    assert client.put(f"{URL}/figures", headers=admin, json=figure).status_code == 200
-    line = client.get(f"{URL}?{NOV}", headers=admin).json()["sales"][0]
+    assert _put(shop, "figures", **figure).status_code == 200
+    line = shop.pl()["sales"][0]
     assert (line["amount_cents"], line["auto_cents"]) == (90_000, 100_000)
     back = {**figure, "amount_cents": None}
-    assert client.put(f"{URL}/figures", headers=admin, json=back).status_code == 200
-    assert client.put(
-        f"{URL}/figures", headers=admin, json={**figure, "key": "nothing"},
-    ).status_code == 404
-
-    url = f"{URL}/entries/{row['id']}"
-    assert client.delete(url, headers=admin).status_code == 403
-    give_admin_boxes(test_store_id, "retail_pl.delete")
-    assert client.delete(url, headers=admin).status_code == 200
-    assert client.get(f"{URL}/entries?{NOV}", headers=admin).json()["rows"] == []
-    assert _audited("retail_pl_entry_save") == 2
-    assert _audited("retail_pl_entry_delete") == 1
+    assert _put(shop, "figures", **back).status_code == 200
+    assert shop.pl()["sales"][0]["auto_cents"] is None
+    # What a person typed is changed where it was typed.
+    for key in ("nothing", rent):
+        assert _put(shop, "figures", **{**figure, "key": key}).status_code == 404
     assert _audited("retail_pl_figure") == 2
 
 
-def test_the_page_is_told_of_a_day_that_could_not_follow(client, admin, test_store_id):
+def test_nothing_is_typed_on_the_pl_any_more(shop):
+    """Its old routes are gone (owner, 2026-12-30: never in the P&L)."""
+    body = {"day": "2026-11-10", "slug": "goods", "amount_cents": 100}
+    call = {"headers": shop.headers}
+    for answer in (
+        shop.client.get(f"{URL}/entries?{NOV}", **call),
+        shop.client.post(f"{URL}/entries", json=body, **call),
+        shop.client.put(f"{URL}/entries/1", json=body, **call),
+        shop.client.delete(f"{URL}/entries/1", **call),
+    ):
+        assert answer.status_code in (404, 405)
+
+
+def test_the_page_is_told_of_a_day_that_could_not_follow(shop):
     """An invoice paid from the register on a locked day, saved and paid
     as the Purchases page does."""
     with db_session():
-        _day(test_store_id, taxable_sales=100_000)
-    call = {"headers": admin}
+        _day(shop.store_id, taxable_sales=100_000)
+    client, call = shop.client, {"headers": shop.headers}
     assert client.post(
         "/api/v2/storebook/2026-11-10/lock", json={"locked": True}, **call,
     ).status_code == 200
@@ -87,109 +80,36 @@ def test_the_page_is_told_of_a_day_that_could_not_follow(client, admin, test_sto
         "paid_from_register": True, "paid_on": "2026-11-10",
         "lines": [{"description": "Ice", "quantity": 1, "unit_cost": 40}],
     }, **call).status_code == 201
-    pl = client.get(f"{URL}?{NOV}", **call).json()
+    pl = shop.pl()
     assert (pl["cost_cents"], pl["net_profit_cents"]) == (4_000, 96_000)
     assert pl["checks"]["cash_days_differ"] == [{
         "day": "2026-11-10", "name": "", "gallons": 0, "amount_cents": 4_000,
     }]
 
 
-def test_a_name_the_store_does_not_have_is_made_once(client, admin):
-    """A new store has no Rent and no Payroll: typing one makes it."""
-    from api.Modules.Monthly.Models import MonthlyPLCategory
-    for name in ("Payroll", " payroll "):
-        assert client.post(f"{URL}/entries", headers=admin, json={
-            **BODY, "slug": "new_expense", "new_name": name,
-        }).status_code == 201
-    with db_session():
-        made = db.session.query(MonthlyPLCategory).filter_by(name="Payroll").all()
-        assert [c.section for c in made] == ["expense"]
-    pl = client.get(f"{URL}?{NOV}", headers=admin).json()
-    assert [(x["name"], x["amount_cents"]) for x in pl["expenses"]] == [
-        ("Payroll", 40_000),
-    ]
-    assert _audited("monthly_category_create") == 1
-
-
-@pytest.mark.parametrize("change", [
-    {"new_name": "  "}, {"new_name": "Payroll", "amount_cents": 0},
-    {"new_name": "x" * 61},
-])
-def test_a_refused_amount_makes_no_new_name(client, admin, change):
-    from api.Modules.Monthly.Models import MonthlyPLCategory
-    assert client.post(f"{URL}/entries", headers=admin, json={
-        **BODY, "slug": "new_income", **change,
-    }).status_code == 422
-    with db_session():
-        assert db.session.query(MonthlyPLCategory).count() == 0
-
-
-def test_a_bank_category_is_left_out_and_counted_again(client, admin):
-    for slug in (RENT, "lottery"):
+def test_a_bank_category_is_left_out_and_counted_again(shop):
+    for slug in (shop.name("Rent"), "lottery"):
         for counted in (False, True):
-            assert client.put(
-                f"{URL}/bank-lines/{slug}", headers=admin, json={"counted": counted},
-            ).status_code == 200
-    assert client.put(
-        f"{URL}/bank-lines/nope", headers=admin, json={"counted": False},
-    ).status_code == 404
+            assert _put(
+                shop, f"bank-lines/{slug}", counted=counted).status_code == 200
+    # A money services name, another store's, and no name at all.
+    theirs = Page(shop.client, new_shop()).name("Theirs")
+    for slug in ("pl_other_taxes", theirs, "nope"):
+        assert _put(shop, f"bank-lines/{slug}", counted=False).status_code == 404
     assert _audited("retail_pl_bank_line") == 4
 
 
-@pytest.mark.parametrize("change", [
-    {"amount_cents": 0}, {"amount_cents": -5}, {"amount_cents": 10**13}, {"slug": "nope"},
-    {"day": "2026-13-01"}, {"note": "x" * 201}, {"amount_cents": "NaN"},
-])
-def test_a_bad_amount_is_refused(client, admin, change):
-    assert client.post(
-        f"{URL}/entries", headers=admin, json={**BODY, **change},
+def test_dates_are_at_most_a_year(shop):
+    assert shop.client.get(
+        f"{URL}?from=2025-01-01&to=2026-12-31", headers=shop.headers,
     ).status_code == 422
-
-
-def test_dates_are_at_most_a_year(client, admin):
-    assert client.get(
-        f"{URL}?from=2025-01-01&to=2026-12-31", headers=admin,
-    ).status_code == 422
-    assert client.get(URL, headers=admin).status_code == 200
-
-
-def test_another_stores_amount_is_not_found(client, admin, test_store_id):
-    give_admin_boxes(test_store_id, "retail_pl.delete")
-    with db_session():
-        other = _store("pl-other-store")
-        entry_id = _typed(other, RENT, 5_000, D).id
-    for call in (
-        client.put(f"{URL}/entries/{entry_id}", headers=admin, json=BODY),
-        client.delete(f"{URL}/entries/{entry_id}", headers=admin),
-    ):
-        assert call.status_code == 404
-    with db_session():
-        assert db.session.get(RetailPLEntry, entry_id).amount_cents == 5_000
-
-
-@pytest.mark.parametrize("may_read, may_change", [
-    (False, False), (True, False), (True, True),
-])
-def test_the_pl_box_decides(test_store_id, may_read, may_change):
-    c, jwt = make_employee_client(test_store_id, permissions={
-        "monthly": {"read": may_read, "update": may_change},
-    })
-    h = _h(jwt)
-    assert c.get(URL, headers=h).status_code == (200 if may_read else 403)
-    assert c.get(f"{URL}/entries", headers=h).status_code == (200 if may_read else 403)
-    wrote = c.post(f"{URL}/entries", headers=h, json=BODY)
-    assert wrote.status_code == (201 if may_change else 403)
-    for path, body in (
-        ("figures", {"month": "2026-11-01", "key": RENT, "amount_cents": None}),
-        (f"bank-lines/{RENT}", {"counted": True}),
-    ):
-        put = c.put(f"{URL}/{path}", headers=h, json=body)
-        assert put.status_code == (200 if may_change else 403)
+    assert shop.client.get(URL, headers=shop.headers).status_code == 200
 
 
 def test_a_purged_store_leaves_nothing_behind():
     from api.Modules.Billing.Services.retention import STORE_OWNED_MODELS
-    for model in ("RetailPLEntry", "RetailPLBankLine", "RetailPLFigure"):
+    for model in ("RetailPLEntry", "RetailPLBankLine", "RetailPLFigure",
+                  "RetailExpenseCategory"):
         assert model in STORE_OWNED_MODELS
 
 
@@ -203,7 +123,6 @@ def test_the_migration_makes_the_models_tables():
     from alembic.migration import MigrationContext
     from alembic.operations import Operations
 
-    from api.Modules.RetailPL.Models import RetailPLBankLine
     path = next(
         (Path(__file__).resolve().parents[3] / "alembic" / "versions")
         .glob("c4e7b2d9a6f3*.py"),
@@ -225,8 +144,8 @@ def test_the_migration_makes_the_models_tables():
             }
             assert made == {
                 c.name: c.nullable for c in model.__table__.columns
-                # later revisions: e4b9c7a1d3f6, d5a9c3e7b1f4
-                if c.name not in ("for_days", "auto_then_cents")
+                # later revisions: e4b9c7a1d3f6, d5a9c3e7b1f4, c7e1a5d9b3f6
+                if c.name not in ("for_days", "auto_then_cents", "paid_by")
             }
         assert "paid_from_register" in {
             c["name"] for c in seen.get_columns("retail_purchase_invoice")

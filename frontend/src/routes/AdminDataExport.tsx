@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { useTaxExportYears } from "../api/account";
+import { useSessionStatus, useTaxExportYears } from "../api/account";
 import { downloadCsv, apiErrorMessage } from "../lib/api";
 import {
   Alert, Button, Card, DateInput, Field, PageHeader, PageShell,
@@ -12,6 +12,7 @@ import {
 } from "../lib/datetime";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { canAccess, canDo } from "../lib/access";
+import { MONEY_SERVICES_MODULE } from "../lib/storeModules";
 import { tNodes, useT } from "../i18n";
 import { navWord } from "../i18n/navWords";
 
@@ -28,10 +29,14 @@ const REPORTS_PATH = "/app/reports";
 //
 // No access, no control: a download the viewer's sign-in would be
 // refused (the customer directory, time clock and audit log for an
-// accountant) is not shown at all.
+// accountant) is not shown at all. The money services' files (tax
+// pack, customers, transfers, their reports) go with their switch
+// (owner, 2026-12-30: the switch takes every page of its business).
 
 export default function AdminDataExport() {
   const t = useT();
+  const features = useSessionStatus().data?.features;
+  const msb = !features || features.includes(MONEY_SERVICES_MODULE);
   const taxYears = useTaxExportYears();
 
   // Tax-pack year picker. Default to last year (matches the
@@ -169,6 +174,7 @@ export default function AdminDataExport() {
 
       <PageHeader title={navWord("Data export")} />
 
+      {msb && (
       <Card>
         <Section title={t("export.taxTitle")} tip={t("export.taxIntro")}>
           {taxErr && (
@@ -204,8 +210,9 @@ export default function AdminDataExport() {
           </div>
         </Section>
       </Card>
+      )}
 
-      {canDo("customers.update") && (
+      {msb && canDo("customers.update") && (
         <Card>
           <Section title={t("export.custTitle")} tip={t("export.custIntro")}>
             {customersErr && (
@@ -232,6 +239,7 @@ export default function AdminDataExport() {
       </Card>
       )}
 
+      {msb && (
       <Card>
         <Section title={t("export.transTitle")} tip={t("export.transIntro")}>
           {transErr && (
@@ -268,6 +276,7 @@ export default function AdminDataExport() {
           </div>
         </Section>
       </Card>
+      )}
 
       <Card>
         <Section title={t("export.journalTitle")} tip={t("export.journalIntro")}>
@@ -372,6 +381,7 @@ export default function AdminDataExport() {
       </Card>
       )}
 
+      {msb && (
       <Card>
         <Section title={t("export.moreTitle")}>
           <p className={styles.intro}>
@@ -379,6 +389,7 @@ export default function AdminDataExport() {
           </p>
         </Section>
       </Card>
+      )}
     </PageShell>
   );
 }

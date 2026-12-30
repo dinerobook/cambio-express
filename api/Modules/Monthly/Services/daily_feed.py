@@ -1,20 +1,21 @@
-"""What the daily books say about one month.
+"""What the daily book says about one month.
 
-The monthly P&L is the month-sized view of the daily books, so most
+The monthly P&L is the month-sized view of the daily book, so most
 of its lines are already known the moment a day is entered. This
-module reads both books — the MSB daily book (`msb_daily_report`
-plus its Services box tables) and the Store daily book
-(`retail_store_daily_entry`) — and sums them for one
-(store, year, month). It is a pure read: nothing here writes, so the
+module reads the MSB daily book (`msb_daily_report` plus its Services
+box tables) and sums it for one (store, year, month). The Retail Daily
+book is the other business: its sales, cost and expenses are on the
+Retail P&L and nowhere here (owner, 2026-12-30: "dono alag module").
+It is a pure read: nothing here writes, so the
 P&L can call it on every GET and a day typed a minute ago shows up
 without anyone pressing Save (INVARIANTS.md "Daily feed").
 
 Three families, each with its own rule:
 
-* ``DAILY_DERIVED_FIELDS`` — always the daily books' figure once the
+* ``DAILY_DERIVED_FIELDS`` — always the daily book's figure once the
   month has any day entered (cash / check purchases and expenses,
   payroll, check cashing fees). The operator never types these.
-* ``DAILY_FED_FIELDS`` — operator-editable lines the daily books can
+* ``DAILY_FED_FIELDS`` — operator-editable lines the daily book can
   also fill (sales, bill payment and top-up fees, hold fees,
   rebates, the drawer's over/short). The daily books win for a line only when they have a
   non-zero figure for it this month; otherwise the typed value
@@ -38,7 +39,6 @@ from api.Modules.DailyBook.Services.cash_count import CashCounts, cash_counts
 
 # A source is (book, attribute):
 #   "msb"     → DailyReport column
-#   "store"   → StoreDailyEntry column
 #   "service" → MoneyServiceSummary fees for that service kind
 Source = tuple[str, str]
 
@@ -54,24 +54,14 @@ _MSB_DERIVED: dict[str, str] = {
     "check_payroll":      "payroll_check",
     "check_cashing_fees": "check_cashing_fees",
 }
-# The retail Daily book's twin of each derived line, where it has one:
-# its "Cash purchases" box, what the register paid vendors. Since 2026-12-10 the
-# book keeps only the register's own lines (StoreBook Models), so the
-# rest of a store's money reaches the Retail P&L from its own lines.
-_STORE_DERIVED: dict[str, str] = {
-    "cash_purchases":     "paid_out_purchases",
-}
 
 DAILY_DERIVED_FIELDS: dict[str, tuple[Source, ...]] = {
-    col: (("msb", msb),) + (
-        (("store", _STORE_DERIVED[col]),) if col in _STORE_DERIVED else ()
-    )
-    for col, msb in _MSB_DERIVED.items()
+    col: (("msb", msb),) for col, msb in _MSB_DERIVED.items()
 }
 
 DAILY_FED_FIELDS: dict[str, tuple[Source, ...]] = {
-    "taxable_sales": (("msb", "taxable_sales"), ("store", "taxable_sales")),
-    "non_taxable":   (("msb", "non_taxable"), ("store", "non_taxable_sales")),
+    "taxable_sales": (("msb", "taxable_sales"),),
+    "non_taxable":   (("msb", "non_taxable"),),
     "return_check_hold_fees": (("msb", "return_check_hold_fees"),),
     "rebates_commissions":    (("msb", "rebates_commissions"),),
     # The day's cash-drawer reconciliation (DailyReport.over_short,
@@ -112,9 +102,9 @@ IN_COMMISSION_FIELDS: dict[str, tuple[Source, ...]] = {
 
 @dataclass
 class DailyFeed:
-    """The daily books' figures for one month.
+    """The daily book's figures for one month.
 
-    ``days`` counts the distinct dates entered in either book.
+    ``days`` counts the days entered in it.
     ``derived`` is empty when ``days`` is 0 so a month that predates
     the daily book keeps whatever was saved on it. ``fed`` holds only
     the lines with a non-zero figure. ``extra`` carries every
@@ -141,20 +131,22 @@ def month_bounds(year: int, month: int) -> tuple[date, date]:
 
 
 def _cents_sums(
-    db: Session, model: type, date_col: str, store_id: int,
-    start: date, end: date, attrs: set[str],
+    db: Session, store_id: int, start: date, end: date, attrs: set[str],
 ) -> dict[str, int]:
-    """Σ ``<attr>_cents`` for each attr over the month, one query."""
-    if not attrs:
-        return {}
+    """Σ ``<attr>_cents`` of the book's days for each attr over the
+    month, one query."""
+    from api.Modules.DailyBook.Models import DailyReport
+
     names = sorted(attrs)
-    d = getattr(model, date_col)
     row = (
         db.query(*[
-            func.coalesce(func.sum(getattr(model, f"{a}_cents")), 0)
+            func.coalesce(func.sum(getattr(DailyReport, f"{a}_cents")), 0)
             for a in names
         ])
-        .filter(model.store_id == store_id, d >= start, d <= end)
+        .filter(
+            DailyReport.store_id == store_id,
+            DailyReport.report_date >= start, DailyReport.report_date <= end,
+        )
         .one()
     )
     return {a: int(v or 0) for a, v in zip(names, row)}
@@ -163,37 +155,23 @@ def _cents_sums(
 def _entered_days(
     db: Session, store_id: int, start: date, end: date,
 ) -> int:
-    """Days somebody kept in either book. A sheet that only a vendor's
-    cash invoice made is none: alone, it would empty a month whose
-    figures were typed."""
+    """Days somebody kept in the book."""
     from api.Modules.DailyBook.Models import DailyReport
-    from api.Modules.StoreBook.Models import StoreDailyEntry
-    from api.Modules.StoreBook.Services.cash_purchases import made_by_invoices
 
-    msb = {
-        d for (d,) in db.query(DailyReport.report_date).filter(
+    return int(
+        db.query(func.count(DailyReport.report_date.distinct())).filter(
             DailyReport.store_id == store_id,
             DailyReport.report_date >= start,
             DailyReport.report_date <= end,
-        )
-    }
-    store = {
-        d for (d,) in db.query(StoreDailyEntry.entry_date).filter(
-            StoreDailyEntry.store_id == store_id,
-            StoreDailyEntry.entry_date >= start,
-            StoreDailyEntry.entry_date <= end,
-            ~made_by_invoices(),
-        )
-    }
-    return len(msb | store)
+        ).scalar() or 0
+    )
 
 
 def daily_feed_for_month(
     db: Session, store_id: int, year: int, month: int,
 ) -> DailyFeed:
-    """Sum both daily books for the month. Pure read."""
+    """Sum the daily book for the month. Pure read."""
     from api.Modules.DailyBook.Models import DailyReport, MoneyServiceSummary
-    from api.Modules.StoreBook.Models import StoreDailyEntry
 
     start, end = month_bounds(year, month)
     days = _entered_days(db, store_id, start, end)
@@ -204,18 +182,13 @@ def daily_feed_for_month(
         DAILY_DERIVED_FIELDS, DAILY_FED_FIELDS, DAILY_EXTRA_INCOME,
         IN_COMMISSION_FIELDS,
     )
-    wanted: dict[str, set[str]] = {"msb": set(), "store": set()}
-    for family in families:
-        for sources in family.values():
-            for book, attr in sources:
-                if book in wanted:
-                    wanted[book].add(attr)
+    wanted = {
+        attr for family in families for sources in family.values()
+        for book, attr in sources if book == "msb"
+    }
 
     sums: dict[str, dict[str, int]] = {
-        "msb": _cents_sums(db, DailyReport, "report_date", store_id,
-                           start, end, wanted["msb"]),
-        "store": _cents_sums(db, StoreDailyEntry, "entry_date", store_id,
-                             start, end, wanted["store"]),
+        "msb": _cents_sums(db, store_id, start, end, wanted),
         "service": {
             str(svc): int(c or 0)
             for svc, c in db.query(
@@ -303,21 +276,11 @@ def _money_order_charges(
 def months_with_daily_entries(
     db: Session, store_id: int,
 ) -> set[tuple[int, int]]:
-    """Every (year, month) with at least one day kept in either book."""
+    """Every (year, month) with at least one day kept in the book."""
     from api.Modules.DailyBook.Models import DailyReport
-    from api.Modules.StoreBook.Models import StoreDailyEntry
-    from api.Modules.StoreBook.Services.cash_purchases import made_by_invoices
 
-    out: set[tuple[int, int]] = set()
-    for (d,) in (
+    return {
+        (d.year, d.month) for (d,) in
         db.query(DailyReport.report_date)
           .filter(DailyReport.store_id == store_id).distinct()
-    ):
-        out.add((d.year, d.month))
-    for (d,) in (
-        db.query(StoreDailyEntry.entry_date)
-          .filter(StoreDailyEntry.store_id == store_id, ~made_by_invoices())
-          .distinct()
-    ):
-        out.add((d.year, d.month))
-    return out
+    }

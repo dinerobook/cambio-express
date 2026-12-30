@@ -26,7 +26,8 @@ MY_DAY, NUMBERS = "dashboard", "dashboard_overview"
 
 # Card → (the module it needs, the boxes it needs, all of them).
 CARDS: dict[str, tuple[str | None, set[str]]] = {
-    "pl_month": (None, {"monthly"}),
+    "pl_month": (MSB, {"monthly"}),
+    "retail_pl_month": (RETAIL, {"retail_pl"}),
     "sales": (RETAIL, {NUMBERS, "day_close"}),
     "top_departments": (RETAIL, {NUMBERS, "day_close"}),
     "recent_receipts": (RETAIL, {NUMBERS, "day_close"}),
@@ -240,8 +241,9 @@ def test_switching_money_services_off_and_on(client, full_store):
     _switch(full_store, MSB, False)
     off = _get(client, h).json()
     assert _shown(off) == {c for c, (module, _) in CARDS.items() if module != MSB}
-    # Its profit is the Retail P&L now.
-    assert (before["pl_month"]["retail"], off["pl_month"]["retail"]) == (False, True)
+    # What waits in Reconcile is said once, on the first P&L card.
+    assert before["retail_pl_month"]["to_reconcile"] is None
+    assert off["retail_pl_month"]["to_reconcile"] == before["pl_month"]["to_reconcile"] == 0
     _switch(full_store, MSB, True)
     assert _get(client, h).json() == before
     _switch(full_store, MSB, False)
@@ -263,9 +265,12 @@ def test_a_brand_new_store_opens(client, test_store_id, business_type):
         store.business_type, store.timezone = business_type, ""
         db.session.commit()
     body = _get(client, login_admin(client, test_store_id)).json()
-    assert body["pl_month"]["days_entered"] == 0
     # Not mine is null; mine and empty is an empty list.
     msb = business_type == "msb_hybrid"
+    mine, other = "pl_month", "retail_pl_month"
+    if not msb:
+        mine, other = other, mine
+    assert body[mine]["days_entered"] == 0 and body[other] is None
     assert body["recent_receipts"] == (None if msb else [])
     assert body["recent_transfers"] == ([] if msb else None)
     assert body["kpis"]["total_transfers"] == (0 if msb else None)

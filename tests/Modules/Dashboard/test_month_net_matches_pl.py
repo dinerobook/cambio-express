@@ -53,5 +53,5 @@ def test_a_retail_only_store_never_shows_the_msb_months_net(client, test_store_i
         db.session.commit()
     h = {"Authorization": f"Bearer {login_admin(client, test_store_id)}"}
     summary = client.get("/api/v2/dashboard/summary", headers=h).get_json()
-    assert summary["pl_month"]["retail"] is True
-    assert summary["pl_month"]["net_profit"] == 0
+    assert summary["pl_month"] is None
+    assert summary["retail_pl_month"]["net_profit"] == 0

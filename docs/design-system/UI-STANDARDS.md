@@ -652,8 +652,17 @@ on both sides (BankSync `INVARIANTS.md` → "Matching"):
   to that box asks first in a `ConfirmDialog` ("Already here from
   the bank?", "Add anyway" / "Don't add") — never a silent add, never
   a block.
-- **One page for P&L categories: Setup → Categories**
-  (`/account/categories`, `routes/Categories.tsx`; owner, 2026-12-16).
+- **Each business has its own list of P&L names** (owner, 2026-12-30:
+  two modules). Retail's is the Chart of accounts' **Expense categories**
+  tab (`components/ExpenseCategories.tsx`): one card for Expenses, one
+  for Other income, "+ Add category" over them, Edit and Delete on each
+  row. **Retail has no Archive / Restore**: what is not wanted is deleted
+  (its own box), and past amounts keep the name. A row that is always
+  there says "Always in the list" and has no buttons.
+- **Money services' one page for P&L categories: Setup → Categories**
+  (`/account/categories`, `routes/Categories.tsx`; owner, 2026-12-16),
+  there with money services on; at a shop its address opens the Expense
+  categories tab.
   Income then Expenses, each one kit `<Table>`: the built-in lines
   ("Built in": Rename, Add sub-category, Hide / Show; never deleted)
   and the store's own ("Yours": Rename, Add sub-category, Archive
@@ -679,7 +688,8 @@ on both sides (BankSync `INVARIANTS.md` → "Matching"):
   outside the fold. Internal codes (`LOTTERY_SALES`) never show in a
   list, only in the form that edits them. No text on these pages is
   under 0.85rem.
-- **Ready-made rows a store picks from** (Setup → Categories): the superadmin's list, a popup of kit
+- **Ready-made rows a store picks from** (Setup → Categories, Expense
+  categories): the superadmin's list, a popup of kit
   `<Checkbox>` rows with one plain sentence each, nothing ticked
   beforehand, one it has already ticked and disabled ("Already
   added"), and the button says how many it adds.
@@ -728,7 +738,7 @@ on both sides (BankSync `INVARIANTS.md` → "Matching"):
     links (a company never takes more than the money sent); the bank
     took less → "Company credit or bonus" or the days' links; always
     "Not this pull" (confirmed). Nothing is accepted by itself.
-  - **A returned check** asks "Which check is it?"
+  - **A returned check** (money services on) asks "Which check is it?"
     (`<ReturnedCheckModal>`): one already typed, add it as a new one,
     or not a returned check. The check's own page shows its bank side.
   - **"Last time: X · Use it"** when the store tagged the same words
@@ -825,6 +835,10 @@ the same (owner, 2026-12-13; the owner picked the caret's side):
   (`onRowClick` opens the record) keeps it, and only the caret opens
   the panel; a row with no job of its own opens from anywhere on it.
   On a phone card the caret stays first, at the card's top left.
+- **A statement line made of several sources** is `<StatementTable>`
+  with `parts` (the Retail P&L, "Rent" of the Daily book and of the
+  bank): the line shows the sum and every source's pill, the caret opens
+  the parts under it, and each part keeps its own button.
 - All start closed unless the page has a reason (a search hit).
 - Adding a thing still opens a popup (invariant 25): an Add form is
   never a disclosure.
@@ -893,7 +907,7 @@ Known shared components, and what they own:
 | `pageOf` / `sortRows` (`lib/pagination`) | slicing or sorting a whole list in the browser by hand |
 | `Table`, `TableStates` | small tables inside a form or box (receipt lines, the daily-book boxes) — not list pages |
 | `PermissionMatrixTable` | a per-route permission grid. `grouped` draws one card per part of the store (MSB, Retail, Money, Store, then the platform staff groups), each with its own header row, its "N of M on" count and columns that line up card to card (owner, 2026-12-04); never section rows inside one long table |
-| `STORE_MODULE_GROUPS` / `storeModuleOf` (`lib/storeModules.ts`) | a second list of which permission area or module belongs where. A store's work has four parts, the way its sidebar groups it: MSB, Retail, Money (bank and P&L, used by both) and Store (people, settings, reports). Every permission grid's sections and the superadmin store page's Modules tab (one tile per module, in an accordion per part) read this one table; a new area or flag joins a part here, and one no part names shows under Store (owner, 2026-12-04) |
+| `STORE_MODULE_GROUPS` / `storeModuleOf` (`lib/storeModules.ts`) | a second list of which permission area or module belongs where. A store's work has four parts, the way its sidebar groups it: MSB, Retail, Money (the bank, used by both, and the Monthly P&L) and Store (people, settings, reports). Every permission grid's sections and the superadmin store page's Modules tab (one tile per module, in an accordion per part) read this one table; a new area or flag joins a part here, and one no part names shows under Store (owner, 2026-12-04) |
 | `RolePill` (`components/RolePill.tsx`), `roleLabel` (`api/roles.ts`) | `<Pill tone={roleTone(r)}>{r}</Pill>` (it printed "admin" in lower case), a page-local `{ admin: "Admin", … }` map or an inline role-name ternary |
 | `RowActions` | inline row buttons (it handles the mobile sheet). One or two actions show inline; three or more keep the first non-destructive one as a button and put the rest behind "⋯" (`ROW_ACTIONS_OVERFLOW_AT`), destructive ones last in red under a line (owner, 2026-12-09: four buttons on every row read as noise). Tests reach any of them with `clickRowAction` (`src/test/rowActions.ts`) |
 | `TabsBar` / `TabsLink` / `TabsButton` | a hand-built tab strip, or a number typed into a tab's word: `count` says how many rows are behind it, amber with `todo` while they wait for somebody |
@@ -1033,9 +1047,10 @@ needed if the kit had been checked first.
     when the row is clicked (`onRowClick`, `rowLabel` "Open {name}"):
     a store, an employee, a returned check, a batch, an invoice. Never
     also a "View" / "Edit" link column or an "Edit" item in the row's
-    menu for the same thing (the one exception: Departments shows a
-    **Change** button too, asked for by the owner, 2026-12-23, so a
-    first-time user sees a finished answer is not final). `<RowActions>` holds only the OTHER jobs
+    menu for the same thing (two exceptions, so a first-time user sees
+    a finished answer is not final: Departments' **Change** button,
+    asked for by the owner, 2026-12-23, and the Expenses tab's **Edit**,
+    in the picture he approved, 2026-12-30). `<RowActions>` holds only the OTHER jobs
     on that row (Manage access, Enable / Disable, Delete),
     and its column header is blank, never "Actions". Add sits in the
     page header as one primary button and opens the popup or page;
@@ -1398,6 +1413,11 @@ This is enforced by the kit, not by per-page checks:
   and nothing else (owner, 2026-12-24); the line it is on is named under
   its figure, never offered as a list.
   The Departments page shows the place and one banner with a link.
+- **An expense is typed on the Daily book's Expenses tab, never on the
+  P&L** (owner, 2026-12-30). The page has two tabs, Daily and Expenses,
+  each with its own address, on one month (`StoreBookMonthStepper`); a
+  person with one of the two boxes sees that one. "+ Add expense" is the
+  page's button; "+ Add other income" stands at its own list's title.
 - **The Daily book takes amounts, nothing else** (owner, 2026-12-29). A
   field of the store's own is added and changed on the Chart of
   accounts' Custom fields tab: "+ Add field" over a card for In and one
@@ -1441,7 +1461,7 @@ This is enforced by the kit, not by per-page checks:
   | **People** | Employees, Roles & access, Time clock, Payroll, Schedule, Punch credentials | — |
   | **Money** | Bank accounts, Reconcile, Bank rules | Billing |
   | **Reports** | Monthly P&L (with Money services), Data export, Audit log; each business's own reports are in MSB and Retail | — |
-  | **Setup** | Store settings (General, Money services, Billing, Referrals), Departments, Categories, Chart of accounts, TV display | — |
+  | **Setup** | Store settings (General, Money services, Billing, Referrals), Departments, Categories (with Money services), Chart of accounts, TV display (with Money services, or where the store bought it) | — |
   | **Account** / **System** | Account: Notifications, My activity, Devices | System: Team (tabs Team, Team roles), Tickets, Audit log, Announcements, Maintenance, Devices |
 
   There is no owner column: no owner role, no Owner overview (owner,
@@ -1671,9 +1691,10 @@ This is enforced by the kit, not by per-page checks:
   Hiding a tile in the SPA is not the gate: the dashboard builds a
   block only for the people allowed to see it and sends null (or no
   key) to everyone else, and the SPA renders the block only when it
-  arrives. The Monthly P&L tile (`PLMonthTile`, first on the
-  Dashboard, owner 2026-11-27) is for whoever holds the Monthly P&L's
-  box (`_pl_month_block` in the Dashboard controller).
+  arrives. The P&L tiles (`PLMonthTile`, first on the Dashboard,
+  owner 2026-11-27) are one per business, Monthly P&L and Retail P&L,
+  each for whoever holds that P&L's box (`_pl_cards` in the Dashboard
+  controller); a store with both shows both (owner, 2026-12-30).
 - **One store switch.** Whoever may move between stores (an
   accountant whose sign-in is linked to several stores, or a store
   admin or employee who works at several stores) does it
@@ -1868,6 +1889,8 @@ always the same Spanish word):
 | Needs you / Done / Waiting for the bank (Reconcile tabs) | Requiere su atención / Listos / Esperando al banco |
 | Bank rule / Template | Regla bancaria / Plantilla |
 | Monthly P&L / P&L categories | P&L mensual / Categorías del P&L |
+| Retail P&L / Expense categories | P&L de la tienda / Categorías de gastos |
+| Expense / Other income / Other cash | Gasto / Otros ingresos / Otro efectivo |
 | Report / Report center | Reporte / Reportes |
 | Commit (an import) | Confirmar |
 | Linked stores | Tiendas vinculadas |

@@ -10,7 +10,7 @@ from tests.conftest import login_admin, login_superadmin
 
 AREAS = (
     "departments", "chart_of_accounts", "fuel_setup", "fuel_invoices",
-    "retail_pl", "catalog", "purchases", "custom_fields",
+    "expenses", "expense_categories", "catalog", "purchases", "custom_fields",
 )
 # The one box that is no Delete: a store's own Daily book fields are
 # made by the platform while it sets the store up (owner, 2026-12-29).

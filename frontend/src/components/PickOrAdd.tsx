@@ -10,13 +10,13 @@ import { t, useT } from "../i18n";
  *  an "add" hidden among the picker's choices. */
 export function PickOrAdd({
   label, value, onChange, rows, add, onAdd, name, required = false, none,
-  error, hint,
+  error, hint, disabled = false, inPopup = false,
 }: {
   label: string;
   /** A row's id; "" while nothing is picked. */
   value: string;
   onChange: (next: string) => void;
-  rows: { id: number; name: string }[];
+  rows: { id: number | string; name: string }[];
   /** The button's word: "+ Add vendor". */
   add: string;
   /** Left out for who may not add one: no button then. */
@@ -28,6 +28,9 @@ export function PickOrAdd({
   none?: string;
   error?: string;
   hint?: ReactNode;
+  disabled?: boolean;
+  /** It stands in a `<Modal>`'s form. */
+  inPopup?: boolean;
 }) {
   useT(); // re-render on a language switch
   // One that is gone from the list is not "the first of the list".
@@ -35,7 +38,7 @@ export function PickOrAdd({
   const picker = (
     <Field label={label} hint={hint} error={error} required={required}>
       <Select
-        name={name} value={listed ? value : ""} required={required}
+        name={name} value={listed ? value : ""} required={required} disabled={disabled}
         onChange={(e) => onChange(e.target.value)}
       >
         <option value="" disabled={none == null}>
@@ -47,10 +50,10 @@ export function PickOrAdd({
   );
   if (!onAdd) return picker;
   return (
-    <div className={styles.box}>
+    <div className={inPopup ? `${styles.box} ${styles.inPopup}` : styles.box}>
       <div className={styles.pick}>
         {picker}
-        <Button tone="secondary" className={styles.add} onClick={onAdd}>{add}</Button>
+        <Button tone="secondary" className={styles.add} disabled={disabled} onClick={onAdd}>{add}</Button>
       </div>
     </div>
   );

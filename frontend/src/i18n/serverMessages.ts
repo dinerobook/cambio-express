@@ -50,14 +50,19 @@ export const SERVER_MESSAGES: Record<string, MessageKey> = {
   // Departments (DayClose)
   "The commission can't start after today.": "dept.commission.sinceInvalid",
   "Changing departments you have needs Departments Edit.": "dept.needsEdit",
-  // Retail P&L (RetailPL/Services/entries.py)
-  "Pick what the money was for.": "rpl.entry.whatNeeded",
-  "Give the category a name.": "rpl.entry.newNameNeeded",
-  "The store already has a category with that name.": "rpl.entry.nameTaken",
-  "That entry was not found.": "rpl.entry.notFound",
-  "This month's fuel cost fills itself from Fuel → Invoices. To use your own figure, press “Change the fuel cost”.": "rpl.entry.useFuelInvoices",
-  "You already changed this month's fuel cost. To use another figure, press “Change the fuel cost”.": "rpl.entry.fuelChanged",
-  "A Daily book line has the lottery commission. To use your own figure, press Change on that line.": "rpl.entry.useLotteryLine",
+  // The Daily book's Expenses tab and its names, and the Retail P&L
+  // (RetailPL/Services: entries, expense_categories, figures)
+  "Pick what the money was for.": "exp.whatNeeded",
+  "Pick where the money came from.": "exp.whatIncomeNeeded",
+  "Pick how it was paid.": "exp.howNeeded",
+  "Type an amount above zero.": "exp.amountNeeded",
+  "This one was changed meanwhile. Open it again to see it as it is now.": "exp.server.changed",
+  "That one was not found. Refresh the page.": "exp.server.gone",
+  "This month's fuel cost fills itself from Fuel → Invoices. To use your own figure, press “Change the fuel cost” on the Retail P&L.": "exp.server.useFuelInvoices",
+  "This month's fuel cost was changed by hand. To use another figure, press “Change the fuel cost” on the Retail P&L.": "exp.server.fuelChanged",
+  "A Daily book line has the lottery commission. To use your own figure, press Change on that line of the Retail P&L.": "exp.server.useLotteryLine",
+  "That category was not found. Refresh the page.": "expCat.server.gone",
+  "The starting list changed. Refresh the page and pick again.": "expCat.server.startChanged",
   "Pick at most one year.": "rpl.rangeTooLong",
   "That line is not on this month's statement.": "rpl.fig.gone",
   "That amount is too large.": "rpl.fig.tooLarge",
@@ -181,6 +186,11 @@ export const SERVER_MESSAGES: Record<string, MessageKey> = {
  *  for what the server put there. A quote stands for either kind. A
  *  date shows as the pages show it, in English too. */
 export const SERVER_PATTERNS: Record<string, MessageKey> = {
+  "“{name}” is always in the list. Use that one.": "expCat.server.builtIn",
+  "“{name}” is already in Expenses.": "expCat.server.inExpenses",
+  "“{name}” is already in Other income.": "expCat.server.inIncome",
+  "A bank rule puts transactions on “{name}”. Change that rule first (Money → Bank & rules).": "expCat.server.inRule",
+  "Keep the name to {max} characters.": "expCat.server.tooLong",
   "A department named '{name}' already exists.": "srv.deptTaken",
   "POS dept no {code} already belongs to '{name}'.": "srv.posTaken",
   "There is already a field named '{name}'.": "srv.lineTaken",

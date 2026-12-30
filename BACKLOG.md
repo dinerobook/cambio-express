@@ -616,6 +616,14 @@ fixtures of the same shape (`tests/Modules/PosImport/movement_fixtures.py`).
 - [x] Retail P&L (owner, 2026-12-22; `api/Modules/RetailPL/CLAUDE.md`):
       store and fuel profit for any dates, typed amounts and changed
       figures beside the bank.
+- [x] Expenses typed on the Daily book's Expenses tab, Retail's own
+      expense names, money services and Retail apart (owner,
+      2026-12-30; `api/Modules/RetailPL/SCENARIOS.md`).
+- [ ] After the Expenses release: take `_ASKED_BY_OLD_PAGES`
+      (`module_check_cashing` for a page left open over the deploy) out
+      of `api/Modules/Billing/Services/feature_flags.py`, with its test.
+- [ ] Retail's own Data export (expenses, purchases, Daily book) and a
+      Retail daily summary email: today both hold money services only.
 - [ ] Typing beside an automatic bank on the MSB pages (owner,
       2026-12-22, audited): the Monthly P&L locks a line one bank row
       feeds; a day whose cash nobody counted reads as a loss. Built:
@@ -725,7 +733,8 @@ Not built yet:
       Not built, ask the owner first: a one-click "remove from all my stores" for the
       owner; MSB daily book view-only for accountants (owner left it
       off); Store reports (retail) for accountants — the server list
-      only carries `/reports/*`, `/monthly/*` and the tax pack.
+      only carries `/reports/*`, `/monthly/*`, the Retail P&L, the
+      expenses and the tax pack.
 - [x] **Daily Book Money Transfers — editable per-company breakdown.**
       Landed. New `GET/PUT /api/v2/daily/{store}/{date}/mt-breakdown`
       endpoints back the Transfers tab: each row carries saved

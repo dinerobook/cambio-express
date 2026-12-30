@@ -6,6 +6,7 @@ import {
   MATCH_TYPE_OPTIONS,
   updateRule,
   useBankAccounts,
+  categoryLabels,
   useBankCategories,
   type BankRuleResponse,
 } from "../api/bankSync";
@@ -157,7 +158,10 @@ export function BankRuleForm({
               onChange={(e) => patch({ target_kind: e.target.value })}
             >
               <option value="">{t("ruleForm.pickCategory")}</option>
-              <BankCategoryOptions groups={groups} />
+              <BankCategoryOptions
+                groups={groups} current={form.target_kind}
+                labels={categoryLabels(storeCategories.data)}
+              />
             </Select>
           </Field>
           <Field label={t("ruleForm.ruleName")}>

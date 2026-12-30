@@ -559,6 +559,7 @@ describe("Chart of accounts", () => {
   });
 
   it("tells a store without the register feed so, not an error", async () => {
+    signInAs({ permissions: ["chart_of_accounts.update"] });
     fetchAccounts.mockRejectedValue(new ApiError(404, "Not on", {}));
     renderPage();
     expect(await screen.findByText("Not switched on for this store"))
@@ -682,6 +683,7 @@ const OWN = page({
 
 describe("Chart of accounts: lines and payment types", () => {
   it("has two tabs; an old link to the Lines tab opens Departments", async () => {
+    signInAs({ permissions: ["chart_of_accounts.update"] });
     renderPage("/account/chart-of-accounts?tab=lines");
     expect(await screen.findByRole("tab", { name: "Departments", selected: true }))
       .toBeInTheDocument();
@@ -910,6 +912,7 @@ describe("Chart of accounts: lines and payment types", () => {
 // ── Custom fields (owner, 2026-12-29) ──────────────────────────
 
 const FIELDS = ["custom_fields.update"];
+const ACCOUNTS = ["chart_of_accounts.update"];
 const tabNames = () => screen.getAllByRole("tab").map((t) => t.textContent);
 
 describe("Chart of accounts: Custom fields", () => {
@@ -917,7 +920,9 @@ describe("Chart of accounts: Custom fields", () => {
     signInAs({ also: FIELDS });
     renderPage();
     await screen.findByText("Grocery");
-    expect(tabNames()).toEqual(["Departments", "Payment types", "Custom fields"]);
+    expect(tabNames()).toEqual([
+      "Departments", "Payment types", "Custom fields", "Expense categories",
+    ]);
     expect(fetchLines).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole("tab", { name: "Custom fields" }));
     expect(await screen.findByRole("group", { name: "In" })).toBeInTheDocument();
@@ -926,7 +931,7 @@ describe("Chart of accounts: Custom fields", () => {
   });
 
   it("custom fields: without its box the link opens Departments and asks for nothing", async () => {
-    signInAs();
+    signInAs({ permissions: ACCOUNTS });
     renderPage("/account/chart-of-accounts?tab=fields");
     await screen.findByText("Grocery");
     expect(tabNames()).toEqual(["Departments", "Payment types"]);
@@ -943,7 +948,7 @@ describe("Chart of accounts: Custom fields", () => {
 
   it("custom fields: a store without the register's day close has only this tab", async () => {
     features = ["module_day_close"];
-    signInAs({ also: FIELDS });
+    signInAs({ permissions: [...ACCOUNTS, ...FIELDS] });
     renderPage("/account/chart-of-accounts?tab=payments");
     expect(await screen.findByRole("button", { name: "+ Add field" })).toBeInTheDocument();
     expect(tabNames()).toEqual(["Custom fields"]);
@@ -953,7 +958,7 @@ describe("Chart of accounts: Custom fields", () => {
   it("custom fields: the server's 404 leaves the tab when the switches are not known", async () => {
     features = undefined;
     fetchAccounts.mockRejectedValue(new ApiError(404, "Not found", null));
-    signInAs({ also: FIELDS });
+    signInAs({ permissions: [...ACCOUNTS, ...FIELDS] });
     renderPage();
     expect(await screen.findByRole("button", { name: "+ Add field" })).toBeInTheDocument();
     expect(tabNames()).toEqual(["Custom fields"]);
@@ -961,7 +966,7 @@ describe("Chart of accounts: Custom fields", () => {
 
   it("without the day close and without the box it says it is not switched on", async () => {
     features = ["module_day_close"];
-    signInAs();
+    signInAs({ permissions: ACCOUNTS });
     renderPage();
     expect(await screen.findByText("Not switched on for this store")).toBeInTheDocument();
     expect(screen.queryByRole("tab")).toBeNull();

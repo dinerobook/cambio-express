@@ -40,9 +40,13 @@ const NO_KPIS = dashboard().kpis;
 // Every card alone, with the words that say it is there.
 const CARDS: [string, Partial<DashboardSummary>, RegExp[]][] = [
   ["the P&L", { pl_month: {
-    year: 2026, month: 11, retail: false, total_income: 10, total_expenses: 4,
+    year: 2026, month: 11, total_income: 10, total_expenses: 4,
     net_profit: 6, days_entered: 2, to_reconcile: null,
   } }, [/^Monthly P&L/]],
+  ["the Retail P&L", { retail_pl_month: {
+    year: 2026, month: 11, total_income: 10, total_expenses: 4,
+    net_profit: 6, days_entered: 2, to_reconcile: null,
+  } }, [/^Retail P&L/]],
   ["the day's store sales", { store_sales: { date: "2026-11-25", amount: 12 } }, [/^Store sales/]],
   ["the store's sales", { sales: {
     today: 111, yesterday: 0, month_to_date: 0, d7: 0, d15: 0, d30: 0, trend: [], hourly: null,

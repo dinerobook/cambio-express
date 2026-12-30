@@ -46,7 +46,7 @@ Four tables:
 | `msb_monthly_line_label` | What ONE store calls one P&L line. `(store_id, field)` → `label`, UNIQUE. A display layer and nothing else. |
 | `msb_monthly_pl_category` | A store's own P&L category (`pl_transactions` only, see "Store categories"). Name, income / expense, archived. |
 
-That's it. Every other table the P&L cares about (both daily books,
+That's it. Every other table the P&L cares about (the MSB daily book,
 `bank_transaction`, the return-check workflow) is read live on every
 GET and its sums are written into the matching columns on save.
 
@@ -162,49 +162,44 @@ before `setattr`).
 
 ### Category 2: Daily-ledger-derived
 
-These columns are the **sum of both daily books for the month** —
-the MSB daily book (`msb_daily_report`) and the Store daily book
-(`retail_store_daily_entry`). The map is canonical in
+These columns are the **sum of the MSB daily book for the month**
+(`msb_daily_report`). The Retail Daily book is not on this statement
+(owner, 2026-12-30: money services and Retail are two modules; a store
+with both reads its shop on the Retail P&L). The map is canonical in
 `api/Modules/Monthly/Services/daily_feed.py` ::
 `DAILY_DERIVED_FIELDS`:
 
-| `MonthlyFinancial` field | MSB `DailyReport` | Store `StoreDailyEntry` |
-|---|---|---|
-| `cash_purchases`     | `cash_purchases`     | `paid_out_purchases` |
-| `check_purchases`    | `check_purchases`    | — |
-| `cash_expenses`      | `cash_expense` (singular — historic) | — |
-| `check_expenses`     | `check_expense`      | — |
-| `cash_payroll`       | `payroll_expense`    | — |
-| `check_payroll`      | `payroll_check` (skips the daily book's totals by design) | — |
-| `check_cashing_fees` | `check_cashing_fees` | — |
-
-Since 2026-12-10 the retail Daily book keeps only the register's own
-lines (`StoreBook/CLAUDE.md`), so Cash purchases is its one derived line;
-a store's own lines reach the Retail P&L (phase 5), not this one.
+| `MonthlyFinancial` field | MSB `DailyReport` |
+|---|---|
+| `cash_purchases`     | `cash_purchases`     |
+| `check_purchases`    | `check_purchases`    |
+| `cash_expenses`      | `cash_expense` (singular — historic) |
+| `check_expenses`     | `check_expense`      |
+| `cash_payroll`       | `payroll_expense`    |
+| `check_payroll`      | `payroll_check` (skips the daily book's totals by design) |
+| `check_cashing_fees` | `check_cashing_fees` |
 
 **These are NOT plain fields of the monthly PUT** (only `figures`
 takes them). Sent as a plain field, the schema's `extra="forbid"`
 rejects with HTTP 422 — and that 422 is INTENTIONAL.
 
-**A month with no day in either book keeps its stored values** (a
+**A month with no day in the book keeps its stored values** (a
 month saved before the store used the daily book must not read as
 zero). Once the month has one day entered, these lines are always
-the daily books' sums, on read and on save, unless a person saved
+the daily book's sums, on read and on save, unless a person saved
 their own figure.
-A sheet only a vendor's cash invoice made is no day entered
-(`made_by_invoices`, StoreBook): nobody kept that day.
 
 ### Category 2b: Daily-fed operator lines
 
-Operator-editable lines the daily books ALSO know. Same presence
-rule as the bank feed: the daily books win for a line only when
+Operator-editable lines the daily book ALSO knows. Same presence
+rule as the bank feed: the daily book wins for a line only when
 their sum for it this month is non-zero; otherwise the typed value
 stands. `DAILY_FED_FIELDS` in `daily_feed.py`:
 
 | `MonthlyFinancial` field | Fed by |
 |---|---|
-| `taxable_sales` | MSB `taxable_sales` + Store `taxable_sales` |
-| `non_taxable` | MSB `non_taxable` + Store `non_taxable_sales` |
+| `taxable_sales` | MSB `taxable_sales` |
+| `non_taxable` | MSB `non_taxable` |
 | `return_check_hold_fees` | MSB `return_check_hold_fees` |
 | `rebates_commissions` | MSB `rebates_commissions` |
 | `over_short` | MSB `over_short` of the days whose cash was counted (DailyBook INVARIANTS "A day nobody counted"; positive = over) — **income** |
@@ -355,9 +350,9 @@ column with the bank's figure and leaves it open.
 ## Daily feed — the P&L is read live
 
 `summarize_monthly` computes every line on READ, so one day entered
-in either daily book is enough for the month to show, and a day
+in the MSB daily book is enough for the month to show, and a day
 entered or a transaction tagged after the last save shows without a
-re-save. Precedence per line: the person's own figure → bank feed → daily books (2, 2b, 2c) →
+re-save. Precedence per line: the person's own figure → bank feed → daily book (2, 2b, 2c) →
 the return-check workflow (for `return_check_gl`) → the stored value.
 
 - **Pure read.** For a month nobody has saved, the summary carries
@@ -365,13 +360,13 @@ the return-check workflow (for `return_check_gl`) → the stored value.
   `MonthlyRow.saved` is False and `id` is null. Nothing is
   backfilled — a month is stored only when someone saves it.
 - **404 only when nothing feeds the month**: no saved row, no day in
-  either book, no tagged bank row, no return-check activity.
+  the book, no tagged bank row, no return-check activity.
 - `GET /monthly/months` lists saved months AND months with a day in
-  either book.
+  the book.
 - The Dashboard's Monthly P&L tile (`pl_month`: income, expenses,
   net, days entered; for whoever holds `monthly.read`) calls
   `summarize_monthly`, so it reads the same live month.
-- `MonthlyRow.days_entered` counts distinct days in either book.
+- `MonthlyRow.days_entered` counts the days in the book.
 
 ## Transactions — every dollar, one row (`pl_transactions`)
 
@@ -390,7 +385,7 @@ made of (`/monthly?year=&month=&line=<field or plc_id>`), from
   not listed again. A `pl_*` / bank-charge tag counts on its line.
   Every other daily figure is its own row: an MSB entry, else the
   day's figure for the line (minus that day's entries, for an older
-  day typed as one total), the Store daily book's day, the Services
+  day typed as one total), the Services
   box fees per day, the money order charges once for the month. The
   return-check line and each typed line are one row each. A bank row
   that needs a person is `to_review`; one that is not P&L money
@@ -579,9 +574,15 @@ sub-category takes its parent's half).
   store's category of that name.
 - **What a store got is its own.** Editing or deleting a template
   changes no store.
-- **Every store starts with them** (owner, 2026-12-23): a new store is
-  given `msb` and its own kind's list (`give_starting_lists`, sign-up
-  and the superadmin's Add store), and `c8f2a6d4b9e1` gave them to
+- **Every store with money services starts with them** (owner,
+  2026-12-23): a new one is given `msb` and its own kind's list
+  (`give_starting_lists`, sign-up and the superadmin's Add store). A
+  shop is given nothing (owner, 2026-12-30): its kind's list is offered
+  to tick on its own page (RetailPL CLAUDE.md "The names").
+  "Payroll", "Payroll taxes", "Credit card fees" and "Taxes and
+  licenses" of a shop's list never come here (`_SHOPS_ONLY`): this P&L
+  has lines of its own for them.
+  `c8f2a6d4b9e1` gave them to
   every store there was, skipping each name a store had, archived ones
   too, and the old shipped name of the same thing.
 - The first lists are seeded by `d8b4f2a6c1e3` and take the owner's
@@ -783,10 +784,9 @@ the dollar amounts (the P&L numbers are sensitive). Renaming lines
 
 The monthly P&L reads from:
 
-- **DailyBook** (`api/Modules/DailyBook/`) and **StoreBook**
-  (`api/Modules/StoreBook/`): Categories 2, 2b and 2c, summed live
-  by `Services/daily_feed.py`. Editing a daily row changes the P&L
-  on its next read.
+- **DailyBook** (`api/Modules/DailyBook/`): Categories 2, 2b and 2c,
+  summed live by `Services/daily_feed.py`. Editing a daily row changes
+  the P&L on its next read.
 - **BankSync** (`api/Modules/BankSync/`): `bank_charges_total` =
   `Σ BankTransaction WHERE category_slug LIKE 'bank_charge%'` for
   the month (legacy `bank_charge` slug + every per-account slug);
@@ -882,7 +882,7 @@ cover:
 - `test_monthly_invariants.py` — parametrized 422-trap sweep over
   every read-only field + bedrock formula characterization.
 - `test_daily_feed.py` — the live daily feed: one day is enough,
-  entries after a save show without a re-save, both books and the
+  entries after a save show without a re-save, the book and the
   Services box fees, typed-vs-daily-vs-bank precedence, old saved
   months untouched, access and store isolation.
 

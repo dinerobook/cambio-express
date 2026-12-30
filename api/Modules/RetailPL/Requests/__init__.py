@@ -10,9 +10,8 @@ LineSource = Literal["book", "invoices", "bank", "typed", "fuel", "estimate"]
 LeftOutReason = Literal[
     "derived", "subtotal", "carried", "fuel_invoices",
     "lottery_line", "typed", "choice", "paid_from_register",
-    "to_verify", "changed", "real_commission",
+    "to_verify", "changed", "real_commission", "money_services",
 ]
-EntrySection = Literal["cost", "fuel", "income", "expense"]
 
 
 class _Shape(BaseModel):
@@ -95,7 +94,6 @@ class RetailPLChecks(_Shape):
     fuel_not_set_up: list[str]
     pass_through_in_sales: list[RetailPLNamedLine]
     no_goods_cost: bool
-    bank_on_monthly: bool
     bank_rows_without_category: int
 
 
@@ -122,39 +120,6 @@ class RetailPLResponse(_Shape):
     net_profit_cents: int
     left_out: list[RetailPLLeftOut]
     checks: RetailPLChecks
-
-
-class RetailPLOption(_Shape):
-    slug: str
-    # Empty for the page's own three: goods, fuel, lottery.
-    name: str
-    section: EntrySection
-
-
-class RetailPLEntryRow(_Shape):
-    id: int
-    day: str
-    slug: str
-    name: str
-    amount_cents: int
-    note: str
-
-
-class RetailPLEntriesResponse(_Shape):
-    rows: list[RetailPLEntryRow]
-    options: list[RetailPLOption]
-
-
-class RetailPLEntryRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    day: dt.date
-    # A kind or category, or "new_expense" / "new_income" with the name
-    # of one the store does not have yet.
-    slug: str = Field(min_length=1, max_length=60)
-    new_name: str | None = Field(default=None, max_length=60)
-    amount_cents: int
-    note: str = Field(default="", max_length=200)
 
 
 class RetailPLFigureRequest(BaseModel):

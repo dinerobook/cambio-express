@@ -60,7 +60,7 @@ fails when one is not there.
 | 15 | One the register has sent is deleted | Refused: it would only come back | `test_one_the_register_sent_is_not_deleted` |
 | 16 | Without the Delete box | Refused (403), no Delete on the page | `test_deleting_needs_the_box` |
 | 16b | Each kind of person (Admin, Admin with Delete, no box, Daily book only, Chart of accounts, with its Delete) opens the page, saves, switches a line, deletes | Each only with its own box (a line is the Custom fields box's, below); refused, nothing changes | `test_who_may_do_what` |
-| 16c | The register's switch (`register_day_book`) is off | The page is not there, for anyone | `test_the_register_switch_off_closes_the_page_for_everyone` |
+| 16c | The register's switch (`register_day_book`) is off | Departments and Payment types are not there, for anyone | `test_the_register_switch_off_closes_the_page_for_everyone` |
 | 16d | The Retail module is off | All of it is refused, the Admin's boxes too | `test_the_retail_module_off_closes_all_of_it` |
 | 16e | The switch is off for a while, then on again | The day keeps its money and over / short, what the store had said is still there | `test_switched_off_and_on_again_nothing_is_lost` |
 | 17 | "Add payment type" with one of the six | "In the list already": change it there | `test_adding_one_of_the_six_is_refused` |
@@ -151,7 +151,7 @@ invoice may do after a day was locked, or after a figure was changed;
 | 12 | The number on the locked day was typed | It is the day's | `test_a_number_typed_on_a_locked_day_is_the_days` |
 | 13 | An invoice from before the box followed | Counted once, its day named | `test_an_invoice_from_before_the_box_followed_is_counted_once` |
 | 14 | The store switched the line off | Nothing of a day that is empty there; a day that has money goes on | `test_a_line_switched_off_is_the_stores_own_word` |
-| 15 | An invoice alone on a day | No day the store kept, on this statement or the Monthly P&L: figures typed for a month stay. The register's own paid out is one | `test_an_invoice_alone_is_no_day_in_the_book` `test_what_the_register_paid_out_is_a_day_in_the_book` `test_an_invoice_alone_does_not_empty_a_saved_month` `test_a_month_of_invoices_alone_is_not_on_the_list` |
+| 15 | An invoice alone on a day | No day the store kept. The register's own paid out is one. The Monthly P&L never reads this book | `test_an_invoice_alone_is_no_day_in_the_book` `test_what_the_register_paid_out_is_a_day_in_the_book` `test_the_retail_book_is_not_on_the_monthly_pl` |
 | 16 | A day whose cash comes to nothing: 120.00 paid, 120.00 given back | Its bags are an expense all the same | `test_a_day_whose_cash_comes_to_nothing_still_has_its_bags` |
 
 # A department's new name on its own line

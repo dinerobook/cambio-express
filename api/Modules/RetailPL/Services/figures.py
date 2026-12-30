@@ -69,8 +69,8 @@ def month_end(first: date) -> date:
 
 
 def _find(out: RetailPL, key: str) -> tuple[str, Line] | None:
-    """The automatic line called ``key``. What a person typed on the
-    page is changed where it was typed."""
+    """The automatic line called ``key``. What a person typed is changed
+    where it was typed: the Daily book's Expenses tab."""
     for section in SECTIONS:
         for line in getattr(out, section):
             if line.key == key and line.source != "typed":

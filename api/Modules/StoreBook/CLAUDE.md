@@ -260,11 +260,13 @@ again. A line the register fills asks before it is switched off.
 `/account/chart-of-accounts` (sidebar: Setup, beside Departments since
 2026-12-01; the old `/store-book/accounts` redirects). The owner asked
 for it on 2026-11-28 (Modisoft calls its own such page "COA"); its UI is
-ours, not a copy. Three tabs, each there only for who may use it:
+ours, not a copy. Four tabs, each there only for who may use it:
 Departments and Payment types with `register_day_book` on and
 `chart_of_accounts.update`; Custom fields in every Retail store with
-`custom_fields.update` (below). With none of them the page is not in the
-sidebar.
+`custom_fields.update` (below); Expense categories in every Retail store
+with `expense_categories.update` or `.delete` (the names an expense or a
+bank row can have: RetailPL CLAUDE.md). With none of them the page is
+not in the sidebar.
 
 - **One rule, the page's promise:** a line is the sum of everything
   put on it, each with its own plus or minus. Two departments on
@@ -555,6 +557,13 @@ each store changes or adds the rest itself.
 - They are offered in the Add field popup (Chart of accounts, Custom
   fields) once In or Out is chosen: a press on one fills in its name. What it
   saves is its own line. **Changing the list changes no store.**
+
+## The Expenses tab
+The Daily book page has two tabs, Daily and Expenses
+(`StoreBookTabs.tsx`; owner, 2026-12-30). Expenses holds what the store
+paid by check, bank, card or other cash, and its other income: it goes to
+the Retail P&L and **never moves a day** (RetailPL CLAUDE.md). Cash that
+left the register is the day's own: a Custom field or Cash purchases.
 
 ## Opening balance and yesterday's closing cash
 The day answers `previous_closing` (`formulas.previous_entry`: the

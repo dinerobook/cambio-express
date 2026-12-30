@@ -426,11 +426,11 @@ def starter_types_route(
     """The kinds of business with a starting list, and how many
     categories each holds (Setup → Categories, "Add starting
     categories")."""
-    from api.Modules.Monthly.Services.starter_categories import TYPES, list_templates
+    from api.Modules.Monthly.Services.starter_categories import TYPES, for_money_services
     require_permission(claims, "monthly", "read")
     resolve_store_scope(claims)
     counts = {k: 0 for k in TYPES}
-    for t in list_templates(db):
+    for t in for_money_services(db):
         if t.business_type in counts:
             counts[str(t.business_type)] += 1
     return StarterTypesResponse(types=[StarterType(key=k, count=n) for k, n in counts.items()])

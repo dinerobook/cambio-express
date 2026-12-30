@@ -69,9 +69,8 @@ RBAC_RESOURCES = [
     # it, and the Fuel page itself (``fuel``, below), rode on the Daily
     # book until 2026-12-28.
     "fuel_invoices",
-    # A Retail delete with no area of its own to sit in (owner,
-    # 2026-12-25): a typed Retail P&L amount rides on the Monthly
-    # P&L's boxes, which the MSB stores use too.
+    # The Retail P&L: it opened with the Monthly P&L's box, which is the
+    # money services' (owner, 2026-12-30: two modules).
     "retail_pl",
     # Store settings -> Money services (the company roster, what each
     # company handles, transfer tax and receipt). It rode on Store
@@ -97,6 +96,11 @@ RBAC_RESOURCES = [
     # They rode on ``chart_of_accounts``, so every store could add one
     # (owner, 2026-12-29: "store walay ko add line ki permission nahi do").
     "custom_fields",
+    # The Daily book's Expenses tab, and the names an expense can have
+    # (Chart of accounts -> Expense categories): typed on the Retail P&L
+    # until 2026-12-30, with the Monthly P&L's box.
+    "expenses",
+    "expense_categories",
 ]
 RBAC_ACTIONS = ["create", "read", "update", "delete"]
 
@@ -137,8 +141,11 @@ RBAC_RESOURCE_ACTIONS: dict[str, list[str]] = {
     # Both off for a store's Admin too: the platform sets a store up with
     # them on, then takes them away (owner, 2026-12-29).
     "custom_fields": ["update", "delete"],
-    # Delete an amount typed on the Retail P&L (the rest is ``monthly``).
-    "retail_pl": ["delete"],
+    # See it; change a figure that filled itself. Nothing is typed there.
+    "retail_pl": ["read", "update"],
+    # Their Delete is off for a store's Admin too, like every Retail one.
+    "expenses": ["create", "read", "update", "delete"],
+    "expense_categories": ["update", "delete"],
     # Connect a register PC: connect code and upload keys.
     "register_connection": ["update"],
     "tv_display": ["read", "update"],
@@ -226,11 +233,15 @@ RBAC_DEFAULTS: dict[str, list[str]] = {
 # accident. ``resolve_grants`` answers these before any lookup.
 #
 # ``accountant`` — the store's bookkeeper or CPA (idea D1, 2026-11-04):
-# view-only Reports (which carry the tax pack) and the monthly P&L.
+# view-only Reports (which carry the tax pack), the P&L of each business
+# and the Retail expenses.
 # Defence in depth: ``api/Core/Permissions/accountant.py`` also
 # refuses every API route not on its list, before the route runs.
 FIXED_ROLE_GRANTS: dict[str, frozenset[tuple[str, str]]] = {
-    "accountant": frozenset({("reports", "read"), ("monthly", "read")}),
+    "accountant": frozenset({
+        ("reports", "read"), ("monthly", "read"), ("retail_pl", "read"),
+        ("expenses", "read"),
+    }),
 }
 
 

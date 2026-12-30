@@ -102,7 +102,7 @@ const svc = (name: string) => within(dialog()).getByRole("switch", { name });
 beforeEach(() => {
   useAchSetup.mockReset().mockReturnValue({ data: undefined });
   setLanguage("en");
-  features.current = ["module_money_services", "module_check_cashing"];
+  features.current = ["module_money_services"];
   signIn(EDIT);
   updateMoneyServices.mockReset().mockImplementation(
     async (body: { mt_companies?: MTCompanyEntry[] }) => ({
@@ -564,21 +564,6 @@ describe("Money services → bank for money services", () => {
     await save();
     await waitFor(() => expect(updateMoneyServices).toHaveBeenCalled());
     expect(updateMoneyServices.mock.calls[0][0].msb_bank_account_id).toBe(5);
-  });
-
-  it("hides the default returned check fee when returned checks are off, and leaves it alone", async () => {
-    features.current = ["module_money_services"];
-    serve(settings([{ name: "Intermex" }], { return_check_fee_default: 15 }));
-    renderTab();
-    expect(screen.queryByRole("textbox", { name: "Default returned check fee" })).toBeNull();
-    expect(screen.queryByText("Returned checks")).toBeNull();
-    await userEvent.selectOptions(bankBox(), "nizari");
-    await save();
-    await confirmBank();
-    await waitFor(() => expect(updateMoneyServices).toHaveBeenCalled());
-    const body = updateMoneyServices.mock.calls[0][0];
-    expect(body.msb_bank).toBe("nizari");
-    expect(body).not.toHaveProperty("return_check_fee_default");
   });
 
   it("is read only for view-only", () => {

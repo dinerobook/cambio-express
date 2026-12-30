@@ -119,18 +119,16 @@ class DashboardKpis(_Strict):
 
 
 class DashboardPLMonth(_Strict):
-    """The month's profit tile (the Monthly P&L box): the Monthly P&L's
-    figures, or the Retail P&L's at a store with no money services
-    (``retail``; the income is then its gross profit)."""
+    """The month's profit on one of the two statements: the Monthly
+    P&L's, or the Retail P&L's (its income is then the gross profit)."""
     year: int
     month: int
-    retail: bool
     total_income: float
     total_expenses: float
     net_profit: float
     days_entered: int
-    # Bank rows still to reconcile; null when the person cannot tag
-    # bank rows or the store has no bank sync.
+    # Bank rows still to reconcile, on the first of the two cards; null
+    # when the person cannot tag bank rows or the store has no bank sync.
     to_reconcile: int | None
 
 
@@ -198,6 +196,7 @@ class DashboardSummaryResponse(_Strict):
     today: str
     modules: list[str]
     pl_month: DashboardPLMonth | None
+    retail_pl_month: DashboardPLMonth | None
     sales: SalesBlock | None
     # The last day with sales, for someone without ``sales``.
     store_sales: DaySales | None

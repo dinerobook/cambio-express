@@ -31,6 +31,12 @@ const ACTION_KEYS: Record<string, MessageKey> = {
   lock: "audit.actLock",
   unlock: "audit.actUnlock",
   status_changed: "audit.actStatusChanged",
+  expense_save: "audit.actExpenseSaved",
+  expense_delete: "audit.actExpenseDeleted",
+  expense_category_create: "audit.actExpenseCategoryAdded",
+  expense_category_update: "audit.actExpenseCategoryChanged",
+  expense_category_delete: "audit.actExpenseCategoryDeleted",
+  // Typed on the Retail P&L itself, until 2026-12-30.
   retail_pl_entry_save: "audit.actRetailPlSaved",
   retail_pl_entry_delete: "audit.actRetailPlDeleted",
   retail_pl_figure: "audit.actRetailPlFigure",
@@ -106,6 +112,8 @@ const TARGET_KEYS: Record<string, MessageKey> = {
   daily_report: "audit.targetDailyReport",
   batch: "audit.targetBatch",
   bank_category: "audit.targetBankCategory",
+  expense: "audit.targetExpense",
+  expense_category: "audit.targetExpenseCategory",
   retail_pl_entry: "audit.targetRetailPlAmount",
   retail_pl_line: "audit.targetRetailPlLine",
   // The platform log's targets.

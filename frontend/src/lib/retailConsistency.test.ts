@@ -20,20 +20,20 @@ const RETAIL_PAGES = [
   "PriceBook", "ItemPage", "ItemListPage", "CountStock", "ModisoftImportModal",
   "PurchaseInvoices", "PurchaseInvoiceForm", "Transactions", "TransactionItems",
   "TransactionDetail", "ItemMovement", "Departments", "StoreBookAccounts",
-  "StoreBookMonth", "StoreBookDay", "FuelDay", "FuelInvoices", "FuelPayments",
+  "StoreBookMonth", "StoreBookDay", "StoreBookExpenses", "FuelDay", "FuelInvoices", "FuelPayments",
   "FuelGrades", "RetailPL", "SuperadminProducts", "SuperadminStarterLines",
 ];
 const RETAIL_PARTS = [
   "AddPaymentType", "CashierNamesModal", "CountBoxes", "DayLinks", "DepartmentAnswerFields", "DepartmentImportModal",
   "DepartmentModal", "DepartmentPicker", "DepartmentTaxFields", "DepartmentsManager",
-  "DepartmentsToAnswer", "FindItem", "FuelTabs",
+  "DepartmentsToAnswer", "ExpenseCategories", "ExpenseForm", "FindItem", "FuelTabs",
   "InvoiceBar", "InvoiceLine", "InvoiceLines", "InvoiceNewItem", "InvoiceQuantity", "InvoiceRemove",
   "InvoiceScan", "InvoiceScanned", "InvoiceSums", "InvoiceView", "ItemFormCards", "ItemLists", "ItemPicker",
   "ItemPurchases", "ItemStockCard", "MarginInput", "PayVendor", "PaymentFields", "PickOrAdd",
   "PriceBookForms", "PriceChecksTab", "Receipt", "ReceiptPanel", "RegisterFigure",
-  "RegisterRangeField", "RetailPLEntryForm",
-  "RetailPLFigureForm", "ScanBox", "StockTab", "StoreBookLines",
-  "StoreBookPaymentTypes", "StoreBookSetupSteps", "TimezoneFirst", "TransactionsHeader",
+  "RegisterRangeField",
+  "RetailPLFigureForm", "ScanBox", "StockTab", "StoreBookLines", "StoreBookMonthStepper",
+  "StoreBookPaymentTypes", "StoreBookSetupSteps", "StoreBookTabs", "TimezoneFirst", "TransactionsHeader",
 ];
 /** Named like one of them, and shows no words. */
 const NOT_A_SCREEN = ["../components/InvoiceIcons.tsx"];
@@ -49,7 +49,7 @@ const keysIn = (src: string) =>
   [...src.matchAll(/"([a-zA-Z]+(?:\.[A-Za-z0-9_]+)+)"/g)].map((m) => m[1]).filter(isKey);
 
 /** The names only Retail's words have, for a key a screen builds. */
-const PREFIX = /^(pb|starterLine|dept|deptImport|item|itemList|inv|invForm|bought|count|stock|checks|move|posTx|posItems|coa|pay|sb|sbDay|sbMonth|sbLines|fuel|rpl|find|prod)\./;
+const PREFIX = /^(pb|starterLine|dept|deptImport|item|itemList|inv|invForm|bought|count|stock|checks|move|posTx|posItems|coa|pay|sb|sbDay|sbMonth|sbLines|fuel|rpl|exp|expCat|find|prod)\./;
 const words = [...new Set([
   ...files.flatMap(([, src]) => keysIn(src ?? "")),
   ...(Object.keys(en) as MessageKey[]).filter((k) => PREFIX.test(k)),
@@ -75,7 +75,7 @@ describe("Retail — one way on every page", () => {
   it("knows its screens", () => {
     expect(files.filter(([, src]) => !src).map(([path]) => path)).toEqual([]);
     // A new page or part of these names is one of them.
-    const like = /\/(PriceBook|Item|Purchase|Invoice|Fuel|StoreBook|RetailPL|Transaction|Department|CountStock|Stock)[A-Za-z]*\.tsx$/;
+    const like = /\/(PriceBook|Item|Purchase|Invoice|Fuel|StoreBook|Expense|RetailPL|Transaction|Department|CountStock|Stock)[A-Za-z]*\.tsx$/;
     const known = new Set(files.map(([path]) => path));
     expect(Object.keys(sources).filter((p) => like.test(p) && !known.has(p))).toEqual(NOT_A_SCREEN);
   });

@@ -33,7 +33,7 @@ vi.mock("../api/account", async (importOriginal) => {
 });
 
 const PL: DashboardPLMonth = {
-  year: 2026, month: 11, retail: false, total_income: 14341.75, total_expenses: 4996.68,
+  year: 2026, month: 11, total_income: 14341.75, total_expenses: 4996.68,
   net_profit: 9345.07, days_entered: 26, to_reconcile: 5,
 };
 
@@ -101,14 +101,26 @@ describe("Dashboard — Monthly P&L tile", () => {
     expect(tile.parentElement?.firstElementChild).toBe(tile);
   });
 
-  it("shows a store with no money services its Retail P&L", () => {
-    useDashboardSummary.mockReturnValue(ok(admin({ ...PL, retail: true })));
+  it("shows a shop its Retail P&L", () => {
+    useDashboardSummary.mockReturnValue(ok(dashboard({ retail_pl_month: PL })));
     renderPage();
-    const tile = screen.getByTestId("pl-month-tile");
+    expect(screen.queryByTestId("pl-month-tile")).not.toBeInTheDocument();
+    const tile = screen.getByTestId("retail-pl-month-tile");
     expect(within(tile).getByText("Retail P&L · November 2026")).toBeInTheDocument();
     expect(within(tile).getByText(/Gross profit/)).toBeInTheDocument();
     expect(within(tile).getByRole("link", { name: "Open P&L →" }))
       .toHaveAttribute("href", "/retail-pl");
+  });
+
+  it("shows a store with both businesses both, side by side", () => {
+    useDashboardSummary.mockReturnValue(ok(dashboard({
+      pl_month: PL, retail_pl_month: { ...PL, net_profit: 120, to_reconcile: null },
+    })));
+    renderPage();
+    const monthly = screen.getByTestId("pl-month-tile");
+    expect(monthly.nextElementSibling).toBe(screen.getByTestId("retail-pl-month-tile"));
+    expect(within(monthly).getByText("$9,345.07")).toBeInTheDocument();
+    expect(screen.getByText("$120.00")).toBeInTheDocument();
   });
 
   it("links the bank rows still to reconcile", () => {

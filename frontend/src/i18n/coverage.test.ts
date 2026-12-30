@@ -269,7 +269,11 @@ export const COVERED_FILES = [
   // Monthly P&L and reports
   "routes/Monthly.tsx",
   "routes/RetailPL.tsx",
-  "components/RetailPLEntryForm.tsx",
+  "routes/StoreBookExpenses.tsx",
+  "components/StoreBookTabs.tsx",
+  "components/StoreBookMonthStepper.tsx",
+  "components/ExpenseForm.tsx",
+  "components/ExpenseCategories.tsx",
   "components/RetailPLFigureForm.tsx",
   "components/StatementTable.tsx",
   "routes/EditMonthly.tsx",

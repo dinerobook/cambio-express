@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -50,6 +50,26 @@ describe("Data export", () => {
     renderRoute(<AdminDataExport />);
     expect(screen.queryByText(/Bundles every transfer/)).toBeNull();
     expect(tipText(card("Year-end tax pack (ZIP)"))).toMatch(/Bundles every transfer/);
+  });
+
+  it("a shop without money services is not offered their files, and gets them back with the switch", async () => {
+    const as = (features: string[]) => mockFetch({
+      ...routes(),
+      "GET /api/v2/auth/session-status": { body: { features } },
+    });
+    as(["module_day_close"]);
+    const shop = renderRoute(<AdminDataExport />);
+    await waitFor(() => expect(screen.queryByText("Year-end tax pack (ZIP)")).toBeNull());
+    for (const title of ["Customer directory", "Transfers (custom range)", "More report CSVs"]) {
+      expect(screen.queryByText(title)).toBeNull();
+    }
+    expect(card("Journal entries (accounting)")).toBeInTheDocument();
+    shop.unmount();
+
+    as(["module_day_close", "module_money_services"]);
+    renderRoute(<AdminDataExport />);
+    expect(await screen.findByText("Year-end tax pack (ZIP)")).toBeInTheDocument();
+    expect(screen.getByText("Customer directory")).toBeInTheDocument();
   });
 
   it("shows a failed download on its own card", async () => {
