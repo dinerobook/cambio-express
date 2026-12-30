@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
 import {
@@ -33,13 +33,12 @@ import { useUnsavedGuard } from "../lib/useUnsavedGuard";
 import styles from "./CheckCashing.module.css";
 
 // Check cashing app → Cash a check (/app/check-cashing), where the app
-// opens. Like the counter apps it replaces: the check on top (numbers
-// read by the scanner — Enter scans, the default in the Check Desk
-// Windows app — or the MICR line typed), the company that wrote it on
-// the left (found by its numbers or name, or added), the customer on
-// the right (picked from the company's regulars, searched, or added),
-// each with their totals; then the review, the fee and the payout.
-// Pictures of the check's front and back come from the scanner, the
+// opens. Three places, in the order the work goes: the check with its
+// picture (scanned, or the MICR line typed), the company that wrote it
+// and the customer who brings it, and on the right the review, the fee
+// and the cash to pay, always in view. "Next" says the one thing that
+// is missing, and Enter goes there: scan, type the amount, pick the
+// customer, pay. Pictures of the check come from the scanner, the
 // camera or a file, and are saved with it.
 // Rules: api/Modules/CheckCashing/INVARIANTS.md ("Cash a check").
 
@@ -84,6 +83,24 @@ const FEE_SOURCE_WORDS: Record<string, MessageKey> = {
   customer: "checkCashing.feeFromCustomer",
   company: "checkCashing.feeFromCompany",
   store: "checkCashing.feeFromStore",
+};
+
+/** The one thing the cashier does next; "wait" while the numbers or
+ *  the review are still being looked up. */
+type Step = "scan" | "amount" | "company" | "customer" | "wait" | "stopped"
+  | "manager" | "tick" | "fee" | "pay";
+
+const STEP_WORDS: Record<Step, MessageKey> = {
+  scan: "checkCashing.nextScan",
+  amount: "checkCashing.nextAmount",
+  company: "checkCashing.nextCompany",
+  customer: "checkCashing.nextCustomer",
+  wait: "checkCashing.nextWait",
+  stopped: "checkCashing.nextStopped",
+  manager: "checkCashing.needsManager",
+  tick: "checkCashing.nextTick",
+  fee: "checkCashing.nextFee",
+  pay: "checkCashing.nextPay",
 };
 
 export default function CashCheck() {
@@ -139,8 +156,41 @@ export default function CashCheck() {
   const needsManager = items.some((i) => i.level === "approve") && !canApprove;
   const ready = customerId != null && companyId != null && check.amount > 0
     && reviewCurrent && review.data != null;
-  const canPay = ready && blocks.length === 0 && unticked.length === 0
-    && !needsManager && feeValue <= check.amount;
+  const noFee = review.data?.fee?.source === "store" && suggested === 0 && fee == null;
+
+  function nextStep(): Step {
+    const empty = check.amount <= 0 && !check.number && !check.routing
+      && companyId == null && customerId == null;
+    if (empty) return "scan";
+    if (check.amount <= 0) return "amount";
+    if (companyId == null) return lookup.isFetching ? "wait" : "company";
+    if (customerId == null) return "customer";
+    if (!ready) return "wait";
+    if (blocks.length > 0) return "stopped";
+    if (needsManager) return "manager";
+    if (unticked.length > 0) return "tick";
+    if (feeValue > check.amount) return "fee";
+    return "pay";
+  }
+  const step = nextStep();
+  const canPay = step === "pay";
+
+  // Enter in the amount, a scan or a pick moves the focus to what comes
+  // next; never while the cashier is typing somewhere else.
+  const goNext = useRef(false);
+  const places = {
+    amount: useRef<HTMLDivElement>(null), company: useRef<HTMLDivElement>(null),
+    customer: useRef<HTMLDivElement>(null), tick: useRef<HTMLDivElement>(null),
+    pay: useRef<HTMLSpanElement>(null),
+  };
+  useEffect(() => {
+    if (!goNext.current || step === "wait" || busy) return;
+    goNext.current = false;
+    if (step in places) {
+      places[step as keyof typeof places].current
+        ?.querySelector<HTMLElement>("input:not(:disabled), button:not(:disabled)")?.focus();
+    }
+  });
 
   const customer = useCheckCustomer(customerId ?? undefined);
   const dirty = companyId != null || customerId != null
@@ -174,6 +224,7 @@ export default function CashCheck() {
     }));
     setMicr(read.raw);
     setFee(null);
+    goNext.current = true;
   }
 
   async function savePictures(front: string | null, back: string | null) {
@@ -231,122 +282,150 @@ export default function CashCheck() {
       <PageHeader title={title} tip={t("checkCashing.cashSubtitle")} />
       {!canCash && <Alert tone="info">{t("checkCashing.viewOnlyCash")}</Alert>}
       <fieldset disabled={!canCash || busy} className={`${styles.fieldset} ${styles.deskFill}`}>
-        <Card>
-          <div className={styles.checkHead}>
-            <SectionTitle>{t("checkCashing.theCheck")}</SectionTitle>
-            {canCash && (
-              <CheckScanBar
-                onRead={readCheck} onPictures={savePictures}
-                disabled={busy} resetKey={resetKey}
-              />
-            )}
-          </div>
-          <div className={styles.checkStrip}>
-            <Field label={t("checkCashing.routing")}>
-              <Input
-                type="text" inputMode="numeric" maxLength={9}
-                className={styles.mono}
-                value={check.routing}
-                onChange={(e) => setC("routing", e.target.value.replace(/\D/g, ""))}
-              />
-            </Field>
-            <Field label={t("checkCashing.account")}>
-              <Input
-                type="text" inputMode="numeric" maxLength={20}
-                className={styles.mono}
-                value={check.account}
-                onChange={(e) => setC("account", e.target.value.replace(/\D/g, ""))}
-              />
-            </Field>
-            <Field label={t("checkCashing.checkNumber")}>
-              <Input
-                type="text" maxLength={20}
-                value={check.number}
-                onChange={(e) => setC("number", e.target.value)}
-              />
-            </Field>
-            <Field label={t("checkCashing.checkDate")}>
-              <DateInput value={check.date} onChange={(e) => setC("date", e.target.value)} />
-            </Field>
-            <MoneyInput
-              label={t("checkCashing.checkAmount")}
-              value={check.amount}
-              onChange={(v) => { setC("amount", v); setFee(null); }}
-            />
-          </div>
-          <div className={pictureStyles.row}>
-            <PictureSlot
-              label={t("checkCashing.checkFront")} pictureId={pictures.front}
-              save={(b64) => savePicture("front", b64)}
-            />
-            <PictureSlot
-              label={t("checkCashing.checkBack")} pictureId={pictures.back}
-              save={(b64) => savePicture("back", b64)}
-            />
-          </div>
-        </Card>
+        <div className={styles.cashGrid}>
+          <div className={styles.cashMain}>
+            <Card>
+              <div className={styles.checkHead}>
+                <SectionTitle>{t("checkCashing.theCheck")}</SectionTitle>
+                {canCash && (
+                  <CheckScanBar
+                    onRead={readCheck} onPictures={savePictures}
+                    disabled={busy} resetKey={resetKey}
+                  />
+                )}
+              </div>
+              <div className={styles.checkBody}>
+                <PictureSlot
+                  size="wide"
+                  label={t("checkCashing.checkFront")} pictureId={pictures.front}
+                  save={(b64) => savePicture("front", b64)}
+                />
+                <div className={styles.checkStrip}>
+                  <div
+                    ref={places.amount}
+                    onKeyDown={(e) => {
+                      if (e.key !== "Enter" || !(e.target instanceof HTMLInputElement)) return;
+                      e.preventDefault();
+                      goNext.current = true;
+                      // The box says its amount when it is left.
+                      e.target.blur();
+                      setCheck((c) => ({ ...c }));
+                    }}
+                  >
+                    <MoneyInput
+                      label={t("checkCashing.checkAmount")}
+                      value={check.amount}
+                      onChange={(v) => { setC("amount", v); setFee(null); }}
+                    />
+                  </div>
+                  <Field label={t("checkCashing.checkNumber")}>
+                    <Input
+                      type="text" maxLength={20}
+                      value={check.number}
+                      onChange={(e) => setC("number", e.target.value)}
+                    />
+                  </Field>
+                  <Field label={t("checkCashing.checkDate")}>
+                    <DateInput value={check.date} onChange={(e) => setC("date", e.target.value)} />
+                  </Field>
+                  <Field label={t("checkCashing.routing")}>
+                    <Input
+                      type="text" inputMode="numeric" maxLength={9}
+                      className={styles.mono}
+                      value={check.routing}
+                      onChange={(e) => setC("routing", e.target.value.replace(/\D/g, ""))}
+                    />
+                  </Field>
+                  <Field label={t("checkCashing.account")}>
+                    <Input
+                      type="text" inputMode="numeric" maxLength={20}
+                      className={styles.mono}
+                      value={check.account}
+                      onChange={(e) => setC("account", e.target.value.replace(/\D/g, ""))}
+                    />
+                  </Field>
+                  <PictureSlot
+                    label={t("checkCashing.checkBack")} pictureId={pictures.back}
+                    save={(b64) => savePicture("back", b64)}
+                  />
+                </div>
+              </div>
+            </Card>
 
-        <DeskColumns>
-          <CompanyColumn
-            companyId={companyId}
-            routing={check.routing}
-            account={check.account}
-            lookupMissed={lookup.isSuccess && found == null}
-            onPick={(id) => { setCompanyId(id); setFee(null); }}
-            onPickCustomer={(id) => { setCustomerId(id); setFee(null); }}
-          />
-          <CustomerColumn
-            customerId={customerId}
-            onPick={(id) => { setCustomerId(id); setFee(null); }}
-          />
-          <div className={styles.reviewStack}>
-        <Card>
-          <SectionTitle>{t("checkCashing.review")}</SectionTitle>
-          {!review.data ? (
-            review.isFetching ? <Loading /> : <p className={styles.note}>{t("checkCashing.reviewEmpty")}</p>
-          ) : items.length === 0 ? (
-            <p className={styles.note}>{t("checkCashing.reviewClear")}</p>
-          ) : items.map((item) => (
-            <ReviewRow
-              key={item.code}
-              item={item}
-              canApprove={canApprove}
-              onCtrDetails={canEditCustomer ? () => setCtrOpen(true) : undefined}
-              ticked={ticked.has(item.code)}
-              onTick={(on) => setTicked((s) => {
-                const next = new Set(s);
-                if (on) next.add(item.code); else next.delete(item.code);
-                return next;
-              })}
-            />
-          ))}
-          {canCash && ready && needsManager && (
-            <p className={styles.note}>{t("checkCashing.needsManager")}</p>
-          )}
-        </Card>
+            <DeskColumns>
+              <div ref={places.company}>
+              <CompanyColumn
+                companyId={companyId}
+                routing={check.routing}
+                account={check.account}
+                lookupMissed={lookup.isSuccess && found == null}
+                onPick={(id) => { setCompanyId(id); setFee(null); goNext.current = true; }}
+              />
+              </div>
+              <div ref={places.customer}>
+              <CustomerColumn
+                customerId={customerId}
+                companyId={companyId}
+                onPick={(id) => { setCustomerId(id); setFee(null); goNext.current = true; }}
+              />
+              </div>
+            </DeskColumns>
+          </div>
 
-        <Card>
-          <SectionTitle>{t("checkCashing.payout")}</SectionTitle>
-          <div className={styles.money}>
-            <MoneyInput
-              label={t("checkCashing.fee")}
-              hint={review.data?.fee ? t("checkCashing.feeSuggested", {
-                fee: fmtMoney2(suggested),
-                source: t(FEE_SOURCE_WORDS[review.data.fee.source] ?? "checkCashing.feeFromStore"),
-              }) + (review.data.fee.base_applied ? ` ${t("checkCashing.feeBaseApplied")}` : "")
-                : undefined}
-              value={feeValue}
-              onChange={(v) => setFee(v)}
-              error={check.amount > 0 && feeValue > check.amount ? t("checkCashing.feeTooHigh") : undefined}
-            />
-            <div>
-              <div className={styles.muted}>{t("checkCashing.cashToPay")}</div>
-              <div className={styles.payout} data-testid="cash-to-pay">{fmtMoney2(cash)}</div>
+          <div className={styles.paySide}>
+            <div className={styles.payReview} ref={places.tick}>
+              <Card>
+                <SectionTitle>{t("checkCashing.review")}</SectionTitle>
+                {!review.data ? (
+                  review.isFetching ? <Loading /> : <p className={styles.note}>{t("checkCashing.reviewEmpty")}</p>
+                ) : items.length === 0 ? (
+                  <p className={styles.note}>{t("checkCashing.reviewClear")}</p>
+                ) : items.map((item) => (
+                  <ReviewRow
+                    key={item.code}
+                    item={item}
+                    canApprove={canApprove}
+                    onCtrDetails={canEditCustomer ? () => setCtrOpen(true) : undefined}
+                    ticked={ticked.has(item.code)}
+                    onTick={(on) => setTicked((s) => {
+                      const next = new Set(s);
+                      if (on) next.add(item.code); else next.delete(item.code);
+                      return next;
+                    })}
+                  />
+                ))}
+              </Card>
             </div>
+              <Card>
+                <div className={styles.muted}>{t("checkCashing.cashToPay")}</div>
+                <div className={styles.payout} data-testid="cash-to-pay">{fmtMoney2(cash)}</div>
+                  <MoneyInput
+                    label={t("checkCashing.fee")}
+                    hint={review.data?.fee && !noFee ? t("checkCashing.feeSuggested", {
+                      fee: fmtMoney2(suggested),
+                      source: t(FEE_SOURCE_WORDS[review.data.fee.source] ?? "checkCashing.feeFromStore"),
+                    }) + (review.data.fee.base_applied ? ` ${t("checkCashing.feeBaseApplied")}` : "")
+                      : undefined}
+                    value={feeValue}
+                    onChange={(v) => setFee(v)}
+                    error={check.amount > 0 && feeValue > check.amount ? t("checkCashing.feeTooHigh") : undefined}
+                  />
+                {noFee && (
+                  <p className={styles.note}>
+                    {t("checkCashing.noFeeSet")}{" "}
+                    {canApprove && (
+                      <AppLink to="/check-cashing/settings">{t("checkCashing.setFees")}</AppLink>
+                    )}
+                  </p>
+                )}
+                {canCash && (
+                  <p className={styles.nextStep} data-step={step} role="status">
+                    {t(STEP_WORDS[step])}
+                  </p>
+                )}
+              </Card>
           </div>
-        </Card>
-          </div>
-        </DeskColumns>
+        </div>
       </fieldset>
 
       {error && !confirming && !declining && <Alert tone="error">{error}</Alert>}
@@ -363,12 +442,14 @@ export default function CashCheck() {
           >
             {t("checkCashing.decline")}
           </Button>
-          <Button
-            type="button" disabled={busy || !canPay}
-            onClick={() => { setError(null); setConfirming(true); }}
-          >
-            {t("checkCashing.cashIt")}
-          </Button>
+          <span ref={places.pay}>
+            <Button
+              type="button" disabled={busy || !canPay}
+              onClick={() => { setError(null); setConfirming(true); }}
+            >
+              {t("checkCashing.cashIt")}
+            </Button>
+          </span>
         </FormActions>
       )}
 
@@ -380,6 +461,7 @@ export default function CashCheck() {
           amount: fmtMoney2(check.amount), fee: fmtMoney2(feeValue),
         })}
         confirmLabel={t("checkCashing.cashIt")}
+        confirmFirst
         busy={busy}
         error={error}
         onConfirm={() => { void submit("cash"); }}
@@ -467,20 +549,18 @@ function ReviewRow({
 }
 
 function CompanyColumn({
-  companyId, routing, account, lookupMissed, onPick, onPickCustomer,
+  companyId, routing, account, lookupMissed, onPick,
 }: {
   companyId: number | null;
   routing: string;
   account: string;
   lookupMissed: boolean;
   onPick: (id: number | null) => void;
-  onPickCustomer: (id: number) => void;
 }) {
   const t = useT();
   const [q, setQ] = useState("");
   const [adding, setAdding] = useState(false);
   const company = useCheckCompany(companyId ?? undefined);
-  const regulars = useCompanyCustomers(companyId ?? undefined);
 
   if (companyId != null) {
     const c = company.data?.company;
@@ -508,21 +588,6 @@ function CompanyColumn({
               </Button>
             </div>
             <CheckActivity kind="companies" id={c.id} other="customer" compact />
-            <SectionTitle>{t("checkCashing.regulars")}</SectionTitle>
-            {regulars.data && regulars.data.rows.length === 0 && (
-              <p className={styles.note}>{t("checkCashing.noRegulars")}</p>
-            )}
-            <div className={styles.pickList}>
-              {regulars.data?.rows.map((r) => (
-                <PickRow key={r.id} onClick={() => onPickCustomer(r.id)}>
-                  <span className={styles.name}>{r.full_name}</span>
-                  <span className={styles.muted}>
-                    {t(r.checks === 1 ? "checkCashing.regularLineOne" : "checkCashing.regularLine",
-                      { n: r.checks, date: formatDate(r.last_day) })}
-                  </span>
-                </PickRow>
-              ))}
-            </div>
           </>
         )}
       </Card>
@@ -533,7 +598,9 @@ function CompanyColumn({
     <Card>
       <SectionTitle>{t("checkCashing.company")}</SectionTitle>
       {lookupMissed && <Alert tone="info">{t("checkCashing.companyNotFound")}</Alert>}
-      <CheckPartyPicker kind="companies" onPick={onPick} onSearch={setQ} />
+      <CheckPartyPicker
+        kind="companies" onPick={(id) => { setQ(""); onPick(id); }} onSearch={setQ} onAdd={() => setAdding(true)}
+      />
       <Button type="button" tone="secondary" size="sm" onClick={() => setAdding(true)}>
         {t("checkCashing.newCompany")}
       </Button>
@@ -543,22 +610,25 @@ function CompanyColumn({
         account={account}
         initialName={q}
         onClose={() => setAdding(false)}
-        onAdded={(id) => { setAdding(false); onPick(id); }}
+        onAdded={(id) => { setAdding(false); setQ(""); onPick(id); }}
       />
     </Card>
   );
 }
 
 function CustomerColumn({
-  customerId, onPick,
+  customerId, companyId, onPick,
 }: {
   customerId: number | null;
+  /** Its regulars are offered first. */
+  companyId: number | null;
   onPick: (id: number | null) => void;
 }) {
   const t = useT();
   const [q, setQ] = useState("");
   const [adding, setAdding] = useState(false);
   const customer = useCheckCustomer(customerId ?? undefined);
+  const regulars = useCompanyCustomers(companyId ?? undefined);
 
   if (customerId != null) {
     const c = customer.data?.customer;
@@ -619,7 +689,25 @@ function CustomerColumn({
   return (
     <Card>
       <SectionTitle>{t("checkCashing.customer")}</SectionTitle>
-      <CheckPartyPicker kind="customers" onPick={onPick} onSearch={setQ} />
+      <CheckPartyPicker
+        kind="customers" onPick={(id) => { setQ(""); onPick(id); }} onSearch={setQ} onAdd={() => setAdding(true)}
+      />
+      {!q && regulars.data && regulars.data.rows.length > 0 && (
+        <>
+          <p className={styles.subhead}>{t("checkCashing.regulars")}</p>
+          <div className={styles.pickList}>
+            {regulars.data.rows.map((r) => (
+              <PickRow key={r.id} onClick={() => onPick(r.id)}>
+                <span className={styles.name}>{r.full_name}</span>
+                <span className={styles.muted}>
+                  {t(r.checks === 1 ? "checkCashing.regularLineOne" : "checkCashing.regularLine",
+                    { n: r.checks, date: formatDate(r.last_day) })}
+                </span>
+              </PickRow>
+            ))}
+          </div>
+        </>
+      )}
       <Button type="button" tone="secondary" size="sm" onClick={() => setAdding(true)}>
         {t("checkCashing.newCustomer")}
       </Button>
@@ -627,7 +715,7 @@ function CustomerColumn({
         open={adding}
         initialName={q}
         onClose={() => setAdding(false)}
-        onAdded={(id) => { setAdding(false); onPick(id); }}
+        onAdded={(id) => { setAdding(false); setQ(""); onPick(id); }}
       />
     </Card>
   );

@@ -1681,6 +1681,16 @@ This is enforced by the kit, not by per-page checks:
   Enter fills the boxes (`lib/micr.ts` `parseMicrLine`, the one MICR
   parser). After a save or clear the focus returns there. Scanner
   messages go through `lib/scanner.ts` only.
+- **Cash a check says what is next** (owner, 2026-12-30: easy to use).
+  The check with its front picture big enough to read, then company and
+  customer, and on the right the review and the cash to pay, always in
+  view. One line names the one missing thing (`data-step`) and Enter
+  goes there: a scan lands on the amount, Enter on the company or the
+  customer (the company's regulars are offered first), then on the
+  first warning to tick or on Cash check. In the search, Enter takes
+  the only match or adds the name nobody has; with several it waits for
+  a pick. The pay popup opens on its yes (`ConfirmDialog`
+  `confirmFirst`, for a keyboard flow like this one, never a delete).
 - **Check cashing reports read from the back office.** The desk is the
   separate app on one computer; what Admins read about it
   elsewhere is the back office "Check cashing report"

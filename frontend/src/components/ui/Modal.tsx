@@ -318,7 +318,7 @@ function sizeClass(size: "sm" | "md" | "lg" | "xl"): string {
 export function ConfirmDialog({
   open, title, message, onConfirm, onCancel, busy = false,
   confirmLabel, cancelLabel,
-  confirmTone = "primary", error,
+  confirmTone = "primary", confirmFirst = false, error,
 }: {
   open: boolean;
   title: string;
@@ -339,6 +339,10 @@ export function ConfirmDialog({
    *  revoke, deactivate).  Default `primary` for the typical
    *  Save/Confirm flow. */
   confirmTone?: Extract<ButtonTone, "primary" | "danger">;
+  /** Open with the focus on the confirm button, so Enter says yes: a
+   *  counter flow run from the keyboard (Cash a check). Never for a
+   *  delete. */
+  confirmFirst?: boolean;
 }) {
   const t = useT();
   return (
@@ -355,6 +359,7 @@ export function ConfirmDialog({
           </Button>
           <Button
             tone={confirmTone}
+            data-first-focus={confirmFirst ? "" : undefined}
             onClick={onConfirm}
             busy={busy}
             disabled={busy}
