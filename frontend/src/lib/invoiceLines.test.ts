@@ -1131,6 +1131,11 @@ describe("a UPC that is put right", () => {
       expect(addRow(lines, ITEM.pos_code, false, "scan")[0]).toMatchObject({ caseSize: "24", quantity: "2" });
       expect(addScan(lines, colaScan, false)[0]).toMatchObject({ caseSize: "24", quantity: "2" });
     }
+    // A cost typed on both: on the usual one, the case.
+    const [case_, each] = [withCost(cola(), 19), withCost(withUnit(cola(), "each"), 1)];
+    for (const lines of [[case_, each], [each, case_]]) {
+      expect(addRow(lines, ITEM.pos_code, false, "scan")[0]).toMatchObject({ unit: "case", quantity: "2" });
+    }
     // Off a saved invoice, ten paid and one free: a paid one more, and a
     // free one whose UPC was wrong is free.
     const paidTen = lineFromDetail(saved({ quantity: 10, line_total: 204 }));
