@@ -232,7 +232,8 @@ Margin %, Profit.
   discount. A total typed says the case cost; of the two, the one typed
   last stands when the discount is typed after it.
 - **What one costs is over all its lines** (`costsOfOne` on the page), as
-  Verify makes it: a free case beside a paid one makes both cheaper.
+  Verify makes it: a free case beside a paid one makes both cheaper, and
+  a carton and its single have one cost.
 - **The retail price is decided on the line**, beside the cost that made
   it a question: price and margin fill each other, with what the item
   made before ("was 20%") and the price ending in 9 that keeps it, or that
@@ -243,7 +244,8 @@ Margin %, Profit.
 - **It is decided beside the cost the person saw** (`costs_said`), nothing
   else: when it costs more today (an older paper, typed late), or an item
   of the group on no line is sold at a loss or under its goal by it, that
-  one is under Prices to check.
+  one is under Prices to check. One that waited there already waits until
+  the price makes as much of it again.
 - One item, or one group, has one price on every line of the invoice.
 - No price on goods sent back, on a line that is in the stock, on what
   the cashier prices. Who has no `catalog.update` reads price and margin;

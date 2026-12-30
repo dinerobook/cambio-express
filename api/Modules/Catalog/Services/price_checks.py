@@ -137,11 +137,15 @@ def decide_price(
 
     ``said``: it was typed on an invoice, beside what the invoice says
     these items cost, and not beside the cost of any other item of the
-    group. Who looks at the list sees the highest cost of them all."""
+    group. Who looks at the list sees the highest cost of them all.
+
+    One nobody saw that waited for a look goes on waiting, until the
+    price makes as much of it again as when it was decided."""
     changed: list[int] = []
     price = int(item.price_cents) if price_cents is None else price_cents
     for one in _group(db, item):
         was, cost = int(one.price_cents or 0), int(one.cost_cents or 0)
+        beside = int(one.price_cost_cents or 0) if look_at(one) else 0
         if price_cents is not None and set_price_and_cost(
             db, one, price_cents=price, cost_cents=cost, by=by,
         ):
@@ -151,7 +155,10 @@ def decide_price(
         elif one.id in said:
             # An older paper, typed late, says less than it costs today.
             one.price_cost_cents = min(cost, said[int(one.id)])
-        elif price < was:
+        elif beside:
+            # The same margin as then, at this price.
+            one.price_cost_cents = int(beside * price / was + 0.5)
+        elif price < was or not was:
             # Nobody saw its cost: at a loss, or under its goal, it asks.
             asks = needs_a_look(price, cost, 0, one.margin_goal)
             one.price_cost_cents = 0 if asks else cost

@@ -84,10 +84,12 @@ export function FindItem({
   const rows = searches && settled ? items.data?.rows ?? [] : [];
   // A scanner's digits are gone again before the list would say anything.
   const showList = open && searches && (named || settled);
-  const byNumber = rows.findIndex((item) => isVendorNumber(item, text));
+  // A vendor's number is asked about like a UPC, also with letters in it:
+  // two vendors may have the same one.
+  const numbered = !named || rows.some((item) => isVendorNumber(item, text));
   const keys = useSuggestKeys<PriceBookItem>({
     rows, open: showList, close: () => setOpen(false), pick,
-    first: named ? Math.max(byNumber, 0) : -1,
+    first: numbered ? -1 : 0,
   });
 
   const input = () => box.current?.querySelector("input");
@@ -140,7 +142,7 @@ export function FindItem({
   function enter(listed: boolean) {
     input()?.focus(); // from the button too
     if (!text || busy || asking) return;
-    if (searches && named) {
+    if (searches && !numbered) {
       if (listed && rows.length > 0) return pick(rows[Math.max(keys.active, 0)]);
       setOpen(true);
       if (!settled || items.isLoading || rows.length > 0) return;
@@ -219,7 +221,10 @@ export function FindItem({
                   <span className="ds-mono">{item.pos_code}</span>
                   {!item.price_required && <> · {fmtMoney2(item.price)}</>}
                   {isVendorNumber(item, text) && item.pos_code !== text && (
-                    <> · {t("item.vendorNumber")}: {item.item_number}</>
+                    <>
+                      {" "}· {t("item.vendorNumber")}: {item.item_number}
+                      {item.vendor_name && ` (${item.vendor_name})`}
+                    </>
                   )}
                 </>
               )}

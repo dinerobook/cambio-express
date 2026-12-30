@@ -294,6 +294,25 @@ def test_a_cartons_price_is_its_own(client, h, vendor, day):
     assert _item(client, h, roll)["price_to_check"] is False
 
 
+def test_a_carton_and_its_single_on_one_invoice(client, h, vendor, day):
+    """One cost over both, 130.00 for 20 cans; the page is told what the
+    carton holds, so the price is typed beside that cost."""
+    can = _add(client, h, "1", cost=7, price=9)
+    roll = _add(client, h, "2", cost=70, price=62,
+                pack_of_item_id=can["id"], pack_units=10)
+    bill = _new(client, h, vendor, day(),
+                _line(roll, 1, 60, new_price=69.99), _line(can, 10, 7))
+    assert {(n["item_id"], n["item_pack_of_item_id"], n["item_pack_units"])
+            for n in bill["lines"]} == {
+        (roll["id"], can["id"], 10), (can["id"], None, None)}
+    saved = _call(client, h, "put", f"/invoices/{bill['id']}", verify=True)
+    assert saved["prices_to_check"] == 0
+    assert [_item(client, h, i)["cost"] for i in (roll, can)] == [65, 6.5]
+    # It was decided at 65.00: from there on a rise is asked about.
+    _new(client, h, vendor, day(), _line(roll, 1, 66), verify=True)
+    assert _item(client, h, roll)["price_to_check"] is True
+
+
 def test_a_price_waits_for_verify(client, h, vendor, day):
     cola = _add(client, h, "1")
     bill = _new(client, h, vendor, day(), _line(cola, 1, 1.5, new_price=2.29))
@@ -389,6 +408,44 @@ def test_a_group_price_asks_for_the_item_nobody_saw(
         # Decided with it: what it makes from here on is watched.
         _new(client, h, vendor, day(), _line(lime, 1, 1.74), verify=True)
         assert _item(client, h, lime)["price_to_check"] is True
+
+
+@pytest.mark.parametrize("price, asks", [
+    (1.45, True),    # cheaper still: it makes 17%, and had 33%
+    (1.75, True),    # dearer, and still less than it had
+    (1.80, False),   # what it had
+    (2.49, False),
+])
+@pytest.mark.parametrize("free", [False, True])
+def test_an_item_that_waits_for_a_look_waits_until_it_makes_as_much_again(
+    client, h, vendor, day, price, asks, free,
+):
+    """The lime costs 1.20 since the last invoice and waits. A price typed
+    for the cola, or for the lime beside a free case that says no cost, is
+    no look at what the lime costs."""
+    cola, lime = _add(client, h, "1", cost=1, price=1.5), \
+        _add(client, h, "2", cost=1, price=1.5)
+    _group(client, h, cola, lime, price=1.5)
+    _new(client, h, vendor, day(3), _line(lime, 1, 1.2), verify=True)
+    assert _checks(client, h)[0] == [lime["name"]]
+    line = _line(lime, 1, 0, new_price=price) if free \
+        else _line(cola, 1, 0.95, new_price=price)
+    bill = _new(client, h, vendor, day(), line)
+    saved = _call(client, h, "put", f"/invoices/{bill['id']}", verify=True)
+    assert saved["prices_to_check"] == int(asks)
+    assert _checks(client, h)[0] == ([lime["name"]] if asks else [])
+    if not asks:
+        # The margin it had is the one that is watched from here on.
+        _new(client, h, vendor, day(), _line(lime, 1, price * .69), verify=True)
+        assert _item(client, h, lime)["price_to_check"] is True
+
+
+def test_a_group_price_for_an_item_that_never_had_one(client, h, vendor, day):
+    cola = _add(client, h, "1", cost=1, price=0)
+    bill = _new(client, h, vendor, day(), _line(cola, 1, 0, new_price=0.9))
+    saved = _call(client, h, "put", f"/invoices/{bill['id']}", verify=True)
+    assert (saved["prices_changed"], saved["prices_to_check"]) == (1, 1)
+    assert _checks(client, h)[0] == [cola["name"]]
 
 
 def test_a_free_case_beside_a_paid_one_prices_by_both(client, h, vendor, day):

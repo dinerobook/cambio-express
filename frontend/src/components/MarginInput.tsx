@@ -23,13 +23,15 @@ export function MarginInput({ price, cost, onPrice, hint, dense, ...rest }: {
   const [typed, setTyped] = useState<{ margin: number; zero: boolean } | null>(null);
   const makesNow = marginOf(price, cost);
   const shown = Number((makesNow ?? 0).toFixed(2));
-  // The price and its margin as they were when the cursor came in.
-  const before = useRef({ price, shown });
+  // The price and its margin (null = none) as they were when the cursor
+  // came in.
+  const now = { price, shown: makesNow == null ? null : shown };
+  const before = useRef(now);
   // A 0 is a margin; an empty box is none.
   const zero = useRef(false);
   return (
     <div
-      onFocus={() => { before.current = { price, shown }; }}
+      onFocus={() => { before.current = now; }}
       onBlur={() => setTyped(null)}
     >
       <MoneyInput

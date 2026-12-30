@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { ITEM, scanOf } from "../test/priceBookItem";
 import { invoiceLine as saved } from "../test/purchaseInvoice";
 import {
-  addScan, addsUpTo, asksPrice, asStoreUse, chargeLine, costOfOne, costsOfOne, explainGap,
+  addScan, addsUpTo, asCameIn, asksPrice, asStoreUse, chargeLine, costOfOne, costsOfOne, explainGap,
   invoiceSums, isNew, isUsed, lineAmount, lineBody, lineFromDetail, lineProblem,
   lineTotal, needsCaseSize, newItemGap, newItemLines, patchNewItem, pieces,
   priceNow, priceToKeep, signedPaper, signedTax, stepped, taxInItsBox,
@@ -303,6 +303,29 @@ describe("cost, total and quantity", () => {
     )).toEqual([1, 1]);
   });
 
+  it("a carton and its single on one invoice have one cost, each its part of it", () => {
+    // A roll of 10 at $60.00 and 10 cans at $7.00: 130.00 / 20.
+    const can = addScan([], scanOf({ item: {
+      ...ITEM, id: 12, pos_code: "1", cost: 7, case_size: null, case_cost: null,
+    } }), false, 10)[0];
+    const roll = lineFromDetail(saved({
+      item_id: 13, item_pos_code: "2", item_pack_of_item_id: 12, item_pack_units: 10,
+      item_cost: 70, buy_unit: "each", units_per_case: null, quantity: 1,
+      unit_cost: 60, line_total: 60,
+    }));
+    const costs = (...lines: LineDraft[]) => [...costsOfOne(lines).values()];
+    expect(costs(roll, can)).toEqual([65, 6.5]);
+    expect(costs(roll)).toEqual([60]);
+    expect(costs(roll, { ...can, sentBack: true })).toEqual([60, 7]);
+    expect(costs(roll, { ...can, counted: true })).toEqual([60, 7]);
+    // Scanned, it is a carton too.
+    const scanned = addScan([], scanOf({ item: {
+      ...ITEM, id: 13, pos_code: "2", pack_of_item_id: 12, pack_units: 10,
+      cost: 60, case_size: null, case_cost: null,
+    } }), false)[0];
+    expect(costs(scanned, can)).toEqual([65, 6.5]);
+  });
+
   it("steps never go under one", () => {
     expect(stepped(cola(), -1).quantity).toBe("1");
     expect(stepped({ ...cola(), quantity: "2.5" }, 1).quantity).toBe("3.5");
@@ -425,6 +448,35 @@ describe("what the customer pays", () => {
     const lemon = { ...ITEM, ...group, id: 22, name: "Lemon 20oz", pos_code: "22" };
     const lines = addScan(typed, scanOf({ code: "22", item: lemon }), false);
     expect(lines.map((l) => [l.name, priceNow(l)])).toEqual([["Lemon 20oz", 2.29], ["Cola 20oz", 2.29]]);
+  });
+
+  it("a price typed on goods that go back after all is nobody's", () => {
+    const cola20 = inGroup(21, "Cola 20oz");
+    const typed = withPrice([cola20], cola20, 12)[0];
+    const back = withCost(typed, -20.4);
+    expect(back.sentBack).toBe(true);
+    const lemon = scanOf({ code: "22", item: {
+      ...ITEM, ...group, id: 22, name: "Lemon 20oz", pos_code: "22",
+    } });
+    const lines = addScan([back], lemon, false);
+    expect(lineBody(lines[0]).new_price).toBeNull();
+    // It came in after all: one price for the group, the one on the page.
+    expect(asCameIn(lines, back).map((l) => [l.sentBack, priceNow(l)]))
+      .toEqual([[false, 1.99], [false, 1.99]]);
+    const dearer = withPrice(lines, lines[0], 2.49);
+    expect(asCameIn(dearer, dearer[1]).map((l) => lineBody(l).new_price)).toEqual([2.49, 2.49]);
+    // Alone, it has the one typed for it.
+    expect(asCameIn([back], back).map(priceNow)).toEqual([12]);
+  });
+
+  it("one that is in the stock already is so when it is scanned again", () => {
+    const lines = addScan([], colaScan, false, 1, new Set([9]));
+    expect(lines[0].counted).toBe(true);
+    expect(asksPrice(lines[0])).toBe(false);
+    const other = withPrice([inGroup(21, "Cola 20oz")], inGroup(21, "Cola 20oz"), 2.29);
+    const known = scanOf({ code: "22", item: { ...ITEM, ...group, id: 22, pos_code: "22" } });
+    expect(addScan(other, known, false, 1, new Set([22])).map((l) => l.price)).toEqual([0, 2.29]);
+    expect(addScan([], colaScan, false, 1, new Set([22]))[0].counted).toBe(false);
   });
 
   it("is asked of what is sold and came in", () => {

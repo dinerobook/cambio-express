@@ -7,7 +7,7 @@ import { useDepartments } from "../api/dayclose";
 import type { ScanLookup } from "../api/catalog";
 import { fmtNumber, fmtQuantity } from "../lib/formatters";
 import {
-  addScan, asStoreUse, chargeLine, costsOfOne, isCharge, isNew, isUsed, lineName,
+  addScan, asCameIn, asStoreUse, chargeLine, costsOfOne, isCharge, isNew, isUsed, lineName,
   newItemGap, newItemLines, patchNewItem, withPrice, type LineDraft, type NewItemPart,
 } from "../lib/invoiceLines";
 import { hasPermission } from "../lib/permissions";
@@ -50,14 +50,16 @@ const amount = (line: LineDraft) => (line.unit === "case"
   : tn("invForm.nPieces", Number(line.quantity) || 0, fmtQuantity));
 
 export function InvoiceLines({
-  view, onMany, vendorId, lines, setLines, checked, finishing, onFinishing, onWaiting,
-  onScan, onAdded,
+  view, onMany, vendorId, inStock, lines, setLines, checked, finishing, onFinishing,
+  onWaiting, onScan, onAdded,
 }: {
   view: LinesView;
   /** From the table to only scanning. */
   onMany: () => void;
   /** Whose invoice it is; null = not said yet. */
   vendorId: number | null;
+  /** The items a Verify of it put in the stock already. */
+  inStock: ReadonlySet<number | null>;
   lines: LineDraft[];
   setLines: (next: LineDraft[]) => void;
   checked: Checked;
@@ -98,11 +100,12 @@ export function InvoiceLines({
     // Named by hand, a line that was scanned gets its name, not one more.
     const nameless = typed != null && now.current.some((l) => (
       isNew(l) && l.code === found.code && l.sentBack === back));
-    const added = addScan(now.current, found, back, nameless ? 0 : times);
+    const more = nameless ? 0 : times;
+    const added = addScan(now.current, found, back, more, inStock);
     // It came while the next one is being scanned: that one's box is put
     // back to a list that has this one.
     starts.current.forEach((start) => {
-      start.lines = addScan(start.lines, found, back, nameless ? 0 : times);
+      start.lines = addScan(start.lines, found, back, more, inStock);
     });
     const next = typed ? patchNewItem(added, found.code, {
       name: typed.name,
@@ -118,7 +121,7 @@ export function InvoiceLines({
     });
     setHot((cur) => ({ key: line.key, n: (cur?.n ?? 0) + 1 }));
     onAdded();
-  }, [put, onAdded]);
+  }, [put, onAdded, inStock]);
 
   const nameOf = useCallback((code: string) => (
     now.current.find((l) => isNew(l) && l.code === code)?.name.trim() ?? ""), []);
@@ -144,12 +147,9 @@ export function InvoiceLines({
     const at = document.activeElement?.closest<HTMLElement>("[data-line]")?.dataset.line;
     const was = before?.lines.find((l) => l.key === at);
     if (before && was) {
-      // Its price is on every line of its price group.
-      const priced = new Map(before.lines.map((l) => [l.key, l.price]));
-      const back = now.current.map((l) => {
-        const price = priced.get(l.key) ?? l.price;
-        return l.key === at ? was : l.price === price ? l : { ...l, price };
-      });
+      // The scanner put the box itself back, and a price in it went back
+      // on every line of its price group.
+      const back = now.current.map((l) => (l.key === at ? was : l));
       // A new item came in and went back: it is one item on both lines.
       put(isNew(was) ? patchNewItem(back, was.code, {
         name: was.name, departmentId: was.departmentId, price: was.price,
@@ -185,6 +185,7 @@ export function InvoiceLines({
     patch: (key, change) =>
       put(now.current.map((l) => (l.key === key ? change(l) : l))),
     price: (line, price) => put(withPrice(now.current, line, price)),
+    cameIn: (line) => put(asCameIn(now.current, line)),
     department: (line, departmentId) =>
       put(patchNewItem(now.current, line.code, { departmentId })),
     remove: (line, byKeyboard) => {

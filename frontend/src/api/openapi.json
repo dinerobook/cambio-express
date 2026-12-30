@@ -15296,6 +15296,28 @@
             "title": "Item Name",
             "type": "string"
           },
+          "item_pack_of_item_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Pack Of Item Id"
+          },
+          "item_pack_units": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Pack Units"
+          },
           "item_pos_code": {
             "title": "Item Pos Code",
             "type": "string"
@@ -15391,6 +15413,8 @@
           "item_cost",
           "item_price",
           "item_margin_goal",
+          "item_pack_of_item_id",
+          "item_pack_units",
           "item_price_group_id",
           "item_price_group_name",
           "description",

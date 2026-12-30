@@ -129,17 +129,32 @@ describe("FindItem", () => {
   });
 
   it("the vendor's number is the item, and says so", async () => {
-    const lemon = { ...DIET, id: 11, name: "Lemon", item_number: "0AB-77" };
-    // With letters: Enter takes the item it is the number of, not the first.
-    const calls = open([ITEM, lemon]);
+    const lemon = {
+      ...DIET, id: 11, name: "Lemon", item_number: "0AB-77", vendor_name: "Frio",
+    };
+    // With letters: Enter asks whose number it is, and takes no first one.
+    const calls = open([ITEM, lemon], { item: lemon });
     await userEvent.type(box(), "ab-77");
     const [cola, found] = await options();
-    expect(found).toHaveTextContent("Vendor's item number: 0AB-77");
+    expect(found).toHaveTextContent("Vendor's item number: 0AB-77 (Frio)");
     expect(cola).not.toHaveTextContent("Vendor's item number");
-    expect(found).toHaveAttribute("aria-selected", "true");
     await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(onPick).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: 11 })));
+    const [asked] = callsTo(calls, `GET ${API}/products/lookup`);
+    expect(asked.url.searchParams.get("by_hand")).toBe("true");
+  });
+
+  it("a number two vendors have is for the person to choose", async () => {
+    const theirs = { ...DIET, id: 11, item_number: "K100", vendor_name: "Frio" };
+    open([{ ...ITEM, item_number: "K100", vendor_name: "Zeta" }, theirs], { item: null });
+    await userEvent.type(box(), "K100");
+    await options();
+    await userEvent.keyboard("{Enter}");
+    expect(await screen.findByText(/Pick one, or add a new one/)).toBeInTheDocument();
+    expect(onPick).not.toHaveBeenCalled();
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}{Enter}");
     expect(onPick).toHaveBeenLastCalledWith(expect.objectContaining({ id: 11 }));
-    expect(callsTo(calls, `GET ${API}/products/lookup`)).toHaveLength(0);
   });
 
   it("a vendor's number of digits is asked for as typed by hand", async () => {

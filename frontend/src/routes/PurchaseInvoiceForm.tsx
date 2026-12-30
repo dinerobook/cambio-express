@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState, type ReactNode } from "react";
+import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 
@@ -29,7 +29,7 @@ import { formatDate, isIsoDay, todayIso } from "../lib/datetime";
 import { fmtMoney2, fmtNumber, fmtQuantity } from "../lib/formatters";
 import { couldBe, dateDoubt } from "../lib/invoiceDates";
 import {
-  addsUpTo, explainGap, isCharge, isCredit, isUsed, lineBody, lineFromDetail,
+  addsUpTo, asCameIn, explainGap, isCharge, isCredit, isUsed, lineBody, lineFromDetail,
   lineProblem, MOST_LINES, needsCaseSize, newItemGap, newItemLines, pieces,
   signedPaper, signedTax, taxInItsBox, type LineDraft,
 } from "../lib/invoiceLines";
@@ -219,7 +219,9 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
   };
   const used = lines.filter(isUsed);
   // What the next Verify puts in the stock: an item goes in once.
-  const inStock = new Set(existing?.lines.filter((l) => l.in_stock).map((l) => l.item_id));
+  const inStock = useMemo(() => new Set(
+    existing?.lines.filter((l) => l.in_stock).map((l) => l.item_id),
+  ), [existing]);
   const goingIn = used.filter((l) => !isCharge(l) && !inStock.has(l.itemId));
   const tax = signedTax(taxTyped, used);
   const adds = addsUpTo(used, tax);
@@ -293,7 +295,7 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
   /** "Sent back" was on for goods that came in: all of it is turned,
    *  also the minus a save gave the paper's own figures. */
   function cameIn() {
-    changeLines(lines.map((l) => ({ ...l, sentBack: false })));
+    changeLines(lines.reduce(asCameIn, lines));
     setTax(Math.abs(taxTyped));
     setPaper((cur) => cur && Math.abs(cur));
     setTurned((n) => n + 1);
@@ -553,7 +555,7 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
               key={turned}
               view={step === "paper" ? "wait" : step === "scan" ? "scan" : "table"}
               onMany={() => goTo("scan")}
-              vendorId={Number(vendorId) || null}
+              vendorId={Number(vendorId) || null} inStock={inStock}
               lines={lines} setLines={changeLines} checked={checked}
               finishing={finishing} onFinishing={setFinishing}
               onWaiting={setScanWaiting} onScan={takeScan} onAdded={added}
@@ -595,9 +597,8 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
               <InvoiceBar
                 lines={lines} adds={adds} paper={owed} typed={paper}
                 paperBox={paperBox} onPaper={setPaper}
-                onTurn={(line) => changeLines(lines.map((l) => (
-                  l.key === line.key ? { ...l, sentBack: !l.sentBack } : l
-                )))}
+                onTurn={(line) => changeLines(line.sentBack ? asCameIn(lines, line)
+                  : lines.map((l) => (l.key === line.key ? { ...l, sentBack: true } : l)))}
               />
             </>
           )}

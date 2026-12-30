@@ -174,28 +174,52 @@ class Paper:
         self.said = Said(clock)
         # Item → its case (holds, price, discount).
         self.case: dict[int, tuple] = {n: (None, None, None) for n in HOLDS}
-        # What one costs by the lines of the last Verify, and the items it
-        # gave a price: must a person look at it again?
-        self.told: dict[int, int] = {}
-        self.asks: dict[int, bool] = {}
+        # Item → what it cost when somebody last looked at its price. 0:
+        # its price was never one to make money at.
+        self.beside = dict.fromkeys(HOLDS, 0)
 
     def of_one_price(self, item: int) -> tuple[int, ...]:
         return GROUP if self.grouped and item in GROUP else (item,)
 
-    def type_price(self, item: int, cents: int) -> None:
-        for n in self.of_one_price(item):
-            self.price[n] = cents
+    def cost(self, item: int) -> int:
+        return self.said.on(item, self.clock.today)
 
-    def look_again(self, item: int, was: int) -> None:
-        """A price was typed beside the cost on the paper. An item on it
-        costs more today, a point of its price or all of it: look. One
-        that only shares the price was cheapened to a loss: look."""
-        price, costs = self.price[item], self.said.on(item, self.clock.today)
-        if item in self.told:
-            more = costs - self.told[item]
-            self.asks[item] = more > 0 and (costs >= price or more * 100 >= price)
-        elif price < was:
-            self.asks[item] = costs >= price
+    def to_check(self, item: int) -> bool:
+        """It costs more since somebody looked: a point of its price, or
+        all of it."""
+        more = self.cost(item) - self.beside[item]
+        return more > 0 and (self.cost(item) >= self.price[item] or (
+            self.beside[item] > 0 and more * 100 >= self.price[item]))
+
+    def first_cost(self) -> None:
+        """Nobody has to look at an item for the first cost it has, if
+        its price is over it."""
+        for n in HOLDS:
+            if not self.beside[n] and self.cost(n) < self.price[n]:
+                self.beside[n] = self.cost(n)
+
+    def type_price(self, item: int, cents: int) -> None:
+        """On the item's page: whoever types it sees what all of its
+        price cost."""
+        for n in self.of_one_price(item):
+            if cents != self.price[n]:
+                self.price[n], self.beside[n] = cents, self.cost(n)
+
+    def price_on_paper(self, item: int, cents: int, told: dict[int, int]) -> None:
+        """Typed beside the cost on the paper (``told``). What only shares
+        the price, or came all free, nobody looked at: did it wait, it
+        waits until it makes the part of its price it made; is it
+        cheaper, a loss is worth a look."""
+        for n in self.of_one_price(item):
+            was, waited = self.price[n], self.to_check(n)
+            self.price[n] = cents
+            if n in told:
+                self.beside[n] = min(self.cost(n), told[n])
+            elif waited and self.beside[n]:
+                self.beside[n] = int(self.beside[n] * cents / was + 0.5)
+            elif cents < was:
+                self.beside[n] = 0 if self.cost(n) >= cents else self.cost(n)
+        self.first_cost()
 
     def type_cost(self, item: int, cents: int) -> None:
         """A person types a cost: its carton or single costs as much for
@@ -203,10 +227,14 @@ class Paper:
         for n in HOLDS:
             if SHELF[n] == SHELF[item]:
                 self.said.type(n, int(cents * HOLDS[n] / HOLDS[item] + 0.5))
+        self.beside[item] = self.cost(item)
+        self.first_cost()
 
-    def costs(self, bill: Bill, fresh: set[int]) -> None:
+    def costs(self, bill: Bill, fresh: set[int]) -> dict[int, int]:
         """What goes in the stock now (``fresh``) says its cost. A single
-        and its carton always go together, the case too."""
+        and its carton always go together, the case too. What one of each
+        item on it came to."""
+        told: dict[int, int] = {}
         for shelf in set(SHELF.values()):
             here = [n for n in HOLDS if SHELF[n] == shelf]
             got = [x for x in bill.lines if x["item"] in fresh
@@ -215,7 +243,7 @@ class Paper:
             units = sum(x["n"] * x["case"] * HOLDS[x["item"]] for x in got)
             if not cents or not units:
                 continue
-            self.told |= {x["item"]: int(cents * HOLDS[x["item"]] / units + 0.5)
+            told |= {x["item"]: int(cents * HOLDS[x["item"]] / units + 0.5)
                           for x in got}
             leads = self.said.invoice(bill.id, bill.day, {shelf, *(x["item"] for x in got)}, {
                 n: int(cents * HOLDS[n] / units + 0.5) for n in here})
@@ -226,6 +254,8 @@ class Paper:
                     paid = int(cents * size * HOLDS[n] / units + 0.5)
                     self.case[n] = (
                         size, max(paid, each), each - paid if paid < each else None)
+        self.first_cost()
+        return told
 
     def goods_cost(self) -> int:
         """From the register's cash it is in the Daily book the day it
@@ -255,14 +285,13 @@ class Paper:
             if self.counted[shelf] < day or (that_day and came_after):
                 self.shelf[shelf] += bill.came(item)
         bill.verified = True
-        self.told, was = {}, dict(self.price)
-        self.costs(bill, fresh)
-        priced = [x for x in bill.lines
-                  if x["item"] in fresh and x["price"] and not x["back"]]
-        for x in priced:
-            self.type_price(x["item"], x["price"])
-        for item in {n for x in priced for n in self.of_one_price(x["item"])}:
-            self.look_again(item, was[item])
+        told = self.costs(bill, fresh)
+        # Of two lines with one price the last one says it.
+        for item, cents in {
+            self.of_one_price(x["item"]): x["price"] for x in bill.lines
+            if x["item"] in fresh and x["price"] and not x["back"]
+        }.items():
+            self.price_on_paper(item[0], cents, told)
         return asked
 
 
@@ -377,7 +406,6 @@ def _run(seed: int, clock: Clock, steps: int = 16) -> None:
 
     for step in range(steps):
         clock.now += timedelta(minutes=dice.choice([1, 30, 300, 1500]))
-        paper.asks = {}
         do = dice.choice(["new", "new", "change", "change", "verify", "verify",
                           "delete", "count", "count", "typed", "pay"])
         bills = list(paper.bills.values())
@@ -493,8 +521,7 @@ def _run(seed: int, clock: Clock, steps: int = 16) -> None:
             ] == paper.said.days(n), ("cost", n, where)
             assert cost == paper.said.on(n, clock.today), ("today", n, where)
             assert item.price_cents == paper.price[n], ("price", n, where)
-            if n in paper.asks:
-                assert look_at(item) is paper.asks[n], ("to check", n, where)
+            assert look_at(item) is paper.to_check(n), ("to check", n, where)
             assert (
                 item.case_size, item.case_cost_cents, item.case_discount_cents,
             ) == paper.case[n], ("case", n, where)

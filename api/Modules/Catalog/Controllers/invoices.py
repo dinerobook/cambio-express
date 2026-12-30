@@ -122,6 +122,8 @@ def _line_row(
         item_cost=item.cost if item else None,
         item_price=item.price if item and not item.price_required else None,
         item_margin_goal=item.margin_goal if item else None,
+        item_pack_of_item_id=item.pack_of_item_id if item else None,
+        item_pack_units=item.pack_units if item else None,
         item_price_group_id=item.price_group_id if item else None,
         item_price_group_name=(
             item.price_group.name if item and item.price_group else ""

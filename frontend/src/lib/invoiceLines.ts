@@ -65,11 +65,14 @@ interface Book {
   /** One price for all of the group. */
   groupId: number | null;
   groupName: string;
+  /** A carton: the single it holds, and how many. null = it is none. */
+  packOf: number | null;
+  packUnits: number;
 }
 
 const NO_BOOK: Book = {
   cost: 0, price: null, caseSize: 0, caseCost: 0, caseDiscount: 0, goal: null,
-  groupId: null, groupName: "",
+  groupId: null, groupName: "", packOf: null, packUnits: 1,
 };
 
 let made = 0;
@@ -196,15 +199,17 @@ const perOne = (total: number, units: number) =>
 export const costOfOne = (line: LineDraft) => perOne(lineTotal(line), pieces(line));
 
 /** What one of each line's item costs once this is verified, by the
- *  line's key: a free case beside a paid one makes both cheaper, as in
- *  the price book (`item_costs.py`). What went back, or is in the stock
- *  already, is by itself. */
+ *  line's key: a free case beside a paid one makes both cheaper, and a
+ *  carton and its single have one cost, as in the price book
+ *  (`item_costs.py`). What went back, or is in the stock already, is by
+ *  itself. */
 export function costsOfOne(lines: LineDraft[]): Map<string, number | null> {
   const itemOf = (l: LineDraft) => (isCharge(l) || l.sentBack || l.counted
-    ? l.key : l.itemId ?? `new ${l.code}`);
+    ? l.key : l.book.packOf ?? l.itemId ?? `new ${l.code}`);
+  // Counted in singles.
   const came = new Map<string | number, { total: number; units: number }>();
   for (const line of lines) {
-    const units = pieces(line);
+    const units = pieces(line) * line.book.packUnits;
     if (!(units > 0)) continue; // how many a case holds is not said yet
     const sum = came.get(itemOf(line)) ?? { total: 0, units: 0 };
     came.set(itemOf(line), {
@@ -213,7 +218,7 @@ export function costsOfOne(lines: LineDraft[]): Map<string, number | null> {
   }
   return new Map(lines.map((line) => {
     const sum = pieces(line) > 0 ? came.get(itemOf(line)) : undefined;
-    return [line.key, sum ? perOne(sum.total, sum.units) : null];
+    return [line.key, sum ? perOne(sum.total * line.book.packUnits, sum.units) : null];
   }));
 }
 
@@ -246,6 +251,17 @@ export function withPrice(
   return lines.map((l) => (
     !l.counted && onePrice(l, line) ? { ...l, price: asNewPrice(l, price) } : l
   ));
+}
+
+/** Goods that were to go back came in after all. Their item has the price
+ *  it, or its price group, has on the other lines. */
+export function asCameIn(lines: LineDraft[], line: LineDraft): LineDraft[] {
+  const back = { ...line, sentBack: false };
+  const other = lines.find((l) => (
+    l.key !== line.key && asksPrice(l) && onePrice(l, line)));
+  const next = other && !line.counted
+    ? { ...back, price: asNewPrice(back, priceNow(other)) } : back;
+  return lines.map((l) => (l.key === line.key ? next : l));
 }
 
 /** The margin it made before this invoice, in percent; null = not said
@@ -375,17 +391,20 @@ export function patchNewItem(
 
 /** A scanned item's line: bought the way it was the last time. Never
  *  bought before: by the case, whose size is on the paper. */
-function itemLine(item: PriceBookItem, sentBack: boolean): LineDraft {
+function itemLine(
+  item: PriceBookItem, sentBack: boolean, counted = false,
+): LineDraft {
   const book = bookOf({
     item_cost: item.cost, item_price: item.price_required ? null : item.price,
     item_case_size: item.case_size, item_case_cost: item.case_cost,
     item_case_discount: item.case_discount, item_margin_goal: item.margin_goal,
     item_price_group_id: item.price_group_id,
     item_price_group_name: item.price_group_name,
+    item_pack_of_item_id: item.pack_of_item_id, item_pack_units: item.pack_units,
   });
   return fromBook({
     ...blank(), itemId: item.id, code: item.pos_code, name: item.name, book,
-    sentBack, unit: book.caseSize > 1 || book.cost === 0 ? "case" : "each",
+    sentBack, counted, unit: book.caseSize > 1 || book.cost === 0 ? "case" : "each",
     caseSize: book.caseSize > 1 ? String(book.caseSize) : "",
   });
 }
@@ -400,9 +419,12 @@ function newLine(found: ScanLookup, sentBack: boolean): LineDraft {
 }
 
 /** What was scanned (`times`: that often) goes on top: one more on the
- *  line it has already, or a new line. */
+ *  line it has already, or a new line. `inStock`: the items a Verify of
+ *  this invoice put in the stock; taken off and scanned again, one says
+ *  nothing new. */
 export function addScan(
   lines: LineDraft[], found: ScanLookup, sentBack: boolean, times = 1,
+  inStock: ReadonlySet<number | null> = new Set(),
 ): LineDraft[] {
   const { item } = found;
   // Added to the price book since its code was scanned: it is that item.
@@ -410,7 +432,7 @@ export function addScan(
     isNew(l) && l.code === item.pos_code ? becomes(l, item) : l
   ));
   const line = item != null
-    ? withItsPrice(itemLine(item, sentBack), now)
+    ? withItsPrice(itemLine(item, sentBack, inStock.has(item.id)), now)
     : withKnown(newLine(found, sentBack), now);
   const same = now.filter((l) => l.sentBack === sentBack && (
     item != null ? l.itemId === item.id : isNew(l) && l.code === found.code
@@ -427,8 +449,9 @@ export function addScan(
 
 /** Another of its price group, or it itself, has a new price here. */
 function withItsPrice(line: LineDraft, lines: LineDraft[]): LineDraft {
-  const other = lines.find((l) => l.price > 0 && onePrice(l, line));
-  return other ? { ...line, price: asNewPrice(line, other.price) } : line;
+  const other = lines.find((l) => l.price > 0 && asksPrice(l) && onePrice(l, line));
+  return other && !line.counted
+    ? { ...line, price: asNewPrice(line, other.price) } : line;
 }
 
 /** Received and sent back: what was typed about the new item stays. */
@@ -458,13 +481,15 @@ type SavedLine = InvoiceDetail["lines"][number];
 function bookOf(line: Pick<
   SavedLine, "item_cost" | "item_price" | "item_case_size" | "item_case_cost"
   | "item_case_discount" | "item_margin_goal" | "item_price_group_id"
-  | "item_price_group_name"
+  | "item_price_group_name" | "item_pack_of_item_id" | "item_pack_units"
 >): Book {
   return {
     cost: line.item_cost ?? 0, price: line.item_price,
     caseSize: line.item_case_size ?? 0, caseCost: line.item_case_cost ?? 0,
     caseDiscount: line.item_case_discount ?? 0, goal: line.item_margin_goal,
     groupId: line.item_price_group_id, groupName: line.item_price_group_name,
+    packOf: line.item_pack_of_item_id,
+    packUnits: line.item_pack_of_item_id == null ? 1 : line.item_pack_units ?? 1,
   };
 }
 

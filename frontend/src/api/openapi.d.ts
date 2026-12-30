@@ -15218,6 +15218,10 @@ export interface components {
             item_margin_goal: number | null;
             /** Item Name */
             item_name: string;
+            /** Item Pack Of Item Id */
+            item_pack_of_item_id: number | null;
+            /** Item Pack Units */
+            item_pack_units: number | null;
             /** Item Pos Code */
             item_pos_code: string;
             /** Item Price */

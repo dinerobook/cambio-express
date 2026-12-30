@@ -201,6 +201,15 @@ describe("InvoicePrices: the boxes", () => {
     expect(box("Retail price")).toHaveValue("2.40");
   });
 
+  it("a new item with no price yet can be sold at what it costs", async () => {
+    open([{ ...NEW_ITEM, description: "Spark 16oz", unit_cost: 36, line_total: 72 }]);
+    await screen.findByText("UPC 070000000012");
+    typed(box("Margin %", "Spark 16oz"), "0");
+    expect(box("Retail price", "Spark 16oz")).toHaveValue("1.50");
+    typed(box("Margin %", "Spark 16oz"), "");
+    expect(box("Retail price", "Spark 16oz")).toHaveValue("1.50");
+  });
+
   it("the margin typed again gives the price it had", async () => {
     // 33.19% of $70.14 alone would be $104.98.
     open([{
@@ -439,6 +448,48 @@ describe("InvoicePrices: whose price it is", () => {
     typed(box("Retail price", "Spark 16oz"), "2.49");
     const sent = await save();
     expect(sent.map((l) => l.new_price)).toEqual(expect.arrayContaining([null, 2.49]));
+  });
+
+  it("a carton and its single are priced beside the cost they share", async () => {
+    // A roll of 10 at $60.00, and 10 cans at $7.00: the roll is $65.00.
+    const each = { buy_unit: "each" as const, units_per_case: null };
+    open([
+      { ...each, item_id: 13, item_name: "Roll", item_pack_of_item_id: 12, item_pack_units: 10,
+        item_cost: 70, item_price: 62, quantity: 1, unit_cost: 60, line_total: 60 },
+      { ...each, item_id: 12, item_name: "Can", item_pos_code: "2", item_cost: 7, item_price: 9,
+        quantity: 10, unit_cost: 7, line_total: 70 },
+    ]);
+    await ready();
+    expect(line()).toHaveTextContent("Unit cost over all its lines $65.00");
+    expect(line()).toHaveTextContent("You lose $3.00");
+    expect(line(1)).toHaveTextContent("Unit cost over all its lines $6.50");
+  });
+
+  it("goods that came in after all have the price of their group", async () => {
+    open([
+      { ...GROUP, is_return: true, unit_cost: 43.2 },
+      { ...GROUP, item_id: 10, item_name: "Lemon 20oz", item_pos_code: "012345678912" },
+      { ...GROUP, item_id: 11, item_name: "Lime 20oz", item_pos_code: "041383090219", is_return: true },
+    ]);
+    await ready();
+    typed(box("Retail price", "Lemon 20oz"), "2.49");
+    await userEvent.click(within(line()).getByRole("button", { name: "Change to received" }));
+    expect(priceNow()).toEqual(["2.49", "2.49"]);
+    expect((await save()).map((l) => [l.item_id, l.new_price]))
+      .toEqual(expect.arrayContaining([[9, 2.49], [10, 2.49], [11, null]]));
+  });
+
+  it("taken off and scanned again, one in the stock is still read, not asked", async () => {
+    vi.useRealTimers();
+    open([{ in_stock: true }], { was_verified: true });
+    await ready();
+    const user = userEvent.setup({ delay: null });
+    await user.click(button(/Remove/));
+    await user.type(
+      screen.getByLabelText("Scan an item, or type its UPC or name"), "012345678905{Enter}");
+    await ready();
+    expect(noBox("Retail price")).toBeNull();
+    expect(line()).toHaveTextContent("Retail price $2.00");
   });
 
   it("one that is in the stock already is read, not asked", async () => {

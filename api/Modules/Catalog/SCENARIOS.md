@@ -40,8 +40,9 @@ Written `File: title`, a test is a page test (`File.test.tsx`).
 | As long as there is room for | Kept; one longer is refused | `test_the_longest_code_there_is_room_for` |
 | The store made the code up, with a dash | It keeps the dash | `test_a_code_the_store_made_keeps_its_dash` |
 | The vendor's own number for it is typed (off the paper) | Found by it, zeros in front or not, in the price book, Stock and on an invoice | `test_an_item_is_found_by_the_vendors_number` `FindItem: the vendor's number is the item, and says so` |
-| That number is typed and Enter is pressed before any list | That item, when only one has it; a UPC comes first | `test_a_typed_vendors_number_is_its_item` `test_a_number_that_is_a_product_or_was_sold_is_a_upc` `InvoicePrices: the vendor's number typed with Enter is that item, never a new one` |
-| Two vendors use one number, on an invoice | The item of this invoice's vendor, else one that says no vendor; never another vendor's | `test_on_an_invoice_the_number_is_its_vendors` `InvoicePrices: the vendor's number typed with Enter is that item, never a new one` |
+| That number is typed and Enter is pressed before any list | That item, when only one has it; a UPC comes first | `test_a_typed_vendors_number_is_its_item` `test_a_number_that_is_a_product_or_was_sold_is_a_upc` `InvoicePrices: the vendor's number %s is that item, never a new one` |
+| Two vendors use one number, on an invoice | The item of this invoice's vendor, else one that says no vendor; never another vendor's | `test_on_an_invoice_the_number_is_its_vendors` `InvoicePrices: the vendor's number %s is that item, never a new one` |
+| The same, and the number has letters in it ("K100") | Enter asks whose it is, as for one of digits. Not to be said: the list stays, with whose number each is | `FindItem: a number two vendors have is for the person to choose` |
 | A scanned UPC happens to be some item's vendor's number | Never that item | `test_a_scan_is_never_a_vendors_number` |
 | Search in the price book, Stock, Purchases | Finds it however it is typed, halfway too | `test_the_price_book_and_the_stock_find_a_code_however_it_is_typed` `test_a_store_code_with_a_dash_is_not_the_one_without` `test_a_percent_sign_in_a_search_is_a_percent_sign` |
 | The same in Transactions and Item movement | The sale is found, however the register wrote the code | `test_a_sale_is_found_however_its_code_is_typed` |
@@ -223,15 +224,20 @@ Verify, and never by itself.
 | No cost on the line yet | The margin box waits and says for what | `InvoicePrices: without a cost there is no margin to type` |
 | The item is in a price group | Every item of the group, said before with how many | `test_the_price_of_a_group_is_every_items` `InvoicePrices: a price group is one price, on all its lines` |
 | One of the group, on no line, costs more | A lower price that sells it at a loss or under its goal: it is under Prices to check, and the message after Verify counts it | `test_a_group_price_asks_for_the_item_nobody_saw` |
+| That one waits under Prices to check already, or the line is a free case that says no cost | It goes on waiting until the price makes as much of it again as when it was decided; a price that does takes it off the list | `test_an_item_that_waits_for_a_look_waits_until_it_makes_as_much_again` |
+| The item had no price at all, and the first one is typed beside a free case | Under what it costs it asks | `test_a_group_price_for_an_item_that_never_had_one` |
 | Two lines of one item, or of one group | One price on both | `test_two_lines_of_one_item_have_one_price` `InvoicePrices: a price group is one price, on all its lines` |
 | A price of 0 is sent, or the box is emptied | No new price; a new item still needs one | `test_a_price_of_nothing_is_no_new_price` `InvoicePrices: an emptied price is the one it has` |
 | The cashier types the price of it | No box | `test_an_item_the_cashier_prices_takes_none` `InvoicePrices: an item the cashier prices has no price box` |
 | Goods sent back | No price is asked | `test_goods_sent_back_say_no_price` `InvoicePrices: goods sent back have no price box` |
+| They came in after all | The price its group has on the other lines, never one typed before they went back | `invoiceLines: a price typed on goods that go back after all is nobody's` `InvoicePrices: goods that came in after all have the price of their group` |
 | A carton, or its single | Its own price; the other's stays, its cost follows | `test_a_cartons_price_is_its_own` |
+| Both on one invoice | One cost over both, each its part of it, on the page as at Verify: the price is typed beside that one | `test_a_carton_and_its_single_on_one_invoice` `invoiceLines: a carton and its single on one invoice have one cost, each its part of it` `InvoicePrices: a carton and its single are priced beside the cost they share` |
 | Saved, verified the next day | The price typed waits on the line and is in the boxes again | `test_a_price_waits_for_verify` |
 | Somebody changed it in the price book, or the register did, meanwhile | The one typed on the invoice is the newer word: it is the item's at Verify; the page says what it is now | `test_a_price_changed_elsewhere_meanwhile` |
 | Verified, saved again, corrected | Said once: the item's price stays what it is by then | `test_a_price_is_said_once` |
 | An item is added to a verified invoice | Its price is taken with it, the others stay | `test_a_price_is_said_once` |
+| An item of a verified invoice is taken off and scanned again | It is in the stock already: price and margin to read, no box | `invoiceLines: one that is in the stock already is so when it is scanned again` `InvoicePrices: taken off and scanned again, one in the stock is still read, not asked` |
 | An older invoice typed late | The cost of today stays, the price typed is today's. It was typed beside the old cost: worse beside today's, it is under Prices to check, and the message after Verify counts it | `test_a_price_on_an_older_invoice` `test_an_older_invoice_says_a_price_beside_its_own_cost` |
 | Verified | Decided: not under Prices to check for the cost. Under "Change these at the register" until the register sells at it | `test_a_price_typed_on_the_invoice_is_the_items_at_verify` |
 | Verify is refused (no case size, a question about the count) | No price changed | `test_a_refused_verify_changes_no_price` |
@@ -242,7 +248,7 @@ Verify, and never by itself.
 | A new code somebody made an item of meanwhile | Its price is the price book's, not the line's | `test_a_new_code_that_became_an_item_keeps_that_price` |
 | Deleted invoice, before Verify and after | No price changed; the price stays | `test_a_deleted_invoice_and_its_prices` |
 | Who changed it | "Purchase invoice" in the price history, with the name | `test_a_price_typed_on_the_invoice_is_the_items_at_verify` |
-| Something is scanned with the cursor in the price or the margin | It is counted, and no price changes, on no line of the group | `InvoicePrices: a scan with the cursor in %s leaves every price alone` |
+| Something is scanned with the cursor in the price or the margin | It is counted, and no price changes, on no line of the group | `InvoicePrices: a scan with the cursor in %s, on %s, leaves every price alone` |
 | Many price groups on one invoice | It opens as fast as with one | `test_an_invoice_opens_as_fast_with_many_price_groups` |
 
 ## What an invoice comes to

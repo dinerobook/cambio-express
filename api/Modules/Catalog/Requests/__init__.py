@@ -721,6 +721,10 @@ class InvoiceLineRow(BaseModel):
     item_cost: float | None
     item_price: float | None
     item_margin_goal: float | None
+    # A carton costs what the singles in it do: bought on one invoice,
+    # both say one cost.
+    item_pack_of_item_id: int | None
+    item_pack_units: int | None
     # A new price is the price of the whole group.
     item_price_group_id: int | None
     item_price_group_name: str

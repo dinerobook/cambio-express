@@ -32,6 +32,8 @@ export interface LineActions {
   patch: (key: string, change: (line: LineDraft) => LineDraft) => void;
   /** What the customer pays: of the item, on every line it is about. */
   price: (line: LineDraft, price: number) => void;
+  /** It does not go back to the vendor. */
+  cameIn: (line: LineDraft) => void;
   department: (line: LineDraft, id: number) => void;
   remove: (line: LineDraft, byKeyboard: boolean) => void;
   finish: (code: string) => void;
@@ -117,7 +119,7 @@ export const InvoiceLine = memo(function InvoiceLine({
               <Pill tone="warning">{t("bought.sentBack")}</Pill>
               <button
                 type="button" className="ds-link"
-                onClick={() => change((l) => ({ ...l, sentBack: false }))}
+                onClick={() => actions.cameIn(line)}
               >
                 {t("invForm.itCameIn")}
               </button>
