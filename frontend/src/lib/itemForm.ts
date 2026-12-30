@@ -1,8 +1,8 @@
 import type { ItemUpdate, ItemWrite, PriceBookItem } from "../api/catalog";
-import type { NewItemStart } from "./findItem";
 import { cents, costFromCase } from "./itemPrice";
 
-// What the item page's boxes hold, and the way there and back. A box
+// What the boxes of an item hold (its page, the Add item popup), and the
+// way to its page and back. A box
 // for a number a person may leave empty is text; money boxes hold
 // numbers (<MoneyInput>: 0 is an empty box). "" on a register box
 // means "the same as the department".
@@ -69,13 +69,10 @@ export interface ItemDraft {
   inStock: string;
 }
 
-/** What the page before the item page hands it (router state). */
-export interface ItemArrival extends NewItemStart {
+/** What the page before an item's page hands it (router state). */
+export interface ItemArrival {
   /** The scan found this item. */
   found?: boolean;
-  /** Boxes a new item starts with: the category or price group it is
-   *  added from. */
-  start?: Partial<ItemDraft>;
   /** The page to go back to; the Price book when it is not said. */
   back?: string;
 }

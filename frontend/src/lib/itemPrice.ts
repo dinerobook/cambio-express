@@ -1,5 +1,5 @@
-// The arithmetic of an item's cost, price and margin (Price book →
-// item page). Dollars in, dollars out, rounded to the cent.
+// The arithmetic of an item's cost, price and margin (its form, an
+// invoice's line). Dollars in, dollars out, rounded to the cent.
 
 export function cents(n: number): number {
   return Math.round((n + Number.EPSILON) * 100) / 100;

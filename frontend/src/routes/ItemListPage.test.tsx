@@ -1,14 +1,14 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import ItemListPage from "./ItemListPage";
-import ItemPage from "./ItemPage";
 import PriceBook from "./PriceBook";
 import type { MockHandler } from "../test/fetchMock";
 import { callsTo, mockFetch } from "../test/fetchMock";
 import { englishLeftovers } from "../test/i18n";
+import { startKeyClock } from "../test/keyClock";
 import { ITEM, scanOf } from "../test/priceBookItem";
 import { renderRouteWithGuard, signInAs } from "../test/renderRoute";
 import { setLanguage } from "../i18n";
@@ -20,8 +20,8 @@ import { setLanguage } from "../i18n";
 //     leaving; an item is in one list of a kind, so it moves.
 //   - A group's price is told before and after it changes an item; an
 //     empty group asks for one when the items do not agree.
-//   - A code the store does not have is added from here, with the list
-//     picked, and saving comes back here.
+//   - A code the store does not have is added from here, in a popup with
+//     the list picked; nobody leaves the page.
 //   - Someone who can only look has no way to change it.
 
 const API = "/api/v2/catalog";
@@ -57,7 +57,6 @@ function open(at = "/price-book/categories/6") {
       <Route index element={<PriceBook />} />
       <Route path="categories/:id" element={<ItemListPage kind="category" />} />
       <Route path="groups/:id" element={<ItemListPage kind="group" />} />
-      <Route path="new" element={<ItemPage />} />
     </Routes>,
     { path: "/price-book/*", at },
   );
@@ -83,7 +82,7 @@ async function choose() {
 }
 
 beforeEach(() => { signInAs(); localStorage.removeItem("db.page_size.price-book"); });
-afterEach(() => { vi.unstubAllGlobals(); setLanguage("en"); });
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); setLanguage("en"); });
 
 describe("ItemListPage: what is in it", () => {
   it("says how many, asks for its own items only, and leads back to the tab", async () => {
@@ -220,9 +219,9 @@ describe("ItemListPage: scanning", () => {
       .toBeInTheDocument();
   });
 
-  it("adds a code the store does not have, with the category picked, and comes back", async () => {
+  it("adds a code the store does not have, with the category picked, and stays", async () => {
     const calls = mock({ [`GET ${API}/products/lookup`]: { body: scanOf() } });
-    open();
+    const { router } = open();
     await scan("049000006346");
     expect(await screen.findByText(/is not in your store yet/)).toBeInTheDocument();
     await press("Add it as a new item");
@@ -231,10 +230,103 @@ describe("ItemListPage: scanning", () => {
     await userEvent.click(screen.getByLabelText(/^Item name/));
     await userEvent.paste("Coke");
     await userEvent.type(screen.getByLabelText(/^Retail price/), "2");
+    const read = callsTo(calls, `GET ${API}/items`).length;
     await press("Add item");
-    expect(await screen.findByRole("button", { name: "Choose items" })).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(router.state.location.pathname).toBe("/price-book/categories/6");
+    // The list behind it is read again, and the next scan can come.
+    await waitFor(() => expect(callsTo(calls, `GET ${API}/items`).length).toBeGreaterThan(read));
+    expect(screen.queryByText(/is not in your store yet/)).toBeNull();
+    expect(screen.getByLabelText(SCAN)).toHaveFocus();
     expect(callsTo(calls, `POST ${API}/items`)[0].body)
       .toMatchObject({ name: "Coke", category_id: 6 });
+  });
+
+  it("half a scan when Add item is answered is not read by the page behind", async () => {
+    let saved = () => {};
+    const calls = mock({
+      [`GET ${API}/products/lookup`]: ({ url }) => ({ body: scanOf({ code: url.searchParams.get("code") ?? "" }) }),
+      [`POST ${API}/items`]: () => new Promise((go) => { saved = () => go({ status: 201, body: { item: ITEM } }); }),
+    });
+    open();
+    await userEvent.click(await screen.findByRole("button", { name: "+ Add new item" }));
+    const add = within(await screen.findByRole("dialog", { name: "Add item" }));
+    await userEvent.type(add.getByLabelText(/^UPC/), "77");
+    await userEvent.type(add.getByLabelText(/^Item name/), "Fanta");
+    await userEvent.type(add.getByLabelText(/^Retail price/), "2");
+    await userEvent.click(add.getByRole("button", { name: "Add item" }));
+    startKeyClock();
+    // The clock stands, so a busy computer makes no pause in the scan.
+    vi.spyOn(performance, "now").mockReturnValue(performance.now());
+    await userEvent.keyboard("04900");
+    await act(async () => { saved(); await new Promise((go) => { setTimeout(go, 60); }); });
+    await userEvent.keyboard("0006346{Enter}");
+    await waitFor(() => expect(add.getByLabelText(/^UPC/)).toHaveValue("049000006346"));
+    // With the category picked again.
+    expect(add.getByLabelText(/^Category/)).toHaveValue("6");
+    const asked = callsTo(calls, `GET ${API}/products/lookup`).map((c) => c.url.searchParams.get("code"));
+    expect([...new Set(asked)]).toEqual(["77", "049000006346"]);
+    expect(callsTo(calls, `POST ${API}/categories/6/items`)).toHaveLength(0);
+  });
+
+  it("a price group gives the new item its price", async () => {
+    const calls = mock();
+    open("/price-book/groups/5");
+    await userEvent.click(await screen.findByRole("button", { name: "+ Add new item" }));
+    const add = within(await screen.findByRole("dialog", { name: "Add item" }));
+    expect(add.getByLabelText(/^Price group/)).toHaveValue("5");
+    expect(add.getByLabelText(/^Retail price/)).toHaveValue("2.49");
+    await userEvent.type(add.getByLabelText(/^UPC/), "77");
+    await userEvent.type(add.getByLabelText(/^Item name/), "Fanta");
+    await userEvent.click(add.getByRole("button", { name: "Save and add another" }));
+    await waitFor(() => expect(add.getByLabelText(/^UPC/)).toHaveValue(""));
+    // The next one is of this group too.
+    expect(add.getByLabelText(/^Price group/)).toHaveValue("5");
+    expect(add.getByLabelText(/^Retail price/)).toHaveValue("2.49");
+    expect(callsTo(calls, `POST ${API}/items`)[0].body)
+      .toMatchObject({ pos_code: "77", price_group_id: 5, price: 2.49 });
+  });
+
+  it("a new price for the whole group is the next item's too", async () => {
+    const calls = mock({
+      // The page behind has not heard of it yet.
+      [`POST ${API}/items`]: ({ body }) => (
+        (body as { price_whole_group: boolean }).price_whole_group
+          ? { status: 201, body: { item: ITEM } }
+          : {
+            status: 409,
+            body: { detail: { code: "price_group", message: "x", group: "Soda 20 oz", count: 1 } },
+          }),
+    });
+    open("/price-book/groups/5");
+    await userEvent.click(await screen.findByRole("button", { name: "+ Add new item" }));
+    const add = within(await screen.findByRole("dialog", { name: "Add item" }));
+    const price = add.getByLabelText(/^Retail price/);
+    await userEvent.type(add.getByLabelText(/^UPC/), "77");
+    await userEvent.type(add.getByLabelText(/^Item name/), "Fanta");
+    await userEvent.clear(price);
+    await userEvent.type(price, "2.79");
+    await userEvent.click(add.getByRole("button", { name: "Save and add another" }));
+    const asked = within(await screen.findByRole("dialog", { name: "Change the price of “Soda 20 oz”?" }));
+    // No: everything typed is still there.
+    await userEvent.click(asked.getByRole("button", { name: "Cancel" }));
+    expect(add.getByLabelText(/^Item name/)).toHaveValue("Fanta");
+    await userEvent.click(add.getByRole("button", { name: "Save and add another" }));
+    await press("Change them all");
+    await waitFor(() => expect(add.getByLabelText(/^UPC/)).toHaveValue(""));
+    expect(price).toHaveValue("2.79");
+    expect(callsTo(calls, `POST ${API}/items`)).toHaveLength(3);
+  });
+
+  it("opens the item that has the UPC, and leads back to this list", async () => {
+    mock({ [`GET ${API}/products/lookup`]: { body: scanOf({ item: TWIX }) } });
+    const { router } = open();
+    await userEvent.click(await screen.findByRole("button", { name: "+ Add new item" }));
+    const add = within(await screen.findByRole("dialog", { name: "Add item" }));
+    await userEvent.type(add.getByLabelText(/^UPC/), "040000001{Enter}");
+    await userEvent.click(await add.findByRole("button", { name: "Open Twix" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/price-book/10"));
+    expect(router.state.location.state).toMatchObject({ back: "/price-book/categories/6" });
   });
 
   it("the first item of a group with no price opens the list, ticked, to type one", async () => {
@@ -289,6 +381,29 @@ describe("ItemListPage: choosing many", () => {
     await waitFor(() => expect(callsTo(calls, `GET ${API}/items`).at(-1)!.path)
       .toContain("q=sprite"));
     expect(dialog.getByText("1 to add")).toBeInTheDocument();
+  });
+
+  it("a new item from Choose items keeps what was ticked", async () => {
+    mock({
+      [`GET ${API}/items`]: ({ url }) => ({
+        body: paged(url.searchParams.get("q") ? [] : [COLA, TWIX, SPRITE]),
+      }),
+    });
+    open();
+    const picker = await choose();
+    await userEvent.click(picker.getByRole("checkbox", { name: /Twix/ }));
+    await userEvent.type(picker.getByRole("searchbox"), "Fanta");
+    await userEvent.click(await picker.findByRole("button", { name: "+ Add new item" }));
+    const add = within(await screen.findByRole("dialog", { name: "Add item" }));
+    expect(add.getByLabelText(/^Category/)).toHaveValue("6");
+    await userEvent.type(add.getByLabelText(/^UPC/), "77");
+    await userEvent.type(add.getByLabelText(/^Item name/), "Fanta");
+    await userEvent.type(add.getByLabelText(/^Retail price/), "2");
+    await userEvent.click(add.getByRole("button", { name: "Add item" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add item" })).toBeNull());
+    await userEvent.clear(picker.getByRole("searchbox"));
+    expect(await picker.findByRole("checkbox", { name: /Twix/ })).toBeChecked();
+    expect(picker.getByRole("checkbox", { name: /Sprite/ })).not.toBeChecked();
   });
 
   it("an empty group asks for the price when the items do not agree", async () => {

@@ -18,9 +18,8 @@ import {
 import { t, tn, useT } from "../i18n";
 
 // Categories and price groups: the popup that names one (from their
-// tab, from its own page and from the item page) and their Price book
-// tab. One of them with its items is
-// routes/ItemListPage.tsx.
+// tab, from its own page and from an item's form) and their Price book
+// tab. One of them with its items is routes/ItemListPage.tsx.
 
 /** Add or change one category or price group. */
 export function ItemListModal({
@@ -72,7 +71,7 @@ function ItemListForm({
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    e.stopPropagation(); // never the item page's form behind the popup
+    e.stopPropagation(); // never the item's form behind the popup
     setBusy(true);
     setError(null);
     const rowId = existing?.id ?? null;

@@ -222,6 +222,8 @@ export const COVERED_FILES = [
   "routes/PriceBook.tsx",
   "components/PriceBookForms.tsx",
   "components/ItemLists.tsx",
+  "components/AddItemModal.tsx",
+  "components/ItemForm.tsx",
   "components/ItemFormCards.tsx",
   "routes/ItemPage.tsx",
   "routes/CountStock.tsx",

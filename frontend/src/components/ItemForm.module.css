@@ -1,15 +1,4 @@
-/* The item page (ItemPage.tsx): the scan card and the two columns. */
-
-.scan :global([role="alert"]),
-.scan :global([role="status"]) {
-  margin-top: 1rem;
-}
-
-.note {
-  display: block;
-  color: var(--db-text-muted);
-  font-size: 0.85rem;
-}
+/* One item's form (ItemForm.tsx): the cards, and the figures beside. */
 
 .columns {
   display: grid;

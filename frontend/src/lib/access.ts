@@ -148,7 +148,6 @@ export const ROUTE_ACCESS: RouteAccess[] = [
   { path: "/transactions/items", perm: "day_close.read" },
   { path: "/transactions/:id", perm: "day_close.read" },
   { path: "/price-book", perm: "catalog.read" },
-  { path: "/price-book/new", perm: "catalog.update" },
   { path: "/price-book/count", perm: "catalog.update" },
   { path: "/price-book/categories/:id", perm: "catalog.read" },
   { path: "/price-book/groups/:id", perm: "catalog.read" },

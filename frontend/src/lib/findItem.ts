@@ -20,5 +20,11 @@ export function isVendorNumber(item: PriceBookItem, text: string): boolean {
 /** What a new item starts with: its name as typed, or what its UPC is. */
 export interface NewItemStart { name?: string; scan?: ScanLookup }
 
-/** What the last find said; `start`: it can be added as a new item. */
-export interface FindNotice { tone: AlertTone; text: string; start?: NewItemStart }
+/** What the last find said; `start`: it can be added as a new item,
+ *  `item`: it is this one, and its page can be opened. */
+export interface FindNotice {
+  tone: AlertTone;
+  text: string;
+  start?: NewItemStart;
+  item?: PriceBookItem;
+}

@@ -7,7 +7,7 @@ import { useT } from "../i18n";
 /** Margin %, the part of the retail price that is profit: the other side
  *  of the price box beside it. Typing it changes the price; emptied, or
  *  typed back (a scanner that hit this box does), the price is the one
- *  it was. One box for the item page and a purchase invoice. */
+ *  it was. One box for an item's form and a purchase invoice. */
 export function MarginInput({ price, cost, onPrice, hint, dense, ...rest }: {
   price: number;
   /** What one costs; 0 = not known yet, and there is no margin to type. */

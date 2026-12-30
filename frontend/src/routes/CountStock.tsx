@@ -9,12 +9,12 @@ import {
 import { apiErrorMessage } from "../lib/api";
 import { fmtQuantity } from "../lib/formatters";
 import type { FindNotice, NewItemStart } from "../lib/findItem";
-import type { ItemArrival } from "../lib/itemForm";
 import {
   countTotal, ONE, packKey, type Counts,
 } from "../lib/stockCount";
 import { useInTurn } from "../lib/useInTurn";
 import { useUnsavedGuard } from "../lib/useUnsavedGuard";
+import { AddItemModal } from "../components/AddItemModal";
 import { CountBoxes } from "../components/CountBoxes";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { ScanBox, ScanNotice } from "../components/ScanBox";
@@ -61,6 +61,7 @@ export default function CountStock() {
   // The box to go to next; a new object goes there again.
   const [box, setBox] = useState<{ key: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [adding, setAdding] = useState<NewItemStart | null>(null);
   const [noTimezone, setNoTimezone] = useState(false);
   const scanRow = useRef<HTMLDivElement>(null);
   const boxes = useRef<HTMLDivElement>(null);
@@ -172,9 +173,11 @@ export default function CountStock() {
     }
   }
 
-  const newItem = (start: NewItemStart) => navigate("/price-book/new", {
-    state: { back: HERE, ...start } satisfies ItemArrival,
-  });
+  function newItem(start: NewItemStart) {
+    setCode("");
+    setNotice(null);
+    setAdding(start);
+  }
 
   async function save(): Promise<boolean> {
     const entry = opened.current ? now.current[0] : undefined;
@@ -288,6 +291,12 @@ export default function CountStock() {
             />
           </Section>
         </Card>
+      )}
+      {adding && (
+        <AddItemModal
+          start={adding} back={HERE} onClose={() => setAdding(null)}
+          focusAfter={() => scanInput() ?? null}
+        />
       )}
     </PageShell>
   );

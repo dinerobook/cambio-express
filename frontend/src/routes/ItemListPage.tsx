@@ -11,13 +11,14 @@ import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import type { FindNotice, NewItemStart } from "../lib/findItem";
 import type { ItemArrival } from "../lib/itemForm";
 import {
-  arrivalFrom, LIST_WORDS, listOf, listPage, listPrice, listTab,
+  boxesOf, LIST_WORDS, listOf, listPage, listPrice, listTab,
   type ItemListKind, type ItemListRow,
 } from "../lib/itemLists";
 import { marginOf } from "../lib/itemPrice";
 import { hasPermission } from "../lib/permissions";
 import { useInTurn } from "../lib/useInTurn";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
+import { AddItemModal } from "../components/AddItemModal";
 import { ItemListModal } from "../components/ItemLists";
 import { ItemPicker } from "../components/ItemPicker";
 import { PageCrumbs } from "../components/PageCrumbs";
@@ -95,6 +96,7 @@ function ItemsOfList({ kind, row }: { kind: ItemListKind; row: ItemListRow }) {
   const [notice, setNotice] = useState<FindNotice | null>(null);
   const [changing, setChanging] = useState(false);
   const [choosing, setChoosing] = useState<{ ticked?: PriceBookItem } | null>(null);
+  const [adding, setAdding] = useState<NewItemStart | null>(null);
   const [leaving, setLeaving] = useState<number | null>(null);
   const scanRow = useRef<HTMLDivElement>(null);
   const startsEmpty = useRef(row.item_count === 0);
@@ -107,9 +109,9 @@ function ItemsOfList({ kind, row }: { kind: ItemListKind; row: ItemListRow }) {
   }
 
   function newItem(start: NewItemStart = {}) {
-    navigate("/price-book/new", {
-      state: { ...arrivalFrom(kind, row), ...start } satisfies ItemArrival,
-    });
+    setCode("");
+    setNotice(null);
+    setAdding(start);
   }
 
   /** The box empties at once, so the next one can be scanned while the
@@ -308,6 +310,14 @@ function ItemsOfList({ kind, row }: { kind: ItemListKind; row: ItemListRow }) {
         <ItemPicker
           kind={kind} row={row} ticked={choosing.ticked}
           onClose={() => setChoosing(null)} onNewItem={() => newItem()}
+        />
+      )}
+      {adding && (
+        <AddItemModal
+          start={adding} boxes={boxesOf(kind, row)} back={listPage(kind, row.id)}
+          onClose={() => setAdding(null)}
+          focusAfter={choosing ? undefined
+            : () => scanRow.current?.querySelector("input") ?? null}
         />
       )}
     </>

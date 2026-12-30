@@ -1,6 +1,6 @@
 import type { Category, PriceBookItem, PriceGroup } from "../api/catalog";
 import type { MessageKey } from "../i18n";
-import type { ItemArrival } from "./itemForm";
+import type { ItemDraft } from "./itemForm";
 
 // The two lists a store keeps for its items: categories (to find
 // items) and price groups (one price for every item in it). What is
@@ -54,14 +54,10 @@ export const listOf = (kind: ItemListKind, item: PriceBookItem) =>
     ? { id: item.category_id, name: item.category_name }
     : { id: item.price_group_id, name: item.price_group_name };
 
-/** Opens the item page with this list picked, and back here after. */
-export function arrivalFrom(
+/** What an item added from this list starts with: the list, and the price
+ *  its items share. */
+export const boxesOf = (
   kind: ItemListKind, row: ItemListRow,
-): ItemArrival {
-  return {
-    back: listPage(kind, row.id),
-    start: kind === "category"
-      ? { categoryId: String(row.id) }
-      : { priceGroupId: String(row.id), price: listPrice(row) ?? 0 },
-  };
-}
+): Partial<ItemDraft> => (kind === "category"
+  ? { categoryId: String(row.id) }
+  : { priceGroupId: String(row.id), price: listPrice(row) ?? 0 });

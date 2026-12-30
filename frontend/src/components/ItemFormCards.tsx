@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 
 import {
   lookupScanCode, type Category, type PriceBookItem, type PriceGroup,
@@ -21,7 +21,7 @@ import {
 import styles from "./ItemFormCards.module.css";
 import { t, tn, useT, type MessageKey } from "../i18n";
 
-// The item page's cards (routes/ItemPage.tsx): what the item is, what
+// The cards of an item's form (ItemForm.tsx): what the item is, what
 // it costs and sells for, what the register does with it, and the
 // figures at the side. The boxes a store uses every day stand open;
 // the rest wait behind "More ... options".
@@ -29,6 +29,10 @@ import { t, tn, useT, type MessageKey } from "../i18n";
 export interface CardProps {
   d: ItemDraft;
   set: (change: Partial<ItemDraft>) => void;
+}
+interface WithFinder extends CardProps {
+  /** Another one for every item that is added with this form. */
+  turn: number;
 }
 
 /** A box that takes digits only (a count, a whole number). */
@@ -41,9 +45,9 @@ const pct = (n: number) => `${n.toFixed(2)}%`;
 export type AddingList = "category" | "group" | "vendor" | "department";
 
 export function ItemDetailsCard({
-  d, set, departments, categories, groups, vendors, onAdd,
+  d, set, turn, departments, categories, groups, vendors, onAdd,
   onCode, onCodeDone, codeError, isNew,
-}: CardProps & {
+}: WithFinder & {
   departments: Department[] | undefined;
   categories: Category[];
   groups: PriceGroup[];
@@ -164,7 +168,7 @@ export function ItemDetailsCard({
                 ))}
               </Select>
             </Field>
-            <PackOf d={d} set={set} />
+            <PackOf key={turn} d={d} set={set} />
             {d.packId == null && (
               <Field label={t("item.stockMin")} hint={t("item.stockMinHint")}>
                 <Input
@@ -349,8 +353,8 @@ function FollowSelect({
 const AGES = ["18", "19", "21"];
 
 export function PosDetailsCard({
-  d, set, department,
-}: CardProps & { department: Department | undefined }) {
+  d, set, turn, department,
+}: WithFinder & { department: Department | undefined }) {
   useT(); // re-render on a language switch
   /** "21+ (like Beer)", or plainly when no department is picked. */
   const same = (value: string | null) =>
@@ -404,7 +408,7 @@ export function PosDetailsCard({
                 onChange={(e) => set({ nacs: e.target.value })}
               />
             </Field>
-            <LinkedItem d={d} set={set} />
+            <LinkedItem key={turn} d={d} set={set} />
             <MoneyInput
               label={t("item.returnPrice")} value={d.returnPrice} fullWidth
               hint={t("item.returnPriceHint")}
@@ -489,6 +493,10 @@ function ItemFinder({ label, hint, code: own, picked, onPick, onClear }: {
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** The box; none any more once an item is picked, or the next item
+   *  started: an answer that comes after that is nobody's. Nor is one
+   *  that comes while the item is being saved: it is not on it. */
+  const box = useRef<HTMLDivElement>(null);
 
   function take(item: PriceBookItem) {
     if (item.pos_code === own.trim()) return setError(t("item.linkedSelf"));
@@ -501,6 +509,7 @@ function ItemFinder({ label, hint, code: own, picked, onPick, onClear }: {
     setError(null);
     try {
       const { item } = await lookupScanCode(typed, true);
+      if (box.current == null || box.current.closest("[inert]")) return;
       if (item == null) setError(t("item.linkedMissing"));
       else take(item);
     } catch {
@@ -523,7 +532,7 @@ function ItemFinder({ label, hint, code: own, picked, onPick, onClear }: {
     );
   }
   return (
-    <div className={styles.beside}>
+    <div ref={box} className={styles.beside}>
       <FindItem
         label={label} hint={hint} error={error} value={code} busy={busy}
         onChange={(next) => { setCode(next); setError(null); }}

@@ -208,8 +208,8 @@ is in the file named after the arrow.
     → `api/Modules/Notifications/CLAUDE.md`, UI-STANDARDS §11
 25. **Add opens a popup, not a page** — in every portal, Add is a
     `<Modal>` on the page that lists the thing; only forms with line
-    items, running money entry, a whole permission grid, the price
-    book item or a desk-app screen keep a `/new` page (the table in
+    items, running money entry, a whole permission grid or a
+    desk-app screen keep a `/new` page (the table in
     UI-STANDARDS; the guard in `consistencyGuards.test.ts`). An old
     `/new` link redirects with `?add=1`. Editing stays on the record's
     page when it has tabs or history, with the same fields component.

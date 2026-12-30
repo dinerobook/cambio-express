@@ -9,7 +9,7 @@ import styles from "./PriceBookForms.module.css";
 import { t, useT } from "../i18n";
 
 // The vendor popup: Price book → Vendors, and wherever a form picks a
-// vendor (the item page, a purchase invoice).
+// vendor (an item's form, a purchase invoice).
 
 // ── Vendor popup (add / edit one vendor) ─────────────────────
 
