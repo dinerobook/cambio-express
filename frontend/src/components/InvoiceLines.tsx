@@ -7,8 +7,8 @@ import { useDepartments } from "../api/dayclose";
 import type { ScanLookup } from "../api/catalog";
 import { fmtNumber, fmtQuantity } from "../lib/formatters";
 import {
-  addScan, asCameIn, asStoreUse, chargeLine, costsOfOne, isCharge, isNew, isUsed, lineName,
-  newItemGap, newItemLines, patchNewItem, priceNow, putBack, withPrice, type LineDraft,
+  addScan, asCameIn, asItWas, asStoreUse, chargeLine, costsOfOne, isCharge, isNew, isUsed, lineName,
+  newItemGap, newItemLines, patchNewItem, putBack, withPrice, type LineDraft,
   type NewItemPart,
 } from "../lib/invoiceLines";
 import { hasPermission } from "../lib/permissions";
@@ -147,16 +147,7 @@ export function InvoiceLines({
   const taken = useCallback((code: string, before: ScanStart | undefined) => {
     const at = document.activeElement?.closest<HTMLElement>("[data-line]")?.dataset.line;
     const was = before?.lines.find((l) => l.key === at);
-    if (before && was) {
-      // The price in its box is of its whole price group. (The box itself,
-      // put back by the scanner, says the same.)
-      const back = withPrice(now.current, was, priceNow(was), before.lines)
-        .map((l) => (l.key === at ? was : l));
-      // A new item came in and went back: it is one item on both lines.
-      put(isNew(was) ? patchNewItem(back, was.code, {
-        name: was.name, departmentId: was.departmentId, price: was.price,
-      }) : back);
-    }
+    if (was) put(asItWas(now.current, was));
     return onScan(code);
   }, [put, onScan]);
 
