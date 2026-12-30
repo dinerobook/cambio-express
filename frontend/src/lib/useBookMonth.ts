@@ -16,8 +16,11 @@ export function useBookMonth() {
   const month = Number.isInteger(askedMonth) && askedMonth >= 1 && askedMonth <= 12
     ? askedMonth : now.getMonth() + 1;
 
-  function goTo(y: number, m: number) {
+  /** `without`: what else goes from the address in the same step (two
+   *  steps in one moment would undo each other). */
+  function goTo(y: number, m: number, without: string[] = []) {
     const next = new URLSearchParams(sp);
+    for (const key of without) next.delete(key);
     next.set("year", String(y));
     next.set("month", String(m));
     setSP(next, { replace: true });

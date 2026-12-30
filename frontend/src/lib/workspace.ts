@@ -19,16 +19,11 @@ export function checksAvailable(
 }
 
 /** The pages of this person's back office sidebar, in its order, but
- *  for the ones everyone may open; the MSB ones last where the store
- *  has no money services
- *  (its daily book and reports carry no module of their own). */
+ *  for the ones everyone may open. */
 export function sidebarPages(
   role: string, permissions: string[], features: string[] | undefined,
 ): string[] {
-  const groups = filterNavForRole(role, permissions, features, "backoffice");
-  const isLast = (g: { title: string }) =>
-    g.title === "MSB" && features?.includes("module_money_services") === false;
-  return [...groups.filter((g) => !isLast(g)), ...groups.filter(isLast)]
+  return filterNavForRole(role, permissions, features, "backoffice")
     .flatMap((g) => [...(g.to ? [g.to] : []), ...g.items.map((i) => i.to)])
     .filter((to) => !findAccess(to)?.open);
 }

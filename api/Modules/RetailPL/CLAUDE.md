@@ -36,7 +36,8 @@ engine (2026-12-22). Every total is worked out on each read
   both halves. A name a bank rule uses is not deleted. Nothing is put
   into a store by itself: the superadmin's names for its kind of shop
   are ticked by a person. Goods, fuel, the lottery's commission and bank
-  charges are built in.
+  charges are built in; bank charges only without money services, whose
+  Monthly P&L has the shared account's (`built_in_kinds`).
 - **Both Deletes are boxes of their own, off for every store** until the
   platform turns them on.
 - **Lines of one name read as one** on the page ("Rent" of a Custom
@@ -142,7 +143,11 @@ engine (2026-12-22). Every total is worked out on each read
   Monthly P&L, never on both. Bank charges are the shared account's: on
   the Monthly P&L, and here only in a store without money services.
   Money left on a money services name after they were switched off is on
-  neither, so it is named under "Not counted" (`left_behind`).
+  neither, so it is named under "Not counted" (`left_behind`), and so is
+  an amount typed on a name that is not the store's (`no_name`).
+- **The year-end tax pack** (Admin `tax_pack.py`) has the statement as a
+  file, month by month (`Services/year_file.py`), for who holds this
+  page's box.
 - **The dates asked for never change a day's figure.** What needs a
   month (bills or invoices, whose commission) looks at the whole month;
   pairs are found over everything typed. Two halves add up to the

@@ -31,13 +31,19 @@ export function BankCategoryOptions({
   labels?: Map<string, string>;
 }) {
   const t = useT();
+  // Beside the shop's own Daily book, the money services' one says so.
+  const both = (groups ?? []).some((g) => g.label.startsWith("Retail P&L"));
+  const word = (label: string) => (
+    both && label === "Daily book" ? t("bankCat.group.dailyMsb")
+      : Object.hasOwn(GROUP_WORDS, label) ? t(GROUP_WORDS[label]) : label
+  );
   const offered = (groups ?? []).some((g) => g.options.some((o) => o.slug === current));
   return (
     <>
       {(groups ?? []).map((g) => (
         <optgroup
           key={g.label}
-          label={Object.hasOwn(GROUP_WORDS, g.label) ? t(GROUP_WORDS[g.label]) : g.label}
+          label={word(g.label)}
         >
           {g.options.map((o) => (
             <option key={o.slug} value={o.slug}>{categoryLabel(o)}</option>

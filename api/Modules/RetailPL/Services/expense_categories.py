@@ -80,6 +80,21 @@ def built_in(name: str, section: str) -> str | None:
     return LOTTERY if section == INCOME and is_lottery_commission(key) else None
 
 
+def money_services_on(db: Session, store_id: int) -> bool:
+    from api.Modules.Billing.Services.feature_flags import module_on
+    return module_on(db, store_id, "module_money_services")
+
+
+def built_in_kinds(
+    db: Session, store_id: int,
+) -> dict[str, tuple[str, tuple[str, ...]]]:
+    """The built-in kinds this store types: bank charges only without
+    money services, whose Monthly P&L has the shared account's."""
+    if not money_services_on(db, store_id):
+        return BUILT_IN
+    return {kind: v for kind, v in BUILT_IN.items() if kind != BANK_CHARGES}
+
+
 def category_id(slug: str | None) -> int | None:
     """The id a ``rec_<id>`` slug names, else None."""
     if not slug or not slug.startswith(PREFIX):
@@ -122,6 +137,10 @@ def _clean(name: str) -> str:
 
 
 HALF = {EXPENSE: "Expenses", INCOME: "Other income"}
+CHARGES_ELSEWHERE = (
+    "This store's bank charges are on the Monthly P&L, so they are not "
+    "typed here."
+)
 
 
 def _refuse_taken(
@@ -129,6 +148,8 @@ def _refuse_taken(
     but: int | None = None,
 ) -> None:
     kind = built_in(name, section)
+    if kind == BANK_CHARGES and money_services_on(db, store_id):
+        raise RetailPLError(CHARGES_ELSEWHERE)
     if kind is not None:
         raise RetailPLError(
             f"“{BUILT_IN[kind][1][0]}” is always in the list. "
@@ -235,7 +256,7 @@ def expense_options(db: Session, store_id: int) -> list[Option]:
         *(Option(c.slug, c.name, c.section)
           for c in store_names(db, store_id, deleted=False)),
         *(Option(kind, "", section)
-          for kind, (section, _words) in BUILT_IN.items()),
+          for kind, (section, _words) in built_in_kinds(db, store_id).items()),
     ]
 
 
@@ -323,7 +344,8 @@ def add_starting(
 
 
 __all__ = [
-    "BANK_CHARGES", "BANK_SLUGS", "BUILT_IN", "EXPENSE", "FUEL", "GOODS",
+    "BANK_CHARGES", "BANK_SLUGS", "BUILT_IN", "CHARGES_ELSEWHERE",
+    "EXPENSE", "FUEL", "GOODS",
     "INCOME", "LOTTERY", "MAX_NAME", "PREFIX", "SECTIONS", "Option",
     "HALF", "Starting", "add_name", "add_starting", "bank_options",
     "built_in", "category_id", "delete", "expense_options", "find",

@@ -25078,7 +25078,9 @@
               "to_verify",
               "changed",
               "real_commission",
-              "money_services"
+              "money_services",
+              "monthly_pl",
+              "no_name"
             ],
             "title": "Reason",
             "type": "string"
@@ -38379,7 +38381,7 @@
     },
     "/admin/tax-export.zip": {
       "get": {
-        "description": "Bundle a calendar year of store data into a ZIP and stream\nthe bytes.\n\nAdmin / owner / superadmin only \u2014 cashiers see the year picker\nin the UI but the download itself is gated server-side too.\nStore scope comes from the JWT, never a query param, so a\ncashier swapping the URL can't pivot to another store.\n\nMemory-bound \u2014 the ZIP is built in a ``BytesIO`` and returned\nin one shot. Operators export once a year, so the simpler\nin-memory path is fine; a streaming generator would only pay\noff on multi-GB packs.",
+        "description": "Bundle a calendar year of store data into a ZIP and stream\nthe bytes.\n\nWhoever holds Reports. Each business's files go with its module,\nand the Retail P&L in it with its own box, as its page does: a shop's\npack is nothing else, so there it asks for that box.\nStore scope comes from the JWT, never a query param, so a\ncashier swapping the URL can't pivot to another store.\n\nMemory-bound \u2014 the ZIP is built in a ``BytesIO`` and returned\nin one shot. Operators export once a year, so the simpler\nin-memory path is fine; a streaming generator would only pay\noff on multi-GB packs.",
         "operationId": "download_tax_pack_route_admin_tax_export_zip_get",
         "parameters": [
           {

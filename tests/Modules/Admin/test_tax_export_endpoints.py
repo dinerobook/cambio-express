@@ -506,3 +506,139 @@ def test_tax_pack_monthly_pl_is_the_live_pl(client, test_store_id):
     assert float(june[col["Net Profit"]]) == pl.net_profit == 428.0
     # Months with nothing in them are zeros.
     assert all(float(v) == 0.0 for v in rows[5][1:])
+
+
+# ── Each business's own files (owner, 2026-12-30) ────────────
+
+
+def _pack(page, year=2026):
+    """The pack as (file name → text)."""
+    import io
+    import zipfile
+    answer = page.client.get(
+        f"/api/v2/admin/tax-export.zip?year={year}", headers=page.headers)
+    assert answer.status_code == 200, answer.text
+    with zipfile.ZipFile(io.BytesIO(answer.content)) as z:
+        return {n: z.read(n).decode("utf-8") for n in z.namelist()}
+
+
+def _months(text):
+    """A CSV as month → {column: value}."""
+    import csv
+    import io
+    return {row["Month"]: row for row in csv.DictReader(io.StringIO(text))}
+
+
+MSB_FILES = [f"{name}_2026.csv" for name in (
+    "transfers", "monthly_pl", "daily_summary", "customers")]
+
+
+def test_a_shops_pack_is_its_retail_pl(client):
+    from tests._expenses import Page, new_shop
+    from tests.Modules.RetailPL.test_retail_pl import _bank, _day
+    shop = Page(client, new_shop())
+    rent = shop.name("Rent")
+    with db_session():
+        _day(shop.store_id, date(2026, 3, 4), taxable_sales=500_000,
+             paid_out_purchases=20_000)
+        _bank(shop.store_id, rent, -30_000, date(2026, 3, 20))
+    for day, slug, cents, half in (
+        ("2026-03-05", rent, 120_000, "expense"),
+        ("2026-04-01", "goods", 40_000, "expense"),
+        ("2026-12-31", shop.name("ATM", "income"), 5_000, "income"),
+    ):
+        assert shop.add(slug, cents, day=day, section=half).status_code == 201
+    pack = _pack(shop)
+    assert list(pack) == ["retail_pl_2026.csv", "README.txt"]
+    months = _months(pack["retail_pl_2026.csv"])
+    assert list(months) == [f"2026-{m:02d}" for m in range(1, 13)]
+    assert months["2026-03"] == {
+        "Month": "2026-03", "Store sales": "5000.00",
+        "Cost of goods": "200.00", "Fuel sales": "0.00", "Fuel profit": "0.00",
+        "ATM": "0.00", "Total other income": "0.00", "Gross profit": "4800.00",
+        # Typed and from the bank: one Rent, as on the page.
+        "Rent": "1500.00", "Total expenses": "1500.00",
+        "Cash over / short": "0.00", "Net profit": "3300.00",
+    }
+    assert months["2026-04"]["Net profit"] == "-400.00"
+    assert (months["2026-12"]["ATM"], months["2026-12"]["Net profit"]) == (
+        "50.00", "50.00")
+    # What the page says for the year is what the twelve rows add up to.
+    whole = shop.pl("from=2026-01-01&to=2026-12-31")
+    assert round(sum(float(r["Net profit"]) for r in months.values()) * 100) == (
+        whole["net_profit_cents"])
+    readme = pack["README.txt"]
+    assert "retail_pl_2026.csv" in readme
+    for word in ("transfer", "Monthly P&L", "federal tax", "1099"):
+        assert word.lower() not in readme.lower(), word
+
+
+def test_a_pack_has_the_files_of_each_business(client):
+    from tests._expenses import Page, new_shop
+    from tests._modules import turn_on_retail
+    msb = Page(client, new_shop("msb_hybrid"))
+    pack = _pack(msb)
+    assert list(pack) == [*MSB_FILES, "README.txt"]
+    assert "retail" not in pack["README.txt"].lower()
+    turn_on_retail(msb.store_id)
+    pack = _pack(msb)
+    assert list(pack) == [*MSB_FILES, "retail_pl_2026.csv", "README.txt"]
+    for name in pack:
+        assert name == "README.txt" or name in pack["README.txt"], name
+
+
+def test_the_retail_file_needs_the_retail_pls_box(client):
+    """The Retail P&L is a box of its own: Reports alone opens no figure
+    of it, inside a ZIP either."""
+    from tests._expenses import Page, new_shop
+    from tests._modules import turn_on_retail
+    from tests.conftest import make_employee_client
+    shop, both = new_shop(), new_shop("msb_hybrid")
+    turn_on_retail(both)
+    for box in (False, True):
+        grid = {"reports": {"read": True}, "retail_pl": {"read": box}}
+        c, token = make_employee_client(
+            shop, username_suffix=f"pack{box}", permissions=grid)
+        got = c.get("/api/v2/admin/tax-export.zip?year=2026",
+                    headers={"Authorization": f"Bearer {token}"})
+        assert got.status_code == (200 if box else 403), got.text
+        c, token = make_employee_client(
+            both, username_suffix=f"pack{box}", permissions=grid)
+        files = list(_pack(Page(c, both, token)))
+        assert ("retail_pl_2026.csv" in files) is box
+        assert set(MSB_FILES) <= set(files)
+
+
+def test_a_shops_years_are_its_own(client):
+    from tests._expenses import Page, new_shop
+    from tests.Modules.RetailPL.test_retail_pl import _day
+    shop = Page(client, new_shop())
+    with db_session():
+        _day(shop.store_id, date(2021, 5, 1), taxable_sales=100)
+    assert shop.add("goods", 100, day="2019-05-01").status_code == 201
+
+    def years():
+        return shop.client.get(
+            "/api/v2/admin/tax-export/years", headers=shop.headers,
+        ).json()["years"]
+
+    assert {2021, 2019} <= set(years())
+    from tests._modules import set_store_modules
+    set_store_modules(shop.store_id, "module_day_close", enabled=False)
+    assert not {2021, 2019} & set(years())
+
+
+def test_the_file_says_each_line_as_the_page_does():
+    """The words are the page's own English ones."""
+    import re
+    from pathlib import Path
+
+    from api.Modules.RetailPL.Services.year_file import OWN_WORDS
+    root = Path(__file__).resolve().parents[3] / "frontend/src"
+    words = dict(re.findall(
+        r'^  "([^"]+)": "([^"]*)",$',
+        (root / "i18n/en.ts").read_text(encoding="utf-8"), re.M))
+    keys = dict(re.findall(
+        r'^  (\w+): "([^"]+)",$',
+        (root / "lib/retailPl.ts").read_text(encoding="utf-8"), re.M))
+    assert OWN_WORDS == {line: words[key] for line, key in keys.items()}

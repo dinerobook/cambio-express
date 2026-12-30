@@ -532,16 +532,31 @@ def user_has_custom_permissions(user_id: int, store_id: int) -> bool:
 def _while_the_admin_holds(
     grants: set[tuple[str, str]], store_id: int,
 ) -> set[tuple[str, str]]:
-    """``grants`` less the boxes the platform opens store by store
-    (``ADMIN_OFF_BY_DEFAULT``) and has not opened here, or has taken
-    back: a role or person given one while the store's Admin held it
-    does not keep it after (owner, 2026-12-29: on while a store is set
-    up, then off). What was saved stays saved, so it is back with the
-    Admin's. The store's switches are read only for somebody who has
-    such a box; when they cannot be read, only those boxes are shut."""
+    """``grants`` less what the store's Admin cannot hold here:
+
+    * the boxes the platform opens store by store
+      (``ADMIN_OFF_BY_DEFAULT``) and has not opened here, or has taken
+      back: a role or person given one while the store's Admin held it
+      does not keep it after (owner, 2026-12-29: on while a store is
+      set up, then off);
+    * the money services' boxes at a store that has them switched off
+      (owner, 2026-12-30: two modules). Their routes ask the box alone,
+      so a cashier of a shop would open what its own Admin cannot.
+
+    What was saved stays saved, so it is back with the Admin's. The
+    store's switches are read only for somebody who has such a box;
+    when they cannot be read, only the first ones are shut: trouble
+    never locks a money services store out of its own pages."""
     from api.Core.Permissions.admin_modules import (
-        ADMIN_OFF_BY_DEFAULT, admin_grants,
+        ADMIN_OFF_BY_DEFAULT, admin_grants, closed_money_services,
     )
+    try:
+        grants = grants - closed_money_services(int(store_id), grants)
+    except Exception:
+        _log.error(
+            "store %s: its modules could not be read; no money services "
+            "box is shut", store_id, exc_info=True,
+        )
     given = grants & ADMIN_OFF_BY_DEFAULT
     if not given:
         return grants

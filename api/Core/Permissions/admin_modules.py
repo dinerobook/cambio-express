@@ -73,6 +73,8 @@ RESOURCE_MODULE: dict[str, str] = {
     # (``addon_tv_display`` only shows the add-on for sale).
 }
 
+MONEY_SERVICES = "module_money_services"
+
 # Boxes a store's Admin does NOT hold until the platform turns them
 # on for that store: every delete in Retail (owner, 2026-12-10 for
 # departments, 2026-12-25 for the rest), and the Daily book's custom
@@ -187,6 +189,17 @@ def admin_boxes_open(
     }
 
 
+def closed_money_services(
+    store_id: int, grants: set[tuple[str, str]],
+) -> set[tuple[str, str]]:
+    """The boxes of ``grants`` that belong to the money services of a
+    store that has them switched off."""
+    theirs = {g for g in grants if RESOURCE_MODULE.get(g[0]) == MONEY_SERVICES}
+    if not theirs or MONEY_SERVICES in store_open_modules(int(store_id)):
+        return set()
+    return theirs
+
+
 def admin_grants(
     store_id: int, resources: list[str],
 ) -> set[tuple[str, str]]:
@@ -207,7 +220,8 @@ def admin_grants(
 
 
 __all__ = [
-    "ADMIN_OFF_BY_DEFAULT", "RESOURCE_MODULE", "admin_boxes_open",
-    "admin_grants", "clean_admin_boxes", "forget_store_modules",
+    "ADMIN_OFF_BY_DEFAULT", "MONEY_SERVICES", "RESOURCE_MODULE",
+    "admin_boxes_open", "admin_grants", "clean_admin_boxes",
+    "closed_money_services", "forget_store_modules",
     "store_admin_boxes", "store_open_modules",
 ]

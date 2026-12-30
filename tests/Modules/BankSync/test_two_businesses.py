@@ -10,7 +10,7 @@ from datetime import date, datetime
 import pytest
 
 from tests._app import db, db_session
-from tests._expenses import Page, lines, new_shop, why
+from tests._expenses import NAMES, Page, lines, new_shop, why
 from tests._modules import clear_store_modules, set_store_modules, turn_on_retail
 from tests.Modules.BankSync.test_reconcile_engine import (
     TXNS, _account, _get, _lines, _rule, _run, _txn,
@@ -178,6 +178,79 @@ def test_bank_charges_are_counted_once(kind, request):
         assert _monthly(page)["bank_charges_total"] == 15.0
 
 
+def test_bank_charges_are_not_typed_at_a_store_with_both(shop):
+    """They are the shared account's, on the Monthly P&L: typed here too
+    they would be on both."""
+    assert shop.add("bank_charges", 3_000).status_code == 201
+    assert lines(shop.pl(), "expenses") == {("typed", "bank_charges"): 3_000}
+
+    def offered():
+        built_in = shop._call("get", NAMES).json()["built_in"]
+        return (
+            "bank_charges" in {o["slug"] for o in shop.month()["options"]},
+            "bank_charges" in {b["slug"] for b in built_in},
+        )
+
+    assert offered() == (True, True)
+    set_store_modules(shop.store_id, MSB, enabled=True)
+    assert offered() == (False, False)
+    # What was typed before is named, not counted, and still on its tab.
+    pl = shop.pl()
+    assert pl["expenses"] == []
+    assert why(pl) == {("bank_charges", "monthly_pl"): 3_000}
+    (row,) = shop.rows()
+    assert row["slug"] == "bank_charges"
+    assert shop.change(row, note="November").status_code == 200
+    (row,) = shop.rows()
+    # Not typed again, by its kind, by its name, or in another month.
+    for refused in (
+        shop.add("bank_charges", 4_000),
+        shop.add("", 4_000, new_name=" bank  Charges"),
+        shop.change(row, day="2026-12-05"),
+        shop.add_name("Bank charges"),
+    ):
+        assert refused.status_code == 422, refused.text
+    assert "Monthly P&L" in shop.add("", 4_000, new_name="Bank charges").json()["detail"]
+    assert "Monthly P&L" in shop.add_name("Cargos bancarios").json()["detail"]
+    rent = shop.name("Rent")
+    assert "Monthly P&L" in shop.rename(rent, "Bank charges").json()["detail"]
+    assert len(shop.rows()) == 1
+
+    set_store_modules(shop.store_id, MSB, enabled=False)
+    assert offered() == (True, True)
+    assert lines(shop.pl(), "expenses") == {("typed", "bank_charges"): 3_000}
+
+
+def test_a_name_that_is_not_the_stores_is_named_not_counted(both):
+    """The server from before the deploy, still up for a moment, saves
+    an amount on one of the Monthly P&L's names."""
+    from api.Modules.Monthly.Services.custom_categories import create_category
+    from api.Modules.RetailPL.Models import RetailPLEntry
+    with db_session():
+        own = create_category(db.session, both.store_id, "Tips", "income", None)
+        for slug, cents in (
+            (own.slug, 700), ("pl_other_taxes", 900), ("rec_999999", 100),
+        ):
+            db.session.add(RetailPLEntry(
+                store_id=both.store_id, day=D, slug=slug, amount_cents=cents))
+        db.session.commit()
+        slug = own.slug
+    pl = both.pl()
+    assert pl["expenses"] == [] and pl["other_income"] == []
+    assert pl["net_profit_cents"] == 0
+    assert {(x["key"], x["reason"], x["amount_cents"]) for x in pl["left_out"]} == {
+        (slug, "no_name", 700), ("pl_other_taxes", "no_name", 900),
+        ("rec_999999", "no_name", 100),
+    }
+    said = {x["key"]: x["name"] for x in pl["left_out"]}
+    assert (said[slug], said["pl_other_taxes"]) == ("Tips", "Taxes and licenses")
+    # Its row on the tab says it too, and takes a name of the store's.
+    rows = {r["slug"]: r for r in both.rows()}
+    assert rows[slug]["name"] == "Tips"
+    assert both.change(rows[slug], slug=both.name("Tips")).status_code == 200
+    assert lines(both.pl(), "expenses") == {("typed", "Tips"): 700}
+
+
 def test_fuel_and_lottery_from_the_bank(shop):
     from tests.Modules.RetailPL.test_retail_pl import _day
     with db_session():
@@ -203,6 +276,36 @@ def test_another_stores_name_is_refused(client, shop):
 
 
 # ── Rules ────────────────────────────────────────────────────
+
+
+def test_a_name_deleted_while_its_rule_is_saved(shop, monkeypatch):
+    """The Delete lands while the rule waits for the store: no rule is
+    left putting rows on a name nobody can pick."""
+    from api.Modules.BankSync import Controllers as rules
+    from api.Modules.RetailPL.Services import expense_categories as names
+    real = rules.lock_store
+
+    def deleted_first(session, store_id):
+        monkeypatch.setattr(rules, "lock_store", real)
+        names.delete(session, store_id, int(rent[4:]))
+        session.commit()
+
+    kept = shop.name("Water")
+    rule = _rule_route(shop, kept)
+    assert rule.status_code == 201, rule.text
+    body = rule.json()["rule"]
+    for save in (
+        lambda: _rule_route(shop, rent),
+        lambda: shop.client.put(
+            f"/api/v2/bank/rules/{body['id']}", headers=shop.headers,
+            json={key: value for key, value in body.items() if key not in (
+                "id", "match_count", "last_matched_at", "target_label",
+            )} | {"target_kind": rent}),
+    ):
+        # Back again: the name added again is that one.
+        rent = shop.name("Rent")
+        monkeypatch.setattr(rules, "lock_store", deleted_first)
+        assert save().status_code == 422
 
 
 def test_a_rule_puts_rows_on_a_retail_name(shop):

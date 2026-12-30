@@ -2,11 +2,14 @@ import { useRef, useState, type FormEvent } from "react";
 
 import {
   saveExpense, type Expense, type ExpenseOption, type ExpenseSection,
-  type PaidBy,
+  type PaidBy, type SavedExpense,
 } from "../api/expenses";
+import { useSessionStatus } from "../api/account";
 import { canDo } from "../lib/access";
 import { apiErrorMessage } from "../lib/api";
+import { isIsoDay } from "../lib/datetime";
 import { HOW_PAID, expenseName } from "../lib/expenses";
+import { couldBe } from "../lib/invoiceDates";
 import { showFirstError } from "../lib/showFirstError";
 import { useT, type MessageKey } from "../i18n";
 import {
@@ -36,9 +39,10 @@ const WORDS: Record<ExpenseSection, Record<
   },
 };
 
-/** Where a bill of that kind is better typed. */
-const GOES_ON: Record<string, MessageKey> = {
-  goods: "exp.goodsHint", fuel: "exp.fuelHint",
+/** Where a paper of that kind goes, in a store that has the page. */
+const GOES_ON: Record<string, { hint: MessageKey; page: string }> = {
+  goods: { hint: "exp.goodsHint", page: "module_price_book" },
+  fuel: { hint: "exp.fuelHint", page: "fuel_book" },
 };
 
 /** Add an expense or other income, change one, or (for someone who may
@@ -54,8 +58,7 @@ export function ExpenseForm({
   day: string;
   readOnly: boolean;
   onClose: () => void;
-  /** Saved, on this day. */
-  onSaved: (day: string) => void;
+  onSaved: (saved: SavedExpense) => void;
   /** Refused: the list may have changed since it was read. */
   onRefused: () => void;
 }) {
@@ -76,6 +79,9 @@ export function ExpenseForm({
   const hows = useRef<HTMLDivElement>(null);
 
   const mayName = canDo("expense_categories.update");
+  const features = useSessionStatus().data?.features;
+  const goesOn = Object.hasOwn(GOES_ON, slug) && features?.includes(GOES_ON[slug].page)
+    ? GOES_ON[slug].hint : null;
   // The store's own names first, then the ones every store has. A name
   // deleted since stays on what it was on.
   const picks = options.filter((o) => o.section === section)
@@ -88,7 +94,8 @@ export function ExpenseForm({
   const missing = {
     what: newName == null ? !slug : !newName.trim(),
     amount: amount <= 0,
-    date: !date,
+    date: !isIsoDay(date) ? "exp.dateNeeded" as const
+      : !couldBe(date) ? "invForm.dateWrong" as const : null,
     how: mustSay && !how,
   };
 
@@ -106,17 +113,19 @@ export function ExpenseForm({
       return;
     }
     setBusy(true);
+    const said = {
+      section, day: date,
+      slug: newName == null ? slug : "",
+      new_name: newName?.trim() ?? "",
+      amount_cents: Math.round(amount * 100),
+      paid_by: how || null,
+      note: note.trim(),
+    };
     try {
-      await saveExpense({
-        section, day: date,
-        slug: newName == null ? slug : "",
-        new_name: newName?.trim() ?? "",
-        amount_cents: Math.round(amount * 100),
-        paid_by: how || null,
-        note: note.trim(),
-      }, row);
+      await saveExpense(said, row);
       toast({ message: t(row ? words.saved : words.added), tone: "success" });
-      onSaved(date);
+      const { name = said.new_name } = picks.find((p) => p.id === said.slug) ?? {};
+      onSaved({ ...said, name });
     } catch (err) {
       setError(apiErrorMessage(err, t("exp.saveFailed")));
       showFirstError(form.current ?? undefined);
@@ -144,7 +153,7 @@ export function ExpenseForm({
             onAdd={mayName && !readOnly ? () => setNewName("") : undefined}
             error={whatWrong}
             hint={readOnly ? undefined
-              : slug in GOES_ON ? t(GOES_ON[slug])
+              : goesOn ? t(goesOn)
                 : mayName ? undefined : t("exp.askName")}
           />
         ) : (
@@ -172,7 +181,7 @@ export function ExpenseForm({
         <Field
           label={t("exp.date")} required
           hint={readOnly ? undefined : t("exp.dateHint")}
-          error={tried && missing.date ? t("exp.dateNeeded") : undefined}
+          error={tried && missing.date ? t(missing.date) : undefined}
         >
           <DateInput
             value={date} disabled={busy || readOnly}

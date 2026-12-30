@@ -4,11 +4,12 @@ there and reaches the Retail P&L by itself.
 Each test is a row of ``api/Modules/RetailPL/SCENARIOS.md``."""
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 from sqlalchemy import event
 
+from api.Core.Clock import utc_now
 from api.Modules.RetailPL.Models import RetailPLEntry
 from api.Modules.StoreBook.Services import set_cents
 from tests._app import db, db_session
@@ -212,10 +213,58 @@ def test_two_of_the_same_are_two(shop):
     assert lines(shop.pl(), "expenses") == {("typed", "Electricity"): 10_000}
 
 
-@pytest.mark.parametrize("day", ["2030-02-28", "2019-01-31"])
-def test_any_date_is_taken(shop, day):
+@pytest.mark.parametrize("days", [300, -2_500])
+def test_a_date_ahead_or_long_ago_is_taken(shop, days):
+    day = (utc_now().date() + timedelta(days=days)).isoformat()
     assert shop.add(shop.name("Rent"), day=day).status_code == 201
     assert [r["day"] for r in shop.rows(day[:7])] == [day]
+
+
+def test_a_day_no_calendar_goes_before_breaks_no_page(shop):
+    """One saved before the year was asked about."""
+    rent = shop.name("Rent")
+    with db_session():
+        for day in (date(1, 1, 2), date(9999, 12, 30)):
+            db.session.add(RetailPLEntry(
+                store_id=shop.store_id, day=day, slug=rent, amount_cents=500))
+        db.session.commit()
+        _bank(shop.store_id, rent, -500, date(2026, 11, 3))
+    assert shop.add(rent, 500, day="2026-11-05").status_code == 201
+    pl = shop.pl()
+    assert lines(pl, "expenses") == {("typed", "Rent"): 500}
+    assert why(pl) == {("Rent", "typed"): 500}
+
+
+def test_two_people_deleting_one(shop, monkeypatch):
+    """The other one's Delete lands while this one waits."""
+    from api.Modules.RetailPL.Services import entries
+    shop.may_delete()
+    assert shop.add("goods", 500).status_code == 201
+    (row,) = shop.rows()
+    real = entries.lock_store
+
+    def other_first(session, store_id):
+        monkeypatch.setattr(entries, "lock_store", real)
+        entries.delete_entry(session, store_id, row["id"])
+
+    monkeypatch.setattr(entries, "lock_store", other_first)
+    answer = shop.delete(row["id"])
+    assert answer.status_code == 404
+    assert "Refresh the page" in answer.json()["detail"]
+
+
+@pytest.mark.parametrize("day", ["2126-12-05", "0026-12-05", "1999-12-31"])
+def test_a_wrong_year_is_refused(shop, day):
+    rent = shop.name("Rent")
+    refused = shop.add(rent, day=day)
+    assert refused.status_code == 422
+    assert refused.json()["detail"] == {
+        "field": "day", "message": "This date cannot be right. Check the year.",
+    }
+    assert shop.add(rent).status_code == 201
+    (row,) = shop.rows()
+    assert shop.change(row, day=day).status_code == 422
+    assert shop.rows() == [row]
 
 
 def test_a_locked_day_takes_an_expense(shop):

@@ -450,8 +450,9 @@ export interface paths {
          * @description Bundle a calendar year of store data into a ZIP and stream
          *     the bytes.
          *
-         *     Admin / owner / superadmin only — cashiers see the year picker
-         *     in the UI but the download itself is gated server-side too.
+         *     Whoever holds Reports. Each business's files go with its module,
+         *     and the Retail P&L in it with its own box, as its page does: a shop's
+         *     pack is nothing else, so there it asks for that box.
          *     Store scope comes from the JWT, never a query param, so a
          *     cashier swapping the URL can't pivot to another store.
          *
@@ -19283,7 +19284,7 @@ export interface components {
              * Reason
              * @enum {string}
              */
-            reason: "derived" | "subtotal" | "carried" | "fuel_invoices" | "lottery_line" | "typed" | "choice" | "paid_from_register" | "to_verify" | "changed" | "real_commission" | "money_services";
+            reason: "derived" | "subtotal" | "carried" | "fuel_invoices" | "lottery_line" | "typed" | "choice" | "paid_from_register" | "to_verify" | "changed" | "real_commission" | "money_services" | "monthly_pl" | "no_name";
         };
         /** RetailPLLine */
         RetailPLLine: {

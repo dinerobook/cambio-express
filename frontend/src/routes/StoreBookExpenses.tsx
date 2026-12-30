@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 
 import {
   deleteExpense, refreshExpenses, useExpenses, type Expense, type ExpenseSection,
+  type SavedExpense,
 } from "../api/expenses";
 import { canDo } from "../lib/access";
 import { apiErrorMessage } from "../lib/api";
@@ -93,21 +94,23 @@ export default function StoreBookExpenses() {
 
   const expenses = (data?.rows ?? []).filter((r) => r.section === "expense");
   const income = (data?.rows ?? []).filter((r) => r.section === "income");
-  const { q, category, paid } = filters.params;
+  const { q, category: asked, paid } = filters.params;
+  // The names of this month, and the one a link asks for. One nobody
+  // knows (deleted, and nothing on it this month) filters nothing: the
+  // box could only say "All" over a list with rows missing.
+  const names = new Map(expenses.map((r) => [r.slug, nameOf(r)]));
+  const known = data?.options.find((o) => o.section === "expense" && o.slug === asked);
+  if (known) names.set(known.slug, expenseName(known.slug, known.name));
+  const category = names.has(asked) ? asked : "";
   const needle = q.trim().toLowerCase();
-  const found = expenses.filter((r) => (
-    (!needle || nameOf(r).toLowerCase().includes(needle)
+  const shows = (r: Pick<Expense, "slug" | "name" | "note" | "paid_by">) => (
+    (!needle || expenseName(r.slug, r.name).toLowerCase().includes(needle)
       || r.note.toLowerCase().includes(needle))
     && (!category || r.slug === category)
     && (!paid || r.paid_by === paid)
-  ));
+  );
+  const found = expenses.filter(shows);
   const filtering = Boolean(needle || category || paid);
-  // The names of this month, and the one a link asks for.
-  const names = new Map(expenses.map((r) => [r.slug, nameOf(r)]));
-  if (category && !names.has(category)) {
-    const known = data?.options.find((o) => o.slug === category);
-    if (known) names.set(category, expenseName(known.slug, known.name));
-  }
   const named = [...names].sort((a, b) => a[1].localeCompare(b[1]));
 
   // A new one starts on today at the store, or on the last day of
@@ -116,17 +119,25 @@ export default function StoreBookExpenses() {
   const today = todayIso();
   const newDay = today >= from && today <= to ? today : to;
 
-  /** The list shows the month the money went to, so nothing a person
-   *  just typed is out of sight. */
-  function saved(day: string) {
+  /** The list shows the month the money went to, without a filter that
+   *  would hide it: nothing a person just typed is out of sight. */
+  function saved(row: SavedExpense) {
     setOpen(null);
     refreshExpenses(client);
-    if (day < from || day > to) book.goTo(Number(day.slice(0, 4)), Number(day.slice(5, 7)));
+    const hidden = row.section === "expense" && !shows(row);
+    if (hidden || row.day < from || row.day > to) {
+      book.goTo(
+        Number(row.day.slice(0, 4)), Number(row.day.slice(5, 7)),
+        hidden ? ["q", "category", "paid"] : [],
+      );
+    }
   }
 
   const add = (section: ExpenseSection) => (
     <Button
       perm="expenses.create" tone={section === "expense" ? "primary" : "secondary"}
+      // The popup needs the store's names, which come with the list.
+      disabled={!data}
       onClick={() => setOpen({ section, row: null })}
     >
       {t(section === "expense" ? "exp.add" : "exp.addIncome")}

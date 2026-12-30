@@ -144,6 +144,8 @@ class Paper:
 
         bank, twins = self.bank_on(), self.twins()
         for on in {b.on for b in self.bills.values()} - {"fuel"}:
+            if on == "bank_charges" and self.both:
+                continue            # the Monthly P&L's, named (``check``)
             put(on, "typed", nov(
                 [(b.day, b.cents) for b in self.bills.values() if b.on == on]))
         for on in set(bank) - {"fuel"}:
@@ -249,6 +251,19 @@ class Store:
 
     def _save(self, bill: Bill, entry_id=None, seen=None):
         half = "income" if self.paper.earned(bill.on) else "expense"
+        was = self.paper.bills.get(entry_id)
+        if self.paper.both and bill.on == "bank_charges" and (
+            was is None or was.on != bill.on
+            or was.day.month != bill.day.month
+        ):
+            # The Monthly P&L's there: one typed before stays, no more.
+            with pytest.raises(RetailPLError):
+                save_entry(
+                    db.session, self.sid,
+                    Said(half, bill.day, bill.cents, bill.on, "", bill.how),
+                    user_id=None, entry_id=entry_id, seen_at=seen)
+            db.session.rollback()
+            return
         row, _made = save_entry(
             db.session, self.sid,
             Said(half, bill.day, bill.cents, bill.on, "", bill.how),
@@ -372,6 +387,14 @@ class Store:
         assert {
             x.key: x.amount_cents for x in pl.left_out if x.reason == "typed"
         } == {on: cents for on, cents in twins.items() if cents}, self.steps
+        charges = sum(
+            b.cents for b in self.paper.bills.values()
+            if b.on == "bank_charges" and FIRST <= b.day <= LAST)
+        assert [
+            (x.key, x.amount_cents) for x in pl.left_out
+            if x.reason == "monthly_pl"
+        ] == ([("bank_charges", charges)] if self.paper.both and charges
+              else []), self.steps
 
 
 @pytest.mark.parametrize("seed", _seeds())

@@ -39,5 +39,6 @@ ACH_REVIEW = BellSource(
     kind="batches.ach_review",
     # Accepting or unmatching a pull is an edit on the batch.
     permissions=("batches.update",),
+    module="module_money_services",
     collect=collect_ach_review,
 )

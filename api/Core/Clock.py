@@ -11,7 +11,7 @@ DB is naive UTC, and mixing aware with naive raises ``TypeError`` in
 comparisons. When the DB layer is ready for aware timestamps, flip the
 implementation here.
 """
-from datetime import date, datetime, time, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -99,6 +99,23 @@ def parse_iso_day(raw: str, *, field: str) -> date:
             status_code=422,
             detail={"field": field, "message": f"{field}: use YYYY-MM-DD."},
         )
+
+
+# No bill or invoice says such a day: the year was typed wrong. The pages
+# have the same (``couldBe``, frontend/src/lib/invoiceDates.ts).
+_FIRST_PAPER_DAY = date(2000, 1, 1)
+_PAPER_DAYS_AHEAD = 366
+
+
+def paper_day(day: date, *, field: str) -> date:
+    """The day a person typed from a paper (an invoice, an expense), or a
+    422 naming the field when no paper could say it. Money saved in the
+    year 2126 is on no page anybody opens."""
+    if not _FIRST_PAPER_DAY <= day <= utc_now().date() + timedelta(days=_PAPER_DAYS_AHEAD):
+        raise HTTPException(status_code=422, detail={
+            "field": field, "message": "This date cannot be right. Check the year.",
+        })
+    return day
 
 
 def resolve_period(

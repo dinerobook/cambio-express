@@ -1669,7 +1669,7 @@ This is enforced by the kit, not by per-page checks:
   (R-3) can grant or withhold any right, and a role check ignores
   it. Ask `hasPermission(resource, action)` or `canAccess(path)`.
 - **A view-only role has a page list, not just permissions.** The
-  Accountant (fixed access: Reports, monthly P&L, tax pack) may only
+  Accountant (fixed access: Reports, each P&L, tax pack) may only
   open the pages in `ACCOUNTANT_PAGES` (`lib/access.ts`) — the SPA
   twin of the server's route list in
   `api/Core/Permissions/accountant.py`. `canAccessWith` checks it

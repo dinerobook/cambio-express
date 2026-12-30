@@ -6,7 +6,7 @@ import AdminDataExport from "./AdminDataExport";
 import { setLanguage } from "../i18n";
 import { mockFetch } from "../test/fetchMock";
 import { englishLeftovers } from "../test/i18n";
-import { renderRoute } from "../test/renderRoute";
+import { renderRoute, signInAs } from "../test/renderRoute";
 import { tipText } from "../test/tips";
 
 // The data export hub: one card per download, each with its own
@@ -59,8 +59,8 @@ describe("Data export", () => {
     });
     as(["module_day_close"]);
     const shop = renderRoute(<AdminDataExport />);
-    await waitFor(() => expect(screen.queryByText("Year-end tax pack (ZIP)")).toBeNull());
-    for (const title of ["Customer directory", "Transfers (custom range)", "More report CSVs"]) {
+    await waitFor(() => expect(screen.queryByText("Customer directory")).toBeNull());
+    for (const title of ["Transfers (custom range)", "More report CSVs"]) {
       expect(screen.queryByText(title)).toBeNull();
     }
     expect(card("Journal entries (accounting)")).toBeInTheDocument();
@@ -70,6 +70,31 @@ describe("Data export", () => {
     renderRoute(<AdminDataExport />);
     expect(await screen.findByText("Year-end tax pack (ZIP)")).toBeInTheDocument();
     expect(screen.getByText("Customer directory")).toBeInTheDocument();
+  });
+
+  it("the tax pack says whose figures are in it, and a shop's asks for the Retail P&L's box", async () => {
+    const TAX = "Year-end tax pack (ZIP)";
+    const as = (features: string[]) => mockFetch({
+      ...routes(),
+      "GET /api/v2/auth/session-status": { body: { features } },
+    });
+    const says = async (features: string[], words: RegExp) => {
+      as(features);
+      const page = renderRoute(<AdminDataExport />);
+      await waitFor(() => expect(tipText(card(TAX))).toMatch(words));
+      page.unmount();
+    };
+    const [RETAIL, MSB] = ["module_day_close", "module_money_services"];
+    await says([RETAIL], /^Bundles the Retail P&L of a calendar year/);
+    await says([RETAIL, MSB], /both P&Ls \(Monthly and Retail\)/);
+    await says([MSB], /^Bundles every transfer, monthly P&L/);
+
+    signInAs({ without: ["retail_pl.read"] });
+    await says([RETAIL, MSB], /^Bundles every transfer, monthly P&L/);
+    as([RETAIL]);
+    renderRoute(<AdminDataExport />);
+    await waitFor(() => expect(screen.queryByText(TAX)).toBeNull());
+    expect(card("Journal entries (accounting)")).toBeInTheDocument();
   });
 
   it("shows a failed download on its own card", async () => {

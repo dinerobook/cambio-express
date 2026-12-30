@@ -203,6 +203,85 @@ def test_the_msb_boxes_follow_money_services(client):
     assert offered() == (msb, set())
 
 
+def test_an_employees_msb_boxes_follow_money_services():
+    """A role says what it said; at a shop its money services' boxes open
+    nothing, on the server too, and the bell says nothing of them."""
+    from datetime import date
+
+    from api.Core.Permissions import resolve_user_grants
+    from api.Modules.DailyBook.Models import DailyReport
+    from api.Modules.Notifications.Services.bell.sources import (
+        batches, daily_book,
+    )
+    sid = new_shop("msb_hybrid", timezone="America/Chicago")
+    set_store_modules(sid, "module_day_close")
+    areas = ("transfers", "customers", "batches", "daily_book", "return_checks",
+             "monthly", "money_services", "month_close", "profit_split")
+    grid = {a: dict.fromkeys(actions_for(a), True) for a in (
+        *areas, "expenses", "reports", "day_lock", "bank_sync")}
+    c, token = make_employee_client(sid, permissions=grid)
+    h = _h(token)
+    urls = ("/monthly/2026/11",
+            f"/daily/{sid}/period?from=2026-11-01&to=2026-11-02",
+            f"/transfers?store_ids={sid}", "/batches", "/return-checks",
+            f"/customers/search?store_id={sid}&q=maria")
+
+    def opened():
+        codes = {u: c.get(f"/api/v2{u}", headers=h).status_code for u in urls}
+        # 404: a month nobody saved yet.
+        assert set(codes.values()) <= {200, 403, 404}, codes
+        return {u for u, code in codes.items() if code != 403}
+
+    def held():
+        return {p.split(".")[0] for p in c.get(
+            "/api/v2/auth/session-status", headers=h).json()["permissions"]}
+
+    with db_session():
+        from api.Core.Clock import store_local_today
+        from datetime import timedelta
+        db.session.add(DailyReport(
+            store_id=sid, taxable_sales=1.0,
+            report_date=store_local_today(db.session, sid) - timedelta(days=1)))
+        db.session.commit()
+
+    def bell():
+        items = c.get("/api/v2/notifications/bell", headers=h).json()["items"]
+        return {i["kind"] for i in items}
+
+    assert opened() == set(urls)
+    assert set(areas) <= held()
+    assert "daily_book.unlocked" in bell()
+    set_store_modules(sid, "module_money_services", enabled=False)
+    assert opened() == set()
+    assert not set(areas) & held()
+    assert {"expenses", "reports", "bank_sync"} <= held()
+    assert "daily_book.unlocked" not in bell()
+    for source in (daily_book.UNLOCKED, daily_book.DUE_BACK, batches.ACH_REVIEW):
+        assert source.module == "module_money_services"
+    # What was saved stays saved: on again, it all works again.
+    from api.Modules.Tenancy.Models import User
+    with db_session():
+        uid = db.session.query(User).filter_by(store_id=sid, role="employee").one().id
+    assert ("monthly", "read") in resolve_user_grants(uid, "employee", sid)
+    set_store_modules(sid, "module_money_services", enabled=True)
+    assert opened() == set(urls)
+    assert set(areas) <= held()
+
+
+def test_switches_that_cannot_be_read_close_no_money_services(monkeypatch):
+    """A moment of trouble never locks a money services store out of its
+    own pages."""
+    from api.Core.Permissions import admin_modules
+    sid = new_shop("msb_hybrid")
+
+    def broken(store_id):
+        raise RuntimeError("no database")
+
+    assert check_permission("employee", sid, "transfers", "read")
+    monkeypatch.setattr(admin_modules, "_store_entry", broken)
+    assert check_permission("employee", sid, "transfers", "read")
+
+
 # ── The day the boxes arrive ─────────────────────────────────
 
 NONE = "__none__"

@@ -52,6 +52,18 @@ describe("the bank's list of categories", () => {
     expect(box().selectedOptions[0]).toHaveTextContent("Rent");
   });
 
+  it("says whose Daily book it is where the store has both", () => {
+    const daily = { label: "Daily book", posts_to_daily: true, options: [{ slug: "cash_deposit", label: "Cash deposit" }] };
+    const groupsOf = (groups: BankCategories["groups"]) => {
+      const list = render(<select><BankCategoryOptions groups={groups} /></select>);
+      const said = [...list.container.querySelectorAll("optgroup")].map((g) => g.label);
+      list.unmount();
+      return said;
+    };
+    expect(groupsOf([daily, ...SHOP.groups])[0]).toBe("MSB daily book");
+    expect(groupsOf([daily])).toEqual(["Daily book"]);
+  });
+
   it("a deleted name is not offered, but a row on it still reads it", () => {
     const other = show("rec_4");
     expect(words()).not.toContain("Old rent");

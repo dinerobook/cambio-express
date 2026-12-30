@@ -12,7 +12,7 @@ const BUILT_IN: Record<string, MessageKey> = {
 /** What an expense or other income is for: the store's own word, or the
  *  built-in kind's. */
 export function expenseName(slug: string, name: string): string {
-  return Object.hasOwn(BUILT_IN, slug) ? t(BUILT_IN[slug]) : name;
+  return Object.hasOwn(BUILT_IN, slug) ? t(BUILT_IN[slug]) : name || t("exp.kind.none");
 }
 
 export const SECTIONS: ExpenseSection[] = ["expense", "income"];

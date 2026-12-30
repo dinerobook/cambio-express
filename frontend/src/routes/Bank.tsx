@@ -19,6 +19,7 @@ import {
 } from "../components/ui";
 import styles from "./Bank.module.css";
 import { formatDateTime } from "../lib/datetime";
+import { useHasMsb } from "../lib/useHasMsb";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { t, tn, useT } from "../i18n";
 import { navWord } from "../i18n/navWords";
@@ -284,6 +285,7 @@ function AccountCard({
 }) {
   const [nickname, setNickname] = useState(acct.nickname || "");
   const t = useT();
+  const msb = useHasMsb();
   return (
     <div className={styles.accountCard}>
       <div className={styles.mutedSmall}>
@@ -314,7 +316,7 @@ function AccountCard({
             name="nickname"
             value={nickname}
             onChange={(e) => setNickname(e.target.value)}
-            placeholder={t("bank.nicknamePh")}
+            placeholder={t(msb ? "bank.nicknamePh" : "bank.nicknamePhShop")}
             aria-label={t("bank.nicknameAria", { name: acct.label })}
             maxLength={60}
             className={styles.nicknameInput}

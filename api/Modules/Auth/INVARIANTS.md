@@ -216,6 +216,15 @@ sake"). Two exceptions to the rule above, both in `admin_modules`:
   `tests/Modules/DayClose/test_department_delete.py`,
   `tests/Core/test_retail_delete_box.py`.
 
+**Money services switched off close their boxes for everybody at the
+store**, not for its Admin alone (owner, 2026-12-30: two modules): their
+routes ask the box and not the switch, so `resolve_grants` takes those
+boxes away while it is off (`closed_money_services`), the way it does
+one its Admin lacks. The role keeps what it says, and it works again with
+the switch. When the switches cannot be read, none of them is shut.
+Test: `test_an_employees_msb_boxes_follow_money_services`
+(`tests/Modules/RetailPL/test_expense_boxes.py`).
+
 **Seed once.** `api.Core.Boot.seed_new_resources` adds a later
 resource's default rows ONCE per database and records it in
 `platform_setting` (`casbin_seeded:<resource>`); a superadmin's

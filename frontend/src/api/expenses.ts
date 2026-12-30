@@ -13,6 +13,11 @@ export type ExpenseWrite = components["schemas"]["ExpenseRequest"];
 /** What the store pays for, or what it earns outside the register. */
 export type ExpenseSection = Expense["section"];
 export type PaidBy = NonNullable<Expense["paid_by"]>;
+/** What the list looks at to say whether it shows a row just saved
+ *  (a name made by the same save has no slug yet). */
+export type SavedExpense = Pick<
+  Expense, "section" | "day" | "slug" | "name" | "note" | "paid_by"
+>;
 export type ExpenseCategories = components["schemas"]["ExpenseCategoriesResponse"];
 export type ExpenseCategory = components["schemas"]["ExpenseCategoryRow"];
 export type StartingCategory = components["schemas"]["StartingCategoryRow"];

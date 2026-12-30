@@ -22,6 +22,8 @@
 // fresh.  Authoritative source for "how do I X" questions
 // across the SPA.
 
+import { MONEY_SERVICES_MODULE } from "../storeModules";
+
 export interface HelpEntry {
   /** Short headline.  Title-case, no trailing punctuation. */
   title:    string;
@@ -37,13 +39,19 @@ export interface HelpEntry {
   deepLink?: { label: string; to: string };
   /** Empty-query fallback priority (higher → earlier). */
   weight?:  number;
+  /** Only a store with this module is told (owner, 2026-12-30: money
+   *  services and Retail are two businesses). */
+  module?:  string;
 }
+
+const RETAIL = "module_day_close";
 
 
 export const HELP_REGISTRY: readonly HelpEntry[] = [
   // ── Daily workflow ──────────────────────────────────────
   {
     title: "Log a new transfer",
+    module: MONEY_SERVICES_MODULE,
     keywords: "transfer money send wire mt intermex maxi barri remittance",
     body:
       "<p>Open Transfers → click <strong>+ New Transfer</strong>. "
@@ -56,6 +64,7 @@ export const HELP_REGISTRY: readonly HelpEntry[] = [
   },
   {
     title: "Edit an existing transfer",
+    module: MONEY_SERVICES_MODULE,
     keywords: "edit fix change correct transfer mistake",
     body:
       "<p>From the Transfers list, click any row to open it, then "
@@ -65,6 +74,7 @@ export const HELP_REGISTRY: readonly HelpEntry[] = [
   },
   {
     title: "Cancel a transfer",
+    module: MONEY_SERVICES_MODULE,
     keywords: "cancel void reject undo refund transfer",
     body:
       "<p>Open the transfer's detail page and use the Cancel action "
@@ -74,6 +84,7 @@ export const HELP_REGISTRY: readonly HelpEntry[] = [
   },
   {
     title: "What does over/short mean?",
+    module: MONEY_SERVICES_MODULE,
     keywords: "over short variance balance close out drawer cash",
     body:
       "<p><strong>Over/short</strong> is the difference between "
@@ -85,6 +96,7 @@ export const HELP_REGISTRY: readonly HelpEntry[] = [
   },
   {
     title: "Lock a daily book",
+    module: MONEY_SERVICES_MODULE,
     keywords: "lock close out close-out daily book day end",
     body:
       "<p>From the daily book page, click <strong>Lock day</strong> "
@@ -94,9 +106,37 @@ export const HELP_REGISTRY: readonly HelpEntry[] = [
     deepLink: { label: "Open daily book", to: "/daily" },
   },
 
+  // ── Retail ──────────────────────────────────────────────
+  {
+    title: "Add an expense",
+    module: RETAIL,
+    keywords: "expense bill rent electricity water insurance payroll check bank card income atm",
+    body:
+      "<p>Open Daily book → <strong>Expenses</strong> → click "
+      + "<strong>+ Add expense</strong>. Say what it was for, how "
+      + "much, the date and how you paid. It counts on the Retail P&L "
+      + "by itself.</p>"
+      + "<p>Cash you took from the register goes on that day's Daily "
+      + "book instead, so the day's over / short stays right.</p>",
+    deepLink: { label: "Open Expenses", to: "/store-book/expenses" },
+    weight: 10,
+  },
+  {
+    title: "Add or rename an expense category",
+    module: RETAIL,
+    keywords: "expense category categories name rent list add rename delete",
+    body:
+      "<p>Setup → Chart of accounts → <strong>Expense categories</strong>. "
+      + "These are the names you pick when you add an expense and when "
+      + "you sort a bank row. You can also make a new one while you add "
+      + "an expense.</p>",
+    deepLink: { label: "Open Expense categories", to: "/account/chart-of-accounts?tab=categories" },
+  },
+
   // ── Reports & money ─────────────────────────────────────
   {
     title: "View monthly P&L",
+    module: MONEY_SERVICES_MODULE,
     keywords: "monthly profit loss p&l pnl income statement report",
     body:
       "<p>Monthly P&L pulls revenue from every transfer + daily "
@@ -108,6 +148,7 @@ export const HELP_REGISTRY: readonly HelpEntry[] = [
   },
   {
     title: "What's the difference between fee and federal tax?",
+    module: MONEY_SERVICES_MODULE,
     keywords: "fee federal tax irs commission revenue",
     body:
       "<p><strong>Fee</strong> is store revenue — what the customer "
@@ -119,6 +160,7 @@ export const HELP_REGISTRY: readonly HelpEntry[] = [
   },
   {
     title: "ACH batch reconciliation",
+    module: MONEY_SERVICES_MODULE,
     keywords: "ach batch reconcile bank deposit pull transfers",
     body:
       "<p>An ACH batch groups transfers the company will withdraw "
@@ -199,6 +241,7 @@ export const HELP_REGISTRY: readonly HelpEntry[] = [
   // ── Customers / data ───────────────────────────────────
   {
     title: "Find or add a customer",
+    module: MONEY_SERVICES_MODULE,
     keywords: "customer sender add lookup phone search",
     body:
       "<p>On the New Transfer form, start typing the sender's name "
@@ -210,6 +253,7 @@ export const HELP_REGISTRY: readonly HelpEntry[] = [
   },
   {
     title: "Export transfers to CSV",
+    module: MONEY_SERVICES_MODULE,
     keywords: "csv export download tax report transfer data",
     body:
       "<p>Go to Reports → pick the report you want, set the date "
@@ -218,6 +262,7 @@ export const HELP_REGISTRY: readonly HelpEntry[] = [
   },
   {
     title: "Tax export (yearly)",
+    module: MONEY_SERVICES_MODULE,
     keywords: "tax export 1099 year end statement irs annual",
     body:
       "<p>Reports → Data export → pick a year. Generates a "
@@ -301,8 +346,8 @@ export const HELP_REGISTRY: readonly HelpEntry[] = [
     keywords: "home dashboard landing",
     body:
       "<p>The dashboard is the first page you see after sign-in. "
-      + "It shows today's store activity at a glance — transfers, "
-      + "daily book status, and recent activity.</p>",
+      + "It shows the store at a glance, with a card for each part of "
+      + "the work you may see.</p>",
     deepLink: { label: "Open dashboard", to: "/dashboard" },
   },
 

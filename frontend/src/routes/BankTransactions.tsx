@@ -24,7 +24,7 @@ import {
   monoStyle, PageHeader, PageShell, RowActions, Select, TabsBar, TabsButton, useToast,
   type DataColumn, type DataTableProps,
 } from "../components/ui";
-import { useSessionStatus } from "../api/account";
+import { useHasMsb } from "../lib/useHasMsb";
 import { useAchSetup } from "../api/batches";
 import { BatchesTable } from "../components/BatchesTable";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
@@ -106,9 +106,8 @@ export default function BankTransactions() {
     defaultSort: { key: "posted", direction: "desc" },
   });
   const { params, setParam, setParams } = url;
-  const features = useSessionStatus().data?.features;
-  const withBatches = hasPermission("batches", "read")
-    && (features == null || features.includes("module_money_services"));
+  const msb = useHasMsb();
+  const withBatches = msb && hasPermission("batches", "read");
   const tabs = TABS.filter((x) => x.slug !== "batches" || withBatches);
   const tab = tabs.some((x) => x.slug === params.tab) ? params.tab : "";
 

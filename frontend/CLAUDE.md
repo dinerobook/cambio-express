@@ -259,8 +259,8 @@ the app ("Check cashing"), and nothing else of it. Check cashing is a
 desk program, every page a `DeskPage`: the rules are UI-STANDARDS §8
 "Check cashing is a desk program" and `api/Modules/CheckCashing/CLAUDE.md`.
 Accountant is an ordinary store role (owner, 2026-12-08): its holders
-are `employee` logins and see what its boxes open (the reports, Monthly
-P&L, Data export, Audit log; no dashboard box, so they land on the first
+are `employee` logins and see what its boxes open (the reports, each
+business's P&L, the Retail expenses, Data export, Audit log; no dashboard box, so they land on the first
 page of their own sidebar, `homePathFor` in `lib/home.ts`). `ACCOUNTANT_PAGES` stays only for a
 leftover `role="accountant"` login. A login's page has ONE Role
 picker: Admin, the store's roles, or access for this one person.

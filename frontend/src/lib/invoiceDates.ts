@@ -1,11 +1,12 @@
 import { addDaysIso, daysAgoIso, isIsoDay, todayIso } from "./datetime";
 
-// The date a person types from an invoice. A wrong year is easily typed
-// and hard to see later: the goods would be in stock and in what items
-// cost from that day, not from the paper's.
+// The date a person types from a paper: an invoice, an expense. A wrong
+// year is easily typed and hard to see later: the goods would be in
+// stock and in what items cost from that day, not from the paper's, and
+// an expense in a month nobody opens.
 
-/** No paper says such a day (the server refuses the same: `_day_of`,
- *  Controllers/invoices.py). */
+/** No paper says such a day (the server refuses the same: `paper_day`,
+ *  api/Core/Clock.py). */
 export const couldBe = (day: string) =>
   isIsoDay(day) && day >= "2000-01-01" && day <= addDaysIso(todayIso(), 366);
 

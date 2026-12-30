@@ -60,8 +60,8 @@ export const STORE_LOGIN_ROLES = ["admin", "employee", "accountant"];
  *  support login. */
 export const PLATFORM_ROLES = ["superadmin", "staff"];
 
-/** The view-only bookkeeper role (fixed access: reports, monthly P&L
- *  and the tax pack). The server refuses every API route outside its
+/** The view-only bookkeeper role (fixed access: reports, each
+ *  business's P&L, the Retail expenses and the tax pack). The server refuses every API route outside its
  *  list (`api/Core/Permissions/accountant.py`); this is the same
  *  rule for pages, so an accountant is never shown a page whose data
  *  the server would refuse. Checked BEFORE the table below, so an

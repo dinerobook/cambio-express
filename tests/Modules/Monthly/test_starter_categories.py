@@ -162,6 +162,22 @@ def test_a_shops_names_money_services_has_lines_for(client, sa, test_store_id):
     assert sorted(more["added"]) == ["Office supplies", "Payroll"]
 
 
+def test_the_superadmins_own_payroll_with_parts_is_given(client, sa, test_store_id):
+    """Only the bare name is a shop's: one he put sub-categories under is
+    a category of his own, and comes with them."""
+    for name, parent in (
+        ("Payroll", ""), ("Manager pay", "Payroll"), ("Cashier pay", "Payroll"),
+        ("Taxes and licenses", ""),
+    ):
+        assert _add(client, sa, "cstore", name, parent=parent).status_code == 201
+    h = _h(login_admin(client, test_store_id))
+    counts = {t["key"]: t["count"] for t in client.get(STARTER, headers=h).get_json()["types"]}
+    assert counts["cstore"] == 3
+    took = client.post(STARTER, headers=h, json={"business_types": ["cstore"]}).get_json()
+    assert (sorted(took["added"]), took["skipped"]) == (
+        ["Cashier pay", "Manager pay", "Payroll"], 0)
+
+
 def test_changing_a_list_later_changes_no_store(client, sa, test_store_id):
     _seed(client, sa)
     h = _h(login_admin(client, test_store_id))

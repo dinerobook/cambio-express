@@ -15,7 +15,7 @@ from api.Modules.RetailPL.Models import (
 )
 from api.Modules.RetailPL.Services import expense_categories as names
 from api.Modules.RetailPL.Services.expense_categories import (
-    BUILT_IN, EXPENSE, FUEL, LOTTERY, Option,
+    BANK_CHARGES, BUILT_IN, CHARGES_ELSEWHERE, EXPENSE, FUEL, LOTTERY, Option,
 )
 from api.Modules.RetailPL.Services.figures import FUEL_COST
 from api.Modules.RetailPL.Services.money import (
@@ -42,6 +42,7 @@ REFUSED = {
         "A Daily book line has the lottery commission. To use your own "
         "figure, press Change on that line of the Retail P&L."
     ),
+    "monthly_pl": CHARGES_ELSEWHERE,
 }
 
 
@@ -84,13 +85,16 @@ def _held(db: Session, store_id: int, day: date) -> Held:
         db, store_id, chart, {LOTTERY: plan.commission},
         *whole_months(day, day),
     )
-    return held_elsewhere(db, store_id, line_months=months[LOTTERY])
+    return held_elsewhere(
+        db, store_id, line_months=months[LOTTERY],
+        money_services=names.money_services_on(db, store_id),
+    )
 
 
 def _refuse_held(db: Session, store_id: int, slug: str, day: date) -> None:
     """Money another page already counts that month is not typed beside
     it: it would change nothing, so it is never taken in silence."""
-    if slug not in (FUEL, LOTTERY):
+    if slug not in (FUEL, LOTTERY, BANK_CHARGES):
         return
     reason = _held(db, store_id, day).reason(slug, day)
     if reason is not None:
@@ -201,6 +205,8 @@ def find_entry(db: Session, store_id: int, entry_id: int) -> RetailPLEntry:
 
 
 def delete_entry(db: Session, store_id: int, entry_id: int) -> RetailPLEntry:
+    # Two people on one expense: the second finds it gone.
+    lock_store(db, store_id)
     row = find_entry(db, store_id, entry_id)
     db.delete(row)
     db.flush()

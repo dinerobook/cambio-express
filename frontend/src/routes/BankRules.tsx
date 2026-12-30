@@ -21,6 +21,7 @@ import { useSessionStatus } from "../api/account";
 import { BankRuleSentence } from "../components/BankRuleSentence";
 import { EXPENSE_CATEGORIES, canNameExpenses } from "../lib/expenses";
 import { MONEY_SERVICES_MODULE } from "../lib/storeModules";
+import { useHasMsb } from "../lib/useHasMsb";
 import {
   describeAppliedRule, formValuesFromRule, ruleSentence,
 } from "../lib/bankRules";
@@ -213,7 +214,7 @@ export default function BankRules() {
 
       <PageHeader
         title={navWord("Bank & rules")}
-        tip={t("rules.subtitle")}
+        tip={t(useHasMsb() ? "rules.subtitle" : "rules.subtitleShop")}
         actions={
           <div className={styles.headerActions}>
             <ButtonLink to="/bank-transactions" tone="secondary">
@@ -328,10 +329,10 @@ function BankOwnRules() {
   const toast = useToast();
   const toastApiError = useApiErrorToast();
   const builtin = useBuiltinRules();
-  const features = useSessionStatus().data?.features;
-  // A shop has no page to pick the bank on.
-  const none = features && !features.includes(MONEY_SERVICES_MODULE)
-    ? "rules.bankIntroShop" : "rules.bankIntroNone";
+  // A shop has no page to pick the bank on, and no "MSB account".
+  const msb = useHasMsb();
+  const none = msb ? "rules.bankIntroNone" : "rules.bankIntroShop";
+  const oneAccount = msb ? "rules.bankMsbOnly" : "rules.bankOneAccount";
   const [busy, setBusy] = useState<string | null>(null);
   const data = builtin.data;
   if (!data) return null;
@@ -380,7 +381,7 @@ function BankOwnRules() {
               <tr key={r.words}>
                 <td style={tdStyle}>{r.words}</td>
                 <td style={tdStyle}>
-                  {r.msb_only ? t("rules.bankMsbOnly") : t("rules.bankAnyAccount")}
+                  {t(r.msb_only ? oneAccount : "rules.bankAnyAccount")}
                 </td>
                 <td style={tdStyle}>
                   <Switch

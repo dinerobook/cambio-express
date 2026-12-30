@@ -154,7 +154,11 @@ describe("the Daily book's Expenses tab", () => {
   });
 
   it("says where a vendor's invoice and a fuel invoice go", async () => {
-    mockFetch(routes());
+    mockFetch(routes(ROWS, {
+      "GET /api/v2/auth/session-status": {
+        body: { features: ["module_price_book", "fuel_book"] },
+      },
+    }));
     show();
     const form = await openAdd();
     const what = form.getByLabelText(/What was it for/);
@@ -162,6 +166,43 @@ describe("the Daily book's Expenses tab", () => {
     expect(form.getByText(/vendor’s invoice goes on Purchases/)).toBeInTheDocument();
     await userEvent.selectOptions(what, "Fuel bought");
     expect(form.getByText(/fuel invoice goes on Fuel → Invoices/)).toBeInTheDocument();
+  });
+
+  it("names no page the store does not have", async () => {
+    mockFetch(routes(ROWS, {
+      "GET /api/v2/auth/session-status": { body: { features: ["module_day_close"] } },
+    }));
+    show();
+    const form = await openAdd();
+    const what = form.getByLabelText(/What was it for/);
+    for (const kind of ["Goods bought for the store", "Fuel bought"]) {
+      await userEvent.selectOptions(what, kind);
+      expect(form.queryByText(/goes on (Purchases|Fuel)/)).not.toBeInTheDocument();
+    }
+  });
+
+  it("stops a wrong year beside the date", async () => {
+    const calls = mockFetch(routes());
+    show();
+    const form = await openAdd();
+    await userEvent.selectOptions(form.getByLabelText(/What was it for/), "Rent");
+    await userEvent.type(form.getByLabelText(/^Amount/), "10");
+    await userEvent.click(form.getByRole("button", { name: "Check" }));
+    const date = form.getByLabelText(/^Date/);
+    const add = form.getByRole("button", { name: "Add expense" });
+    for (const [typed, says] of [
+      ["2126-12-05", "This date cannot be right. Check the year."],
+      ["0026-12-05", "Pick a date."],
+      ["12/05/2026", "Pick a date."],
+    ]) {
+      fireEvent.change(date, { target: { value: typed } });
+      await userEvent.click(add);
+      expect(form.getByText(says)).toBeInTheDocument();
+    }
+    expect(callsTo(calls, "POST /api/v2/expenses")).toHaveLength(0);
+    fireEvent.change(date, { target: { value: "2026-12-05" } });
+    await userEvent.click(add);
+    await waitFor(() => expect(callsTo(calls, "POST /api/v2/expenses")).toHaveLength(1));
   });
 
   it("says beside each box what is missing", async () => {
@@ -321,6 +362,63 @@ describe("the Daily book's Expenses tab", () => {
     show(`${DEC}&category=rec_2`);
     expect(await screen.findByText("No expenses match")).toBeInTheDocument();
     expect(screen.getByLabelText("Expense")).toHaveDisplayValue("Electricity");
+  });
+
+  it("a name nobody knows filters nothing", async () => {
+    mockFetch(routes(ROWS.filter((r) => r.slug !== "rec_9")));
+    show(`${DEC}&category=rec_9`);
+    await screen.findAllByText("Electricity");
+    expect(names()).toEqual(["Rent", "Electricity"]);
+    expect(screen.getByLabelText("Expense")).toHaveDisplayValue("All");
+  });
+
+  /** One more expense, saved through the popup. */
+  const addRent = async (day = "2026-12-20") => {
+    const form = await openAdd();
+    await userEvent.selectOptions(form.getByLabelText(/What was it for/), "Rent");
+    await userEvent.type(form.getByLabelText(/^Amount/), "10");
+    fireEvent.change(form.getByLabelText(/^Date/), { target: { value: day } });
+    await userEvent.click(form.getByRole("button", { name: "Card" }));
+    await userEvent.click(form.getByRole("button", { name: "Add expense" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  };
+
+  describe.each([
+    ["another name", "category=rec_2", "2026-12-20"],
+    ["another way of paying", "paid=check", "2026-12-20"],
+    ["words it does not have", "q=building", "2026-12-20"],
+    ["another month as well", "category=rec_2", "2027-01-04"],
+  ])("a filter for %s", (_, filter, day) => {
+    it("shows what was just saved, whatever the filter", async () => {
+      const calls = mockFetch(routes());
+      show(`${DEC}&${filter}`);
+      await screen.findByRole("searchbox");
+      expect(names().length).toBeLessThan(3);
+      await addRent(day);
+      await waitFor(() => expect(names()).toEqual(["Rent", "Electricity", "Plumber"]));
+      expect(callsTo(calls, "GET /api/v2/expenses").at(-1)?.path)
+        .toBe(`/api/v2/expenses?month=${day.slice(0, 7)}`);
+    });
+  });
+
+  it("keeps a filter the saved one matches", async () => {
+    mockFetch(routes());
+    show(`${DEC}&category=rec_1`);
+    await screen.findByRole("searchbox");
+    await addRent();
+    expect(names()).toEqual(["Rent"]);
+    expect(screen.getByLabelText("Expense")).toHaveDisplayValue("Rent");
+  });
+
+  it("waits for the list before it offers Add", async () => {
+    let answer: (r: { body: unknown }) => void = () => {};
+    mockFetch(routes(ROWS, {
+      "GET /api/v2/expenses": () => new Promise((done) => { answer = done; }),
+    }));
+    show();
+    expect(await screen.findByRole("button", { name: "+ Add expense" })).toBeDisabled();
+    answer({ body: { rows: ROWS, options: OPTIONS } });
+    await waitFor(() => expect(screen.getByRole("button", { name: "+ Add expense" })).toBeEnabled());
   });
 
   it("steps through the months in the address", async () => {

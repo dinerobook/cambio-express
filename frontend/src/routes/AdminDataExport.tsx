@@ -12,7 +12,7 @@ import {
 } from "../lib/datetime";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { canAccess, canDo } from "../lib/access";
-import { MONEY_SERVICES_MODULE } from "../lib/storeModules";
+import { useHasMsb } from "../lib/useHasMsb";
 import { tNodes, useT } from "../i18n";
 import { navWord } from "../i18n/navWords";
 
@@ -29,14 +29,17 @@ const REPORTS_PATH = "/app/reports";
 //
 // No access, no control: a download the viewer's sign-in would be
 // refused (the customer directory, time clock and audit log for an
-// accountant) is not shown at all. The money services' files (tax
-// pack, customers, transfers, their reports) go with their switch
-// (owner, 2026-12-30: the switch takes every page of its business).
+// accountant) is not shown at all. The money services' files
+// (customers, transfers, their reports) go with their switch (owner,
+// 2026-12-30: the switch takes every page of its business). The tax
+// pack has each business's own files; the Retail P&L in it asks for its
+// own box, so a shop's pack is not shown without that box.
 
 export default function AdminDataExport() {
   const t = useT();
-  const features = useSessionStatus().data?.features;
-  const msb = !features || features.includes(MONEY_SERVICES_MODULE);
+  const msb = useHasMsb();
+  const retail = (useSessionStatus().data?.features ?? [])
+    .includes("module_day_close") && canDo("retail_pl.read");
   const taxYears = useTaxExportYears();
 
   // Tax-pack year picker. Default to last year (matches the
@@ -174,9 +177,13 @@ export default function AdminDataExport() {
 
       <PageHeader title={navWord("Data export")} />
 
-      {msb && (
+      {(msb || retail) && (
       <Card>
-        <Section title={t("export.taxTitle")} tip={t("export.taxIntro")}>
+        <Section
+          title={t("export.taxTitle")}
+          tip={t(!retail ? "export.taxIntro"
+            : msb ? "export.taxIntroBoth" : "export.taxIntroShop")}
+        >
           {taxErr && (
             <Alert tone="error">{taxErr}</Alert>
           )}
@@ -356,7 +363,7 @@ export default function AdminDataExport() {
 
       {canAccess("/admin/audit-log") && (
         <Card>
-          <Section title={t("export.auditTitle")} tip={t("export.auditIntro")}>
+          <Section title={t("export.auditTitle")} tip={t(msb ? "export.auditIntro" : "export.auditIntroShop")}>
             {auditErr && (
               <Alert tone="error">{auditErr}</Alert>
           )}
@@ -364,7 +371,7 @@ export default function AdminDataExport() {
             <div className={styles.exportText}>
               <div className={styles.exportName}>{t("export.auditName")}</div>
               <div className={styles.exportDesc}>
-                {t("export.auditDesc")}
+                {t(msb ? "export.auditDesc" : "export.auditDescShop")}
               </div>
             </div>
             <div className={styles.exportControls}>

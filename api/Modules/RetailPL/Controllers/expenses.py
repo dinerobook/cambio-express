@@ -26,6 +26,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from sqlalchemy.orm import Session
 
 from api.Core.Audit import audit_operator
+from api.Core.Clock import paper_day
 from api.Core.Database import get_db
 from api.Core.Responses import OkResponse
 from api.Modules.Auth.Controllers import get_principal
@@ -41,6 +42,7 @@ from api.Modules.RetailPL.Requests.expenses import (
 )
 from api.Modules.RetailPL.Services import entries
 from api.Modules.RetailPL.Services import expense_categories as names
+from api.Modules.RetailPL.Services.money import old_names
 from api.Modules.RetailPL.Services.shapes import ChangedMeanwhile, RetailPLError
 from api.Modules.Tenancy.Models import Store
 
@@ -81,6 +83,9 @@ def expenses_route(
     store_id = retail_store(db, claims, ("expenses", "read"))
     start, end = _month(month)
     known = {c.slug: c for c in names.store_names(db, store_id)}
+    typed = entries.entries_between(db, store_id, start, end)
+    strays = {row.slug for row in typed} - {*names.BUILT_IN, *known}
+    old = old_names(db, store_id, strays) if strays else {}
 
     def half(slug: str) -> Any:
         if slug in names.BUILT_IN:
@@ -92,12 +97,13 @@ def expenses_route(
             ExpenseRow(
                 id=row.id, day=row.day.isoformat(), section=half(row.slug),
                 slug=row.slug,
-                name=known[row.slug].name if row.slug in known else "",
+                name=known[row.slug].name if row.slug in known
+                else old.get(row.slug, ""),
                 amount_cents=row.amount_cents,
                 paid_by=row.paid_by,
                 note=row.note, version=entries.version(row),
             )
-            for row in entries.entries_between(db, store_id, start, end)
+            for row in typed
         ],
         options=[
             ExpenseOption(
@@ -130,7 +136,7 @@ def _save(
     if body.new_name.strip():
         require_permission(claims, "expense_categories", "update")
     said = entries.Said(
-        section=body.section, day=body.day, cents=body.amount_cents,
+        section=body.section, day=paper_day(body.day, field="day"), cents=body.amount_cents,
         slug=body.slug, note=body.note, paid_by=body.paid_by,
     )
     try:
@@ -233,7 +239,8 @@ def categories_route(
             ExpenseBuiltInRow(
                 slug=kind, section=section,
             )
-            for kind, (section, _words) in names.BUILT_IN.items()
+            for kind, (section, _words)
+            in names.built_in_kinds(db, store_id).items()
         ],
     )
 

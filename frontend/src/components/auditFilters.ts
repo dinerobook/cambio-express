@@ -1,14 +1,20 @@
 import { t, type MessageKey } from "../i18n";
+import { MONEY_SERVICES_MODULE } from "../lib/storeModules";
 
 /** The target / action filter options the store audit feed supports,
  *  one list so the admin Audit log page and the superadmin store
  *  page's Activity section offer the same vocabulary. Labels are
- *  message keys: read them through `t()` during render. */
-export const AUDIT_TARGET_OPTIONS: ReadonlyArray<{ value: string; label: MessageKey }> = [
+ *  message keys: read them through `t()` during render. `module`: only
+ *  a store with that business is offered it. */
+export const AUDIT_TARGET_OPTIONS: ReadonlyArray<{
+  value: string; label: MessageKey; module?: string;
+}> = [
   { value: "", label: "audit.all" },
-  { value: "transfer", label: "audit.targetTransfer" },
-  { value: "daily_report", label: "audit.targetDailyReport" },
-  { value: "batch", label: "audit.targetBatch" },
+  { value: "transfer", label: "audit.targetTransfer", module: MONEY_SERVICES_MODULE },
+  { value: "daily_report", label: "audit.targetDailyReport", module: MONEY_SERVICES_MODULE },
+  { value: "batch", label: "audit.targetBatch", module: MONEY_SERVICES_MODULE },
+  { value: "expense", label: "audit.targetExpense", module: "module_day_close" },
+  { value: "expense_category", label: "audit.targetExpenseCategory", module: "module_day_close" },
 ];
 
 export const AUDIT_ACTION_OPTIONS: ReadonlyArray<{ value: string; label: MessageKey }> = [

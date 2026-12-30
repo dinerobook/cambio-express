@@ -328,7 +328,7 @@ function FuelPart({ fuel, hands }: { fuel: RetailPLFuel; hands: Hands }) {
   }];
   const changed = fuel.auto_cost_cents != null;
   const add = (
-    key: string, amount: number, name: MessageKey, note?: string, always = false,
+    key: string, amount: number, name: MessageKey, note?: ReactNode, always = false,
   ) => {
     if (amount !== 0 || always) rows.push({ key, name: t(name), amount: (amount || 0) / 100, note });
   };
@@ -340,10 +340,12 @@ function FuelPart({ fuel, hands }: { fuel: RetailPLFuel; hands: Hands }) {
     // Changed to nothing, the line stays: it says what was automatic.
     changed,
   );
+  const note = noCostNote(fuel, hands);
   add("bought", -fuel.bought_cents, "rpl.fuel.bought", t("rpl.fuel.boughtNote"));
   add(
     "noCost", -fuel.no_cost_sales_cents, "rpl.fuel.noCost",
-    t(noCostNote(fuel, hands)),
+    note === "rpl.fuel.noCostNote"
+      ? <>{t(note)} <ExpensesTab hands={hands} /></> : t(note),
   );
   add(
     "overShort", fuel.over_short_cents, "rpl.fuel.overShort",
@@ -566,6 +568,7 @@ const REASONS: Record<RetailPLLeftOut["reason"], MessageKey> = {
   to_verify: "rpl.why.toVerify",
   changed: "rpl.why.changed", real_commission: "rpl.why.realCommission",
   money_services: "rpl.why.moneyServices",
+  monthly_pl: "rpl.why.monthlyPl", no_name: "rpl.why.noName",
 };
 
 function NotCounted({ rows, busy, onCount }: {

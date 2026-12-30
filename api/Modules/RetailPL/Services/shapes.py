@@ -43,6 +43,8 @@ class LeftOut:
     # changed: a figure a person changed whose automatic line is gone.
     # money_services: a bank row still on a name of the money services,
     # at a store that has them switched off.
+    # monthly_pl: bank charges typed at a store that has them on.
+    # no_name: typed on a name that is not one of the store's.
     reason: str
     # A bank category the store itself took off: it may count it again.
     bank: bool = False

@@ -581,7 +581,8 @@ sub-category takes its parent's half).
   to tick on its own page (RetailPL CLAUDE.md "The names").
   "Payroll", "Payroll taxes", "Credit card fees" and "Taxes and
   licenses" of a shop's list never come here (`_SHOPS_ONLY`): this P&L
-  has lines of its own for them.
+  has lines of its own for them. The bare name alone: one the superadmin
+  put sub-categories under, or put under a line, is given like any other.
   `c8f2a6d4b9e1` gave them to
   every store there was, skipping each name a store had, archived ones
   too, and the old shipped name of the same thing.

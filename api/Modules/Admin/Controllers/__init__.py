@@ -996,8 +996,9 @@ def download_tax_pack_route(
     """Bundle a calendar year of store data into a ZIP and stream
     the bytes.
 
-    Admin / owner / superadmin only — cashiers see the year picker
-    in the UI but the download itself is gated server-side too.
+    Whoever holds Reports. Each business's files go with its module,
+    and the Retail P&L in it with its own box, as its page does: a shop's
+    pack is nothing else, so there it asks for that box.
     Store scope comes from the JWT, never a query param, so a
     cashier swapping the URL can't pivot to another store.
 
@@ -1011,7 +1012,15 @@ def download_tax_pack_route(
     store = db.get(Store, store_id)
     if store is None:
         raise HTTPException(status_code=404, detail="Store not found.")
-    payload = build_tax_pack_zip(db, store, year)
+    from api.Modules.Billing.Services.feature_flags import module_on
+    money_services = module_on(db, store_id, "module_money_services")
+    retail = module_on(db, store_id, "module_day_close")
+    if retail and not money_services:
+        require_permission(claims, "retail_pl", "read")
+    payload = build_tax_pack_zip(
+        db, store, year, money_services=money_services,
+        retail=retail and has_permission(claims, "retail_pl", "read"),
+    )
     slug = (store.slug or "store").replace("/", "-")
     filename = f"{slug}-tax-pack-{year}.zip"
     return Response(

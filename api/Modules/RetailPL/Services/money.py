@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import calendar
 from collections import defaultdict
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Any
@@ -166,7 +167,10 @@ def _runs(
         else:
             groups.append([day])
     return [
-        (days, [b for b in bank if days[0] - window <= b <= days[-1] + window])
+        (days, [
+            b for b in bank
+            if days[0] - b <= window and b - days[-1] <= window
+        ])
         for days in groups
     ]
 
@@ -216,6 +220,9 @@ class Money:
     names: dict[str, Category]
     # Categories the store took off the statement (bank rows only).
     off: set[str]
+    # Typed amounts on a name that is not one of the store's: slug →
+    # what it was called.
+    strays: dict[str, str]
 
 
 def _by_day(rows: list[tuple[str, date, int]]) -> Sums:
@@ -261,7 +268,32 @@ def read_money(
             RetailPLBankLine.counted.is_(False),
         )
     }
-    return Money(_by_day(typed), sums, _by_day(twins), names, off)
+    strays = {slug for slug, _on, _cents in typed} - {
+        GOODS, FUEL, LOTTERY, *names,
+    }
+    return Money(
+        _by_day(typed), sums, _by_day(twins), names, off,
+        old_names(db, store_id, strays) if strays else {},
+    )
+
+
+def old_names(db: Session, store_id: int, slugs: Iterable[str]) -> dict[str, str]:
+    """What the money services' names in ``slugs`` are called; one nobody
+    knows is ""."""
+    from api.Modules.BankSync.Services.categories import (
+        BANK_PL_CATEGORIES, MONTHLY_BOOK_KINDS, bank_category_label,
+    )
+    from api.Modules.Monthly.Services.custom_categories import store_categories
+    from api.Modules.Monthly.Services.labels import resolved_line_labels
+    labels = resolved_line_labels(db, store_id)
+    own = {c.slug: str(c.name) for c in store_categories(db, store_id)}
+    known = {*BANK_PL_CATEGORIES, *MONTHLY_BOOK_KINDS, "returned_check"}
+    return {
+        slug: own[slug] if slug in own
+        else bank_category_label(slug, labels).removeprefix("P&L · ")
+        if slug in known else ""
+        for slug in slugs
+    }
 
 
 def left_behind(
@@ -273,14 +305,10 @@ def left_behind(
     book as an expense too."""
     from api.Modules.BankSync.Models import BankTransaction as Txn
     from api.Modules.BankSync.Services.categories import (
-        BANK_PL_CATEGORIES, MONTHLY_BOOK_KINDS, bank_category_label,
-        monthly_pl_tags,
+        BANK_PL_CATEGORIES, MONTHLY_BOOK_KINDS, monthly_pl_tags,
     )
     from api.Modules.Monthly.Services.custom_categories import store_categories
-    from api.Modules.Monthly.Services.labels import (
-        MONTHLY_LINE_SECTIONS, resolved_line_labels,
-    )
-    labels = resolved_line_labels(db, store_id)
+    from api.Modules.Monthly.Services.labels import MONTHLY_LINE_SECTIONS
     own = {c.slug: c for c in store_categories(db, store_id)}
     sums: dict[str, int] = defaultdict(int)
     query = _bank_query(
@@ -297,11 +325,11 @@ def left_behind(
                 BANK_PL_CATEGORIES.get(slug, "")) == "Income"
         )
         sums[slug] += int(cents) if income else -int(cents)
+    called = old_names(db, store_id, sums) if sums else {}
     return [
         LeftOut(
             key=slug, amount_cents=cents, reason="money_services",
-            name=str(own[slug].name) if slug in own
-            else bank_category_label(slug, labels).removeprefix("P&L · "),
+            name=called[slug],
         )
         for slug, cents in sorted(sums.items()) if cents
     ]
@@ -359,6 +387,9 @@ class Held:
     # Months a Daily book line works out a lottery commission: one that
     # comes to nothing holds nothing.
     line_months: set[Month]
+    # The store does money services too: the shared account's charges are
+    # on its Monthly P&L.
+    charges_elsewhere: bool
 
     def reason(self, kind: str, day: date) -> str | None:
         """Why money of ``kind`` paid on ``day`` is not counted again."""
@@ -366,13 +397,18 @@ class Held:
             return "fuel_invoices"
         if kind == LOTTERY and month_of(day) in self.line_months:
             return "lottery_line"
+        if kind == BANK_CHARGES and self.charges_elsewhere:
+            return "monthly_pl"
         return None
 
 
 def held_elsewhere(
     db: Session, store_id: int, *, line_months: set[Month],
+    money_services: bool,
 ) -> Held:
-    return Held(fuel_invoice_months(db, store_id), line_months)
+    return Held(
+        fuel_invoice_months(db, store_id), line_months, money_services,
+    )
 
 
 def paid_months(money: Money, held: Held, kind: str) -> set[Month]:
@@ -401,7 +437,10 @@ def add_money(out: RetailPL, money: Money, held: Held) -> dict[date, int]:
             for day, cents in days.items():
                 if not cents:
                     continue
-                reason = held.reason(slug, day)
+                reason = (
+                    "no_name" if slug in money.strays
+                    else held.reason(slug, day)
+                )
                 if reason is None and source == "bank" and slug in money.off:
                     reason = "choice"
                 inside = out.d_from <= day <= out.d_to
@@ -441,7 +480,7 @@ def _group(out: RetailPL, money: Money, slug: str) -> list[Line]:
 
 def _name(money: Money, slug: str) -> str:
     cat = money.names.get(slug)
-    return cat.name if cat is not None else ""
+    return cat.name if cat is not None else money.strays.get(slug, "")
 
 
 def rows_without_category(
@@ -463,6 +502,7 @@ def rows_without_category(
 __all__ = [
     "BANK_CHARGES", "CASH", "FUEL", "GOODS", "LOTTERY", "SAME_MONEY_DAYS",
     "Category", "Held", "Money", "add_money", "categories",
-    "held_elsewhere", "left_behind", "month_of", "read_money",
+    "held_elsewhere", "left_behind", "month_of", "old_names",
+    "read_money",
     "rows_without_category", "same_money", "whole_months",
 ]

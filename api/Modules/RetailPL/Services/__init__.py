@@ -108,7 +108,10 @@ def automatic_pl(
     months = line_months(
         db, store_id, chart, asked, *whole_months(start, end),
     )
-    held = held_elsewhere(db, store_id, line_months=months[LOTTERY])
+    held = held_elsewhere(
+        db, store_id, line_months=months[LOTTERY],
+        money_services=money_services,
+    )
     bought = add_money(out, money, held)
     real: dict[Pair, set[Month]] = {}
 

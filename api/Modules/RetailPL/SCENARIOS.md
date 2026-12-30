@@ -31,16 +31,20 @@ commission and Bank charges.
 | 8 | Deleted by someone who holds the box | gone from the list and the P&L; the popup says so first | `test_a_deleted_expense_is_off_the_pl`, `StoreBookExpenses: asks before it deletes, and says what happens to the P&L` |
 | 9 | Two people open the same one, the second saves over the first | the second is told it changed since, nothing is lost silently | `test_the_second_save_is_told` |
 | 10 | Changed after somebody else deleted it | "not found", nothing comes back | `test_a_deleted_one_cannot_be_changed` |
+| 10a | Two people delete the same one | the second is told it is gone; no error page | `test_two_people_deleting_one` |
 | 11 | A double click on "Add expense" | one amount: the button waits | `StoreBookExpenses: sends one expense for a double click` |
 | 12 | The same amount typed twice on purpose (two bills of 50.00) | both count: a person's entry is theirs | `test_two_of_the_same_are_two` |
-| 13 | A date in the future, or before the store began | taken: a post-dated check is real | `test_any_date_is_taken` |
+| 13 | A date in the coming year, or before the store began | taken: a post-dated check is real | `test_a_date_ahead_or_long_ago_is_taken` |
+| 13a | A year typed wrong (2126, 0026), or a date in another shape | refused beside the date, on the page and by the server: no page would ever show that money | `test_a_wrong_year_is_refused`, `StoreBookExpenses: stops a wrong year beside the date` |
+| 13b | One saved in the year 1 or 9999 before that question was asked | every page still opens and counts the others | `test_a_day_no_calendar_goes_before_breaks_no_page` |
 | 14 | A day whose Daily book is locked | taken: it is not on the day's sheet, whose figures do not move | `test_a_locked_day_takes_an_expense` |
 | 15 | Another store's expense, by its number | not found, for reading, changing and deleting | `test_another_stores_expense_is_not_there` |
 | 16 | A store with no timezone, late in the evening | the popup opens on the day it is at the store, not the server's | `StoreBookExpenses: opens the popup on the day it is at the store` |
-| 17 | "Goods bought for the store" | cost of goods on the P&L; the popup says a vendor's invoice goes on Purchases | `test_goods_bought_are_cost_of_goods` |
+| 17 | "Goods bought for the store" | cost of goods on the P&L; the popup says a vendor's invoice goes on Purchases, in a store that has that page | `test_goods_bought_are_cost_of_goods`, `StoreBookExpenses: says where a vendor's invoice and a fuel invoice go`, `StoreBookExpenses: names no page the store does not have` |
 | 18 | "Fuel bought" in a month the fuel invoices already cost, or whose fuel cost a person changed | refused, and says where to go | `test_fuel_the_invoices_hold_is_refused` |
 | 19 | "Lottery commission" in a month a Daily book line works it out | refused, and says where to go | `test_a_commission_a_line_holds_is_refused` |
-| 20 | "Bank charges" typed by a store without a bank feed | one Expenses line on the P&L | `test_bank_charges_can_be_typed` |
+| 20 | "Bank charges" typed by a shop without a bank feed | one Expenses line on the P&L | `test_bank_charges_can_be_typed` |
+| 20a | "Bank charges" at a store with money services too | not in the list, and refused by its kind, by its name and as a category: they are the shared account's, on the Monthly P&L. One typed before stays on the tab and is named under "Not counted" | `test_bank_charges_are_not_typed_at_a_store_with_both` |
 
 ## The list on the tab
 
@@ -48,6 +52,9 @@ commission and Bank charges.
 |---|---|---|---|
 | 21 | A month with nothing | "No expenses in December yet", what to do and the button; no search and no filters | `StoreBookExpenses: says what to do in a month with nothing` |
 | 22 | Search, the name, how it was paid | only those rows; the totals above stay the month's | `StoreBookExpenses: finds by note, by name and by how it was paid` |
+| 22a | One added or changed while a filter would hide it, or in another month | the list goes to it: the month, and no filter; a filter it matches stays | `StoreBookExpenses: shows what was just saved, whatever the filter`, `StoreBookExpenses: keeps a filter the saved one matches` |
+| 22b | A link to a name deleted since, with nothing on it this month | the whole list, and the box says "All" | `StoreBookExpenses: a name nobody knows filters nothing` |
+| 22c | "+ Add expense" before the list came | it waits: no button that does nothing | `StoreBookExpenses: waits for the list before it offers Add` |
 | 23 | The month before, and back; a link to a month | the stepper and the address say the month | `StoreBookExpenses: steps through the months in the address` |
 | 24 | Someone who may read but not add | no Add button; a row opens to read | `StoreBookExpenses: lets someone who may only read open a row` |
 | 25 | The Daily tab from here, and back | two tabs of one page, each with its own address, each shown to who may open it | `StoreBookTabs: shows each tab to whoever may open it` |
@@ -104,6 +111,7 @@ commission and Bank charges.
 | 61 | "Fuel bought" or "Lottery commission" picked for a bank row | the fuel part, or the lottery's line, by the same rules as typed | `test_fuel_and_lottery_from_the_bank` |
 | 62 | A name another store has | refused on a row and on a rule | `test_another_stores_name_is_refused` |
 | 63 | A deleted name on a row or a new rule | refused; a row already on it keeps it, and shows it | `test_a_deleted_name_leaves_the_pickers` |
+| 63a | A name deleted while a rule on it is being saved, new or changed | the rule is refused: none is left putting rows on a name nobody can pick | `test_a_name_deleted_while_its_rule_is_saved` |
 | 64 | A rule that puts rows on a Retail name | tags at the next sync, as any rule | `test_a_rule_puts_rows_on_a_retail_name` |
 | 65 | A row on a Retail name whose amount a typed check of the MSB daily book has | asks first, as for a Monthly P&L line: never in both | `test_a_retail_name_asks_about_a_typed_check` |
 
@@ -133,6 +141,8 @@ commission and Bank charges.
 | 80 | A box taken away after that, then a restart | stays away | `test_the_boxes_are_copied_once` |
 | 81 | A leftover `accountant` login, and the ready-made Accountant role | read the Retail P&L and the expenses, change nothing | `test_an_accountant_reads_only` |
 | 82 | Money services off | the Monthly P&L's boxes are not the Admin's and not on the Roles page; on again they are | `test_the_msb_boxes_follow_money_services` |
+| 82a | Money services off, an employee whose role has their boxes | they open nothing, on the server too, and the bell says nothing of them; what the role says is kept, and works again with the switch | `test_an_employees_msb_boxes_follow_money_services` |
+| 82b | The switches cannot be read for a moment | a money services store keeps its own pages | `test_switches_that_cannot_be_read_close_no_money_services` |
 
 ## A store with both businesses
 
@@ -141,6 +151,10 @@ commission and Bank charges.
 | 83 | The Dashboard | a Monthly P&L card and a Retail P&L card, each by its own box | `test_both_businesses_have_both_cards` |
 | 84 | Sales and Cash purchases on the Retail Daily book | on the Retail P&L only: the Monthly P&L counts the MSB daily book alone, and so do its days | `test_the_retail_book_is_not_on_the_monthly_pl` |
 | 85 | A money services store with no Retail days | its Monthly P&L is what it was, to the cent | `test_a_money_services_month_does_not_move` |
+| 85a | The year-end tax pack of a shop | the Retail P&L month by month, every expense by its name, and a README of that one file; what its twelve rows add up to is the page's year | `test_a_shops_pack_is_its_retail_pl`, `test_the_file_says_each_line_as_the_page_does` |
+| 85b | The pack of a money services store, and of one with both | what it had; with Retail, the Retail P&L beside it | `test_a_pack_has_the_files_of_each_business` |
+| 85c | Somebody with Reports and not the Retail P&L's box | no Retail figure in the pack; at a shop no pack, and no card on Data export | `test_the_retail_file_needs_the_retail_pls_box`, `AdminDataExport: the tax pack says whose figures are in it, and a shop's asks for the Retail P&L's box` |
+| 85d | The years a shop may pick | the ones with a Daily book day or an expense | `test_a_shops_years_are_its_own` |
 
 ## The day of the deploy
 
@@ -149,12 +163,14 @@ commission and Bank charges.
 | 86 | Names used in what was typed on the Retail P&L, in changed figures and in "don't count" | copied to Retail's list, used rows moved on them; no month's figure moves | `test_the_statement_is_the_same_after_the_move` |
 | 87 | The store's own names nobody used yet | copied; the ready-made money services ones are not | `test_unused_names_are_copied` |
 | 88 | Two old names that are one word ("Rent" built in, "rent" the store's own) | both stay, the second with a number: names never merge money | `test_a_clash_gets_a_number` |
-| 89 | A shop's bank rows and rules on the old names | moved on the new ones; a store with money services keeps its own | `test_a_shops_bank_rows_move` |
+| 89 | A shop's bank rows and rules on the old names, one's that had switched its money services off by itself too | moved on the new ones; a store with money services keeps its own | `test_a_shops_bank_rows_move` |
 | 90 | An old name that means fuel or the lottery's commission | the built-in kind | `test_old_names_that_mean_a_kind` |
 | 91 | An archived name with amounts on it | copied as deleted: the amounts keep the name, no picker has it | `test_an_archived_name_comes_as_deleted` |
 | 92 | The migration run twice, and on an empty database | nothing more | `test_the_move_runs_once` |
 | 93 | A new shop signs up, or the superadmin adds one | no list is given by itself; a store with money services gets what it got | `test_a_new_store_starts_with_its_lists` |
 | 94 | What a shop picked out of the money services' lines (payroll, its taxes, card fees, licenses) | on the superadmin's lists for shops, to tick, near the top; a name he has already, or a list he emptied, is left alone; money services never gets them twice | `test_the_shops_lists_get_what_they_lacked`, `test_a_shops_names_money_services_has_lines_for` |
+| 94a | A "Payroll" the superadmin made himself, with sub-categories | still given to a money services store, with them | `test_the_superadmins_own_payroll_with_parts_is_given` |
+| 94b | The server from before the deploy, or one put back after it, saves an amount on an old name | named under "Not counted" and on the tab, where it takes one of the store's names; never counted under a guess | `test_a_name_that_is_not_the_stores_is_named_not_counted` |
 
 ## Left as it is, on purpose
 

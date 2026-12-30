@@ -18,14 +18,14 @@ taken only from a person who may change prices (``catalog.update``).
 """
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import date
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from sqlalchemy.orm import Session
 
 from api.Core.Audit import audit_operator, operator_display_name
-from api.Core.Clock import iso_or_none, parse_iso_day, utc_now
+from api.Core.Clock import iso_or_none, paper_day, parse_iso_day
 from api.Core.Database import get_db
 from api.Core.Money import to_cents, to_dollars
 from api.Core.Pagination import PaginationParams, paginate, pagination_dep
@@ -206,19 +206,8 @@ def _refused(exc: Exception) -> HTTPException:
 _REFUSALS = (CatalogNotFoundError, CatalogConflictError)
 
 
-# No vendor's paper says one of these: the year was typed wrong. The
-# page has the same (``couldBe``, lib/invoiceDates.ts).
-_FIRST_DAY = date(2000, 1, 1)
-_DAYS_AHEAD = 366
-
-
 def _day_of(raw: str, field: str) -> date:
-    day = parse_iso_day(raw, field=field)
-    if not _FIRST_DAY <= day <= utc_now().date() + timedelta(days=_DAYS_AHEAD):
-        raise HTTPException(status_code=422, detail={
-            "field": field, "message": "This date cannot be right. Check the year.",
-        })
-    return day
+    return paper_day(parse_iso_day(raw, field=field), field=field)
 
 
 def _changes(

@@ -40,6 +40,8 @@ TYPES: tuple[str, ...] = ("msb", "cstore", "gas_station", "grocery")
 
 # What only a shop needs of its own kind's list: money services counts
 # these on lines it was born with (Cash payroll, Credit card fees ...).
+# The bare name alone: one the superadmin put under a line, or put
+# sub-categories under, is a category of his own.
 _SHOPS_ONLY = frozenset({
     "payroll", "payroll taxes", "credit card fees", "taxes and licenses",
 })
@@ -66,9 +68,13 @@ def list_templates(db: Session, business_type: str | None = None) -> list[Any]:
 
 def for_money_services(db: Session) -> list[Any]:
     """Every list as Setup → Categories gives it."""
+    every = list_templates(db)
+    parents = {(t.business_type, _key(str(t.parent))) for t in every if t.parent}
     return [
-        t for t in list_templates(db)
-        if t.business_type == "msb" or _key(str(t.name)) not in _SHOPS_ONLY
+        t for t in every
+        if t.business_type == "msb" or t.parent
+        or _key(str(t.name)) not in _SHOPS_ONLY
+        or (t.business_type, _key(str(t.name))) in parents
     ]
 
 

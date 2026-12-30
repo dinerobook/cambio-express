@@ -11,6 +11,7 @@ LeftOutReason = Literal[
     "derived", "subtotal", "carried", "fuel_invoices",
     "lottery_line", "typed", "choice", "paid_from_register",
     "to_verify", "changed", "real_commission", "money_services",
+    "monthly_pl", "no_name",
 ]
 
 

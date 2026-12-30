@@ -27,7 +27,7 @@ import {
   type ServiceKind,
   SERVICE_KINDS,
 } from "../api/dailybook";
-import { useSessionStatus, useStoreInfo } from "../api/account";
+import { useStoreInfo } from "../api/account";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import {
   addDaysIso, formatDate, formatDateTime, formatDayLabel, formatTime, parseTimestamp,
@@ -45,7 +45,7 @@ import {
   ColumnHeader, DayStepLabel, DayToolbar, LockButton, OverShortReadout,
 } from "../components/DayBookChrome";
 import { useUnsavedGuard } from "../lib/useUnsavedGuard";
-import { MONEY_SERVICES_MODULE } from "../lib/storeModules";
+import { useHasMsb } from "../lib/useHasMsb";
 import { computeTotals, countedOverShort, type FormState } from "./editDailyBook.totals";
 import styles from "./EditDailyBook.module.css";
 import {
@@ -1064,10 +1064,7 @@ function FeesWidget({
   // Check-cashing fee rows are money services' own (owner,
   // 2026-12-30: returned checks follow that module). Fail-open while
   // session-status loads, same as the nav's hasModule.
-  const { data: session } = useSessionStatus();
-  const checkCashing =
-    session?.features == null
-    || session.features.includes(MONEY_SERVICES_MODULE);
+  const checkCashing = useHasMsb();
 
   // Retired (owner, 2026-12-23): the fee is typed on the returned
   // check, so it counts once. A day that already has one keeps the box

@@ -25,7 +25,7 @@ Write-side:
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from sqlalchemy.orm import Session
 
-from api.Core.Database import get_db
+from api.Core.Database import get_db, lock_store
 from api.Modules.Auth.Controllers import get_principal
 from api.Modules.Auth.Services import resolve_store_scope
 from api.Modules.Auth.Services.principal import require_permission
@@ -89,6 +89,7 @@ from api.Modules.BankSync.Controllers.rule_validation import (
     validate_rule_conditions,
 )
 from api.Modules.DailyBook.Models import DailyLineItem
+from api.Modules.RetailPL.Services.expense_categories import category_id
 from typing import Any
 import logging
 from api.Core.Clock import parse_iso_day, utc_now
@@ -784,6 +785,9 @@ def _validate_rule_body(
     highlight the offending input. `require_condition` is on for
     create (an unconditional rule tags everything); an update of a
     pre-existing rule keeps whatever shape it already had."""
+    # One of Retail's names: nobody deletes it while its rule is saved.
+    if category_id(body.target_kind) is not None:
+        lock_store(db, store_id)
     if not is_valid_bank_category(db, body.target_kind, store_id):
         raise HTTPException(
             status_code=422,

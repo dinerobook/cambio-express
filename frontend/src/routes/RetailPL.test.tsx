@@ -315,7 +315,10 @@ describe("Retail P&L", () => {
     second.unmount();
     mockFetch(withPl({ fuel: { ...fuel, has_invoices: false } }));
     show();
-    expect(await screen.findByText(/Add the fuel bill on the Daily book’s Expenses tab/)).toBeInTheDocument();
+    const note = await screen.findByText(/Add the fuel bill on/);
+    // The way there, as beside the other two sentences that name it.
+    expect(within(note).getByRole("link", { name: "the Expenses tab" }))
+      .toHaveAttribute("href", expect.stringMatching(/^\/store-book\/expenses/));
     cleanup();
     signInAs({ without: ["expenses.create"] });
     mockFetch(withPl({ fuel: { ...fuel, has_invoices: false } }));

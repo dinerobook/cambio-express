@@ -35,7 +35,17 @@ describe("homePathFor", () => {
     expect(at(["transfers.read", "fuel.read"], RETAIL)).toBe("/fuel");
   });
 
-  // The MSB daily book and MSB reports carry no module of their own.
+  it("a leftover accountant at a shop: MSB reports is not there, so their sidebar's first page", () => {
+    const accountant = {
+      role: "accountant",
+      permissions: ["reports.read", "monthly.read", "retail_pl.read", "expenses.read"],
+    };
+    // They read the expenses, not the days: the Daily book opens there.
+    expect(homePathFor(accountant, RETAIL)).toBe("/store-book/expenses");
+    expect(homePathFor(accountant, [...RETAIL, "module_money_services"])).toBe("/reports");
+    expect(homePathFor(accountant)).toBe("/reports");
+  });
+
   it("a Retail store's person lands on a Retail page, not on an MSB one", () => {
     const boxes = ["daily_book.read", "reports.read", "day_close.read"];
     expect(at(boxes, RETAIL)).toBe("/store-book");

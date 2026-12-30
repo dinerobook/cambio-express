@@ -20,7 +20,7 @@ from api.Modules.RetailPL.Models import (
 from api.Modules.RetailPL.Services import expense_categories as names
 from tests._app import db, db_session
 from tests._expenses import new_shop
-from tests._modules import turn_on_retail
+from tests._modules import set_store_modules, turn_on_retail
 from tests.Modules.RetailPL.test_retail_pl import _bank, _day, _pl, _said
 
 VERSIONS = Path(__file__).resolve().parents[3] / "alembic" / "versions"
@@ -229,12 +229,14 @@ def test_a_clash_gets_a_number():
     assert len(made) == 2 and all(len(n) <= names.MAX_NAME for n in made)
 
 
-@pytest.mark.parametrize("business", ["cstore", "msb_hybrid"])
-def test_a_shops_bank_rows_move(business):
+@pytest.mark.parametrize("money_services", ["never", "on", "off by its switch"])
+def test_a_shops_bank_rows_move(money_services):
     from api.Modules.BankSync.Models import BankRule, BankTransaction
-    sid = new_shop(business)
-    if business == "msb_hybrid":
+    sid = new_shop("cstore" if money_services == "never" else "msb_hybrid")
+    if money_services != "never":
         turn_on_retail(sid)
+    if money_services == "off by its switch":
+        set_store_modules(sid, "module_money_services", enabled=False)
     ice = _old(sid, "Ice")
     gone = _old(sid, "Archived", archived=True)
     rows = {
@@ -255,7 +257,7 @@ def test_a_shops_bank_rows_move(business):
         }
         rules = [r.target_kind for r in db.session.query(BankRule)
                  .filter_by(store_id=sid).order_by(BankRule.priority)]
-    if business == "msb_hybrid":
+    if money_services == "on":
         # There the category says whose P&L a row is on.
         assert now == {slug: slug for slug in rows}
         assert rules == [ice, "ignore"]

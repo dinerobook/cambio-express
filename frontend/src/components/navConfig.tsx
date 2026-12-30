@@ -124,7 +124,8 @@ export const NAV: NavGroup[] = [
       },
       {
         // Each business carries its own reports (owner, 2026-11-19).
-        // The accountant sees this one too: it is their landing page.
+        // The accountant sees this one too: it is their landing page
+        // where the store has Money services (`lib/home.ts`).
         to: "/reports", label: "MSB reports",
         flag: MONEY_SERVICES_MODULE,
         roles: STORE_LOGIN_ROLES,
