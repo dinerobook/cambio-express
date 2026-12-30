@@ -230,7 +230,7 @@ Verify, and never by itself.
 | A price of 0 is sent, or the box is emptied | No new price; a new item still needs one | `test_a_price_of_nothing_is_no_new_price` `InvoicePrices: an emptied price is the one it has` |
 | The cashier types the price of it | No box | `test_an_item_the_cashier_prices_takes_none` `InvoicePrices: an item the cashier prices has no price box` |
 | Goods sent back | No price is asked | `test_goods_sent_back_say_no_price` `InvoicePrices: goods sent back have no price box` |
-| They came in after all | The price its group has on the other lines, never one typed before they went back | `invoiceLines: a price typed on goods that go back after all is nobody's` `InvoicePrices: goods that came in after all have the price of their group` |
+| They came in after all | The price its group has on the other lines, never one typed before they went back | `invoiceLines: a price typed on goods that go back after all is nobody's` `InvoicePrices: goods that came in after all have the price of their group` `InvoicePrices: a price typed before it went back is not a second one of the group: %s` |
 | A carton, or its single | Its own price; the other's stays, its cost follows | `test_a_cartons_price_is_its_own` |
 | Both on one invoice | One cost over both, each its part of it, on the page as at Verify: the price is typed beside that one | `test_a_carton_and_its_single_on_one_invoice` `invoiceLines: a carton and its single on one invoice have one cost, each its part of it` `InvoicePrices: a carton and its single are priced beside the cost they share` |
 | Saved, verified the next day | The price typed waits on the line and is in the boxes again | `test_a_price_waits_for_verify` |

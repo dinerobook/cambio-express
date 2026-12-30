@@ -480,6 +480,33 @@ describe("InvoicePrices: whose price it is", () => {
       .toEqual(expect.arrayContaining([[9, 2.49], [10, 2.49], [11, null]]));
   });
 
+  it.each<[string, string[], number, () => Promise<void>]>([
+    ["by its own button", ["back", "in"], 0, async () => {
+      await userEvent.click(button("Change to received"));
+    }],
+    ["from what the paper says", ["back", "in"], 172.8, async () => {
+      await userEvent.click(button("Change it"));
+    }],
+    ["with all the others", ["back", "back"], -172.8, async () => {
+      await userEvent.click(button("Save and verify"));
+      await userEvent.click(await screen.findByRole("button", { name: "No, it came in" }));
+    }],
+  ])("a price typed before it went back is not a second one of the group: %s", async (
+    _how, [, other], paper, turn,
+  ) => {
+    open([
+      { ...GROUP, is_return: true, new_price: other === "in" ? 2.29 : null },
+      {
+        ...GROUP, item_id: 10, item_name: "Lemon 20oz", item_pos_code: "012345678912",
+        is_return: other === "back", new_price: other === "back" ? 2.29 : null,
+      },
+    ], { paper_total: paper || null });
+    await ready();
+    await turn();
+    await waitFor(() => expect(priceNow()).toHaveLength(2));
+    expect(new Set(priceNow()).size).toBe(1);
+  });
+
   it("taken off and scanned again, one in the stock is still read, not asked", async () => {
     vi.useRealTimers();
     open([{ in_stock: true }], { was_verified: true });
