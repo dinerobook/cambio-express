@@ -524,6 +524,20 @@ describe("InvoiceScanStep: Back", () => {
     await as.click(button(`Edit the UPC of ${SMOKES}`));
     await scan(as, COLA);
     expect(seen()).toEqual([[COLA, "3"]]);
+    expect(document.querySelector("[role=status]")).toHaveTextContent(`${COLA}: quantity 3`);
+  });
+
+  it("a UPC put right on a row sent back says that row, not the one received", async () => {
+    const as = await openScan(COLA, COLA);
+    await as.click(button("Sent back"));
+    await scan(as, SMOKES);
+    await as.click(button("Received"));
+    await scan(as, COLA); // the received one is on top
+    await as.click(button(`Edit the UPC of ${SMOKES}`));
+    await scan(as, COLA);
+    expect(seen()).toEqual([[COLA, "3"], [`${COLA} Sent back`, "1"]]);
+    expect(document.querySelector("[role=status]"))
+      .toHaveTextContent(`${COLA}: quantity 1, sent back`);
   });
 
   it("an empty UPC box, or a word, is said there, and Next waits", async () => {

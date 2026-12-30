@@ -162,6 +162,7 @@ alag hi product count honga".
 | Back, and a wrong UPC is put right | How many, its cost, discount and case stay; name, price and department of the wrong item go. Next looks the new one up | `InvoiceScanStep: Back, and a wrong UPC is put right` `invoiceLines: another UPC keeps what the paper says, and drops what the wrong item said` |
 | The wrong UPC was a new item somebody named | What they typed stays; a name the shared products or the register said goes | `invoiceLines: another UPC keeps the name a person typed for a new item` |
 | It is put right to a UPC that is on the list | One row, both quantities | `InvoiceScanStep: a UPC put right to one that is there is one row` |
+| The same UPC is on the list twice, received and sent back | What is said beside the scan box is about the row that was put right | `InvoiceScanStep: a UPC put right on a row sent back says that row, not the one received` |
 | The same, each with another cost typed | Two lines: neither cost is lost | `invoiceLines: two costs typed for one UPC stay two lines` |
 | Its box is emptied, or a word is typed | Said at the box, also at Next; the row keeps the UPC it had | `InvoiceScanStep: an empty UPC box, or a word, is said there, and Next waits` |
 | Esc in that box | The UPC it had | `InvoiceScanStep: Esc leaves the UPC as it was` |
