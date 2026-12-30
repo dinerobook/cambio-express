@@ -133,19 +133,22 @@ router = APIRouter(
 
 RESOURCE = "check_cashing"
 MANAGE = "check_cashing_manage"
+CHECKS = "check_cashing_checks"
 STATUS_PATTERN = "^(|normal|trusted|blocked)$"
 
 
-def _scope(db: Session, claims: dict[str, Any], action: str) -> int:
+def _scope(
+    db: Session, claims: dict[str, Any], action: str, resource: str = RESOURCE,
+) -> int:
     """The caller's store, once the module is on there and they hold
-    ``check_cashing.<action>``."""
+    ``<resource>.<action>``."""
     sid = resolve_store_scope(claims)
     if not module_enabled(db, sid):
         raise HTTPException(
             status_code=403,
             detail="Check cashing is not turned on for this store.",
         )
-    require_permission(claims, RESOURCE, action)
+    require_permission(claims, resource, action)
     return sid
 
 

@@ -3433,9 +3433,14 @@ export interface paths {
         };
         /** Get Bad Check Route */
         get: operations["get_bad_check_route_check_cashing_bad_checks__bad_check_id__get"];
-        put?: never;
+        /** Update Bad Check Route */
+        put: operations["update_bad_check_route_check_cashing_bad_checks__bad_check_id__put"];
         post?: never;
-        delete?: never;
+        /**
+         * Delete Bad Check Route
+         * @description The check itself stays, cashed.
+         */
+        delete: operations["delete_bad_check_route_check_cashing_bad_checks__bad_check_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3452,6 +3457,40 @@ export interface paths {
         put?: never;
         /** Add Bad Check Payment Route */
         post: operations["add_bad_check_payment_route_check_cashing_bad_checks__bad_check_id__payments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/check-cashing/bad-checks/{bad_check_id}/payments/{payment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Bad Check Payment Route */
+        delete: operations["delete_bad_check_payment_route_check_cashing_bad_checks__bad_check_id__payments__payment_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/check-cashing/bad-checks/{bad_check_id}/undo-write-off": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Undo Write Off Route */
+        post: operations["undo_write_off_route_check_cashing_bad_checks__bad_check_id__undo_write_off_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3508,6 +3547,24 @@ export interface paths {
          */
         post: operations["review_check_route_check_cashing_checks_review_post"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/check-cashing/checks/{check_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Check Route */
+        put: operations["update_check_route_check_cashing_checks__check_id__put"];
+        post?: never;
+        /** Delete Check Route */
+        delete: operations["delete_check_route_check_cashing_checks__check_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3577,7 +3634,8 @@ export interface paths {
         /** Update Company Route */
         put: operations["update_company_route_check_cashing_companies__company_id__put"];
         post?: never;
-        delete?: never;
+        /** Delete Company Route */
+        delete: operations["delete_company_route_check_cashing_companies__company_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3688,6 +3746,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/check-cashing/ctrs/{ctr_id}/filing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Correct Ctr Filing Route */
+        put: operations["correct_ctr_filing_route_check_cashing_ctrs__ctr_id__filing_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/check-cashing/customers": {
         parameters: {
             query?: never;
@@ -3718,7 +3793,8 @@ export interface paths {
         /** Update Customer Route */
         put: operations["update_customer_route_check_cashing_customers__customer_id__put"];
         post?: never;
-        delete?: never;
+        /** Delete Customer Route */
+        delete: operations["delete_customer_route_check_cashing_customers__customer_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -10019,6 +10095,16 @@ export interface components {
         /** BadCheckDetailResponse */
         BadCheckDetailResponse: {
             bad_check: components["schemas"]["BadCheckRow"];
+            /**
+             * Can Delete
+             * @default false
+             */
+            can_delete: boolean;
+            /**
+             * Can Edit
+             * @default false
+             */
+            can_edit: boolean;
             /** Can Pay */
             can_pay: boolean;
             /** Can Write Off */
@@ -10056,6 +10142,11 @@ export interface components {
         BadCheckPaymentRow: {
             /** Amount */
             amount: number;
+            /**
+             * Can Delete
+             * @default false
+             */
+            can_delete: boolean;
             /** Id */
             id: number;
             /** Note */
@@ -11377,6 +11468,16 @@ export interface components {
             /** Back Picture Id */
             back_picture_id?: number | null;
             bad_check?: components["schemas"]["BadCheckBrief"] | null;
+            /**
+             * Can Delete
+             * @default false
+             */
+            can_delete: boolean;
+            /**
+             * Can Edit
+             * @default false
+             */
+            can_edit: boolean;
             /**
              * Can Report Bad
              * @default false
@@ -14045,6 +14146,30 @@ export interface components {
              * @default 0
              */
             skipped: number;
+        };
+        /**
+         * EditCheckBody
+         * @description Correct a check brought to the counter.
+         */
+        EditCheckBody: {
+            /** Amount */
+            amount: number;
+            /** Check Date */
+            check_date?: string | null;
+            /**
+             * Check Number
+             * @default
+             */
+            check_number: string;
+            /** Company Id */
+            company_id: number;
+            /** Customer Id */
+            customer_id: number;
+            /**
+             * Fee
+             * @default 0
+             */
+            fee: number;
         };
         /** EmployeeActivityResponse */
         EmployeeActivityResponse: {
@@ -30682,6 +30807,80 @@ export interface operations {
             };
         };
     };
+    update_bad_check_route_check_cashing_bad_checks__bad_check_id__put: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                bad_check_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportBadCheckBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BadCheckDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_bad_check_route_check_cashing_bad_checks__bad_check_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                bad_check_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     add_bad_check_payment_route_check_cashing_bad_checks__bad_check_id__payments_post: {
         parameters: {
             query?: never;
@@ -30703,6 +30902,77 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BadCheckDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_bad_check_payment_route_check_cashing_bad_checks__bad_check_id__payments__payment_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                bad_check_id: number;
+                payment_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BadCheckDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    undo_write_off_route_check_cashing_bad_checks__bad_check_id__undo_write_off_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                bad_check_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -30870,6 +31140,80 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CheckReviewResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_check_route_check_cashing_checks__check_id__put: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                check_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditCheckBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashedCheckResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_check_route_check_cashing_checks__check_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                check_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
                 };
             };
             /** @description Validation Error */
@@ -31115,6 +31459,41 @@ export interface operations {
             };
         };
     };
+    delete_company_route_check_cashing_companies__company_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                company_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     company_activity_route_check_cashing_companies__company_id__activity_get: {
         parameters: {
             query?: never;
@@ -31335,6 +31714,45 @@ export interface operations {
             };
         };
     };
+    correct_ctr_filing_route_check_cashing_ctrs__ctr_id__filing_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                ctr_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckCtrFileBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckCtrResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_customers_route_check_cashing_customers_get: {
         parameters: {
             query?: {
@@ -31476,6 +31894,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CheckCustomerResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_customer_route_check_cashing_customers__customer_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                customer_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
                 };
             };
             /** @description Validation Error */

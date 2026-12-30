@@ -48,7 +48,8 @@ export const RESOURCE_ACTIONS: Record<string, string[]> = {
   // Check cashing: no delete (a check is voided, never deleted).
   // "Manage check cashing" — fees, block / trust, settings — is one
   // switch, Admin by default.
-  check_cashing: ["create", "read", "update"],
+  check_cashing: ["create", "read", "update", "delete"],
+  check_cashing_checks: ["read", "update", "delete"],
   check_cashing_manage: ["update"],
   // Every store capability its own box (owner, 2026-12-02); the
   // server's RBAC_RESOURCE_ACTIONS. Roles & access has all four.

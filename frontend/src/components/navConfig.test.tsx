@@ -67,7 +67,7 @@ describe("filterNavForRole → section-hub resolution", () => {
     // An Admin holds the store's numbers on the dashboard, where the
     // Monthly P&L opens: no Reports menu for them.
     const groups = filterNavForRole(
-      "admin", ["reports.read", "check_cashing.read", "dashboard_overview.read"],
+      "admin", ["reports.read", "check_cashing.read", "check_cashing_checks.read", "dashboard_overview.read"],
       ["module_day_close", CHECK_DESK_FLAG],
     );
     const items = (title: string) =>

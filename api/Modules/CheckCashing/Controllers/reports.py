@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 from api.Core.Clock import resolve_period, store_local_today
 from api.Core.Database import get_db
 from api.Modules.Auth.Controllers import get_principal
-from api.Modules.CheckCashing.Controllers import _scope, _store_names
+from api.Modules.CheckCashing.Controllers import CHECKS, _scope, _store_names
 from api.Modules.CheckCashing.Requests import (
     CheckReportBadChecks,
     CheckReportDayRow,
@@ -58,7 +58,7 @@ def _party(p: Party) -> CheckReportPartyRow:
 def _report_stores(db: Session, claims: dict[str, Any]) -> tuple[list[int], int]:
     """The stores the caller may report on (check cashing on in each),
     and the store whose calendar decides "today"."""
-    sid = _scope(db, claims, "read")
+    sid = _scope(db, claims, "read", CHECKS)
     return [s for s in umbrella(db, sid) if module_enabled(db, s)], sid
 
 

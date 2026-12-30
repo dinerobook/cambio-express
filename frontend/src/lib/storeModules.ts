@@ -34,7 +34,8 @@ export const STORE_MODULE_GROUPS: StoreModuleGroup[] = [
     title: "perm.groupMsb",
     resources: [
       "transfers", "customers", "batches", "return_checks",
-      "daily_book", "day_lock", "check_cashing", "check_cashing_manage",
+      "daily_book", "day_lock", "check_cashing", "check_cashing_checks",
+      "check_cashing_manage",
       "money_services", "tv_display",
     ],
     features: ["module_money_services", "check_desk", "addon_tv_display"],

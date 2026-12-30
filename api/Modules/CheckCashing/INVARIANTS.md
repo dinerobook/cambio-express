@@ -16,14 +16,23 @@
 
 | Right | Who by default | Allows |
 |---|---|---|
-| `check_cashing.read` | Admin, employee | Lists, profiles, settings (read) |
+| `check_cashing.read` | Admin, employee | Customers, companies, their profiles with the latest checks, one bad check, settings (read) |
 | `check_cashing.create` | Admin, employee | Add a customer or company; cash a check or save it as not accepted; record a bad check payment |
 | `check_cashing.update` | Admin, employee | Edit a profile, add / edit / remove an ID |
-| `check_cashing_manage.update` | Admin | Settings; block or trust; an own fee on a customer or company; approve a check that needs a manager; void a check; mark a bad check; write one off |
+| `check_cashing.delete` | Admin | Delete a customer or company for good |
+| `check_cashing_checks.read` | Admin, employee | The lists of every check and bad check, and the report |
+| `check_cashing_checks.update` | Admin | Correct a check or a bad check; undo a write-off |
+| `check_cashing_checks.delete` | Admin | Delete a check, a bad check or one of its payments for good |
+| `check_cashing_manage.update` | Admin | Settings; CTRs and the whole SSN; block or trust; an own fee on a customer or company; approve a check that needs a manager; void a check; mark a bad check; write one off |
 
-- `check_cashing` has no `delete` (a check is voided, never deleted;
-  merge comes later). Both resources are in
-  `LATER_RESOURCES` so existing databases get their defaults once.
+- **The Admin may correct or delete anything, and a delete is
+  permanent; everyone else gets only the boxes the Admin ticks**
+  (owner, 2026-12-30). The one thing that stays is what the law keeps
+  (see "Correct and delete").
+- All three resources are in `LATER_RESOURCES` so existing databases
+  get their defaults once. `check_cashing_checks` was split off on
+  2026-12-30: a role that held any `check_cashing` box got its View
+  once (`split_resources.py`), so nobody lost a list.
 - The manage switch is checked only when a value it owns **changes**:
   a cashier saving a blocked customer's new phone number, status and fee
   untouched, needs no manage right.
@@ -101,6 +110,40 @@ One `msb_cashed_check` row per check brought to the counter, status
   umbrella has more than one; the latest 15 checks of every status. A
   cross-DineroBook network count needs the owner's go-ahead first.
 
+## Correct and delete
+
+`Services/corrections.py` (checks, customers, companies) and
+`Services/bad_checks.py`; routes in `Controllers/corrections.py`.
+
+- **A check** (`PUT` / `DELETE /checks/{id}`): any status, any day,
+  only at the store that cashed it (a linked store looks). Customer,
+  company, number, check date, amount and fee; the cash is worked out
+  again and today's review is not run. Deleting takes its pictures and
+  its bad check along. The void (same day, with a reason) stays for
+  whoever has no delete.
+- **A bad check** (`PUT` / `DELETE /bad-checks/{id}`): what the marking
+  asked is corrected, or the marking is deleted and the check stays
+  `cashed`. What is owed follows the check's amount and the fee, never
+  below what was paid back, and the status follows it. A write-off is
+  undone (`undo-write-off`); a payment typed wrong is removed by the
+  store that took it or the one that cashed the check.
+- **Money paid back is never dropped by itself**: a bad check with
+  payments, or its check, is deleted only after the payments (409), the
+  same rule as Returned checks.
+- **A customer or company with checks** cannot be deleted (409 with the
+  count): delete or move the checks first, or block them.
+- **A filed CTR stays** for five years (31 CFR 1010.306(a)(2),
+  1010.430; `FILED_KEEP_YEARS`): its checks keep their customer and
+  money and are not deleted, no check moves onto that customer's day,
+  and the customer stays (409 naming the filing). Number, check date
+  and company are still corrected. A report not filed yet just follows
+  (`ctr.sync`). This has no override: the store would be breaking the
+  law, not fixing a mistake.
+- **Every one is audited with what it was** (old → new, or the facts of
+  what was deleted): the audit row is all that is left.
+- The SPA shows Edit and Delete from `can_edit` / `can_delete` on the
+  row (the box and the store); a refusal shows in the popup.
+
 ## Bad checks
 
 A cashed check the bank sent back. One `msb_bad_check` row per cashed
@@ -165,7 +208,9 @@ saves the BSA ID back; direct filing later).
   `not_needed` if a void takes it under, never touched once `filed`.
 - **Filing** (`POST /ctrs/{id}/file`, manager): the 14-digit BSA ID
   from FinCEN's acknowledgement and the filed date (between the day
-  and today); only a `to_file` report; then it locks.
+  and today); only a `to_file` report; then it locks. A BSA ID or date
+  typed wrong is corrected (`PUT /ctrs/{id}/filing`, manager); a filed
+  report never goes back to `to_file`.
 - **The SSN / ITIN** is encrypted at rest (Fernet,
   `Services/pii.py`, key `CHECK_PII_KEY`, else `SECRET_KEY`); only the
   last four show (`•••-••-1234`). The whole number shows only to a
@@ -188,7 +233,8 @@ saves the BSA ID back; direct filing later).
 - **Checks** (`/check-cashing/checks`, a desk page): every check of the
   umbrella, today by default; `GET /checks` takes a store-day range
   (`from`, `to`) and a live search on customer, company or check number
-  (two characters at least). The period's totals sit on top.
+  (two characters at least). The period's totals sit on top, for
+  whoever also has Reports. A row opens the check.
 - **The report** (`GET /check-cashing/report?from=&to=&store_id=`,
   `Services/reports.py`, read only): cashed / not accepted / voided
   counts, amount, fees and cash paid out, each store, each day, the five
@@ -198,7 +244,8 @@ saves the BSA ID back; direct filing later).
 - **Any device** (owner, 2026-11-11: owners read it on their phones):
   the report is the one check cashing route besides the device routes
   without `require_check_device`. It changes nothing and shows no ID
-  numbers or pictures. Same module switch and `check_cashing.read`;
+  numbers or pictures. Same module switch, `check_cashing_checks.read`
+  and `reports.read`;
   the Accountant is refused. Only stores with check cashing on are in
   it; `store_id` must be one of them (403).
 - **Who**: an Admin or cashier with the read right sees their umbrella
@@ -369,6 +416,9 @@ Every change writes an operator-audit row: `create_check_customer`,
 `update_check_cashing_settings`, `cash_check`, `decline_check`,
 `void_check`, `report_bad_check`, `add_bad_check_payment`,
 `write_off_bad_check`, `add_check_customer_picture`,
+`update_check`, `delete_check`, `update_bad_check`, `delete_bad_check`,
+`delete_bad_check_payment`, `undo_bad_check_write_off`,
+`correct_check_ctr`, `delete_check_customer`, `delete_check_company`,
 `update_check_customer_ctr` (summary: type and masked number when a
 new one was typed), `reveal_check_customer_tin`, `file_check_ctr`, `activate_check_device` (summary names the computer it
 replaces), `switch_off_check_device`; the platform's

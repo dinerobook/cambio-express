@@ -25,6 +25,7 @@ const api = vi.hoisted(() => ({
   useCtrs: vi.fn(),
   useCtr: vi.fn(),
   fileCtr: vi.fn(),
+  correctCtrFiling: vi.fn(),
   saveCtrDetails: vi.fn(),
   revealTin: vi.fn(),
 }));
@@ -225,6 +226,19 @@ describe("the Compliance page", () => {
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText(/Filed with BSA ID 31000123456789/)).toBeInTheDocument();
     expect(within(dialog).queryByLabelText("BSA ID")).not.toBeInTheDocument();
+
+    // A BSA ID typed wrong is corrected; the report stays filed.
+    api.correctCtrFiling.mockResolvedValue({ ctr: report() });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Correct the filing" }));
+    const box = within(dialog).getByLabelText("BSA ID");
+    expect(box).toHaveValue("31000123456789");
+    await userEvent.clear(box);
+    await userEvent.type(box, "31000999999999");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(api.correctCtrFiling).toHaveBeenCalledWith(9, {
+      bsa_id: "31000999999999", filed_on: "2026-11-14",
+    }));
+    expect(api.fileCtr).not.toHaveBeenCalled();
   });
 
   it("is in Spanish", async () => {

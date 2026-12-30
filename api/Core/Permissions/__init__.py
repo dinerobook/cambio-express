@@ -49,6 +49,10 @@ RBAC_RESOURCES = [
     "users", "time_clock", "return_checks",
     "day_close", "catalog", "day_lock", "bank_dismiss",
     "check_cashing", "check_cashing_manage",
+    # Checks already cashed: the list and its totals, correcting one,
+    # deleting one (owner, 2026-12-30). The list opened with
+    # ``check_cashing``, so whoever cashes checks saw every check.
+    "check_cashing_checks",
     # Every store capability its own box (owner, 2026-12-02 and
     # 2026-12-04): what used to ride on a broader area or on the
     # role. ``split_resources`` copied each holder's old access over
@@ -106,12 +110,13 @@ RBAC_RESOURCE_ACTIONS: dict[str, list[str]] = {
     # "Dismiss bank transactions" (already handled, leave them).
     # Admin by default; employees only when an admin grants it.
     "bank_dismiss": ["update"],
-    # Check cashing (new module, behind ``check_desk``): no delete
-    # yet — a cashed check is voided, never deleted, and merge comes
-    # later. "Manage check cashing" — fees, block / trust, settings —
-    # is a single switch, Admin by default.
-    "check_cashing": ["create", "read", "update"],
+    # Check cashing (behind ``check_desk``). Delete = a customer or a
+    # company nobody has a check for. "Manage check cashing" — fees,
+    # block / trust, settings — is a single switch, Admin by default.
+    "check_cashing": ["create", "read", "update", "delete"],
     "check_cashing_manage": ["update"],
+    # Cashed checks: adding one is ``check_cashing.create``.
+    "check_cashing_checks": ["read", "update", "delete"],
     # Add (and import), edit and delete departments; the list itself
     # is read with Day close / Price book. Delete is off for a store's
     # Admin until the platform turns it on (owner, 2026-12-10,
@@ -201,6 +206,9 @@ RBAC_DEFAULTS: dict[str, list[str]] = {
         # fee, block / trust and settings stay with the Admin
         # (check_cashing_manage).
         "check_cashing.create", "check_cashing.read", "check_cashing.update",
+        # They see the checks list as before it was a box; correcting
+        # and deleting a cashed check is the Admin's until ticked.
+        "check_cashing_checks.read",
         # Anyone at the store could file and follow a ticket before
         # it was a box; changing its status stays with the Admin.
         "support_tickets.create", "support_tickets.read",

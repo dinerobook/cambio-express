@@ -52,6 +52,13 @@ def bad_checks_for(db: Session, check_ids: list[int]) -> dict[int, BadCheck]:
     }
 
 
+def _check_return_date(check: CashedCheck, returned_on: date, today: date) -> None:
+    if returned_on > today or returned_on < check.store_day:
+        raise CheckCashingConflictError(
+            "The return date must be between the day the check was cashed and today.",
+        )
+
+
 def report(
     db: Session, store_id: int, check_id: int, *, user_id: int, reason: str,
     returned_on: date, fee_cents: int, note: str, today: date,
@@ -64,10 +71,7 @@ def report(
         raise CheckCashingConflictError("Only a cashed check can be a bad check.")
     if db.query(BadCheck.id).filter_by(cashed_check_id=check.id).first():
         raise CheckCashingConflictError("This check is already a bad check.")
-    if returned_on > today or returned_on < check.store_day:
-        raise CheckCashingConflictError(
-            "The return date must be between the day the check was cashed and today.",
-        )
+    _check_return_date(check, returned_on, today)
     row = BadCheck(
         store_id=store_id, cashed_check_id=check.id, reason=reason,
         returned_on=returned_on, fee_cents=fee_cents,
@@ -122,6 +126,98 @@ def write_off(
     row.closed_at = utc_now()
     db.flush()
     return row
+
+
+def _settle(row: BadCheck) -> None:
+    """Open or paid, from what is left; a write-off stays one."""
+    if row.status == "written_off":
+        return
+    paid = balance(row) == 0
+    if paid != (row.status == "paid"):
+        row.status = "paid" if paid else "open"
+        row.closed_at = utc_now() if paid else None
+
+
+def set_owed(row: BadCheck, check_cents: int, fee_cents: int) -> None:
+    """The check's amount or the returned-check fee was corrected."""
+    owed = check_cents + fee_cents
+    if owed < int(row.paid_cents or 0):
+        raise CheckCashingConflictError(
+            f"The customer already paid back ${int(row.paid_cents) / 100:,.2f}. "
+            "Remove a payment first.",
+        )
+    row.fee_cents, row.owed_cents = fee_cents, owed
+    _settle(row)
+
+
+def _own(db: Session, store_id: int, bad_check_id: int) -> BadCheck:
+    """A bad check the caller's store may correct: its own."""
+    return get_bad_check(db, [store_id], bad_check_id)
+
+
+def correct(
+    db: Session, store_id: int, bad_check_id: int, *, reason: str,
+    returned_on: date, fee_cents: int, note: str, today: date,
+) -> BadCheck:
+    """Fix what was typed when the check was marked."""
+    row = _own(db, store_id, bad_check_id)
+    _check_return_date(row.check, returned_on, today)
+    set_owed(row, int(row.check.amount_cents), fee_cents)
+    row.reason, row.returned_on, row.note = reason, returned_on, note.strip()
+    db.flush()
+    return row
+
+
+def undo_write_off(db: Session, store_id: int, bad_check_id: int) -> BadCheck:
+    """Written off by mistake: the customer owes it again."""
+    row = _own(db, store_id, bad_check_id)
+    if row.status != "written_off":
+        raise CheckCashingConflictError("This bad check is not written off.")
+    row.status, row.write_off_note = "open", ""
+    row.written_off_by = row.closed_at = None
+    _settle(row)
+    db.flush()
+    return row
+
+
+def delete_payment(
+    db: Session, store_id: int, store_ids: list[int], bad_check_id: int,
+    payment_id: int,
+) -> tuple[BadCheck, int]:
+    """Take a mistyped payment off, at the store that took it or the
+    one that cashed the check. What it paid is owed again."""
+    row = get_bad_check(db, store_ids, bad_check_id)
+    payment = db.get(BadCheckPayment, payment_id)
+    if payment is None or payment.bad_check_id != row.id:
+        raise CheckCashingNotFoundError("Payment not found")
+    if store_id not in (payment.store_id, row.store_id):
+        raise CheckCashingConflictError(
+            "Remove this payment at the store that took it.",
+        )
+    cents = int(payment.amount_cents)
+    row.paid_cents = int(row.paid_cents or 0) - cents
+    row.payments.remove(payment)
+    db.delete(payment)
+    _settle(row)
+    db.flush()
+    return row, cents
+
+
+def delete(db: Session, store_id: int, bad_check_id: int) -> BadCheck:
+    """The check did not come back after all. Payments go first: they
+    are money that came in."""
+    row = _own(db, store_id, bad_check_id)
+    remove(db, row)
+    return row
+
+
+def remove(db: Session, row: BadCheck) -> None:
+    if row.payments:
+        raise CheckCashingConflictError(
+            "This bad check has payments. Remove the payments first.",
+        )
+    db.delete(row)
+    db.flush()
 
 
 @dataclass

@@ -41,6 +41,7 @@ const api = vi.hoisted(() => ({
   useCheckCompany: vi.fn(),
   createCheckCompany: vi.fn(),
   updateCheckCompany: vi.fn(),
+  deleteCheckParty: vi.fn(),
   useCheckActivity: vi.fn(),
   voidCheck: vi.fn(),
   uploadCheckPicture: vi.fn(),
@@ -52,7 +53,9 @@ vi.mock("../api/checkCashing", async (importOriginal) => ({
   ...api,
 }));
 
-const CASHIER = ["check_cashing.create", "check_cashing.read", "check_cashing.update"];
+const CASHIER = [
+  "check_cashing_checks.read", "check_cashing.create", "check_cashing.read", "check_cashing.update",
+];
 const MANAGER = [...CASHIER, "check_cashing_manage.update"];
 
 function signIn(permissions: string[]) {
@@ -105,7 +108,7 @@ const cashedRow = {
   customer_id: 7, customer_name: "Ana Ruiz", company_id: 3, company_name: "Acme Payroll",
   check_number: "1001", check_date: null, amount: 500, fee: 10, cash: 490,
   status: "cashed" as const, reason: "", void_reason: "", cashier_name: "Admin",
-  warnings: [], approved: false, can_void: true,
+  warnings: [], approved: false, can_void: true, can_edit: false, can_delete: false,
 };
 
 const activity = {
@@ -171,6 +174,9 @@ describe("check cashing sidebar and route rights", () => {
     expect(checkNav("employee", CASHIER, ["check_desk"]))
       .toEqual(["Cash a check", "Checks", "Customers", "Companies", "Bad checks", "Devices"]);
     expect(checkNav("employee", [], ["check_desk"])).toEqual([]);
+    // Without "Cashed checks" they still cash, and see no list of checks.
+    expect(checkNav("employee", CASHIER.slice(1), ["check_desk"]))
+      .toEqual(["Cash a check", "Customers", "Companies", "Devices"]);
   });
 
   it("gives the back office one link into check cashing and none of its pages", () => {
@@ -362,9 +368,8 @@ describe("customer profile", () => {
   it("voids a check the same day after asking why", async () => {
     api.voidCheck.mockResolvedValue({ check: { ...cashedRow, status: "voided" } });
     renderRoute(<CheckCustomerForm />, at);
-    const voids = screen.getAllByRole("button", { name: "Void" });
-    expect(voids).toHaveLength(1);
-    await userEvent.click(voids[0]);
+    await userEvent.click(screen.getAllByRole("button", { name: /^Open the/ })[0]);
+    await userEvent.click(await screen.findByRole("button", { name: "Void" }));
     const dialog = await screen.findByRole("dialog");
     await userEvent.click(within(dialog).getByRole("button", { name: "Void" }));
     expect(within(dialog).getByText("Say why you void this check.")).toBeInTheDocument();
@@ -408,11 +413,44 @@ describe("customer profile", () => {
     expect(within(await screen.findByRole("dialog")).getByRole("img", { name: "Customer photo" }))
       .toHaveAttribute("src", "blob:picture");
     await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Close" }));
-    await userEvent.click(screen.getByRole("button", { name: "Pictures" }));
+    await userEvent.click(screen.getByRole("button", { name: /^Open the/ }));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByRole("img", { name: "Front of the check" })).toBeInTheDocument();
     expect(within(dialog).getByRole("img", { name: "Back of the check" })).toBeInTheDocument();
     expect(api.useCheckPictureBlob).toHaveBeenCalledWith(85);
+  });
+
+  it("deletes the customer for good only with the box, after asking", async () => {
+    renderRoute(<CheckCustomerForm />, at).unmount();
+    expect(screen.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
+    signIn([...CASHIER, "check_cashing.delete"]);
+    api.deleteCheckParty
+      .mockRejectedValueOnce(new ApiError(409, "This customer has 2 checks.", {}))
+      .mockResolvedValueOnce({ ok: true });
+    renderRoute(<CheckCustomerForm />, at);
+    await userEvent.click(screen.getByRole("button", { name: "Delete" }));
+    const dialog = await screen.findByRole("dialog", { name: "Delete Ana Ruiz for good?" });
+    expect(api.deleteCheckParty).not.toHaveBeenCalled();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+    expect(await within(dialog).findByText("This customer has 2 checks.")).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+    expect(await screen.findByText("Navigated to /check-cashing/customers")).toBeInTheDocument();
+    expect(api.deleteCheckParty).toHaveBeenLastCalledWith("customers", 7);
+  });
+
+  it("deletes a company the same way", async () => {
+    signIn(["check_cashing.read", "check_cashing.delete"]);
+    api.useCheckCompany.mockReturnValue(ok({ company }));
+    api.deleteCheckParty.mockResolvedValue({ ok: true });
+    renderRoute(<CheckCompanyForm />, {
+      path: "/check-cashing/companies/:id", at: "/check-cashing/companies/3",
+    });
+    expect(screen.queryByRole("button", { name: "Save changes" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Delete" }));
+    const dialog = await screen.findByRole("dialog", { name: "Delete Acme Payroll for good?" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+    expect(await screen.findByText("Navigated to /check-cashing/companies")).toBeInTheDocument();
+    expect(api.deleteCheckParty).toHaveBeenCalledWith("companies", 3);
   });
 
   it("is view only without the edit right", () => {

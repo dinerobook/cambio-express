@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
 import {
+  correctCtrFiling,
   CTR_STATUS_TONES, ctrFieldLabel, ctrStatusLabel, fetchCtrsPage, fileCtr,
   idTypeLabel, useCtr, useCtrs, type CtrListQuery, type CtrRow,
 } from "../api/checkCashing";
@@ -198,10 +199,12 @@ function CtrModal({ id, onClose }: { id: number | null; onClose: () => void }) {
   const [filedOn, setFiledOn] = useState(todayIso());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // A filed report whose BSA ID or date is being corrected.
+  const [fixing, setFixing] = useState(false);
   const ctr = detail.data?.ctr;
 
   function close() {
-    setBsaId(""); setFiledOn(todayIso()); setError(null);
+    setBsaId(""); setFiledOn(todayIso()); setError(null); setFixing(false);
     onClose();
   }
 
@@ -209,10 +212,11 @@ function CtrModal({ id, onClose }: { id: number | null; onClose: () => void }) {
     if (!ctr) return;
     setBusy(true); setError(null);
     try {
-      await fileCtr(ctr.row.id, { bsa_id: bsaId, filed_on: filedOn });
+      const save = fixing ? correctCtrFiling : fileCtr;
+      await save(ctr.row.id, { bsa_id: bsaId, filed_on: filedOn });
       await queryClient.invalidateQueries({ queryKey: ["check-cashing"] });
       toast({ message: t("checkCashing.ctrFiledSaved"), tone: "success" });
-      setBsaId("");
+      setBsaId(""); setFixing(false);
     } catch (err) {
       setError(apiErrorMessage(err, t("checkCashing.ctrFileFailed")));
     } finally {
@@ -328,16 +332,30 @@ function CtrModal({ id, onClose }: { id: number | null; onClose: () => void }) {
           </tbody>
         </Table>
 
-        {row.status === "filed" ? (
+        {row.status === "filed" && !fixing ? (
+          <>
           <Alert tone="success">
             {t("checkCashing.ctrFiledLine", {
               bsa: row.bsa_id, day: row.filed_on ? formatDate(row.filed_on) : "",
               by: ctr.filed_by || "—",
             })}
           </Alert>
-        ) : row.status === "to_file" ? (
+            <div>
+              <Button
+                type="button" tone="secondary" size="sm"
+                onClick={() => {
+                  setBsaId(row.bsa_id); setFiledOn(row.filed_on ?? todayIso()); setFixing(true);
+                }}
+              >
+                {t("checkCashing.ctrCorrect")}
+              </Button>
+            </div>
+          </>
+        ) : row.status === "to_file" || fixing ? (
           <>
-            <SectionTitle tip={t("checkCashing.ctrMarkFiledTip")}>{t("checkCashing.ctrMarkFiled")}</SectionTitle>
+            <SectionTitle tip={t("checkCashing.ctrMarkFiledTip")}>
+              {t(fixing ? "checkCashing.ctrCorrect" : "checkCashing.ctrMarkFiled")}
+            </SectionTitle>
             <p className={styles.note}>{t("checkCashing.ctrMarkFiledHint")}</p>
             <div className={styles.fieldGrid}>
               <Field label={t("checkCashing.bsaId")}>
@@ -357,7 +375,7 @@ function CtrModal({ id, onClose }: { id: number | null; onClose: () => void }) {
                 disabled={busy || bsaId.length !== 14 || !filedOn}
                 onClick={() => { void markFiled(); }}
               >
-                {t("checkCashing.ctrMarkFiled")}
+                {t(fixing ? "common.save" : "checkCashing.ctrMarkFiled")}
               </Button>
             </div>
           </>

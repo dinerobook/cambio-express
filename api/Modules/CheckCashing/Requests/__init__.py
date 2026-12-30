@@ -420,6 +420,9 @@ class CashedCheckRow(BaseModel):
     bad_check: BadCheckBrief | None = None
     # A manager, at the store that cashed it, while it is not one yet.
     can_report_bad: bool = False
+    # check_cashing_checks.update / .delete, at the store that took it.
+    can_edit: bool = False
+    can_delete: bool = False
 
 
 class CashedCheckResponse(BaseModel):
@@ -435,6 +438,18 @@ class CashedCheckListResponse(BaseModel):
     total: int
     page: int
     total_pages: int
+
+
+class EditCheckBody(BaseModel):
+    """Correct a check brought to the counter."""
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
+    customer_id:  int = Field(..., ge=1)
+    company_id:   int = Field(..., ge=1)
+    check_number: str = Field("", max_length=20)
+    check_date:   date | None = None
+    amount:       float = Field(..., gt=0, le=MAX_MONEY)
+    fee:          float = Field(0, ge=0, le=MAX_MONEY)
 
 
 class VoidCheckBody(BaseModel):
@@ -569,6 +584,7 @@ class BadCheckPaymentRow(BaseModel):
     note: str
     store_name: str
     taken_by: str
+    can_delete: bool = False
 
 
 class BadCheckDetailResponse(BaseModel):
@@ -580,6 +596,10 @@ class BadCheckDetailResponse(BaseModel):
     # check_cashing.create while open; a manager writes off.
     can_pay: bool
     can_write_off: bool
+    # check_cashing_checks.update / .delete, at the store that cashed
+    # it; undoing a write-off is a correction.
+    can_edit: bool = False
+    can_delete: bool = False
 
 
 # ── Checks and reports ─────────────────────────────────────
