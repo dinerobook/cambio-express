@@ -148,7 +148,8 @@ export function InvoiceLines({
     const at = document.activeElement?.closest<HTMLElement>("[data-line]")?.dataset.line;
     const was = before?.lines.find((l) => l.key === at);
     if (before && was) {
-      // The price in its box is of its whole price group.
+      // The price in its box is of its whole price group. (The box itself,
+      // put back by the scanner, says the same.)
       const back = withPrice(now.current, was, priceNow(was), before.lines)
         .map((l) => (l.key === at ? was : l));
       // A new item came in and went back: it is one item on both lines.
@@ -179,7 +180,7 @@ export function InvoiceLines({
       },
     }));
   }, [put, toast]);
-  // The lines as they were when the cursor came into the box it is in.
+  // The lines as they were when the cursor last came into a box.
   const inBox = useRef<LineDraft[] | undefined>(undefined);
   const actions: LineActions = useMemo(() => ({
     patch: (key, change) =>
@@ -335,7 +336,6 @@ export function InvoiceLines({
           <ol
             ref={list} className={styles.list}
             onFocus={() => { inBox.current = now.current; }}
-            onBlur={() => { inBox.current = undefined; }}
           >
             {shown.map((line) => (
               <InvoiceLine
