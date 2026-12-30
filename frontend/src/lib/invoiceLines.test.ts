@@ -152,7 +152,9 @@ describe("a code the store does not sell", () => {
   });
 
   it("can be for store use instead: the money stays, the code goes", () => {
-    const line = asStoreUse(withTotal(addScan([], unknown(), false, 2)[0], 9));
+    const fresh = { ...addScan([], unknown(), false, 2)[0], departmentId: 7, price: 3 };
+    const line = asStoreUse(withTotal(fresh, 9));
+    expect(line).toMatchObject({ departmentId: null, price: 0 });
     // Two cases came, whatever a case of bags holds.
     expect(lineBody(line)).toEqual({
       item_id: null, description: "070000000012", new_code: "",
@@ -161,6 +163,11 @@ describe("a code the store does not sell", () => {
       unit_cost: 4.5, line_total: 9,
     });
     expect(needsCaseSize(line)).toBe(false);
+    // A UPC scanned into the case box went with it: nothing asks for a box
+    // that is not there any more.
+    const scannedIn = withCaseSize(fresh, "070000000012");
+    expect(lineProblem(scannedIn)).toBe("caseSize");
+    expect(lineProblem(asStoreUse(scannedIn))).toBeNull();
     // Only what is no item is for store use: an item never says so.
     expect(lineBody({ ...cola(), storeUse: true }).store_use).toBe(false);
     expect(lineBody(chargeLine(false))).toMatchObject({ store_use: false, buy_unit: "each" });

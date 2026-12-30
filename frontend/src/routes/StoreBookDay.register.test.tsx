@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
@@ -251,7 +251,8 @@ describe("Store daily book: Cash purchases", () => {
     await show(day(115_100, 100_000, 115_100));
     expect(screen.getByText("Register $1,000.00")).toBeInTheDocument();
     expect(screen.queryByRole("img", { name: "Different from the register." })).toBeNull();
-    expect(screen.queryByText(/1 line changed/)).toBeNull();
+    expect(screen.queryByText("1 changed by hand")).toBeNull();
+    expect(screen.getByText("Matches the register")).toBeInTheDocument();
     expect(uses()).toEqual(["Use: Register $1,000.00"]);
   });
 
@@ -259,11 +260,34 @@ describe("Store daily book: Cash purchases", () => {
     await show(day(90_000, 100_000, 115_100));
     expect(screen.getByRole("img", { name: "Different from the register." })).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "Different." })).toBeInTheDocument();
+    expect(screen.getByText("1 changed by hand")).toBeInTheDocument();
     updateStoreBookDay.mockResolvedValue(day(115_100, 100_000, 115_100));
     await userEvent.click(screen.getByRole("button", { name: /^Use: 2 cash invoices/ }));
     await waitFor(() => expect(updateStoreBookDay).toHaveBeenCalledWith(
       DAY, { values: { [LINE]: 115_100 } },
     ));
+  });
+
+  it("taking $0.00 is a typed 0 only where something else would be there by itself", async () => {
+    // Two invoices, one of them given back: together nothing.
+    await show(day(90_000, null, 0));
+    updateStoreBookDay.mockResolvedValue(day(0, null, 0));
+    await userEvent.click(screen.getByRole("button", { name: /^Use: 2 cash invoices/ }));
+    await waitFor(() => expect(updateStoreBookDay).toHaveBeenLastCalledWith(
+      DAY, { values: { [LINE]: null } },
+    ));
+    cleanup();
+    await show(day(90_000, 100_000, 0));
+    updateStoreBookDay.mockResolvedValue(day(0, 100_000, 0, { typed_zeros: [LINE] }));
+    await userEvent.click(screen.getByRole("button", { name: /^Use: 2 cash invoices/ }));
+    await waitFor(() => expect(updateStoreBookDay).toHaveBeenLastCalledWith(
+      DAY, { values: { [LINE]: 0 } },
+    ));
+  });
+
+  it("the box is described by both figures under it", async () => {
+    const box = await show(day(115_100, 100_000, 115_100));
+    expect(box).toHaveAccessibleDescription(/\$1,000\.00.*2 cash invoices \$1,151\.00/);
   });
 
   it("emptied it takes what comes by itself; a 0 is typed, also before anything came", async () => {

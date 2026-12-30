@@ -5,7 +5,7 @@ whole of the money (owner, 2026-12-29).
 The Daily book's Cash purchases keeps the whole invoice paid from the
 register; only this statement splits it.
 """
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 
@@ -56,6 +56,23 @@ def _invoice(sid, *lines, on=D, tax=0, verified=True, register=False, paid=None)
     follow_invoices(db.session, sid, was=[], now=[cash_part(invoice)])
     db.session.commit()
     return invoice
+
+
+def _minutes_ago(minutes, *rows):
+    """When these were written down, one after the other: a computer's
+    clock may give two of them the same moment."""
+    for row in rows:
+        when = utc_now() - timedelta(minutes=minutes)
+        for name in ("created_at", "first_verified_at", "updated_at"):
+            if hasattr(row, name):
+                setattr(row, name, when)
+    db.session.commit()
+
+
+def _figure(sid, key):
+    from api.Modules.RetailPL.Models import RetailPLFigure
+    return db.session.query(RetailPLFigure).filter_by(
+        store_id=sid, key=key).one()
 
 
 def _type(sid, cents, day=D):
@@ -233,6 +250,118 @@ def test_a_figure_changed_before_the_mark_does_not_count_it_twice():
         assert _pl(sid).expenses_cents == 2_500
         _change(sid, "store_use", None)
         assert _pl(sid).expenses_cents == 2_000
+
+
+@pytest.mark.parametrize("register, key", [(False, "invoices"), (True, LINE)])
+def test_new_store_use_takes_nothing_off_a_changed_figure(register, key):
+    """November's goods were changed to 130.00 by hand; bags of 20.00
+    come later, on a paper of their own. They were never in the 130.00."""
+    with db_session():
+        sid = _store(f"use-new-{register}")
+        first = _invoice(sid, _good(10_000), _own(2_000), register=register)
+        _change(sid, key, 13_000)
+        _minutes_ago(20, first)
+        _minutes_ago(10, _figure(sid, key))
+        assert (_pl(sid).cost_cents, _pl(sid).expenses_cents) == (13_000, 2_000)
+        _invoice(sid, _own(2_000), register=register, on=date(2026, 11, 12))
+        pl = _pl(sid)
+        assert (pl.cost_cents, pl.expenses_cents) == (13_000, 4_000)
+        # Said again, the figure is what is said now.
+        _change(sid, key, 13_500)
+        assert (_pl(sid).cost_cents, _pl(sid).expenses_cents) == (13_500, 4_000)
+
+
+def test_the_same_figure_said_again_knows_what_came_since():
+    """130.00, a new invoice, 130.00 once more: that invoice's money is in
+    it now, so a line of it marked later comes off."""
+    from api.Modules.Catalog.Models import PurchaseInvoiceLine
+    with db_session():
+        sid = _store("use-again")
+        first = _invoice(sid, _good(10_000))
+        _change(sid, "invoices", 13_000)
+        _minutes_ago(30, first)
+        _minutes_ago(20, _figure(sid, "invoices"))
+        second = _invoice(sid, _good(2_000), on=date(2026, 11, 12))
+        _minutes_ago(10, second)
+        _change(sid, "invoices", 13_000)
+        db.session.query(PurchaseInvoiceLine).filter_by(
+            invoice_id=second.id).update({"store_use": True})
+        db.session.commit()
+        pl = _pl(sid)
+    assert (pl.cost_cents, pl.expenses_cents) == (11_000, 2_000)
+
+
+def test_an_invoice_verified_after_the_change_is_new_money_too():
+    with db_session():
+        sid = _store("use-verified-later")
+        first = _invoice(sid, _good(10_000))
+        waiting = _invoice(
+            sid, _good(500), _own(2_000), verified=False, on=date(2026, 11, 12))
+        _change(sid, "invoices", 13_000)
+        _minutes_ago(20, first, waiting)
+        _minutes_ago(10, _figure(sid, "invoices"))
+        waiting.verified_at = waiting.first_verified_at = utc_now()
+        db.session.commit()
+        pl = _pl(sid)
+    assert (pl.cost_cents, pl.expenses_cents) == (13_000, 2_000)
+
+
+def test_of_two_marked_on_one_day_only_the_known_one_comes_off():
+    """The box holds less than the day's papers: what it has of the bags
+    is the older paper's first."""
+    with db_session():
+        sid = _store("use-share")
+        first = _invoice(sid, _good(10_000), _good(2_000), register=True)
+        _change(sid, LINE, 13_000)
+        _minutes_ago(20, first)
+        _minutes_ago(10, _figure(sid, LINE))
+        from api.Modules.Catalog.Models import PurchaseInvoiceLine
+        db.session.query(PurchaseInvoiceLine).filter_by(
+            invoice_id=first.id, line_total_cents=2_000,
+        ).update({"store_use": True})
+        db.session.commit()
+        _invoice(sid, _own(3_000), register=True)
+        assert (_pl(sid).cost_cents, _pl(sid).expenses_cents) == (11_000, 5_000)
+        # 145.00 in the box: 100.00 of goods, 45.00 of the 50.00 of bags.
+        _type(sid, 14_500)
+        assert (_pl(sid).cost_cents, _pl(sid).expenses_cents) == (11_000, 4_500)
+
+
+def test_cash_counted_before_the_days_sales_is_no_gain():
+    """Cash purchases filled by itself is not the day's work yet."""
+    with db_session():
+        sid = _store("use-counted")
+        _day(sid, opening_balance=20_000, closing_cash=50_000)
+        _invoice(sid, _good(12_000), register=True)
+        assert _pl(sid).cash_over_short_cents == 0
+        # With the sales there the day is judged, the paid out in it.
+        entry = find_entry(db.session, sid, D)
+        update_entry(db.session, entry, {"taxable_sales": 42_000})
+        db.session.commit()
+        assert _pl(sid).cash_over_short_cents == 0
+        update_entry(db.session, entry, {"taxable_sales": 41_000})
+        db.session.commit()
+        assert _pl(sid).cash_over_short_cents == 1_000
+
+
+def test_two_halves_add_up_when_the_months_cash_comes_to_nothing():
+    """120.00 paid out, 120.00 given back for goods: the 20.00 of bags is
+    still an expense."""
+    with db_session():
+        sid = _store("use-nothing")
+        _invoice(sid, _good(10_000), _own(2_000), register=True)
+        _invoice(sid, _good(12_000, True), register=True, on=date(2026, 11, 20))
+        whole = _pl(sid)
+        a, b = _pl(sid, NOV[0], date(2026, 11, 15)), _pl(sid, date(2026, 11, 16), NOV[1])
+        # Nothing of the store's own: no empty line.
+        other = _store("use-nothing-at-all")
+        _invoice(other, _good(12_000), register=True)
+        _invoice(other, _good(12_000, True), register=True, on=date(2026, 11, 20))
+        empty = _pl(other)
+    assert (whole.cost_cents, whole.expenses_cents) == (-2_000, 2_000)
+    assert a.cost_cents + b.cost_cents == whole.cost_cents
+    assert a.expenses_cents + b.expenses_cents == whole.expenses_cents
+    assert (empty.cost, empty.expenses) == ([], [])
 
 
 def test_beside_the_stores_other_expenses():

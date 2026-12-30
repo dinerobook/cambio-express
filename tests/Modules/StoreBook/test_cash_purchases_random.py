@@ -53,6 +53,10 @@ class Notebook:
     rung: dict[date, int] = field(default_factory=dict)
     typed: dict[date, int] = field(default_factory=dict)
     closed: dict[date, int] = field(default_factory=dict)
+    # The store switched the line off: only a day that holds the papers'
+    # figure anyway goes on with it.
+    off: bool = False
+    follows: set[date] = field(default_factory=set)
 
     def cash(self, day: date) -> list[Bill]:
         return [b for b in self.bills.values() if b.drawer == day]
@@ -67,18 +71,40 @@ class Notebook:
     def box(self, day: date) -> int:
         if day in self.closed:
             return self.closed[day]
-        return self.typed.get(day, self.by_itself(day))
+        if day in self.typed:
+            return self.typed[day]
+        if self.off and day not in self.follows:
+            return 0
+        return self.by_itself(day)
 
-    def type(self, day: date, cents: int | None) -> None:
+    def type(self, day: date, cents: int | None, *, used: bool = False) -> None:
+        """``used``: "Use" beside the cashier's word, no number of
+        anybody's own when that is what stands there by itself."""
         self.typed.pop(day, None)
-        if cents is not None and (cents == 0 or cents != self.by_itself(day)):
+        self.follows.discard(day)
+        if cents is None:
+            return
+        if cents != self.by_itself(day) or (cents == 0 and not used):
             self.typed[day] = cents
+        elif cents:
+            self.follows.add(day)
 
     def open_again(self, day: date) -> None:
         """It keeps the number it was closed with; an empty one fills."""
         was = self.closed.pop(day)
-        if day not in self.typed and was and was != self.by_itself(day):
+        self.follows.discard(day)
+        if day in self.typed or not was:
+            return
+        if was != self.by_itself(day):
             self.typed[day] = was
+        else:
+            self.follows.add(day)
+
+    def turn_the_page(self) -> None:
+        """With the last paper gone there is nothing to go on with."""
+        self.follows = {
+            d for d in self.follows if d in self.closed or self.by_itself(d)
+        }
 
     def statement(self, first: date, last: date) -> tuple[int, int]:
         """(cost of goods, expenses)."""
@@ -139,10 +165,11 @@ def _run(seed: int, steps: int = 24) -> None:
     )
     from api.Modules.RetailPL.Services import automatic_pl
     from api.Modules.StoreBook.Services import (
-        apply_import, find_entry, get_cents, get_or_create_entry, set_lock,
-        update_entry,
+        apply_import, find_entry, get_cents, get_or_create_entry,
+        restore_original, set_lock, update_entry,
     )
     from api.Modules.StoreBook.Services.cash_purchases import cash_invoices
+    from api.Modules.StoreBook.Services.lines import update_line
     from api.Modules.Tenancy.Models import Store
 
     dice = random.Random(seed)
@@ -158,11 +185,15 @@ def _run(seed: int, steps: int = 24) -> None:
     fed = dice.random() < .6
     if fed:
         _flag_on(sid)
+    elif dice.random() < .4:
+        update_line(db.session, sid, LINE, hidden=True, user_id=None)
+        db.session.commit()
+        book.off = True
 
     for step in range(steps):
         do = dice.choice([
             "new", "new", "new", "change", "change", "pay", "verify", "delete",
-            "type", "type", "lock", *(["ring", "ring"] if fed else []),
+            "type", "type", "lock", *(["ring", "ring", "use"] if fed else []),
         ])
         day = dice.choice(DAYS)
         nth = dice.choice(list(book.bills)) if book.bills else None
@@ -222,6 +253,9 @@ def _run(seed: int, steps: int = 24) -> None:
             update_entry(
                 db.session, get_or_create_entry(db.session, sid, day), {LINE: cents})
             book.type(day, cents)
+        elif do == "use" and day in book.rung and day not in book.closed:
+            restore_original(db.session, entry, LINE)
+            book.type(day, book.rung[day], used=True)
         elif do == "lock" and entry is not None:
             if day in book.closed:
                 set_lock(db.session, entry, locked=False, user_id=None)
@@ -238,6 +272,7 @@ def _run(seed: int, steps: int = 24) -> None:
             book.rung[day] = rung
         db.session.commit()
         db.session.expire_all()
+        book.turn_the_page()
         done.append(f"{do}:{day:%m-%d}")
 
         where = (seed, step, done)

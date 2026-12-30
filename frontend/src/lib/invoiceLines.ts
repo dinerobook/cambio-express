@@ -121,11 +121,13 @@ export function stepped(line: LineDraft, by: number): LineDraft {
   return { ...line, quantity: String(Math.max(least, cents(had + by))) };
 }
 
-/** Not an item the store sells: its code goes, its money stays. */
+/** Not an item the store sells: its code goes, its money stays. How many
+ *  a case holds is the stock's question, so it goes too. */
 export function asStoreUse(line: LineDraft): LineDraft {
   return {
     ...line, itemId: null, name: line.name.trim() || line.code, code: "",
     departmentId: null, price: 0, book: NO_BOOK, storeUse: true,
+    caseSize: "",
   };
 }
 

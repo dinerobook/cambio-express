@@ -409,10 +409,13 @@ export default function StoreBookDay() {
     void save([OPENING_BALANCE]);
   }
 
-  /** What the invoices paid in cash come to, into Cash purchases. */
+  /** What the invoices paid in cash come to, into Cash purchases. A 0
+   *  that is there by itself anyway leaves the box empty: it follows
+   *  whatever arrives later. */
   function takeCashInvoices(cents: number) {
+    const register = data?.originals[CASH_PURCHASES] ?? 0;
     typeMoney(CASH_PURCHASES, centsToDollars(cents));
-    typeZero(CASH_PURCHASES, cents === 0);
+    typeZero(CASH_PURCHASES, cents === 0 && cashPurchases(register, cents) !== 0);
     void save([CASH_PURCHASES]);
   }
 
@@ -828,6 +831,7 @@ function BookRow({
 }) {
   const t = useT();
   const captionId = useId();
+  const invoicesId = useId();
   const label = storeBookLabel(field.key, field.label);
   const cents = dollarsToCents(value);
   // A line the register fills always shows its figure (0.00 when it
@@ -857,8 +861,10 @@ function BookRow({
         <MoneyInput
           aria-label={label}
           aria-describedby={
-            hasRegister || expected != null || previous != null || invoices != null
-              ? captionId : undefined
+            [
+              (hasRegister || expected != null || previous != null) && captionId,
+              invoices != null && invoicesId,
+            ].filter(Boolean).join(" ") || undefined
           }
           value={value}
           onChange={onMoney}
@@ -885,7 +891,7 @@ function BookRow({
       )}
       {invoices != null && (
         <RegisterFigure
-          id={hasRegister ? undefined : captionId}
+          id={invoicesId}
           className={styles.reg}
           value={fmtMoney2(invoices.cents / 100)}
           text={tn("sbDay.cashInvoices", invoices.count, fmtNumber, {

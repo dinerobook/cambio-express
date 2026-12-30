@@ -339,7 +339,7 @@ def test_the_routes_add_a_formula_line_and_the_day_shows_it(
     assert rows["Cards"]["category"] == "tender"
     # The register's Purchases line is the cost of goods (owner,
     # 2026-12-11: the P&L shows gross profit).
-    assert rows["Purchases"]["category"] == "cogs"
+    assert rows["Cash purchases"]["category"] == "cogs"
 
     lottery = rows["Lottery"]["key"]
     r = client.patch(f"/api/v2/storebook/{DAY_ISO}", headers=h,

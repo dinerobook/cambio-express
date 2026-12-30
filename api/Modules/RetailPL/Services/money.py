@@ -20,7 +20,7 @@ from __future__ import annotations
 import calendar
 from collections import defaultdict
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import case, func, or_
@@ -452,14 +452,20 @@ def add_invoices(
         Inv.store_id == store_id,
         Inv.invoice_date >= out.d_from, Inv.invoice_date <= out.d_to,
     )
-    used, papers = 0, 0
-    for cents, count in (
-        db.query(func.sum(_signed(InvLine)), func.count(Inv.id.distinct()))
+    # A line of an invoice counts from its first Verify; marked later, it
+    # waits to be verified again, and is no new money.
+    marked = [
+        (since, int(cents or 0)) for since, cents in
+        db.query(
+            func.coalesce(Inv.first_verified_at, Inv.created_at),
+            func.sum(_signed(InvLine)),
+        )
         .join(InvLine, InvLine.invoice_id == Inv.id)
         .filter(*shown, why == "", InvLine.store_use.is_(True))
-    ):
-        used, papers = int(cents or 0), int(count)
-    out.to_store_use["invoices"] = used
+        .group_by(Inv.id, Inv.first_verified_at, Inv.created_at)
+    ]
+    used = sum(cents for _since, cents in marked)
+    out.to_store_use["invoices"] = marked
     for reason, total, count in (
         db.query(why, func.sum(Inv.total_cents), func.count(Inv.id))
         .filter(*shown).group_by(why).order_by(why)
@@ -478,7 +484,7 @@ def add_invoices(
     if used + cash_used:
         out.expenses.append(Line(
             key=STORE_USE, name="", amount_cents=used + cash_used,
-            source="invoices", count=papers + cash_papers,
+            source="invoices", count=len(marked) + cash_papers,
         ))
 
 
@@ -506,38 +512,52 @@ def _cash_store_use(
     from api.Modules.StoreBook.Services.cash_purchases import (
         LINE, cash_invoices,
     )
-    out.to_store_use[LINE] = 0
     line = next((x for x in out.cost if x.key == LINE), None)
     if line is None:
         return 0, 0
     paid = func.coalesce(Inv.paid_on, Inv.invoice_date)
-    used = {
-        day: (int(cents or 0), int(count)) for day, cents, count in
-        db.query(paid, func.sum(_signed(InvLine)), func.count(Inv.id.distinct()))
+    marked: dict[date, list[tuple[datetime, int]]] = defaultdict(list)
+    for day, since, cents in (
+        db.query(paid, Inv.created_at, func.sum(_signed(InvLine)))
         .join(InvLine, InvLine.invoice_id == Inv.id)
         .filter(
             Inv.store_id == store_id, Inv.paid_from_register.is_(True),
             paid >= out.d_from, paid <= out.d_to,
             InvLine.store_use.is_(True),
-        ).group_by(paid)
-    }
-    if not used:
-        return 0, 0
-    whole = cash_invoices(db, store_id, out.d_from, out.d_to)
-    moved, papers = 0, 0
+        ).group_by(Inv.id, paid, Inv.created_at)
+        .order_by(Inv.created_at, Inv.id)
+    ):
+        marked[day].append((since, int(cents or 0)))
+    whole = cash_invoices(db, store_id, out.d_from, out.d_to) if marked else {}
+    moved: list[tuple[datetime, int]] = []
+    papers = 0
     for day, held in held_by_day:
-        cents, count = used.get(day, (0, 0))
-        if not cents or not held[LINE]:
+        used = sum(cents for _since, cents in marked.get(day, ()))
+        if not used or not held[LINE]:
             continue
-        goods = whole[day][0] - cents
-        part = min(max(held[LINE] - goods, min(cents, 0)), max(cents, 0))
+        least, most = min(used, 0), max(used, 0)
+        part = min(max(held[LINE] - (whole[day][0] - used), least), most)
         if part:
-            moved, papers = moved + part, papers + count
-    line.amount_cents -= moved
+            moved += _share(marked[day], part)
+            papers += len(marked[day])
+    line.amount_cents -= sum(cents for _since, cents in moved)
     if not line.amount_cents:
         out.cost.remove(line)
     out.to_store_use[LINE] = moved
-    return moved, papers
+    return sum(cents for _since, cents in moved), papers
+
+
+def _share(
+    marked: list[tuple[datetime, int]], part: int,
+) -> list[tuple[datetime, int]]:
+    """``part`` of a day's store use, to its invoices, the oldest first."""
+    shares, whole, given = [], 0, 0
+    for since, cents in marked:
+        whole += cents
+        now = min(max(whole, min(part, 0)), max(part, 0))
+        shares.append((since, now - given))
+        given = now
+    return shares
 
 
 def rows_without_category(

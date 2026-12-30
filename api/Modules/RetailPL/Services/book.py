@@ -190,8 +190,14 @@ def add_book(
     Returns day → its fuel sales, and each day with every line's
     figure."""
     from api.Modules.StoreBook.Services import over_short_cents
+    from api.Modules.StoreBook.Services.cash_purchases import (
+        LINE, cash_invoices,
+    )
 
     entries = _entries(db, store_id, out.d_from, out.d_to)
+    paid = (
+        cash_invoices(db, store_id, out.d_from, out.d_to) if counting else {}
+    )
     sums: dict[str, int] = {}
     left: dict[tuple[str, str], int] = {}
     fuel: dict[date, int] = {}
@@ -209,9 +215,13 @@ def add_book(
         if not counting:
             continue
         # Cash counted on a sheet with nothing else on it (the day's
-        # sales not there yet) is no gain.
+        # sales not there yet) is no gain; nor is it when a vendor's
+        # invoice filled Cash purchases by itself.
+        apart = set(CASH_COUNTS)
+        if held[LINE] == paid.get(entry.entry_date, (0, 0))[0]:
+            apart.add(LINE)
         if held["closing_cash"] and any(
-            cents for key, cents in held.items() if key not in CASH_COUNTS
+            cents for key, cents in held.items() if key not in apart
         ):
             out.cash_counted = True
             out.cash_over_short_cents += over_short_cents(entry, worked.totals)
@@ -228,7 +238,9 @@ def add_book(
         if key == "fuel_amount":
             continue                    # its own part of the statement
         cents = sums.get(key, 0)
-        if not cents:
+        # Cash purchases that come to 0 over the days are still split
+        # (``money.add_invoices``, which takes an empty line off again).
+        if not cents and not (key == LINE and any(d[2][LINE] for d in days)):
             continue
         line = Line(key=key, name=names[key], amount_cents=cents, source="book")
         if key in plan.commission:

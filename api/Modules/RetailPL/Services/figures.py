@@ -13,18 +13,21 @@ halves of a month still add up to the month.
 **It never counts money twice.** When the line's money goes to another
 line later (the person types that bill, a bank row changes category),
 that part comes off the changed figure; with none of it left the figure
-is named under "Not counted".
+is named under "Not counted". What an invoice marks "For store use" is
+such money only where the figure was changed after that invoice counted:
+one that came later was never in it.
 """
 from __future__ import annotations
 
 import calendar
 from collections.abc import Callable
 from dataclasses import replace
-from datetime import date
+from datetime import date, datetime
 from typing import Any
 
 from sqlalchemy.orm import Session
 
+from api.Core.Clock import utc_now
 from api.Core.Database import one_row
 from api.Modules.RetailPL.Models import RetailPLBankLine, RetailPLFigure
 from api.Modules.RetailPL.Services.commission import (
@@ -75,12 +78,16 @@ def _fuel_cost(part: FuelPart | None) -> int:
     return part.cost_cents + part.bought_cents + part.no_cost_sales_cents
 
 
-def _moved(out: RetailPL, key: str) -> int:
-    """The line's own money that another line counts now."""
+def _moved(out: RetailPL, key: str, *, known: datetime | None = None) -> int:
+    """The line's own money that another line counts now. ``known``: of
+    the store use only what invoices the line had by then hold."""
     return sum(
         x.amount_cents for x in out.left_out
         if x.key == key and x.reason in MOVED
-    ) + out.to_store_use.get(key, 0)
+    ) + sum(
+        cents for since, cents in out.to_store_use.get(key, ())
+        if known is None or since <= known
+    )
 
 
 def apply_figures(
@@ -171,7 +178,7 @@ def _counting(row: RetailPLFigure, month: RetailPL) -> int:
     typed one of its bills) is off it, so no bill counts twice."""
     if row.key == LOTTERY_ESTIMATE:
         return _estimate_counting(row, month)
-    since = _moved(month, row.key) - row.moved_cents
+    since = _moved(month, row.key, known=row.updated_at) - row.moved_cents
     if since <= 0 or row.amount_cents <= 0:
         return row.amount_cents
     return max(row.amount_cents - since, 0)
@@ -284,6 +291,8 @@ def set_figure(
             store_id=store_id, month=first, key=key,
         ), amount_cents=cents)
     row.amount_cents, row.updated_by = cents, user_id
+    # Also when nothing else changed: what counts now is in the figure.
+    row.updated_at = utc_now()
     row.moved_cents = _moved(auto, key)
     row.for_days = ",".join(
         str(day.day) for day, (cents, real) in sorted(auto.lottery_days.items())

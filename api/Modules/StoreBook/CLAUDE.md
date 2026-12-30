@@ -147,6 +147,11 @@ before changing it; the short version:
     (`Services/cash_purchases.py`; every case in `SCENARIOS.md`). The
     column `typed_zeros` also notes that a person typed a number there
     (`typed_boxes`); what fills it by itself is worked out, never stored.
+    A store that switched the line off gets nothing put on it.
+  - **Every write takes the day through `entry_to_change`** (or
+    `get_or_create_entry`, which does): the sheet is held until the
+    commit, so a person, the register and an invoice on one day wait
+    for each other.
   - **Nobody has to open the day.** `take_register_days` fills it when
     the last of its day reports arrives (`PosImport` `fill_daily_book`),
     and when a first answer frees days that waited (a register number put
@@ -546,7 +551,8 @@ each store changes or adds the rest itself.
 
 ## Opening balance and yesterday's closing cash
 The day answers `previous_closing` (`formulas.previous_entry`: the
-closing cash counted on the store's sheet before this one). The page
+closing cash counted on the store's sheet before this one; one that only
+a vendor's cash invoice made is no such sheet, `only_invoices`). The page
 shows it under Opening balance with a Use button; it is **never filled
 by itself**, because both figures are what a person counted.
 

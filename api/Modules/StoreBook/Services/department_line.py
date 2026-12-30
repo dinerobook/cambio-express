@@ -131,15 +131,21 @@ def follow_name(db: Session, dept: Department, was: str) -> None:
     """``dept`` was called ``was`` until now: its line on the Daily book
     takes the new name with it, also one it was on before (its older days
     show there). Not a line somebody gave another name, nor one that
-    another department, a payment type or a whole type is on."""
+    another department, a payment type or a whole type is on. A number
+    after the name is ours ("Coupons 2") only beside the line that has
+    the plain name; else it is a person's ("Scratch 20")."""
     store_id = int(dept.store_id)
+    old = _line_name(was)
     here = targets_for(db, store_id, [dept])[int(dept.id)].line
     its = {here, *_earned_before(db, dept)}
     lines = own_lines(db, store_id)
+    plain = {str(x.name or "").lower() for x in lines}
     for line in sorted(lines, key=lambda x: line_key(int(x.id)) != here):
+        called = str(line.name or "")
         if (
             line_key(int(line.id)) in its and not line.type_key
-            and _is_named(str(line.name or ""), _line_name(was))
+            and _is_named(called, old)
+            and (called.lower() == old.lower() or old.lower() in plain)
             and not others_on(db, store_id, line, dept)
             and not payments_on(db, store_id, line)
         ):

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime
 
 
 class RetailPLError(ValueError):
@@ -147,8 +147,10 @@ class RetailPL:
     # real commission replaced), for a figure a person changed.
     lottery_days: dict[date, tuple[int, int]] = field(default_factory=dict)
     # Never shown: line key → what of it counts under "For store use"
-    # instead, for a figure a person changed.
-    to_store_use: dict[str, int] = field(default_factory=dict)
+    # instead, invoice by invoice, each with the moment the line had its
+    # money; for a figure a person changed.
+    to_store_use: dict[str, list[tuple[datetime, int]]] = field(
+        default_factory=dict)
 
     @property
     def sales_cents(self) -> int:

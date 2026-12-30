@@ -67,10 +67,28 @@ def get_or_create_entry(
     Only a write calls this (PATCH, lock, restore, the register's
     figures); a read uses ``entry_for_reading``, which saves nothing.
     """
-    entry: StoreDailyEntry = one_row(
+    entry = entry_to_change(db, store_id, day)
+    if entry is not None:
+        return entry
+    made: StoreDailyEntry = one_row(
         db, StoreDailyEntry, {"store_id": store_id, "entry_date": day},
     )
-    return entry
+    # Somebody else may have made it this moment.
+    return entry_to_change(db, store_id, day) or made
+
+
+def entry_to_change(
+    db: Session, store_id: int, day: date,
+) -> StoreDailyEntry | None:
+    """The stored sheet for one day, held until the commit: a person, the
+    register and a vendor's invoice writing on one day wait for each
+    other, and each reads what the one before it saved."""
+    db.flush()                  # it is read afresh
+    return (
+        db.query(StoreDailyEntry)
+        .filter_by(store_id=store_id, entry_date=day)
+        .populate_existing().with_for_update().first()
+    )
 
 
 def store_line_ids(db: Session, store_id: int) -> set[int]:
@@ -376,18 +394,22 @@ def apply_import(
     own = store_line_ids(db, int(entry.store_id))
     existing = {row.field_key: row for row in money_originals(entry)}
     typed = typed_boxes(entry)
+
+    def a_persons(key: str, recorded: int) -> bool:
+        """The box holds a number somebody typed. What it held by itself
+        is the ``recorded`` original (0 = the register never filled it),
+        or what that came to with the invoices."""
+        return key in typed or get_cents(entry, key) not in (
+            0, recorded, filled(key, recorded),
+        )
     for key, cents in values.items():
         if key not in known and line_id_of(key) not in own:
             raise StoreBookError(f"Unknown field {key!r}.")
         cents = int(cents or 0)
         prior = existing.get(key)
-        # What the box held the last time the register filled it: its
-        # recorded original, or empty when it never has.
-        baseline = filled(
+        operator_edited = a_persons(
             key, int(prior.amount_cents or 0) if prior is not None else 0,
         )
-        held_now = get_cents(entry, key)
-        operator_edited = key in typed or held_now not in (0, baseline)
         if prior is None:
             # Append through the relationship rather than db.add():
             # a bare add leaves `entry.originals` stale in this
@@ -409,10 +431,9 @@ def apply_import(
         for key, prior in existing.items():
             if key in values or prior.source != source or key in kept:
                 continue
-            held = filled(key, int(prior.amount_cents or 0))
-            if key not in typed and get_cents(entry, key) == held and is_money_key(
+            if is_money_key(
                 db, int(entry.store_id), key,
-            ):
+            ) and not a_persons(key, int(prior.amount_cents or 0)):
                 set_cents(entry, key, filled(key, 0))
             entry.originals.remove(prior)
     entry.updated_at = utc_now()
@@ -440,7 +461,7 @@ def restore_original(
     if field_key == cash_purchases.LINE:
         # The larger of two figures is there by itself: the register's
         # own, when it is the smaller, is the person's choice.
-        cash_purchases.put_typed(db, entry, cents)
+        cash_purchases.put_typed(db, entry, cents, used=True)
     else:
         set_cents(entry, field_key, cents)
         note_typed(entry, field_key, False)

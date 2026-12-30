@@ -94,7 +94,8 @@ beside it (`test_a_random_book_is_what_the_notebook_says`,
 | 10 | A person typed a number, 0 too, before or after the invoice, also the very number the invoices came to by then | It stays, whatever comes; both figures stand under it, each with "Use" | `test_a_number_a_person_typed_stays` `test_typed_before_the_invoice_it_stays_too` `StoreBookDay.register: a number somebody typed differs from both, and either can be taken` |
 | 11 | The box is emptied | It takes what comes by itself, and follows again | `test_a_number_a_person_typed_stays` `StoreBookDay.register: emptied it takes what comes by itself; a 0 is typed, also before anything came` |
 | 12 | "Use" beside the invoices' figure | It follows them again | `test_the_invoices_figure_taken_with_use_follows_them_again` |
-| 13 | "Use" beside the register's smaller figure | A person's choice, it stays | `test_the_registers_smaller_figure_taken_by_a_person_stays` `test_restore_puts_the_registers_figure_and_keeps_it` |
+| 13 | "Use" beside the register's smaller figure | A person's choice, it stays | `test_the_registers_smaller_figure_taken_by_a_person_stays` `test_restore_puts_the_registers_figure_and_keeps_it` `test_the_registers_zero_taken_beside_an_invoice_is_a_persons_choice` |
+| 13b | "Use" beside $0.00, with nothing else on the day | The box is empty, not a typed 0: what comes later fills it | `test_the_registers_zero_taken_with_use_is_an_empty_box` `StoreBookDay.register: taking $0.00 is a typed 0 only where something else would be there by itself` |
 | 14 | The register's day close comes after the invoice, or before it | The larger, either way; the register's own figure stays on record | `test_the_invoice_first_then_the_register` `test_the_register_first_then_the_invoice` `StoreBookDay.register: the larger of the two is there by itself: the other is no change of a person's` `StoreBookDay.register: the same where the invoices are the larger` |
 | 15 | The register sends its day again | A typed number stays | `test_a_second_day_close_keeps_what_a_person_typed` |
 | 16 | A day the register does not fill (before the switch-on date) | The invoices alone | `test_a_day_the_register_does_not_fill_hears_only_the_invoices` |
@@ -103,7 +104,12 @@ beside it (`test_a_random_book_is_what_the_notebook_says`,
 | 18 | It is unlocked | An empty box fills; a number, a typed 0 too, stays | `test_an_empty_box_fills_when_its_day_is_unlocked` `test_a_zero_typed_before_the_lock_is_still_a_zero_after_it` `test_a_locked_day_does_not_move` `test_the_number_a_day_was_closed_with_stays_also_when_the_invoices_meet_it` |
 | 19 | A typed number, not 0 | Is no "typed 0" on the page | `test_a_typed_zero_is_only_a_zero_on_the_page` |
 | 20 | An invoice from before 2026-12-29 | Its figure stands beside the box; "Use" takes it | `test_an_invoice_saved_before_this_shows_and_waits_for_a_person` `test_the_day_answers_one_dated_as_the_invoice_when_no_paid_day_was_kept` |
+| 20b | A day from before 2026-12-29 holds the register's figure alone, and the register sends it again, or its invoice is corrected | Nobody typed that number: the box takes the larger | `test_a_day_from_before_this_follows_when_the_register_sends_it_again` |
 | 21 | The Daily book is off for the store | No sheet is made | `test_a_store_without_the_daily_book_gets_no_sheet` |
+| 21b | The store switched the line off (it has one of its own for it, say) | Nothing is put on it, so nothing counts twice; a day filled before that still follows its invoices | `test_a_line_the_store_switched_off_gets_nothing` `test_a_day_filled_before_the_line_went_off_still_follows` |
+| 21c | Only an invoice is on a day nobody opened | The next day's "previous closing" and carried lines pass it over | `test_a_day_only_an_invoice_made_is_not_the_day_before` |
+| 21e | Somebody typed on that day, or closed it | It is the day before, like any other | `test_a_day_somebody_closed_or_typed_on_is_the_day_before` |
+| 21d | A person and the register, or an invoice, write on one day at once | One waits for the other | `test_two_people_on_one_day_wait_for_each_other` |
 | 22 | Saved by a person without the Daily book's boxes | In the box all the same; the audit log names the person and the day | `test_the_book_follows_whoever_saved_the_invoice` `test_every_day_it_changed_is_in_the_audit_log` |
 | 23 | Another store's invoice | Not here | `test_another_stores_invoice_is_not_in_this_book` |
 | 24 | Its name, also in Spanish | "Cash purchases"; the invoices' page stays "Purchases" | `test_the_line_is_called_cash_purchases` `StoreBookDay.register: reads in Spanish` |
@@ -122,4 +128,5 @@ by its name. Given another name later, the line had stayed as it was
 | 3 | Another department, a payment type or a whole type is on the line too | It is not only this one's: the name stays | `test_a_line_that_is_not_only_its_keeps_its_name` |
 | 4 | A line made by hand is called the same, and the department is not on it | Not the department's: the name stays | `test_a_line_typed_by_hand_is_not_the_departments` |
 | 5 | Another line has the new name already | It gets a number, "Empties 2", and loses it with the next name | `test_a_new_name_another_line_has_gets_a_number` |
+| 5b | A person called the line "Scratch 20" | Theirs: no other line has the plain name, so the number was never given for that | `test_a_persons_own_number_in_a_name_stays` |
 | 6 | The department went from In to Out since | The In line takes the name too: its older days show there, and "In" finds it again | `test_the_line_it_was_on_before_takes_the_name_too` |

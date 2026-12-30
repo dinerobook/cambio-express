@@ -308,7 +308,11 @@ from its words. A cup sold with a drink is goods, not this.
 | Sent back | Off the total, and off Expenses | `test_sent_back_it_comes_off_the_total` `test_store_use_sent_back_comes_off_it` |
 | Dated in one month, paid from the register in the next | Both parts in the month it was paid, like the Daily book | `test_paid_in_another_month_the_money_is_in_that_one` |
 | Half a month and the other half | Together the month | `test_halves_of_a_month_add_up_to_it` |
-| The month's goods were changed by hand, then a line is marked | It leaves the goods, and counts once | `test_a_figure_changed_before_the_mark_does_not_count_it_twice` `test_beside_the_stores_other_expenses` |
+| The month's goods were changed by hand, then a line is marked | It leaves the goods, and counts once | `test_a_figure_changed_before_the_mark_does_not_count_it_twice` `test_the_same_figure_said_again_knows_what_came_since` `test_beside_the_stores_other_expenses` |
+| The month's goods were changed by hand, then a new invoice has bags on it | New money: Expenses go up, the changed goods stay | `test_new_store_use_takes_nothing_off_a_changed_figure` `test_an_invoice_verified_after_the_change_is_new_money_too` `test_of_two_marked_on_one_day_only_the_known_one_comes_off` |
+| As much cash given back as paid out in the month | The bags are an expense all the same; the halves add up | `test_two_halves_add_up_when_the_months_cash_comes_to_nothing` |
+| The day's cash is counted before its sales are there | A cash invoice alone makes no gain and no loss of it | `test_cash_counted_before_the_days_sales_is_no_gain` |
+| A new code by the case, a UPC scanned into the case box, then "For store use" | It can be saved: how many a case holds is not asked | `invoiceLines: can be for store use instead: the money stays, the code goes` |
 | Saved again, opened again | Still marked | `test_it_comes_back_as_it_was_and_goes_only_when_a_person_says_so` `PurchaseInvoiceForm: opens again as it was saved` |
 | A charge saved before this turns out to be bags, or the other way round | The box on its line; a verified one is verified again | `test_a_line_saved_before_this_has_no_mark` `test_marked_on_a_verified_one_it_is_verified_again` `PurchaseInvoiceForm: a line saved as a charge can be marked later, and the other way round` |
 | The line is left empty, or taken off | Not on the invoice | `PurchaseInvoiceForm: nobody filled in is not on the invoice, and goes under its own name` |
@@ -320,7 +324,7 @@ from its words. A cup sold with a drink is goods, not this.
 |---|---|---|
 | Not paid yet, cash, check with its number, bank | Kept, and a tab for each | `PurchaseInvoiceForm: not paid yet, until told otherwise; a check with its number` `test_invoice_list_tabs_and_a_bad_tab` |
 | Something else is changed on an invoice that is paid | The payment stays as it was: how, day, check number, which cash | `PurchaseInvoiceForm: paid already (%s): another change leaves the payment as it was` |
-| Cash: from the register, or other cash | Only the register's goes on the Daily book's Cash purchases, by itself, and is counted once (every case: `api/Modules/StoreBook/SCENARIOS.md`) | `test_only_cash_is_from_the_register_and_only_a_check_has_a_number` `test_an_invoice_paid_from_the_register_is_counted_once` |
+| Cash: from the register, or other cash | Only the register's goes on the Daily book's Cash purchases, and is counted once (every case: `api/Modules/StoreBook/SCENARIOS.md`) | `test_only_cash_is_from_the_register_and_only_a_check_has_a_number` `test_an_invoice_paid_from_the_register_is_counted_once` |
 | One check for several papers | All or none, what went back taken off | `test_one_check_pays_several_invoices` `PurchaseInvoices: one check pays the ticked ones, what went back comes off it` |
 | Two vendors at once, or one paid already | Refused | `test_what_a_payment_refuses` |
 | The total was corrected while the popup was open | Refused, look again | `test_a_payment_is_of_the_total_the_person_saw` |

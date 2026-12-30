@@ -15,6 +15,8 @@ Retail P&L's, read from the invoice (``RetailPL/Services/money.py``).
 * What the box holds by itself is never stored: it is worked out from
   the register's recorded figure and the invoices. The sheet notes only
   that a person typed another number (``typed_boxes``).
+* A store that switched the line off gets nothing put on it; a day that
+  holds money there already still follows its invoices.
 * A locked day does not move. Unlocked, an empty box fills; one that
   holds a number keeps it, the invoices' figure beside it.
 """
@@ -90,22 +92,33 @@ def automatic(db: Session, entry: StoreDailyEntry) -> int:
     )
 
 
-def is_typed(entry: StoreDailyEntry, by_itself: int) -> bool:
+def is_typed(
+    entry: StoreDailyEntry, by_itself: int, register: int,
+) -> bool:
     """A person's number is in the box. ``by_itself``: what it held by
-    itself until now; a day from before 2026-12-29 has no note, only a
-    number that is not that."""
+    itself until now. A day from before 2026-12-29 has no note, only a
+    number that is neither that nor the ``register``'s, which alone
+    filled the box then."""
     from api.Modules.StoreBook.Services import get_cents, typed_boxes
     return LINE in typed_boxes(entry) or get_cents(entry, LINE) not in (
-        0, by_itself,
+        0, by_itself, register,
     )
 
 
-def put_typed(db: Session, entry: StoreDailyEntry, cents: int | None) -> None:
+def put_typed(
+    db: Session, entry: StoreDailyEntry, cents: int | None, *,
+    used: bool = False,
+) -> None:
     """A person's word on the box: a number, or None = empty again. The
-    automatic figure typed, or taken with "Use", is the automatic one."""
+    automatic figure typed, or taken with "Use" (``used``), is the
+    automatic one; a 0 is that only when it was taken."""
     from api.Modules.StoreBook.Services import note_typed, set_cents
     by_itself = automatic(db, entry)
-    typed = cents is not None and (not cents or cents != by_itself)
+    if cents is None and _is_off(db, int(entry.store_id)):
+        by_itself = 0
+    typed = cents is not None and (
+        cents != by_itself or (not cents and not used)
+    )
     set_cents(entry, LINE, cents if typed and cents is not None else by_itself)
     note_typed(entry, LINE, typed)
 
@@ -114,13 +127,15 @@ def unlocked(db: Session, entry: StoreDailyEntry) -> None:
     """The invoices left the day alone while it was locked. An empty box
     takes them now; a number it holds is the day's, and stays."""
     from api.Modules.StoreBook.Services import (
-        get_cents, note_typed, set_cents,
+        get_cents, note_typed, set_cents, typed_boxes,
     )
-    by_itself = automatic(db, entry)
-    if not is_typed(entry, by_itself):
+    if LINE in typed_boxes(entry):
+        return
+    by_itself, held = automatic(db, entry), get_cents(entry, LINE)
+    if held:
+        note_typed(entry, LINE, held != by_itself)
+    elif not _is_off(db, int(entry.store_id)):
         set_cents(entry, LINE, by_itself)
-    elif get_cents(entry, LINE):
-        note_typed(entry, LINE, True)
 
 
 def follow_invoices(
@@ -132,7 +147,7 @@ def follow_invoices(
     box follows on every day that heard something new. Returns the days
     whose box changed; the caller audits them and commits."""
     from api.Modules.StoreBook.Services import (
-        find_entry, get_cents, get_or_create_entry, is_locked, set_cents,
+        entry_to_change, get_cents, get_or_create_entry, is_locked, set_cents,
     )
     moved: dict[date, int] = {}
     for sign, parts in ((-1, was), (1, now)):
@@ -143,18 +158,15 @@ def follow_invoices(
     if not any(moved.values()) or not _has_book(db, store_id):
         return []
     db.flush()
+    off = _is_off(db, store_id)
     changed: list[date] = []
     for day, cents in sorted(moved.items()):
         if not cents:
             continue
         invoices = cash_on(db, store_id, day)
-        # Held until the commit: a box being typed right now is saved
-        # before this reads the sheet, or after it wrote.
-        entry = (
-            db.query(StoreDailyEntry)
-            .filter_by(store_id=store_id, entry_date=day)
-            .populate_existing().with_for_update().first()
-        )
+        entry = entry_to_change(db, store_id, day)
+        if off and (entry is None or not get_cents(entry, LINE)):
+            continue
         if entry is None:
             if not invoices:
                 continue
@@ -162,7 +174,7 @@ def follow_invoices(
         if is_locked(entry):
             continue
         register = _register_said(db, entry)
-        if is_typed(entry, larger(register, invoices - cents)):
+        if is_typed(entry, larger(register, invoices - cents), register):
             continue
         cents = larger(register, invoices)
         if cents == get_cents(entry, LINE):
@@ -188,12 +200,31 @@ def _has_book(db: Session, store_id: int) -> bool:
     )
 
 
-def _is_blank(entry: StoreDailyEntry) -> bool:
+def _is_off(db: Session, store_id: int) -> bool:
+    from api.Modules.StoreBook.Services.lines import off_lines
+    return LINE in off_lines(db, store_id)
+
+
+def _is_blank(entry: StoreDailyEntry, but: tuple[str, ...] = ()) -> bool:
+    # The sheet's own columns first: its lists are read one day at a time.
     return not (
-        entry.notes or entry.typed_zeros or entry.originals
+        any(
+            getattr(entry, f"{key}_cents", 0)
+            for key in MONEY_FIELDS if key not in but
+        )
+        or entry.notes or entry.typed_zeros or entry.originals
         or entry.line_values
-        or any(getattr(entry, f"{key}_cents", 0) for key in MONEY_FIELDS)
     )
+
+
+def only_invoices(db: Session, entry: StoreDailyEntry) -> bool:
+    """A sheet the invoices made and nobody opened since: no day the
+    store kept, so not "the day before" of the next one."""
+    from api.Modules.StoreBook.Services import get_cents
+    held = get_cents(entry, LINE)
+    return bool(held) and entry.locked_at is None and _is_blank(
+        entry, but=(LINE,),
+    ) and held == cash_on(db, int(entry.store_id), entry.entry_date)
 
 
 def followed_words(day: date) -> str:
@@ -217,6 +248,6 @@ def audit_followed(
 
 __all__ = [
     "LINE", "audit_followed", "automatic", "cash_invoices", "cash_on",
-    "cash_part", "follow_invoices", "is_typed", "larger", "put_typed",
-    "unlocked",
+    "cash_part", "follow_invoices", "is_typed", "larger", "only_invoices",
+    "put_typed", "unlocked",
 ]

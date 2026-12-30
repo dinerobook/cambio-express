@@ -360,6 +360,19 @@ def test_a_new_name_another_line_has_gets_a_number():
         assert _names(sid) == ["Empties", "Glass"]
 
 
+def test_a_persons_own_number_in_a_name_stays():
+    """"Scratch 20" is what somebody called it: no line has the plain
+    name, so the number was never given for that."""
+    with db_session():
+        sid = _store("tl-number")
+        dept = _dept(sid, "Scratch", "misc")
+        line = add_line(
+            db.session, sid, name="Scratch 20", column="sales", user_id=None)
+        _place(sid, dept, line_key(int(line.id)))
+        _rename(sid, dept, "Instant tickets")
+        assert _names(sid) == ["Scratch 20"]
+
+
 def test_the_line_it_was_on_before_takes_the_name_too():
     """Its older days show there, and a change of mind finds it again."""
     with db_session():

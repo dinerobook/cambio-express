@@ -29,7 +29,9 @@ engine (2026-12-22). Every total is worked out on each read
    **It never counts money twice:** what another line counts since then
    (`MOVED`, `moved_cents`: the person typed that bill) comes off it,
    and with no money left on its line it is named under "Not counted"
-   (`changed`).
+   (`changed`). Only money that was in it: "For store use" of an invoice
+   that came after the change is new, and takes nothing off
+   (`to_store_use`).
 
 ## Where each figure comes from
 | Part | From |

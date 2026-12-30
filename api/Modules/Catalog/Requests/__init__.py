@@ -637,7 +637,8 @@ class InvoiceWriteRequest(BaseModel):
     paid_how:       PaidHow | None = None
     check_number:   str = Field("", max_length=40)
     notes:          str = Field("", max_length=500)
-    # Paid from the register's cash (already in its payouts).
+    # Paid from the register's cash: it goes on the Daily book's Cash
+    # purchases.
     paid_from_register: bool = False
     lines:          list[InvoiceLineWrite] = Field(
         default_factory=list, max_length=MAX_INVOICE_LINES,

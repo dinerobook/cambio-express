@@ -129,9 +129,9 @@ from api.Modules.StoreBook.Models import (
     StoreRegisterBookStart,
 )
 from api.Modules.StoreBook.Services import (
-    DayLockedError, StoreBookError, apply_import, entry_for_reading, get_cents,
-    get_or_create_entry, is_locked, money_originals, originals_for,
-    typed_zeros,
+    DayLockedError, StoreBookError, apply_import, entry_for_reading,
+    entry_to_change, get_cents, get_or_create_entry, is_locked,
+    money_originals, originals_for, typed_zeros,
 )
 from api.Modules.StoreBook.Services.accounts import (
     MERCHANDISE, MERCHANDISE_TYPE, NON_TAXABLE_LINE,
@@ -722,20 +722,13 @@ def take_register_days(
     filled; the caller audits them and commits."""
     if not register_day_enabled(db, store_id):
         return []
-    db.flush()                  # the sheet is read afresh below
     first = register_from_date(db, store_id)
     wanted = _days_not_taken(db, store_id) if days is None else days
     taken: list[date] = []
     for day in sorted(set(wanted)):
         if first is not None and day < first:
             continue
-        # Held until the commit: a box being typed right now is saved
-        # before this reads the sheet, or after it wrote.
-        stored = (
-            db.query(StoreDailyEntry)
-            .filter_by(store_id=store_id, entry_date=day)
-            .populate_existing().with_for_update().first()
-        )
+        stored = entry_to_change(db, store_id, day)
         if stored is not None and is_locked(stored):
             continue
         figures = register_day(db, store_id, day)

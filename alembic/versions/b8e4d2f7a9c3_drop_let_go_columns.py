@@ -59,8 +59,13 @@ def _order() -> sa.Column:
 
 
 def _retired() -> dict[str, list[sa.Column]]:
-    """The columns that go, as they were made."""
+    """The columns that go, as they were made. The logins' first: every
+    request reads that table before a store's own, so nobody waits for
+    the other the wrong way round."""
     return {
+        "tenancy_user": [
+            sa.Column("module_access", sa.String(300), nullable=True),
+        ],
         "retail_department": [
             sa.Column("parent_id", sa.Integer(), nullable=True),
             _order(),
@@ -77,9 +82,6 @@ def _retired() -> dict[str, list[sa.Column]]:
         ],
         "retail_fuel_grade": [_order()],
         "retail_product": [_text("brand", 100), _text("nacs_code", 10)],
-        "tenancy_user": [
-            sa.Column("module_access", sa.String(300), nullable=True),
-        ],
     }
 
 
