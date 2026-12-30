@@ -796,6 +796,20 @@ describe("the scan box", () => {
     await waitFor(() => expect(quantity("Cola 12oz")).toHaveValue("3"));
   });
 
+  it("takes a scan whole while the cursor is on a picker", async () => {
+    const user = start();
+    openNew();
+    await scan(user, COLA);
+    const by = box("Cola 12oz: bought by");
+    const was = (by as HTMLSelectElement).value;
+    pause();
+    by.focus();
+    await user.keyboard(`${COLA}{Enter}`);
+    await waitFor(() => expect(quantity("Cola 12oz")).toHaveValue("2"));
+    expect(lines()).toHaveLength(1);
+    expect(by).toHaveValue(was);
+  });
+
   it("a number typed on a button is typed here; a letter, or a vendor's name, is not", async () => {
     vendorList = [...vendorList, { id: 4, name: "7up Bottling" }];
     const user = start();

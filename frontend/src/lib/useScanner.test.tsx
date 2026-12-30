@@ -112,6 +112,21 @@ describe("useScanner", () => {
     expect(vendor).toHaveValue("a");
   });
 
+  it("keeps the digit a picker had, when the page sends the cursor on to its scan box", () => {
+    open();
+    const vendor = screen.getByLabelText("Vendor");
+    const scan = screen.getByLabelText<HTMLInputElement>("Scan");
+    // None of its choices starts with a 0: the page moves the cursor.
+    vendor.addEventListener("keydown", () => scan.focus());
+    for (const code of ["070000100012", "0123456"]) {
+      vendor.focus();
+      keys(code);
+      expect(onScan).toHaveBeenLastCalledWith(code, 20.5);
+      expect(vendor).toHaveValue("a");
+    }
+    expect(onScan).toHaveBeenCalledTimes(2);
+  });
+
   it("takes a code with letters, a Tab at its end, one scan after another", () => {
     open();
     keys("AB12345", "Tab");

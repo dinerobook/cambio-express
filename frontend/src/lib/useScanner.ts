@@ -154,7 +154,9 @@ export function useScanner<Page>(
           text: e.key, box, was: box?.value ?? "", page: run.page,
         }].slice(-LONGEST);
         at = e.timeStamp;
-        typedInto = box;
+        // A picker holds no text: the page may send the cursor on to its
+        // scan box at the first digit, which is the UPC's own.
+        typedInto = box instanceof HTMLSelectElement ? null : box;
         return;
       }
       const scan = runs.length > 0 && (e.key === "Enter" || e.key === "Tab")

@@ -152,6 +152,8 @@ alag hi product count honga".
 | Next, and the store has no items yet | Every one is "New item" | `InvoiceScanStep: in a store without any item every one is new` |
 | Next with nothing scanned | The list, empty, with its buttons | `InvoiceScanStep: Next with nothing scanned opens the list and asks nothing` |
 | Next without internet | It says so, everything stays; Next again goes on | `InvoiceScanStep: without internet the scanning goes on, and Next says it could not check` |
+| It could not, and the person goes back to the paper | What it said is over there, and on the scan step after it | `InvoiceScanStep: what Next could not do is not said on another step` |
+| A name nobody sells is typed while scanning | "... is not in your store."; adding it as a new item is offered in the list, not here | `InvoiceScanStep: a name nobody sells is not a new item yet, only in the list` |
 | Next in a store that may not save now (trial over, maintenance) | The server's own sentence, everything stays | `InvoiceScanStep: Next says why the server refused` `test_a_lapsed_store_hears_why` |
 | Something is scanned while Next looks up | Looked up too, before the list opens | `InvoiceScanStep: scanned while Next looks up, it is looked up too` |
 | Back to the paper is pressed while Next looks up | The person stays where they went | `InvoiceScanStep: who went back meanwhile is not carried on to the list` |
@@ -186,6 +188,7 @@ alag hi product count honga".
 | An unknown code scanned twice in the list | One new item, two of it | `PurchaseInvoiceForm: a code nobody sells yet is a line at once, twice is two` |
 | No scanner | A part of the name finds it | `PurchaseInvoiceForm: finds an item by a part of its name and takes the first with Enter` |
 | Scanned while the cursor is in a cost or on a button | Counts, and changes no box | `PurchaseInvoiceForm: takes a scan while the cursor is in a cost, and leaves the cost alone` `PurchaseInvoiceForm: takes a scan while the cursor is on a button` |
+| Scanned while the cursor is on a picker ("Bought by", a department) | The whole UPC counts, its first digit too, and the picker stays as it was | `PurchaseInvoiceForm: takes a scan whole while the cursor is on a picker` `useScanner: keeps the digit a picker had, when the page sends the cursor on to its scan box` |
 | A number typed while the cursor is on a button | Goes into the scan box; a letter does not, nor a number on the vendor picker that has such a vendor | `PurchaseInvoiceForm: a number typed on a button is typed here; a letter, or a vendor's name, is not` |
 | A click into a cost that has one, another typed | The new one alone; a second click puts the cursor in it | `PurchaseInvoiceForm: a click into a figure marks it: the new one takes its place` |
 | Tab or Enter to a cost that has one, another typed | The new one alone: 30 on 20.40 is 30, never 20.430 | `MoneyInput: what is typed after Tab takes the place of %s` `PurchaseInvoiceForm: Enter goes on to the next box, then back to the scan box` |

@@ -380,6 +380,33 @@ describe("InvoiceScanStep: Next", () => {
     expect(quantity("Cigarettes")).toHaveValue("1");
   });
 
+  it("what Next could not do is not said on another step", async () => {
+    instead = () => { throw new TypeError("Failed to fetch"); };
+    const as = await openScan(COLA);
+    await as.click(button(NEXT));
+    await screen.findByText(/What you scanned stays here/);
+    await as.click(button("Back"));
+    expect(await screen.findByLabelText(/^Invoice number/)).toHaveValue("INV-1");
+    expect(screen.queryByText(/What you scanned stays here/)).toBeNull();
+    await as.click(button(/^Scan/));
+    expect(seen()).toEqual([[COLA, "1"]]);
+    expect(screen.queryByText(/What you scanned stays here/)).toBeNull();
+  });
+
+  it("a name nobody sells is not a new item yet, only in the list", async () => {
+    const as = await openScan();
+    await as.click(scanBox());
+    await slowly(as, "gum");
+    expect(await screen.findByText(/"gum" is not in your store/)).toBeInTheDocument();
+    expect(noButton(/new item/i)).toBeNull();
+    await as.clear(scanBox());
+    await as.click(button(NEXT));
+    await inTheList();
+    await slowly(as, "gum");
+    expect(await screen.findByRole("button", { name: /"gum" as a new item/i }))
+      .toBeInTheDocument();
+  });
+
   it("Next says why the server refused", async () => {
     instead = () => ({ status: 402, body: { detail: "Your trial is over." } });
     const as = await openScan(COLA);

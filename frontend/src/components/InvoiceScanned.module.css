@@ -72,8 +72,8 @@
   min-height: 2.75rem;
 }
 
-/* As wide as the longest barcode and its button, and no higher than the
-   UPC was: the rows under it stay where they are. */
+/* As wide as the longest barcode and its button, and as high as the UPC
+   was: the row grows only where a long name leaves no room beside it. */
 .upcBox {
   display: grid;
   flex: 0 1 19rem;
