@@ -24426,6 +24426,13 @@
             "title": "Bank Rows Without Category",
             "type": "integer"
           },
+          "cash_days_differ": {
+            "items": {
+              "$ref": "#/components/schemas/RetailPLDayAmount"
+            },
+            "title": "Cash Days Differ",
+            "type": "array"
+          },
           "days_not_closed": {
             "items": {
               "type": "string"
@@ -24494,6 +24501,7 @@
           "fuel_below_empty",
           "fuel_big_sticks",
           "fuel_sold_missing",
+          "cash_days_differ",
           "fuel_not_set_up",
           "pass_through_in_sales",
           "no_goods_cost",

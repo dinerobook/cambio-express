@@ -5,7 +5,7 @@ whole of the money (owner, 2026-12-29).
 The Daily book's Cash purchases keeps the whole invoice paid from the
 register; only this statement splits it.
 """
-from datetime import date, timedelta
+from datetime import date
 
 import pytest
 
@@ -56,23 +56,6 @@ def _invoice(sid, *lines, on=D, tax=0, verified=True, register=False, paid=None)
     follow_invoices(db.session, sid, was=[], now=[cash_part(invoice)])
     db.session.commit()
     return invoice
-
-
-def _minutes_ago(minutes, *rows):
-    """When these were written down, one after the other: a computer's
-    clock may give two of them the same moment."""
-    for row in rows:
-        when = utc_now() - timedelta(minutes=minutes)
-        for name in ("created_at", "first_verified_at", "updated_at"):
-            if hasattr(row, name):
-                setattr(row, name, when)
-    db.session.commit()
-
-
-def _figure(sid, key):
-    from api.Modules.RetailPL.Models import RetailPLFigure
-    return db.session.query(RetailPLFigure).filter_by(
-        store_id=sid, key=key).one()
 
 
 def _type(sid, cents, day=D):
@@ -258,10 +241,8 @@ def test_new_store_use_takes_nothing_off_a_changed_figure(register, key):
     come later, on a paper of their own. They were never in the 130.00."""
     with db_session():
         sid = _store(f"use-new-{register}")
-        first = _invoice(sid, _good(10_000), _own(2_000), register=register)
+        _invoice(sid, _good(10_000), _own(2_000), register=register)
         _change(sid, key, 13_000)
-        _minutes_ago(20, first)
-        _minutes_ago(10, _figure(sid, key))
         assert (_pl(sid).cost_cents, _pl(sid).expenses_cents) == (13_000, 2_000)
         _invoice(sid, _own(2_000), register=register, on=date(2026, 11, 12))
         pl = _pl(sid)
@@ -277,12 +258,9 @@ def test_the_same_figure_said_again_knows_what_came_since():
     from api.Modules.Catalog.Models import PurchaseInvoiceLine
     with db_session():
         sid = _store("use-again")
-        first = _invoice(sid, _good(10_000))
+        _invoice(sid, _good(10_000))
         _change(sid, "invoices", 13_000)
-        _minutes_ago(30, first)
-        _minutes_ago(20, _figure(sid, "invoices"))
         second = _invoice(sid, _good(2_000), on=date(2026, 11, 12))
-        _minutes_ago(10, second)
         _change(sid, "invoices", 13_000)
         db.session.query(PurchaseInvoiceLine).filter_by(
             invoice_id=second.id).update({"store_use": True})
@@ -294,12 +272,10 @@ def test_the_same_figure_said_again_knows_what_came_since():
 def test_an_invoice_verified_after_the_change_is_new_money_too():
     with db_session():
         sid = _store("use-verified-later")
-        first = _invoice(sid, _good(10_000))
+        _invoice(sid, _good(10_000))
         waiting = _invoice(
             sid, _good(500), _own(2_000), verified=False, on=date(2026, 11, 12))
         _change(sid, "invoices", 13_000)
-        _minutes_ago(20, first, waiting)
-        _minutes_ago(10, _figure(sid, "invoices"))
         waiting.verified_at = waiting.first_verified_at = utc_now()
         db.session.commit()
         pl = _pl(sid)
@@ -313,8 +289,6 @@ def test_of_two_marked_on_one_day_only_the_known_one_comes_off():
         sid = _store("use-share")
         first = _invoice(sid, _good(10_000), _good(2_000), register=True)
         _change(sid, LINE, 13_000)
-        _minutes_ago(20, first)
-        _minutes_ago(10, _figure(sid, LINE))
         from api.Modules.Catalog.Models import PurchaseInvoiceLine
         db.session.query(PurchaseInvoiceLine).filter_by(
             invoice_id=first.id, line_total_cents=2_000,

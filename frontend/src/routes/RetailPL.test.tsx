@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -51,6 +51,7 @@ const PL: RetailPLData = {
   ],
   checks: {
     register_days_not_in_book: ["2026-11-29"], days_not_closed: [],
+    cash_days_differ: [],
     fuel_days_differ: [], fuel_below_empty: [], fuel_big_sticks: [], fuel_sold_missing: [], fuel_not_set_up: [],
     pass_through_in_sales: [], no_goods_cost: false, bank_on_monthly: false,
     bank_rows_without_category: 0,
@@ -352,6 +353,26 @@ describe("Retail P&L", () => {
     expect(document.body.textContent).not.toMatch(/Add amount|show one whole month/);
     expect(screen.getByText(/Nov 29, 2026/)).toBeInTheDocument();
     expect(screen.getByText(/pick one in/).textContent).toMatch(/Reconcile/);
+  });
+
+  it("names a day whose cash invoices are not what its Daily book holds", async () => {
+    const checks = { ...PL.checks, cash_days_differ: [
+      { day: "2026-11-12", name: "", gallons: 0, amount_cents: 10_000 },
+      { day: "2026-11-13", name: "", gallons: 0, amount_cents: -500 },
+    ] };
+    mockFetch(withPl({ checks }));
+    show();
+    const note = (await screen.findByText(/On 2 days the Daily book’s Cash purchases is not/)).closest("li")!;
+    expect(note.textContent).toMatch(/uses the invoices as they are now/);
+    expect(within(note).getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual([
+      expect.stringMatching(/store-book\/day.*2026-11-12/), expect.stringMatching(/store-book\/day.*2026-11-13/),
+    ]);
+    cleanup();
+    setLanguage("es");
+    mockFetch(withPl({ checks: { ...checks, cash_days_differ: [checks.cash_days_differ[0]] } }));
+    show();
+    expect(await screen.findByText(/En 1 día, Compras en efectivo del Libro diario/)).toBeInTheDocument();
+    expect(englishLeftovers(document.body, ["rpl."])).toEqual([]);
   });
 
   it("names the lines we ship in the person's language", async () => {

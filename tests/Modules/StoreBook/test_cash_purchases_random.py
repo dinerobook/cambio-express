@@ -23,6 +23,7 @@ from tests.Modules.StoreBook.test_register_day import _flag_on
 DAYS = [date(2026, 10, 30) + timedelta(days=n) for n in range(4)]
 MONTHS = [(date(2026, 10, 1), date(2026, 10, 31)),
           (date(2026, 11, 1), date(2026, 11, 30))]
+INVOICES, STORE_USE = "invoices", "store_use"       # lines of the statement
 
 
 @dataclass
@@ -48,15 +49,24 @@ class Bill:
 
 
 @dataclass
+class Said:
+    """A figure a person gave a line of the statement, and what each bill
+    had on that line and on the others when they did."""
+    cents: int
+    bills: dict[int, tuple[int, int]]
+
+
+@dataclass
 class Notebook:
     bills: dict[int, Bill] = field(default_factory=dict)
     rung: dict[date, int] = field(default_factory=dict)
     typed: dict[date, int] = field(default_factory=dict)
     closed: dict[date, int] = field(default_factory=dict)
-    # The store switched the line off: only a day that holds the papers'
-    # figure anyway goes on with it.
+    # The store switched the line off: only a day that has money on it
+    # anyway goes on with the papers.
     off: bool = False
     follows: set[date] = field(default_factory=set)
+    said: dict[tuple[str, date], Said] = field(default_factory=dict)
 
     def cash(self, day: date) -> list[Bill]:
         return [b for b in self.bills.values() if b.drawer == day]
@@ -90,15 +100,27 @@ class Notebook:
             self.follows.add(day)
 
     def open_again(self, day: date) -> None:
-        """It keeps the number it was closed with; an empty one fills."""
+        """What nobody typed is the papers' and the cashier's again, on a
+        line the store has on or that had money on the day."""
         was = self.closed.pop(day)
         self.follows.discard(day)
-        if day in self.typed or not was:
-            return
-        if was != self.by_itself(day):
-            self.typed[day] = was
-        else:
+        if day not in self.typed and was:
             self.follows.add(day)
+
+    def switch(self) -> None:
+        """The line goes off (what the days hold stays) or comes back."""
+        if not self.off:
+            self.follows = {
+                d for d in DAYS if d not in self.typed and self.box(d)}
+        self.off = not self.off
+
+    def day_comes_to(self, day: date) -> int:
+        """For the statement, also while the day is closed."""
+        if day in self.typed:
+            return self.typed[day]
+        if self.off and not self.box(day):
+            return 0
+        return self.by_itself(day)
 
     def turn_the_page(self) -> None:
         """With the last paper gone there is nothing to go on with."""
@@ -106,23 +128,92 @@ class Notebook:
             d for d in self.follows if d in self.closed or self.by_itself(d)
         }
 
-    def statement(self, first: date, last: date) -> tuple[int, int]:
-        """(cost of goods, expenses)."""
-        goods = own = 0
-        for bill in self.bills.values():
-            if bill.verified and bill.drawer is None and first <= bill.day <= last:
-                own += bill.own
-                goods += bill.total - bill.own
+    def places(self) -> list[tuple[int, date, str, int]]:
+        """(bill, day, line, cents): where every bill is. Of a day that
+        comes to less than its bills, the goods are first, and the older
+        bill before the newer."""
+        out = []
+        for n, bill in sorted(self.bills.items()):
+            if bill.verified and bill.drawer is None:
+                out += [(n, bill.day, INVOICES, bill.total - bill.own),
+                        (n, bill.day, STORE_USE, bill.own)]
         for day in DAYS:
-            if not first <= day <= last or not self.box(day):
+            cash = [n for n in sorted(self.bills) if self.bills[n].drawer == day]
+            if self.off and not self.box(day):
                 continue
-            box, used = self.box(day), sum(b.own for b in self.cash(day))
-            rest = box - sum(b.total - b.own for b in self.cash(day))
-            # The goods first; what is left over, up to what was used.
-            part = sorted((0, rest, used))[1]
-            own += part
-            goods += box - part
-        return goods, own
+            goods = [self.bills[n].total - self.bills[n].own for n in cash]
+            own = [self.bills[n].own for n in cash]
+            comes_to = self.day_comes_to(day)
+            if comes_to < sum(goods) + sum(own):
+                part = sorted((0, comes_to - sum(goods), sum(own)))[1]
+                rest = sorted((0, comes_to - part, sum(goods)))[1]
+                own, goods = _to_each(own, part), _to_each(goods, rest)
+            for n, a, b in zip(cash, goods, own):
+                out += [(n, day, LINE, a), (n, day, STORE_USE, b)]
+        return [x for x in out if x[3]]
+
+    def lines(self, first: date, last: date) -> dict[str, int]:
+        """The statement's lines before anybody changed one."""
+        out = {LINE: sum(
+            self.day_comes_to(d) for d in DAYS if first <= d <= last)}
+        for n, day, line, cents in self.places():
+            if first <= day <= last and line != LINE:   # in there already
+                out[line] = out.get(line, 0) + cents
+                if line == STORE_USE and self.bills[n].drawer:
+                    out[LINE] -= cents
+        return {line: cents for line, cents in out.items() if cents}
+
+    def held(self, line: str, first: date, last: date) -> dict[int, tuple[int, int]]:
+        """Each bill with money on the line that month: (here, elsewhere)."""
+        here: dict[int, list[int]] = {}
+        for n, day, where, cents in self.places():
+            both = here.setdefault(n, [0, 0])
+            both[0 if where == line and first <= day <= last else 1] += cents
+        return {n: (a, b) for n, (a, b) in here.items()}
+
+    def statement(self, first: date, last: date) -> tuple[int, int]:
+        """(cost of goods, expenses), with what a person changed."""
+        lines = self.lines(first, last)
+        for (line, month), said in self.said.items():
+            if month != first or line not in lines:
+                continue
+            now = self.held(line, first, last)
+            gone = sum(_left(here, there, *now.get(n, (0, 0)))
+                       for n, (here, there) in said.bills.items())
+            left = said.cents - gone
+            # Nothing said stays nothing, and a figure is used up at most.
+            if said.cents == 0 or (gone > 0) == (said.cents > 0) != (left > 0):
+                left = 0
+            lines[line] = left
+        own = lines.pop(STORE_USE, 0)
+        return sum(lines.values()), own
+
+    def say(self, line: str, first: date, last: date, cents: int) -> None:
+        self.said[line, first] = Said(cents, {
+            n: both for n, both in self.held(line, first, last).items()
+            if both[0]
+        })
+
+
+def _to_each(bills: list[int], part: int) -> list[int]:
+    """The oldest first."""
+    out = []
+    for cents in bills:
+        a = sorted((0, cents, part))[1]
+        out.append(a)
+        part -= a
+    return out
+
+
+def _left(here: int, there: int, now_here: int, now_there: int) -> int:
+    """What went from the line to another one: no more than the line lost,
+    and no more than the others got."""
+    lost, got = here - now_here, now_there - there
+    if lost > 0 and got > 0:
+        return min(lost, got)
+    if lost < 0 and got < 0:
+        return max(lost, got)
+    return 0
 
 
 def _lines(dice):
@@ -163,7 +254,8 @@ def _run(seed: int, steps: int = 24) -> None:
     from api.Modules.Catalog.Services.invoices import (
         create_invoice, delete_invoice, update_invoice,
     )
-    from api.Modules.RetailPL.Services import automatic_pl
+    from api.Modules.RetailPL.Services import automatic_pl, retail_pl
+    from api.Modules.RetailPL.Services.figures import set_figure
     from api.Modules.StoreBook.Services import (
         apply_import, find_entry, get_cents, get_or_create_entry,
         restore_original, set_lock, update_entry,
@@ -193,7 +285,8 @@ def _run(seed: int, steps: int = 24) -> None:
     for step in range(steps):
         do = dice.choice([
             "new", "new", "new", "change", "change", "pay", "verify", "delete",
-            "type", "type", "lock", *(["ring", "ring", "use"] if fed else []),
+            "type", "type", "lock", "say", "say", "unsay", "switch",
+            *(["ring", "ring", "use"] if fed else []),
         ])
         day = dice.choice(DAYS)
         nth = dice.choice(list(book.bills)) if book.bills else None
@@ -263,6 +356,31 @@ def _run(seed: int, steps: int = 24) -> None:
             else:
                 book.closed[day] = book.box(day)
                 set_lock(db.session, entry, locked=True, user_id=None)
+        elif do == "switch":
+            book.switch()
+            update_line(db.session, sid, LINE, hidden=book.off, user_id=None)
+        elif do in ("say", "unsay"):
+            first, last = dice.choice(MONTHS)
+            there = book.lines(first, last)
+            line = dice.choice(sorted(there) or [""])
+            cents = dice.choice([
+                0, there.get(line, 0), dice.randint(-5_000, 60_000)])
+            if line:
+                set_figure(
+                    db.session, sid, month=first, key=line, user_id=None,
+                    cents=cents if do == "say" else None,
+                    work_out=lambda a, b: automatic_pl(db.session, sid, a, b),
+                )
+                if do == "say":
+                    book.say(line, first, last, cents)
+                else:
+                    book.said.pop((line, first), None)
+        elif do == "ring" and day not in book.closed and book.off:
+            # The day close leaves out a line the store switched off.
+            apply_import(
+                db.session, get_or_create_entry(db.session, sid, day), {},
+                source="passport", complete=True, keep=[LINE],
+            )
         elif do == "ring" and day not in book.closed:
             rung = dice.choice([0, dice.randint(1, 40_000)])
             apply_import(
@@ -285,10 +403,24 @@ def _run(seed: int, steps: int = 24) -> None:
             d: (sum(b.total for b in book.cash(d)), len(book.cash(d)))
             for d in DAYS if book.cash(d)
         }, ("beside the box", where)
+        both = 0
         for first, last in MONTHS:
             pl = automatic_pl(db.session, sid, first, last)
+            assert {x.key: x.amount_cents for x in [*pl.cost, *pl.expenses]} == (
+                book.lines(first, last)), ("lines", first, where)
+            assert {
+                d.day: d.amount_cents for d in pl.checks.cash_days_differ
+            } == {
+                d: more for d in DAYS if first <= d <= last
+                and (more := book.day_comes_to(d) - book.box(d))
+            }, ("days named", first, where)
+            pl = retail_pl(db.session, sid, first, last)
             assert (pl.cost_cents, pl.expenses_cents) == book.statement(
                 first, last), ("statement", first, where)
+            both += pl.cost_cents + pl.expenses_cents
+        whole = retail_pl(db.session, sid, MONTHS[0][0], MONTHS[1][1])
+        assert whole.cost_cents + whole.expenses_cents == both, (
+            "both months", where)
 
 
 @pytest.mark.parametrize("seed", _seeds())

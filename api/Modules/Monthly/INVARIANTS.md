@@ -191,6 +191,8 @@ month saved before the store used the daily book must not read as
 zero). Once the month has one day entered, these lines are always
 the daily books' sums, on read and on save, unless a person saved
 their own figure.
+A sheet only a vendor's cash invoice made is no day entered
+(`made_by_invoices`, StoreBook): nobody kept that day.
 
 ### Category 2b: Daily-fed operator lines
 

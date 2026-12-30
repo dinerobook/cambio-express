@@ -89,6 +89,9 @@ class RetailPLChecks(_Shape):
     fuel_below_empty: list[str]
     fuel_big_sticks: list[RetailPLDayAmount]
     fuel_sold_missing: list[RetailPLDayAmount]
+    # Days counted with other Cash purchases than the Daily book's box
+    # holds (a locked day whose cash invoices came or went since).
+    cash_days_differ: list[RetailPLDayAmount]
     fuel_not_set_up: list[str]
     pass_through_in_sales: list[RetailPLNamedLine]
     no_goods_cost: bool

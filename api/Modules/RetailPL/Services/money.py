@@ -20,7 +20,7 @@ from __future__ import annotations
 import calendar
 from collections import defaultdict
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from typing import Any
 
 from sqlalchemy import case, func, or_
@@ -37,7 +37,6 @@ LOTTERY = "lottery"
 BANK_CHARGES = "bank_charges"
 # The Expenses line of what a person marked "For store use" on an
 # invoice.
-STORE_USE = "store_use"
 # A category the starting lists hold (System → Starting categories)
 # that means one of them, by its name.
 MEANS = {"fuel purchases": FUEL, "lottery commission": LOTTERY}
@@ -429,137 +428,6 @@ def _name(money: Money, slug: str) -> str:
     return cat.name if cat is not None else ""
 
 
-def add_invoices(
-    db: Session, store_id: int, out: RetailPL,
-    held_by_day: list[tuple[date, dict[str, int]]],
-) -> None:
-    """Retail → Purchases, by invoice date, paid or not, once verified.
-    One paid from the register's cash is already in the Daily book's
-    Cash purchases, verified or not.
-
-    What a person marked "For store use" on an invoice (bags, cleaning)
-    is an expense, everything else on it the cost of the goods; the two
-    are always the invoice's whole money (owner, 2026-12-29)."""
-    from api.Modules.Catalog.Models import (
-        PurchaseInvoice as Inv, PurchaseInvoiceLine as InvLine,
-    )
-    why = case(
-        (Inv.paid_from_register.is_(True), "paid_from_register"),
-        (Inv.verified_at.is_(None), "to_verify"),
-        else_="",
-    )
-    shown = (
-        Inv.store_id == store_id,
-        Inv.invoice_date >= out.d_from, Inv.invoice_date <= out.d_to,
-    )
-    # A line of an invoice counts from its first Verify; marked later, it
-    # waits to be verified again, and is no new money.
-    marked = [
-        (since, int(cents or 0)) for since, cents in
-        db.query(
-            func.coalesce(Inv.first_verified_at, Inv.created_at),
-            func.sum(_signed(InvLine)),
-        )
-        .join(InvLine, InvLine.invoice_id == Inv.id)
-        .filter(*shown, why == "", InvLine.store_use.is_(True))
-        .group_by(Inv.id, Inv.first_verified_at, Inv.created_at)
-    ]
-    used = sum(cents for _since, cents in marked)
-    out.to_store_use["invoices"] = marked
-    for reason, total, count in (
-        db.query(why, func.sum(Inv.total_cents), func.count(Inv.id))
-        .filter(*shown).group_by(why).order_by(why)
-    ):
-        cents = int(total or 0)
-        if reason and cents:
-            out.left_out.append(LeftOut(
-                key="invoices", name="", amount_cents=cents, reason=reason,
-            ))
-        elif not reason and cents != used:
-            out.cost.append(Line(
-                key="invoices", name="", amount_cents=cents - used,
-                source="invoices", count=int(count),
-            ))
-    cash_used, cash_papers = _cash_store_use(db, store_id, out, held_by_day)
-    if used + cash_used:
-        out.expenses.append(Line(
-            key=STORE_USE, name="", amount_cents=used + cash_used,
-            source="invoices", count=len(marked) + cash_papers,
-        ))
-
-
-def _signed(line: Any) -> Any:
-    """A line's money on its invoice: minus for what went back."""
-    return case(
-        (line.is_return.is_(True), -line.line_total_cents),
-        else_=line.line_total_cents,
-    )
-
-
-def _cash_store_use(
-    db: Session, store_id: int, out: RetailPL,
-    held_by_day: list[tuple[date, dict[str, int]]],
-) -> tuple[int, int]:
-    """What the store used itself of the invoices paid from the
-    register's cash comes off the Daily book's Cash purchases, day by
-    day; the two together stay what the book says. Of a day whose box
-    holds less than its invoices, the goods come first: a person who
-    typed only the goods has the bags somewhere else. Returns the money
-    and how many invoices it is of."""
-    from api.Modules.Catalog.Models import (
-        PurchaseInvoice as Inv, PurchaseInvoiceLine as InvLine,
-    )
-    from api.Modules.StoreBook.Services.cash_purchases import (
-        LINE, cash_invoices,
-    )
-    line = next((x for x in out.cost if x.key == LINE), None)
-    if line is None:
-        return 0, 0
-    paid = func.coalesce(Inv.paid_on, Inv.invoice_date)
-    marked: dict[date, list[tuple[datetime, int]]] = defaultdict(list)
-    for day, since, cents in (
-        db.query(paid, Inv.created_at, func.sum(_signed(InvLine)))
-        .join(InvLine, InvLine.invoice_id == Inv.id)
-        .filter(
-            Inv.store_id == store_id, Inv.paid_from_register.is_(True),
-            paid >= out.d_from, paid <= out.d_to,
-            InvLine.store_use.is_(True),
-        ).group_by(Inv.id, paid, Inv.created_at)
-        .order_by(Inv.created_at, Inv.id)
-    ):
-        marked[day].append((since, int(cents or 0)))
-    whole = cash_invoices(db, store_id, out.d_from, out.d_to) if marked else {}
-    moved: list[tuple[datetime, int]] = []
-    papers = 0
-    for day, held in held_by_day:
-        used = sum(cents for _since, cents in marked.get(day, ()))
-        if not used or not held[LINE]:
-            continue
-        least, most = min(used, 0), max(used, 0)
-        part = min(max(held[LINE] - (whole[day][0] - used), least), most)
-        if part:
-            moved += _share(marked[day], part)
-            papers += len(marked[day])
-    line.amount_cents -= sum(cents for _since, cents in moved)
-    if not line.amount_cents:
-        out.cost.remove(line)
-    out.to_store_use[LINE] = moved
-    return sum(cents for _since, cents in moved), papers
-
-
-def _share(
-    marked: list[tuple[datetime, int]], part: int,
-) -> list[tuple[datetime, int]]:
-    """``part`` of a day's store use, to its invoices, the oldest first."""
-    shares, whole, given = [], 0, 0
-    for since, cents in marked:
-        whole += cents
-        now = min(max(whole, min(part, 0)), max(part, 0))
-        shares.append((since, now - given))
-        given = now
-    return shares
-
-
 def rows_without_category(
     db: Session, store_id: int, start: date, end: date,
 ) -> int:
@@ -578,8 +446,7 @@ def rows_without_category(
 
 __all__ = [
     "BANK_CHARGES", "FUEL", "GOODS", "LOTTERY", "SAME_MONEY_DAYS",
-    "STORE_USE",
-    "Category", "Held", "Money", "add_invoices", "add_money", "categories",
+    "Category", "Held", "Money", "add_money", "categories",
     "held_elsewhere", "meaning", "month_of", "read_money",
     "rows_without_category", "same_money", "whole_months",
 ]
