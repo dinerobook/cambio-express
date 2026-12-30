@@ -163,8 +163,12 @@ def _cents_sums(
 def _entered_days(
     db: Session, store_id: int, start: date, end: date,
 ) -> int:
+    """Days somebody kept in either book. A sheet that only a vendor's
+    cash invoice made is none: alone, it would empty a month whose
+    figures were typed."""
     from api.Modules.DailyBook.Models import DailyReport
     from api.Modules.StoreBook.Models import StoreDailyEntry
+    from api.Modules.StoreBook.Services.cash_purchases import made_by_invoices
 
     msb = {
         d for (d,) in db.query(DailyReport.report_date).filter(
@@ -178,6 +182,7 @@ def _entered_days(
             StoreDailyEntry.store_id == store_id,
             StoreDailyEntry.entry_date >= start,
             StoreDailyEntry.entry_date <= end,
+            ~made_by_invoices(),
         )
     }
     return len(msb | store)
@@ -298,9 +303,10 @@ def _money_order_charges(
 def months_with_daily_entries(
     db: Session, store_id: int,
 ) -> set[tuple[int, int]]:
-    """Every (year, month) with at least one day in either book."""
+    """Every (year, month) with at least one day kept in either book."""
     from api.Modules.DailyBook.Models import DailyReport
     from api.Modules.StoreBook.Models import StoreDailyEntry
+    from api.Modules.StoreBook.Services.cash_purchases import made_by_invoices
 
     out: set[tuple[int, int]] = set()
     for (d,) in (
@@ -310,7 +316,8 @@ def months_with_daily_entries(
         out.add((d.year, d.month))
     for (d,) in (
         db.query(StoreDailyEntry.entry_date)
-          .filter(StoreDailyEntry.store_id == store_id).distinct()
+          .filter(StoreDailyEntry.store_id == store_id, ~made_by_invoices())
+          .distinct()
     ):
         out.add((d.year, d.month))
     return out

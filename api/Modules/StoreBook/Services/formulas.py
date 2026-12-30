@@ -53,7 +53,7 @@ from api.Modules.StoreBook.Models import (
     StoreBookLine, StoreDailyEntry, line_key,
 )
 from api.Modules.StoreBook.Services import StoreBookError, get_cents
-from api.Modules.StoreBook.Services.cash_purchases import only_invoices
+from api.Modules.StoreBook.Services.cash_purchases import made_by_invoices
 
 CODE_MAX = 30
 CODE_PATTERN = re.compile(r"^[A-Z][A-Z0-9_]{0,29}$")
@@ -576,20 +576,16 @@ def previous_entry(
     """The store's sheet before this one (the latest earlier day with
     one), or None. Not one that only a vendor's invoice made: nobody
     kept that day."""
-    before: StoreDailyEntry | None = entry
-    while before is not None:
-        before = (
-            db.query(StoreDailyEntry)
-            .filter(
-                StoreDailyEntry.store_id == entry.store_id,
-                StoreDailyEntry.entry_date < before.entry_date,
-            )
-            .order_by(StoreDailyEntry.entry_date.desc())
-            .first()
+    return (
+        db.query(StoreDailyEntry)
+        .filter(
+            StoreDailyEntry.store_id == entry.store_id,
+            StoreDailyEntry.entry_date < entry.entry_date,
+            ~made_by_invoices(),
         )
-        if before is not None and not only_invoices(db, before):
-            break
-    return before
+        .order_by(StoreDailyEntry.entry_date.desc())
+        .first()
+    )
 
 
 def _evaluate(
@@ -708,6 +704,14 @@ def worked_days(
         is not None
     ]
     before = previous_entry(db, entries[0]) if carried else None
+    passed_over = {
+        int(i) for (i,) in db.query(StoreDailyEntry.id).filter(
+            StoreDailyEntry.store_id == store_id,
+            StoreDailyEntry.entry_date >= entries[0].entry_date,
+            StoreDailyEntry.entry_date <= entries[-1].entry_date,
+            made_by_invoices(),
+        )
+    } if carried else set()
     commissions = _commissions(
         db, store_id,
         set().union(*(types_in(a.tree) for a in chart.order if a.tree)),
@@ -731,7 +735,7 @@ def worked_days(
             commissions=commissions(cast(date, entry.entry_date)),
             tax_rate=tax_rate,
         ))
-        if not only_invoices(db, entry):
+        if entry.id not in passed_over:
             before = entry
     return out
 

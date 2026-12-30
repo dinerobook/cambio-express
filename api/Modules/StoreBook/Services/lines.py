@@ -54,7 +54,9 @@ from api.Modules.StoreBook.Models import (
     StoreBookLine, StoreDailyEntry, StoreDailyEntryOriginal,
     StoreDailyLineValue, StorePaymentType, line_id_of, line_key,
 )
-from api.Modules.StoreBook.Services import StoreBookError, get_cents
+from api.Modules.StoreBook.Services import (
+    StoreBookError, cash_purchases, get_cents,
+)
 from api.Modules.StoreBook.Services.formulas import (
     Account, FormulaError, account_of, check_chart, clean_code, free_code,
     mentions, store_accounts,
@@ -509,7 +511,12 @@ def update_line(
             row.hidden = hidden
             row.updated_by = user_id
         db.flush()
-        return f"{key}: {'off' if hidden else 'on'}"
+        said = f"{key}: {'off' if hidden else 'on'}"
+        if key == cash_purchases.LINE and not hidden and (
+            days := cash_purchases.line_is_back(db, store_id)
+        ):
+            said += f", {len(days)} day(s) took their cash invoices"
+        return said
 
     line = _own_line(db, store_id, key)
     changes: list[str] = []

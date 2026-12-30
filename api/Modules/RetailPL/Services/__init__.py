@@ -39,11 +39,13 @@ from api.Modules.RetailPL.Services.commission import (
 )
 from api.Modules.RetailPL.Services.figures import apply_figures
 from api.Modules.RetailPL.Services.fuel import add_card_fees, add_fuel
+from api.Modules.RetailPL.Services.invoices import add_invoices
 from api.Modules.RetailPL.Services.money import (
-    LOTTERY, Month, add_invoices, add_money, held_elsewhere, paid_months, read_money,
+    LOTTERY, Month, add_money, held_elsewhere, paid_months, read_money,
     rows_without_category, whole_months,
 )
 from api.Modules.RetailPL.Services.shapes import RetailPL, RetailPLError
+from api.Modules.StoreBook.Services.cash_purchases import cash_days
 
 MAX_DAYS = 366
 
@@ -85,10 +87,11 @@ def automatic_pl(
     out = RetailPL(d_from=start, d_to=end, days=(end - start).days + 1)
     chart = build_chart(store_accounts(db, store_id), strict=False)
     plan, sold_for_commission, own = commission_plan(db, store_id, chart)
+    cash = cash_days(db, store_id, start, end)
     fuel_sales, held_by_day = add_book(
-        db, store_id, out, plan, chart, counting=not lines_only,
+        db, store_id, out, plan, chart, cash, counting=not lines_only,
     )
-    add_invoices(db, store_id, out, held_by_day)
+    add_invoices(db, store_id, out, cash)
     # A store that also runs money services keeps its bank expenses on
     # the Monthly P&L, so one rent is never on two statements (owner).
     with_bank = "module_money_services" not in modules_on(db, store_id)

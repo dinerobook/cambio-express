@@ -149,6 +149,7 @@ def retail_pl_route(
             fuel_below_empty=c.fuel_below_empty,
             fuel_big_sticks=_days(c.fuel_big_sticks),
             fuel_sold_missing=_days(c.fuel_sold_missing),
+            cash_days_differ=_days(c.cash_days_differ),
             fuel_not_set_up=c.fuel_not_set_up,
             pass_through_in_sales=[
                 RetailPLNamedLine(key=x.key, name=x.name)

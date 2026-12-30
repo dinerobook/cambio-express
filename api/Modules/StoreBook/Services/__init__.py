@@ -300,9 +300,9 @@ def set_lock(
 ) -> StoreDailyEntry:
     """Lock or unlock the day. Idempotent. Locking writes the
     worked-out lines' figures down, so nothing set up later moves the
-    day; unlocking lets them be worked out again, and an empty "Cash
-    purchases" takes the invoices paid meanwhile."""
-    from api.Modules.StoreBook.Services.cash_purchases import unlocked
+    day; unlocking lets them be worked out again, and "Cash purchases"
+    takes the invoices it missed."""
+    from api.Modules.StoreBook.Services.cash_purchases import take_missed
     if locked:
         if entry.locked_at is None:
             _keep_worked(db, entry)
@@ -317,7 +317,7 @@ def set_lock(
         entry.worked_kept = None
         entry.locked_at = None
         entry.locked_by = None
-        unlocked(db, entry)
+        take_missed(db, entry)
     db.flush()
     return entry
 
@@ -397,11 +397,13 @@ def apply_import(
 
     def a_persons(key: str, recorded: int) -> bool:
         """The box holds a number somebody typed. What it held by itself
-        is the ``recorded`` original (0 = the register never filled it),
-        or what that came to with the invoices."""
-        return key in typed or get_cents(entry, key) not in (
-            0, recorded, filled(key, recorded),
+        is the ``recorded`` original (0 = the register never filled it).
+        In "Cash purchases" every such number is noted."""
+        return key in typed or (
+            key != cash_purchases.LINE
+            and get_cents(entry, key) not in (0, recorded)
         )
+
     for key, cents in values.items():
         if key not in known and line_id_of(key) not in own:
             raise StoreBookError(f"Unknown field {key!r}.")

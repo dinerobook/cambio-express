@@ -145,9 +145,12 @@ before changing it; the short version:
     out and the vendors' invoices paid from the register's cash are the
     same money, so the box takes the larger and never the two added
     (`Services/cash_purchases.py`; every case in `SCENARIOS.md`). The
-    column `typed_zeros` also notes that a person typed a number there
-    (`typed_boxes`); what fills it by itself is worked out, never stored.
-    A store that switched the line off gets nothing put on it.
+    column `typed_zeros` notes that a person typed a number there
+    (`typed_boxes`), and nothing else makes it theirs: every other box
+    follows, also after the day was locked or the line was off. A store
+    that switched the line off gets nothing put on it. **What a day comes
+    to is `cash_days`**: the Retail P&L reads that, never the box, so an
+    invoice paid on a locked day still counts once.
   - **Every write takes the day through `entry_to_change`** (or
     `get_or_create_entry`, which does): the sheet is held until the
     commit, so a person, the register and an invoice on one day wait
@@ -552,7 +555,7 @@ each store changes or adds the rest itself.
 ## Opening balance and yesterday's closing cash
 The day answers `previous_closing` (`formulas.previous_entry`: the
 closing cash counted on the store's sheet before this one; one that only
-a vendor's cash invoice made is no such sheet, `only_invoices`). The page
+a vendor's cash invoice made is no such sheet, `made_by_invoices`). The page
 shows it under Opening balance with a Use button; it is **never filled
 by itself**, because both figures are what a person counted.
 

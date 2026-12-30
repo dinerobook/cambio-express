@@ -343,6 +343,51 @@ def test_a_saved_month_without_daily_entries_keeps_its_figures(
     assert r["net_profit"] == 480.0
 
 
+def test_an_invoice_alone_does_not_empty_a_saved_month(client, test_store_id):
+    """A vendor paid from the register's cash made the day's only sheet:
+    nobody kept that day, so the typed figures stay, saved again too."""
+    from api.Modules.Monthly.Models import MonthlyFinancial
+    from api.Modules.StoreBook.Models import StoreDailyEntry
+    with db_session():
+        db.session.add(MonthlyFinancial(
+            store_id=test_store_id, year=2025, month=3,
+            cash_purchases=700.0, cash_expenses=120.0, cash_payroll=300.0,
+        ))
+        db.session.add(StoreDailyEntry(
+            store_id=test_store_id, entry_date=date(2025, 3, 4),
+            paid_out_purchases_cents=10_000,
+        ))
+        db.session.commit()
+
+    for _ in range(2):
+        r = _get(client, test_store_id, year=2025, month=3).get_json()["report"]
+        assert (r["days_entered"], r["daily_fed"]) == (0, [])
+        assert (r["cash_purchases"], r["cash_expenses"], r["cash_payroll"]) == (
+            700.0, 120.0, 300.0)
+        _put(client, test_store_id, {"notes": "seen"}, year=2025, month=3)
+
+    # With a day somebody kept, both books are read again.
+    _store_day(test_store_id, date(2025, 3, 5), taxable_sales=50.0)
+    r = _get(client, test_store_id, year=2025, month=3).get_json()["report"]
+    assert (r["days_entered"], r["cash_purchases"]) == (1, 100.0)
+
+
+def test_a_month_of_invoices_alone_is_not_on_the_list(test_store_id):
+    from api.Modules.Monthly.Services import months_with_daily_entries
+    from api.Modules.StoreBook.Models import StoreDailyEntry
+    with db_session():
+        db.session.add(StoreDailyEntry(
+            store_id=test_store_id, entry_date=date(2025, 3, 4),
+            paid_out_purchases_cents=10_000,
+        ))
+        db.session.commit()
+        assert months_with_daily_entries(db.session, test_store_id) == set()
+        db.session.query(StoreDailyEntry).update({"notes": "Closed early"})
+        db.session.commit()
+        assert months_with_daily_entries(
+            db.session, test_store_id) == {(2025, 3)}
+
+
 # ── Access ──────────────────────────────────────────────────
 
 

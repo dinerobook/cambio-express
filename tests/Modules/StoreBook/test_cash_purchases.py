@@ -9,6 +9,7 @@ purchases: every case".
 from datetime import timedelta
 
 import pytest
+from sqlalchemy import event
 
 from api.Modules.StoreBook.Services.cash_purchases import LINE, larger
 from api.Modules.StoreBook.Services.register_day import REGISTER_DAY_FLAG
@@ -389,15 +390,33 @@ def test_a_day_the_register_does_not_fill_hears_only_the_invoices(book):
 # ── Locks, switches and people ─────────────────────────────
 
 
-def test_the_register_switched_off_leaves_its_number_as_the_days_own(book, test_store_id):
-    """Nothing says any more that it is the register's: it stays, like
-    one somebody typed, with the invoices' figure beside it."""
+def test_what_the_register_said_is_known_after_it_is_switched_off(book, test_store_id):
+    """200.00 rung and invoices of 150.00 are still the same money, and
+    never added; a larger invoice is still the larger."""
     book.register()
     set_store_modules(test_store_id, REGISTER_DAY_FLAG, enabled=False)
-    book.invoice(250)
+    paper = book.invoice(150)
     sheet = book.sheet()
     assert (sheet["values"][LINE], sheet["originals"]) == (RUNG, {})
-    assert sheet["cash_invoices"]["cents"] == 25_000
+    book.change(paper, paper_total=250)
+    assert book.box() == 25_000
+
+
+def test_a_box_emptied_with_the_register_off_does_not_bring_its_figure_back(
+    book, test_store_id,
+):
+    """Nobody sees the register's old figure there. Its next day close
+    gives it again, once the feed is on."""
+    book.register()
+    set_store_modules(test_store_id, REGISTER_DAY_FLAG, enabled=False)
+    assert book.type(None)["values"][LINE] == 0
+    book.invoice(150)
+    assert book.box() == 15_000
+    set_store_modules(test_store_id, REGISTER_DAY_FLAG, enabled=True)
+    assert book.sheet()["register_day"]["pending"] is True
+    assert book.take()["values"][LINE] == RUNG
+    book.invoice(100)
+    assert book.box() == 25_000
 
 
 def test_a_locked_day_does_not_move(book):
@@ -409,21 +428,22 @@ def test_a_locked_day_does_not_move(book):
     # It says what the invoices are, and stays as it was closed.
     assert sheet["values"][LINE] == 10_000
     assert sheet["cash_invoices"] == {"cents": 15_000, "count": 2}
-    # Unlocked, the number it was closed with is the day's.
-    assert book.lock(False)["values"][LINE] == 10_000
+    # Unlocked, it takes what it missed: nobody typed the 100.00.
+    assert book.lock(False)["values"][LINE] == 15_000
     book.invoice(1)
-    assert book.box() == 10_000
-    assert book.type(None)["values"][LINE] == 15_100
+    assert book.box() == 15_100
 
 
-def test_the_number_a_day_was_closed_with_stays_also_when_the_invoices_meet_it(book):
-    book.invoice(100)
+@pytest.mark.parametrize("typed", [10_000, 9_000])
+def test_a_number_typed_before_the_lock_is_the_days_after_it(book, typed):
+    """Also one the invoices came to meet while it was locked."""
+    book.invoice(80)
+    book.type(typed)
     book.lock()
-    extra = book.invoice(20)
-    book.lock(False)
-    book.delete(extra)          # the invoices come to 100.00 again
+    book.invoice(20)
+    assert book.lock(False)["values"][LINE] == typed
     book.invoice(5)
-    assert book.box() == 10_000
+    assert book.box() == typed
 
 
 def test_an_empty_box_fills_when_its_day_is_unlocked(book):
@@ -472,6 +492,30 @@ def test_a_day_filled_before_the_line_went_off_still_follows(book):
     assert book.box() == 0
 
 
+def test_the_line_switched_on_again_takes_what_its_days_missed(book, test_store_id):
+    """Every day, sheet or not; never one that is locked, or a number
+    somebody typed."""
+    from api.Modules.Audit.Models import OperatorAuditLog
+    third = (DAY + timedelta(days=2)).isoformat()
+    fourth = (DAY + timedelta(days=3)).isoformat()
+    book.type(700, day=NEXT)
+    book.switch_line(off=True)
+    for day in (ISO, NEXT, third, fourth):
+        book.invoice(120, day=day)
+    book.call("patch", f"/storebook/{third}", values={"closing_cash": 100})
+    book.call("patch", f"/storebook/{fourth}", values={"closing_cash": 100})
+    book.lock(day=fourth)
+    book.switch_line(off=False)
+    assert [book.box(d) for d in (ISO, NEXT, third, fourth)] == [
+        12_000, 700, 12_000, 0]
+    assert book.lock(False, day=fourth)["values"][LINE] == 12_000
+    with db_session():
+        said = [r.summary for r in db.session.query(OperatorAuditLog).filter_by(
+            store_id=test_store_id) if "cash invoices" in (r.summary or "")]
+    assert said == [
+        f"daily book line {LINE}: on, 2 day(s) took their cash invoices"]
+
+
 def test_a_day_only_an_invoice_made_is_not_the_day_before(book, test_store_id):
     """Nobody kept that day: the next one still opens with the cash
     counted before it, and a carried line still reads it."""
@@ -511,20 +555,40 @@ def test_a_day_only_an_invoice_made_is_not_the_day_before(book, test_store_id):
     assert opens_with() == (50_000, 50_000, True)
 
 
-def test_a_day_somebody_closed_or_typed_on_is_the_day_before(book, test_store_id):
+def test_the_day_before_is_one_question_however_many_invoices(book):
     from api.Modules.StoreBook.Models import StoreDailyEntry
+    from api.Modules.StoreBook.Services.formulas import previous_entry
+    with db_session():
+        kept = StoreDailyEntry(store_id=book.store_id, notes="Closed early",
+                               entry_date=DAY - timedelta(days=60))
+        db.session.add_all([kept, *(StoreDailyEntry(
+            store_id=book.store_id, entry_date=DAY - timedelta(days=n),
+            paid_out_purchases_cents=1_000,
+        ) for n in range(1, 60))])
+        db.session.commit()
+        first, asked = kept.entry_date, []
+        entry = StoreDailyEntry(store_id=book.store_id, entry_date=DAY)
+
+        def note(*_):
+            asked.append(1)
+
+        engine = db.session.get_bind()
+        event.listen(engine, "before_cursor_execute", note)
+        try:
+            assert previous_entry(db.session, entry).entry_date == first
+        finally:
+            event.remove(engine, "before_cursor_execute", note)
+    assert len(asked) == 1
+
+
+def test_a_day_somebody_closed_or_typed_on_is_the_day_before(book):
     book.call("patch", f"/storebook/{BEFORE}", values={"closing_cash": 50_000})
     paper = book.invoice(120)
     assert book.sheet(NEXT)["previous_closing"]["cents"] == 50_000
     book.lock()
     assert book.sheet(NEXT)["previous_closing"] is None
     book.lock(on=False)
-    # Typed before 2026-12-29: no note says so, but no invoice does either.
-    with db_session():
-        db.session.query(StoreDailyEntry).filter_by(
-            store_id=test_store_id, entry_date=DAY,
-        ).update({"paid_out_purchases_cents": 9_000})
-        db.session.commit()
+    book.type(9_000)
     assert book.sheet(NEXT)["previous_closing"] is None
     book.delete(paper)
     assert book.sheet(NEXT)["previous_closing"] is None

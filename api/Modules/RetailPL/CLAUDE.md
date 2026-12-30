@@ -29,22 +29,30 @@ engine (2026-12-22). Every total is worked out on each read
    **It never counts money twice:** what another line counts since then
    (`MOVED`, `moved_cents`: the person typed that bill) comes off it,
    and with no money left on its line it is named under "Not counted"
-   (`changed`). Only money that was in it: "For store use" of an invoice
-   that came after the change is new, and takes nothing off
-   (`to_store_use`).
+   (`changed`). Only money that was in it: the figure keeps what each
+   vendor invoice had on the line when it was given (`invoices_then`),
+   and only that comes off when the invoice moves to another line or
+   month. One that came later, or was corrected or deleted, takes
+   nothing off. Never tell the two apart by a time stamp.
 
 ## Where each figure comes from
 | Part | From |
 |---|---|
 | Sales, cost, expenses | the Daily book's lines by their category (`BUILTIN_CATEGORY`, a store's own by the chart of accounts); sales tax and other liabilities are not sales |
 | Cost of goods | also Retail → Purchases by invoice date, paid or not, once **verified**; until then it is named under "Not counted" (`to_verify`). One paid from the register's cash is already the Daily book's Cash purchases, verified or not (`paid_from_register`) |
-| For store use (Expenses) | the invoice lines a person marked so (`add_invoices`): off the cost of goods, never on top of it, so the two are always the invoice's whole money. Of a register-cash invoice it comes off that day's Cash purchases, goods first (`_cash_store_use`): the Daily book keeps the whole |
+| For store use (Expenses) | the invoice lines a person marked so (`Services/invoices.py`): off the cost of goods, never on top of it, so the two are always the invoice's whole money. Of a register-cash invoice it comes off that day's Cash purchases, goods first: the Daily book keeps the whole |
 | Fuel | the Daily book's fuel sales; the cost is the tanks' weighted average (`api/Modules/Fuel/Services/cost.py`) |
 | Lottery | the commission only: a Daily book commission line, else typed, else the estimate |
 | Other commissions | the estimate, on their own line |
 | Expenses | typed here and the bank's P&L categories, by booking day |
 | Over / short | only days whose closing cash is typed. **A lock is not a count** |
 
+- **Every vendor invoice is on the statement once, and `places`
+  (`Services/invoices.py`) alone says on which line and day.** Whatever
+  asks about an invoice's money asks it. Cash purchases is what a day
+  comes to (`cash_days`, StoreBook), not what its box holds: a locked
+  sheet cannot take an invoice that came later. The day's over / short
+  moves with it, and the page names the day (`cash_days_differ`).
 - **A worked-out line made of lines already counted is left out**
   (`book_plan`: a total, a percent of sales in the same half).
 - **Fuel: bills or invoices, month by month.** A month with a priced

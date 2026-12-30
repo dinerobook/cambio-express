@@ -8,7 +8,7 @@ from __future__ import annotations
 import datetime as dt
 
 from sqlalchemy import (
-    BigInteger, Boolean, Date, DateTime, ForeignKey, Integer, String,
+    JSON, BigInteger, Boolean, Date, DateTime, ForeignKey, Integer, String,
     UniqueConstraint,
 )
 from sqlalchemy.orm import Mapped, mapped_column
@@ -86,6 +86,13 @@ class RetailPLFigure(Base):
     # (a bill typed by hand): what moves after that comes off it.
     moved_cents: Mapped[int] = mapped_column(
         BigInteger, nullable=False, default=0, server_default="0",
+    )
+    # The lines vendor invoices are on: what each invoice had on this
+    # line and on the others when the figure was given, as {invoice id:
+    # [cents here, cents elsewhere]}. Money of theirs that is on another
+    # line since comes off the figure (``Services/invoices.py``).
+    invoices_then: Mapped[dict[str, list[int]] | None] = mapped_column(
+        JSON(none_as_null=True), nullable=True,
     )
     # The lottery's estimate alone: the days it was said for ("1,2,9"),
     # those with no real commission then. One known since takes its

@@ -70,6 +70,30 @@ def test_a_typed_amount_from_adding_to_deleting(client, admin, test_store_id):
     assert _audited("retail_pl_figure") == 2
 
 
+def test_the_page_is_told_of_a_day_that_could_not_follow(client, admin, test_store_id):
+    """An invoice paid from the register on a locked day, saved and paid
+    as the Purchases page does."""
+    with db_session():
+        _day(test_store_id, taxable_sales=100_000)
+    call = {"headers": admin}
+    assert client.post(
+        "/api/v2/storebook/2026-11-10/lock", json={"locked": True}, **call,
+    ).status_code == 200
+    vendor = client.post(
+        "/api/v2/catalog/vendors", json={"name": "Frio"}, **call).json()["vendor"]
+    assert client.post("/api/v2/catalog/invoices", json={
+        "vendor_id": vendor["id"], "invoice_number": "7",
+        "invoice_date": "2026-11-09", "status": "paid", "paid_how": "cash",
+        "paid_from_register": True, "paid_on": "2026-11-10",
+        "lines": [{"description": "Ice", "quantity": 1, "unit_cost": 40}],
+    }, **call).status_code == 201
+    pl = client.get(f"{URL}?{NOV}", **call).json()
+    assert (pl["cost_cents"], pl["net_profit_cents"]) == (4_000, 96_000)
+    assert pl["checks"]["cash_days_differ"] == [{
+        "day": "2026-11-10", "name": "", "gallons": 0, "amount_cents": 4_000,
+    }]
+
+
 def test_a_name_the_store_does_not_have_is_made_once(client, admin):
     """A new store has no Rent and no Payroll: typing one makes it."""
     from api.Modules.Monthly.Models import MonthlyPLCategory
@@ -201,7 +225,8 @@ def test_the_migration_makes_the_models_tables():
             }
             assert made == {
                 c.name: c.nullable for c in model.__table__.columns
-                if c.name != "for_days"     # a later revision, e4b9c7a1d3f6
+                # later revisions: e4b9c7a1d3f6, d5a9c3e7b1f4
+                if c.name not in ("for_days", "invoices_then")
             }
         assert "paid_from_register" in {
             c["name"] for c in seen.get_columns("retail_purchase_invoice")

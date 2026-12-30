@@ -16,7 +16,7 @@ from api.Modules.RetailPL.Services.figures import set_figure
 from api.Modules.RetailPL.Services.money import same_money
 from api.Modules.RetailPL.Services.shapes import RetailPLError
 from api.Modules.StoreBook.Models import StoreDailyEntry
-from api.Modules.StoreBook.Services import set_cents
+from api.Modules.StoreBook.Services import note_typed, set_cents
 from tests._app import db, db_session
 from tests._modules import set_store_modules
 from tests.Modules.Fuel.test_fuel_book import _fgm, _grades
@@ -50,6 +50,8 @@ def _day(sid, day=D, *, locked=False, **money):
     db.session.flush()
     for key, cents in money.items():
         set_cents(e, key, cents)
+        if key == "paid_out_purchases":
+            note_typed(e, key, True)    # as the page does with a number
     db.session.commit()
     return e
 

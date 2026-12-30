@@ -509,6 +509,12 @@ function GoodToKnow({ pl, canEdit }: { pl: RetailPLData; canEdit: boolean }) {
       <DayLinks days={c.days_not_closed} to="/store-book/day" />
     </>
   ));
+  say("cashDays", c.cash_days_differ.length > 0, () => (
+    <>
+      {tn("rpl.know.cashDiffers", c.cash_days_differ.length, fmtNumber)}
+      <DayLinks days={c.cash_days_differ.map((d) => d.day)} to="/store-book/day" />
+    </>
+  ));
   say("fuelDays", c.fuel_days_differ.length > 0, () => (
     <>
       {tn("rpl.know.fuelDiffers", c.fuel_days_differ.length, fmtNumber)}

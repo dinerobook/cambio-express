@@ -6321,6 +6321,8 @@ export const en = {
   "rpl.know.estimate": "The lottery commission is an estimate from the percent on your Departments page. Type the statement’s figure with “+ Add amount” and it takes the estimate’s place.",
   "rpl.know.daysNotClosed.one": "The closing cash is not typed on {count} day, so that day has no over / short here.",
   "rpl.know.daysNotClosed.other": "The closing cash is not typed on {count} days, so those days have no over / short here.",
+  "rpl.know.cashDiffers.one": "On {count} day the Daily book’s Cash purchases is not what that day’s invoices say now (for example, the day is locked). This page uses the invoices as they are now.",
+  "rpl.know.cashDiffers.other": "On {count} days the Daily book’s Cash purchases is not what those days’ invoices say now (for example, the day is locked). This page uses the invoices as they are now.",
   "rpl.know.fuelDiffers.one": "On {count} day the fuel sales on the Daily book and on the Fuel page are different. The Daily book’s figure is used.",
   "rpl.know.fuelDiffers.other": "On {count} days the fuel sales on the Daily book and on the Fuel page are different. The Daily book’s figure is used.",
   "rpl.know.fuelBelowEmpty": "{grades}: more gallons were sold than the tank had. A fuel invoice may be missing.",

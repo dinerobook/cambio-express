@@ -13,27 +13,30 @@ halves of a month still add up to the month.
 **It never counts money twice.** When the line's money goes to another
 line later (the person types that bill, a bank row changes category),
 that part comes off the changed figure; with none of it left the figure
-is named under "Not counted". What an invoice marks "For store use" is
-such money only where the figure was changed after that invoice counted:
-one that came later was never in it.
+is named under "Not counted". Of a vendor's invoices the figure keeps
+what each had on the line when it was given (``invoices_then``): only
+that money can leave it, for another line or another month. One that
+came later was never in it.
 """
 from __future__ import annotations
 
 import calendar
 from collections.abc import Callable
 from dataclasses import replace
-from datetime import date, datetime
+from datetime import date
 from typing import Any
 
 from sqlalchemy.orm import Session
 
-from api.Core.Clock import utc_now
 from api.Core.Database import one_row
 from api.Modules.RetailPL.Models import RetailPLBankLine, RetailPLFigure
 from api.Modules.RetailPL.Services.commission import (
     LOTTERY_ESTIMATE, OTHER_ESTIMATE, REAL_FIGURE,
 )
-from api.Modules.RetailPL.Services.money import STORE_USE, categories
+from api.Modules.RetailPL.Services.invoices import (
+    INVOICES, STORE_USE, Place, held_then, left_since, places_of,
+)
+from api.Modules.RetailPL.Services.money import categories
 from api.Modules.RetailPL.Services.shapes import (
     FuelPart, LeftOut, Line, RetailPL, RetailPLError,
 )
@@ -48,7 +51,7 @@ MOVED = frozenset({
 })
 # The lines that are a source's own: the page names them.
 OWN_KEYS = (
-    FUEL_COST, "invoices", STORE_USE, "lottery", "fuel_card_fees",
+    FUEL_COST, INVOICES, STORE_USE, "lottery", "fuel_card_fees",
     LOTTERY_ESTIMATE, OTHER_ESTIMATE,
 )
 
@@ -78,15 +81,11 @@ def _fuel_cost(part: FuelPart | None) -> int:
     return part.cost_cents + part.bought_cents + part.no_cost_sales_cents
 
 
-def _moved(out: RetailPL, key: str, *, known: datetime | None = None) -> int:
-    """The line's own money that another line counts now. ``known``: of
-    the store use only what invoices the line had by then hold."""
+def _moved(out: RetailPL, key: str) -> int:
+    """The line's own money that another line counts now."""
     return sum(
         x.amount_cents for x in out.left_out
         if x.key == key and x.reason in MOVED
-    ) + sum(
-        cents for since, cents in out.to_store_use.get(key, ())
-        if known is None or since <= known
     )
 
 
@@ -115,6 +114,9 @@ def apply_figures(
     months: dict[date, RetailPL] = {}
     changes: list[tuple[RetailPLFigure, str, int, int]] = []
     names = _names(db, store_id)
+    invoices = places_of(db, store_id, {
+        number for row in rows for number in row.invoices_then or ()
+    })
     aside: dict[str, int] = {}
     fuel: list[tuple[RetailPLFigure, FuelPart]] = []
     for row in rows:
@@ -135,7 +137,8 @@ def apply_figures(
                 continue
         elif (found := _find(month, row.key)) is not None:
             changes.append((
-                row, found[0], found[1].amount_cents, _counting(row, month),
+                row, found[0], found[1].amount_cents,
+                _counting(row, month, invoices),
             ))
             continue
         elif row.key in ESTIMATES and not _real_there(row.key, month):
@@ -172,16 +175,27 @@ def _real_there(key: str, month: RetailPL) -> bool:
     )
 
 
-def _counting(row: RetailPLFigure, month: RetailPL) -> int:
+def _counting(
+    row: RetailPLFigure, month: RetailPL, invoices: dict[str, list[Place]],
+) -> int:
     """What of a changed figure still counts. A person said what the
     line's money comes to; the part another line counts since then (they
-    typed one of its bills) is off it, so no bill counts twice."""
+    typed one of its bills, paid an invoice from the register) is off it,
+    so no bill counts twice."""
     if row.key == LOTTERY_ESTIMATE:
         return _estimate_counting(row, month)
-    since = _moved(month, row.key, known=row.updated_at) - row.moved_cents
-    if since <= 0 or row.amount_cents <= 0:
-        return row.amount_cents
-    return max(row.amount_cents - since, 0)
+    figure = row.amount_cents
+    if figure > 0:
+        since = max(_moved(month, row.key) - row.moved_cents, 0)
+        figure = max(figure - since, 0)
+    gone = left_since(
+        row.invoices_then or {}, invoices, row.key,
+        row.month, month_end(row.month),
+    )
+    # What leaves uses the figure up at most: it never turns it round.
+    if figure * gone > 0 and abs(gone) > abs(figure):
+        return 0
+    return figure - gone if figure else 0
 
 
 def _said_for(row: RetailPLFigure, month: RetailPL) -> tuple[int, int]:
@@ -291,9 +305,10 @@ def set_figure(
             store_id=store_id, month=first, key=key,
         ), amount_cents=cents)
     row.amount_cents, row.updated_by = cents, user_id
-    # Also when nothing else changed: what counts now is in the figure.
-    row.updated_at = utc_now()
     row.moved_cents = _moved(auto, key)
+    row.invoices_then = held_then(
+        db, store_id, key, first, month_end(first),
+    )
     row.for_days = ",".join(
         str(day.day) for day, (cents, real) in sorted(auto.lottery_days.items())
         if real != cents

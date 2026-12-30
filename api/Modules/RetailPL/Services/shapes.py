@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date
 
 
 class RetailPLError(ValueError):
@@ -111,6 +111,11 @@ class Checks:
     # Days nobody knows the gallons sold of, between two sticks: that
     # tank's over / short is not counted.
     fuel_sold_missing: list[DayAmount] = field(default_factory=list)
+    # Days whose Cash purchases come to something else than the Daily
+    # book's box holds (amount = what is counted here minus the box): a
+    # locked day, or one with cash invoices from before the box followed
+    # them.
+    cash_days_differ: list[DayAmount] = field(default_factory=list)
     # Grades sold with no tank to come out of: not set up, or a blend
     # with no mix. No tank has an over / short while they are.
     fuel_not_set_up: list[str] = field(default_factory=list)
@@ -146,11 +151,6 @@ class RetailPL:
     # Never shown: day → (the lottery's estimate, how much of it the
     # real commission replaced), for a figure a person changed.
     lottery_days: dict[date, tuple[int, int]] = field(default_factory=dict)
-    # Never shown: line key → what of it counts under "For store use"
-    # instead, invoice by invoice, each with the moment the line had its
-    # money; for a figure a person changed.
-    to_store_use: dict[str, list[tuple[datetime, int]]] = field(
-        default_factory=dict)
 
     @property
     def sales_cents(self) -> int:

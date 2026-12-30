@@ -6325,6 +6325,8 @@ export const es: Record<MessageKey, string> = {
   "rpl.know.estimate": "La comisión de lotería es un estimado con el porcentaje de su página de Departamentos. Escriba la cifra del estado de cuenta con “+ Agregar monto” y reemplaza el estimado.",
   "rpl.know.daysNotClosed.one": "El efectivo de cierre no está escrito en {count} día, así que ese día no tiene sobrante ni faltante aquí.",
   "rpl.know.daysNotClosed.other": "El efectivo de cierre no está escrito en {count} días, así que esos días no tienen sobrante ni faltante aquí.",
+  "rpl.know.cashDiffers.one": "En {count} día, Compras en efectivo del Libro diario no es lo que dicen ahora las facturas de ese día (por ejemplo, el día está bloqueado). Esta página usa las facturas como están ahora.",
+  "rpl.know.cashDiffers.other": "En {count} días, Compras en efectivo del Libro diario no es lo que dicen ahora las facturas de esos días (por ejemplo, el día está bloqueado). Esta página usa las facturas como están ahora.",
   "rpl.know.fuelDiffers.one": "En {count} día las ventas de combustible del Libro diario y de la página de Combustible son distintas. Se usa la cifra del Libro diario.",
   "rpl.know.fuelDiffers.other": "En {count} días las ventas de combustible del Libro diario y de la página de Combustible son distintas. Se usa la cifra del Libro diario.",
   "rpl.know.fuelBelowEmpty": "{grades}: se vendieron más galones de los que había en el tanque. Puede faltar una factura de combustible.",

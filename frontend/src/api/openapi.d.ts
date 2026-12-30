@@ -18992,6 +18992,8 @@ export interface components {
             bank_on_monthly: boolean;
             /** Bank Rows Without Category */
             bank_rows_without_category: number;
+            /** Cash Days Differ */
+            cash_days_differ: components["schemas"]["RetailPLDayAmount"][];
             /** Days Not Closed */
             days_not_closed: string[];
             /** Fuel Below Empty */
