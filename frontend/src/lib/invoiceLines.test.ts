@@ -1075,16 +1075,19 @@ describe("a UPC that is put right", () => {
     const bags = { ...withCost(chargeLine(false, true), 15), name: "Bags" };
     const two = { ...cola(), quantity: "2" };
     for (const other of [two, ...row(ITEM.pos_code)]) {
-      expect(onOneRow([other, bags], [bags])).toEqual([other, bags]);
+      expect(onOneRow([other, bags], [bags], [other, bags])).toEqual([other, bags]);
     }
     const priced = { ...cola(), price: 2.49 };
     const lines = next(onOneRow(
-      putBack(row(ITEM.pos_code), [priced], [priced], 0), [priced]), COLA);
+      putBack(row(ITEM.pos_code), [priced], [priced], 0), [priced], [priced]), COLA);
     expect(lines).toHaveLength(1);
     expect(lines[0]).toMatchObject({ itemId: 9, price: 2.49, quantity: "2", unit: "case" });
-    // Two lines of it before are two lines after.
+    // Two rows of it before are two rows after, also while one waits.
+    const [scans] = row(ITEM.pos_code);
+    const typed = withCost(withUnit(cola(), "each"), 1);
+    expect(onOneRow([typed, scans], [typed], [typed, scans])).toEqual([typed, scans]);
     const cheap = withCost(cola(), 19);
-    expect(onOneRow([two, cheap], [cheap])).toHaveLength(2);
+    expect(onOneRow([two, cheap], [cheap], [two, cheap])).toHaveLength(2);
   });
 
   it("a figure of one line never comes to another one", () => {
@@ -1128,6 +1131,17 @@ describe("a UPC that is put right", () => {
       expect(addRow(lines, ITEM.pos_code, false, "scan")[0]).toMatchObject({ caseSize: "24", quantity: "2" });
       expect(addScan(lines, colaScan, false)[0]).toMatchObject({ caseSize: "24", quantity: "2" });
     }
+    // Off a saved invoice, ten paid and one free: a paid one more, and a
+    // free one whose UPC was wrong is free.
+    const paidTen = lineFromDetail(saved({ quantity: 10, line_total: 204 }));
+    const free = lineFromDetail(saved({ quantity: 1, unit_cost: 0, line_total: 0 }));
+    for (const lines of [[paidTen, free], [free, paidTen]]) {
+      for (const more of [addRow(lines, ITEM.pos_code, false, "scan"), addScan(lines, colaScan, false)]) {
+        expect(more.map((l) => [l.quantity, l.cost])).toEqual([["11", 20.4], ["1", 0]]);
+      }
+    }
+    expect(next(recoded([free], free.key, CIGS.pos_code, "scan"), { [CIGS.pos_code]: { item: CIGS } }))
+      .toMatchObject([{ itemId: 10, cost: 0, quantity: "1" }]);
     // A new item with a cost, and a row of it sent back: that cost.
     const paid = withCost(next(row(ROLL))[0], 9);
     const [back] = addRow([], ROLL, true, "scan");
@@ -1146,12 +1160,12 @@ describe("a UPC that is put right", () => {
   it("a row that Undo brings back joins the one scanned since", () => {
     const [gone] = row(ROLL, ROLL);
     const now = [...row(ROLL), ...row(CAN)];
-    const back = onOneRow([gone, ...now], [gone]);
+    const back = onOneRow([gone, ...now], [gone], [gone]);
     expect(back.map((l) => [l.code, l.quantity])).toEqual([[ROLL, "3"], [CAN, "1"]]);
     // Another way, another row; and what is not there stays away.
     const sent = { ...gone, sentBack: true };
-    expect(onOneRow([sent, ...now], [sent])).toHaveLength(3);
-    expect(onOneRow(now, [gone])).toBe(now);
+    expect(onOneRow([sent, ...now], [sent], [sent])).toHaveLength(3);
+    expect(onOneRow(now, [gone], [gone])).toBe(now);
   });
 
   it("two rows of one UPC are one line after Next, also beside one sent back", () => {

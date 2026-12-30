@@ -472,14 +472,16 @@ const filled = (book: Book): Pick<LineDraft, "unit" | "caseSize"> => ({
   caseSize: book.caseSize > 1 ? String(book.caseSize) : "",
 });
 
-/** Only what a person typed; the rest is the item's own word. All of it
- *  was typed for this unit, so it never goes anywhere without it. */
+/** Only what a person typed, a free case's $0 too; the rest is the item's
+ *  own word. All of it was typed for this unit, so it never goes anywhere
+ *  without it. */
 function typedOf(l: LineDraft): Partial<Paper> {
   if (isWaiting(l)) return l.kept;
   const usual = filled(l.book);
   const { unit, caseSize, cost, discount, typed } = l;
   const said: Partial<Paper> = {
-    ...(typed !== false && { cost, discount, typed }),
+    ...((typed !== false || cost !== bookCost(l).cost)
+      && { cost, discount, typed: typed || "cost" }),
     ...(caseSize !== usual.caseSize && caseSize !== "" && { caseSize }),
   };
   return unit !== usual.unit || Object.keys(said).length > 0 ? { ...said, unit } : {};
@@ -488,11 +490,13 @@ function typedOf(l: LineDraft): Partial<Paper> {
 /** Nobody typed anything about how it was bought. */
 const isPlain = (l: LineDraft) => Object.keys(typedOf(l)).length === 0;
 
-/** Where one more of it goes, of the lines it has: the one that is the
- *  usual way, else the usual case or piece, else the one there is. */
-const scanGoesOn = (same: LineDraft[]): LineDraft | undefined =>
-  same.find(isPlain)
-  ?? same.find((l) => !isWaiting(l) && l.unit === filled(l.book).unit) ?? same[0];
+/** Where one more of it goes, of the lines it has: the one nobody typed
+ *  anything on, else the usual case or piece (not a free one beside it),
+ *  else the one there is. */
+function scanGoesOn(same: LineDraft[]): LineDraft | undefined {
+  const usual = same.filter((l) => !isWaiting(l) && l.unit === filled(l.book).unit);
+  return same.find(isPlain) ?? usual.find((l) => l.cost > 0) ?? usual[0] ?? same[0];
+}
 
 /** What is known about `line` now, in its place: what was typed off the
  *  paper stays on it. */
@@ -625,17 +629,19 @@ export function addRow(
   return [had ? moreOf(had, row) : row, ...lines.filter((l) => l !== had)];
 }
 
-/** Back on the list (Undo) where the same UPC was scanned again since:
- *  as if it had never been away. */
-export const onOneRow = (lines: LineDraft[], back: LineDraft[]): LineDraft[] => {
-  const isBack = (l: LineDraft) => back.some((b) => b.key === l.key);
+/** Back on the list (Undo) where the same UPC was scanned again since
+ *  (`before`: the list they went from): as if it had never been away. */
+export function onOneRow(
+  lines: LineDraft[], back: LineDraft[], before: LineDraft[],
+): LineDraft[] {
+  const among = (some: LineDraft[], l: LineDraft) => some.some((s) => s.key === l.key);
   return lines.reduce((all, row) => {
-    const had = isWaiting(row) && isPlain(row) && !isBack(row)
-      ? scanGoesOn(all.filter((l) => isBack(l) && sameUpc(l, row.code, row.sentBack)))
+    const had = isWaiting(row) && isPlain(row) && !among(before, row)
+      ? scanGoesOn(all.filter((l) => among(back, l) && sameUpc(l, row.code, row.sentBack)))
       : undefined;
     return had ? onto(all, had, row) : all;
   }, lines);
-};
+}
 
 /** Another UPC on the row that has the wrong one. How many came and what
  *  they cost is on the paper, so it stays; what the wrong item said goes,

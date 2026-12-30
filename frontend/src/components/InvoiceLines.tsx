@@ -277,7 +277,8 @@ export function InvoiceLines({
       message, tone: "info", duration: 9000,
       action: {
         label: t("bell.undo"),
-        onClick: () => put(onOneRow(putBack(now.current, before, gone, at), gone)),
+        onClick: () => put(
+          onOneRow(putBack(now.current, before, gone, at), gone, before)),
       },
     }));
   }, [put, toast]);
