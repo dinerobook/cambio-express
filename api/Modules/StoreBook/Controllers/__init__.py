@@ -13,7 +13,10 @@
   POST  /storebook/{day}/restore        take back an imported value
   POST  /storebook/{day}/register       take the register's day close
 
-Gated on the ``day_close`` resource — the Store Daily Book is the
+The lines a store adds are its "custom fields" on screen (Chart of
+accounts, Custom fields): ``custom_fields``, a box of its own.
+
+The day is gated on the ``day_close`` resource — the Store Daily Book is the
 same operator responsibility the Day close page carried, so the
 permission an operator already has keeps working rather than
 needing a new grant handed out before anyone can close a day.
@@ -351,10 +354,11 @@ def storebook_lines_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> StoreBookLinesResponse:
-    """The Daily book's "Add line" and "Edit lines". For every store
-    with the Daily book, with a register or without one."""
+    """Chart of accounts, Custom fields. For every store with the Daily
+    book, with a register or without one; the box is off for every store
+    until the platform turns it on (owner, 2026-12-29)."""
     store_id = resolve_store_scope(claims)
-    require_permission(claims, "chart_of_accounts", "update")
+    require_permission(claims, "custom_fields", "update")
     return _lines_payload(db, store_id)
 
 
@@ -366,7 +370,7 @@ def storebook_line_add_route(
 ) -> StoreBookLinesResponse:
     """Add a line of the store's own to a column of its daily book."""
     store_id = resolve_store_scope(claims)
-    require_permission(claims, "chart_of_accounts", "update")
+    require_permission(claims, "custom_fields", "update")
     try:
         check_line_name(db, store_id, body.name, column=body.column)
         line = add_line(
@@ -420,11 +424,12 @@ def storebook_line_update_route(
     the total, formula or carried figure), or hide / show any line. A
     formula that does not work out is a 422 saying why."""
     store_id = resolve_store_scope(claims)
-    require_permission(claims, "chart_of_accounts", "update")
+    require_permission(claims, "custom_fields", "update")
     try:
-        if body.name is not None:
-            check_line_name(
-                db, store_id, body.name, column=body.column, key=key)
+        check_line_name(
+            db, store_id, body.name, column=body.column, key=key,
+            switch_on=body.hidden is False,
+        )
         changed = update_line(
             db, store_id, key, name=body.name, hidden=body.hidden,
             user_id=int(claims["sub"]), code=body.code,
@@ -454,7 +459,7 @@ def storebook_line_delete_route(
     with money, a register figure or a department on it is refused
     (409): hide it instead."""
     store_id = resolve_store_scope(claims)
-    require_permission(claims, "chart_of_accounts", "delete")
+    require_permission(claims, "custom_fields", "delete")
     try:
         name = delete_line(db, store_id, key)
     except LineNotFound as exc:

@@ -10,6 +10,7 @@ import { canDo } from "../lib/access";
 import { ApiError, apiErrorMessage } from "../lib/api";
 import { getCurrentIdentity } from "../lib/auth";
 import { groupOfType } from "../lib/departmentTypes";
+import { useSessionStatus } from "../api/account";
 import { useDepartmentTypes, useMissingDepartmentNumbers } from "../api/dayclose";
 import { formatDayLabel } from "../lib/datetime";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
@@ -26,6 +27,8 @@ import {
   useToast,
 } from "../components/ui";
 import { PageCrumbs } from "../components/PageCrumbs";
+import { REGISTER_DAY_FLAG } from "../components/navConfig";
+import StoreBookLines from "../components/StoreBookLines";
 import StoreBookSetupSteps from "../components/StoreBookSetupSteps";
 import StoreBookPaymentTypes, {
   type PaymentTypeDrafts,
@@ -56,10 +59,14 @@ import styles from "./StoreBookAccounts.module.css";
 // sales"; owner 2026-12-16): its sales line then holds the net sale
 // less what was taken apart, so its lines still add up to the net.
 //
-// Two tabs (`?tab=payments` deep-links the second): Departments (where
-// each one goes) and Payment types (what each register payment number
-// is — components/StoreBookPaymentTypes.tsx). The Daily book's own
-// lines are changed on the Daily book (components/StoreBookLines.tsx).
+// Three tabs (`?tab=payments` and `?tab=fields` deep-link them):
+// Departments (where each one goes), Payment types (what each register
+// payment number is — components/StoreBookPaymentTypes.tsx) and Custom
+// fields (what the store adds to its Daily book —
+// components/StoreBookLines.tsx; owner, 2026-12-29). The first two need
+// the register's day close and `chart_of_accounts.update`; Custom
+// fields needs only its own box, off for every store until the
+// platform turns it on. Each tab shows to who may use it.
 
 type Choice = {
   line: string;
@@ -96,14 +103,25 @@ function signedMoney(cents: number): string {
   return (cents > 0 ? "+" : "") + fmtMoney2(cents / 100);
 }
 
-type Tab = "departments" | "payments";
+type Tab = "departments" | "payments" | "fields";
+const TAB_WORDS: Record<Tab, MessageKey> = {
+  departments: "coa.tab.departments",
+  payments: "coa.tab.payments",
+  fields: "coa.tab.fields",
+};
 
 export default function StoreBookAccounts() {
   const t = useT();
   const toast = useToast();
   const queryClient = useQueryClient();
+  // The register's day close switched off for this store. Not known yet
+  // is not off: the server's 404 says it too.
+  const features = useSessionStatus().data?.features;
+  const feedOff = features != null && !features.includes(REGISTER_DAY_FLAG);
+  const hasFeedTabs = canDo("chart_of_accounts.update") && !feedOff;
   const { data, isLoading, isError, error, refetch, isFetching } =
-    useStoreBookAccounts();
+    useStoreBookAccounts(hasFeedTabs);
+  const off = feedOff || (error instanceof ApiError && error.status === 404);
 
   // Only what the person changed and has not saved, by department.
   const [draft, setDraft] = useState<Record<number, Choice>>({});
@@ -113,11 +131,16 @@ export default function StoreBookAccounts() {
   const [show, setShow] = useState<Show>("all");
   const missingNumbers = useMissingDepartmentNumbers(canDo("departments.create"));
   const [params, setParams] = useSearchParams();
-  const tab: Tab = params.get("tab") === "payments" ? "payments" : "departments";
+  const tabs: Tab[] = [
+    ...(hasFeedTabs && !off ? ["departments", "payments"] as const : []),
+    ...(canDo("custom_fields.update") ? ["fields"] as const : []),
+  ];
+  // A tab this person does not have opens the first one they do.
+  const tab = tabs.find((k) => k === params.get("tab")) ?? tabs[0];
   function openTab(next: Tab) {
     setParams((prev) => {
       const out = new URLSearchParams(prev);
-      if (next === "departments") out.delete("tab");
+      if (next === tabs[0]) out.delete("tab");
       else out.set("tab", next);
       return out;
     }, { replace: true });
@@ -200,29 +223,40 @@ export default function StoreBookAccounts() {
     }
   }
 
-  const title = (
+  const top = (
     <>
-      {navWord("Chart of accounts")}
-      <InfoTip text={t("coa.tip")} />
+      <PageCrumbs />
+      <PageHeader
+        title={(
+          <>
+            {navWord("Chart of accounts")}
+            {tabs.includes("departments") && <InfoTip text={t("coa.tip")} />}
+          </>
+        )}
+      />
+      {tabs.length > 0 && (
+        <TabsBar>
+          {tabs.map((k) => (
+            <TabsButton key={k} active={k === tab} onClick={() => openTab(k)}>
+              {t(TAB_WORDS[k])}
+            </TabsButton>
+          ))}
+        </TabsBar>
+      )}
     </>
   );
 
+  if (tab === "fields") {
+    return <PageShell>{top}<StoreBookLines /></PageShell>;
+  }
   if (isLoading) {
-    return (
-      <PageShell>
-        <PageCrumbs />
-        <PageHeader title={title} />
-        <PageSkeleton header={false} />
-      </PageShell>
-    );
+    return <PageShell>{top}<PageSkeleton header={false} /></PageShell>;
   }
   if (isError || !data) {
-    // 404 = this store has no register feed: say so, it is not a fault.
-    const off = error instanceof ApiError && error.status === 404;
     return (
       <PageShell>
-        <PageCrumbs />
-        <PageHeader title={title} />
+        {top}
+        {/* No register feed in this store: say so, it is not a fault. */}
         {off ? (
           <Card>
             <EmptyState title={t("coa.off.title")} body={t("coa.off.body")} />
@@ -264,17 +298,7 @@ export default function StoreBookAccounts() {
 
   return (
     <PageShell>
-      <PageCrumbs />
-      <PageHeader title={title} />
-
-      <TabsBar>
-        <TabsButton active={tab === "departments"} onClick={() => openTab("departments")}>
-          {t("coa.tab.departments")}
-        </TabsButton>
-        <TabsButton active={tab === "payments"} onClick={() => openTab("payments")}>
-          {t("coa.tab.payments")}
-        </TabsButton>
-      </TabsBar>
+      {top}
 
       {tab === "payments" ? (
         <StoreBookPaymentTypes

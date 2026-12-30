@@ -27,7 +27,15 @@ import { seedTypesQuery } from "../test/departmentTypes";
 const fetchAccounts = vi.fn();
 const saveStoreBookAccounts = vi.fn();
 const deleteStoreBookPaymentType = vi.fn();
+const fetchLines = vi.fn();
 let missingNumbers: unknown[] = [];
+// The store's switches; undefined = not answered yet.
+let features: string[] | undefined;
+
+vi.mock("../api/account", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../api/account")>()),
+  useSessionStatus: () => ({ data: features && { features } }),
+}));
 
 vi.mock("../api/dayclose", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../api/dayclose")>()),
@@ -39,9 +47,15 @@ vi.mock("../api/dayclose", async (importOriginal) => ({
 // stores after a save is what it then renders.
 vi.mock("../api/storebook", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../api/storebook")>()),
-  useStoreBookAccounts: () => useQuery({
+  useStoreBookAccounts: (enabled = true) => useQuery({
+    enabled,
     queryKey: ["storebook", "accounts", 1],
     queryFn: () => fetchAccounts(),
+    retry: false,
+  }),
+  useStoreBookLines: () => useQuery({
+    queryKey: ["storebook", "lines", 1],
+    queryFn: () => fetchLines(),
     retry: false,
   }),
   saveStoreBookAccounts: (...a: unknown[]) => saveStoreBookAccounts(...a),
@@ -220,7 +234,9 @@ beforeEach(() => {
   fetchAccounts.mockReset().mockResolvedValue(page());
   saveStoreBookAccounts.mockReset();
   deleteStoreBookPaymentType.mockReset();
+  fetchLines.mockReset().mockResolvedValue({ ready: [], lines: linesOf(LAYOUT) });
   missingNumbers = [];
+  features = ["module_day_close", "register_day_book"];
 });
 afterEach(() => setLanguage("en"));
 
@@ -694,7 +710,7 @@ describe("Chart of accounts: lines and payment types", () => {
     renderPage("/account/chart-of-accounts?tab=payments");
     expect(await screen.findByRole("tab", { name: "Payment types", selected: true })).toBeInTheDocument();
     // A number never placed says so; a placed one does not.
-    const three = within(screen.getByText("3").closest("tr") as HTMLElement);
+    const three = within((await screen.findByText("3")).closest("tr") as HTMLElement);
     expect(three.queryByText("Not set up")).not.toBeInTheDocument();
     const eight = within(screen.getByText("8").closest("tr") as HTMLElement);
     expect(eight.getByText("Not set up")).toBeInTheDocument();
@@ -891,3 +907,83 @@ describe("Chart of accounts: lines and payment types", () => {
   });
 });
 
+// ── Custom fields (owner, 2026-12-29) ──────────────────────────
+
+const FIELDS = ["custom_fields.update"];
+const tabNames = () => screen.getAllByRole("tab").map((t) => t.textContent);
+
+describe("Chart of accounts: Custom fields", () => {
+  it("custom fields: the tab is there only for who holds its box", async () => {
+    signInAs({ also: FIELDS });
+    renderPage();
+    await screen.findByText("Grocery");
+    expect(tabNames()).toEqual(["Departments", "Payment types", "Custom fields"]);
+    expect(fetchLines).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("tab", { name: "Custom fields" }));
+    expect(await screen.findByRole("group", { name: "In" })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Out" })).toBeInTheDocument();
+    expect(screen.queryByText("Grocery")).toBeNull();
+  });
+
+  it("custom fields: without its box the link opens Departments and asks for nothing", async () => {
+    signInAs();
+    renderPage("/account/chart-of-accounts?tab=fields");
+    await screen.findByText("Grocery");
+    expect(tabNames()).toEqual(["Departments", "Payment types"]);
+    expect(fetchLines).not.toHaveBeenCalled();
+  });
+
+  it("custom fields: with only its box it is the one tab, and the departments are not asked for", async () => {
+    signInAs({ permissions: FIELDS });
+    renderPage();
+    expect(await screen.findByRole("button", { name: "+ Add field" })).toBeInTheDocument();
+    expect(tabNames()).toEqual(["Custom fields"]);
+    expect(fetchAccounts).not.toHaveBeenCalled();
+  });
+
+  it("custom fields: a store without the register's day close has only this tab", async () => {
+    features = ["module_day_close"];
+    signInAs({ also: FIELDS });
+    renderPage("/account/chart-of-accounts?tab=payments");
+    expect(await screen.findByRole("button", { name: "+ Add field" })).toBeInTheDocument();
+    expect(tabNames()).toEqual(["Custom fields"]);
+    expect(fetchAccounts).not.toHaveBeenCalled();
+  });
+
+  it("custom fields: the server's 404 leaves the tab when the switches are not known", async () => {
+    features = undefined;
+    fetchAccounts.mockRejectedValue(new ApiError(404, "Not found", null));
+    signInAs({ also: FIELDS });
+    renderPage();
+    expect(await screen.findByRole("button", { name: "+ Add field" })).toBeInTheDocument();
+    expect(tabNames()).toEqual(["Custom fields"]);
+  });
+
+  it("without the day close and without the box it says it is not switched on", async () => {
+    features = ["module_day_close"];
+    signInAs();
+    renderPage();
+    expect(await screen.findByText("Not switched on for this store")).toBeInTheDocument();
+    expect(screen.queryByRole("tab")).toBeNull();
+    expect(fetchAccounts).not.toHaveBeenCalled();
+  });
+
+  it("custom fields: a department not saved yet is still there after a look at the tab", async () => {
+    signInAs({ also: FIELDS });
+    renderPage();
+    const where = "Where Lottery Paid Out shows on the Daily book";
+    await userEvent.selectOptions(await screen.findByLabelText(where), "in");
+    await userEvent.click(screen.getByRole("tab", { name: "Custom fields" }));
+    await screen.findByRole("button", { name: "+ Add field" });
+    await userEvent.click(screen.getByRole("tab", { name: "Departments" }));
+    expect(await screen.findByLabelText(where)).toHaveValue("in");
+  });
+
+  it("custom fields: departments that cannot be read do not hide the tab", async () => {
+    fetchAccounts.mockRejectedValue(new ApiError(500, "Server error", null));
+    signInAs({ also: FIELDS });
+    renderPage();
+    await userEvent.click(await screen.findByRole("tab", { name: "Custom fields" }));
+    expect(await screen.findByRole("button", { name: "+ Add field" })).toBeInTheDocument();
+  });
+});

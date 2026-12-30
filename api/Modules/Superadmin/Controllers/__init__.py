@@ -2536,8 +2536,8 @@ def superadmin_delete_category_template_route(
 # ── Starting lines (owner, 2026-12-22) ───────────────────────────
 #
 # The ready-made Daily book lines, basic to advanced, one list for
-# every retail store, offered by "Add line" on its Daily book. Changing
-# the list changes no store.
+# every retail store, offered by "Add field" on its Chart of accounts
+# (Custom fields). Changing the list changes no store.
 
 
 def _starter_or_404(db: Session, line_id: int) -> Any:

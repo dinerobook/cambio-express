@@ -32,7 +32,6 @@ import {
 import styles from "./StoreBookDay.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { RegisterFigure } from "../components/RegisterFigure";
-import StoreBookLines from "../components/StoreBookLines";
 import { tn, useT } from "../i18n";
 import { navWord } from "../i18n/navWords";
 
@@ -40,8 +39,8 @@ import { navWord } from "../i18n/navWords";
 //
 // Two columns that balance: In and Out. over/short is Out − In and it
 // is the point of the page, so it recomputes as you type rather than
-// on save. Each card ends with "Add line" and "Edit lines"
-// (components/StoreBookLines.tsx).
+// on save. Only amounts are typed here: the store's own lines are made
+// on Chart of accounts → Custom fields (owner, 2026-12-29).
 //
 // The frame is the one the MSB daily book uses (DayBookChrome): a
 // sticky toolbar with the day stepper dead centre and over/short +
@@ -89,6 +88,9 @@ const OPENING_BALANCE = "opening_balance";
 // button sits.
 const SALES_SECTION = "sales";
 const PAID_OUT_SECTION = "paid_out";
+// Who may put a department or a payment number on a line: the Chart of
+// accounts opens for its Custom fields alone too.
+const PLACE_PERM = "chart_of_accounts.update";
 
 /** A box as it was when its save was asked for: that figure goes, also
  *  on a second try, and a later one waits for its own save. */
@@ -708,9 +710,6 @@ export default function StoreBookDay() {
                   {column.column === "tenders" && chevronCents !== 0 && (
                     <ChevronRewardsRow cents={chevronCents} />
                   )}
-                  {!locked && (column.column === "sales" || column.column === "tenders") && (
-                    <StoreBookLines side={column.column} />
-                  )}
                 </Card>
               </div>
             ))}
@@ -1064,7 +1063,9 @@ function RegisterStrip({
             {t("sbDay.reg.departmentsLink")}
           </ButtonLink>
           {/* Where a department goes is the other half of this. */}
-          <ButtonLink to="/account/chart-of-accounts" tone="secondary" size="sm">
+          <ButtonLink
+            to="/account/chart-of-accounts" perm={PLACE_PERM} tone="secondary" size="sm"
+          >
             {navWord("Chart of accounts")}
           </ButtonLink>
         </div>
@@ -1082,7 +1083,7 @@ function RegisterStrip({
               Departments tab, a payment type number on its Payment
               types tab: each link opens the tab that places it. A
               switched-off line is switched on right here. */}
-          {canDo("chart_of_accounts.update") && !locked && register.unplaced
+          {canDo("custom_fields.update") && !locked && register.unplaced
             .filter((item) => item.kind === "line").map((item) => (
               <Button
                 key={item.code} tone="secondary" size="sm"
@@ -1092,13 +1093,16 @@ function RegisterStrip({
               </Button>
             ))}
           {register.unplaced.some((item) => item.kind === "department") && (
-            <ButtonLink to="/account/chart-of-accounts" tone="secondary" size="sm">
+            <ButtonLink
+              to="/account/chart-of-accounts" perm={PLACE_PERM} tone="secondary" size="sm"
+            >
               {navWord("Chart of accounts")}
             </ButtonLink>
           )}
           {register.unplaced.some((item) => item.kind === "payment_type") && (
             <ButtonLink
-              to="/account/chart-of-accounts?tab=payments" tone="secondary" size="sm"
+              to="/account/chart-of-accounts?tab=payments" perm={PLACE_PERM}
+              tone="secondary" size="sm"
             >
               {t("sbDay.reg.placePayments")}
             </ButtonLink>

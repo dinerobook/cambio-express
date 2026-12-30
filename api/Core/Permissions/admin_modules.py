@@ -55,9 +55,10 @@ RESOURCE_MODULE: dict[str, str] = {
     # Retail setup.
     "departments": "module_day_close",
     "register_connection": "module_day_close",
-    # The page itself needs the register feed too; adding and switching
-    # the Daily book's own lines does not.
+    # The page's Departments and Payment types need the register feed
+    # too; its Custom fields do not.
     "chart_of_accounts": "module_day_close",
+    "custom_fields": "module_day_close",
     "fuel": "fuel_book",
     "fuel_setup": "fuel_book",
     "fuel_invoices": "fuel_book",
@@ -71,7 +72,9 @@ RESOURCE_MODULE: dict[str, str] = {
 
 # Boxes a store's Admin does NOT hold until the platform turns them
 # on for that store: every delete in Retail (owner, 2026-12-10 for
-# departments, 2026-12-25 for the rest). Undoing a fuel payment is a
+# departments, 2026-12-25 for the rest), and the Daily book's custom
+# fields altogether (owner, 2026-12-29: he sets a store up himself and
+# the store asks him for a new one). Undoing a fuel payment is a
 # correction, not a delete: it stays with Edit.
 ADMIN_OFF_BY_DEFAULT: frozenset[tuple[str, str]] = frozenset({
     ("departments", "delete"),
@@ -81,6 +84,8 @@ ADMIN_OFF_BY_DEFAULT: frozenset[tuple[str, str]] = frozenset({
     ("retail_pl", "delete"),
     ("catalog", "delete"),
     ("purchases", "delete"),
+    ("custom_fields", "update"),
+    ("custom_fields", "delete"),
 })
 
 # Switches that never fail open: the module still being built and the

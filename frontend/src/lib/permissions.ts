@@ -56,6 +56,10 @@ export const RESOURCE_ACTIONS: Record<string, string[]> = {
   // the list itself is read with Day close.
   departments: ["create", "update", "delete"],
   chart_of_accounts: ["update", "delete"],
+  // The Daily book's own fields (Chart of accounts → Custom fields):
+  // both off for every store until the platform turns them on (owner,
+  // 2026-12-29).
+  custom_fields: ["update", "delete"],
   // The Fuel page's day; its invoices and payments (what the fuel
   // cost); its grades (owner, 2026-12-28).
   fuel: ["read", "update"],

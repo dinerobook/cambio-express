@@ -1,6 +1,6 @@
 """``api/Modules/StoreBook/SCENARIOS.md`` names a test for every case:
-each must be there, and every test of the ready-made payment types must
-be in the table."""
+each must be there, and every test of the ready-made payment types and
+of the custom fields must be in the table."""
 from __future__ import annotations
 
 from tests._scenarios import ROOT, named_by, names_in, not_there, rows
@@ -9,16 +9,17 @@ ROWS = rows((ROOT / "api/Modules/StoreBook/SCENARIOS.md").read_text(encoding="ut
 
 
 def test_every_row_names_a_test_that_is_there() -> None:
-    assert len(ROWS) > 25
+    assert len(ROWS) > 70
     missing = not_there(ROWS)
     assert not missing, "\n".join(missing)
 
 
-def test_every_ready_made_test_is_in_the_table() -> None:
+def test_every_test_of_these_is_in_the_table() -> None:
     held = {name for row in ROWS for name in named_by(row)}
     tests = {
-        name for file in ("ready_made", "access")
-        for name in names_in(
-            ROOT / f"tests/Modules/StoreBook/test_payment_types_{file}.py")
+        name for file in (
+            "payment_types_ready_made", "payment_types_access", "custom_fields",
+        )
+        for name in names_in(ROOT / f"tests/Modules/StoreBook/test_{file}.py")
     }
     assert tests <= held, sorted(tests - held)

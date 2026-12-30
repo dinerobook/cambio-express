@@ -64,7 +64,10 @@ def _url(path):
 
 
 def _person(store_id, *boxes, suffix="box"):
-    """An employee with exactly these of the Retail boxes."""
+    """An employee with exactly these of the Retail boxes. A Delete
+    opens nothing while the store's Admin does not hold it, so the
+    Admin gets it here too."""
+    give_admin_boxes(store_id, *(b for b in boxes if b.endswith(".delete")))
     areas = ("day_close", *FUEL_AREAS)
     grid = {
         area: {action: False for action in actions_for(area)}
@@ -300,6 +303,8 @@ def test_nobody_loses_or_gains_the_day_the_boxes_arrive(had, gets):
     from api.Core.Permissions import resolve_grants
     from api.Modules.Tenancy.Models import StoreRole, StoreRolePermission
     sid = _new_store("gas_station")
+    # A Delete opens nothing while the store's Admin does not hold it.
+    give_admin_boxes(sid, "fuel_invoices.delete")
     _rows(sid, "user:987001", had)
     with db_session():
         role = StoreRole(store_id=sid, name="Old role")

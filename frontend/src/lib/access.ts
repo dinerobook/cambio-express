@@ -134,10 +134,17 @@ export const ROUTE_ACCESS: RouteAccess[] = [
   // ── Store (retail) books ───────────────────────────────────
   { path: "/store-book", perm: "day_close.read" },
   { path: "/store-book/day", perm: "day_close.read" },
-  // Setup: who may edit the book may say where a department goes.
-  { path: "/account/chart-of-accounts", perm: "chart_of_accounts.update" },
+  // Setup: Departments and Payment types are one box, Custom fields
+  // another (owner, 2026-12-29); each tab asks its own.
+  {
+    path: "/account/chart-of-accounts",
+    anyPerm: ["chart_of_accounts.update", "custom_fields.update"],
+  },
   // Its old address, which only redirects to the one above.
-  { path: "/store-book/accounts", perm: "chart_of_accounts.update" },
+  {
+    path: "/store-book/accounts",
+    anyPerm: ["chart_of_accounts.update", "custom_fields.update"],
+  },
   // The fuel book: the day, and what the fuel cost, are two boxes
   // (owner, 2026-12-28). Whoever sets grades up sees them.
   { path: "/fuel", perm: "fuel.read" },

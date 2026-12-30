@@ -291,7 +291,7 @@ function AddGrade({
               onChange={(e) => setName(e.target.value)}
             />
           </Field>
-          <Field label={t("fuel.grades.kind")}>
+          <Field group label={t("fuel.grades.kind")}>
             <SegmentedControl
               aria-label={t("fuel.grades.kind")}
               value={kind}
@@ -417,7 +417,7 @@ function EditGrade({
           </Field>
         </div>
         <RegisterCodes codes={registerCodes} onPick={setCode} />
-        <Field label={t("fuel.grades.kind")} hint={t("fuel.grades.kindHint")}>
+        <Field group label={t("fuel.grades.kind")} hint={t("fuel.grades.kindHint")}>
           <SegmentedControl
             aria-label={t("fuel.grades.kind")}
             value={kind}

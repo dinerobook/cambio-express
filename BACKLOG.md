@@ -607,10 +607,12 @@ fixtures of the same shape (`tests/Modules/PosImport/movement_fixtures.py`).
       subtracted (`/account/chart-of-accounts`, same flag). The default is
       the department's type, so nothing moves until a store changes
       it (`api/Modules/StoreBook/CLAUDE.md`).
-- [x] A store's own daily book lines (owner, 2026-11-28): add a line
-      (name + column), hide any line, rename / delete its own unused
-      ones; departments go on them on the Chart of accounts page
-      (`api/Modules/StoreBook/CLAUDE.md`, same switch).
+- [x] A store's own daily book lines (owner, 2026-11-28; "Custom
+      fields" on the Chart of accounts since 2026-12-29, a box of its
+      own, off until the platform turns it on): add a field (name, In or
+      Out), switch any off, rename / delete its own unused ones;
+      departments go on them on the same page
+      (`api/Modules/StoreBook/CLAUDE.md`).
 - [x] Retail P&L (owner, 2026-12-22; `api/Modules/RetailPL/CLAUDE.md`):
       store and fuel profit for any dates, typed amounts and changed
       figures beside the bank.

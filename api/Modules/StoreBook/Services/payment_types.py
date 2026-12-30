@@ -68,7 +68,8 @@ from sqlalchemy.orm import Query, Session
 from api.Modules.PosImport.Models import PosMiscSummaryMovement
 from api.Modules.PosImport.Services.movement_ingest import is_day_report
 from api.Modules.StoreBook.Models import (
-    LINE_LABELS, PAYMENT_PLACES, StoreBookLine, StorePaymentType, line_key,
+    FIELD_COLUMN, LINE_LABELS, PAYMENT_PLACES, StoreBookLine,
+    StorePaymentType, line_key,
 )
 from api.Modules.StoreBook.Services import StoreBookError
 
@@ -317,30 +318,61 @@ def _check_name(code: str, name: str) -> None:
         )
 
 
+# Two of one name are never on together: which one goes off is the
+# person's to say.
+_ON_ALREADY = (
+    "A field named {name!r} is on already. Switch that one off first: "
+    "Chart of accounts, Custom fields."
+)
+
+
+def shown_built_in(db: Session, store_id: int, column: str | None) -> dict[str, str]:
+    """The built-in lines on at one side of this store's Daily book: the
+    name in small letters to the name as written."""
+    from api.Modules.StoreBook.Services.lines import off_lines
+    off = off_lines(db, store_id)
+    return {
+        LINE_LABELS[key].lower(): LINE_LABELS[key]
+        for key, side in FIELD_COLUMN.items() if side == column and key not in off
+    }
+
+
 def check_line_name(
-    db: Session, store_id: int, name: str, *,
-    column: str | None = None, key: str = "",
+    db: Session, store_id: int, name: str | None = None, *,
+    column: str | None = None, key: str = "", switch_on: bool = False,
 ) -> None:
-    """A line a person adds or renames in Out may not be called like a
-    payment line their Daily book shows there ("EBT"): the money typed
-    there would be counted again on the line the register fills. In In
-    it is other money (a customer paying a house account). ``key``: the
-    line renamed; one called so before keeps its name."""
-    from api.Modules.StoreBook.Services.lines import off_lines, own_lines
-    wanted = _clean(name).lower()
-    line = next((
-        x for x in own_lines(db, store_id) if line_key(int(x.id)) == key
-    ), None)
-    if line is not None and str(line.name or "").lower() == wanted:
+    """No side of the Daily book shows a built-in line and one of the
+    store's own under one name ("EBT" in Out, "Fuel sales" in In): the
+    money typed there would be counted again on the line the register
+    fills. On the other side it is other money (a customer paying a house
+    account). Asked when a person adds a line (``name``, ``column``) or
+    changes the line ``key``: another name, another side, or
+    ``switch_on``, a built-in one too. Two that were there before stay,
+    until one of them is changed."""
+    from api.Modules.StoreBook.Services.lines import (
+        off_lines, own_lines, own_names,
+    )
+    if key in FIELD_COLUMN:
+        if switch_on and key in off_lines(db, store_id) and (
+            LINE_LABELS[key].lower() in own_names(db, store_id, FIELD_COLUMN[key])
+        ):
+            raise StoreBookError(_ON_ALREADY.format(name=LINE_LABELS[key]))
         return
-    if (column or (line.column if line is not None else None)) != "tenders":
+    line = next(
+        (x for x in own_lines(db, store_id) if line_key(int(x.id)) == key), None,
+    )
+    was = str(line.name or "").lower() if line is not None else None
+    wanted = _clean(name).lower() if name is not None else was
+    side = column or (line.column if line is not None else None)
+    same = line is not None and wanted == was and side == line.column
+    if same and not (switch_on and line is not None and line.hidden):
         return
-    shown = set(PLACE_LINES.values()) - off_lines(db, store_id)
-    for field in sorted(shown):
-        if LINE_LABELS[field].lower() == wanted:
-            raise StoreBookError(
-                f"There is already a line named {LINE_LABELS[field]!r}.",
-            )
+    label = shown_built_in(db, store_id, side).get(str(wanted or ""))
+    if label is not None:
+        raise StoreBookError(
+            _ON_ALREADY.format(name=label) if same
+            else f"There is already a field named {label!r}.",
+        )
 
 
 def _line_called(
@@ -359,8 +391,11 @@ def _line_called(
     return None
 
 
-def _free_name(lines: list[StoreBookLine], name: str) -> str:
+def _free_name(
+    db: Session, store_id: int, lines: list[StoreBookLine], name: str,
+) -> str:
     names = {str(x.name or "").lower() for x in lines}
+    names |= set(shown_built_in(db, store_id, "tenders"))
     return _line_name(name, taken=_line_name(name).lower() in names)
 
 
@@ -372,14 +407,19 @@ def _own_line(
     new one. And what was done, in words (None: nothing)."""
     from api.Modules.StoreBook.Services.lines import add_line, own_lines
     lines = own_lines(db, store_id)
-    line = _line_called(lines, name)
+    # One that is off stays off beside a built-in line of its name.
+    shown = shown_built_in(db, store_id, "tenders")
+    line = _line_called(
+        [x for x in lines if not (x.hidden and str(x.name or "").lower() in shown)],
+        name,
+    )
     if line is not None:
         if not line.hidden:
             return line, None
         line.hidden = False
         return line, f"daily book line {line.name!r}: on"
     line = add_line(
-        db, store_id, name=_free_name(lines, name), column="tenders",
+        db, store_id, name=_free_name(db, store_id, lines, name), column="tenders",
         user_id=user_id,
     )
     line.made_for_payment = True
@@ -419,7 +459,7 @@ def _place_on_own_line(
         alone = _alone_on(db, store_id, row, here, together)
         if alone and _line_called(others, name) is None:
             changed = update_line(
-                db, store_id, str(row.line), name=_free_name(others, name),
+                db, store_id, str(row.line), name=_free_name(db, store_id, others, name),
                 user_id=user_id,
             )
             return f"daily book line: {changed}" if changed else None
@@ -457,7 +497,9 @@ def save_payment_types(
     one short line per thing that changed, for the audit log; raises
     ``StoreBookError`` on a bad item (the caller rolls back)."""
     # Imported here: ``lines`` reads this file.
-    from api.Modules.StoreBook.Services.lines import off_lines, update_line
+    from api.Modules.StoreBook.Services.lines import (
+        off_lines, own_names, update_line,
+    )
     saved, rows = payment_places(db, store_id), _rows(db, store_id)
     off = off_lines(db, store_id)
     seen: set[str] = set()
@@ -527,8 +569,13 @@ def save_payment_types(
             changed.append(gone)
     # A number put on a line (any but Cards) switches it on, also one the
     # store had switched off: the register never fills a line that is
-    # off, so its money would otherwise go on no line.
+    # off, so its money would otherwise go on no line. Not beside one of
+    # the store's own of that name (the same money typed there): then the
+    # day names it, until the store's own is off (``_starts_off``).
+    typed = own_names(db, store_id, "tenders")
     for line in sorted(switched_on & off):
+        if LINE_LABELS[line].lower() in typed:
+            continue
         update_line(db, store_id, line, hidden=False, user_id=user_id)
         changed.append(f"daily book line {line}: on")
     return changed

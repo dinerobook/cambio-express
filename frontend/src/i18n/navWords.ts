@@ -146,8 +146,8 @@ export const NAV_DESCS_ES: Record<string, string> = {
     "Números de la caja, tipos, impuesto y edad mínima.",
   "Income and expense categories for your P&L.":
     "Categorías de ingresos y gastos para su P&L.",
-  "Which register figure fills which daily book line.":
-    "Qué cifra de la caja llena cada línea del libro diario.",
+  "What shows on the Daily book, In or Out.":
+    "Qué aparece en el libro diario, en Entradas o Salidas.",
   "In-store rate board and pairing.":
     "Tablero de tasas en la tienda y su conexión.",
   "Choose which emails you receive.":

@@ -329,8 +329,8 @@ def test_the_admin_holds_the_boxes_retail_setup_with_its_switch(test_store_id):
         "admin", test_store_id, "chart_of_accounts", "update",
     )
     assert not check_permission("admin", test_store_id, "fuel_setup", "update")
-    # The Daily book's own lines are for a store without a register
-    # too, so that box goes with the Daily book, not with the feed.
+    # That box goes with the Daily book, not with the feed. The store's
+    # own fields are another box, off until the platform turns it on.
     _flag_on(test_store_id, "module_day_close", "fuel_book")
     assert check_permission(
         "admin", test_store_id, "chart_of_accounts", "update",

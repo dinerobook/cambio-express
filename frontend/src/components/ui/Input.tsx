@@ -7,7 +7,7 @@ import { inputStyle } from "./tokens";
  *  invalid / required from it (fieldContext.ts). */
 export function Input({
   className, style, ...rest
-}: React.InputHTMLAttributes<HTMLInputElement>) {
+}: React.ComponentPropsWithRef<"input">) {
   const field = useFieldControl();
   return (
     <input

@@ -431,12 +431,13 @@ def test_a_type_line_with_departments_of_its_type_is_in_use():
 
 
 URL = "/api/v2/storebook/lines"
+EDIT, DELETE = "custom_fields.update", "custom_fields.delete"
 
 
 def test_a_store_that_types_by_hand_has_its_own_lines_too(client, test_store_id):
     """No register feed: the lines are what such a store needs most
     (audit, 2026-12-24); the Chart of accounts stays a 404."""
-    give_admin_boxes(test_store_id, "chart_of_accounts.delete")
+    give_admin_boxes(test_store_id, EDIT, DELETE)
     h = _h(login_admin(client, test_store_id))
     r = client.post(URL, headers=h, json={"name": "Bank deposit", "column": "tenders"})
     assert r.status_code == 200, r.text
@@ -455,6 +456,7 @@ def test_a_store_adds_hides_renames_and_deletes_lines(client, test_store_id):
     _ready_store(test_store_id)
     with db_session():
         _flag_on(test_store_id)
+    give_admin_boxes(test_store_id, EDIT)
     h = _h(login_admin(client, test_store_id))
 
     r = client.post(URL, headers=h, json={"name": " Club Citgo ", "column": "sales"})
@@ -495,7 +497,7 @@ def test_a_store_adds_hides_renames_and_deletes_lines(client, test_store_id):
 
     # Edit alone deletes nothing: that box starts off.
     assert client.delete(f"{URL}/{key}", headers=h).status_code == 403
-    give_admin_boxes(test_store_id, "chart_of_accounts.delete")
+    give_admin_boxes(test_store_id, DELETE)
     # In use (1,500 on a day): refused, hidden instead.
     assert client.delete(f"{URL}/{key}", headers=h).status_code == 409
     client.patch(f"/api/v2/storebook/{DAY_ISO}", headers=h, json={"values": {key: 0}})
@@ -529,6 +531,7 @@ def test_a_store_adds_hides_renames_and_deletes_lines(client, test_store_id):
     ("patch", f"{URL}/closing_cash", {"hidden": True}),
 ])
 def test_a_bad_line_request_is_refused(client, test_store_id, method, path, body):
+    give_admin_boxes(test_store_id, EDIT)
     with db_session():
         _flag_on(test_store_id)
     h = _h(login_admin(client, test_store_id))
@@ -537,7 +540,7 @@ def test_a_bad_line_request_is_refused(client, test_store_id, method, path, body
 
 
 def test_an_unknown_line_is_not_found(client, test_store_id):
-    give_admin_boxes(test_store_id, "chart_of_accounts.delete")
+    give_admin_boxes(test_store_id, EDIT, DELETE)
     with db_session():
         _flag_on(test_store_id)
     h = _h(login_admin(client, test_store_id))

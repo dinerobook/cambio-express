@@ -48,7 +48,7 @@ Three rows on the Roles page, under Retail:
 
 | # | What happens | What is right | Test |
 |---|---|---|---|
-| 17 | One box alone, each of the eight, on every one of the 17 Fuel routes | it opens its own buttons (and View) and no other | `test_each_box_opens_its_own_buttons_and_no_other` |
+| 17 | One box alone, each of the eight, on every one of the 17 Fuel routes (a Delete while the store's Admin holds it too) | it opens its own buttons (and View) and no other | `test_each_box_opens_its_own_buttons_and_no_other` |
 | 18 | A Fuel route is added | it is in that list, so it has a box | `test_every_fuel_route_is_in_the_list` |
 | 19 | Every Daily book box, none of Fuel | no Fuel at all | `test_the_daily_books_boxes_open_no_fuel` |
 | 20 | Every Fuel box, none of the Daily book | all of Fuel, no Daily book | `test_fuel_alone_opens_no_daily_book` |

@@ -11,7 +11,7 @@ import { englishLeftovers } from "../test/i18n";
 
 // System → Starting lines (owner, 2026-12-22): the ready-made Daily
 // book lines the superadmin prepares, basic to advanced; a store takes
-// what it needs with Add line on its Daily book.
+// what it needs with Add field on Chart of accounts → Custom fields.
 
 const ALL = ["read", "create", "update", "delete"].map((a) => `sa_starter_lines.${a}`);
 const SA = {

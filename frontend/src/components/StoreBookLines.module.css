@@ -1,11 +1,91 @@
-/* "Add line" and "Edit lines" on the Daily book. Tokens only. */
+/* Chart of accounts → Custom fields. Written phone first: the In card
+ * over the Out card, beside each other where both fit. Tokens only. */
 
-.foot {
+.top {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
-  padding: 0.7rem 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.about {
+  flex: 1 1 16rem;
+  margin: 0;
+  color: var(--db-text-muted);
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  align-items: start;
+  gap: 1rem;
+}
+
+.card {
+  min-width: 0;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-bottom: 0.75rem;
+}
+
+.title {
+  margin: 0;
+  font-family: var(--db-font-display);
+  font-size: 1.25rem;
+  font-weight: 600;
+  color: var(--db-text);
+}
+
+.head .note {
+  margin: 0;
+}
+
+.none {
+  padding: 0.75rem 0;
   border-top: 1px solid var(--db-border-subtle);
+}
+
+.none p {
+  margin: 0;
+}
+
+/* What is off, and what every store has. */
+.also {
+  margin: 0;
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--db-border-subtle);
+  font-size: 0.875rem;
+  color: var(--db-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.also:last-child {
+  padding-bottom: 0;
+}
+
+/* ── In or Out, in the popup ───────────────────────────────── */
+
+.side {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.1rem;
+  padding: 0.6rem 0;
+  white-space: normal;
+}
+
+.sideName {
+  font-size: 1.1rem;
+  font-weight: 600;
+  color: var(--db-text);
 }
 
 /* ── Ready-made names ──────────────────────────────────────── */
@@ -34,6 +114,10 @@
 }
 
 /* ── The list ──────────────────────────────────────────────── */
+
+.refused {
+  margin-bottom: 0.75rem;
+}
 
 .intro {
   margin: 0;
@@ -82,6 +166,14 @@
 }
 
 .note {
+  font-size: 0.875rem;
+  color: var(--db-text-muted);
+}
+
+/* The word beside the switch keeps its place when it changes. */
+.onOff {
+  display: inline-block;
+  min-width: 2rem;
   font-size: 0.875rem;
   color: var(--db-text-muted);
 }

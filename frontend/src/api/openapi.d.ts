@@ -6574,8 +6574,9 @@ export interface paths {
         };
         /**
          * Storebook Lines Route
-         * @description The Daily book's "Add line" and "Edit lines". For every store
-         *     with the Daily book, with a register or without one.
+         * @description Chart of accounts, Custom fields. For every store with the Daily
+         *     book, with a register or without one; the box is off for every store
+         *     until the platform turns it on (owner, 2026-12-29).
          */
         get: operations["storebook_lines_route_storebook_lines_get"];
         put?: never;

@@ -2,10 +2,11 @@
 
 "Super admin sub stores ke liye bana dega (basic to advance), phir
 store wala bhi sub kar paye": the superadmin keeps ONE list of lines
-in three levels (``StarterLine``: System → Starting lines). "Add line"
-on a store's Daily book offers the ones of that column it does not have
-yet; a press fills in the form, and what the store saves is its own
-line, to rename, switch off or delete (``lines.add_line``).
+in three levels (``StarterLine``: System → Starting lines). "Add
+field" on a store's Chart of accounts → Custom fields offers the ones
+of that column it does not have yet; a press fills in the form, and
+what is saved is the store's own line, to rename, switch off or delete
+(``lines.add_line``).
 
 * Nothing is added to a store by itself, and changing the list changes
   no store.
@@ -98,8 +99,8 @@ def ready_for_store(
 
 
 def starter_fields(row: StarterLine) -> dict[str, Any]:
-    """A row as both pages read it (System → Starting lines, the Daily
-    book's "Add line")."""
+    """A row as both pages read it (System → Starting lines, "Add
+    field" on Chart of accounts → Custom fields)."""
     return dict(
         id=int(row.id), level=str(row.level), name=str(row.name),
         column=str(row.column), category=str(row.category),

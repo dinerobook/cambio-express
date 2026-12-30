@@ -23,8 +23,7 @@ export function DepartmentTaxFields({ tax, existing, disabled = false }: {
   if (!tax.allowed) return null;
   return (
     <div className={styles.pair}>
-      <div className="ds-field">
-        <span className="ds-field__label">{t("dept.taxLabel")}</span>
+      <Field group label={t("dept.taxLabel")}>
         <SegmentedControl<"yes" | "no">
           fullWidth aria-label={t("dept.taxLabel")} disabled={disabled}
           value={tax.taxable ? "yes" : "no"}
@@ -34,7 +33,7 @@ export function DepartmentTaxFields({ tax, existing, disabled = false }: {
             { value: "no", label: t("dept.nonTaxable") },
           ]}
         />
-      </div>
+      </Field>
       {tax.taxable && (
         <Field label={t("dept.taxRate")} tip={t("dept.taxRateTip")} error={tax.rateError}>
           <Input

@@ -9,6 +9,7 @@ import {
 } from "./ui";
 import { PermissionMatrixTable } from "./PermissionMatrixTable";
 import { roleLabel } from "../api/roles";
+import { onlyAllowed } from "../lib/permissions";
 import { useLoginAccess, type LoginAccess, type LoginUser } from "../lib/useLoginAccess";
 import { useUnsavedGuard } from "../lib/useUnsavedGuard";
 import styles from "./LoginAccessForm.module.css";
@@ -116,7 +117,8 @@ export function LoginAccessFields({
               }
               granted={areasGranted(
                 savedRole != null
-                  ? draft.perm ?? undefined
+                  // What its Admin does not hold opens nothing.
+                  ? draft.perm ? onlyAllowed(draft.perm, allowed) : undefined
                   : adminMatrix,
               )}
               total={resources.length}

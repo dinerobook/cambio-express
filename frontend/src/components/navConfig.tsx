@@ -361,15 +361,17 @@ export const NAV: NavGroup[] = [
         icon: iconRollup(),
         desc: "Income and expense categories for your P&L.",
       },
-      // Which line each register department's sales go to. Only where
-      // the register's day close is switched on, and only for someone
-      // who may edit the book.
+      // Which line each register department's sales go to: only where
+      // the register's day close is switched on. Its Custom fields tab
+      // (owner, 2026-12-29) is for every Retail store, for who holds
+      // its box.
       {
         to: "/account/chart-of-accounts", label: "Chart of accounts",
         roles: STORE_LOGIN_ROLES,
         flag: REGISTER_DAY_FLAG,
+        orWith: { flag: "module_day_close", perm: "custom_fields.update" },
         icon: iconAccounts(),
-        desc: "Which register figure fills which daily book line.",
+        desc: "What shows on the Daily book, In or Out.",
       },
       // The customer-facing screens the store runs: the TV rate board.
       {
@@ -587,7 +589,8 @@ export function filterNavForRole(
   const visible = (i: NavItem) => {
     if (i.roles && !i.roles.includes(role)) return false;
     if (!canAccessWith(identity, i.to)) return false;
-    if (i.flag && !hasModule(i.flag)) return false;
+    if (i.flag && !hasModule(i.flag)
+      && !(i.orWith && permissions.includes(i.orWith.perm) && hasModule(i.orWith.flag))) return false;
     if (i.hiddenWith && permissions.includes(i.hiddenWith)) return false;
     return true;
   };
