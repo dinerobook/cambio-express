@@ -71,7 +71,8 @@ Gilbarco's screen or the owner's word.**
   first count, `in_stock` on the create; empty = nobody counted).
 - **The vendor's own number for an item finds it** where a person types it
   (`by_hand` on the lookup, every search), never where a scanner sends
-  it: a UPC comes first, and a number two items have is nobody's.
+  it: a UPC comes first, and a number two items have is nobody's. On an
+  invoice it is its vendor's (`vendor_id`), else of an item with none.
 - Left out on purpose: kitchen print, blue law, NACS category,
   ingredients, shelf tag text, sale type, online price, taxing a
   discounted item (another back office's own); Passport's Fee, Item type
@@ -228,7 +229,10 @@ Margin %, Profit.
 - **The discount is its own box** (`discount_cents`), off each case or
   each one. `unit_cost` stays what the paper asks before it; the total is
   quantity × what is left. The item keeps both, case cost and case
-  discount. A total typed says the case cost, the discount stays.
+  discount. A total typed says the case cost; of the two, the one typed
+  last stands when the discount is typed after it.
+- **What one costs is over all its lines** (`costsOfOne` on the page), as
+  Verify makes it: a free case beside a paid one makes both cheaper.
 - **The retail price is decided on the line**, beside the cost that made
   it a question: price and margin fill each other, with what the item
   made before ("was 20%") and the price ending in 9 that keeps it, or that
@@ -236,6 +240,10 @@ Margin %, Profit.
 - **It is the item's at Verify, once** (`new_price_cents`, `put_prices`):
   for the whole price group, noted as "Purchase invoice". The line forgets
   it then. Another cost never moves the price, only the margin.
+- **It is decided beside the cost the person saw** (`costs_said`), nothing
+  else: when it costs more today (an older paper, typed late), or an item
+  of the group on no line is sold at a loss or under its goal by it, that
+  one is under Prices to check.
 - One item, or one group, has one price on every line of the invoice.
 - No price on goods sent back, on a line that is in the stock, on what
   the cashier prices. Who has no `catalog.update` reads price and margin;

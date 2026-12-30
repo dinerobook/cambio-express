@@ -49427,6 +49427,24 @@
             }
           },
           {
+            "description": "On an invoice of this vendor: a number typed by hand is theirs, not another vendor's.",
+            "in": "query",
+            "name": "vendor_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "On an invoice of this vendor: a number typed by hand is theirs, not another vendor's.",
+              "title": "Vendor Id"
+            }
+          },
+          {
             "in": "header",
             "name": "authorization",
             "required": false,

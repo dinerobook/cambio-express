@@ -553,6 +553,7 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
               key={turned}
               view={step === "paper" ? "wait" : step === "scan" ? "scan" : "table"}
               onMany={() => goTo("scan")}
+              vendorId={Number(vendorId) || null}
               lines={lines} setLines={changeLines} checked={checked}
               finishing={finishing} onFinishing={setFinishing}
               onWaiting={setScanWaiting} onScan={takeScan} onAdded={added}

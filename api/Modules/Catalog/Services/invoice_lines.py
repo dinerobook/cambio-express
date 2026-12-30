@@ -41,7 +41,9 @@ from api.Modules.Catalog.Services.barcodes import clean_code, keys_of
 from api.Modules.Catalog.Services.errors import (
     CatalogConflictError, CatalogNotFoundError, CountQuestion,
 )
-from api.Modules.Catalog.Services.item_costs import family_root, pack_size
+from api.Modules.Catalog.Services.item_costs import (
+    costs_said, family_root, pack_size,
+)
 from api.Modules.Catalog.Services.items import create_item
 from api.Modules.Catalog.Services.price_checks import decide_price
 from api.Modules.Catalog.Services.prices import By, cost_today
@@ -347,9 +349,10 @@ def put_prices(
     db: Session, fresh: list[PurchaseInvoiceLine], by_name: str,
 ) -> int:
     """The retail prices typed on these lines are their items' now, and
-    their price groups', decided beside what they cost. How many items
-    changed. Said once: a price on a line is one that still waits."""
+    their price groups', decided beside what they cost here. How many
+    items changed. Said once: a price on a line is one that still waits."""
     changed = 0
+    costs = costs_said(fresh)
     # Two lines of one item or of one price group: the last one says it.
     said: dict[tuple[bool, int], PurchaseInvoiceLine] = {}
     for line in fresh:
@@ -359,7 +362,8 @@ def put_prices(
             said[(group is None, int(group or item.id))] = line
     for line in said.values():
         changed += decide_price(
-            db, line.item, int(line.new_price_cents), By("invoice", by_name))
+            db, line.item, int(line.new_price_cents), By("invoice", by_name),
+            costs)
     for line in fresh:
         line.new_price_cents = None
     return changed

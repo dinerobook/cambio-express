@@ -11,6 +11,7 @@ import { seedSuggestionQuery, seedTypesQuery } from "../test/departmentTypes";
 import { englishLeftovers } from "../test/i18n";
 import { ITEM, scanOf } from "../test/priceBookItem";
 import { invoiceDetail, invoiceLine } from "../test/purchaseInvoice";
+import { pause, startKeyClock } from "../test/keyClock";
 import { renderRouteWithGuard, signInAs } from "../test/renderRoute";
 
 // A vendor's paper invoice, entered. Pinned here:
@@ -92,16 +93,6 @@ const answer = (over: Partial<InvoiceDetail> = {}, more = {}) => ({
 
 /** No pause between keys: a scanner has none either. */
 const start = () => userEvent.setup({ delay: null });
-/** When a key was pressed, by a clock of its own, ten milliseconds after
- *  the last one: a computer that is busy makes no pause inside a scan. */
-let keyTime = 0;
-const pressedAt = new WeakMap<Event, number>();
-function keyClock(this: Event): number {
-  if (this.type === "keydown" && !pressedAt.has(this)) pressedAt.set(this, keyTime += 10);
-  return pressedAt.get(this) ?? keyTime;
-}
-/** The hand goes from the keys to the scanner. */
-const pause = () => { keyTime += 80; };
 
 const PATH = "/purchase-invoices/:id";
 /** A new one, at its first step: what the paper says. */
@@ -162,7 +153,7 @@ const openItem = (user: ReturnType<typeof userEvent.setup>, code: string) =>
 beforeEach(() => {
   // The day of the papers below: a date long ago is asked about.
   vi.setSystemTime(new Date("2026-10-02T18:00:00Z"));
-  vi.spyOn(Event.prototype, "timeStamp", "get").mockImplementation(keyClock);
+  startKeyClock();
   setLanguage("en");
   signInAs();
   features = undefined;

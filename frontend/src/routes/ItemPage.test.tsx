@@ -828,6 +828,9 @@ describe("ItemPage: prices", () => {
     const side = within(screen.getByRole("complementary"));
     expect(side.getByText("$1.04")).toBeInTheDocument(); // profit on one
     expect(side.getByText("40.94%")).toBeInTheDocument();
+    // Emptied, the price is the one it was, not what the item costs.
+    await userEvent.clear(box("Margin %"));
+    expect(box("Retail price")).toHaveValue("2.54");
   });
 
   it("suggests a price ending in 9 for the margin goal", async () => {

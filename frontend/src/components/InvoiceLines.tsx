@@ -7,7 +7,7 @@ import { useDepartments } from "../api/dayclose";
 import type { ScanLookup } from "../api/catalog";
 import { fmtNumber, fmtQuantity } from "../lib/formatters";
 import {
-  addScan, asStoreUse, chargeLine, isCharge, isNew, isUsed, lineName,
+  addScan, asStoreUse, chargeLine, costsOfOne, isCharge, isNew, isUsed, lineName,
   newItemGap, newItemLines, patchNewItem, withPrice, type LineDraft, type NewItemPart,
 } from "../lib/invoiceLines";
 import { hasPermission } from "../lib/permissions";
@@ -50,12 +50,14 @@ const amount = (line: LineDraft) => (line.unit === "case"
   : tn("invForm.nPieces", Number(line.quantity) || 0, fmtQuantity));
 
 export function InvoiceLines({
-  view, onMany, lines, setLines, checked, finishing, onFinishing, onWaiting,
+  view, onMany, vendorId, lines, setLines, checked, finishing, onFinishing, onWaiting,
   onScan, onAdded,
 }: {
   view: LinesView;
   /** From the table to only scanning. */
   onMany: () => void;
+  /** Whose invoice it is; null = not said yet. */
+  vendorId: number | null;
   lines: LineDraft[];
   setLines: (next: LineDraft[]) => void;
   checked: Checked;
@@ -141,8 +143,13 @@ export function InvoiceLines({
   const taken = useCallback((code: string, before: ScanStart | undefined) => {
     const at = document.activeElement?.closest<HTMLElement>("[data-line]")?.dataset.line;
     const was = before?.lines.find((l) => l.key === at);
-    if (was) {
-      const back = now.current.map((l) => (l.key === at ? was : l));
+    if (before && was) {
+      // Its price is on every line of its price group.
+      const priced = new Map(before.lines.map((l) => [l.key, l.price]));
+      const back = now.current.map((l) => {
+        const price = priced.get(l.key) ?? l.price;
+        return l.key === at ? was : l.price === price ? l : { ...l, price };
+      });
       // A new item came in and went back: it is one item on both lines.
       put(isNew(was) ? patchNewItem(back, was.code, {
         name: was.name, departmentId: was.departmentId, price: was.price,
@@ -265,6 +272,7 @@ export function InvoiceLines({
   // A delivery fee comes in no box: it waits in the list.
   const shown = table ? lines : lines.filter((l) => !isCharge(l) || l.storeUse);
   const used = lines.filter(isUsed).length;
+  const costs = costsOfOne(lines);
   return (
     <Section
       title={!table ? t("invForm.scanAll")
@@ -272,7 +280,7 @@ export function InvoiceLines({
           : t("invForm.items")}
     >
       <InvoiceScan
-        ref={scan} sentBack={sentBack} onSentBack={setSentBack}
+        ref={scan} vendorId={vendorId} sentBack={sentBack} onSentBack={setSentBack}
         onFound={onFound} onWaiting={onWaiting}
         onScanStart={onScanStart} onScan={taken} nameOf={nameOf} isOn={isOn}
         onNoItem={table ? addNoItem : undefined} onMany={table ? onMany : undefined}
@@ -326,7 +334,8 @@ export function InvoiceLines({
           <ol ref={list} className={styles.list}>
             {shown.map((line) => (
               <InvoiceLine
-                key={line.key} line={line} gap={gapOf(line)}
+                key={line.key} line={line} one={costs.get(line.key) ?? null}
+                gap={gapOf(line)}
                 checked={checked} actions={actions} mayPrice={mayPrice}
                 flash={hot?.key === line.key ? hot.n % 2 : null}
                 onEnter={onEnter}
@@ -337,7 +346,8 @@ export function InvoiceLines({
         </div>
       )}
       <InvoiceFinishItem
-        line={inPopup} left={left.length}
+        line={inPopup} one={(inPopup && costs.get(inPopup.key)) ?? null}
+        left={left.length}
         onChange={(change) => {
           if (inPopup) put(patchNewItem(now.current, inPopup.code, change));
         }}

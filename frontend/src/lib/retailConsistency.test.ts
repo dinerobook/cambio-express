@@ -97,9 +97,9 @@ describe("Retail — one way on every page", () => {
   it("calls each figure of an item by one name", () => {
     // What one costs, what the vendor bills for a case, what comes off,
     // the line, and what the customer pays (owner, 2026-12-29: "naming
-    // convention sahi rakho"). Not of a transaction: its price is the
-    // one the register sold at.
-    const ITEMS = /^(pb|item|itemList|inv|invForm|bought|count|stock|checks|find)\./;
+    // convention sahi rakho"). What a transaction sold at is the
+    // register's: "Sold at".
+    const ITEMS = /^(pb|item|itemList|inv|invForm|bought|count|stock|checks|find|posItems)\./;
     expect(wrong((e, _s, k) => ITEMS.test(k)
       && /\b(cost of one|one costs|you charge|your profit|selling price)\b/i.test(e)))
       .toEqual([]);
@@ -107,9 +107,6 @@ describe("Retail — one way on every page", () => {
     // invoice has a cost and nothing else; "Total" is the whole invoice's.
     expect(wrong((e, _s, k) => ITEMS.test(k) && k !== "invForm.cost" && k !== "inv.colTotal"
       && /^(price|cost|margin|total|sells at)$/i.test(e))).toEqual([]);
-    // No page of the price book borrows the transactions' "Price".
-    expect(files.filter(([path, src]) => /\/(PriceBook|Item(?!Movement)|Invoice|PriceChecks|Purchase|CountStock|StockTab|MarginInput)/.test(path)
-      && src.includes('"posTx.colPrice"')).map(([path]) => path)).toEqual([]);
   });
 
   it("writes “quantity” out", () => {

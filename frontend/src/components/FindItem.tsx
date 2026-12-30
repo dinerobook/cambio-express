@@ -30,7 +30,7 @@ import { useT } from "../i18n";
 /** The box with its list, and its button beside it: two cells of the
  *  row they are put in. */
 export function FindItem({
-  label, hint, error, value, onChange, onPick, onCode, onNew, button,
+  label, hint, error, value, onChange, onPick, onCode, vendorId = null, onNew, button,
   busy = false, big = false, scans = false, className,
 }: {
   /** Left out: "Scan an item, or type its UPC or name". */
@@ -43,6 +43,8 @@ export function FindItem({
   onPick: (item: PriceBookItem) => void;
   /** A UPC to look up, typed whole (`lookupScanCode` by hand). */
   onCode: (code: string) => void;
+  /** Of an invoice: a vendor's number is this one's. */
+  vendorId?: number | null;
   /** "Add as a new item" under the list; left out = none here. */
   onNew?: (start: NewItemStart) => void;
   button: string;
@@ -101,7 +103,7 @@ export function FindItem({
   async function ask(byHand: boolean): Promise<ScanLookup | null> {
     setAsking(true);
     try {
-      const found = await lookupScanCode(text, byHand);
+      const found = await lookupScanCode(text, byHand, vendorId);
       return now.current === text ? found : null;
     } catch (err) {
       setSaid({ about: text, text: apiErrorMessage(err, t("item.findFailed")) });

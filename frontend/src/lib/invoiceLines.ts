@@ -40,9 +40,10 @@ export interface LineDraft {
   cost: number;
   /** What the vendor takes off each of them. */
   discount: number;
-  /** A person typed the cost, the discount or the total. Until then they
-   *  are the price book's and follow the unit and the case. */
-  typed: boolean;
+  /** Which of the two a person typed last, the cost or the total: that
+   *  one stands when the discount is typed. Until then (false) they are
+   *  the price book's and follow the unit and the case. */
+  typed: false | "cost" | "total";
   /** Goods sent back to the vendor: the line takes money off. */
   sentBack: boolean;
   /** What the price book says about the item today. */
@@ -133,20 +134,24 @@ export function withCaseSize(line: LineDraft, text: string): LineDraft {
 /** A minus typed from the paper says it went back. */
 export function withCost(line: LineDraft, cost: number): LineDraft {
   return {
-    ...line, cost: Math.abs(cost), typed: true,
+    ...line, cost: Math.abs(cost), typed: "cost",
     sentBack: line.sentBack || cost < 0,
   };
 }
 
-/** Printed with a minus or without: it comes off either way. */
-export function withDiscount(line: LineDraft, discount: number): LineDraft {
-  return { ...line, discount: Math.abs(discount), typed: true };
+/** Printed with a minus or without: it comes off either way. Beside a
+ *  total from the paper it is what the vendor asks that goes up. */
+export function withDiscount(line: LineDraft, typed: number): LineDraft {
+  const discount = Math.abs(typed);
+  const paid = paidFor(line);
+  return line.typed === "total" && paid > 0 ? { ...line, discount, cost: paid + discount }
+    : { ...line, discount, typed: "cost" };
 }
 
 /** The discount stays: what the vendor asks is worked out from both. */
 export function withTotal(line: LineDraft, total: number): LineDraft {
   const next = withCost(line, total / (num(line.quantity) || 1));
-  return { ...next, cost: next.cost + line.discount };
+  return { ...next, cost: next.cost + line.discount, typed: "total" };
 }
 
 /** One more, or one less; never none (that is Remove), and one less of
@@ -184,11 +189,32 @@ export function pieces(line: LineDraft): number {
   return num(line.quantity) * (line.unit === "case" ? num(line.caseSize) : 1);
 }
 
+const perOne = (total: number, units: number) =>
+  (units > 0 && total > 0 ? cents(total / units) : null);
+
 /** What one came to on this line; null while it cannot be said. */
-export function costOfOne(line: LineDraft): number | null {
-  const units = pieces(line);
-  const total = lineTotal(line);
-  return units > 0 && total > 0 ? cents(total / units) : null;
+export const costOfOne = (line: LineDraft) => perOne(lineTotal(line), pieces(line));
+
+/** What one of each line's item costs once this is verified, by the
+ *  line's key: a free case beside a paid one makes both cheaper, as in
+ *  the price book (`item_costs.py`). What went back, or is in the stock
+ *  already, is by itself. */
+export function costsOfOne(lines: LineDraft[]): Map<string, number | null> {
+  const itemOf = (l: LineDraft) => (isCharge(l) || l.sentBack || l.counted
+    ? l.key : l.itemId ?? `new ${l.code}`);
+  const came = new Map<string | number, { total: number; units: number }>();
+  for (const line of lines) {
+    const units = pieces(line);
+    if (!(units > 0)) continue; // how many a case holds is not said yet
+    const sum = came.get(itemOf(line)) ?? { total: 0, units: 0 };
+    came.set(itemOf(line), {
+      total: sum.total + lineTotal(line), units: sum.units + units,
+    });
+  }
+  return new Map(lines.map((line) => {
+    const sum = pieces(line) > 0 ? came.get(itemOf(line)) : undefined;
+    return [line.key, sum ? perOne(sum.total, sum.units) : null];
+  }));
 }
 
 // ── What the customer pays ───────────────────────────────────
@@ -233,12 +259,12 @@ export function marginBefore(line: LineDraft): number | null {
 const SAME_MARGIN = 0.05;
 export const otherMargin = (a: number, b: number) => Math.abs(a - b) >= SAME_MARGIN;
 
-/** What to sell it for when it makes less than it did: the next price
- *  ending in 9 that reaches its goal, else the margin it had. */
+/** What to sell it for when it makes less than it did, at what `one`
+ *  costs now: the next price ending in 9 that reaches its goal, else the
+ *  margin it had. */
 export function priceToKeep(
-  line: LineDraft,
+  line: LineDraft, one: number | null,
 ): { margin: number; isGoal: boolean; price: number } | null {
-  const one = costOfOne(line);
   const was = marginBefore(line);
   const makes = one == null ? null : marginOf(priceNow(line), one);
   if (one == null || was == null || makes == null) return null;
@@ -250,17 +276,19 @@ export function priceToKeep(
 }
 
 /** What the goods of an invoice cost and sell for. Delivery, a deposit
- *  and what the store uses itself are not sold; goods that miss a cost
- *  or a price are in neither (`left`: how many). null = no goods. */
+ *  and what the store uses itself are not sold; goods with no cost or no
+ *  price are in neither (`left`: how many). A free case beside a paid
+ *  one has a cost: its share. null = no goods. */
 export function invoiceSums(lines: LineDraft[]): {
   cost: number; retail: number; margin: number | null; left: number;
 } | null {
   const goods = lines.filter((l) => !isCharge(l));
   if (goods.length === 0) return null;
+  const costs = costsOfOne(lines);
   let cost = 0, retail = 0, left = 0;
   for (const line of goods) {
     const sells = pieces(line) * priceNow(line);
-    if (!(sells > 0) || !(line.cost > 0)) left += 1;
+    if (!(sells > 0) || (!(line.cost > 0) && costs.get(line.key) == null)) left += 1;
     else {
       cost += lineAmount(line);
       retail += line.sentBack ? -cents(sells) : cents(sells);
@@ -461,7 +489,8 @@ export function lineFromDetail(line: SavedLine): LineDraft {
     cost: derived ? line.unit_cost
       : line.line_total / line.quantity + line.discount,
     discount: line.discount,
-    typed: line.line_total !== 0 || line.unit_cost !== 0,
+    typed: line.line_total === 0 && line.unit_cost === 0 ? false
+      : derived ? "cost" : "total",
     sentBack: line.is_return,
     book: bookOf(line),
     counted: line.in_stock,

@@ -30429,6 +30429,8 @@ export interface operations {
                 code: string;
                 /** @description Typed, not scanned: it may be the vendor's own number for an item. */
                 by_hand?: boolean;
+                /** @description On an invoice of this vendor: a number typed by hand is theirs, not another vendor's. */
+                vendor_id?: number | null;
             };
             header?: {
                 authorization?: string | null;

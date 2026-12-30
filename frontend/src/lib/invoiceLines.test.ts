@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { ITEM, scanOf } from "../test/priceBookItem";
 import { invoiceLine as saved } from "../test/purchaseInvoice";
 import {
-  addScan, addsUpTo, asksPrice, asStoreUse, chargeLine, costOfOne, explainGap,
+  addScan, addsUpTo, asksPrice, asStoreUse, chargeLine, costOfOne, costsOfOne, explainGap,
   invoiceSums, isNew, isUsed, lineAmount, lineBody, lineFromDetail, lineProblem,
   lineTotal, needsCaseSize, newItemGap, newItemLines, patchNewItem, pieces,
   priceNow, priceToKeep, signedPaper, signedTax, stepped, taxInItsBox,
@@ -229,6 +229,15 @@ describe("cost, total and quantity", () => {
     const line = withTotal(withDiscount({ ...cola(), quantity: "2" }, 2.4), 86.4);
     expect(line).toMatchObject({ cost: 45.6, discount: 2.4 });
     expect(lineTotal(line)).toBe(86.4);
+    // Typed before the discount it is still the paper's: what the vendor
+    // asks for a case is more by as much. A cost typed after it wins.
+    let first = withTotal({ ...cola(), quantity: "2" }, 86.4);
+    for (const digits of [2, 2.4]) first = withDiscount(first, digits);
+    expect(first).toMatchObject({ cost: expect.closeTo(45.6, 5), discount: 2.4 });
+    expect(lineTotal(first)).toBe(86.4);
+    expect(lineTotal(withDiscount(withCost(first, 45), 1))).toBe(88);
+    // A discount taken away again leaves the paper's total too.
+    expect(lineTotal(withDiscount(first, 0))).toBe(86.4);
     // To the cent, also where it does not divide.
     const odd = withTotal(withDiscount({ ...cola(), quantity: "3" }, 1), 34);
     expect(lineBody(odd)).toMatchObject({ unit_cost: 12.33, discount: 1, line_total: 34 });
@@ -271,6 +280,27 @@ describe("cost, total and quantity", () => {
     expect(pieces(line)).toBe(48);
     expect(costOfOne(line)).toBe(0.85);
     expect(costOfOne({ ...line, caseSize: "" })).toBeNull();
+  });
+
+  it("a free case beside a paid one makes both cheaper, as in the price book", () => {
+    const paid = { ...withCost(cola(), 48), key: "paid" }; // $2.00 each
+    const free = { ...withDiscount(paid, 48), key: "free" };
+    const costs = (...lines: LineDraft[]) => [...costsOfOne(lines).values()];
+    expect(costs(paid, free)).toEqual([1, 1]);
+    expect(costs(free)).toEqual([null]); // all free says no cost
+    // By itself: another item, one that went back, one in the stock, a charge.
+    const milk = { ...withCost(cola(), 24), key: "milk", itemId: 10 };
+    const back = { ...withCost(cola(), 12), key: "back", sentBack: true };
+    const counted = { ...withCost(cola(), 36), key: "in", counted: true };
+    expect(costs(paid, milk, back, counted, withTotal(chargeLine(false), 5)))
+      .toEqual([2, 1, 0.5, 1.5, 5]);
+    // How many a case holds is not said yet: it changes nobody's.
+    expect(costs(paid, { ...free, caseSize: "" })).toEqual([2, null]);
+    // A new item on two lines is one item.
+    const fresh = withCost(withCaseSize(addScan([], unknown(), false)[0], "12"), 24);
+    expect(costs(
+      { ...fresh, key: "a" }, { ...withDiscount(fresh, 24), key: "b" },
+    )).toEqual([1, 1]);
   });
 
   it("steps never go under one", () => {
@@ -353,26 +383,28 @@ describe("what the customer pays", () => {
     [], scanOf({ code: String(id), item: { ...ITEM, ...group, id, name, pos_code: String(id) } }), false,
   )[0];
 
+  const keepOf = (line: LineDraft) => priceToKeep(line, costOfOne(line));
+
   it("offers the price that keeps the margin, when it makes less", () => {
-    expect(priceToKeep(cola())).toBeNull(); // nothing changed
+    expect(keepOf(cola())).toBeNull(); // nothing changed
     const dearer = withCost(cola(), 24); // one is $1.00
-    const keep = priceToKeep(dearer)!;
+    const keep = keepOf(dearer)!;
     expect(keep).toMatchObject({ isGoal: false, price: 2.39 });
     expect(keep.margin).toBeCloseTo(57.29, 1);
     // At that price there is nothing more to offer; a cost that fell
     // makes more, not less.
-    expect(priceToKeep({ ...dearer, price: 2.39 })).toBeNull();
-    expect(priceToKeep(withCost(cola(), 18))).toBeNull();
+    expect(keepOf({ ...dearer, price: 2.39 })).toBeNull();
+    expect(keepOf(withCost(cola(), 18))).toBeNull();
     // No cost yet, and one that was never bought: nobody can say.
-    expect(priceToKeep(withCost(cola(), 0))).toBeNull();
-    expect(priceToKeep({ ...dearer, book: { ...dearer.book, cost: 0 } })).toBeNull();
+    expect(keepOf(withCost(cola(), 0))).toBeNull();
+    expect(keepOf({ ...dearer, book: { ...dearer.book, cost: 0 } })).toBeNull();
   });
 
   it("with a goal the price offered reaches it", () => {
     const line = withCost({ ...cola(), book: { ...cola().book, goal: 40 } }, 48); // one is $2.00
-    expect(priceToKeep(line)).toEqual({ margin: 40, isGoal: true, price: 3.39 });
+    expect(keepOf(line)).toEqual({ margin: 40, isGoal: true, price: 3.39 });
     // Still over its goal: nothing to do, whatever it made before.
-    expect(priceToKeep(withCost(line, 24))).toBeNull();
+    expect(keepOf(withCost(line, 24))).toBeNull();
   });
 
   it("a price typed is of the item and of its group, on every line", () => {
@@ -433,6 +465,9 @@ describe("what an invoice comes to", () => {
     expect(invoiceSums([...addScan([], colaScan, false), fresh]))
       .toMatchObject({ cost: 20.4, retail: 47.76, left: 1 });
     expect(invoiceSums([withCost(cola(), 0)])).toEqual({ cost: 0, retail: 0, margin: null, left: 1 });
+    // A free case typed with no cost has its share of the paid one's.
+    expect(invoiceSums([cola(), { ...withCost(cola(), 0), key: "free" }]))
+      .toMatchObject({ cost: 20.4, retail: 95.52, left: 0 });
     // Free goods cost nothing, and they are sold.
     expect(invoiceSums([withDiscount(cola(), 20.4)])).toMatchObject({ cost: 0, retail: 47.76, left: 0 });
   });

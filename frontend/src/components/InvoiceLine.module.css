@@ -238,8 +238,15 @@
     padding-left: calc(0.75rem - 3px);
   }
 
+  /* A name on two lines (Spanish) keeps its box level with the next
+     one's; a box with an error under it starts where the row does. */
   .boxes {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: end;
+  }
+
+  .boxes:has(:global(.ds-field__error)) {
+    align-items: start;
   }
 
   .boxes[data-no-case] > .cost,

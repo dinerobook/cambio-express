@@ -129,12 +129,12 @@ const columns = (): DataColumn<PosLineRow>[] => [
     csv: (r) => csvMoney(r.amount),
   },
   {
-    key: "cost", header: t("posItems.colCost"), align: "right",
+    key: "cost", header: t("invForm.total"), align: "right",
     render: (r) => <span style={MONO}>{r.cost != null ? fmtMoney2(r.cost) : "—"}</span>,
     csv: (r) => (r.cost != null ? csvMoney(r.cost) : ""),
   },
   {
-    key: "margin", header: t("posItems.colMargin"), align: "right",
+    key: "margin", header: t("item.margin"), align: "right",
     render: (r) => (
       <span style={MONO}>{r.margin_pct != null ? t("posItems.pct", { pct: r.margin_pct.toFixed(1) }) : "—"}</span>
     ),
@@ -239,7 +239,7 @@ export default function TransactionItems() {
             tone={filters.params.show === "voided" ? "neutral" : "positive"}
           />
           <KpiCard
-            label={t("posItems.margin")}
+            label={t("item.margin")}
             value={margin != null ? t("posItems.pct", { pct: margin.toFixed(1) }) : "—"}
             sub={margin != null
               ? t("posItems.marginOn", { amount: fmtMoney2(data.costed_amount) })

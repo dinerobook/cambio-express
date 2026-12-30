@@ -334,7 +334,57 @@ def test_a_price_on_an_older_invoice(client, h, vendor, day):
     _new(client, h, vendor, day(1), _line(cola, 1, 1.8), verify=True)
     _new(client, h, vendor, day(5), _line(cola, 1, 1.2, new_price=2.29), verify=True)
     now = _item(client, h, cola)
-    assert (now["cost"], now["price"], now["price_to_check"]) == (1.8, 2.29, False)
+    # Typed beside $1.20, and it costs $1.80 today: 21%, not 48%.
+    assert (now["cost"], now["price"], now["price_to_check"]) == (1.8, 2.29, True)
+
+
+@pytest.mark.parametrize("older, price, asks", [
+    (1.2, 1.5, True),   # sold at a loss today
+    (1.79, 2.29, False),  # as good as today's cost
+    (2.1, 2.29, False),  # it cost more then
+])
+def test_an_older_invoice_says_a_price_beside_its_own_cost(
+    client, h, vendor, day, older, price, asks,
+):
+    cola = _add(client, h, "1", cost=1.8, price=2.5)
+    _new(client, h, vendor, day(1), _line(cola, 1, 1.8), verify=True)
+    _new(client, h, vendor, day(5), _line(cola, 1, older, new_price=price), verify=True)
+    now = _item(client, h, cola)
+    assert (now["cost"], now["price"]) == (1.8, price)
+    assert now["price_to_check"] is asks
+    assert _checks(client, h)[0] == ([cola["name"]] if asks else [])
+
+
+@pytest.mark.parametrize("price, goal, asks", [
+    (1.59, None, True),   # the lime is sold at a loss
+    (1.75, None, False),  # it makes less, which is what was asked for
+    (1.75, 20, True),     # under its goal
+    (2.49, 40, False),    # dearer: nobody has to look
+])
+def test_a_group_price_asks_for_the_item_nobody_saw(
+    client, h, vendor, day, price, goal, asks,
+):
+    """The price is typed beside the cola's cost; the lime, on no line,
+    takes it too and costs more."""
+    cola = _add(client, h, "1", cost=1.2)
+    lime = _add(client, h, "2", cost=1.7, margin_goal=goal)
+    _group(client, h, cola, lime)
+    before = _item(client, h, lime)["price_to_check"]
+    _new(client, h, vendor, day(), _line(cola, 1, 1.2, new_price=price), verify=True)
+    assert _price(client, h, lime) == price
+    assert _item(client, h, cola)["price_to_check"] is False
+    assert _item(client, h, lime)["price_to_check"] is (asks or before)
+    assert _checks(client, h)[0] == ([lime["name"]] if asks or before else [])
+
+
+def test_a_free_case_beside_a_paid_one_prices_by_both(client, h, vendor, day):
+    """One costs $1.00 over the two lines, and the price typed on either
+    is decided beside that."""
+    cola = _add(client, h, "1", cost=1)
+    _new(client, h, vendor, day(), _line(cola, 1, 2, new_price=1.49),
+         _line(cola, 1, 2, discount=2, new_price=1.49), verify=True)
+    now = _item(client, h, cola)
+    assert (now["cost"], now["price"], now["price_to_check"]) == (1, 1.49, False)
 
 
 def test_a_refused_verify_changes_no_price(client, h, vendor, day):
@@ -444,6 +494,23 @@ def test_a_typed_vendors_number_is_its_item(client, h):
     assert find("ab-115")["pos_code"] == "9"
 
 
+def test_on_an_invoice_the_number_is_its_vendors(client, h, vendor):
+    """Two vendors use the same short numbers for other goods."""
+    snacks = _call(client, h, "post", "/vendors", 201, name="Snacks Co")["vendor"]["id"]
+    chips = _add(client, h, "1", item_number="7712", vendor_id=snacks)
+    find = lambda more="": _call(  # noqa: E731
+        client, h, "get", f"/products/lookup?by_hand=true&code=7712{more}")["item"]
+    assert find()["id"] == find(f"&vendor_id={snacks}")["id"] == chips["id"]
+    assert find(f"&vendor_id={vendor}") is None
+    # An item that says no vendor may be anybody's; the vendor's own is first.
+    loose = _add(client, h, "2", item_number="7712")
+    assert find(f"&vendor_id={vendor}")["id"] == loose["id"]
+    assert find(f"&vendor_id={snacks}")["id"] == chips["id"]
+    assert find() is None
+    cola = _add(client, h, "3", item_number="7712", vendor_id=vendor)
+    assert find(f"&vendor_id={vendor}")["id"] == cola["id"]
+
+
 def test_a_number_that_is_a_product_or_was_sold_is_a_upc(
     client, h, day, test_store_id,
 ):
@@ -508,3 +575,26 @@ def test_a_carton_is_not_counted_when_it_is_added(client, h):
                  pack_of_item_id=can["id"], pack_units=10, in_stock=5)
     assert said == "It holds another item: count that one instead."
     assert _call(client, h, "get", "/items")["total"] == 1
+
+
+def test_an_invoice_opens_as_fast_with_many_price_groups(client, h, vendor, day):
+    from sqlalchemy import event
+
+    def questions(groups):
+        """How many times the database is asked for one of this many."""
+        items = [_add(client, h, f"{groups}0{n}") for n in range(groups)]
+        for n, item in enumerate(items):
+            _group(client, h, item, name=f"{groups} group {n}")
+        bill = _new(client, h, vendor, day(), *[_line(i) for i in items])
+        asked = []
+        note = lambda _c, _cur, sql, *_: asked.append(sql)  # noqa: E731
+        with db_session():
+            engine = db.session.get_bind()
+        event.listen(engine, "before_cursor_execute", note)
+        try:
+            _call(client, h, "get", f"/invoices/{bill['id']}")
+        finally:
+            event.remove(engine, "before_cursor_execute", note)
+        return len(asked)
+
+    assert questions(6) == questions(2)

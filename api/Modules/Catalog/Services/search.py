@@ -54,10 +54,12 @@ def item_says(typed: str) -> Any:
 
 
 def item_numbered(
-    db: Session, store_id: int, typed: str,
+    db: Session, store_id: int, typed: str, vendor_id: int | None = None,
 ) -> PriceBookItem | None:
     """The one item whose vendor's number this is. None where two have it:
-    that is for the person to choose."""
+    that is for the person to choose. ``vendor_id``: on an invoice of this
+    vendor, whose numbers are no other vendor's; an item that has no
+    vendor yet may be theirs."""
     bare = typed.strip().lstrip("0").lower()
     if not bare:
         return None
@@ -68,9 +70,12 @@ def item_numbered(
               PriceBookItem.is_active.is_(True),
               func.lower(func.ltrim(PriceBookItem.item_number, "0")) == bare,
           )
-          .limit(2)
           .all()
     )
+    if vendor_id is not None:
+        found = [item for item in found if item.vendor_id == vendor_id] or [
+            item for item in found if item.vendor_id is None
+        ]
     return found[0] if len(found) == 1 else None
 
 

@@ -6,7 +6,7 @@ import { canDo } from "../lib/access";
 import { apiErrorMessage } from "../lib/api";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import {
-  costOfOne, lineProblem, newItemGap, type LineDraft, type NewItemDraft,
+  lineProblem, newItemGap, type LineDraft, type NewItemDraft,
   type NewItemGap, type NewItemPart,
 } from "../lib/invoiceLines";
 import { DepartmentPicker } from "./DepartmentPicker";
@@ -118,10 +118,12 @@ function toWrongBox(form: HTMLFormElement) {
 // ── A number that was scanned ──
 
 export function InvoiceFinishItem({
-  line, left, onChange, onNext, onStoreUse, onClose, focusAfter,
+  line, one, left, onChange, onNext, onStoreUse, onClose, focusAfter,
 }: {
   /** null = closed. What is typed goes on the line at once. */
   line: LineDraft | null;
+  /** What one of it costs (`costsOfOne`). */
+  one: number | null;
   /** How many more wait to be finished. */
   left: number;
   onChange: (change: Partial<NewItemPart>) => void;
@@ -138,7 +140,7 @@ export function InvoiceFinishItem({
     >
       {line != null && (
         <FinishForm
-          key={line.code} line={line} left={left} onChange={onChange}
+          key={line.code} line={line} one={one} left={left} onChange={onChange}
           onNext={onNext} onStoreUse={onStoreUse} onClose={onClose}
         />
       )}
@@ -146,8 +148,9 @@ export function InvoiceFinishItem({
   );
 }
 
-function FinishForm({ line, left, onChange, onNext, onStoreUse, onClose }: {
+function FinishForm({ line, one, left, onChange, onNext, onStoreUse, onClose }: {
   line: LineDraft;
+  one: number | null;
   left: number;
   onChange: (change: Partial<NewItemPart>) => void;
   onNext: () => void;
@@ -174,7 +177,7 @@ function FinishForm({ line, left, onChange, onNext, onStoreUse, onClose }: {
         {left > 0 && <span>{tn("invForm.moreAfter", left, fmtNumber)}</span>}
       </p>
       <Boxes
-        item={line} cost={costOfOne(line) ?? 0} onChange={onChange} whole
+        item={line} cost={one ?? 0} onChange={onChange} whole
         gap={asked || wrongPrice ? gap : null}
       />
       <p className={`ds-muted ${styles.note}`}>{t("invForm.storeUseHint")}</p>

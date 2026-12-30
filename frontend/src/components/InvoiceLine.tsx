@@ -44,9 +44,11 @@ export type Checked = "no" | "save" | "verify";
 const percent = (n: number) => String(Math.round(n * 10) / 10);
 
 export const InvoiceLine = memo(function InvoiceLine({
-  line, gap, checked, actions, mayPrice, flash, onEnter,
+  line, one, gap, checked, actions, mayPrice, flash, onEnter,
 }: {
   line: LineDraft;
+  /** What one costs now, over every line of the item (`costsOfOne`). */
+  one: number | null;
   /** What a new item still misses. */
   gap: NewItemGap | null;
   checked: Checked;
@@ -199,20 +201,20 @@ export const InvoiceLine = memo(function InvoiceLine({
           />
         </div>
       </div>
-      <UnitCost line={line} />
-      {!asksPrice(line) ? <PriceToRead line={line} />
+      <UnitCost line={line} one={one} />
+      {!asksPrice(line) ? <PriceToRead line={line} one={one} />
         : fresh || mayPrice ? (
           <PriceBoxes
-            line={line} gap={checked === "verify" ? gap : null} name={name}
-            tooMuch={problem === "price"} actions={actions}
+            line={line} one={one ?? 0} gap={checked === "verify" ? gap : null}
+            name={name} tooMuch={problem === "price"} actions={actions}
           />
-        ) : <PriceToRead line={line} />}
+        ) : <PriceToRead line={line} one={one} />}
     </li>
   );
 });
 
 /** What one costs on this line, and what that is beside the last time. */
-export function UnitCost({ line }: { line: LineDraft }) {
+function UnitCost({ line, one }: { line: LineDraft; one: number | null }) {
   if (isCharge(line)) {
     return (
       <p className={styles.reading}>
@@ -220,7 +222,6 @@ export function UnitCost({ line }: { line: LineDraft }) {
       </p>
     );
   }
-  const one = costOfOne(line);
   if (one == null) {
     // Free goods: all of it is taken off.
     const free = line.cost > 0 && line.discount >= line.cost;
@@ -236,7 +237,8 @@ export function UnitCost({ line }: { line: LineDraft }) {
   return (
     <p className={styles.reading}>
       <span>
-        {tNodes(line.discount > 0 ? "invForm.oneCostsOff" : "invForm.oneCosts", {
+        {tNodes(one !== costOfOne(line) ? "invForm.oneCostsAll"
+          : line.discount > 0 ? "invForm.oneCostsOff" : "invForm.oneCosts", {
           amount: <strong>{fmtMoney2(one)}</strong>,
         })}
       </span>
@@ -250,12 +252,11 @@ export function UnitCost({ line }: { line: LineDraft }) {
 }
 
 /** Who may not change prices, and what is in the stock already. */
-function PriceToRead({ line }: { line: LineDraft }) {
+function PriceToRead({ line, one }: { line: LineDraft; one: number | null }) {
   if (isCharge(line) || line.sentBack) return null;
   if (line.book.price == null) {
     return <p className={styles.reading}>{t("item.priceRequired")}</p>;
   }
-  const one = costOfOne(line);
   const margin = one == null ? null : marginOf(priceNow(line), one);
   return priceNow(line) > 0 && (
     <div className={styles.reading}>
@@ -266,8 +267,10 @@ function PriceToRead({ line }: { line: LineDraft }) {
   );
 }
 
-function PriceBoxes({ line, gap, name, tooMuch, actions }: {
+function PriceBoxes({ line, one, gap, name, tooMuch, actions }: {
   line: LineDraft;
+  /** 0 = not known yet. */
+  one: number;
   gap: NewItemGap | null;
   name: string;
   tooMuch: boolean;
@@ -275,10 +278,9 @@ function PriceBoxes({ line, gap, name, tooMuch, actions }: {
 }) {
   // As typed, while typed: an emptied box is not the old price yet.
   const [typed, setTyped] = useState<number | null>(null);
-  const one = costOfOne(line) ?? 0;
   const price = typed ?? priceNow(line);
   const box = (label: string) => t("invForm.boxOf", { name, box: label });
-  const keep = priceToKeep(line);
+  const keep = priceToKeep(line, one || null);
 
   function use(e: MouseEvent<HTMLButtonElement>, next: number) {
     // The button is gone after it; on a phone the keyboard stays down.

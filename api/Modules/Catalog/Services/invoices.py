@@ -39,7 +39,8 @@ from api.Core.Database.lock_store import lock_store
 from api.Core.Money import to_cents
 from api.Core.Sorting import order_by_slug
 from api.Modules.Catalog.Models import (
-    INVOICE_STATUSES, ItemCost, PurchaseInvoice, PurchaseInvoiceLine, Vendor,
+    INVOICE_STATUSES, ItemCost, PriceBookItem, PurchaseInvoice,
+    PurchaseInvoiceLine, Vendor,
 )
 from api.Modules.Catalog.Services.errors import (
     CatalogConflictError, CatalogNotFoundError, SameInvoiceQuestion,
@@ -198,7 +199,8 @@ def live_invoice(db: Session, store_id: int, invoice_id: int) -> PurchaseInvoice
         db.query(PurchaseInvoice)
           .options(
               selectinload(PurchaseInvoice.lines)
-              .selectinload(PurchaseInvoiceLine.item),
+              .selectinload(PurchaseInvoiceLine.item)
+              .selectinload(PriceBookItem.price_group),
           )
           .filter_by(id=invoice_id, store_id=store_id)
           .populate_existing()

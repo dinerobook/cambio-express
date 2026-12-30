@@ -130,18 +130,31 @@ def at_the_register(
 
 def decide_price(
     db: Session, item: PriceBookItem, price_cents: int | None, by: By,
+    said: dict[int, int] | None = None,
 ) -> int:
     """A new price for the item and its price group, or (None) the one
-    it has. How many prices changed."""
+    it has. How many prices changed.
+
+    ``said``: it was typed on an invoice, beside what the invoice says
+    these items cost, and not beside the cost of any other item of the
+    group. Who looks at the list sees the highest cost of them all."""
     changed = 0
     price = int(item.price_cents) if price_cents is None else price_cents
     for one in _group(db, item):
-        if price_cents is not None:
-            changed += set_price_and_cost(
-                db, one, price_cents=price,
-                cost_cents=int(one.cost_cents or 0), by=by,
-            )
-        one.price_cost_cents = one.cost_cents
+        was, cost = int(one.price_cents or 0), int(one.cost_cents or 0)
+        if price_cents is not None and set_price_and_cost(
+            db, one, price_cents=price, cost_cents=cost, by=by,
+        ):
+            changed += 1
+        if said is None:
+            one.price_cost_cents = cost
+        elif one.id in said:
+            # An older paper, typed late, says less than it costs today.
+            one.price_cost_cents = min(cost, said[int(one.id)])
+        elif price < was:
+            # Nobody saw its cost: at a loss, or under its goal, it asks.
+            asks = needs_a_look(price, cost, 0, one.margin_goal)
+            one.price_cost_cents = 0 if asks else cost
     db.flush()
     return changed
 

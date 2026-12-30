@@ -54,9 +54,11 @@ const isTyping = (el: EventTarget | null) =>
   el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement;
 
 export function InvoiceScan({
-  sentBack, onSentBack, onFound, onWaiting, onScanStart, onScan, onNoItem,
-  onMany, isOn, nameOf, newestBox, said, ref,
+  vendorId, sentBack, onSentBack, onFound, onWaiting, onScanStart, onScan,
+  onNoItem, onMany, isOn, nameOf, newestBox, said, ref,
 }: {
+  /** Whose invoice it is; null = not said yet. */
+  vendorId: number | null;
   /** Which way the next scan goes. */
   sentBack: boolean;
   onSentBack: (back: boolean) => void;
@@ -163,10 +165,10 @@ export function InvoiceScan({
     void inTurn(async () => {
       try {
         // A number typed by hand may be the vendor's own for an item.
-        const key = `${byHand}${wanted}`;
+        const key = `${byHand ? vendorId : "scan"} ${wanted}`;
         const had = known.current.get(key);
         const found = had?.item && isOn(had.item.id)
-          ? had : await lookupScanCode(wanted, byHand);
+          ? had : await lookupScanCode(wanted, byHand, vendorId);
         known.current.set(key, found);
         if (found.kind === "invalid") {
           miss({ code: wanted, sentBack: back, byHand, times, again: false }, t("item.scanBad"));
@@ -214,6 +216,7 @@ export function InvoiceScan({
         />
         <FindItem
           big scans value={code} onChange={setCode} onPick={pick} onCode={typed}
+          vendorId={vendorId}
           onNew={({ name, scan }) => openFresh({
             name: name ?? scan?.product?.name ?? "", code: scan?.code ?? "",
           })}

@@ -388,9 +388,15 @@ export type ImportIssue = components["schemas"]["ImportIssueRow"];
 
 /** What a scanned code is: this store's item (any spelling of the
  *  UPC) and/or the shared product. Read-only. `byHand`: a person typed
- *  it, so it may be the vendor's own number for an item. */
-export function lookupScanCode(code: string, byHand = false): Promise<ScanLookup> {
-  const qs = new URLSearchParams({ code, ...(byHand && { by_hand: "true" }) });
+ *  it, so it may be the vendor's own number for an item; on an invoice,
+ *  of its vendor. */
+export function lookupScanCode(
+  code: string, byHand = false, vendorId: number | null = null,
+): Promise<ScanLookup> {
+  const qs = new URLSearchParams({
+    code, ...(byHand && { by_hand: "true" }),
+    ...(byHand && vendorId != null && { vendor_id: String(vendorId) }),
+  });
   return api<ScanLookup>(`/api/v2/catalog/products/lookup?${qs}`);
 }
 

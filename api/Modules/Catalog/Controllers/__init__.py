@@ -803,6 +803,10 @@ def lookup_product_route(
         False, description="Typed, not scanned: it may be the vendor's own "
                            "number for an item.",
     ),
+    vendor_id: int | None = Query(
+        None, description="On an invoice of this vendor: a number typed by "
+                          "hand is theirs, not another vendor's.",
+    ),
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> ScanLookupResponse:
@@ -815,7 +819,7 @@ def lookup_product_route(
     )
     item = found.item
     if by_hand and item is None and found.product is None and sold is None:
-        item = item_numbered(db, sid, code)
+        item = item_numbered(db, sid, code, vendor_id)
     return ScanLookupResponse(
         code=found.code.raw, kind=found.code.kind,
         note=found.code.note,

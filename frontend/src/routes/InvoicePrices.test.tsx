@@ -7,6 +7,7 @@ import type { InvoiceDetail, InvoiceLineRow, PriceBookItem } from "../api/catalo
 import { callsTo, mockFetch, type MockRequest } from "../test/fetchMock";
 import { englishLeftovers } from "../test/i18n";
 import { ITEM, scanOf } from "../test/priceBookItem";
+import { pause, startKeyClock } from "../test/keyClock";
 import { invoiceDetail, invoiceLine } from "../test/purchaseInvoice";
 import { renderRouteWithGuard, signInAs } from "../test/renderRoute";
 import { setLanguage } from "../i18n";
@@ -81,6 +82,9 @@ const typed = (el: HTMLElement, value: string) => {
   fireEvent.change(el, { target: { value } });
   fireEvent.blur(el);
 };
+/** The Retail price of every line. */
+const priceNow = () => screen.getAllByLabelText<HTMLInputElement>(/: Retail price$/)
+  .map((el) => el.value);
 /** The lines as the page sends them. */
 async function save(): Promise<Record<string, unknown>[]> {
   await userEvent.click(button("Save"));
@@ -92,8 +96,9 @@ beforeEach(() => {
   vi.setSystemTime(new Date("2026-10-02T18:00:00Z"));
   setLanguage("en");
   signInAs();
+  startKeyClock();
 });
-afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 describe("InvoicePrices: the boxes", () => {
   it("the price and the margin say each other", async () => {
@@ -169,18 +174,46 @@ describe("InvoicePrices: the boxes", () => {
     expect(box("Margin %")).toHaveValue("25.00");
   });
 
-  it("a scan while the price is typed leaves the price alone", async () => {
-    vi.useRealTimers();
+  it("an emptied margin gives the price back, a 0 is a margin", async () => {
     open([{}]);
     await ready();
-    const user = userEvent.setup({ delay: null });
-    await user.clear(box("Retail price"));
-    await user.type(box("Retail price"), "2.29");
-    const field = screen.getByLabelText("Scan an item, or type its UPC or name");
-    await user.type(field, "012345678905{Enter}");
-    await waitFor(() => expect(screen.getByLabelText(`How many of ${COLA}`)).toHaveValue("3"));
-    expect(box("Retail price")).toHaveValue("2.29");
+    const margin = box("Margin %");
+    fireEvent.focus(margin);
+    for (const value of ["1", ""]) fireEvent.change(margin, { target: { value } });
+    expect(margin).toHaveValue("");
+    expect(box("Retail price")).toHaveValue("2.00"); // not $1.80, what it costs
+    fireEvent.blur(margin);
+    expect(box("Margin %")).toHaveValue("10.00");
+    expect(line()).not.toHaveTextContent("New price");
+    typed(box("Margin %"), "0");
+    expect(box("Retail price")).toHaveValue("1.80");
+    expect(box("Margin %")).toHaveValue("0.00");
+    // Emptied after another price was typed, that one is the price.
+    typed(box("Retail price"), "2.40");
+    typed(box("Margin %"), "");
+    expect(box("Retail price")).toHaveValue("2.40");
   });
+
+  it.each(["Retail price", "Margin %"])(
+    "a scan with the cursor in %s leaves every price alone", async (label) => {
+      vi.useRealTimers();
+      // The margin of $104.99 is 33.19%, and 33.19% of $70.14 is $104.98.
+      const carton = {
+        ...GROUP, buy_unit: "each" as const, units_per_case: null, item_price: 104.99,
+        item_cost: 70.14, unit_cost: 70.14, line_total: 140.28,
+      };
+      open([carton, { ...carton, item_id: 10, item_name: "Gold carton", item_pos_code: "012345678912" }]);
+      await screen.findByText("UPC 012345678912");
+      const first = priceNow();
+      const user = userEvent.setup({ delay: null });
+      await user.click(box(label, "Gold carton"));
+      pause();
+      await user.keyboard("012345678905{Enter}");
+      await waitFor(() => expect(screen.getByLabelText(`How many of ${COLA}`)).toHaveValue("3"));
+      expect(priceNow()).toEqual(first);
+      expect(document.body).not.toHaveTextContent("New price");
+    },
+  );
 });
 
 describe("InvoicePrices: whose line it is", () => {
@@ -226,6 +259,8 @@ describe("InvoicePrices: whose line it is", () => {
     const [asked] = callsTo(calls, `GET ${API}/products/lookup`);
     expect(asked.url.searchParams.get("code")).toBe("7712");
     expect(asked.url.searchParams.get("by_hand")).toBe("true");
+    // The number is one of this invoice's vendor.
+    expect(asked.url.searchParams.get("vendor_id")).toBe("3");
   });
 });
 
@@ -280,6 +315,18 @@ describe("InvoicePrices: beside what it made before", () => {
 });
 
 describe("InvoicePrices: whose price it is", () => {
+  it("a free case makes the paid one cheaper, and its margin says so", async () => {
+    // One case at $43.20 and one free: $0.90 each, not $1.80.
+    open([{ quantity: 1, line_total: 43.2 },
+      { quantity: 1, unit_cost: 43.2, discount: 43.2, line_total: 0 }]);
+    await screen.findAllByText("UPC 012345678905");
+    for (const nth of [0, 1]) {
+      expect(line(nth)).toHaveTextContent("Unit cost over all its lines $0.90");
+      expect(within(line(nth)).getByLabelText(/: Margin %$/)).toHaveValue("55.00");
+      expect(line(nth)).not.toHaveTextContent(/The item's cost stays|To keep/);
+    }
+  });
+
   it("a price group is one price, on all its lines", async () => {
     open([
       { ...GROUP },
