@@ -192,8 +192,10 @@ export function pieces(line: LineDraft): number {
   return num(line.quantity) * (line.unit === "case" ? num(line.caseSize) : 1);
 }
 
-const perOne = (total: number, units: number) =>
-  (units > 0 && total > 0 ? cents(total / units) : null);
+/** What `of` singles cost when `units` came to `total`; worked out in
+ *  cents as at Verify (`Bought.cost_of`), or half a cent goes the other way. */
+const perOne = (total: number, units: number, of = 1) => (units > 0 && total > 0
+  ? Math.floor(Math.round(total * 100) * of / units + 0.5) / 100 : null);
 
 /** What one came to on this line; null while it cannot be said. */
 export const costOfOne = (line: LineDraft) => perOne(lineTotal(line), pieces(line));
@@ -218,7 +220,7 @@ export function costsOfOne(lines: LineDraft[]): Map<string, number | null> {
   }
   return new Map(lines.map((line) => {
     const sum = pieces(line) > 0 ? came.get(itemOf(line)) : undefined;
-    return [line.key, sum ? perOne(sum.total * line.book.packUnits, sum.units) : null];
+    return [line.key, sum ? perOne(sum.total, sum.units, line.book.packUnits) : null];
   }));
 }
 
@@ -243,26 +245,34 @@ const onePrice = (a: LineDraft, b: LineDraft) => a.itemId != null && b.itemId !=
 const asNewPrice = (line: LineDraft, price: number) =>
   (price === line.book.price ? 0 : price);
 
-/** Another retail price for this line's item, on every line it is about. */
+/** Another retail price for this line's item, on every line it is about.
+ *  (The register can have raised one item of a price group alone: typed
+ *  back to its own, nobody has a new one.) */
 export function withPrice(
   lines: LineDraft[], line: LineDraft, price: number,
 ): LineDraft[] {
   if (isNew(line)) return patchNewItem(lines, line.code, { price });
-  return lines.map((l) => (
-    !l.counted && onePrice(l, line) ? { ...l, price: asNewPrice(l, price) } : l
-  ));
+  if (price > 0 && price === priceNow(line)) return lines;
+  const typed = asNewPrice(line, price);
+  return lines.map((l) => (!l.counted && onePrice(l, line)
+    ? { ...l, price: typed && asNewPrice(l, typed) } : l));
 }
 
-/** Goods that were to go back came in after all. Their item has the price
- *  it, or its price group, has on the other lines. */
-export function asCameIn(lines: LineDraft[], line: LineDraft): LineDraft[] {
-  const back = { ...line, sentBack: false };
-  const other = lines.find((l) => (
+/** A line that comes (back) among the others: a new price is the one that
+ *  stands on them, never one that was typed on it before. */
+export function withGroupPrice(line: LineDraft, lines: LineDraft[]): LineDraft {
+  if (line.counted) return line;
+  const others = lines.filter((l) => (
     l.key !== line.key && asksPrice(l) && onePrice(l, line)));
-  const next = other && !line.counted
-    ? { ...back, price: asNewPrice(back, priceNow(other)) } : back;
-  return lines.map((l) => (l.key === line.key ? next : l));
+  const typed = others.find((l) => l.price > 0)?.price ?? 0;
+  return others.length === 0 ? line
+    : { ...line, price: typed && asNewPrice(line, typed) };
 }
+
+/** Goods that were to go back came in after all. */
+export const asCameIn = (lines: LineDraft[], line: LineDraft): LineDraft[] =>
+  lines.map((l) => (l.key === line.key
+    ? withGroupPrice({ ...line, sentBack: false }, lines) : l));
 
 /** The margin it made before this invoice, in percent; null = not said
  *  by the price book, or no news any more. */
@@ -432,7 +442,7 @@ export function addScan(
     isNew(l) && l.code === item.pos_code ? becomes(l, item) : l
   ));
   const line = item != null
-    ? withItsPrice(itemLine(item, sentBack, inStock.has(item.id)), now)
+    ? withGroupPrice(itemLine(item, sentBack, inStock.has(item.id)), now)
     : withKnown(newLine(found, sentBack), now);
   const same = now.filter((l) => l.sentBack === sentBack && (
     item != null ? l.itemId === item.id : isNew(l) && l.code === found.code
@@ -445,13 +455,6 @@ export function addScan(
     ];
   }
   return [{ ...line, quantity: String(times) }, ...now];
-}
-
-/** Another of its price group, or it itself, has a new price here. */
-function withItsPrice(line: LineDraft, lines: LineDraft[]): LineDraft {
-  const other = lines.find((l) => l.price > 0 && asksPrice(l) && onePrice(l, line));
-  return other && !line.counted
-    ? { ...line, price: asNewPrice(line, other.price) } : line;
 }
 
 /** Received and sent back: what was typed about the new item stays. */

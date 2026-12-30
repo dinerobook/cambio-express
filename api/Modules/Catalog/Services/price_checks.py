@@ -147,8 +147,8 @@ def decide_price(
     these items cost, and not beside the cost of any other item of the
     group. Who looks at the list sees the highest cost of them all.
 
-    One nobody saw that waited for a look goes on waiting, until the
-    price makes as much of it again as when it was decided."""
+    One nobody saw that waited for a look goes on waiting as it did,
+    until the price makes as much of it again as when it was decided."""
     changed: list[int] = []
     price = int(item.price_cents) if price_cents is None else price_cents
     for one in _group(db, item):
@@ -164,8 +164,10 @@ def decide_price(
             # An older paper, typed late, says less than it costs today.
             one.price_cost_cents = min(cost, said[int(one.id)])
         elif beside:
-            # The same margin as then, at this price.
-            one.price_cost_cents = int(beside * price / was + 0.5)
+            # What it may cost at this price for the same margin as then.
+            may = int(beside * price / was + 0.5)
+            waits = needs_a_look(price, cost, may, one.margin_goal)
+            one.price_cost_cents = beside if waits else cost
         elif price < was or not was:
             # Nobody saw its cost: at a loss, or under its goal, it asks.
             asks = needs_a_look(price, cost, 0, one.margin_goal)

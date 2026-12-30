@@ -303,6 +303,14 @@ describe("cost, total and quantity", () => {
     )).toEqual([1, 1]);
   });
 
+  it("half a cent goes up, as at Verify", () => {
+    const two = { ...cola(), unit: "each" as const, quantity: "2" };
+    for (const [total, one] of [[4.27, 2.14], [4.35, 2.18], [8.03, 4.02], [2.01, 1.01]]) {
+      expect(costOfOne(withTotal(two, total))).toBe(one);
+      expect([...costsOfOne([withTotal(two, total)]).values()]).toEqual([one]);
+    }
+  });
+
   it("a carton and its single on one invoice have one cost, each its part of it", () => {
     // A roll of 10 at $60.00 and 10 cans at $7.00: 130.00 / 20.
     const can = addScan([], scanOf({ item: {

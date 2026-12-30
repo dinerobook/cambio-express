@@ -157,6 +157,22 @@ describe("FindItem", () => {
     expect(onPick).toHaveBeenLastCalledWith(expect.objectContaining({ id: 11 }));
   });
 
+  it.each(["K100", "7712"])("%s of two vendors is no new item either, the list shut", async (number) => {
+    open([
+      { ...ITEM, item_number: number, vendor_name: "Zeta" },
+      { ...DIET, id: 11, item_number: number, vendor_name: "Frio" },
+    ], { item: null, code: number });
+    await userEvent.type(box(), number);
+    await options();
+    await userEvent.keyboard("{Escape}{Enter}");
+    expect(await screen.findByText(/Pick one, or add a new one/)).toBeInTheDocument();
+    expect(await options()).toHaveLength(2);
+    await userEvent.tab();
+    await userEvent.click(screen.getByRole("button", { name: "Find" }));
+    expect(await options()).toHaveLength(2);
+    expect(onCode).not.toHaveBeenCalled();
+  });
+
   it("a vendor's number of digits is asked for as typed by hand", async () => {
     const numbered = { ...DIET, id: 11, item_number: "7712" };
     const calls = open([ITEM, numbered], { item: numbered });

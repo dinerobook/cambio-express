@@ -86,7 +86,8 @@ export function FindItem({
   const showList = open && searches && (named || settled);
   // A vendor's number is asked about like a UPC, also with letters in it:
   // two vendors may have the same one.
-  const numbered = !named || rows.some((item) => isVendorNumber(item, text));
+  const theirs = rows.some((item) => isVendorNumber(item, text));
+  const numbered = !named || theirs;
   const keys = useSuggestKeys<PriceBookItem>({
     rows, open: showList, close: () => setOpen(false), pick,
     first: numbered ? -1 : 0,
@@ -148,7 +149,9 @@ export function FindItem({
       if (!settled || items.isLoading || rows.length > 0) return;
       // Nothing is called that: the next one typed takes its place.
       if (!looksLikeCode(text)) return input()?.select();
-    } else if (listed && rows.length > 0) {
+    } else if ((listed && rows.length > 0) || theirs) {
+      // (Nobody's alone, it is for the person to choose: never a new item.)
+      setOpen(true);
       return void exact();
     }
     setOpen(false);

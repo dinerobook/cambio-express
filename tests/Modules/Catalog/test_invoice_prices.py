@@ -437,9 +437,13 @@ def test_an_item_that_waits_for_a_look_waits_until_it_makes_as_much_again(
     saved = _call(client, h, "put", f"/invoices/{bill['id']}", verify=True)
     assert saved["prices_to_check"] == int(asks)
     assert _checks(client, h)[0] == ([lime["name"]] if asks else [])
-    if not asks:
-        # The margin it had is the one that is watched from here on.
-        _new(client, h, vendor, day(), _line(lime, 1, price * .69), verify=True)
+    if asks:
+        # And says what it did cost, not a figure nobody ever paid.
+        [row] = _call(client, h, "get", "/price-checks")["costs_up"]
+        assert (row["cost"], row["cost_was"]) == (1.2, 1)
+    else:
+        # Decided at what it costs now: the next rise is asked about.
+        _new(client, h, vendor, day(), _line(lime, 1, 1.25), verify=True)
         assert _item(client, h, lime)["price_to_check"] is True
 
 

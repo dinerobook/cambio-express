@@ -245,7 +245,9 @@ Margin %, Profit.
   else: when it costs more today (an older paper, typed late), or an item
   of the group on no line is sold at a loss or under its goal by it, that
   one is under Prices to check. One that waited there already waits until
-  the price makes as much of it again.
+  the price makes as much of it again. The items of a group can have two
+  prices in the price book (the register raises only what it sold), so a
+  price nobody typed is never copied from one line to another.
 - One item, or one group, has one price on every line of the invoice.
 - No price on goods sent back, on a line that is in the stock, on what
   the cashier prices. Who has no `catalog.update` reads price and margin;

@@ -8,7 +8,8 @@ import type { ScanLookup } from "../api/catalog";
 import { fmtNumber, fmtQuantity } from "../lib/formatters";
 import {
   addScan, asCameIn, asStoreUse, chargeLine, costsOfOne, isCharge, isNew, isUsed, lineName,
-  newItemGap, newItemLines, patchNewItem, withPrice, type LineDraft, type NewItemPart,
+  newItemGap, newItemLines, patchNewItem, withGroupPrice, withPrice, type LineDraft,
+  type NewItemPart,
 } from "../lib/invoiceLines";
 import { hasPermission } from "../lib/permissions";
 import { DepartmentPicker } from "./DepartmentPicker";
@@ -147,9 +148,12 @@ export function InvoiceLines({
     const at = document.activeElement?.closest<HTMLElement>("[data-line]")?.dataset.line;
     const was = before?.lines.find((l) => l.key === at);
     if (before && was) {
-      // The scanner put the box itself back, and a price in it went back
-      // on every line of its price group.
-      const back = now.current.map((l) => (l.key === at ? was : l));
+      // The price in its box was of its whole price group.
+      const priced = new Map(before.lines.map((l) => [l.key, l.price]));
+      const back = now.current.map((l) => {
+        const price = priced.get(l.key) ?? l.price;
+        return l.key === at ? was : l.price === price ? l : { ...l, price };
+      });
       // A new item came in and went back: it is one item on both lines.
       put(isNew(was) ? patchNewItem(back, was.code, {
         name: was.name, departmentId: was.departmentId, price: was.price,
@@ -166,19 +170,25 @@ export function InvoiceLines({
 
   /** Each as it was: in its place if it is still there, else where the
    *  first of them stood. */
-  const putBack = useCallback((gone: LineDraft[], at: number) => {
-    const lost = gone.filter((g) => !now.current.some((l) => l.key === g.key));
-    const rest = now.current.map((l) => gone.find((g) => g.key === l.key) ?? l);
+  const putBack = useCallback((before: LineDraft[], gone: LineDraft[], at: number) => {
+    // Another price was typed for its price group meanwhile: that one.
+    const moved = now.current.some((l) => (
+      !gone.some((g) => g.key === l.key)
+      && before.find((b) => b.key === l.key)?.price !== l.price));
+    const its = moved ? gone.map((g) => withGroupPrice(g, now.current)) : gone;
+    const lost = its.filter((g) => !now.current.some((l) => l.key === g.key));
+    const rest = now.current.map((l) => its.find((g) => g.key === l.key) ?? l);
     put([...rest.slice(0, at), ...lost, ...rest.slice(at)]);
   }, [put]);
   // "Undo" is about this page: it goes when the page does.
   const undos = useRef<(() => void)[]>([]);
   useEffect(() => () => undos.current.forEach((close) => close()), []);
   const undo = useCallback((gone: LineDraft[], message: string) => {
-    const at = now.current.indexOf(gone[0]);
+    const before = now.current;
+    const at = before.indexOf(gone[0]);
     undos.current.push(toast({
       message, tone: "info", duration: 9000,
-      action: { label: t("bell.undo"), onClick: () => putBack(gone, at) },
+      action: { label: t("bell.undo"), onClick: () => putBack(before, gone, at) },
     }));
   }, [putBack, toast]);
   const actions: LineActions = useMemo(() => ({
