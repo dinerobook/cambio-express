@@ -109,8 +109,8 @@ def _side_line(
             db.flush()
             return line, f"daily book line {line.name!r} moved to {column}"
     line = add_line(
-        db, store_id, name=_free_name(lines, name), column=column,
-        user_id=user_id,
+        db, store_id, name=_free_name(lines, name, built_in),
+        column=column, user_id=user_id,
         # What the money is: tickets sold are not the store's sales.
         category=category,
     )
@@ -122,8 +122,11 @@ def _line_name(name: object) -> str:
     return " ".join(str(name or "").split())[:NAME_MAX]
 
 
-def _free_name(lines: list[StoreBookLine], name: str) -> str:
-    """``name``, or "Coupons 2" when a line has it already."""
+def _free_name(
+    lines: list[StoreBookLine], name: str, built_in: set[str],
+) -> str:
+    """``name``, or "Coupons 2" when a line has it already, or one of
+    the built-in ones shown on its side."""
     taken = {str(x.name or "").lower() for x in lines} | built_in
     free, n = name, 2
     while free.lower() in taken:
@@ -156,6 +159,7 @@ def follow_name(db: Session, dept: Department, was: str) -> None:
         ):
             line.name = _free_name(
                 [x for x in lines if x is not line], _line_name(dept.name),
+                set(shown_built_in(db, store_id, str(line.column))),
             )
     db.flush()
 
