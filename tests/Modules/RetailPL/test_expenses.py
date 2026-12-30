@@ -4,7 +4,7 @@ there and reaches the Retail P&L by itself.
 Each test is a row of ``api/Modules/RetailPL/SCENARIOS.md``."""
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 import pytest
 from sqlalchemy import event
@@ -251,6 +251,34 @@ def test_two_people_deleting_one(shop, monkeypatch):
     answer = shop.delete(row["id"])
     assert answer.status_code == 404
     assert "Refresh the page" in answer.json()["detail"]
+
+
+@pytest.mark.parametrize("other", ["changes it", "deletes its name"])
+def test_a_save_that_waited_sees_what_the_other_did(shop, monkeypatch, other):
+    """Theirs lands while this one waits for the store."""
+    from api.Modules.RetailPL.Services import entries, expense_categories
+    rent, light = shop.name("Rent"), shop.name("Electricity")
+    shop.add(rent)
+    (row,) = shop.rows()
+    real = entries.lock_store
+
+    def other_first(session, store_id):
+        monkeypatch.setattr(entries, "lock_store", real)
+        if other == "changes it":
+            theirs = session.get(RetailPLEntry, row["id"])
+            theirs.amount_cents, theirs.updated_at = 999, datetime(2027, 1, 1)
+        else:
+            expense_categories.delete(session, store_id, int(light[4:]))
+        session.commit()
+
+    monkeypatch.setattr(entries, "lock_store", other_first)
+    answer = shop.change(row, slug=light)
+    if other == "changes it":
+        assert answer.status_code == 409
+        assert shop.rows()[0]["amount_cents"] == 999
+    else:
+        assert answer.status_code == 422
+        assert shop.rows() == [row]
 
 
 @pytest.mark.parametrize("day", ["2126-12-05", "0026-12-05", "1999-12-31"])

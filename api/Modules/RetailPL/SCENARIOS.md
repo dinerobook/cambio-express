@@ -30,6 +30,7 @@ commission and Bank charges.
 | 7 | An amount whose name was deleted since | it keeps the name, and can be changed without picking another | `test_a_deleted_name_stays_on_its_amounts` |
 | 8 | Deleted by someone who holds the box | gone from the list and the P&L; the popup says so first | `test_a_deleted_expense_is_off_the_pl`, `StoreBookExpenses: asks before it deletes, and says what happens to the P&L` |
 | 9 | Two people open the same one, the second saves over the first | the second is told it changed since, nothing is lost silently | `test_the_second_save_is_told` |
+| 9a | One saves while the other's change, or the delete of the name it is put on, is going through | it waits, then is told; the first one's stands | `test_a_save_that_waited_sees_what_the_other_did` |
 | 10 | Changed after somebody else deleted it | "not found", nothing comes back | `test_a_deleted_one_cannot_be_changed` |
 | 10a | Two people delete the same one | the second is told it is gone; no error page | `test_two_people_deleting_one` |
 | 11 | A double click on "Add expense" | one amount: the button waits | `StoreBookExpenses: sends one expense for a double click` |
@@ -74,6 +75,7 @@ commission and Bank charges.
 | 34 | Only its capitals changed | taken: it is the same one | `test_its_own_name_in_other_capitals` |
 | 35 | Delete one that was used | it leaves every picker; its amounts keep it and stay on the P&L | `test_a_deleted_name_leaves_the_pickers` |
 | 36 | Delete one a bank rule still puts rows on | refused: change the rule first, or its next row would land on a name that is gone | `test_a_name_a_rule_uses_stays` |
+| 36a | Another store's name, by its number | not found, for changing and deleting | `test_another_stores_name_is_not_there` |
 | 37 | The same name added again after its delete | the old one is back, with its past amounts: never two | `test_the_same_name_again_is_the_old_one` |
 | 38 | Renamed to a name deleted earlier | taken; the deleted one stays deleted with its own past amounts | `test_a_rename_to_a_deleted_name` |
 | 39 | Two people add the same name at the same moment | one row | `test_two_people_add_one_name` |
@@ -107,6 +109,7 @@ commission and Bank charges.
 | 57 | A store with both | both groups, each under its P&L's name | `test_both_businesses_are_offered_apart` |
 | 58 | A row on a Retail name at a store with both | the Retail P&L; the Monthly P&L, its Transactions tab and its tally do not count it | `test_the_name_picked_decides_the_pl` |
 | 59 | A row on a money services name there | the Monthly P&L only | `test_the_name_picked_decides_the_pl` |
+| 59a | A Retail row on the Monthly P&L's month-end Tally | its own reason, "Retail P&L money, not money services": nothing is left unexplained | `test_a_shops_bill_from_the_shared_account_has_its_reason` |
 | 60 | Bank charges at a store with both, and at a shop | once: the Monthly P&L; the Retail P&L at the shop | `test_bank_charges_are_counted_once` |
 | 61 | "Fuel bought" or "Lottery commission" picked for a bank row | the fuel part, or the lottery's line, by the same rules as typed | `test_fuel_and_lottery_from_the_bank` |
 | 62 | A name another store has | refused on a row and on a rule | `test_another_stores_name_is_refused` |

@@ -142,6 +142,16 @@ def test_a_renamed_one_keeps_its_money(shop):
     assert shop.names()[0]["used"] == 2
 
 
+def test_another_stores_name_is_not_there(client, shop):
+    theirs = Page(client, new_shop()).may_delete()
+    rent = theirs.name("Rent")
+    shop.may_delete()
+    assert shop.rename(rent, "Mine").status_code == 404
+    assert shop.delete_name(rent).status_code == 404
+    assert _listed(theirs) == [("Rent", "expense")]
+    assert _listed(shop) == []
+
+
 def test_its_own_name_in_other_capitals(shop):
     rent = shop.name("Rent")
     assert shop.rename(rent, "RENT").status_code == 200

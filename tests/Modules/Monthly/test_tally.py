@@ -326,6 +326,16 @@ def test_a_balance_from_another_day_is_brought_to_the_day(test_store_id):
     assert t.tallies is True
 
 
+def test_a_shops_bill_from_the_shared_account_has_its_reason(test_store_id):
+    """A store with both businesses: the bill is on the Retail P&L."""
+    w = World(test_store_id)
+    w.row(date(Y, M, 12), -120_000, "rec_5", "LANDLORD")
+    w.close(END, w.cash)
+    w.balance(END, w.bank)
+    t = w.tally()
+    assert (_reasons(t), t.unexplained_cents) == ({"retail_pl": -120_000}, 0)
+
+
 def test_a_balance_the_rows_do_not_come_to_is_said(test_store_id):
     w = World(test_store_id)
     w.close(END, w.cash)

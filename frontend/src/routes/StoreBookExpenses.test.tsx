@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -95,7 +95,7 @@ describe("the Daily book's Expenses tab", () => {
     ]));
     expect(offered).not.toContain("ATM commission");
     await userEvent.selectOptions(what, "Rent");
-    await userEvent.type(form.getByLabelText(/^Amount/), "2500");
+    await userEvent.type(form.getByLabelText(/^Amount/), "4350.15");
     fireEvent.change(form.getByLabelText(/^Date/), { target: { value: "2026-12-01" } });
     await userEvent.click(form.getByRole("button", { name: "Bank" }));
     await userEvent.type(form.getByLabelText(/^Note/), "  building  ");
@@ -103,7 +103,7 @@ describe("the Daily book's Expenses tab", () => {
     await waitFor(() => expect(callsTo(calls, "POST /api/v2/expenses")).toHaveLength(1));
     expect(callsTo(calls, "POST /api/v2/expenses")[0].body).toEqual({
       section: "expense", day: "2026-12-01", slug: "rec_1", new_name: "",
-      amount_cents: 250_000, paid_by: "bank", note: "building",
+      amount_cents: 435_015, paid_by: "bank", note: "building",
     });
     // The list goes to the month the money went to.
     await waitFor(() => expect(callsTo(calls, "GET /api/v2/expenses").at(-1)?.path)
@@ -402,10 +402,13 @@ describe("the Daily book's Expenses tab", () => {
   });
 
   it("keeps a filter the saved one matches", async () => {
-    mockFetch(routes());
+    const calls = mockFetch(routes());
     show(`${DEC}&category=rec_1`);
     await screen.findByRole("searchbox");
     await addRent();
+    // The list is read again, and the address had its time to change.
+    await waitFor(() => expect(callsTo(calls, "GET /api/v2/expenses")).toHaveLength(2));
+    await act(() => new Promise((done) => { setTimeout(done, 50); }));
     expect(names()).toEqual(["Rent"]);
     expect(screen.getByLabelText("Expense")).toHaveDisplayValue("Rent");
   });

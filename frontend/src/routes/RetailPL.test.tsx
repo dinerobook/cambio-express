@@ -392,6 +392,19 @@ describe("Retail P&L", () => {
     expect(await screen.findByText(/Add vendor invoices in Purchases/)).toBeInTheDocument();
   });
 
+  it("says why an amount on a name of nobody's, or bank charges of both businesses, do not count", async () => {
+    mockFetch(withPl({ left_out: [
+      { key: "rec_99", name: "", amount_cents: 500, reason: "no_name", bank: false },
+      { key: "bank_charges", name: "", amount_cents: 1_700, reason: "monthly_pl", bank: false },
+    ] }));
+    show();
+    const said = async (name: string) =>
+      (await screen.findByText(name)).closest("li")?.textContent;
+    expect(await said("No category")).toMatch(/Its category is not one of the store’s\..*\$5\.00/);
+    expect(await said("Bank charges"))
+      .toMatch(/This store’s bank charges are on the Monthly P&L\..*\$17\.00/);
+  });
+
   it("names money left on a money services category", async () => {
     mockFetch(withPl({ left_out: [{
       key: "pl_insurance", name: "Insurance", amount_cents: 9_900,

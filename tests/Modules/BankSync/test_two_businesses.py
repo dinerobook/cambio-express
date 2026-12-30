@@ -119,6 +119,11 @@ def test_a_money_services_store_is_offered_what_it_had(msb):
     raw = msb.client.get("/api/v2/bank/categories", headers=msb.headers).json()
     assert [g["posts_to_daily"] for g in raw["groups"]] == [True, False, False]
     assert raw["past"] == []
+    # Retail's built-in names are not picked by hand either.
+    row = _txn(msb.store_id, _account(msb.store_id), -4_000, D, desc="X")
+    for slug in ("rec_fuel", "rec_lottery"):
+        assert _pick(msb, row, slug).status_code == 422, slug
+        assert _rule_route(msb, slug).status_code == 422, slug
 
 
 def test_both_businesses_are_offered_apart(both):
@@ -134,18 +139,25 @@ def test_both_businesses_are_offered_apart(both):
 
 
 def test_the_name_picked_decides_the_pl(both):
+    from api.Modules.Monthly.Services.custom_categories import create_category
     rent = both.name("Rent")
     account = _account(both.store_id)
+    with db_session():
+        permit = create_category(
+            db.session, both.store_id, "State permit", "expense").slug
+        db.session.commit()
     mine = _txn(both.store_id, account, -120_000, D, desc="STORE LANDLORD")
     theirs = _txn(both.store_id, account, -30_000, D, desc="STATE")
+    named = _txn(both.store_id, account, -4_500, D, desc="PERMIT")
     before = _monthly(both)["total_expenses"]
     assert _pick(both, mine, rent).status_code == 200
     assert _pick(both, theirs, "pl_other_taxes").status_code == 200
+    assert _pick(both, named, permit).status_code == 200
 
     assert lines(both.pl(), "expenses") == {("bank", "Rent"): 120_000}
     report = _monthly(both)
     assert report["other_taxes"] == 300.0
-    assert report["total_expenses"] == before + 300.0
+    assert report["total_expenses"] == before + 345.0
     # The Monthly P&L's list of its money names it, and does not count it.
     rows = {
         r["txn_id"]: r for r in both.client.get(

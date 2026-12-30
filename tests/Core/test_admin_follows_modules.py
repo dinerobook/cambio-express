@@ -14,8 +14,9 @@ jese users ya team jo bhi tha". Pinned
   access cannot edit the Admin row (403) while the Employee row still
   saves (the superadmin's store grid went, 2026-12-08: the store page
   makes saved roles instead, and those hold only the Admin's boxes);
-* an Employee's grants do not follow modules; a per-user overlay on an
-  Admin still applies.
+* an Employee's grants do not follow modules, but for money services
+  switched off, whose boxes close for everybody at the store (owner,
+  2026-12-30); a per-user overlay on an Admin still applies.
 """
 from api.Core.Permissions import RBAC_ACTIONS, RBAC_RESOURCES, actions_for
 from tests._app import db, db_session
