@@ -35,8 +35,6 @@ GOODS = "goods"
 FUEL = "fuel"
 LOTTERY = "lottery"
 BANK_CHARGES = "bank_charges"
-# The Expenses line of what a person marked "For store use" on an
-# invoice.
 # A category the starting lists hold (System → Starting categories)
 # that means one of them, by its name.
 MEANS = {"fuel purchases": FUEL, "lottery commission": LOTTERY}

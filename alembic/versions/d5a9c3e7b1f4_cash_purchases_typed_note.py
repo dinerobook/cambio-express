@@ -1,10 +1,10 @@
-"""whose number is in Cash purchases, and what a changed figure held
+"""whose number is in Cash purchases, and what a changed line came to
 
 Two things the Retail P&L cannot work out afterwards:
 
-* ``retail_pl_figure.invoices_then``: what stood on a vendor invoice line
-  when a person gave that line its own figure. Money that goes to
-  another line later comes off the figure once, and only that money. No
+* ``retail_pl_figure.auto_then_cents``: what a line vendor invoices are on
+  came to by itself when a person gave it a figure of their own. An
+  invoice that goes to another line later is not counted in both. No
   figure there is has one: nothing comes off it by itself.
 * The Daily book's Cash purchases follow the vendors' cash invoices from
   now on, but for a number a person typed. The sheet notes such a number
@@ -37,7 +37,7 @@ branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
 _TABLE = "retail_pl_figure"
-_COLUMN = "invoices_then"
+_COLUMN = "auto_then_cents"
 _BOX = "paid_out_purchases"
 
 entry = sa.table(
@@ -101,7 +101,7 @@ def upgrade() -> None:
     insp = inspect(op.get_bind())
     if not insp.has_table(_TABLE) or _has_column():
         return
-    op.add_column(_TABLE, sa.Column(_COLUMN, sa.JSON(), nullable=True))
+    op.add_column(_TABLE, sa.Column(_COLUMN, sa.BigInteger(), nullable=True))
     if insp.has_table(entry.name) and insp.has_table(invoice.name):
         _note_what_was_typed()
 

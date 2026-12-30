@@ -6,10 +6,9 @@ time it is read. Kept here is only what a person says on the page.
 from __future__ import annotations
 
 import datetime as dt
-from typing import Any
 
 from sqlalchemy import (
-    JSON, BigInteger, Boolean, Date, DateTime, ForeignKey, Integer, String,
+    BigInteger, Boolean, Date, DateTime, ForeignKey, Integer, String,
     UniqueConstraint,
 )
 from sqlalchemy.orm import Mapped, mapped_column
@@ -88,11 +87,11 @@ class RetailPLFigure(Base):
     moved_cents: Mapped[int] = mapped_column(
         BigInteger, nullable=False, default=0, server_default="0",
     )
-    # The lines vendor invoices are on: what stood on the line when the
-    # figure was given. Money of it that is on another line since comes
-    # off the figure (``Services/invoice_moves.py``, which has the shape).
-    invoices_then: Mapped[dict[str, dict[str, Any]] | None] = mapped_column(
-        JSON(none_as_null=True), nullable=True,
+    # The lines vendor invoices are on: what the line came to by itself
+    # when it was changed. The figure is never more than what it comes to
+    # now and what was put on top of this. None: changed before 2026-12-29.
+    auto_then_cents: Mapped[int | None] = mapped_column(
+        BigInteger, nullable=True,
     )
     # The lottery's estimate alone: the days it was said for ("1,2,9"),
     # those with no real commission then. One known since takes its

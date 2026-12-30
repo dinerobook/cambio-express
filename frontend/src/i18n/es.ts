@@ -6330,7 +6330,7 @@ export const es: Record<MessageKey, string> = {
   "rpl.why.lotteryLine": "Una línea del Libro diario ya da la comisión.",
   "rpl.why.typed": "Usted escribió este monto, así que la copia del banco no se cuenta otra vez.",
   "rpl.why.choice": "Usted eligió no contarlo.",
-  "rpl.why.changed": "Usted cambió esta línea y su dinero ahora está en otra línea, así que su cifra no se cuenta también.",
+  "rpl.why.changed": "Usted cambió esta línea y ya no queda dinero propio en ella, así que su cifra no se cuenta.",
   "rpl.why.realCommission": "Ya está la comisión real, así que nuestro estimado no se cuenta.",
   "rpl.why.toVerify": "Estas facturas esperan verificación (Compras → Por verificar).",
   "rpl.why.paidFromRegister": "Se pagó con el efectivo de la caja, así que cuenta por Compras en efectivo del Libro diario, no aquí.",
