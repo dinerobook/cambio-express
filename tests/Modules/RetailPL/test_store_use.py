@@ -188,6 +188,28 @@ def test_paid_in_another_month_the_money_is_in_that_one():
     assert (november.cost_cents, november.expenses_cents) == (10_000, 2_000)
 
 
+def test_paid_by_check_later_it_stays_on_its_own_date():
+    with db_session():
+        sid = _store("use-check")
+        invoice = _invoice(
+            sid, _good(10_000), _own(2_000), on=date(2026, 10, 30))
+        invoice.status, invoice.paid_how, invoice.paid_on = "paid", "check", D
+        db.session.commit()
+        october = _pl(sid, date(2026, 10, 1), date(2026, 10, 31))
+        november = _pl(sid)
+    assert (october.cost_cents, october.expenses_cents) == (10_000, 2_000)
+    assert (november.cost_cents, november.expenses_cents) == (0, 0)
+
+
+def test_from_the_register_it_is_split_before_anybody_verified_it():
+    """The cash left the drawer, bags and all."""
+    with db_session():
+        sid = _store("use-unverified")
+        _invoice(sid, _good(10_000), _own(2_000), register=True, verified=False)
+        pl = _pl(sid)
+    assert (pl.cost_cents, pl.expenses_cents) == (10_000, 2_000)
+
+
 def test_the_register_rang_more_than_the_invoices():
     """1,200 rung, 1,151 on paper of which 51 bags: 1,149 is goods."""
     with db_session():

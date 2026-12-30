@@ -402,6 +402,13 @@ def test_what_the_register_said_is_known_after_it_is_switched_off(book, test_sto
     assert book.box() == 25_000
 
 
+def test_an_emptied_box_takes_the_registers_figure_back(book):
+    book.register()
+    book.type(700)
+    assert book.type(None)["values"][LINE] == RUNG
+    assert book.sheet()["originals"][LINE] == RUNG
+
+
 def test_a_box_emptied_with_the_register_off_does_not_bring_its_figure_back(
     book, test_store_id,
 ):
@@ -413,7 +420,10 @@ def test_a_box_emptied_with_the_register_off_does_not_bring_its_figure_back(
     book.invoice(150)
     assert book.box() == 15_000
     set_store_modules(test_store_id, REGISTER_DAY_FLAG, enabled=True)
-    assert book.sheet()["register_day"]["pending"] is True
+    sheet = book.sheet()
+    assert sheet["register_day"]["pending"] is True
+    # Only that line's figure was let go.
+    assert LINE not in sheet["originals"] and sheet["originals"]
     assert book.take()["values"][LINE] == RUNG
     book.invoice(100)
     assert book.box() == 25_000
@@ -555,6 +565,63 @@ def test_a_day_only_an_invoice_made_is_not_the_day_before(book, test_store_id):
     assert opens_with() == (50_000, 50_000, True)
 
 
+def test_what_else_is_on_a_sheet_stays_when_its_invoice_goes(book, test_store_id):
+    """The day's work is nobody's to delete with an invoice."""
+    paper = book.invoice(120)
+    book.call("patch", f"/storebook/{ISO}", values={"closing_cash": 50_000})
+    noted = book.invoice(80, day=NEXT)
+    book.call("patch", f"/storebook/{NEXT}", notes="Closed early")
+    book.delete(paper)
+    book.delete(noted)
+    assert (book.box(), book.box(NEXT), _rows(test_store_id)) == (0, 0, 2)
+    assert book.sheet()["values"]["closing_cash"] == 50_000
+    assert book.sheet(NEXT)["notes"] == "Closed early"
+
+
+def test_a_figure_on_the_stores_own_line_is_somebodys_day(book, test_store_id):
+    from api.Modules.StoreBook.Services.lines import add_line
+    with db_session():
+        line = add_line(db.session, test_store_id, name="ATM", column="sales",
+                        user_id=None)
+        key = f"line:{line.id}"
+        db.session.commit()
+    book.call("patch", f"/storebook/{BEFORE}", values={"closing_cash": 50_000})
+    paper = book.invoice(120)
+    book.call("patch", f"/storebook/{ISO}", values={key: 900})
+    assert book.sheet(NEXT)["previous_closing"] is None
+    book.delete(paper)
+    assert book.sheet()["values"][key] == 900
+
+
+def test_no_sheet_is_made_by_an_invoice_that_leaves(book, test_store_id):
+    """One from before the box followed: its day never had a sheet."""
+    from api.Modules.StoreBook.Models import StoreDailyEntry
+    paper = book.invoice(120)
+    with db_session():
+        db.session.query(StoreDailyEntry).delete()
+        db.session.commit()
+    book.delete(paper)
+    assert _rows(test_store_id) == 0
+
+
+def test_a_day_of_the_registers_paid_out_alone_is_the_day_before(book):
+    """The register closed that day, so the store worked it."""
+    from api.Modules.StoreBook.Services import apply_import, get_or_create_entry
+    book.call("patch", f"/storebook/{BEFORE}", values={"closing_cash": 50_000})
+    with db_session():
+        entry = get_or_create_entry(db.session, book.store_id, DAY)
+        apply_import(db.session, entry, {LINE: RUNG}, source="passport")
+        db.session.commit()
+    assert book.sheet(NEXT)["previous_closing"] is None
+
+
+def test_a_day_opened_and_left_empty_is_the_day_before(book):
+    book.call("patch", f"/storebook/{BEFORE}", values={"closing_cash": 50_000})
+    book.call("patch", f"/storebook/{ISO}", values={"closing_cash": 100})
+    book.call("patch", f"/storebook/{ISO}", values={"closing_cash": None})
+    assert book.sheet(NEXT)["previous_closing"] is None
+
+
 def test_the_day_before_is_one_question_however_many_invoices(book):
     from api.Modules.StoreBook.Models import StoreDailyEntry
     from api.Modules.StoreBook.Services.formulas import previous_entry
@@ -644,6 +711,22 @@ def test_the_book_follows_whoever_saved_the_invoice(book, test_store_id):
     assert book.box() == 10_000
 
 
+def test_a_day_that_did_not_change_is_not_in_the_audit_log(book, test_store_id):
+    """The register paid out more than the invoice says, or somebody
+    typed the number: the box is as it was."""
+    from api.Modules.Audit.Models import OperatorAuditLog
+    book.register()
+    book.type(700, day=NEXT)
+    with db_session():
+        db.session.query(OperatorAuditLog).delete()
+        db.session.commit()
+    book.invoice(100)
+    book.invoice(100, day=NEXT)
+    with db_session():
+        assert db.session.query(OperatorAuditLog).filter_by(
+            target_type="store_daily_entry").count() == 0
+
+
 def test_every_day_it_changed_is_in_the_audit_log(book, test_store_id):
     from api.Modules.Audit.Models import OperatorAuditLog
     one = book.invoice(100)
@@ -707,3 +790,39 @@ def test_the_day_answers_one_dated_as_the_invoice_when_no_paid_day_was_kept(book
 def test_the_line_is_called_cash_purchases():
     from api.Modules.StoreBook.Models import LINE_LABELS
     assert LINE_LABELS[LINE] == "Cash purchases"
+
+
+@pytest.mark.parametrize("sheets", [False, True])
+def test_a_year_of_missed_days_asks_a_few_questions_a_day(test_store_id, sheets):
+    """The line switched on again: the invoices, the switch and what the
+    register said are read once, not again for every day."""
+    from api.Modules.Catalog.Models import PurchaseInvoice, Vendor
+    from api.Modules.StoreBook.Models import StoreDailyEntry
+    from api.Modules.StoreBook.Services.cash_purchases import line_is_back
+    days = [DAY - timedelta(days=n) for n in range(40)]
+    with db_session():
+        vendor = Vendor(store_id=test_store_id, name="Frio")
+        db.session.add(vendor)
+        db.session.flush()
+        for n, day in enumerate(days):
+            db.session.add(PurchaseInvoice(
+                store_id=test_store_id, vendor_id=vendor.id, invoice_date=day,
+                invoice_number=str(n), subtotal_cents=1_000,
+                paid_from_register=True, paid_on=day,
+            ))
+            if sheets:
+                db.session.add(StoreDailyEntry(
+                    store_id=test_store_id, entry_date=day, cards_cents=500))
+        db.session.commit()
+        asked = []
+
+        def note(*_):
+            asked.append(1)
+
+        engine = db.session.get_bind()
+        event.listen(engine, "before_cursor_execute", note)
+        try:
+            assert line_is_back(db.session, test_store_id) == sorted(days)
+        finally:
+            event.remove(engine, "before_cursor_execute", note)
+        assert len(asked) <= 20 + len(days) * (2 if sheets else 10), len(asked)

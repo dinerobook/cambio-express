@@ -13,10 +13,10 @@ halves of a month still add up to the month.
 **It never counts money twice.** When the line's money goes to another
 line later (the person types that bill, a bank row changes category),
 that part comes off the changed figure; with none of it left the figure
-is named under "Not counted". Of a vendor's invoices the figure keeps
-what each had on the line when it was given (``invoices_then``): only
-that money can leave it, for another line or another month. One that
-came later was never in it.
+is named under "Not counted". A line vendor invoices are on keeps what
+stood on it when the figure was given (``invoice_moves``): only that
+money can leave it, for another line or another month. One that came
+later was never in it.
 """
 from __future__ import annotations
 
@@ -33,9 +33,10 @@ from api.Modules.RetailPL.Models import RetailPLBankLine, RetailPLFigure
 from api.Modules.RetailPL.Services.commission import (
     LOTTERY_ESTIMATE, OTHER_ESTIMATE, REAL_FIGURE,
 )
-from api.Modules.RetailPL.Services.invoices import (
-    INVOICES, STORE_USE, Place, held_then, left_since, places_of,
+from api.Modules.RetailPL.Services.invoice_moves import (
+    SECTION, Now, held_then, left_since, now_for,
 )
+from api.Modules.RetailPL.Services.invoices import CASH, INVOICES, STORE_USE
 from api.Modules.RetailPL.Services.money import categories
 from api.Modules.RetailPL.Services.shapes import (
     FuelPart, LeftOut, Line, RetailPL, RetailPLError,
@@ -114,9 +115,10 @@ def apply_figures(
     months: dict[date, RetailPL] = {}
     changes: list[tuple[RetailPLFigure, str, int, int]] = []
     names = _names(db, store_id)
-    invoices = places_of(db, store_id, {
-        number for row in rows for number in row.invoices_then or ()
-    })
+    now = now_for(db, store_id, [
+        (row.month, month_end(row.month), row.invoices_then)
+        for row in rows if row.invoices_then
+    ])
     aside: dict[str, int] = {}
     fuel: list[tuple[RetailPLFigure, FuelPart]] = []
     for row in rows:
@@ -138,8 +140,15 @@ def apply_figures(
         elif (found := _find(month, row.key)) is not None:
             changes.append((
                 row, found[0], found[1].amount_cents,
-                _counting(row, month, invoices),
+                _counting(row, month, now),
             ))
+            continue
+        elif row.invoices_then is not None and (
+            rest := _counting(row, month, now)
+        ):
+            # The last of the line's money left it: what of the figure
+            # did not go with it to another line stays as it was said.
+            changes.append((row, SECTION[row.key], 0, rest))
             continue
         elif row.key in ESTIMATES and not _real_there(row.key, month):
             # The percent was taken off since; what was said stands.
@@ -153,7 +162,8 @@ def apply_figures(
     for row, part in fuel:
         _change_fuel(out, row, part)
     for row, section, auto, figure in changes:
-        line = _line_for(out, row.key, section, months[row.month])
+        line = _line_for(
+            out, row.key, section, months[row.month], names.get(row.key, ""))
         if line.auto_cents is None:
             line.auto_cents = line.amount_cents
         line.amount_cents += figure - auto
@@ -176,7 +186,7 @@ def _real_there(key: str, month: RetailPL) -> bool:
 
 
 def _counting(
-    row: RetailPLFigure, month: RetailPL, invoices: dict[str, list[Place]],
+    row: RetailPLFigure, month: RetailPL, now: Now | None,
 ) -> int:
     """What of a changed figure still counts. A person said what the
     line's money comes to; the part another line counts since then (they
@@ -189,9 +199,8 @@ def _counting(
         since = max(_moved(month, row.key) - row.moved_cents, 0)
         figure = max(figure - since, 0)
     gone = left_since(
-        row.invoices_then or {}, invoices, row.key,
-        row.month, month_end(row.month),
-    )
+        row.invoices_then, now, row.key, row.month, month_end(row.month),
+    ) if row.invoices_then and now is not None else 0
     # What leaves uses the figure up at most: it never turns it round.
     if figure * gone > 0 and abs(gone) > abs(figure):
         return 0
@@ -257,7 +266,9 @@ def _names(db: Session, store_id: int) -> dict[str, str]:
     }
 
 
-def _line_for(out: RetailPL, key: str, section: str, month: RetailPL) -> Line:
+def _line_for(
+    out: RetailPL, key: str, section: str, month: RetailPL, name: str,
+) -> Line:
     """The line on the dates shown; empty when its money is on the
     month's other days."""
     found = _find(out, key)
@@ -266,8 +277,10 @@ def _line_for(out: RetailPL, key: str, section: str, month: RetailPL) -> Line:
     there = _find(month, key)
     line = Line(
         key=key, name=there[1].name, amount_cents=0, source=there[1].source,
-    ) if there is not None else Line(    # an estimate with no percent now
-        key=key, name="", amount_cents=0, source="estimate",
+    ) if there is not None else Line(    # nothing stands on it now
+        key=key, name=name if key == CASH else "", amount_cents=0,
+        source="estimate" if key in ESTIMATES
+        else "book" if key == CASH else "invoices",
     )
     getattr(out, section).append(line)
     return line
@@ -296,9 +309,11 @@ def set_figure(
     there = (
         auto.fuel if key == FUEL_COST else _find(auto, key)
     ) is not None
-    # An estimate already changed stays on the page after the money it was
-    # worked out from is gone, so it can still be changed.
-    if not there and not (row is not None and key in ESTIMATES):
+    # An estimate or an invoice line already changed stays on the page
+    # after the money it stood for is gone, so it can still be changed.
+    if not there and not (row is not None and (
+        key in ESTIMATES or row.invoices_then is not None
+    )):
         raise LookupError("That line is not on this month's statement.")
     if row is None:
         row = one_row(db, RetailPLFigure, dict(

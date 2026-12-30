@@ -89,11 +89,12 @@ runs more). What the Retail P&L makes of them: the table after this one.
 | 4 | Not verified yet | In the box all the same: the cash left the drawer | `test_verified_or_not_the_cash_left_the_drawer` |
 | 5 | Several on one day; several paid at once; the payment undone | Added up; gone again | `test_several_on_one_day_add_up` `test_several_paid_at_once_and_undone` |
 | 6 | Its total or its paid day is corrected | The box follows, on both days | `test_a_corrected_total_and_another_day_move_with_the_invoice` |
-| 7 | It was a check after all, is made open again, deleted | Its money leaves; a sheet nothing else is on goes too | `test_not_from_the_register_after_all_empties_the_box` |
+| 7 | It was a check after all, is made open again, deleted | Its money leaves; a sheet nothing else is on goes too | `test_not_from_the_register_after_all_empties_the_box` `test_no_sheet_is_made_by_an_invoice_that_leaves` |
+| 7b | The same, and the sheet holds more: a closing cash, a note, a figure on the store's own line | The sheet stays with it | `test_what_else_is_on_a_sheet_stays_when_its_invoice_goes` `test_a_figure_on_the_stores_own_line_is_somebodys_day` |
 | 8 | Saved again as it was | Nothing moves | `test_saved_again_as_it_was_changes_nothing` |
 | 9 | The vendor gave cash back | Comes off; alone it is a minus | `test_a_vendor_who_gives_cash_back_takes_it_off` |
 | 10 | A person typed a number, 0 too, before or after the invoice, also the very number the invoices came to by then | It stays, whatever comes; both figures stand under it, each with "Use" | `test_a_number_a_person_typed_stays` `test_typed_before_the_invoice_it_stays_too` `StoreBookDay.register: a number somebody typed differs from both, and either can be taken` |
-| 11 | The box is emptied | It takes what comes by itself, and follows again | `test_a_number_a_person_typed_stays` `StoreBookDay.register: emptied it takes what comes by itself; a 0 is typed, also before anything came` |
+| 11 | The box is emptied | It takes what comes by itself, and follows again | `test_a_number_a_person_typed_stays` `test_an_emptied_box_takes_the_registers_figure_back` `StoreBookDay.register: emptied it takes what comes by itself; a 0 is typed, also before anything came` |
 | 12 | "Use" beside the invoices' figure | It follows them again | `test_the_invoices_figure_taken_with_use_follows_them_again` |
 | 13 | "Use" beside the register's smaller figure | A person's choice, it stays | `test_the_registers_smaller_figure_taken_by_a_person_stays` `test_restore_puts_the_registers_figure_and_keeps_it` `test_the_registers_zero_taken_beside_an_invoice_is_a_persons_choice` |
 | 13b | "Use" beside $0.00, with nothing else on the day | The box is empty, not a typed 0: what comes later fills it | `test_the_registers_zero_taken_with_use_is_an_empty_box` `StoreBookDay.register: taking $0.00 is a typed 0 only where something else would be there by itself` |
@@ -110,38 +111,44 @@ runs more). What the Retail P&L makes of them: the table after this one.
 | 20b | A day from before 2026-12-29 holds the register's figure alone, and the register sends it again, or its invoice is corrected | Nobody typed that number: the box takes the larger | `test_a_day_from_before_this_follows_when_the_register_sends_it_again` |
 | 21 | The Daily book is off for the store | No sheet is made | `test_a_store_without_the_daily_book_gets_no_sheet` |
 | 21b | The store switched the line off (it has one of its own for it, say) | Nothing is put on it, so nothing counts twice; a day filled before that still follows its invoices | `test_a_line_the_store_switched_off_gets_nothing` `test_a_day_filled_before_the_line_went_off_still_follows` |
-| 21f | The line is switched on again | Every day takes what it missed; a locked one when it is unlocked, a typed number stays | `test_the_line_switched_on_again_takes_what_its_days_missed` |
+| 21f | The line is switched on again | Every day takes what it missed; a locked one when it is unlocked, a typed number stays | `test_the_line_switched_on_again_takes_what_its_days_missed` `test_a_year_of_missed_days_asks_a_few_questions_a_day` |
 | 21c | Only an invoice is on a day nobody opened | The next day's "previous closing" and carried lines pass it over, in one question however many there are | `test_a_day_only_an_invoice_made_is_not_the_day_before` `test_the_day_before_is_one_question_however_many_invoices` |
-| 21e | Somebody typed on that day, or closed it | It is the day before, like any other | `test_a_day_somebody_closed_or_typed_on_is_the_day_before` |
+| 21e | Somebody typed on that day, or closed it; or the register paid out on it | It is the day before, like any other | `test_a_day_somebody_closed_or_typed_on_is_the_day_before` `test_a_day_of_the_registers_paid_out_alone_is_the_day_before` `test_a_day_opened_and_left_empty_is_the_day_before` |
 | 21d | A person and the register, or an invoice, write on one day at once | One waits for the other | `test_two_people_on_one_day_wait_for_each_other` |
-| 22 | Saved by a person without the Daily book's boxes | In the box all the same; the audit log names the person and the day | `test_the_book_follows_whoever_saved_the_invoice` `test_every_day_it_changed_is_in_the_audit_log` |
+| 22 | Saved by a person without the Daily book's boxes | In the box all the same; the audit log names the person and the day | `test_the_book_follows_whoever_saved_the_invoice` `test_every_day_it_changed_is_in_the_audit_log` `test_a_day_that_did_not_change_is_not_in_the_audit_log` |
 | 23 | Another store's invoice | Not here | `test_another_stores_invoice_is_not_in_this_book` |
 | 24 | Its name, also in Spanish | "Cash purchases"; the invoices' page stays "Purchases" | `test_the_line_is_called_cash_purchases` `StoreBookDay.register: reads in Spanish` |
 
 # Every invoice is on the Retail P&L once
 
-One function says where an invoice's money is (`places`,
-`RetailPL/Services/invoices.py`). Below, what an invoice may do after a
-day was locked, or after somebody changed a figure on the statement by
-hand; `tests/Modules/RetailPL/test_invoice_once.py`.
+One function says where an invoice's money is (`stands`,
+`RetailPL/Services/invoices.py`), and one file what of it leaves a
+figure somebody changed (`invoice_moves.py`). Below, what an invoice may
+do after a day was locked, or after somebody changed a figure on the
+statement by hand; `tests/Modules/RetailPL/test_invoice_once.py`.
 
 | # | What happens | What is right | Test |
 |---|---|---|---|
 | 1 | "Vendor invoices" was changed to 160.00 with two in it, 100.00 and 50.00. The 100.00 turns out to be paid from the register | 60.00 + 100.00 on Cash purchases: still 160.00 | `test_money_that_leaves_a_changed_figure_comes_off_it_once` |
 | 2 | The other way round; a line marked for store use; its total corrected; paid by check | What went to another line comes off, once; a correction or another way of paying that keeps the line takes nothing off | `test_money_that_leaves_a_changed_figure_comes_off_it_once` |
+| 2b | More leaves than the figure says; the day it goes to has a smaller number typed | Nothing is left of the figure, never a minus; what counts on the other line comes off | `test_more_leaves_than_the_figure_says` `test_nothing_said_stays_nothing` `test_only_what_another_line_has_of_it_leaves` |
+| 2c | The register paid 200.00 out and Cash purchases was changed to 250.00; then the invoice of it is entered, or marked paid from the register: 100.00 goods, 100.00 for store use | 150.00 and 100.00: still 250.00, the same money | `test_a_days_cash_that_turns_out_to_be_bags_leaves_the_figure` |
+| 2d | The register paid 100.00 out and Cash purchases was changed to 120.00; the invoice beside it was a check, or December's | 120.00 stays (the day's cash did not change) and the 100.00 counts on its own line; where the register rang less than the invoice, the difference leaves | `test_a_day_whose_cash_stays_keeps_the_figure` `test_what_the_register_did_not_pay_leaves_with_the_invoice` `test_a_box_corrected_and_an_invoice_that_left_another_day` `test_two_on_one_day_and_only_one_of_them_went_elsewhere` |
+| 2e | Paid on another day of the month | On the line still: nothing leaves | `test_paid_on_another_day_it_is_on_the_line_still` |
+| 2f | Both lines were changed, and an invoice goes from one to the other | It leaves the one; the other is what the person said, with its automatic amount beside it | `test_a_line_a_person_changed_takes_nothing_new` |
 | 3 | The mark is taken off again | It leaves the changed "For store use", and is goods | `test_a_mark_taken_off_leaves_the_changed_store_use` |
 | 4 | An invoice that was there, but not on that line or in that month, comes to it | New money: the changed figure stays as it was said | `test_money_that_was_never_in_a_changed_figure_takes_nothing_off_it` |
-| 5 | Everything the figure stood for has left the line | It is named under "Not counted" | `test_the_whole_line_gone_its_figure_is_named` |
-| 6 | An invoice of October, whose figure was changed, is paid from the register in November | It leaves October and is November's | `test_paid_in_another_month_it_leaves_the_changed_one` |
+| 5 | The last invoice leaves the line, or the only one is deleted | What was said beyond it stays, changed or taken back like any other; with nothing left the figure is named under "Not counted" | `test_the_last_invoice_gone_the_rest_of_the_figure_stays` `test_the_only_invoice_deleted_the_figure_stays_as_it_was_said` `test_the_whole_figure_gone_it_is_named` |
+| 6 | An invoice of October, whose figure was changed, is paid from the register in November | It leaves October and is November's; the same when its date is corrected | `test_paid_in_another_month_it_leaves_the_changed_one` `test_register_cash_of_another_month_leaves_the_changed_one` `test_given_a_date_in_another_month_it_leaves_the_changed_one` |
 | 7 | A vendor's credit leaves the line | Its minus goes with it | `test_a_credit_that_leaves_a_changed_figure_gives_its_minus_back` |
 | 8 | The payment is undone, or the invoice is deleted | The figure counts as it was said | `test_a_deleted_paper_and_an_undone_payment_leave_the_figure_alone` |
-| 9 | The same bill was also typed by hand; a figure from before 2026-12-29 | Both come off; an old figure stays as it was said | `test_a_bill_typed_by_hand_and_a_paper_that_left_both_come_off` |
+| 9 | The same bill was also typed by hand; a figure from before 2026-12-29 | Both come off; an old figure stays as it was said | `test_a_bill_typed_by_hand_and_a_paper_that_left_both_come_off` `test_a_figure_from_before_is_named_when_its_line_is_empty` |
 | 10 | Paid from the register on a day already locked | The sheet stays, the statement counts it and names the day; no loss of it in over / short | `test_paid_from_the_register_on_a_day_already_locked` |
-| 11 | An invoice leaves a locked day, or goes to the next | Counted where it is now, not twice | `test_a_day_locked_with_an_invoice_that_left_it` |
+| 11 | An invoice leaves a locked day, or goes to the next | Counted where it is now, not twice | `test_a_day_locked_with_an_invoice_that_left_it` `test_a_changed_figure_knows_what_a_locked_day_comes_to` |
 | 12 | The number on the locked day was typed | It is the day's | `test_a_number_typed_on_a_locked_day_is_the_days` |
 | 13 | An invoice from before the box followed | Counted once, its day named | `test_an_invoice_from_before_the_box_followed_is_counted_once` |
 | 14 | The store switched the line off | Nothing of a day that is empty there; a day that has money goes on | `test_a_line_switched_off_is_the_stores_own_word` |
-| 15 | An invoice alone on a day | No day the store kept, on this statement or the Monthly P&L: figures typed for a month stay | `test_an_invoice_alone_is_no_day_in_the_book` `test_an_invoice_alone_does_not_empty_a_saved_month` `test_a_month_of_invoices_alone_is_not_on_the_list` |
+| 15 | An invoice alone on a day | No day the store kept, on this statement or the Monthly P&L: figures typed for a month stay. The register's own paid out is one | `test_an_invoice_alone_is_no_day_in_the_book` `test_what_the_register_paid_out_is_a_day_in_the_book` `test_an_invoice_alone_does_not_empty_a_saved_month` `test_a_month_of_invoices_alone_is_not_on_the_list` |
 | 16 | A day whose cash comes to nothing: 120.00 paid, 120.00 given back | Its bags are an expense all the same | `test_a_day_whose_cash_comes_to_nothing_still_has_its_bags` |
 
 # A department's new name on its own line

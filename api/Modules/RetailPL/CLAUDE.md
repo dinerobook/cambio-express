@@ -29,11 +29,15 @@ engine (2026-12-22). Every total is worked out on each read
    **It never counts money twice:** what another line counts since then
    (`MOVED`, `moved_cents`: the person typed that bill) comes off it,
    and with no money left on its line it is named under "Not counted"
-   (`changed`). Only money that was in it: the figure keeps what each
-   vendor invoice had on the line when it was given (`invoices_then`),
-   and only that comes off when the invoice moves to another line or
-   month. One that came later, or was corrected or deleted, takes
-   nothing off. Never tell the two apart by a time stamp.
+   (`changed`). On the three lines vendor invoices are on it is known
+   where the money went (`Services/invoice_moves.py`): the figure keeps
+   what stood on the line when it was given (`invoices_then`), only what
+   counts on another line or month since comes off, and the rest stays
+   also when nothing else is on the line. One that came later, or was
+   corrected or deleted, takes nothing off. **Cash purchases is a sum of
+   days, not of invoices**: a day whose cash did not change lost nothing
+   when an invoice left it (the register rang it anyway), and a day
+   whose cash turned out to be bags did. Never tell by a time stamp.
 
 ## Where each figure comes from
 | Part | From |
@@ -47,7 +51,7 @@ engine (2026-12-22). Every total is worked out on each read
 | Expenses | typed here and the bank's P&L categories, by booking day |
 | Over / short | only days whose closing cash is typed. **A lock is not a count** |
 
-- **Every vendor invoice is on the statement once, and `places`
+- **Every vendor invoice is on the statement once, and `stands`
   (`Services/invoices.py`) alone says on which line and day.** Whatever
   asks about an invoice's money asks it. Cash purchases is what a day
   comes to (`cash_days`, StoreBook), not what its box holds: a locked

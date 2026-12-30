@@ -2,8 +2,8 @@
 
 Two things the Retail P&L cannot work out afterwards:
 
-* ``retail_pl_figure.invoices_then``: what each vendor invoice had on a
-  line when a person gave that line its own figure. Money that goes to
+* ``retail_pl_figure.invoices_then``: what stood on a vendor invoice line
+  when a person gave that line its own figure. Money that goes to
   another line later comes off the figure once, and only that money. No
   figure there is has one: nothing comes off it by itself.
 * The Daily book's Cash purchases follow the vendors' cash invoices from
