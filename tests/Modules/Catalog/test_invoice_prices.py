@@ -454,7 +454,7 @@ def test_an_item_that_waits_for_a_look_waits_until_it_makes_as_much_again(
     ((1.75, 1.60), True),
     ((1.75, 1.80), False),   # the third it made
     ((1.25, 1.99), False),
-    ((1.25, 1.75, 1.79), True),
+    ((1.25, 1.60, 1.75), True),
     ((1.75, 1.25, 1.81), False),
 ])
 def test_an_item_waits_the_same_after_prices_one_after_the_other(
