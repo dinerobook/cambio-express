@@ -2,12 +2,14 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import StoreBookDay from "./StoreBookDay";
 import { ToastProvider } from "../components/ui";
 import { setLanguage } from "../i18n";
 import { setCurrentIdentity } from "../lib/auth";
+import { setDisplayTimezone } from "../lib/datetime";
+import { signInAs } from "../test/renderRoute";
 import { TEST_ADMIN } from "../test/setup";
 import { tipText } from "../test/tips";
 
@@ -75,7 +77,7 @@ const LAYOUT = [
 
 const REGISTER = {
   has_data: true, ready: true, pending: false, problem: "",
-  period_start: "2026-09-15T04:59:45", period_end: "2026-09-16T04:59:18",
+  period_start: "2026-09-13T23:59:45", period_end: "2026-09-14T23:59:18",
   received_at: "2026-09-16T05:01:00", unmapped: [], unplaced: [],
   department_split: {}, period_count: 1,
   sales_check: null, card_brands: [], chevron_rewards_cents: 0,
@@ -135,12 +137,27 @@ beforeEach(() => {
   updateStoreBookLine.mockReset();
 });
 
+describe("Store daily book: when the register day ran", () => {
+  afterEach(() => setDisplayTimezone(null));
+
+  // "" is a store with no timezone saved.
+  it.each(["", "America/Chicago", "Asia/Karachi"])(
+    "shows the period on the register's own clock", async (zone) => {
+      setDisplayTimezone(zone);
+      fetchDay.mockResolvedValue(TAKEN);
+      renderPage();
+      expect(await screen.findByText(/Sep 13, 11:59 PM to Sep 14, 11:59 PM/)).toBeInTheDocument();
+    },
+  );
+});
+
 describe("Store daily book: a line that is off", () => {
   const OFF = sheet({ register_day: { ...REGISTER, unplaced: [
     { kind: "line", code: "cards", name: "Cards", amount_cents: 55_000 },
   ] } });
 
   it("is switched on where its money is named, and the day takes it", async () => {
+    signInAs({ also: ["custom_fields.update"] });
     fetchDay.mockResolvedValue(OFF);
     updateStoreBookLine.mockResolvedValue({ lines: [], ready: [] });
     pullStoreBookRegister.mockResolvedValue(TAKEN);
@@ -150,15 +167,41 @@ describe("Store daily book: a line that is off", () => {
     expect(updateStoreBookLine).toHaveBeenCalledWith("cards", { hidden: false });
     // Nothing on the Chart of accounts could have done it.
     expect(screen.queryByRole("link", { name: "Chart of accounts" })).toBeNull();
+    setCurrentIdentity(TEST_ADMIN as never);
   });
 
-  it("is only named to a person who may not change lines", async () => {
-    setCurrentIdentity(VIEWER as never);
-    fetchDay.mockResolvedValue(OFF);
+  it("is only named to a person without the Custom fields box", async () => {
+    // Departments and Payment types are another box.
+    for (const who of [VIEWER, TEST_ADMIN]) {
+      setCurrentIdentity(who as never);
+      fetchDay.mockResolvedValue(OFF);
+      const { unmount } = renderPage();
+      expect(await screen.findByText("Cards (switched off)")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Switch on Cards" })).toBeNull();
+      unmount();
+    }
+    setCurrentIdentity(TEST_ADMIN as never);
+  });
+
+  it("no field is added or changed on the Daily book, whoever looks", async () => {
+    signInAs({ also: ["custom_fields.update", "custom_fields.delete"] });
+    fetchDay.mockResolvedValue(sheet({}));
     renderPage();
-    expect(await screen.findByText("Cards (switched off)")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Switch on Cards" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "+ Add line" })).toBeNull();
+    expect(await screen.findByLabelText("Lottery sales")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /\b(line|field)s?\b/i })).toBeNull();
+    setCurrentIdentity(TEST_ADMIN as never);
+  });
+
+  it("a person with only the Custom fields box gets no link to place a department", async () => {
+    signInAs({ without: ["chart_of_accounts.update"], also: ["custom_fields.update"] });
+    fetchDay.mockResolvedValue(sheet({ register_day: { ...REGISTER, unplaced: [
+      { kind: "department", code: "50", name: "Phone cards", amount_cents: 1_500 },
+      { kind: "payment_type", code: "8", name: "", amount_cents: 500 },
+    ] } }));
+    renderPage();
+    expect(await screen.findByText(/Phone cards/)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Chart of accounts" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Set up payment types" })).toBeNull();
     setCurrentIdentity(TEST_ADMIN as never);
   });
 });

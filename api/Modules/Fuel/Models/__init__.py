@@ -42,6 +42,9 @@ class FuelGrade(Base):
     # The register's grade number, as text ("001"): leading zeros kept.
     code: Mapped[str] = mapped_column(String(10), nullable=False)
     name: Mapped[str] = mapped_column(String(40), nullable=False)
+    # One of GRADE_KINDS; "removed" is not a grade but the note that the
+    # store deleted them all (Services/ready_grades.py, which alone
+    # reads it).
     kind: Mapped[str] = mapped_column(
         String(10), nullable=False, default=TANK, server_default=TANK,
     )

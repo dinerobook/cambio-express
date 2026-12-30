@@ -258,9 +258,13 @@ again. A line the register fills asks before it is switched off.
 ## The chart of accounts
 `Services/accounts.py`, table `retail_store_book_account`, page
 `/account/chart-of-accounts` (sidebar: Setup, beside Departments since
-2026-12-01; the old `/store-book/accounts` redirects; only with `register_day_book`
-on and `chart_of_accounts.update`). The owner asked for it on 2026-11-28
-(Modisoft calls its own such page "COA"); its UI is ours, not a copy.
+2026-12-01; the old `/store-book/accounts` redirects). The owner asked
+for it on 2026-11-28 (Modisoft calls its own such page "COA"); its UI is
+ours, not a copy. Three tabs, each there only for who may use it:
+Departments and Payment types with `register_day_book` on and
+`chart_of_accounts.update`; Custom fields in every Retail store with
+`custom_fields.update` (below). With none of them the page is not in the
+sidebar.
 
 - **One rule, the page's promise:** a line is the sum of everything
   put on it, each with its own plus or minus. Two departments on
@@ -301,7 +305,7 @@ on and `chart_of_accounts.update`). The owner asked for it on 2026-11-28
      of mind moves its empty line across (`_side_line`). "Don't show" is `none`; the route still takes a line's key.
      The department renamed, its line takes the new name (`follow_name`;
      owner, 2026-12-29), not one somebody gave another name or shares;
-  2. Daily book → a day → Add line, under In or Out: a name of its own;
+  2. Chart of accounts → Custom fields → Add field: a name of its own;
   3. the same popup's ready-made names (below).
   A department with no line stays off the sheet; the day and the
   page's steps say so. One line per type
@@ -496,9 +500,9 @@ on and `chart_of_accounts.update`). The owner asked for it on 2026-11-28
   it too, and a day sent again kept its old EBT beside the corrected
   card. A store that switched the line off keeps it off until it puts a
   new number there (`save_payment_types`, audited with it). A person
-  cannot add an Out line of the store's own called like one of these that
-  is on, or rename one so (`check_line_name`); where such a line was there
-  first, the built-in one stays off until the store switches it on. The tab lists the six, every number the
+  cannot add a line of the store's own called like a built-in one shown
+  on that side, or rename one so (`check_line_name`); where such a line was there
+  first, the built-in one stays off until that one is off. The tab lists the six, every number the
   register reported (its latest business-day amount) and every one the
   store set; saving goes through `PUT /storebook/accounts` (`payment_types`),
   audited with the departments.
@@ -548,8 +552,8 @@ each store changes or adds the rest itself.
 - The superadmin edits ONE list: System → Starting lines
   (`frontend/src/routes/SuperadminStarterLines.tsx`, staff area
   `sa_starter_lines`, audited). Levels: `basic`, `more`, `advanced`.
-- A store meets them in the Daily book's Add line popup
-  (`StoreBookLines.tsx`): a press on one fills in its name. What it
+- They are offered in the Add field popup (Chart of accounts, Custom
+  fields) once In or Out is chosen: a press on one fills in its name. What it
   saves is its own line. **Changing the list changes no store.**
 
 ## Opening balance and yesterday's closing cash
@@ -559,26 +563,48 @@ a vendor's cash invoice made is no such sheet, `made_by_invoices`). The page
 shows it under Opening balance with a Use button; it is **never filled
 by itself**, because both figures are what a person counted.
 
-## The store's own lines
+## The store's own lines: Custom fields
 `Services/lines.py`, tables `retail_store_book_line` and
-`retail_store_daily_line_value`, "Add line" and "Edit lines" under In
-and Out on the Daily book's day (`StoreBookLines.tsx`; there was a Lines
-tab on the Chart of accounts until 2026-12-24). With a register or
-without one, for whoever has `chart_of_accounts.update`; deleting one
-asks `chart_of_accounts.delete`, off for every store until the platform
-turns it on (Auth INVARIANTS). The owner (2026-11-28): every store has
-its own daily book fields; two of their stores show different sets.
+`retail_store_daily_line_value`. On screen a line is a **field**: Chart
+of accounts → Custom fields, a card for In and one for Out, "Add field"
+over them and "Edit fields" on each (`StoreBookLines.tsx`; owner,
+2026-12-29: "add aur edit line jo araha ha daily book mein woo waha se
+hata du"). The Daily book only takes the amounts. The owner (2026-11-28):
+every store has its own daily book fields; two of their stores show
+different sets.
 
-- **A store adds a line**: name (unique among its own, at most 40) and
-  column: the card it was added under, In (Sales) or Out (Tenders).
+- **The platform makes them, not the store** (owner, 2026-12-29: "store
+  walay ko add line ki permission nahi do ... jab starting mein new store
+  setup karuga toh mein khud permission on kar k sub set kar duga").
+  `custom_fields.update` (see, add, rename, switch on and off) and
+  `custom_fields.delete` are off for every store, its Admin included,
+  until turned on for one store (store page → Roles → Admin). Taken
+  away again, no role or person there keeps it (Auth INVARIANTS), and the
+  fields and their money stay and are typed into as before. With a register or without one. "Switch on" beside money named
+  on a day asks the same box. In / Out for a department and a payment
+  type's own line are the register's money and stay with
+  `chart_of_accounts.update`. Every case: [`SCENARIOS.md`](SCENARIOS.md).
+- **Adding a field**: In (Sales) or Out (Tenders), a name (unique among
+  the store's own, at most 40, never a built-in one's shown on that side:
+  `check_line_name`) and one tick, "Count it as sales / an
+  expense on the Retail P&L". Ticked = `revenue` / `expense`, not ticked
+  = `liability` / `tender` (a ready-made one keeps its own category). A
+  changed tick counts for the months before too, and the form says so.
+  A name that is switched off comes back instead of a second one, its
+  tick as it was. A built-in line and an own one of the same name are
+  never on together on one side, or the same money counts twice:
+  `check_line_name` asks on a new name, on switching on and on moving a
+  line across; a payment type does not switch the built-in one on beside
+  it (`save_payment_types`), and a line the app makes for a payment type
+  or a department takes another name.
   Its key is `line:<id>`;
   it sits at the end of its column in the section `store_lines`
   ("Your lines"; the day page shows no such heading: they read on from
   the lines above, owner 2026-12-24). Its Sales and Tenders lines are chart of accounts
   targets (`store_targets`), its Deposit lines are not, like the
   built-in ones.
-- **A store switches a line off** it does not use, built-in or its
-  own. No row = the line's default (on, or off for a `default_off`
+- **A line the store does not use is switched off**, built-in or its
+  own, by who holds the Custom fields box. No row = the line's default (on, or off for a `default_off`
   one; a payment line is on while a number is on it); Opening balance and Closing cash cannot be switched off (422).
   The register never fills a built-in line that is off; a line of the
   store's own keeps taking the departments put on it. **A day that
@@ -600,7 +626,7 @@ its own daily book fields; two of their stores show different sets.
 `Services/formulas.py`, migration `a3d8f1c6e9b2` (phase 3 of the
 owner's retail engine, 2026-12-10). **No page makes a code, a formula, a
 carried line or a hidden one any more** (the Lines tab's long form went
-on 2026-12-24; "Add line" makes plain typed lines). The engine stays:
+on 2026-12-24; "Add field" makes plain typed lines). The engine stays:
 lines made before keep working, and phase 4 builds on it. The routes
 still take these fields.
 

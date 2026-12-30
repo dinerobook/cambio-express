@@ -37,7 +37,7 @@ from api.Modules.StoreBook.Requests import (
 )
 from api.Core.Address import (
     AddressError, address_of, address_row, clean_address,
-    format_address, set_address, update_address,
+    format_address, set_address, timezone_for_state, update_address,
 )
 from api.Core.Database import get_db
 from api.Core.RateLimit import limiter as _rate_limiter
@@ -1177,6 +1177,8 @@ def create_store_route(
         phone=body.phone.strip(),
         plan=body.plan,
         business_type=body.business_type,
+        # The store's own state; its Admin's only when it has none.
+        timezone=timezone_for_state(store_addr.state or who.addr.state),
     )
     set_address(s, store_addr)
     db.add(s)
@@ -2534,8 +2536,8 @@ def superadmin_delete_category_template_route(
 # ── Starting lines (owner, 2026-12-22) ───────────────────────────
 #
 # The ready-made Daily book lines, basic to advanced, one list for
-# every retail store, offered by "Add line" on its Daily book. Changing
-# the list changes no store.
+# every retail store, offered by "Add field" on its Chart of accounts
+# (Custom fields). Changing the list changes no store.
 
 
 def _starter_or_404(db: Session, line_id: int) -> Any:

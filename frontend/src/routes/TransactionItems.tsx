@@ -17,7 +17,7 @@ import { TransactionsHeader } from "../components/TransactionsHeader";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import {
-  csvDate, csvTimestamp, daysAgoIso, formatDate, formatTimestamp,
+  REGISTER_CLOCK, csvDate, csvTimestamp, daysAgoIso, formatDate, formatTimestamp,
 } from "../lib/datetime";
 import { DAY_LIST_PRESETS, rangeLabel, rangeProblem } from "../lib/dateRanges";
 import styles from "./TransactionItems.module.css";
@@ -71,9 +71,9 @@ const columns = (): DataColumn<PosLineRow>[] => [
   {
     key: "time", header: t("posTx.colTime"), sortKey: "time", sortFirst: "desc",
     render: (r) => (
-      <span className={styles.nowrap}>{r.at ? formatTimestamp(r.at) : formatDate(r.reporting_date)}</span>
+      <span className={styles.nowrap}>{r.at ? formatTimestamp(r.at, REGISTER_CLOCK) : formatDate(r.reporting_date)}</span>
     ),
-    csv: (r) => (r.at ? csvTimestamp(r.at) : csvDate(r.reporting_date)),
+    csv: (r) => (r.at ? csvTimestamp(r.at, REGISTER_CLOCK) : csvDate(r.reporting_date)),
   },
   {
     // Plain text: the row opens the receipt (one way to open a row,

@@ -6577,8 +6577,9 @@ export interface paths {
         };
         /**
          * Storebook Lines Route
-         * @description The Daily book's "Add line" and "Edit lines". For every store
-         *     with the Daily book, with a register or without one.
+         * @description Chart of accounts, Custom fields. For every store with the Daily
+         *     book, with a register or without one; the box is off for every store
+         *     until the platform turns it on (owner, 2026-12-29).
          */
         get: operations["storebook_lines_route_storebook_lines_get"];
         put?: never;
@@ -14334,6 +14335,8 @@ export interface components {
             blend: components["schemas"]["FuelBlendPartRow"][];
             /** Code */
             code: string;
+            /** Has Figures */
+            has_figures: boolean;
             /** Id */
             id: number;
             /** In Use */
@@ -15463,7 +15466,9 @@ export interface components {
         };
         /**
          * ItemChangeRow
-         * @description What an item's price and cost were from ``changed_at`` on.
+         * @description What an item's price and cost were from then on. ``changed_at`` is
+         *     in UTC; a price the register brought has ``sold_at`` too, the sale's
+         *     own time as the register wrote it, and that is the one shown.
          */
         ItemChangeRow: {
             /** Changed At */
@@ -15474,6 +15479,8 @@ export interface components {
             id: number;
             /** Price */
             price: number;
+            /** Sold At */
+            sold_at: string | null;
             /**
              * Source
              * @enum {string}
@@ -21023,9 +21030,8 @@ export interface components {
          *
          *     `pending` means the register holds figures this sheet has not
          *     taken yet; the page takes them (POST …/register) when the person
-         *     may edit and the day is open. Times are naive UTC like every API
-         *     timestamp; `period_*` are the register's own clock read in the
-         *     store's zone.
+         *     may edit and the day is open. `received_at` is naive UTC like every
+         *     API timestamp; `period_*` are the register's own clock, as written.
          */
         StoreBookRegisterDay: {
             /** Card Brands */

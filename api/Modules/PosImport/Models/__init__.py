@@ -256,8 +256,8 @@ class PosTransaction(Base):
     exactly as the journal wrote them — NOT naive UTC like every other
     timestamp in the database. Matching a prepay completion to its
     deposit compares them as written; anything that sends them out
-    goes through ``register_stamp`` (Services/transactions.py), which
-    turns them into UTC from the store's zone.
+    goes through ``register_clock`` (Services/transactions.py), which
+    leaves them as written.
 
     Deliberately NOT stored: ``TransmissionHeader``
     (StoreLocationID / VendorName / VendorModelVersion) and the

@@ -221,11 +221,14 @@ class ItemListResponse(BaseModel):
 
 
 class ItemChangeRow(BaseModel):
-    """What an item's price and cost were from ``changed_at`` on."""
+    """What an item's price and cost were from then on. ``changed_at`` is
+    in UTC; a price the register brought has ``sold_at`` too, the sale's
+    own time as the register wrote it, and that is the one shown."""
     model_config = ConfigDict(extra="forbid")
 
     id: int
     changed_at: str
+    sold_at: str | None
     price: float
     cost: float
     source: Literal[

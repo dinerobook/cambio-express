@@ -300,20 +300,6 @@ def test_without_day_close_read_there_is_no_register_block(
     assert body["register"] is None
 
 
-def test_recent_receipts_send_register_times_as_utc(client, test_store_id):
-    """Same rule as the Transactions page: the register's wall clock,
-    read in the store's zone, leaves as UTC."""
-    from api.Modules.Tenancy.Models import Store
-    _set_type(test_store_id)
-    with db_session():
-        db.session.get(Store, test_store_id).timezone = "America/Chicago"
-        _txn(test_store_id, source_file="A.xml", no="1", cents=300)
-        db.session.commit()
-
-    receipts = _summary(client, test_store_id)["recent_receipts"]
-    assert receipts[0]["ended_at"] == "2025-12-08T19:31:38"
-
-
 def test_recent_receipts_are_tickets_with_the_cashiers_name(client, test_store_id):
     """No register open and no prepay deposit beside the completion that
     replaced it; a voided ticket stays."""

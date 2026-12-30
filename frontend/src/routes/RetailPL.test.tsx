@@ -400,6 +400,22 @@ describe("Retail P&L", () => {
     expect(document.body.textContent).not.toMatch(/Bank charges|Taxable/);
   });
 
+  it.each([
+    ["the store's own field, with the box", "line:7", true, "?tab=fields"],
+    ["the store's own field, without the box", "line:7", false, ""],
+    ["a built-in one", "taxable_sales", true, ""],
+  ])("money passed on that counts as sales: %s", async (_what, key, box, tab) => {
+    signInAs({ also: [
+      "chart_of_accounts.update", ...(box ? ["custom_fields.update"] : []),
+    ] });
+    mockFetch(withPl({
+      checks: { ...PL.checks, pass_through_in_sales: [{ key, name: "Lotto" }] },
+    }));
+    show();
+    expect(await screen.findByRole("link", { name: "Chart of accounts" }))
+      .toHaveAttribute("href", `/account/chart-of-accounts${tab}`);
+  });
+
   it("shows no English to a person reading Spanish", async () => {
     setLanguage("es");
     mockFetch(routes());

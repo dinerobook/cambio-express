@@ -29,14 +29,19 @@ BOOK = "/api/v2/storebook"
 CHART = ("chart_of_accounts", "update")
 DELETE = ("chart_of_accounts", "delete")
 
-# What each person holds, and what each may do with everything on.
+# What each person holds, and what each may do with everything on. The
+# lines are the Custom fields box's (``test_custom_fields.py``): the
+# Chart of accounts box alone never opens them.
 PEOPLE = {
-    "admin": {"see": 200, "save": 200, "line": 200, "delete": 403},
-    "admin + delete": {"see": 200, "save": 200, "line": 200, "delete": 200},
+    "admin": {"see": 200, "save": 200, "line": 403, "delete": 403},
+    "admin + delete": {"see": 200, "save": 200, "line": 403, "delete": 200},
     "no box": {"see": 403, "save": 403, "line": 403, "delete": 403},
     "daily book only": {"see": 403, "save": 403, "line": 403, "delete": 403},
-    "chart only": {"see": 200, "save": 200, "line": 200, "delete": 403},
-    "chart + delete": {"see": 200, "save": 200, "line": 200, "delete": 200},
+    "chart only": {"see": 200, "save": 200, "line": 403, "delete": 403},
+    # The Delete box opens nothing while the store's Admin lacks it.
+    "chart + delete": {"see": 200, "save": 200, "line": 403, "delete": 403},
+    "chart + delete, the admin too": {
+        "see": 200, "save": 200, "line": 403, "delete": 200},
 }
 BOXES = {
     "no box": {},
@@ -47,8 +52,11 @@ BOXES = {
 
 
 def _person(client, sid, who):
-    if who in BOXES:
-        return make_employee_client(sid, permissions=BOXES[who])
+    boxes, _, too = who.partition(", ")
+    if boxes in BOXES:
+        if too:
+            give_admin_boxes(sid, "chart_of_accounts.delete")
+        return make_employee_client(sid, permissions=BOXES[boxes])
     if who == "admin + delete":
         give_admin_boxes(sid, "chart_of_accounts.delete")
     return client, login_admin(client, sid)

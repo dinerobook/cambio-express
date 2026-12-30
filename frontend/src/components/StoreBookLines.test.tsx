@@ -3,18 +3,17 @@ import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { storeBookLabel } from "../api/storebook";
 import StoreBookLines from "./StoreBookLines";
 import { ToastProvider } from "./ui";
 import { setLanguage } from "../i18n";
-import { setCurrentIdentity } from "../lib/auth";
 import { callsTo, mockFetch } from "../test/fetchMock";
 import { englishLeftovers } from "../test/i18n";
 import { signInAs } from "../test/renderRoute";
-import { TEST_ADMIN } from "../test/setup";
 
-// "Add line" and "Edit lines" at the foot of the Daily book's In and
-// Out cards (owner, 2026-12-24): a name and one question, never a
-// column, a code or a category.
+// Chart of accounts → Custom fields (owner, 2026-12-29): a card for In
+// and one for Out, "Add field" over them (where it goes, a name and one
+// question, never a code or a category), "Edit fields" on each.
 
 const URL = "/api/v2/storebook/lines";
 
@@ -28,12 +27,18 @@ function line(over: Record<string, unknown>) {
   };
 }
 const builtIn = { custom: false, in_use: true };
-const LINES = [
+const BUILT_IN = [
   line({ ...builtIn, key: "taxable_sales", name: "Taxable", section: "sales",
     column: "sales", category: "revenue", register_fills: true }),
   line({ ...builtIn, key: "cards", name: "Cards", section: "cards", register_fills: true }),
   line({ ...builtIn, key: "safe_drop", name: "Safe drop", section: "paid_out", hidden: true }),
   line({ ...builtIn, key: "closing_cash", name: "Closing cash", section: "closing_cash", always_on: true }),
+];
+const LINES = [
+  ...BUILT_IN,
+  line({ key: "line:5", name: "Ice bags", column: "sales", category: "revenue" }),
+  line({ key: "line:6", name: "Scratch", column: "sales", category: "liability",
+    type_key: "lottery_sell", departments: ["Scratch"], in_use: true }),
   line({ key: "line:7", name: "Rent paid", category: "expense" }),
   line({ key: "line:8", name: "Lotto PO", in_use: true, departments: ["Lotto PO", "Scratch PO"] }),
   line({ key: "line:9", name: "Old deposit", column: "deposit", hidden: true }),
@@ -48,112 +53,319 @@ const READY = [
 ];
 const ALL = { lines: LINES, ready: READY };
 
-function open(side: "sales" | "tenders", over: Record<string, unknown> = {}) {
+function open(over: Record<string, unknown> = {}) {
   const calls = mockFetch({
     [`GET ${URL}`]: { body: ALL }, [`POST ${URL}`]: { body: ALL },
     [`PATCH ${URL}/*`]: { body: ALL }, [`DELETE ${URL}/*`]: { body: ALL }, ...over,
   });
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <ToastProvider><StoreBookLines side={side} /></ToastProvider>
+      <ToastProvider><StoreBookLines /></ToastProvider>
     </QueryClientProvider>,
   );
   return calls;
 }
+const card = async (name: "In" | "Out") =>
+  within(await screen.findByRole("group", { name }));
 async function press(name: string) {
-  await userEvent.click(screen.getByRole("button", { name }));
-  const dialog = await screen.findByRole("dialog");
-  await waitFor(() => expect(within(dialog).queryByRole("status")).toBeNull());
-  return within(dialog);
+  await userEvent.click(await screen.findByRole("button", { name }));
+  return within(await screen.findByRole("dialog"));
 }
+async function add(side: RegExp) {
+  const dialog = await press("+ Add field");
+  await userEvent.click(dialog.getByRole("button", { name: side }));
+  return dialog;
+}
+const IN = /^In Money that comes in/;
+const OUT = /^Out Money that goes out/;
 
-beforeEach(() => setCurrentIdentity(TEST_ADMIN as never));
+beforeEach(() => signInAs({ also: ["custom_fields.update"] }));
 afterEach(() => { vi.unstubAllGlobals(); setLanguage("en"); });
 
-describe("Add line", () => {
-  it("asks a name and whether it is sales, on the card that was pressed", async () => {
-    const calls = open("sales");
-    const dialog = await press("+ Add line");
-    await userEvent.type(await dialog.findByLabelText(/^Name/), "Propane");
+describe("two of one name", () => {
+  // The store's own is called as this person reads the built-in one;
+  // the server compares the English name alone.
+  it.each([
+    ["the built-in one goes on", "house_account", "line:9"],
+    ["the store's own goes on", "line:9", "house_account"],
+  ])("are not on together: %s", async (_what, off, on) => {
+    setLanguage("es");
+    const name = storeBookLabel("house_account", "House account");
+    expect(name).not.toBe("House account");
+    const calls = open({ [`GET ${URL}`]: { body: { ready: [], lines: [
+      line({ key: "house_account", name: "House account", custom: false }),
+      line({ key: "line:9", name }),
+    ].map((l) => ({ ...l, hidden: l.key === off })) } } });
+    const out = within(await screen.findByRole("group", { name: "Salidas" }));
+    await userEvent.click(out.getByRole("button", { name: /Editar/ }));
+    const dialog = within(await screen.findByRole("dialog"));
+    const switches = dialog.getAllByRole<HTMLInputElement>("switch");
+    await userEvent.click(switches.find((s) => !s.checked)!);
+    const said = await dialog.findByRole("alert");
+    expect(said).toHaveTextContent(`Ya hay un campo llamado ${name} en el libro diario`);
+    // Brought into sight: the list may be scrolled down.
+    await waitFor(() => expect(said.parentElement).toHaveFocus());
+    expect(calls.filter((c) => c.method === "PATCH")).toHaveLength(0);
+    // The other one goes off as before.
+    await userEvent.click(switches.find((s) => s.checked)!);
+    await waitFor(() => expect(
+      callsTo(calls, `PATCH ${URL}/${encodeURIComponent(on)}`)[0].body,
+    ).toEqual({ hidden: true }));
+  });
+});
+
+describe("the two cards", () => {
+  it("each lists its own fields and says what the Retail P&L does with them", async () => {
+    open();
+    const inCard = await card("In");
+    const ice = within(inCard.getByText("Ice bags").closest("li")!);
+    expect(ice.getByText("Sales on the Retail P&L")).toBeInTheDocument();
+    // A lottery field: only its commission counts, so no claim is made.
+    const scratch = within(inCard.getByText("Scratch").closest("li")!);
+    expect(scratch.getByText("The register fills it")).toBeInTheDocument();
+    expect(inCard.queryByText(/Not on the Retail P&L/)).toBeNull();
+    expect(inCard.getByText("Already there: Taxable")).toBeInTheDocument();
+    expect(inCard.queryByText("Rent paid")).toBeNull();
+
+    const outCard = await card("Out");
+    expect(within(outCard.getByText("Rent paid").closest("li")!)
+      .getByText("Expense on the Retail P&L")).toBeInTheDocument();
+    // Built-in ones that are on; an old one on neither card, off.
+    expect(outCard.getByText("Already there: Cards, Closing cash")).toBeInTheDocument();
+    expect(outCard.getByText("Switched off: Old deposit")).toBeInTheDocument();
+  });
+
+  it("a typed field that is not counted says so", async () => {
+    open({ [`GET ${URL}`]: { body: {
+      ready: [], lines: [line({ key: "line:1", name: "Bank deposit", category: "asset" }),
+        line({ key: "line:2", name: "Rewards", category: "revenue" }),
+        line({ key: "line:3", name: "Milk bought", category: "cogs" })],
+    } } });
+    const outCard = await card("Out");
+    expect(within(outCard.getByText("Bank deposit").closest("li")!)
+      .getByText("Not on the Retail P&L")).toBeInTheDocument();
+    expect(within(outCard.getByText("Milk bought").closest("li")!)
+      .getByText("Cost of goods on the Retail P&L")).toBeInTheDocument();
+    // Taken off sales: neither sentence would be true.
+    expect(within(outCard.getByText("Rewards").closest("li")!)
+      .queryByText(/Retail P&L/)).toBeNull();
+  });
+
+  it("a new store is told the next step", async () => {
+    open({ [`GET ${URL}`]: { body: { lines: BUILT_IN, ready: READY } } });
+    for (const name of ["In", "Out"] as const) {
+      const side = await card(name);
+      expect(side.getByText("No fields yet")).toBeInTheDocument();
+      expect(side.getByText("Press Add field to make the first one.")).toBeInTheDocument();
+    }
+  });
+
+  it("says when the fields could not be read, with a way to try again", async () => {
+    const calls = open({ [`GET ${URL}`]: { status: 500, body: {} } });
+    await userEvent.click(await screen.findByRole("button", { name: /Try again|Retry/ }));
+    await waitFor(() => expect(callsTo(calls, `GET ${URL}`).length).toBeGreaterThan(1));
+    expect(screen.queryByRole("button", { name: "+ Add field" })).toBeNull();
+  });
+});
+
+describe("Add field", () => {
+  it("asks where it goes and its name before anything is sent", async () => {
+    const calls = open();
+    const dialog = await press("+ Add field");
+    // Nothing is chosen for the person, and the P&L question waits.
+    for (const side of [IN, OUT]) {
+      expect(dialog.getByRole("button", { name: side })).toHaveAttribute("aria-pressed", "false");
+    }
+    expect(dialog.queryByRole("checkbox")).toBeNull();
+    await userEvent.click(dialog.getByRole("button", { name: "Add field" }));
+    // The person is taken to the first thing that is missing.
+    expect(dialog.getByRole("group", { name: "Where does it go?" }))
+      .toHaveAccessibleDescription("Choose In or Out.");
+    expect(dialog.getByRole("button", { name: IN })).toHaveFocus();
+    expect(dialog.getByText("Type a name.")).toBeInTheDocument();
+    await userEvent.click(dialog.getByRole("button", { name: IN }));
+    await userEvent.click(dialog.getByRole("button", { name: "Add field" }));
+    expect(dialog.getByLabelText(/^Name/)).toHaveFocus();
+    expect(callsTo(calls, `POST ${URL}`)).toHaveLength(0);
+  });
+
+  it("adds it to In as sales", async () => {
+    const calls = open();
+    const dialog = await add(IN);
+    await userEvent.type(dialog.getByLabelText(/^Name/), "Propane");
     expect(dialog.getByRole("checkbox", { name: "Count it as sales on the Retail P&L" })).toBeChecked();
     // Out's ready-made ones are not offered on In.
     expect(dialog.queryByRole("button", { name: "Bank deposit" })).toBeNull();
-    await userEvent.click(dialog.getByRole("button", { name: "Add line" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Add field" }));
     await waitFor(() => expect(callsTo(calls, `POST ${URL}`)).toHaveLength(1));
     expect(callsTo(calls, `POST ${URL}`)[0].body).toEqual({
       name: "Propane", column: "sales", category: "revenue", in_total: true, source: "entry",
     });
-    expect(await screen.findByText("Propane added to the daily book.")).toBeInTheDocument();
+    expect(await screen.findByText("Propane added to the Daily book.")).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("a ready-made one fills the form and keeps its own kind of money", async () => {
-    const calls = open("sales");
-    const dialog = await press("+ Add line");
-    await userEvent.click(await dialog.findByRole("button", { name: "Owner put in" }));
+    const calls = open();
+    const dialog = await add(IN);
+    await userEvent.click(dialog.getByRole("button", { name: "Owner put in" }));
     // The owner's own money is no sale.
     expect(dialog.getByRole("checkbox")).not.toBeChecked();
-    await userEvent.click(dialog.getByRole("button", { name: "Add line" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Add field" }));
     await waitFor(() => expect(callsTo(calls, `POST ${URL}`)[0].body)
       .toMatchObject({ name: "Owner put in", category: "equity" }));
   });
 
+  it("a ready-made name typed by hand is the same as pressed", async () => {
+    const calls = open();
+    const dialog = await press("+ Add field");
+    await userEvent.type(dialog.getByLabelText(/^Name/), "owner put in");
+    await userEvent.click(dialog.getByRole("button", { name: IN }));
+    expect(dialog.getByRole("checkbox")).not.toBeChecked();
+    await userEvent.click(dialog.getByRole("button", { name: "Add field" }));
+    await waitFor(() => expect(callsTo(calls, `POST ${URL}`)[0].body)
+      .toMatchObject({ category: "equity" }));
+  });
+
+  it("on In it is no sale once the person takes the tick off", async () => {
+    const calls = open();
+    const dialog = await add(IN);
+    await userEvent.type(dialog.getByLabelText(/^Name/), "Money held for others");
+    const box = dialog.getByRole("checkbox", { name: "Count it as sales on the Retail P&L" });
+    expect(box).toBeChecked();
+    await userEvent.click(box);
+    await userEvent.click(dialog.getByRole("button", { name: "Add field" }));
+    await waitFor(() => expect(callsTo(calls, `POST ${URL}`)[0].body)
+      .toMatchObject({ column: "sales", category: "liability" }));
+  });
+
   it("on Out it is an expense only when the person says so", async () => {
-    const calls = open("tenders");
-    const dialog = await press("+ Add line");
-    await userEvent.click(await dialog.findByRole("button", { name: "Bank deposit" }));
+    const calls = open();
+    const dialog = await add(OUT);
+    await userEvent.click(dialog.getByRole("button", { name: "Bank deposit" }));
     expect(dialog.getByText("Cash taken to the bank.")).toBeInTheDocument();
     const box = dialog.getByRole("checkbox", { name: "Count it as an expense on the Retail P&L" });
     expect(box).not.toBeChecked();
     await userEvent.click(box);
-    await userEvent.click(dialog.getByRole("button", { name: "Add line" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Add field" }));
     await waitFor(() => expect(callsTo(calls, `POST ${URL}`)[0].body)
       .toMatchObject({ column: "tenders", category: "expense" }));
   });
 
-  it("says why a name was refused, and keeps it", async () => {
-    open("tenders", { [`POST ${URL}`]: {
-      status: 422, body: { detail: "There is already a line named 'Cards'." } } });
-    const dialog = await press("+ Add line");
-    await userEvent.type(await dialog.findByLabelText(/^Name/), "Cards");
-    await userEvent.click(dialog.getByRole("button", { name: "Add line" }));
-    expect(await dialog.findByRole("alert")).toHaveTextContent("Cards");
-    expect(dialog.getByLabelText(/^Name/)).toHaveValue("Cards");
+  it("a change of mind to the other card asks its own question again", async () => {
+    const calls = open();
+    const dialog = await add(IN);
+    await userEvent.type(dialog.getByLabelText(/^Name/), "Ice machine repair");
+    await userEvent.click(dialog.getByRole("button", { name: OUT }));
+    expect(dialog.getByLabelText(/^Name/)).toHaveValue("Ice machine repair");
+    expect(dialog.getByRole("checkbox", { name: "Count it as an expense on the Retail P&L" }))
+      .not.toBeChecked();
+    await userEvent.click(dialog.getByRole("button", { name: "Add field" }));
+    await waitFor(() => expect(callsTo(calls, `POST ${URL}`)[0].body)
+      .toMatchObject({ column: "tenders", category: "tender" }));
   });
 
-  it("a line switched off before comes back instead of a second one", async () => {
-    const calls = open("tenders", { [`GET ${URL}`]: { body: {
+  it("says why a name was refused, and keeps it", async () => {
+    open({ [`POST ${URL}`]: {
+      status: 422, body: { detail: "There is already a field named 'Ice bags'." } } });
+    const dialog = await add(OUT);
+    await userEvent.type(dialog.getByLabelText(/^Name/), "Ice bags");
+    await userEvent.click(dialog.getByRole("button", { name: "Add field" }));
+    expect(await dialog.findByRole("alert")).toHaveTextContent("Ice bags");
+    expect(dialog.getByLabelText(/^Name/)).toHaveValue("Ice bags");
+  });
+
+  it("a built-in name is refused as the person reads it", async () => {
+    setLanguage("es");
+    const calls = open();
+    const dialog = await press("+ Agregar campo");
+    await userEvent.click(dialog.getByRole("button", { name: /^Salida/ }));
+    const name = dialog.getByLabelText(/^Nombre/);
+    const cards = storeBookLabel("cards", "Cards");
+    expect(cards).not.toBe("Cards");
+    await userEvent.type(name, ` ${cards.toUpperCase()} `);
+    expect(name).not.toHaveAttribute("aria-invalid");
+    await userEvent.click(dialog.getByRole("button", { name: "Agregar campo" }));
+    expect(name).toHaveAccessibleDescription(`Ya hay un campo llamado ${cards}.`);
+    expect(name).toHaveFocus();
+    expect(callsTo(calls, `POST ${URL}`)).toHaveLength(0);
+    // Off, or on the other side, it is free.
+    await userEvent.click(dialog.getByRole("button", { name: /^Entrada/ }));
+    await userEvent.click(dialog.getByRole("button", { name: "Agregar campo" }));
+    await waitFor(() => expect(callsTo(calls, `POST ${URL}`)).toHaveLength(1));
+  });
+
+  it("a field switched off before comes back instead of a second one", async () => {
+    const calls = open({ [`GET ${URL}`]: { body: {
       ...ALL, lines: LINES.map((l) => (l.key === "line:7" ? { ...l, hidden: true } : l)),
     } } });
-    const dialog = await press("+ Add line");
-    await userEvent.type(await dialog.findByLabelText(/^Name/), "rent  PAID");
-    await userEvent.click(dialog.getByRole("button", { name: "Add line" }));
+    const dialog = await add(OUT);
+    await userEvent.type(dialog.getByLabelText(/^Name/), "rent  PAID");
+    // It was an expense: the box starts so, and its old months stay.
+    expect(dialog.getByRole("checkbox")).toBeChecked();
+    expect(dialog.queryByText("This changes the months before too.")).toBeNull();
+    await userEvent.click(dialog.getByRole("button", { name: "Add field" }));
     await waitFor(() => expect(callsTo(calls, `PATCH ${URL}/line%3A7`)).toHaveLength(1));
     expect(callsTo(calls, `PATCH ${URL}/line%3A7`)[0].body).toEqual({ hidden: false });
     expect(callsTo(calls, `POST ${URL}`)).toHaveLength(0);
+    expect(await screen.findByText("Rent paid added to the Daily book.")).toBeInTheDocument();
+  });
+
+  it("one that comes back says it when its tick is changed", async () => {
+    const calls = open({ [`GET ${URL}`]: { body: {
+      ...ALL, lines: LINES.map((l) => (l.key === "line:7" ? { ...l, hidden: true } : l)),
+    } } });
+    const dialog = await add(OUT);
+    await userEvent.type(dialog.getByLabelText(/^Name/), "Rent paid");
+    await userEvent.click(dialog.getByRole("checkbox"));
+    expect(dialog.getByText("This changes the months before too.")).toBeInTheDocument();
+    await userEvent.click(dialog.getByRole("button", { name: "Add field" }));
+    await waitFor(() => expect(callsTo(calls, `PATCH ${URL}/line%3A7`)[0].body)
+      .toEqual({ hidden: false, category: "tender" }));
+  });
+
+  it("one the register fills comes back as it was, and nothing is asked", async () => {
+    const calls = open({ [`GET ${URL}`]: { body: {
+      ...ALL, lines: LINES.map((l) => (l.key === "line:6" ? { ...l, hidden: true } : l)),
+    } } });
+    const dialog = await add(IN);
+    await userEvent.type(dialog.getByLabelText(/^Name/), "Scratch");
+    expect(dialog.queryByRole("checkbox")).toBeNull();
+    await userEvent.click(dialog.getByRole("button", { name: "Add field" }));
+    await waitFor(() => expect(callsTo(calls, `PATCH ${URL}/line%3A6`)[0].body)
+      .toEqual({ hidden: false }));
+  });
+
+  it("a double click adds one", async () => {
+    let answer: (v: unknown) => void = () => {};
+    const calls = open({ [`POST ${URL}`]: () => new Promise((r) => { answer = r; }) });
+    const dialog = await add(IN);
+    await userEvent.type(dialog.getByLabelText(/^Name/), "Propane");
+    await userEvent.dblClick(dialog.getByRole("button", { name: "Add field" }));
+    expect(callsTo(calls, `POST ${URL}`)).toHaveLength(1);
+    answer({ body: ALL });
   });
 });
 
-describe("Edit lines", () => {
-  it("lists the card's lines, and switches one on at once", async () => {
-    const calls = open("tenders");
-    const dialog = await press("Edit lines");
-    expect(await dialog.findByText("Cards", { selector: "span" })).toBeInTheDocument();
+describe("Edit fields", () => {
+  it("lists the card's fields, its own first, and switches one on at once", async () => {
+    const calls = open();
+    const dialog = await press("Edit fields: Out");
+    expect(dialog.getAllByRole("listitem").map((li) => li.querySelector("span span")?.textContent))
+      .toEqual(["Rent paid", "Lotto PO", "Old deposit", "Cards", "Safe drop", "Closing cash"]);
     expect(dialog.queryByText("Taxable")).toBeNull();
-    // An old line on no card of its own is still reachable.
-    expect(dialog.getByText("Old deposit")).toBeInTheDocument();
     expect(dialog.getByText("Always on")).toBeInTheDocument();
-    expect(dialog.queryByRole("switch", { name: "Closing cash on the daily book" })).toBeNull();
+    expect(dialog.queryByRole("switch", { name: "Closing cash on the Daily book" })).toBeNull();
     expect(dialog.getByText(/only if you count the drawer alone/)).toBeInTheDocument();
-    await userEvent.click(dialog.getByRole("switch", { name: "Safe drop on the daily book" }));
+    await userEvent.click(dialog.getByRole("switch", { name: "Safe drop on the Daily book" }));
     await waitFor(() => expect(callsTo(calls, `PATCH ${URL}/safe_drop`)[0].body)
       .toEqual({ hidden: false }));
   });
 
-  it("asks before a line the register fills goes off, naming its departments", async () => {
-    const calls = open("tenders");
-    const dialog = await press("Edit lines");
-    await userEvent.click(await dialog.findByRole("switch", { name: "Lotto PO on the daily book" }));
+  it("asks before a field the register fills goes off, naming its departments", async () => {
+    const calls = open();
+    const dialog = await press("Edit fields: Out");
+    await userEvent.click(dialog.getByRole("switch", { name: "Lotto PO on the Daily book" }));
     expect(await screen.findByText(/Lotto PO, Scratch PO/)).toBeInTheDocument();
     expect(callsTo(calls, `PATCH ${URL}/line%3A8`)).toHaveLength(0);
     await userEvent.click(screen.getByRole("button", { name: "Switch off" }));
@@ -161,44 +373,57 @@ describe("Edit lines", () => {
       .toEqual({ hidden: true }));
   });
 
-  it("renames the store's own line and deletes only an unused one", async () => {
-    signInAs({ also: ["chart_of_accounts.delete"] });
-    const calls = open("tenders");
-    const dialog = await press("Edit lines");
-    // Two of its own are unused; Lotto PO holds departments.
-    await waitFor(() => expect(dialog.getAllByRole("button", { name: "Delete" })).toHaveLength(2));
+  it("renames a field, and says a changed tick reaches the months before", async () => {
+    const calls = open();
+    const dialog = await press("Edit fields: Out");
     await userEvent.click(dialog.getAllByRole("button", { name: "Edit" })[0]);
     const name = await screen.findByLabelText(/^Name/);
     expect(name).toHaveValue("Rent paid");
-    expect(screen.getByRole("checkbox")).toBeChecked();
+    // Where it goes is not asked again.
+    expect(screen.queryByText("Where does it go?")).toBeNull();
+    const box = screen.getByRole("checkbox");
+    expect(box).toBeChecked();
+    expect(screen.queryByText("This changes the months before too.")).toBeNull();
+    await userEvent.click(box);
+    expect(screen.getByText("This changes the months before too.")).toBeInTheDocument();
+    await userEvent.click(box);
     await userEvent.clear(name);
     await userEvent.type(name, "Rent");
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(callsTo(calls, `PATCH ${URL}/line%3A7`)[0].body)
       .toEqual({ name: "Rent" }));
+    // Back to the list, not out of the popup.
+    expect(await screen.findByText("Switch off a field your store does not use.")).toBeInTheDocument();
+  });
 
-    await userEvent.click((await screen.findAllByRole("button", { name: "Delete" }))[0]);
+  it("deletes only an unused field, and only with the Delete box", async () => {
+    const calls = open();
+    const first = await press("Edit fields: Out");
+    expect(first.queryByRole("button", { name: "Delete" })).toBeNull();
+    await userEvent.click(first.getByRole("button", { name: "Close" }));
+
+    signInAs({ also: ["custom_fields.update", "custom_fields.delete"] });
+    const dialog = await press("Edit fields: Out");
+    // Two of its own are unused; Lotto PO holds departments.
+    expect(dialog.getAllByRole("button", { name: "Delete" })).toHaveLength(2);
+    await userEvent.click(dialog.getAllByRole("button", { name: "Delete" })[0]);
     expect(await screen.findByText("Delete Rent paid?")).toBeInTheDocument();
     await userEvent.click(screen.getAllByRole("button", { name: "Delete" }).at(-1)!);
     await waitFor(() => expect(callsTo(calls, `DELETE ${URL}/line%3A7`)).toHaveLength(1));
   });
+});
 
-  it("nobody without the right sees either button", () => {
-    setCurrentIdentity({ ...TEST_ADMIN, role: "employee",
-      permissions: ["day_close.read", "day_close.update"] } as never);
-    open("sales");
-    expect(screen.queryByRole("button")).toBeNull();
-  });
-
-  it("reads in Spanish", async () => {
-    setLanguage("es");
-    open("tenders");
-    const add = await press("+ Agregar línea");
-    expect(await add.findByText("Básico")).toBeInTheDocument();
-    expect(englishLeftovers(screen.getByRole("dialog"), ["sbLines."])).toEqual([]);
-    await userEvent.click(add.getByRole("button", { name: "Cancelar" }));
-    const list = await press("Editar líneas");
-    expect(await list.findByText("Siempre activa")).toBeInTheDocument();
-    expect(englishLeftovers(screen.getByRole("dialog"), ["sbLines."])).toEqual([]);
-  });
+it("the Custom fields tab and its popups read in Spanish", async () => {
+  setLanguage("es");
+  open();
+  expect(await screen.findByText("Dinero que entra")).toBeInTheDocument();
+  expect(englishLeftovers(document.body, ["sbLines."])).toEqual([]);
+  const form = await press("+ Agregar campo");
+  await userEvent.click(form.getByRole("button", { name: /^Salidas/ }));
+  expect(form.getByText("Básico")).toBeInTheDocument();
+  expect(englishLeftovers(screen.getByRole("dialog"), ["sbLines."])).toEqual([]);
+  await userEvent.click(form.getByRole("button", { name: "Cancelar" }));
+  const list = await press("Editar campos: Salidas");
+  expect(list.getByText("Siempre activo")).toBeInTheDocument();
+  expect(englishLeftovers(screen.getByRole("dialog"), ["sbLines."])).toEqual([]);
 });

@@ -1,4 +1,5 @@
-"""StoreBook — a store's own daily book lines.
+"""StoreBook — a store's own daily book lines, "custom fields" on
+screen (Chart of accounts, Custom fields; owner, 2026-12-29).
 
 The owner (2026-11-28): each store has its own daily book fields, the
 way their current back office lets a store add fields (two of their
@@ -44,6 +45,7 @@ import copy
 from typing import Any
 
 from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from api.Modules.DayClose.Models import Department
@@ -92,6 +94,15 @@ def own_lines(db: Session, store_id: int) -> list[StoreBookLine]:
     )
 
 
+def own_names(db: Session, store_id: int, column: str) -> set[str]:
+    """What the store's own lines on at one side are called, in small
+    letters."""
+    return {
+        str(line.name or "").lower() for line in own_lines(db, store_id)
+        if line.column == column and not line.hidden
+    }
+
+
 def _starts_off(db: Session, store_id: int) -> set[str]:
     """The built-in lines that are off in this store until it says
     otherwise: ``DEFAULT_OFF_FIELDS``, but a payment line (EBT, House
@@ -100,16 +111,13 @@ def _starts_off(db: Session, store_id: int) -> set[str]:
     the money leaves its money behind on a day sent again.
 
     One the store already has a line of its own for ("EBT", typed by
-    hand before the register filled the book) stays off until a person
-    switches it on, or the same money would be typed there and filled
-    here; until then the day names it."""
+    hand before the register filled the book) stays off until that one
+    is off or has another name, or the same money would be typed there and
+    filled here; until then the day names it."""
     from api.Modules.StoreBook.Services.payment_types import (
         payment_places, placed_lines,
     )
-    named = {
-        str(line.name or "").lower() for line in own_lines(db, store_id)
-        if line.column == "tenders" and not line.hidden
-    }
+    named = own_names(db, store_id, "tenders")
     return set(DEFAULT_OFF_FIELDS) - {
         key for key in placed_lines(payment_places(db, store_id))
         if LINE_LABELS.get(key, "").lower() not in named
@@ -369,9 +377,9 @@ def _users_of_codes(db: Session, store_id: int) -> dict[str, str]:
 def clean_name(name: str) -> str:
     cleaned = " ".join(str(name or "").split())
     if not cleaned:
-        raise StoreBookError("A line needs a name.")
+        raise StoreBookError("Type a name.")
     if len(cleaned) > NAME_MAX:
-        raise StoreBookError(f"A line's name is at most {NAME_MAX} characters.")
+        raise StoreBookError(f"A name is at most {NAME_MAX} characters.")
     return cleaned
 
 
@@ -382,7 +390,7 @@ def _assert_name_free(
         if except_id is not None and int(line.id) == except_id:
             continue
         if str(line.name or "").lower() == name.lower():
-            raise StoreBookError(f"There is already a line named {line.name!r}.")
+            raise StoreBookError(f"There is already a field named {line.name!r}.")
 
 
 def _own_line(db: Session, store_id: int, key: str) -> StoreBookLine:
@@ -481,7 +489,7 @@ def update_line(
     ))
     if key in FIELD_COLUMN:
         if name is not None:
-            raise StoreBookError("A built-in line keeps its name.")
+            raise StoreBookError("A built-in field keeps its name.")
         if account_change:
             raise StoreBookError(
                 "A built-in line keeps its code, column and category.",
@@ -489,7 +497,7 @@ def update_line(
         if hidden is None:
             return ""
         if hidden and key in ALWAYS_ON_FIELDS:
-            raise StoreBookError("This line is always on.")
+            raise StoreBookError("This field is always on.")
         row = (
             db.query(StoreBookLine)
             .filter_by(store_id=store_id, builtin_key=key).first()
@@ -654,7 +662,12 @@ def delete_if_unused(
         return None
     if _in_use(db, store_id, line):
         return None
-    return delete_line(db, store_id, line_key(int(line.id)))
+    try:
+        return delete_line(db, store_id, line_key(int(line.id)))
+    except StoreBookError:
+        # Money typed on it this moment: it stays, and what the person
+        # was saving is not refused for it.
+        return None
 
 
 def delete_line(db: Session, store_id: int, key: str) -> str:
@@ -668,22 +681,29 @@ def delete_line(db: Session, store_id: int, key: str) -> str:
         raise StoreBookError(
             f"{user!r} uses {line.name!r} in its formula; change that first.",
         )
-    if _in_use(db, store_id, line):
-        raise StoreBookError(
-            f"{line.name!r} is in use (money on a day, a register figure, a "
-            "department or a payment type). Switch it off instead.",
-        )
     name = str(line.name or "")
-    # Days that only ever held 0.00 on it.
-    db.query(StoreDailyLineValue).filter(
-        StoreDailyLineValue.line_id == line.id,
-    ).delete(synchronize_session=False)
-    db.query(StoreDailyEntryOriginal).filter(
-        StoreDailyEntryOriginal.store_id == store_id,
-        StoreDailyEntryOriginal.field_key == key,
-    ).delete(synchronize_session=False)
-    db.delete(line)
-    db.flush()
+    in_use = StoreBookError(
+        f"{name!r} is in use (money on a day, a register figure, a "
+        "department or a payment type). Switch it off instead.",
+    )
+    if _in_use(db, store_id, line):
+        raise in_use
+    try:
+        with db.begin_nested():
+            # Days that only ever held 0.00 on it. Never the money
+            # somebody types there at this moment: that row stays, and
+            # the database refuses the delete.
+            db.query(StoreDailyLineValue).filter(
+                StoreDailyLineValue.line_id == line.id,
+                StoreDailyLineValue.amount_cents == 0,
+            ).delete(synchronize_session=False)
+            db.query(StoreDailyEntryOriginal).filter(
+                StoreDailyEntryOriginal.store_id == store_id,
+                StoreDailyEntryOriginal.field_key == key,
+            ).delete(synchronize_session=False)
+            db.delete(line)
+    except IntegrityError:
+        raise in_use from None
     return name
 
 

@@ -184,7 +184,8 @@ sake"). Two exceptions to the rule above, both in `admin_modules`:
   2026-12-10 "add aur edit ki permission dengay bs delete ki nahi",
   2026-12-25 for all of Retail: "delete ki permission ho but store
   walay ko nahi deve, uncheck rahe"): `departments`,
-  `chart_of_accounts` (a Daily book line, a payment type),
+  `chart_of_accounts` (a payment type), `custom_fields` (a Daily book
+  field),
   `fuel_setup` (a grade), `fuel_invoices` (a fuel invoice, an own card
   fee), `purchases` (an invoice), `retail_pl` (a typed amount),
   `catalog` (an item, a vendor). A new
@@ -192,7 +193,10 @@ sake"). Two exceptions to the rule above, both in `admin_modules`:
   payment is a correction and stays with Edit. `catalog` and
   `purchases` had a Delete before
   2026-12-24 that did nothing: `CLEARED_ACTIONS` (`split_resources.py`)
-  took those old ticks off once;
+  took those old ticks off once. **`custom_fields.update` is the one
+  that is no Delete** (owner, 2026-12-29: the platform turns it on while
+  it sets a store up, then off): nobody held it when it came, not even
+  who made such lines with `chart_of_accounts.update` before;
 - the store page's Roles tab → Admin (`GET` / `PUT
   /superadmin/stores/{id}/admin-role`, `sa_store_permissions`,
   audited `update_store_admin_role`) turns any box of an open area on
@@ -201,7 +205,13 @@ sake"). Two exceptions to the rule above, both in `admin_modules`:
   never held, whatever is saved, and comes back with the module. No
   store login, its Admin included, reads or writes it. Because a role
   grid offers only the Admin's boxes, a box the Admin lacks is a box
-  no role at that store can be given. Tests:
+  no role at that store can be given. **One that starts off
+  (`ADMIN_OFF_BY_DEFAULT`) also opens nothing for who was given it
+  before**: `resolve_grants` answers it only while the store's Admin
+  holds it (`_while_the_admin_holds`; owner, 2026-12-29: on while a
+  store is set up, then off). What is saved stays, and works again when
+  the platform turns the Admin's box on; the Roles pages draw and count a
+  role less what its Admin lacks (`onlyAllowed`). Tests:
   `tests/Modules/DayClose/test_department_delete.py`,
   `tests/Core/test_retail_delete_box.py`.
 
@@ -296,7 +306,8 @@ area or on the login's role:
 | Box | Actions | Gates | Came from |
 |---|---|---|---|
 | `departments` | create, update, delete | add and import (create), edit (update), delete departments | Day close Edit |
-| `chart_of_accounts` | update, delete | Chart of accounts page and its lines | Day close Edit |
+| `chart_of_accounts` | update, delete | Chart of accounts: Departments and Payment types | Day close Edit |
+| `custom_fields` | update, delete | Chart of accounts: Custom fields (the Daily book's own lines) | Chart of accounts Edit (nobody keeps it), 2026-12-29 |
 | `fuel_setup` | update, delete | fuel grades | Day close Edit |
 | `fuel` | read, update | the Fuel page's day: gallons, deliveries, sticks | Daily book (View → View, Edit → Edit), 2026-12-28 |
 | `fuel_invoices` | all four | fuel invoices, payments and card fees, and the cost per gallon on the day | Daily book Edit → View, Add, Edit (View alone does not carry over, as for Purchases; nobody keeps the Delete), 2026-12-28 |
@@ -364,11 +375,11 @@ and keeping platform logins off store pages. Pinned by
 - The built-in Employee row is edited only by a store Admin holding
   `roles.update` (never the row a caller is in).
 - The Admin's Retail setup boxes follow their switch
-  (`admin_modules.RESOURCE_MODULE`): Departments and Register
-  connection with Day close, Chart of accounts with
-  `register_day_book`, the three Fuel areas with `fuel_book`. A route checks
-  its switch BEFORE the box, so a store without it answers 404 /
-  409 ("turn it on"), never a confusing 403.
+  (`admin_modules.RESOURCE_MODULE`): Departments, Register connection,
+  Chart of accounts and Custom fields (once it is turned on) with Day
+  close, the three Fuel areas with `fuel_book`. The Chart of accounts'
+  own routes also need `register_day_book`, checked BEFORE the box, so a
+  store without it answers 404 ("turn it on"), never a confusing 403.
 - There is no store-side "sign in as an employee", ever (owner,
   2026-12-04); only the platform's Sign in as exists.
 - Pinned by `tests/Core/test_store_permission_boxes.py`.

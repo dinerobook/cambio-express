@@ -12865,6 +12865,10 @@
             "title": "Code",
             "type": "string"
           },
+          "has_figures": {
+            "title": "Has Figures",
+            "type": "boolean"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -12892,6 +12896,7 @@
           "name",
           "kind",
           "blend",
+          "has_figures",
           "in_use"
         ],
         "title": "FuelBookGrade",
@@ -13565,7 +13570,6 @@
             "type": "integer"
           },
           "grade_id": {
-            "minimum": 1.0,
             "title": "Grade Id",
             "type": "integer"
           },
@@ -16127,7 +16131,7 @@
       },
       "ItemChangeRow": {
         "additionalProperties": false,
-        "description": "What an item's price and cost were from ``changed_at`` on.",
+        "description": "What an item's price and cost were from then on. ``changed_at`` is\nin UTC; a price the register brought has ``sold_at`` too, the sale's\nown time as the register wrote it, and that is the one shown.",
         "properties": {
           "changed_at": {
             "title": "Changed At",
@@ -16144,6 +16148,17 @@
           "price": {
             "title": "Price",
             "type": "number"
+          },
+          "sold_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sold At"
           },
           "source": {
             "enum": [
@@ -16166,6 +16181,7 @@
         "required": [
           "id",
           "changed_at",
+          "sold_at",
           "price",
           "cost",
           "source",
@@ -29159,7 +29175,7 @@
       },
       "StoreBookRegisterDay": {
         "additionalProperties": false,
-        "description": "The register's day close for this day, for a store that has\nthe register feed switched on.\n\n`pending` means the register holds figures this sheet has not\ntaken yet; the page takes them (POST \u2026/register) when the person\nmay edit and the day is open. Times are naive UTC like every API\ntimestamp; `period_*` are the register's own clock read in the\nstore's zone.",
+        "description": "The register's day close for this day, for a store that has\nthe register feed switched on.\n\n`pending` means the register holds figures this sheet has not\ntaken yet; the page takes them (POST \u2026/register) when the person\nmay edit and the day is open. `received_at` is naive UTC like every\nAPI timestamp; `period_*` are the register's own clock, as written.",
         "properties": {
           "card_brands": {
             "items": {
@@ -57283,7 +57299,7 @@
             "name": "grade_id",
             "required": true,
             "schema": {
-              "minimum": 1,
+              "minimum": -3,
               "title": "Grade Id",
               "type": "integer"
             }
@@ -57356,7 +57372,7 @@
             "name": "grade_id",
             "required": true,
             "schema": {
-              "minimum": 1,
+              "minimum": -3,
               "title": "Grade Id",
               "type": "integer"
             }
@@ -66397,7 +66413,7 @@
     },
     "/storebook/lines": {
       "get": {
-        "description": "The Daily book's \"Add line\" and \"Edit lines\". For every store\nwith the Daily book, with a register or without one.",
+        "description": "Chart of accounts, Custom fields. For every store with the Daily\nbook, with a register or without one; the box is off for every store\nuntil the platform turns it on (owner, 2026-12-29).",
         "operationId": "storebook_lines_route_storebook_lines_get",
         "parameters": [
           {

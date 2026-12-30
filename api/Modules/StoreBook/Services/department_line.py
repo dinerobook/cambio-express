@@ -35,6 +35,7 @@ from api.Modules.StoreBook.Services.lines import (
     add_line, delete_unused_made_line, only_on_it, others_on, own_lines,
     payments_on,
 )
+from api.Modules.StoreBook.Services.payment_types import shown_built_in
 from api.Modules.StoreBook.Services.type_lines import (
     TYPE_CATEGORY, fit_category, line_category, line_type_key, type_categories,
     type_lines,
@@ -82,8 +83,12 @@ def _side_line(
             or said not in names and only_on_it(db, store_id, x, dept)
         )
 
+    # One that is off stays off beside a built-in line of its name.
+    built_in = set(shown_built_in(db, store_id, column))
     mine = [
-        x for x in takes if its(x) and category in (
+        x for x in takes if its(x)
+        and not (x.hidden and str(x.name or "").lower() in built_in)
+        and category in (
             earned.get(line_key(int(x.id)), category), line_category(x, kinds),
         )
     ]
@@ -119,7 +124,7 @@ def _line_name(name: object) -> str:
 
 def _free_name(lines: list[StoreBookLine], name: str) -> str:
     """``name``, or "Coupons 2" when a line has it already."""
-    taken = {str(x.name or "").lower() for x in lines}
+    taken = {str(x.name or "").lower() for x in lines} | built_in
     free, n = name, 2
     while free.lower() in taken:
         free = f"{name[:NAME_MAX - len(f' {n}')]} {n}"

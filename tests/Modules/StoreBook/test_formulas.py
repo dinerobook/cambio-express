@@ -20,6 +20,7 @@ from api.Modules.StoreBook.Services.formulas import (
 )
 from api.Modules.StoreBook.Services.lines import add_line, update_line
 from tests._app import db, db_session
+from tests._modules import give_admin_boxes
 from tests.conftest import login_admin
 from tests.Modules.StoreBook.test_register_day import DAY, DAY_ISO, _flag_on, _h
 
@@ -305,6 +306,12 @@ def test_built_in_lines_keep_their_code():
 URL = "/api/v2/storebook/lines"
 
 
+def _admin(client, sid):
+    """The Admin with the box the platform turns on to set a store up."""
+    give_admin_boxes(sid, "custom_fields.update")
+    return _h(login_admin(client, sid))
+
+
 def _seller(sid, rate):
     from api.Modules.DayClose.Services import create_department
     create_department(
@@ -320,7 +327,7 @@ def test_the_routes_add_a_formula_line_and_the_day_shows_it(
     with db_session():
         _flag_on(test_store_id)
         _seller(test_store_id, 0.05)
-    h = _h(login_admin(client, test_store_id))
+    h = _admin(client, test_store_id)
     r = client.post(URL, headers=h, json={"name": "Lottery", "column": "sales"})
     assert r.status_code == 200, r.text
     r = client.post(URL, headers=h, json={
@@ -364,7 +371,7 @@ def test_the_routes_add_a_formula_line_and_the_day_shows_it(
 def test_a_formula_that_does_not_work_out_is_a_422(client, test_store_id):
     with db_session():
         _flag_on(test_store_id)
-    h = _h(login_admin(client, test_store_id))
+    h = _admin(client, test_store_id)
     r = client.post(URL, headers=h, json={
         "name": "Broken", "column": "sales", "source": "formula",
         "formula": "CARDS + NOPE",
@@ -381,7 +388,7 @@ def test_the_commission_comes_from_the_stores_own_department(client, test_store_
     """Never from the type (5 %): that only starts a new department."""
     with db_session():
         _flag_on(test_store_id)
-    h = _h(login_admin(client, test_store_id))
+    h = _admin(client, test_store_id)
     client.post(URL, headers=h, json={"name": "Lottery", "column": "sales"})
     rows = client.post(URL, headers=h, json={
         "name": "Commission", "column": "hidden", "source": "formula",
@@ -401,7 +408,7 @@ def test_the_commission_comes_from_the_stores_own_department(client, test_store_
 def test_a_line_can_be_cost_of_goods(client, test_store_id):
     with db_session():
         _flag_on(test_store_id)
-    h = _h(login_admin(client, test_store_id))
+    h = _admin(client, test_store_id)
     r = client.post(URL, headers=h, json={
         "name": "Check purchases", "column": "tenders", "category": "cogs",
     })

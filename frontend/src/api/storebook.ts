@@ -151,8 +151,8 @@ export async function deleteStoreBookPaymentType(code: string): Promise<StoreBoo
 }
 
 // ── The store's own lines ────────────────────────────────────
-// "Add line" and "Edit lines" on the Daily book, for every store with
-// the book. Every call answers with all of them.
+// Chart of accounts → Custom fields, for every store with the Daily
+// book, for who holds its box. Every call answers with all of them.
 
 export type StoreBookLines = components["schemas"]["StoreBookLinesResponse"];
 export type StoreBookSheetLine = components["schemas"]["StoreBookSheetLine"];
@@ -163,7 +163,7 @@ export type StoreBookLineCreate =
 export type StoreBookLineUpdate =
   components["schemas"]["StoreBookLineUpdateRequest"];
 // The superadmin's ready-made lines (System → Starting lines), basic
-// to advanced: "Add line" offers the ones the store does not have.
+// to advanced: "Add field" offers the ones the store does not have.
 export type StarterLineRow = components["schemas"]["StarterLineRow"];
 export type StarterLevel = StarterLineRow["level"];
 

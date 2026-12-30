@@ -581,6 +581,10 @@ describe("<SuperadminStoreDrill> Roles and Users tabs", () => {
   });
 
   it("Roles lists each role closed, with how many hold it; open, who and what it opens", async () => {
+    // Payroll was given while the store's Admin held it.
+    rolesData = { ...ROLES, roles: [
+      { ...cashier, matrix: { ...cashier.matrix, payroll: { update: true } } }, nightShift,
+    ] };
     renderPage();
     await loaded();
     expect(rolesCalls()).toHaveLength(0);
@@ -597,6 +601,8 @@ describe("<SuperadminStoreDrill> Roles and Users tabs", () => {
     expect(cashierRow).toHaveTextContent(resourceLabel("transfers"));
     expect(within(cashierRow).getByText(actionLabel("read"))).toBeInTheDocument();
     expect(within(cashierRow).queryByText(actionLabel("create"))).toBeNull();
+    // A box the store's Admin no longer holds opens nothing.
+    expect(cashierRow).not.toHaveTextContent(resourceLabel("payroll"));
     // The module tiles and the people are on other tabs.
     expect(screen.queryByLabelText(/for this store$/)).toBeNull();
     expect(screen.queryByText("Maria Lopez")).toBeNull();

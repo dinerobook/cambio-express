@@ -540,12 +540,20 @@ function GoodToKnow({ pl, canEdit }: { pl: RetailPLData; canEdit: boolean }) {
       <AppLink to="/fuel/grades" fallback="text">{t("fuel.unsetLink")}</AppLink>
     </>
   ));
+  // A field of the store's own is counted by its tick on the Custom
+  // fields tab; anything else by where its department goes.
+  const passOwn = canDo("custom_fields.update")
+    && c.pass_through_in_sales.every((l) => l.key.startsWith("line:"));
   say("pass", c.pass_through_in_sales.length > 0, () => (
     <>
       {t("rpl.know.passThrough", {
         lines: c.pass_through_in_sales.map((l) => lineName(l.key, l.name)).join(", "),
       })}{" "}
-      <AppLink to="/account/chart-of-accounts" fallback="text">{navWord("Chart of accounts")}</AppLink>
+      <AppLink
+        to={`/account/chart-of-accounts${passOwn ? "?tab=fields" : ""}`} fallback="text"
+      >
+        {navWord("Chart of accounts")}
+      </AppLink>
     </>
   ));
   say("bank", c.bank_rows_without_category > 0, () => (

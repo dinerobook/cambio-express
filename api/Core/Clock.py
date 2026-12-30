@@ -189,15 +189,14 @@ def local_day_start_utc(day: date, timezone: str | None) -> datetime:
 
 
 def local_to_utc(value: datetime | None, timezone: str | None) -> datetime | None:
-    """A wall-clock time read in ``timezone`` (naive) as naive UTC —
-    the form every API timestamp leaves in, which the SPA renders in
-    the store's zone.
+    """A wall-clock time read in ``timezone`` (naive) as naive UTC, to
+    compare a time a device at the store wrote in its own clock with a
+    moment we stored: was this sale rung before the price was typed?
 
-    For times a device at the store wrote in its own clock, with no
-    zone: the register's journal (``PosTransaction.started_at`` and
-    friends) says 14:02 for a sale at 2:02 PM in Texas. Sent as-is,
-    the SPA reads 14:02 as UTC and shows 09:02. Blank or unknown
-    zones read UTC, so the value comes back unchanged."""
+    Never for showing a register time: that leaves as the register
+    wrote it (``register_clock``, PosImport ``Services/transactions.py``).
+    Blank or unknown zones read UTC, so the value comes back
+    unchanged."""
     if value is None:
         return None
     local = value.replace(tzinfo=_zone(timezone))

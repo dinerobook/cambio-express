@@ -11,7 +11,7 @@ from datetime import timedelta
 from slugify import slugify
 from sqlalchemy.orm import Session
 
-from api.Core.Address import UsAddress, set_address
+from api.Core.Address import UsAddress, set_address, timezone_for_state
 from api.Modules.Auth.Models import Store, User
 from api.Core.Clock import utc_now
 
@@ -94,6 +94,9 @@ def create_store_and_admin(
         name=store_name, slug=slug, email=email,
         phone=phone, plan="trial",
         business_type=business_type,
+        # The form asks one address, the person's: a shop is in its
+        # owner's state all but always, and Store settings changes it.
+        timezone=timezone_for_state(addr.state if addr else ""),
         trial_ends_at=trial_end, grace_ends_at=grace_end,
     )
     if referred_by_code_id is not None:

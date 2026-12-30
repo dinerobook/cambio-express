@@ -18,8 +18,8 @@ import { t, useT } from "../i18n";
 // /superadmin/starter-lines — the ready-made Daily book lines (owner,
 // 2026-12-22: the superadmin prepares the Retail setup, basic to
 // advanced; each store takes what it needs and changes or adds the
-// rest itself). "Add line" on a store's Daily book offers them;
-// changing the list changes no store
+// rest itself). "Add field" on a store's Chart of accounts → Custom
+// fields offers them; changing the list changes no store
 // (api/Modules/StoreBook/Services/starter_lines.py).
 
 type List = components["schemas"]["StarterLineListResponse"];

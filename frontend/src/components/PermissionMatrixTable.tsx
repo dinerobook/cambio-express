@@ -50,6 +50,8 @@ export const RESOURCE_LABELS: Record<string, MessageKey> = {
   // Every store capability its own box (owner, 2026-12-02).
   departments: "perm.resDepartments",
   chart_of_accounts: "perm.resChartOfAccounts",
+  // The Daily book's own fields, on a tab of that page.
+  custom_fields: "perm.resCustomFields",
   // The Fuel page's day, its invoices and payments, its grades.
   fuel: "perm.resFuel",
   fuel_invoices: "perm.resFuelInvoices",

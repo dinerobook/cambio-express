@@ -17,6 +17,7 @@ from api.Modules.Fuel.Services import (
 )
 from api.Modules.PosImport.Models import PosFuelGradeMovement
 from tests._app import db, db_session
+from tests._fuel_grades import no_grades
 from tests._modules import give_admin_boxes, set_store_modules
 from tests.conftest import login_admin
 
@@ -55,7 +56,9 @@ def _fgm(store_id, day, sales, *, period=2, seq_start=1):
 
 
 def _grades(store_id):
-    """Regular and Super with a tank, Plus mixed 66 / 34."""
+    """Regular and Super with a tank, Plus mixed 66 / 34, each made by
+    a person."""
+    no_grades(store_id)
     regular = add_grade(db.session, store_id, code="001", name="Regular",
                         user_id=None)
     plus = add_grade(db.session, store_id, code="002", name="Plus",
@@ -235,6 +238,8 @@ def test_grade_names_and_numbers_are_the_stores_own():
     with db_session():
         sid = _store("fuel-names")
         other = _store("fuel-names-2")
+        no_grades(sid)
+        no_grades(other)
         add_grade(db.session, sid, code="001", name="Regular", user_id=None)
         with pytest.raises(FuelError, match="already a grade named"):
             add_grade(db.session, sid, code="009", name=" regular ",
@@ -360,6 +365,7 @@ def test_set_up_type_and_read_a_day(client, test_store_id):
     _flag_on(test_store_id)
     tok = login_admin(client, test_store_id)
     with db_session():
+        no_grades(test_store_id)
         _fgm(test_store_id, D25, {"001": [(508.114, 151_044)],
                                   "002": [(25.471, 8_503)]})
     r = client.post("/api/v2/fuel/grades", headers=_h(tok), json={
@@ -421,6 +427,8 @@ def test_a_blend_is_added_with_its_mix_in_one_step(client, test_store_id):
     nothing — a wrong mix adds no grade."""
     _flag_on(test_store_id)
     tok = login_admin(client, test_store_id)
+    with db_session():
+        no_grades(test_store_id)
     ids = {}
     for code, name in (("001", "Regular"), ("003", "Super")):
         grades = client.post("/api/v2/fuel/grades", headers=_h(tok), json={
@@ -471,6 +479,7 @@ def test_a_grade_of_another_store_is_not_found(client, test_store_id):
     _flag_on(test_store_id)
     with db_session():
         other = _store("fuel-other")
+        no_grades(other)
         theirs = add_grade(db.session, other, code="001", name="Regular",
                            user_id=None).id
         db.session.commit()
@@ -502,6 +511,8 @@ def test_bad_numbers_are_refused(client, test_store_id, line):
 def test_a_grade_in_use_is_refused_with_a_conflict(client, test_store_id):
     _flag_on(test_store_id)
     tok = login_admin(client, test_store_id)
+    with db_session():
+        no_grades(test_store_id)
     gid = client.post("/api/v2/fuel/grades", headers=_h(tok), json={
         "code": "001", "name": "Regular",
     }).get_json()["grades"][0]["id"]

@@ -24,7 +24,7 @@ the kit first, then use it — never hand-roll one in a route.
 | Boolean toggled **from a table row** | `<RowActions>` item ("Disable"/"Enable") | a Switch inside a table cell |
 | Enum (3+ meaningful values) | `<Select>` | radios for >2 options unless all options must be visible at once |
 | Two-to-four **modes that change what's below** (not a boolean) | radio group or `<TabsButton>` segmented control | — |
-| One of two-to-four **values of a field** that is not a boolean, where seeing every option is the point ("In" / "Out" / "Don't show" for a department that waits on the Chart of accounts; "Not paid yet" / "Cash" / "Check" / "Bank") | `<SegmentedControl>` (real buttons with `aria-pressed`, a named group; an `icon` stands before the word, never instead of it; `tone: "warning"` for the side that takes away) | a two-option `<Select>`; a page's own button pair |
+| One of two-to-four **values of a field** that is not a boolean, where seeing every option is the point ("In" / "Out" / "Don't show" for a department that waits on the Chart of accounts; "Not paid yet" / "Cash" / "Check" / "Bank") | `<SegmentedControl>` (real buttons with `aria-pressed`, a named group; an `icon` stands before the word, never instead of it; `tone: "warning"` for the side that takes away; `boxes` when nothing is chosen for the person yet, so both read as buttons), under a label in a `<Field group>` | a two-option `<Select>`; a page's own button pair |
 | Free text | `<Field>` + `<Input>` / `<Textarea>` | raw inputs |
 | Money | `<MoneyInput>` — reads as money ("1,250.50") when not being typed in, the plain number while typing (owner, 2026-12-17); after Tab all of it is marked, so typing replaces it | raw number inputs |
 | Date | `<DateInput>` | raw `type="date"` |
@@ -88,6 +88,9 @@ draws the rest, the same on every screen:
   point at them with `aria-describedby` (`components/ui/fieldContext.ts`),
   so a screen reader reads the label as the name and the help as the
   description. Never put help text or an error inside `label=`.
+- **A group of buttons** (`<SegmentedControl>`) sits in a `<Field
+  group>`: a plain `<label>` would press the first button when its text
+  is clicked. The hint and the error are read out with the group.
 - **Required** is `<Field required>`: one quiet `*` after the label and
   `aria-required` on the control. Never type `*` into a label string.
   A form marks the smaller group: `required` when most fields are
@@ -762,6 +765,10 @@ General). The shell sets it once from session-status
 page never fetches or passes a timezone. With none saved, the device's
 zone is used. The server-side twin is `api.Core.Clock.local_today
 (store.timezone)` — never `date.today()` in a store-scoped route.
+**A time the cash register wrote is the exception** (owner, 2026-12-29):
+a sale's time and a day close's period show as the register wrote them,
+`formatTimestamp(r.ended_at, REGISTER_CLOCK)`, with no zone named after
+them. A new store starts with its state's timezone.
 
 `src/lib/sourceGuards.test.ts` fails on the banned patterns in
 this table and on a hand-written API-error toast (use
@@ -1337,8 +1344,8 @@ This is enforced by the kit, not by per-page checks:
   `Link` inside the shell; `fallback="text"` keeps the words for a
   link inside a sentence.
 - **Every store capability is its own permission box** (owner,
-  2026-12-02): Departments, Chart of accounts, Fuel setup, Register
-  connection, TV display, Roles & access, Payroll & shifts, Billing
+  2026-12-02): Departments, Chart of accounts, Custom fields, Fuel
+  setup, Register connection, TV display, Roles & access, Payroll & shifts, Billing
   and Support tickets each have their own row in the grid. A page
   or button for one of them asks that box (`perm=` / its
   `lib/access.ts` row), never the area it used to ride on and never
@@ -1391,6 +1398,12 @@ This is enforced by the kit, not by per-page checks:
   and nothing else (owner, 2026-12-24); the line it is on is named under
   its figure, never offered as a list.
   The Departments page shows the place and one banner with a link.
+- **The Daily book takes amounts, nothing else** (owner, 2026-12-29). A
+  field of the store's own is added and changed on the Chart of
+  accounts' Custom fields tab: "+ Add field" over a card for In and one
+  for Out, "Edit fields" on each. The popup asks where the field goes
+  first (`SegmentedControl` with `boxes`, each side with a few words), and chooses
+  nothing for the person. A tab nobody there may use is not drawn.
 - **The five department types are fixed** (owner, 2026-12-23): no page
   adds, renames or deletes them, and the accounting rules behind them
   never show. A name shows in the person's language (`groupName`).

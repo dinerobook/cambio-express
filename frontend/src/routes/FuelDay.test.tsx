@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
@@ -36,15 +36,15 @@ vi.mock("../api/fuel", async (importOriginal) => ({
 const DAY = "2026-11-25";
 
 const GRADES = [
-  { id: 1, code: "001", name: "Regular", kind: "tank", blend: [], in_use: true },
+  { id: 1, code: "001", name: "Regular", kind: "tank", blend: [], in_use: true, has_figures: true },
   {
-    id: 2, code: "002", name: "Plus", kind: "blend", in_use: true,
+    id: 2, code: "002", name: "Plus", kind: "blend", in_use: true, has_figures: true,
     blend: [
       { source_grade_id: 1, source_name: "Regular", percent: 66 },
       { source_grade_id: 3, source_name: "Super", percent: 34 },
     ],
   },
-  { id: 3, code: "003", name: "Super", kind: "tank", blend: [], in_use: true },
+  { id: 3, code: "003", name: "Super", kind: "tank", blend: [], in_use: true, has_figures: true },
 ];
 
 function line(over: Record<string, unknown>) {
@@ -96,7 +96,7 @@ function day(over: Record<string, unknown> = {}) {
 
 function renderPage() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  const page = render(
     <QueryClientProvider client={qc}>
       <ToastProvider>
         <MemoryRouter initialEntries={[`/fuel?date=${DAY}`]}>
@@ -105,6 +105,7 @@ function renderPage() {
       </ToastProvider>
     </QueryClientProvider>,
   );
+  return { ...page, qc };
 }
 
 async function gradeRow(name: string) {
@@ -317,6 +318,193 @@ describe("FuelDay", () => {
     expect(regular.getAllByRole("img", { name: "Different from the register." }))
       .not.toHaveLength(0);
     expect(regular.queryByRole("button", { name: /^Use/ })).not.toBeInTheDocument();
+  });
+
+  // Ready-made grades have ids below zero until the store's first save
+  // (api/Modules/Fuel/Services/ready_grades.py).
+  function asReady(sheet: ReturnType<typeof day>) {
+    return {
+      ...sheet,
+      grades: sheet.grades.map((g) => ({
+        ...g, id: -g.id,
+        blend: g.blend.map((p) => ({ ...p, source_grade_id: -p.source_grade_id })),
+      })),
+      lines: sheet.lines.map((l) => ({ ...l, grade_id: -(l as unknown as { grade_id: number }).grade_id })),
+    };
+  }
+
+  it("keeps what is being typed when the first save makes the grades the store's own", async () => {
+    fetchDay.mockResolvedValue(asReady(day()));
+    let land: (sheet: unknown) => void = () => {};
+    updateFuelDay.mockImplementationOnce(() => new Promise((ok) => { land = ok; }));
+    const { qc } = renderPage();
+    // What the Grades and Invoices tabs read before this save.
+    const listed = ["fuel", "grades", 1];
+    qc.setQueryData(listed, { grades: [], register_codes: [] });
+    await userEvent.type(
+      (await gradeRow("Regular")).getByLabelText("Delivered, Regular"), "500",
+    );
+    const box = (await gradeRow("Super")).getByLabelText("Closing stick gallons, Super");
+    await userEvent.type(box, "16");
+    expect(updateFuelDay).toHaveBeenCalledWith(DAY, {
+      lines: [{ grade_id: -1, delivered_gallons: 500 }],
+    });
+    // The answer has the same grades with ids of their own.
+    await act(async () => { land(day()); });
+    expect(await screen.findByText(/^Saved/)).toBeInTheDocument();
+    expect(qc.getQueryState(listed)?.isInvalidated).toBe(true);
+    expect(box).toBeInTheDocument();
+    expect(box).toHaveValue(16);
+    expect(box).toHaveFocus();
+    await userEvent.type(box, "95");
+    await userEvent.click(screen.getByLabelText("Notes"));
+    await waitFor(() => expect(updateFuelDay).toHaveBeenCalledTimes(2));
+    expect(updateFuelDay).toHaveBeenLastCalledWith(DAY, {
+      lines: [{ grade_id: 3, closing_gallons: 1695 }],
+    });
+  });
+
+  it("retries a refused row after another one's save changed the ids", async () => {
+    fetchDay.mockResolvedValue(asReady(day()));
+    updateFuelDay.mockRejectedValueOnce(new ApiError(500, "Try again.", null));
+    renderPage();
+    await userEvent.type(
+      (await gradeRow("Regular")).getByLabelText("Delivered, Regular"), "500",
+    );
+    await userEvent.type(
+      (await gradeRow("Super")).getByLabelText("Delivered, Super"), "700",
+    );
+    await userEvent.click(screen.getByLabelText("Notes"));
+    await waitFor(() => expect(updateFuelDay).toHaveBeenCalledTimes(2));
+    expect((await gradeRow("Regular")).getByLabelText("Delivered, Regular")).toHaveValue(500);
+    await userEvent.click(await screen.findByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(updateFuelDay).toHaveBeenLastCalledWith(DAY, {
+      lines: [{ grade_id: 1, delivered_gallons: 500 }],
+    }));
+    await waitFor(() => expect(screen.queryByText("Try again.")).not.toBeInTheDocument());
+  });
+
+  it("reads the grades and the days afresh at the next opening after a refusal", async () => {
+    updateFuelDay.mockRejectedValue(
+      new ApiError(404, "The fuel grades changed. Open the page again.", null),
+    );
+    const { qc } = renderPage();
+    qc.setQueryData(["fuel", "grades", 1], { grades: [], register_codes: [] });
+    await userEvent.type(
+      (await gradeRow("Regular")).getByLabelText("Delivered, Regular"), "500",
+    );
+    await userEvent.click(screen.getByLabelText("Notes"));
+    await screen.findByText("The fuel grades changed. Open the page again.");
+    expect(qc.getQueryState(["fuel", "grades", 1])?.isInvalidated).toBe(true);
+    expect(qc.getQueryState(["fuel", "day", 1, DAY])?.isInvalidated).toBe(true);
+    // Not behind the page: what was typed stays in its box.
+    expect(fetchDay).toHaveBeenCalledTimes(1);
+    expect((await gradeRow("Regular")).getByLabelText("Delivered, Regular")).toHaveValue(500);
+  });
+
+  /** Regular's delivery is typed and refused; then Super's save brings
+   *  the grades as somebody changed them meanwhile. */
+  async function refusedThen(sheet: ReturnType<typeof day>) {
+    updateFuelDay
+      .mockRejectedValueOnce(new ApiError(500, "Try again.", null))
+      .mockResolvedValueOnce(sheet);
+    renderPage();
+    await userEvent.type(
+      (await gradeRow("Regular")).getByLabelText("Delivered, Regular"), "500",
+    );
+    await userEvent.type(
+      (await gradeRow("Super")).getByLabelText("Delivered, Super"), "700",
+    );
+    await userEvent.click(screen.getByLabelText("Notes"));
+    await waitFor(() => expect(updateFuelDay).toHaveBeenCalledTimes(2));
+  }
+
+  it("keeps a typed figure on its grade when the numbers change", async () => {
+    // Regular is 010 now, and Diesel has its old number.
+    await refusedThen(day({
+      grades: [
+        { ...GRADES[0], id: 4, name: "Diesel" }, GRADES[1], GRADES[2],
+        { ...GRADES[0], code: "010" },
+      ],
+      lines: [line({ grade_id: 4 }), ...day().lines],
+    }));
+    expect((await gradeRow("Diesel")).getByLabelText("Delivered, Diesel")).toHaveValue(null);
+    expect((await gradeRow("Regular")).getByLabelText("Delivered, Regular")).toHaveValue(500);
+    await userEvent.click(await screen.findByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(updateFuelDay).toHaveBeenLastCalledWith(DAY, {
+      lines: [{ grade_id: 1, delivered_gallons: 500 }],
+    }));
+  });
+
+  it("never puts a ready-made grade's figure on another that took its number", async () => {
+    // Somebody moved Super to 004 and added Diesel as 003, before this
+    // page's first save.
+    fetchDay.mockResolvedValue(asReady(day()));
+    updateFuelDay
+      .mockRejectedValueOnce(new ApiError(500, "Try again.", null))
+      .mockResolvedValueOnce(day({
+        grades: [
+          GRADES[0], GRADES[1], { ...GRADES[2], id: 4, name: "Diesel" },
+          { ...GRADES[2], code: "004" },
+        ],
+        lines: [...day().lines, line({ grade_id: 4 })],
+      }));
+    renderPage();
+    await userEvent.type(
+      (await gradeRow("Super")).getByLabelText("Delivered, Super"), "700",
+    );
+    await userEvent.type(screen.getByLabelText("Notes"), "x");
+    await userEvent.tab();
+    expect((await gradeRow("Diesel")).getByLabelText("Delivered, Diesel")).toHaveValue(null);
+    await userEvent.click(screen.getByRole("button", { name: "Previous day" }));
+    expect(await screen.findByRole("button", { name: "Leave" })).toBeInTheDocument();
+  });
+
+  it("says so when the grade being typed on is changed by somebody else", async () => {
+    // Super became Premium before this page's first save.
+    fetchDay.mockResolvedValue(asReady(day()));
+    let land: (sheet: unknown) => void = () => {};
+    updateFuelDay.mockImplementationOnce(() => new Promise((ok) => { land = ok; }));
+    renderPage();
+    await userEvent.type(
+      (await gradeRow("Regular")).getByLabelText("Delivered, Regular"), "500",
+    );
+    await userEvent.type(
+      (await gradeRow("Super")).getByLabelText("Closing stick gallons, Super"), "1695",
+    );
+    await act(async () => {
+      land(day({ grades: [GRADES[0], GRADES[1], { ...GRADES[2], name: "Premium" }] }));
+    });
+    expect(await screen.findByText("The fuel grades changed. Open the page again."))
+      .toBeInTheDocument();
+    expect(screen.queryByText(/^Saved/)).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Previous day" }));
+    expect(await screen.findByRole("button", { name: "Leave" })).toBeInTheDocument();
+    expect(fetchDay).not.toHaveBeenCalledWith("2026-11-24");
+  });
+
+  it("keeps the notes being typed while a row's save lands, and says nothing of them", async () => {
+    let land: (sheet: unknown) => void = () => {};
+    updateFuelDay.mockImplementationOnce(() => new Promise((ok) => { land = ok; }));
+    renderPage();
+    await userEvent.type(
+      (await gradeRow("Regular")).getByLabelText("Delivered, Regular"), "500",
+    );
+    await userEvent.type(screen.getByLabelText("Notes"), "Pump 3");
+    await act(async () => { land(day({ updated_at: "2026-11-25T18:00:00" })); });
+    expect(await screen.findByText(/^Saved/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Notes")).toHaveValue("Pump 3");
+    expect(screen.queryByText("The fuel grades changed. Open the page again.")).toBeNull();
+  });
+
+  it("asks before leaving when a refused row's grade is gone", async () => {
+    await refusedThen(day({ grades: GRADES.slice(1), lines: day().lines.slice(1) }));
+    await waitFor(() => expect(screen.queryByRole("group", { name: "Regular" }))
+      .not.toBeInTheDocument());
+    expect(screen.queryByText(/^Saved/)).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Previous day" }));
+    expect(await screen.findByRole("button", { name: "Leave" })).toBeInTheDocument();
+    expect(fetchDay).not.toHaveBeenCalledWith("2026-11-24");
   });
 
   it("sends a store with no grades to set them up", async () => {

@@ -522,6 +522,17 @@ describe("Chart of accounts in the sidebar", () => {
       .toContain("Chart of accounts");
   });
 
+  it("with the Custom fields box it shows in every Retail store, only there", () => {
+    const perms = ["day_close.read", "custom_fields.update"];
+    expect(labels(perms, ["module_day_close"])).toContain("Chart of accounts");
+    expect(labels(perms, ["module_day_close", "register_day_book"])).toContain("Chart of accounts");
+    // An MSB store.
+    expect(labels(perms, ["module_money_services"])).not.toContain("Chart of accounts");
+    // Its Delete alone opens nothing.
+    expect(labels(["day_close.read", "custom_fields.delete"], ["module_day_close"]))
+      .not.toContain("Chart of accounts");
+  });
+
   it("sits in Setup beside Departments, not in Retail", () => {
     const groups = filterNavForRole(
       "admin", ["day_close.read", "chart_of_accounts.update"],

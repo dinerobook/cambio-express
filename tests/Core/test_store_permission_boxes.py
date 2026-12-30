@@ -217,7 +217,7 @@ def test_departments_need_their_box_not_day_close_edit(client, test_store_id):
 
 def test_fuel_grades_need_fuel_setup(client, test_store_id):
     _flag_on(test_store_id, "fuel_book")
-    body = {"code": "1", "name": "Regular"}
+    body = {"code": "021", "name": "Diesel"}
     h = _employee(client, test_store_id, "box.fuel1@test.com",
                   {"fuel": {"read": True, "update": True}})
     assert client.post("/api/v2/fuel/grades", headers=h,
@@ -329,8 +329,8 @@ def test_the_admin_holds_the_boxes_retail_setup_with_its_switch(test_store_id):
         "admin", test_store_id, "chart_of_accounts", "update",
     )
     assert not check_permission("admin", test_store_id, "fuel_setup", "update")
-    # The Daily book's own lines are for a store without a register
-    # too, so that box goes with the Daily book, not with the feed.
+    # That box goes with the Daily book, not with the feed. The store's
+    # own fields are another box, off until the platform turns it on.
     _flag_on(test_store_id, "module_day_close", "fuel_book")
     assert check_permission(
         "admin", test_store_id, "chart_of_accounts", "update",

@@ -26,8 +26,8 @@ export interface MockResponse {
   status?: number;
   body?: unknown;
 }
-export type MockHandler = MockResponse
-  | ((req: MockRequest) => MockResponse | Promise<MockResponse>);
+export type MockHandler =
+  MockResponse | ((req: MockRequest) => MockResponse | Promise<MockResponse>);
 
 function matches(key: string, req: MockRequest): boolean {
   const [method, pattern] = key.split(" ", 2);
@@ -55,7 +55,7 @@ export function mockFetch(routes: Record<string, MockHandler>): MockRequest[] {
     const handler: MockHandler = key
       ? routes[key]
       : { status: 599, body: { detail: `unmocked ${method} ${req.path}` } };
-    const res = await (typeof handler === "function" ? handler(req) : handler);
+    const res = typeof handler === "function" ? await handler(req) : handler;
     const status = res.status ?? 200;
     if (status === 204) return new Response(null, { status });
     return new Response(JSON.stringify(res.body ?? {}), {

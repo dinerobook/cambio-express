@@ -204,7 +204,10 @@ export default function FuelPayments() {
                 <span>{t("fuel.pay.noCardsBody")}</span>
                 {canEdit && (
                   <span className={styles.emptyCta}>
-                    <ButtonLink to="/account/chart-of-accounts?tab=payments" tone="secondary">
+                    <ButtonLink
+                      to="/account/chart-of-accounts?tab=payments"
+                      perm="chart_of_accounts.update" tone="secondary"
+                    >
                       {t("fuel.pay.placeTypes")}
                     </ButtonLink>
                   </span>
