@@ -1,11 +1,8 @@
 import { useMyActivity } from "../api/account";
-import {
-  Button, Card, InfoTip, PageHeader, PageShell, space,
-} from "../components/ui";
+import { Card, InfoTip, PageHeader, PageShell } from "../components/ui";
 import { AuditTable } from "../components/AuditTable";
-import { AuditFilterFields } from "../components/AuditFilterFields";
+import { auditFilters } from "../components/auditFilters";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
-import styles from "./AccountActivity.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { fmtNumber } from "../lib/formatters";
 import { tn, useT } from "../i18n";
@@ -22,13 +19,11 @@ export default function AccountActivity() {
     { pageSizeKey: "my-activity" },
   );
   const { target, action } = filters.params;
-  const { page, setParam, perPage } = filters;
+  const { page, perPage } = filters;
 
   const { data, isLoading, isError, error, refetch } = useMyActivity({
     target, action, page, perPage,
   });
-
-  const hasFilters = !!(target || action);
 
   return (
     <PageShell>
@@ -42,36 +37,15 @@ export default function AccountActivity() {
             <InfoTip text={t("audit.myTip")} />
           </>
         }
+        subtitle={data ? tn("audit.events", data.total, fmtNumber) : "—"}
       />
 
-      <Card style={{ marginBottom: space.lg }}>
-        <div className={styles.cardHeader}>
-          {t("audit.filters")}
-          <span className={styles.cardHeaderCount}>
-            {data ? tn("audit.events", data.total, fmtNumber) : "—"}
-          </span>
-        </div>
-        <div className="ds-filter-bar">
-          <AuditFilterFields
-            target={target} action={action}
-            onTarget={(v) => setParam("target", v)}
-            onAction={(v) => setParam("action", v)}
-          />
-          {hasFilters && (
-            <Button
-              tone="secondary"
-              size="sm"
-              onClick={filters.reset}
-            >
-              {t("audit.clear")}
-            </Button>
-          )}
-        </div>
-      </Card>
-
       <Card>
-        <div className={styles.cardHeader}>{t("audit.recent")}</div>
         <AuditTable
+          controls={filters}
+          filters={[
+            ...auditFilters(),
+          ]}
           who="store"
           rows={data?.rows}
           isLoading={isLoading} isError={isError} error={error}

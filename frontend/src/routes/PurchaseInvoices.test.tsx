@@ -182,11 +182,10 @@ describe("the list", () => {
     expect(await screen.findByText("Navigated to /purchase-invoices/2")).toBeInTheDocument();
   });
 
-  it("hands its tab along, so the invoice can go back to it", async () => {
+  it("opens the invoice from its row", async () => {
     open("/purchase-invoices?tab=check");
     await userEvent.click(rowOf("INV-200"));
-    expect(await screen.findByText("Navigated to /purchase-invoices/2"))
-      .toHaveAttribute("data-state", JSON.stringify({ list: "?tab=check" }));
+    expect(await screen.findByText("Navigated to /purchase-invoices/2")).toBeInTheDocument();
   });
 
   it("an empty store is told the first step, not shown empty tabs", () => {

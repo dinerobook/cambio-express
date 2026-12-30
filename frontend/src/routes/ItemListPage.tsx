@@ -22,9 +22,8 @@ import { ItemPicker } from "../components/ItemPicker";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { ScanBox } from "../components/ScanBox";
 import {
-  Alert, Button, Card, DataTable, ErrorState, Field, Input, PageHeader,
-  PageShell, PageSkeleton, RowActions, useToast, type AlertTone,
-  type DataColumn,
+  Alert, Button, Card, DataTable, ErrorState, PageHeader, PageShell,
+  PageSkeleton, RowActions, useToast, type AlertTone, type DataColumn,
 } from "../components/ui";
 import styles from "./ItemListPage.module.css";
 import { t, tn, useT } from "../i18n";
@@ -285,15 +284,9 @@ function ItemsOfList({ kind, row }: { kind: ItemListKind; row: ItemListRow }) {
       )}
       <Card>
         <DataTable
-          toolbar={(row.item_count > 0 || filters.params.q) && (
-            <Field label={t("posTx.search")}>
-              <Input
-                type="search" placeholder={t("pb.searchPlaceholder")}
-                value={filters.draft.q ?? filters.params.q}
-                onChange={(e) => filters.debounced("q", e.target.value)}
-              />
-            </Field>
-          )}
+          controls={filters}
+          search={row.item_count > 0 || filters.params.q
+            ? t("pb.searchPlaceholder") : undefined}
           columns={columns}
           rows={data?.rows}
           rowKey={(i) => i.id}

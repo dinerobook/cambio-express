@@ -18,6 +18,13 @@
   color-scheme: light;
 }
 
+/* A box is as wide as it says, its padding and border included:
+   without this, "width: 100%" plus a padding is wider than its
+   parent (the profile menu's hover shade ran out of the menu). */
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
 body {
   margin: 0;
   min-height: 100vh;
@@ -110,6 +117,10 @@ body {
   overflow-y: auto;
 }
 
+/* Room for the help button at the end of a page: it floats over the
+ * bottom right corner, and stood on a list's "Next" and a form's Save. */
+.app-shell:not(.app-shell--desk) .app-content { padding-bottom: 4.5rem; }
+
 /* Check cashing is a desk program (UI-STANDARDS §8): its pages fill
  * the window and only boxes inside them scroll (DeskPage). */
 .app-shell--desk .app-content {
@@ -196,6 +207,7 @@ body {
      which gives way (ellipsis) so the bar fits a 360px phone. */
   .app-topbar > * { flex-shrink: 0; }
   .app-topbar > .app-store-chip { flex-shrink: 1; }
+  .app-topbar > .app-trial-chip { flex-shrink: 1; min-width: 0; }
 }
 
 /* "Back office | Check cashing" — the app switch (navConfig
@@ -314,8 +326,15 @@ body {
   opacity: 0.9;
 }
 
+.app-trial-chip-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* On a narrow topbar the day count is the part worth keeping. */
 @media (max-width: 40rem) {
+  .app-trial-chip > svg,
   .app-trial-chip-cta {
     display: none;
   }

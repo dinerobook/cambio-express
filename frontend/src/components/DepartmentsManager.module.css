@@ -6,13 +6,6 @@
   gap: 0.5rem;
 }
 
-/* The count at the end of the kit filter bar. */
-.count {
-  color: var(--db-text-muted);
-  font-size: 0.875rem;
-  white-space: nowrap;
-}
-
 /* Register numbers and NACS codes are codes, not prose. */
 .code {
   font-family: var(--db-font-mono);

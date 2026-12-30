@@ -4,6 +4,7 @@ import { useEmployees } from "../api/employees";
 import { LoginAccessForm } from "../components/LoginAccessForm";
 import { AppLink, Card, PageHeader, PageShell } from "../components/ui";
 import { PageCrumbs } from "../components/PageCrumbs";
+import { leftAt } from "../lib/places";
 import { tNodes, useT } from "../i18n";
 import styles from "./AdminUserForm.module.css";
 
@@ -49,8 +50,8 @@ export default function AdminUserForm() {
               )}
             </div>
           )}
-          onSaved={() => navigate("/employees")}
-          onCancel={() => navigate("/employees")}
+          onSaved={() => navigate(leftAt("/employees"))}
+          onCancel={() => navigate(leftAt("/employees"))}
         />
       </Card>
     </PageShell>

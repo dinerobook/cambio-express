@@ -45,7 +45,8 @@ export function AuditTable({
 } & Pick<
   DataTableProps<AuditTableRow>,
   | "isLoading" | "isError" | "error" | "onRetry" | "errorMessage"
-  | "emptyTitle" | "emptyBody" | "page" | "exportCsv" | "toolbar"
+  | "emptyTitle" | "emptyBody" | "page" | "exportCsv"
+  | "controls" | "search" | "searchLabel" | "filters"
 >) {
   useT(); // headings follow the language
   return (

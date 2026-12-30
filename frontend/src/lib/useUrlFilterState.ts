@@ -38,15 +38,7 @@
  *       status: filters.params.status,
  *     });
  *
- *     <Input
- *       value={filters.draft.q ?? filters.params.q}
- *       onChange={(e) => filters.debounced("q", e.target.value)}
- *     />
- *
- *     <Select
- *       value={filters.params.status}
- *       onChange={(e) => filters.setParam("status", e.target.value)}
- *     />
+ *     <DataTable controls={filters} search="Name" filters={[…]} … />
  *
  *     <Pager page={filters.page} totalPages={apiQuery.data?.total_pages ?? 1}
  *            onPageChange={filters.setPage} />
@@ -132,19 +124,38 @@ export function useUrlFilterState<TKeys extends string>(
   const [draft, setDraft] = useState<Partial<Record<TKeys, string>>>({});
   const debounceRefs = useRef<Record<string, ReturnType<typeof setTimeout> | null>>({});
 
+  // The URL as it is NOW. A write that waits (the search's debounce)
+  // starts from this, not from the URL it was typed on: a filter
+  // picked while the search was still waiting used to be undone.
+  const latest = useRef(sp);
+  useEffect(() => { latest.current = sp; }, [sp]);
+  function write(next: URLSearchParams) {
+    latest.current = next;
+    setSP(next, { replace: true });
+  }
+
+  // Leaving the list drops a search that is still waiting: it must
+  // not pull the person back from the page they just opened.
+  useEffect(() => {
+    const timers = debounceRefs.current;
+    return () => {
+      for (const timer of Object.values(timers)) if (timer) clearTimeout(timer);
+    };
+  }, []);
+
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- clear local drafts whenever the URL changes externally (browser back, link arrival)
     setDraft({});
   }, [sp]);
 
   function setParams(patch: Partial<Record<TKeys, string>>) {
-    const next = new URLSearchParams(sp);
+    const next = new URLSearchParams(latest.current);
     for (const [key, value] of Object.entries(patch) as [TKeys, string | undefined][]) {
       if (value) next.set(key, value);
       else next.delete(key);
     }
     if (!("page" in patch)) next.delete("page");
-    setSP(next, { replace: true });
+    write(next);
   }
 
   function setParam(key: TKeys, value: string) {
@@ -158,32 +169,32 @@ export function useUrlFilterState<TKeys extends string>(
     }
     debounceRefs.current[key as string] = setTimeout(() => {
       const writeValue = value.length === 0 || value.length >= minLength ? value : "";
-      const next = new URLSearchParams(sp);
+      const next = new URLSearchParams(latest.current);
       if (writeValue) next.set(key, writeValue);
       else next.delete(key);
       next.delete("page");
-      setSP(next, { replace: true });
+      write(next);
     }, debounceMs);
   }
 
   function setPage(next: number) {
-    const np = new URLSearchParams(sp);
+    const np = new URLSearchParams(latest.current);
     np.set("page", String(next));
-    setSP(np, { replace: true });
+    write(np);
   }
 
   function reset() {
     const np = new URLSearchParams();
-    setSP(np, { replace: true });
+    write(np);
     setDraft({});
   }
 
   function setPerPage(next: number) {
     setPerPageState(next);
     if (pageSizeKey) writePageSize(pageSizeKey, next);
-    const np = new URLSearchParams(sp);
+    const np = new URLSearchParams(latest.current);
     np.delete("page");
-    setSP(np, { replace: true });
+    write(np);
   }
 
   const urlDir = sp.get("dir");
@@ -192,11 +203,11 @@ export function useUrlFilterState<TKeys extends string>(
     direction: (urlDir === "asc" || urlDir === "desc"
       ? urlDir : defaultSort.direction) as SortDirection,
     onSort: (key: string, direction: SortDirection) => {
-      const np = new URLSearchParams(sp);
+      const np = new URLSearchParams(latest.current);
       np.set("sort", key);
       np.set("dir", direction);
       np.delete("page");
-      setSP(np, { replace: true });
+      write(np);
     },
   };
 

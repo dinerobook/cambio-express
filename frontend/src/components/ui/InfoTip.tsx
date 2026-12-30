@@ -46,7 +46,9 @@ export function InfoTip({
           display: "inline-flex",
           alignItems: "center",
           justifyContent: "center",
-          verticalAlign: "text-bottom",
+          // Centred on the words beside it at any size: on a page
+          // title "text-bottom" hung the icon under the line.
+          verticalAlign: "middle",
           width: "1rem",
           height: "1rem",
           padding: 0,

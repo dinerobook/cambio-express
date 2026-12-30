@@ -1,17 +1,9 @@
-import {
-  fetchAdminAuditLog,
-  useAdminAuditLog,
-  type AdminAuditUserOption,
-} from "../api/admin";
-import {
-  Button, Card, Field, InfoTip, PageHeader, PageShell,
-  Select, space,
-} from "../components/ui";
+import { fetchAdminAuditLog, useAdminAuditLog } from "../api/admin";
+import { Card, InfoTip, PageHeader, PageShell } from "../components/ui";
 import { roleLabel } from "../api/roles";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
 import { AuditTable } from "../components/AuditTable";
-import { AuditFilterFields } from "../components/AuditFilterFields";
-import styles from "./AdminAuditLog.module.css";
+import { auditFilters } from "../components/auditFilters";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { fmtNumber } from "../lib/formatters";
 import { tn, useT } from "../i18n";
@@ -27,13 +19,11 @@ export default function AdminAuditLog() {
     { pageSizeKey: "admin-audit-log" },
   );
   const { target, action, user } = filters.params;
-  const { page, setParam, perPage } = filters;
+  const { page, perPage } = filters;
 
   const { data, isLoading, isError, error, refetch } = useAdminAuditLog(
     page, target, action, user, perPage,
   );
-
-  const hasFilters = !!(target || action || user);
 
   return (
     <PageShell>
@@ -47,50 +37,22 @@ export default function AdminAuditLog() {
             <InfoTip text={t("audit.logTip")} />
           </>
         }
+        subtitle={data ? tn("audit.events", data.total, fmtNumber) : "—"}
       />
 
-      <Card style={{ marginBottom: space.lg }}>
-        <div className={styles.cardHeader}>
-          {t("audit.filters")}
-          <span className={styles.cardHeaderCount}>
-            {data ? tn("audit.events", data.total, fmtNumber) : "—"}
-          </span>
-        </div>
-        <div className="ds-filter-bar">
-          <AuditFilterFields
-            target={target} action={action}
-            onTarget={(v) => setParam("target", v)}
-            onAction={(v) => setParam("action", v)}
-          />
-          <Field label={t("audit.user")}>
-            <Select
-              value={user}
-              onChange={(e) => setParam("user", e.target.value)}
-              disabled={!data}
-            >
-              <option value="">{t("audit.any")}</option>
-              {(data?.store_users ?? []).map((u: AdminAuditUserOption) => (
-                <option key={u.id} value={String(u.id)}>
-                  {u.label}{u.role !== "admin" ? ` (${roleLabel(u.role)})` : ""}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          {hasFilters && (
-            <Button
-              tone="secondary"
-              size="sm"
-              onClick={filters.reset}
-            >
-              {t("audit.clear")}
-            </Button>
-          )}
-        </div>
-      </Card>
-
       <Card>
-        <div className={styles.cardHeader}>{t("audit.recent")}</div>
         <AuditTable
+          controls={filters}
+          filters={[
+            ...auditFilters(),
+            {
+              key: "user", label: t("audit.user"),
+              options: (data?.store_users ?? []).map((u) => ({
+                value: String(u.id),
+                label: u.role !== "admin" ? `${u.label} (${roleLabel(u.role)})` : u.label,
+              })),
+            },
+          ]}
           rows={data?.rows}
           isLoading={isLoading} isError={isError} error={error}
           onRetry={() => { void refetch(); }}

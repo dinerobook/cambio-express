@@ -261,7 +261,7 @@ export default function FuelDay() {
   return (
     <PageShell gap="1rem">
       <DayToolbar
-        lead={<PageCrumbs current={formatDayLabel(day)} />}
+        lead={<PageCrumbs back={false} current={formatDayLabel(day)} />}
         // Never "Saved" beside a row that was not.
         trail={savedAt && failed.size === 0 ? (
           <Pill tone="accent">{t("daily.savedAt", { time: formatTime(savedAt) })}</Pill>

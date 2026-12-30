@@ -142,16 +142,7 @@ export default function FuelInvoices() {
       ) : (
       <Card>
         <DataTable
-          toolbar={(
-            <Field label={t("transfer.search")}>
-              <Input
-                type="search"
-                value={filters.draft.q ?? filters.params.q}
-                onChange={(e) => filters.debounced("q", e.target.value)}
-                placeholder={t("fuel.inv.searchPlaceholder")}
-              />
-            </Field>
-          )}
+          controls={filters} search={t("fuel.inv.searchPlaceholder")}
           columns={columns(t, (r) => setDeleting(r))}
           rows={data?.rows}
           rowKey={(r) => r.id}

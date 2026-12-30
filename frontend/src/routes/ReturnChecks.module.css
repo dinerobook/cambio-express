@@ -17,9 +17,3 @@
 
 /* "Checks for company: Acme LLC  [Show all checks]" — the filter a
  * By company / By customer row opened, with its way back. */
-.partyFilter {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.6rem;
-}

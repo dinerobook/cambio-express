@@ -14,9 +14,8 @@ import { formatDate, parseTimestamp, todayIso } from "../lib/datetime";
 import { useStoreSelection } from "../lib/useStoreSelection";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
 import {
-  Alert, Button, Checkbox, ConfirmDialog,
-  Card, DataTable, Empty, Input, PageHeader, PageShell, Pill,
-  Select, useToast, type DataColumn,
+  Alert, Button, Card, Checkbox, ConfirmDialog, DataTable, Empty, PageHeader,
+  PageShell, Pill, useToast, type DataColumn,
 } from "../components/ui";
 import styles from "./SuperadminStores.module.css";
 import { StoreFormModal } from "../components/StoreFormModal";
@@ -188,36 +187,25 @@ export default function SuperadminStores() {
 
       <Card>
         <DataTable
-          toolbar={(
-            <>
-              <Input
-                type="search"
-                value={filters.draft.q ?? q}
-                placeholder={t("saStores.search")}
-                aria-label={t("saStores.searchLabel")}
-                onChange={(e) => filters.debounced("q", e.target.value)}
-              />
-              <Select
-                aria-label={t("saStores.colPlan")}
-                value={plan}
-                onChange={(e) => filters.setParam("plan", e.target.value)}
-              >
-                <option value="">{t("saStores.anyPlan")}</option>
-                <option value="trial">{t("saStores.planTrial")}</option>
-                <option value="paid">{t("saStores.planPaid")}</option>
-                <option value="inactive">{t("saStores.planCancelled")}</option>
-              </Select>
-              <Select
-                aria-label={t("saStores.statusFilter")}
-                value={status}
-                onChange={(e) => filters.setParam("status", e.target.value)}
-              >
-                <option value="">{t("saStores.anyStatus")}</option>
-                <option value="on">{t("saStores.statusOn")}</option>
-                <option value="off">{t("saStores.statusOff")}</option>
-              </Select>
-            </>
-          )}
+          controls={filters}
+          search={t("saStores.search")} searchLabel={t("saStores.searchLabel")}
+          filters={[
+            {
+              key: "plan", label: t("saStores.colPlan"), any: t("saStores.anyPlan"),
+              options: [
+                { value: "trial", label: t("saStores.planTrial") },
+                { value: "paid", label: t("saStores.planPaid") },
+                { value: "inactive", label: t("saStores.planCancelled") },
+              ],
+            },
+            {
+              key: "status", label: t("saStores.statusFilter"), any: t("saStores.anyStatus"),
+              options: [
+                { value: "on", label: t("saStores.statusOn") },
+                { value: "off", label: t("saStores.statusOff") },
+              ],
+            },
+          ]}
           columns={columns}
           rows={data?.rows}
           rowKey={(r) => r.store_id}

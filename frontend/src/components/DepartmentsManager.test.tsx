@@ -12,6 +12,7 @@ import { setCurrentIdentity } from "../lib/auth";
 import { TEST_ADMIN } from "../test/setup";
 import { setLanguage } from "../i18n";
 import { englishLeftovers } from "../test/i18n";
+import { pickFilter } from "../test/filters";
 
 // The store's department setup (Setup → Departments). Pinned: the empty catalog offers
 // Add department and Import, never a ready-made list; a department
@@ -210,9 +211,7 @@ describe("<DepartmentsManager>", () => {
     expect(screen.queryByText("Tobacco")).not.toBeInTheDocument();
     expect(screen.getByText("LOTTERY PAID OUT")).toBeInTheDocument();
     await userEvent.clear(search);
-    await userEvent.selectOptions(
-      screen.getByRole("combobox", { name: "Filter by type" }), "merchandise",
-    );
+    await pickFilter("Type", "merchandise");
     expect(screen.getByText("Tobacco")).toBeInTheDocument();
     expect(screen.queryByText("LOTTERY PAID OUT")).not.toBeInTheDocument();
     expect(screen.getByText("1 department")).toBeInTheDocument();

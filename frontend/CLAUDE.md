@@ -281,7 +281,15 @@ and date pickers apply immediately. The list endpoint takes the filters
 as query params and returns the `api.Core.Pagination` envelope. The
 table is the kit `<DataTable>` (row count, rows per page, server sort,
 keyboard rows, phone cards — UI-STANDARDS §7). Reference:
-`src/routes/Transfers.tsx`.
+`src/routes/Transfers.tsx`. Search and filters are the table's own
+props (`controls`, `search`, `filters`, `actions`), drawn as one row with
+a Filters button; never a page's own filter row (UI-STANDARDS §7
+"Filters are built into the table").
+
+**Going back keeps the person's place** (UI-STANDARDS §7b "Going back"):
+`PageCrumbs` draws the Back button by itself; a Cancel or a delete that
+returns to a list navigates to `leftAt("/the-list")`
+(`src/lib/places.ts`), never the plain path.
 
 ## Language — English and Spanish (root invariant 23)
 Each person picks English or Español in Settings → Profile; English is

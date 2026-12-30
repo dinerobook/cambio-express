@@ -170,27 +170,12 @@ function SupportTicketsInner() {
 
       <Card>
           <DataTable
-            toolbar={(
-              <>
-                <Input
-                  type="search"
-                  aria-label={t("support.searchLabel")}
-                  placeholder={t("support.search")}
-                  value={filters.draft.q ?? filters.params.q}
-                  onChange={(e) => filters.debounced("q", e.target.value)}
-                />
-                <Select
-                  aria-label={t("common.status")}
-                  value={filters.params.status}
-                  onChange={(e) => filters.setParam("status", e.target.value)}
-                >
-                  <option value="">{t("saTix.allStatuses")}</option>
-                  {TICKET_STATUSES.map((s) => (
-                    <option key={s.value} value={s.value}>{t(s.label)}</option>
-                  ))}
-                </Select>
-              </>
-            )}
+            controls={filters}
+            search={t("support.search")} searchLabel={t("support.searchLabel")}
+            filters={[{
+              key: "status", label: t("common.status"), any: t("saTix.allStatuses"),
+              options: TICKET_STATUSES.map((s) => ({ value: s.value, label: t(s.label) })),
+            }]}
             columns={columns()}
             rows={tickets.data?.tickets}
             rowKey={(row) => row.id}

@@ -7,9 +7,8 @@ import {
 } from "../api/posimport";
 import { csvMoney } from "../lib/csv";
 import {
-  Card, DataTable, Field, InfoTip, Input,
-  KpiCard, KpiGrid, PageHeader, PageShell, Pill,
-  Section, tokens, type DataColumn,
+  Card, DataTable, FilterBar, InfoTip, KpiCard, KpiGrid, PageHeader, PageShell,
+  Pill, Section, tokens, type DataColumn,
 } from "../components/ui";
 import { RegisterRangeField } from "../components/RegisterRangeField";
 import { canAccess } from "../lib/access";
@@ -103,22 +102,17 @@ export default function ItemMovement() {
         }
       />
 
-      <div className="ds-filter-bar">
-        <Field label={t("posTx.search")}>
-          <Input
-            type="search"
-            placeholder={t("move.searchPlaceholder")}
-            value={filters.draft.q ?? filters.params.q}
-            onChange={(e) => filters.debounced("q", e.target.value)}
+      <FilterBar
+        controls={filters} search={t("move.searchPlaceholder")}
+        tools={(
+          <RegisterRangeField
+            start={filters.params.start} end={filters.params.end}
+            onChange={(start, end) => filters.setParams({ start, end })}
+            error={rangeError}
+            presets={LONG_LIST_PRESETS} maxDays={ITEM_MOVEMENT_MAX_DAYS}
           />
-        </Field>
-        <RegisterRangeField
-          start={filters.params.start} end={filters.params.end}
-          onChange={(start, end) => filters.setParams({ start, end })}
-          error={rangeError}
-          presets={LONG_LIST_PRESETS} maxDays={ITEM_MOVEMENT_MAX_DAYS}
-        />
-      </div>
+        )}
+      />
 
       {data && (
         <KpiGrid>

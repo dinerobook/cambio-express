@@ -1,0 +1,7 @@
+/* The amount box on the report's own row, its name beside it. */
+.threshold {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  max-width: 100%;
+}

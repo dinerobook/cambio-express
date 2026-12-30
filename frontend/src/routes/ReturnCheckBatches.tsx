@@ -7,9 +7,7 @@ import {
 import { csvMoney } from "../lib/csv";
 import { csvDate, formatDate } from "../lib/datetime";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
-import {
-  Card, DataTable, Field, Input, PageShell, Pill, type DataColumn,
-} from "../components/ui";
+import { Card, DataTable, PageShell, Pill, type DataColumn } from "../components/ui";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
 import { ReturnChecksHeader } from "../components/ReturnChecksHeader";
 import styles from "./ReturnChecks.module.css";
@@ -82,18 +80,7 @@ export default function ReturnCheckBatches() {
       />
       <Card>
         <DataTable
-          toolbar={(
-            <>
-              <Field label={t("transfer.search")}>
-                <Input
-                  type="search"
-                  value={filters.draft.q ?? filters.params.q}
-                  onChange={(e) => filters.debounced("q", e.target.value)}
-                  placeholder={t("returnCheck.batchSearchPlaceholder")}
-                />
-              </Field>
-            </>
-          )}
+          controls={filters} search={t("returnCheck.batchSearchPlaceholder")}
           columns={batchColumns(t)}
           rows={data?.rows}
           rowKey={(r) => r.id}

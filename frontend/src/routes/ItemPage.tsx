@@ -21,6 +21,7 @@ import {
 import { marginOf } from "../lib/itemPrice";
 import { showFirstError } from "../lib/showFirstError";
 import { useDirtyBaseline, useUnsavedGuard } from "../lib/useUnsavedGuard";
+import { leftAt } from "../lib/places";
 import {
   ItemDetailsCard, ItemSummary, PosDetailsCard, PriceDetailsCard,
   type AddingList,
@@ -237,7 +238,7 @@ function ItemForm({ existing, arrived }: {
       });
       void qc.invalidateQueries({ queryKey: ["catalog"] });
       if (!again) {
-        guard.proceed(() => navigate(back));
+        guard.proceed(() => navigate(leftAt(back)));
         return;
       }
       setLast(d);
@@ -368,7 +369,7 @@ function ItemForm({ existing, arrived }: {
         <FormActions guard={guard} sticky>
           <Button
             tone="secondary"
-            onClick={() => guard.confirmLeave(() => navigate(back))}
+            onClick={() => guard.confirmLeave(() => navigate(leftAt(back)))}
           >
             {t("common.cancel")}
           </Button>

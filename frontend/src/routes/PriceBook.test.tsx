@@ -13,6 +13,7 @@ import { signInAs } from "../test/renderRoute";
 import { TEST_ADMIN } from "../test/setup";
 import { setLanguage } from "../i18n";
 import { englishLeftovers } from "../test/i18n";
+import { pickFilter } from "../test/filters";
 
 // The Price book's lists. Pinned here:
 //   - A row opens the item's own page (ItemPage.test.tsx), Add a new one.
@@ -267,7 +268,7 @@ describe("PriceBook", () => {
 
   it("filters by category", async () => {
     renderPage();
-    await userEvent.selectOptions(screen.getByLabelText("Category"), "Soda");
+    await pickFilter("Category", "Soda");
     expect(useItems).toHaveBeenLastCalledWith(expect.objectContaining({ categoryId: "6" }));
   });
 

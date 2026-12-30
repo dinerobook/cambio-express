@@ -14,6 +14,7 @@ import { ToastProvider } from "../components/ui";
 import { ApiError } from "../lib/api";
 import { setLanguage } from "../i18n";
 import { englishLeftovers } from "../test/i18n";
+import { openFilters } from "../test/filters";
 
 // The transfer screens in Spanish (UI-STANDARDS §10): the list, the
 // new and edit forms, the detail page with its delete popup and the
@@ -138,14 +139,15 @@ describe("transfer screens in Spanish", () => {
     setLanguage("es");
   });
 
-  it("the list: headings, filters, stored values and the count", () => {
+  it("the list: headings, filters, stored values and the count", async () => {
     renderAt("/transfers", "/transfers", <Transfers />);
     expect(englishLeftovers(document.body, AREAS)).toEqual([]);
     expect(screen.getByRole("heading", { name: "Envíos" })).toBeInTheDocument();
     expect(screen.getByText("1,234 envíos")).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: /Remitente/ })).toBeInTheDocument();
     // Stored values read in Spanish; the filter still sends English.
-    const status = screen.getByLabelText("Estado");
+    const status = within(await openFilters()).getByLabelText("Estado");
+    expect(englishLeftovers(document.body, AREAS)).toEqual([]);
     expect(within(status).getByRole("option", { name: "Enviado" }))
       .toHaveValue("Sent");
     expect(screen.getAllByText("Pendiente").length).toBeGreaterThan(0);

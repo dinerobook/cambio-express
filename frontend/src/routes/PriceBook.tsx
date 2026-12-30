@@ -12,15 +12,16 @@ import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import { csvMoney } from "../lib/csv";
 import { hasPermission } from "../lib/permissions";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
+import { idOptions } from "../lib/filterOptions";
 import { ModisoftImportModal } from "./ModisoftImportModal";
 import { ItemListTab } from "../components/ItemLists";
 import { PriceChecksTab } from "../components/PriceChecksTab";
 import { StockTab } from "../components/StockTab";
 import { VendorModal } from "../components/PriceBookForms";
 import {
-  AppLink, Button, ButtonLink, Card, ConfirmDelete, DataTable, Field, InfoTip,
-  Input, PageHeader, PageShell, RowActions, Section, Select, TabsBar,
-  TabsButton, type DataColumn,
+  AppLink, Button, ButtonLink, Card, ConfirmDelete, DataTable, InfoTip,
+  PageHeader, PageShell, RowActions, Section, TabsBar, TabsButton,
+  type DataColumn,
 } from "../components/ui";
 import styles from "./PriceBook.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
@@ -186,53 +187,22 @@ function ItemsTab() {
     >
       <Card>
         <DataTable
-          toolbar={(
-            <>
-              <Field label={t("posTx.search")}>
-                <Input
-                  type="search"
-                  placeholder={t("pb.searchPlaceholder")}
-                  value={filters.draft.q ?? filters.params.q}
-                  onChange={(e) => filters.debounced("q", e.target.value)}
-                />
-              </Field>
-              <Field label={t("dept.colDepartment")}>
-                <Select
-                  value={filters.params.department_id}
-                  onChange={(e) =>
-                    filters.setParam("department_id", e.target.value)
-                  }
-                >
-                  <option value="">{t("pb.all")}</option>
-                  {(departments.data?.departments ?? []).map((d) => (
-                    <option key={d.id} value={d.id}>{d.name}</option>
-                  ))}
-                </Select>
-              </Field>
-              <Field label={t("item.category")}>
-                <Select
-                  value={filters.params.category_id}
-                  onChange={(e) => filters.setParam("category_id", e.target.value)}
-                >
-                  <option value="">{t("pb.all")}</option>
-                  {(categories.data?.categories ?? []).map((c) => (
-                    <option key={c.id} value={c.id}>{c.name}</option>
-                  ))}
-                </Select>
-              </Field>
-              <Field label={t("inv.colVendor")}>
-                <Select
-                  value={filters.params.vendor_id}
-                  onChange={(e) => filters.setParam("vendor_id", e.target.value)}
-                >
-                  <option value="">{t("pb.all")}</option>
-                  {(vendors.data?.vendors ?? []).map((v) => (
-                    <option key={v.id} value={v.id}>{v.name}</option>
-                  ))}
-                </Select>
-              </Field>
-            </>
-          )}
+          controls={filters}
+          search={t("pb.searchPlaceholder")}
+          filters={[
+            {
+              key: "department_id", label: t("dept.colDepartment"), any: t("pb.all"),
+              options: idOptions(departments.data?.departments),
+            },
+            {
+              key: "category_id", label: t("item.category"), any: t("pb.all"),
+              options: idOptions(categories.data?.categories),
+            },
+            {
+              key: "vendor_id", label: t("inv.colVendor"), any: t("pb.all"),
+              options: idOptions(vendors.data?.vendors),
+            },
+          ]}
           columns={columns}
           rows={data?.rows}
           rowKey={(i) => i.id}

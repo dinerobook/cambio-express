@@ -465,28 +465,39 @@ describe("exportTable", () => {
   });
 });
 
-describe("<DataTable toolbar>", () => {
-  // The list's search and filters share ONE row with Export CSV
-  // (kit `ds-filter-bar`, UI-STANDARDS §7), and stay while the list
-  // loads or comes back empty so a search that matched nothing can
-  // still be changed.
-  const search = <input type="search" aria-label="Search" />;
+describe("<DataTable search filters>", () => {
+  // The list's search and filters are the table's own top row, shared
+  // with Export CSV (kit <FilterBar>, UI-STANDARDS §7), and stay while
+  // the list loads or comes back empty so a search that matched nothing
+  // can still be changed.
+  const controls = {
+    params: { q: "" }, draft: {}, setParams: () => {}, debounced: () => {},
+  };
+  const search = { controls, search: "Name" };
 
-  it("puts the filters and Export CSV in one bar, export at the end", () => {
+  it("puts the search and Export CSV in one bar", () => {
     signIn("admin", ["reports.read"]);
-    renderExport({ exportCsv: { filename: "t", allRows: txns }, toolbar: search });
+    renderExport({ exportCsv: { filename: "t", allRows: txns }, ...search });
     const box = screen.getByRole("searchbox", { name: "Search" });
-    const bar = box.closest(".ds-filter-bar") as HTMLElement;
-    expect(bar).not.toBeNull();
-    const exportBtn = within(bar).getByRole("button", { name: "Export CSV" });
-    expect(exportBtn.closest(".ds-filter-bar__end")).not.toBeNull();
+    const bar = box.closest("[data-filter-bar]") as HTMLElement;
+    expect(within(bar).getByRole("button", { name: "Export CSV" })).toBeInTheDocument();
   });
 
-  it("keeps the filters, without Export CSV, while the list is empty or loading", () => {
+  it("draws no bar when the list has nothing to put in it", () => {
+    signIn("admin", []);
+    const { container } = render(
+      <ToastProvider>
+        <DataTable {...base} rows={rows} exportCsv={{ filename: "t", allRows: [] }} />
+      </ToastProvider>,
+    );
+    expect(container.querySelector("[data-filter-bar]")).toBeNull();
+  });
+
+  it("keeps the search, without Export CSV, while the list is empty or loading", () => {
     signIn("admin", ["reports.read"]);
     const { rerender } = render(
       <ToastProvider>
-        <DataTable {...base} rows={[]} toolbar={search}
+        <DataTable {...base} rows={[]} {...search}
           exportCsv={{ filename: "t", allRows: [] }} />
       </ToastProvider>,
     );
@@ -496,7 +507,7 @@ describe("<DataTable toolbar>", () => {
     box.focus();
     rerender(
       <ToastProvider>
-        <DataTable {...base} rows={rows} toolbar={search}
+        <DataTable {...base} rows={rows} {...search}
           exportCsv={{ filename: "t", allRows: [] }} />
       </ToastProvider>,
     );
@@ -505,7 +516,7 @@ describe("<DataTable toolbar>", () => {
     expect(box).toHaveFocus();
     rerender(
       <ToastProvider>
-        <DataTable {...base} rows={undefined} isLoading toolbar={search} />
+        <DataTable {...base} rows={undefined} isLoading {...search} />
       </ToastProvider>,
     );
     expect(screen.getByRole("searchbox", { name: "Search" })).toBe(box);

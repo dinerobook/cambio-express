@@ -9,8 +9,8 @@ import { getCurrentIdentity } from "../lib/auth";
 import { csvDate, formatDate } from "../lib/datetime";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import {
-  Button, Card, DataTable, Empty, Field, Input, PageHeader,
-  PageShell, Pill, Select, type CsvColumn, type DataColumn,
+  Card, DataTable, Empty, PageHeader, PageShell, type CsvColumn,
+  type DataColumn,
 } from "../components/ui";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
 import styles from "./ReturnChecks.module.css";
@@ -27,7 +27,6 @@ import { tn, useT, type MessageKey, type Translate } from "../i18n";
 // status (Mark loss / Mark fraud / Reopen).
 
 const STATUSES: Array<{ slug: string; label: MessageKey }> = [
-  { slug: "",          label: "returnCheck.all"             },
   { slug: "pending",   label: "returnCheck.statusPending"   },
   { slug: "recovered", label: "returnCheck.statusRecovered" },
   { slug: "loss",      label: "returnCheck.statusLoss"      },
@@ -122,9 +121,15 @@ export default function ReturnChecks() {
   // spelling on its checks (the URL carries the grouping key).
   const first = data?.rows[0];
   const party = company
-    ? { label: t("returnCheck.forCompany", { name: first?.company_name || company }), key: "company" as const }
+    ? {
+      key: "company" as const, label: t("returnCheck.companyName"),
+      options: [{ value: company, label: first?.company_name || company }],
+    }
     : customer
-      ? { label: t("returnCheck.forCustomer", { name: first?.customer_name || customer }), key: "customer" as const }
+      ? {
+        key: "customer" as const, label: t("returnCheck.customerName"),
+        options: [{ value: customer, label: first?.customer_name || customer }],
+      }
       : null;
 
   return (
@@ -139,36 +144,17 @@ export default function ReturnChecks() {
           : "—"}
       />
 
-      {party && (
-        <div className={styles.partyFilter}>
-          <Pill tone="info">{party.label}</Pill>
-          <Button tone="secondary" size="sm" onClick={() => filters.setParam(party.key, "")}>
-            {t("returnCheck.showAll")}
-          </Button>
-        </div>
-      )}
-
       <Card>
         <DataTable
-          toolbar={(
-            <>
-              <Field label={t("transfer.search")}>
-                <Input
-                  type="search"
-                  value={filters.draft.q ?? q}
-                  onChange={(e) => filters.debounced("q", e.target.value)}
-                  placeholder={t("returnCheck.searchPlaceholder")}
-                />
-              </Field>
-              <Field label={t("transfer.status")}>
-                <Select value={status} onChange={(e) => filters.setParam("status", e.target.value)}>
-                  {STATUSES.map((s) => (
-                    <option key={s.slug} value={s.slug}>{t(s.label)}</option>
-                  ))}
-                </Select>
-              </Field>
-            </>
-          )}
+          controls={filters}
+          search={t("returnCheck.searchPlaceholder")}
+          filters={[
+            {
+              key: "status", label: t("transfer.status"), any: t("returnCheck.all"),
+              options: STATUSES.map((s) => ({ value: s.slug, label: t(s.label) })),
+            },
+            ...(party ? [party] : []),
+          ]}
           columns={columns}
           rows={data?.rows}
           rowKey={(r) => r.id}

@@ -1,18 +1,12 @@
 import { t, type MessageKey } from "../i18n";
 
-/** The target / action filter options the store audit feed supports,
- *  one list so the admin Audit log page and the superadmin store
- *  page's Activity section offer the same vocabulary. Labels are
- *  message keys: read them through `t()` during render. */
-export const AUDIT_TARGET_OPTIONS: ReadonlyArray<{ value: string; label: MessageKey }> = [
-  { value: "", label: "audit.all" },
+const TARGET_OPTIONS: ReadonlyArray<{ value: string; label: MessageKey }> = [
   { value: "transfer", label: "audit.targetTransfer" },
   { value: "daily_report", label: "audit.targetDailyReport" },
   { value: "batch", label: "audit.targetBatch" },
 ];
 
-export const AUDIT_ACTION_OPTIONS: ReadonlyArray<{ value: string; label: MessageKey }> = [
-  { value: "", label: "audit.all" },
+const ACTION_OPTIONS: ReadonlyArray<{ value: string; label: MessageKey }> = [
   { value: "create", label: "audit.actCreate" },
   { value: "update", label: "audit.actUpdate" },
   { value: "delete", label: "audit.actDelete" },
@@ -20,6 +14,18 @@ export const AUDIT_ACTION_OPTIONS: ReadonlyArray<{ value: string; label: Message
   { value: "unlock", label: "audit.actUnlock" },
   { value: "status_changed", label: "audit.actStatusChanged" },
 ];
+
+/** The Target and Action filters over an audit feed: the store's
+ *  Audit log and a person's own Activity offer the same two. Call
+ *  during render, so they follow the language. */
+export function auditFilters() {
+  const words = (options: typeof TARGET_OPTIONS) =>
+    options.map((o) => ({ value: o.value, label: t(o.label) }));
+  return [
+    { key: "target", label: t("audit.target"), any: t("audit.all"), options: words(TARGET_OPTIONS) },
+    { key: "action", label: t("audit.action"), any: t("audit.all"), options: words(ACTION_OPTIONS) },
+  ] as const;
+}
 
 const ACTION_KEYS: Record<string, MessageKey> = {
   create: "audit.actCreate",

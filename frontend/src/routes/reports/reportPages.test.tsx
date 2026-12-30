@@ -79,15 +79,15 @@ describe("report drill-down pages", () => {
       expect(url.searchParams.get("store_ids")).toBe("1");
     });
 
-    it("puts From / To, the count and the server's CSV in the table's tool row", async () => {
+    it("puts the dates, the count and the server's CSV in the table's tool row", async () => {
       reports({ body: { rows: [ROW], totals: TOTALS } });
       renderRoute(<Page />, { path: "/reports/x", at: "/reports/x?from=2026-10-01&to=2026-10-13" });
       await screen.findByRole("table");
       const exportBtn = screen.getByRole("button", { name: "Export CSV" });
-      const bar = exportBtn.closest(".ds-filter-bar") as HTMLElement;
+      const bar = exportBtn.closest("[data-filter-bar]") as HTMLElement;
       expect(bar).not.toBeNull();
-      expect(within(bar).getByText("From")).toBeInTheDocument();
-      expect(within(bar).getByText("To")).toBeInTheDocument();
+      expect(within(bar).getByRole("button", { name: "Dates: Oct 1, 2026 – Oct 13, 2026" }))
+        .toBeInTheDocument();
       expect(within(bar).getByText(/^1 /)).toBeInTheDocument();
       await userEvent.click(exportBtn);
       await waitFor(() => expect(downloadCsv).toHaveBeenCalledTimes(1));
@@ -106,7 +106,7 @@ describe("report drill-down pages", () => {
       renderRoute(<Page />, { path: "/reports/x" });
       await screen.findByRole("table");
       expect(screen.getByRole("button", { name: "Exportar CSV" })).toBeInTheDocument();
-      expect(screen.getByText("Desde")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /^Fechas/ })).toBeInTheDocument();
       expect(englishLeftovers(document.body, ["rep.", "reportName."])).toEqual([]);
     });
 

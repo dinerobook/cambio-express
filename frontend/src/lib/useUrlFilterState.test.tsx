@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, renderHook } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import type { ReactNode } from "react";
 
 import { useUrlFilterState } from "./useUrlFilterState";
@@ -50,6 +50,31 @@ describe("useUrlFilterState", () => {
     });
     expect(result.current.params.q).toBe("bar");
     expect(result.current.page).toBe(1);
+  });
+
+  it("keeps a filter picked while the search was still waiting", () => {
+    const { result } = renderHook(
+      () => useUrlFilterState({ q: "", status: "" }), { wrapper: wrapper("/") },
+    );
+    act(() => { result.current.debounced("q", "ana"); });
+    act(() => { result.current.setParam("status", "Sent"); });
+    act(() => { vi.advanceTimersByTime(300); });
+    expect(result.current.params).toEqual({ q: "ana", status: "Sent" });
+  });
+
+  it("drops a waiting search when the person leaves the list", () => {
+    let where = "";
+    const Here = () => { where = useLocation().search; return null; };
+    const { result, unmount } = renderHook(() => useUrlFilterState({ q: "" }), {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <MemoryRouter initialEntries={["/"]}><Here />{children}</MemoryRouter>
+      ),
+    });
+    act(() => { result.current.debounced("q", "ana"); });
+    unmount();
+    act(() => { vi.advanceTimersByTime(300); });
+    expect(where).toBe("");
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it("setParam clears the key when value is empty", () => {

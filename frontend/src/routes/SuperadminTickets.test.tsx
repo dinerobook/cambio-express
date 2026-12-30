@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
@@ -9,6 +9,7 @@ import { ToastProvider } from "../components/ui";
 import { setLanguage } from "../i18n";
 import { englishLeftovers } from "../test/i18n";
 import { claimTicket, releaseTicket, updateTicket } from "../api/support";
+import { openFilters, pickFilter } from "../test/filters";
 
 // The platform ticket queue: search (debounced, 2-char minimum),
 // store filter and paging all live in the URL and reach the API
@@ -107,7 +108,7 @@ describe("<SuperadminTickets> filters", () => {
   it("the store filter applies at once and resets the page", async () => {
     renderAt("/superadmin/tickets?page=2");
     expect(lastFilters().page).toBe(2);
-    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Store" }), "2");
+    await pickFilter("Store", "2");
     await waitFor(() => expect(lastFilters()).toMatchObject({ store_id: "2", page: 1 }));
     expect(screen.getByText(/120 tickets matching/)).toBeInTheDocument();
   });
@@ -146,8 +147,11 @@ describe("<SuperadminTickets> in Spanish", () => {
     setLanguage("es");
     renderAt();
     expect(screen.getByText("1 ticket en todas las tiendas")).toBeInTheDocument();
-    expect(screen.getByRole("option", { name: "Todas las categorías" })).toBeInTheDocument();
-    expect(screen.getByRole("option", { name: "Todos los estados" })).toBeInTheDocument();
+    const panel = within(await openFilters());
+    expect(panel.getByRole("option", { name: "Todas las categorías" })).toBeInTheDocument();
+    expect(panel.getByRole("option", { name: "Todos los estados" })).toBeInTheDocument();
+    expect(englishLeftovers(document.body, ["saTix.", "support."])).toEqual([]);
+    await userEvent.keyboard("{Escape}");
     expect(screen.getByText("2 nuevos")).toBeInTheDocument();
     expect(screen.getAllByText("En curso").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Reporte de falla").length).toBeGreaterThan(0);

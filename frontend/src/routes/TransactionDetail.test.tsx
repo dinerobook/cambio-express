@@ -8,6 +8,7 @@ import TransactionDetail from "./TransactionDetail";
 import { ApiError } from "../lib/api";
 import { setLanguage } from "../i18n";
 import { englishLeftovers } from "../test/i18n";
+import { visit } from "../lib/places";
 
 // A ticket where the cashier voided a $500 item and then rang a
 // $12 one. The void must be VISIBLE (that is the point of the
@@ -117,6 +118,10 @@ function Here() {
 }
 
 function renderDetail(entries: string[] = ["/transactions/42"]) {
+  for (const [i, entry] of entries.entries()) {
+    const [path, search] = entry.split("?");
+    visit(path, search ? `?${search}` : "", i === 0 ? "start" : "step");
+  }
   const qc = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });

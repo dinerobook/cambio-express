@@ -280,6 +280,12 @@ describe("counts", () => {
 });
 
 
+describe("the help button", () => {
+  it("never covers the end of a page", () => {
+    expect(shellCss).toMatch(/\.app-shell:not\(\.app-shell--desk\) \.app-content \{ padding-bottom: 4\.5rem; \}/);
+  });
+});
+
 describe("phone top bar", () => {
   // A 466px-wide top bar (store name + trial chip + icons) widened
   // every page past a 375px phone screen (2026-10-21).
@@ -292,6 +298,8 @@ describe("phone top bar", () => {
   it("lets the store name give way instead of the screen", () => {
     expect(phone).toMatch(/\.app-topbar > \* \{ flex-shrink: 0; \}/);
     expect(phone).toMatch(/\.app-topbar > \.app-store-chip \{ flex-shrink: 1; \}/);
+    expect(phone).toMatch(/\.app-topbar > \.app-trial-chip \{ flex-shrink: 1; min-width: 0; \}/);
+    expect(shellCss).toMatch(/\.app-trial-chip-text \{[^}]*text-overflow: ellipsis/);
     expect(shellCss).toMatch(/\.app-store-chip-label \{[^}]*text-overflow: ellipsis/);
     expect(shellSrc).toContain('<span className="app-store-chip-label">{label}</span>');
   });
@@ -409,8 +417,12 @@ describe("nothing overflows its box: pills and tables", () => {
       (src.match(/[^{}]*\{[^{}]*radix-popover-content-available[^{}]*\}/g) ?? [])
         .map((rule) => ({ path, rule }))));
     expect(capped.length).toBeGreaterThanOrEqual(3);
-    expect(capped.filter(({ rule }) => !rule.includes("box-sizing: border-box"))
-      .map(({ path }) => path)).toEqual([]);
+    // Every box counts its padding in its width (styles.css), so no
+    // rule goes back to the browser's own way.
+    expect(Object.entries(css).find(([path]) => path.endsWith("/styles.css"))?.[1])
+      .toMatch(/\*, \*::before, \*::after \{\s*box-sizing: border-box;/);
+    expect(Object.entries(css).filter(([, src]) => src.includes("box-sizing: content-box"))
+      .map(([path]) => path)).toEqual([]);
   });
 
   it("titles cards with the kit SectionTitle, never a page's own <h2> class", () => {
@@ -494,6 +506,23 @@ describe("Add opens a popup, not a page", () => {
     }
     expect(pages.length).toBeGreaterThan(0);
     expect(pages.filter((p) => !PAGE_KEPT_ADD_FORMS.has(p))).toEqual([]);
+  });
+});
+
+describe("filters are built into the table", () => {
+  // UI-STANDARDS §7. The check cashing desk's lists have big status
+  // buttons over a fixed window.
+  const DESK = [
+    "components/CheckPartyList.tsx", "routes/BadChecks.tsx",
+    "routes/CheckChecks.tsx", "routes/CheckCompliance.tsx",
+  ].map((f) => `../${f}`);
+
+  it("only the kit's row types into a list's search", () => {
+    const own = Object.entries(sources)
+      .filter(([path, src]) => path !== "../components/ui/FilterBar.tsx"
+        && /\.debounced\("/.test(src))
+      .map(([path]) => path);
+    expect(own.sort()).toEqual(DESK);
   });
 });
 

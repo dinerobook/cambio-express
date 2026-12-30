@@ -11,6 +11,7 @@ import { callsTo, mockFetch, type MockHandler } from "../test/fetchMock";
 import { renderRoute, signInAs } from "../test/renderRoute";
 import { setLanguage } from "../i18n";
 import { englishLeftovers } from "../test/i18n";
+import { pickFilter } from "../test/filters";
 
 // The personal account pages (and the store's referral page). Pinned
 // for each: the server's data renders, a failed load offers a retry,
@@ -146,11 +147,11 @@ describe("AccountActivity", () => {
     renderRoute(<AccountActivity />);
     expect(await screen.findByText("Fee 5 → 6")).toBeInTheDocument();
     expect(screen.getByText("1 event")).toBeInTheDocument();
-    await userEvent.selectOptions(screen.getByLabelText("Target"), "batch");
+    await pickFilter("Target", "batch");
     await vi.waitFor(() => expect(
       calls.some((c) => c.url.searchParams.get("target") === "batch"),
     ).toBe(true));
-    expect(screen.getByRole("button", { name: "Clear" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Remove filter: Target: ACH batch" })).toBeInTheDocument();
   });
 
   it("shows the empty state", async () => {

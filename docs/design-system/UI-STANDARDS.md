@@ -698,9 +698,8 @@ on both sides (BankSync `INVARIANTS.md` → "Matching"):
     its one panel.
   - **Done** keeps the category and the row's one answer ("What it
     is"); a row opens to undo it.
-  - **Search and the account stay on top**; every other filter sits
-    in a kit `<Disclosure>` "More filters", open by itself when one is
-    on. **Sync leads the header**; the rarer tools (check again,
+  - Search and filters are the table's own (§7 "Filters are built into
+    the table"). **Sync leads the header**; the rarer tools (check again,
     possibly counted twice, dismiss before a date, bank rules,
     accounts) sit behind its "⋯" (`<RowActions>`). Money that may be
     counted twice also says so in one line over Needs you and on
@@ -859,7 +858,7 @@ Known shared components, and what they own:
 | `PeriodStepper` (+ `shiftMonth` / `addDaysIso` / `mondayOfIso` / `monthRangeIso` / `formatWeekRange` in `lib/datetime`) | a ← / label / → day, week or month bar, its "Previous month" labels, "Today" button, ← / → key handling, or your own month/week arithmetic |
 | `useStoreSelection` | a hand-rolled "Select all / N of M selected" store picker |
 | `ReportCenterPage` (`components/ReportCenter.tsx`) | a reports landing page with its own list fetch, scope message and load-error card — Reports is one page |
-| `AuditFilterFields` (`components/AuditFilterFields.tsx`) | your own Target / Action selects above an `AuditTable` |
+| `auditFilters()` (`components/auditFilters.ts`) | your own Target / Action filters for an `AuditTable` |
 | `DeskNoStore` (`components/DeskPage.tsx`) | a check cashing page's own "sign in to a store" frame |
 | `CheckPartyList` (`components/CheckPartyList.tsx`) | a check cashing customer / company list page with its own status tabs, search and CSV wiring |
 | `describeAppliedRule` (`lib/bankRules`) | your own "N tagged, N booked, N skipped (day locked)" toast text |
@@ -881,7 +880,8 @@ Known shared components, and what they own:
 | `ConfirmDialog` | `window.confirm` |
 | `ConfirmDelete` | a page's own "Delete this …?" dialog, its busy flag, toast and error. `item` is the row waiting for a yes; a refusal ("2 packs are still in the store") shows inside the dialog, where the person is looking (owner's rule, one Delete everywhere, 2026-12-25) |
 | `ModalActions` | a `.modalActions` CSS class or an inline right-aligned button row inside a popup |
-| `PageCrumbs` (`components/PageCrumbs.tsx`) | a hand-typed `<Breadcrumbs crumbs={[…]}>` trail |
+| `PageCrumbs` (`components/PageCrumbs.tsx`) | a hand-typed `<Breadcrumbs crumbs={[…]}>` trail, or a page's own Back link |
+| `FilterBar` (`components/ui/FilterBar.tsx`; a `<DataTable>` draws it from its own props) | a page's own row of search and filters |
 | `tn("key", n, fmtNumber)` (`i18n`) | `` `${n.toLocaleString()} ${n === 1 ? "x" : "xs"}` `` |
 | `useUnsavedGuard` / `useDirtyBaseline` + `<FormActions guard>` | your own `beforeunload`, "Unsaved changes" label, leave-confirm dialog, baseline-vs-draft compare, or save bar — see "Unsaved changes" in §2 |
 | `CountBadge` (kit) | a page-local red count circle, an `UnreadBadge`, or a badge that sits in the flow and widens its button — it is drawn on top of its parent so the control never changes size, hides at 0 and caps at `max` ("99+", "9+") |
@@ -1070,13 +1070,13 @@ needed if the kit had been checked first.
     `components/ReportDrilldown.tsx` on the kit `<DataTable>`: the
     title and trail, Print (and the BI page's Chart / Table / Both
     `SegmentedControl`) in the header, the KPI tiles, then the table
-    with From / To, the row count and Export CSV in its `toolbar`
-    row. A report page hands `ReportDrilldown` its keys; the BI page
+    with the dates (`<DateRangePicker>` in `tools`), the row count
+    and Export CSV in its own filter row. A report page hands `ReportDrilldown` its keys; the BI page
     fills `ReportDrilldownFrame` from its own endpoint; both share the
     period through `useReportPeriod` (`from` / `to` in the URL). The
     CSV stays the server's file (`/api/v2/…/<slug>.csv` with the same
     period and stores), downloaded by a kit `Button` in
-    `ds-filter-bar__end` — `exportCsv` writes the table's own columns
+    `actions` — `exportCsv` writes the table's own columns
     and is not used here. Never a second drilldown, a raw `<table>`
     or a page-local filter row for a report (owner, 2026-12-03).
     A row that adds up lines (a day of Check deposits or Daily
@@ -1085,31 +1085,32 @@ needed if the kit had been checked first.
     an `<InfoList>` (`ReportDayEntries`, amounts as `InfoRow money`)
     in the table's full-width panel, on a phone card too. The CSV
     then lists each row followed by its lines (owner, 2026-12-12).
-  - **Filter bar — one row of list tools.** A list's search,
-    filters and the table's own actions sit on ONE row, the way
-    premium dashboards do it (researched live, 2026-11-20: Vuexy's
-    user list, shadcn-admin's tasks): search first, then the
-    filters, then the actions on the right. The kit class is
-    `ds-filter-bar` (`components/ui/ui.css`): flex, wraps only when
-    the window is too narrow, the search takes the spare room up to
-    a readable 26rem, every other control keeps a compact 10rem,
-    `ds-filter-bar__end` sits on the right (a count, Export CSV) and
-    `ds-filter-bar__note` is a short status ("Updating…"), a tick
-    (`<Checkbox>`) is as wide as its words, on one line; on a
-    phone the search takes the row and the filters pair up. A list
-    with a `<DataTable>` passes its controls as `toolbar` — the
-    table renders them in that row beside Export CSV and keeps them
-    while the list loads or comes back empty, so a search that
-    matched nothing can be changed. A bar that scopes KPIs above
-    the table (Transactions, Item movement) stays a plain
-    `<div className="ds-filter-bar">` over them, and a list without
-    a table uses the div or `<Card className="ds-filter-bar">`.
-    Never a page's own toolbar CSS, a fixed-column grid, an inline
-    width on the search box, or filters up in the page header. The
-    page header keeps its actions on the title's row: the title
-    takes the spare room and a long subtitle wraps inside it. A
-    page's own buttons ("Add team member", "+ New transfer") go in
+  - **Filters are built into the table** (owner, 2026-12-30: they took
+    "an insane amount of space"). A list hands its `<DataTable>` its
+    `controls` (`useUrlFilterState`, or `useLocalFilters` in a popup or
+    a tab), `search` (the box's placeholder), `filters` and `actions`;
+    the table draws ONE row on its own head: search, one **Filters**
+    button, then `tools` (a date range every reader changes, on a
+    report), the count and Export CSV on the right. The button opens a
+    panel with every filter; each applies at once. A filter that is on
+    shows under the row as a tag ("Status: Sent") that takes it off,
+    and more than one adds "Clear all". A filter is a pick (`any` names
+    "all"), an on / off tick (`type: "tick"`) or a from / to
+    (`type: "dates"`). Nothing on = one row, nothing more. The row
+    stays while the list loads or is empty. A list with no table, or a
+    bar over KPI tiles (Transactions, Item movement), draws the same
+    `<FilterBar>` itself. Never a page's own filter row, a visible
+    label over a filter, "More filters", a Clear button of its own or
+    filters in the page header. Tests use `openFilters()` /
+    `pickFilter()` (`src/test/filters.ts`).
+  - **The page header** keeps its actions on the title's row: the title
+    takes the spare room and a long subtitle wraps inside it. A page's
+    own buttons ("Add team member", "+ New transfer") go in
     `PageHeader actions`, never in a row of their own under it.
+  - **Every box counts its padding in its width** (`border-box` for
+    everything, `styles.css`): never `box-sizing: content-box`, and no
+    rule needs to say `border-box` again. Tabs over a card's content
+    keep the kit's space under them (`.ds-tabs`), never a page's margin.
   - **Import.** A file from another system (a Modisoft price book
     or department list) takes two steps: a **check** that writes
     nothing and shows what would happen (new, updated, already up
@@ -1160,7 +1161,7 @@ needed if the kit had been checked first.
     that finds nothing (404) says the transaction was re-read and leads
     back to the list (`isGone`), never a Retry; the page's "Back to
     transactions" returns to the list as it was left
-    (`useBackToTransactions`). A transaction is listed the moment the
+    (§7b "Going back"). A transaction is listed the moment the
     register sends it, under its own date and time, whatever the day
     close does; while the range reaches today the list asks again every
     30 seconds by itself (`comesIn`, `api/posimport.ts`).
@@ -1256,7 +1257,21 @@ fails on each rule below.
   - a page the sidebar does not list: `<PageCrumbs under="/reports"
     via={[{ label: "Monthly P&L", to: "/monthly" }]} current="Edit" />`.
 
-  The trail replaces "← Back to …" links at the top of a page.
+  Never a page's own "← Back to …" link: `PageCrumbs` draws it.
+- **Going back lands where the person left** (owner, 2026-12-30). A
+  page opened from another starts its trail with "← Back to
+  Transfers": the page they came from, with its search, filters, sort
+  and page number, scrolled to the row they opened, which is marked for
+  a moment. The trail's links do the same. It is all in
+  `lib/places.ts` (kept per person, store and browser tab), fed by
+  `<PlacesHost>`; a page adds nothing. Three things a page must do:
+  a Cancel, or a delete, that returns to a list goes to
+  `leftAt("/transfers")`, never the plain path; a page many places open
+  returns with `cameFrom(…)`; a list keeps its state in the URL
+  (`useUrlFilterState`), or there is nothing to come back to. The
+  sidebar always starts fresh, tabs of one page are not steps, and a
+  form that made a record is skipped. A day book has its own way back
+  to the calendar (`back={false}`).
 - **One name per role.** A built-in role is named by `roleLabel()`
   (`api/roles.ts`) and shown as `<RolePill>` on every screen — "Admin", "Employee",
   "Accountant", "Superadmin", "Staff"; there is no support role (those

@@ -6,6 +6,7 @@ import AdminAuditLog from "./AdminAuditLog";
 import { renderRoute } from "../test/renderRoute";
 import { setLanguage } from "../i18n";
 import { englishLeftovers } from "../test/i18n";
+import { openFilters, pickFilter } from "../test/filters";
 
 // Store audit log: filters, page and rows-per-page drive the query,
 // the shared pager says which rows are showing, and a failed load
@@ -59,7 +60,7 @@ describe("Admin audit log", () => {
 
   it("a filter change returns to page 1", async () => {
     renderRoute(<AdminAuditLog />, { at: "/?page=3" });
-    await userEvent.setup().selectOptions(screen.getByLabelText("Action"), "lock");
+    await pickFilter("Action", "lock");
     await waitFor(() => expect(args()).toEqual([1, "", "lock", "", 50]));
   });
 
@@ -73,8 +74,8 @@ describe("Admin audit log", () => {
   });
 
   it("clears every filter", async () => {
-    renderRoute(<AdminAuditLog />, { at: "/?action=lock&page=2" });
-    await userEvent.setup().click(screen.getByRole("button", { name: "Clear" }));
+    renderRoute(<AdminAuditLog />, { at: "/?action=lock&target=batch&page=2" });
+    await userEvent.setup().click(screen.getByRole("button", { name: "Clear all" }));
     await waitFor(() => expect(args()).toEqual([1, "", "", "", 50]));
   });
 
@@ -103,23 +104,23 @@ describe("Admin audit log in Spanish", () => {
     useAdminAuditLog.mockReturnValue(ok({ rows: [{ ...row, target_label: "Envío #41" }] }));
   });
 
-  it("shows the title, filters, people and rows in Spanish", () => {
+  it("shows the title, filters, people and rows in Spanish", async () => {
     setLanguage("es");
     renderRoute(<AdminAuditLog />);
     expect(screen.getByRole("heading", { name: /Registro de auditoría/ })).toBeInTheDocument();
     expect(screen.getByText("120 eventos")).toBeInTheDocument();
+    await openFilters();
     expect(screen.getByLabelText("Usuario")).toHaveDisplayValue("Cualquiera");
     expect(screen.getByRole("option", { name: "Rosa (Empleado)" })).toBeInTheDocument();
-    expect(within(screen.getByRole("table")).getByText("Actualizar")).toBeInTheDocument();
-    expect(screen.getByText("Actividad reciente")).toBeInTheDocument();
+    expect(within(screen.getByRole("table", { hidden: true })).getByText("Actualizar")).toBeInTheDocument();
     expect(englishLeftovers(document.body, ["audit.", "role."])).toEqual([]);
   });
 
-  it("offers Limpiar once a filter is set", () => {
+  it("says in Spanish which filter is on, and takes it off", async () => {
     setLanguage("es");
     renderRoute(<AdminAuditLog />, { at: "/?action=lock" });
-    expect(screen.getByRole("button", { name: "Limpiar" })).toBeInTheDocument();
-    expect(screen.getByLabelText("Acción")).toHaveDisplayValue("Cerrar");
+    await userEvent.click(screen.getByRole("button", { name: "Quitar el filtro: Acción: Cerrar" }));
+    await waitFor(() => expect(args()).toEqual([1, "", "", "", 50]));
   });
 
   it("an empty filter result says so in Spanish", () => {

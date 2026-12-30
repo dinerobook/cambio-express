@@ -78,9 +78,6 @@ export default function TimeClockPaystub() {
         <Button onClick={() => window.print()} tone="primary">
           {t("paystub.print")}
         </Button>
-        <Button tone="secondary" onClick={() => window.history.back()}>
-          {t("common.back")}
-        </Button>
       </div>
 
       <div className={styles.paystub}>

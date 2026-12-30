@@ -1,5 +1,6 @@
 import {
-  Fragment, useState, type KeyboardEvent, type MouseEvent, type ReactNode,
+  Fragment, useCallback, useEffect, useRef, useState,
+  type KeyboardEvent, type MouseEvent, type ReactNode,
 } from "react";
 
 import { canDo } from "../../lib/access";
@@ -10,9 +11,11 @@ import {
 import { cardLabel, exportTable } from "./dataTableCsv";
 import { apiErrorMessage } from "../../lib/api";
 import { fmtNumber } from "../../lib/formatters";
+import { rowOpened, takeOpenedRow } from "../../lib/places";
 import { useT } from "../../i18n";
 import { Button } from "./Button";
 import { Caret } from "./Caret";
+import { FilterBar, type FilterBarProps } from "./FilterBar";
 import { Pager } from "./Pager";
 import { Table } from "./Table";
 import { TableStates } from "./TableStates";
@@ -135,7 +138,7 @@ export interface DataTablePage {
  * Small tables inside forms (daily-book boxes, receipts, the
  * permission grid) keep the bare ``<Table>``; this is for lists.
  */
-export interface DataTableProps<T> {
+interface TableProps<T> {
   columns: DataColumn<T>[];
   rows: T[] | undefined;
   /** Stable key per row; the index is there for feeds with no id. */
@@ -162,21 +165,23 @@ export interface DataTableProps<T> {
   expandable?: DataTableExpand<T>;
   /** Optional ``<tfoot>`` content (totals rows). */
   footer?: ReactNode;
-  /** Adds the "Export CSV" button above the table. */
+  /** Adds the "Export CSV" button at the top of the table, on the
+   *  right of the search and filters (`controls`, `search`, `filters`,
+   *  `tools`, `actions`: the kit <FilterBar>, drawn as the table's own
+   *  top; UI-STANDARDS §7). They stay put while the list loads or comes
+   *  back empty, so a search that matched nothing can be changed. */
   exportCsv?: DataTableExport<T>;
-  /** The list's search and filters (Fields, controls). They share ONE
-   *  row with Export CSV (`ds-filter-bar`, UI-STANDARDS §7) and stay
-   *  put while the list loads or comes back empty, so a search that
-   *  matched nothing can still be changed. */
-  toolbar?: ReactNode;
 }
 
-export function DataTable<T>({
+export type DataTableProps<T, K extends string = string> =
+  TableProps<T> & Omit<FilterBarProps<K>, "className">;
+
+export function DataTable<T, K extends string = string>({
   columns, rows, rowKey, onRowClick, rowOpens, rowLabel, rowClassName,
   isLoading = false, isError = false, error, onRetry,
   errorMessage, emptyTitle, emptyBody, page, sort, expandable, footer,
-  exportCsv, toolbar,
-}: DataTableProps<T>) {
+  exportCsv, controls, search, searchLabel, filters, tools, actions,
+}: DataTableProps<T, K>) {
   const t = useT();
   const list = rows ?? [];
   const [openKeys, setOpenKeys] = useState<ReadonlySet<string | number>>(() => new Set());
@@ -185,19 +190,40 @@ export function DataTable<T>({
     if (next.has(k)) next.delete(k); else next.add(k);
     return next;
   });
+  // Back from a record: its row is brought into view and marked for a
+  // moment (lib/places.ts), once, when the rows are first here.
+  const [marked, setMarked] = useState<string | null>(null);
+  const looked = useRef(false);
+  const table = columns.map((c) => c.key).join();
+  const rowId = (row: T, index: number) => `${table}:${rowKey(row, index)}`;
+  useEffect(() => {
+    if (looked.current || !onRowClick || !rows?.length) return;
+    looked.current = true;
+    setMarked(takeOpenedRow((id) => rows.some((r, i) => rowId(r, i) === id)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the rows first arrive
+  }, [rows]);
+  const markedRow = useCallback((tr: HTMLTableRowElement | null) => {
+    tr?.scrollIntoView?.({ block: "center" });
+  }, []);
   const showStates = isLoading || isError || list.length === 0;
   const canExport = Boolean(exportCsv && canDo(exportCsv.perm ?? EXPORT_PERM)) && !showStates;
   // The bar is always the first child, so the search box inside it is
   // never remounted (no lost focus) when the list swaps for a state.
-  const bar = (toolbar || canExport) ? (
-    <div className={`ds-filter-bar ${styles.toolbar}`}>
-      {toolbar}
-      {canExport && exportCsv && (
-        <div className="ds-filter-bar__end">
-          <ExportButton spec={exportCsv} columns={columns} rowKey={rowKey} />
-        </div>
+  const hasSearch = controls != null && (search != null || (filters?.length ?? 0) > 0);
+  const bar = (hasSearch || tools || actions || canExport) ? (
+    <FilterBar
+      className={styles.toolbar}
+      controls={controls} search={search} searchLabel={searchLabel}
+      filters={filters} tools={tools}
+      actions={(actions || canExport) && (
+        <>
+          {actions}
+          {canExport && exportCsv && (
+            <ExportButton spec={exportCsv} columns={columns} rowKey={rowKey} />
+          )}
+        </>
       )}
-    </div>
+    />
   ) : null;
   if (showStates) {
     return (
@@ -244,7 +270,11 @@ export function DataTable<T>({
             // that only opens toggles from anywhere on it.
             const clickable = Boolean(onRowClick) && (rowOpens?.(row) ?? true);
             const togglesOnClick = expandable != null && !clickable;
-            const open = () => onRowClick?.(row);
+            const back = marked === rowId(row, index);
+            const open = () => {
+              rowOpened(rowId(row, index));
+              onRowClick?.(row);
+            };
             const onClick = (e: MouseEvent<HTMLTableRowElement>) => {
               // A button, link or field inside the row does its own
               // job; only a click on the row itself opens it.
@@ -262,11 +292,13 @@ export function DataTable<T>({
             const rowClasses = [
               clickable || togglesOnClick ? styles.clickable : "",
               isOpen ? styles.openRow : "",
+              back ? styles.leftHere : "",
               extra ?? "",
             ].join(" ").trim() || undefined;
             return (
               <Fragment key={key}>
               <tr
+                ref={back ? markedRow : undefined}
                 className={rowClasses}
                 {...(clickable ? {
                   role: "button",

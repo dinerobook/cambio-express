@@ -17,6 +17,7 @@ import TransferKindPill from "../components/TransferKindPill";
 import {
   isDebitCard, isPayout, serviceLabel, statusLabel, transferWording,
 } from "../lib/transferKinds";
+import { leftAt } from "../lib/places";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { useT } from "../i18n";
 
@@ -47,7 +48,7 @@ export default function TransferDetail() {
       await deleteTransfer(transferId);
       await queryClient.invalidateQueries({ queryKey: ["transfers"] });
       toast({ message: t("transfer.deleted"), tone: "success" });
-      navigate("/transfers", { replace: true });
+      navigate(leftAt("/transfers"), { replace: true });
     } catch (err) {
       setDeleteError(apiErrorMessage(err, t("transfer.deleteFailed")));
       setDeleting(false);

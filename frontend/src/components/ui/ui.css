@@ -450,91 +450,63 @@
   margin-top: 0.6rem;
 }
 
-/* ── Filter bar: the one row of list tools (UI-STANDARDS §7) ─
- * Search, filters and, in `.ds-filter-bar__end`, the list's own
- * actions (the table's Export CSV, a count). One row while it fits —
- * it wraps only when the window is too narrow, never because a
- * control is wider than it needs to be: the search box takes the
- * spare room up to a readable width, every other control keeps a
- * compact size, and the end group sits on the right. On a phone the
- * search takes the whole row and the filters pair up two by two.
- * The card variant (`<Card className="ds-filter-bar">`) pads itself;
- * inside a table (`<DataTable toolbar>`) it has no padding. */
-.ds-filter-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 0.75rem;
-}
-
-.ds-card.ds-filter-bar {
-  padding: 1rem 1.25rem;
-}
-
-/* A bar at the top of a card keeps the card's rhythm above what follows. */
-.ds-card > .ds-filter-bar:not(:last-child) {
-  margin-bottom: 1rem;
-}
-
-.ds-filter-bar > * {
-  flex: 0 1 10rem;
-  min-width: 8.5rem;
-}
-
-.ds-filter-bar > input[type="search"],
-.ds-filter-bar > :has(input[type="search"]) {
-  flex: 1 1 16rem;
-  min-width: 12rem;
-  max-width: 26rem;
-}
-
-/* A tick among the filters: as wide as its words, on one line, and
- * level with the boxes beside it. */
-.ds-filter-bar > .ds-checkbox {
-  flex: 0 0 auto;
-  align-items: center !important;
-  min-height: 2.5rem;
-  white-space: nowrap;
-}
-
-/* Fields in a row line up: the card's "field under a field" gap is
- * for stacked forms, not a filter row. */
-.ds-filter-bar > .ds-field:not(:first-child) {
-  margin-top: 0;
-}
-
-.ds-filter-bar > .ds-filter-bar__end {
-  flex: 0 0 auto;
-  min-width: 0;
-  margin-left: auto;
+/* ── The trail above a page title, led by "Back to …" ────────── */
+.ds-trail {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: flex-end;
-  gap: 0.5rem;
-}
-
-/* A short status beside the controls ("Updating…", "12 departments"). */
-.ds-filter-bar > .ds-filter-bar__note {
-  flex: 0 0 auto;
+  gap: 0.4rem 0.85rem;
   min-width: 0;
-  align-self: center;
-  color: var(--db-text-muted);
-  font-size: 0.85rem;
 }
 
-@media (max-width: 640px) {
-  /* :where keeps this as light as `> *`, so the search rule below wins. */
-  .ds-filter-bar > :where(:not(.ds-filter-bar__end):not(.ds-filter-bar__note)) {
-    flex: 1 1 calc(50% - 0.375rem);
-    min-width: 0;
-  }
+.ds-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  max-width: 100%;
+  min-height: 2rem;
+  padding: 0.2rem 0.7rem 0.2rem 0.55rem;
+  border: 1px solid var(--db-border);
+  border-radius: 0.5rem;
+  color: var(--db-text);
+  font-size: 0.85rem;
+  font-weight: 500;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
 
-  .ds-filter-bar > input[type="search"],
-  .ds-filter-bar > :has(input[type="search"]) {
-    flex-basis: 100%;
-    max-width: none;
-  }
+.ds-back svg {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ds-back:hover {
+  border-color: var(--db-border-strong);
+  background: var(--db-fill-subtle);
+}
+
+.ds-back:focus-visible {
+  outline: 2px solid var(--db-accent);
+  outline-offset: 2px;
+}
+
+@media (pointer: coarse) {
+  .ds-back { min-height: 2.5rem; }
+}
+
+@media print {
+  .ds-back { display: none; }
+}
+
+/* ── Tabs at the top of a card ─────────────────────────────────
+ * Cards have no gap of their own: the strip keeps its own space from
+ * what the tab shows, whatever that is. */
+.ds-card > .ds-tabs:not(:last-child) {
+  margin-bottom: 1rem;
 }
 
 /* ── A field with its button beside it ──────────────────────

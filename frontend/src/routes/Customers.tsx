@@ -13,10 +13,8 @@ import { useApiErrorToast } from "../lib/useApiErrorToast";
 import { getCurrentIdentity } from "../lib/auth";
 import { maskPhone } from "../lib/format";
 import {
-  InfoTip,
-  Alert, Button, Card, Checkbox, DataTable, Empty, EmptyState, ErrorState, Field,
-  Input, Modal, PageHeader, PageShell, Section, space,
-  Loading,
+  Alert, Button, Card, Checkbox, DataTable, Empty, EmptyState, ErrorState,
+  FilterBar, InfoTip, Loading, Modal, PageHeader, PageShell, Section, space,
   useToast, type DataColumn,
 } from "../components/ui";
 import styles from "./Customers.module.css";
@@ -207,17 +205,10 @@ export default function Customers() {
         />
       )}
 
-      <Card className="ds-filter-bar" style={{ marginBottom: space.lg }}>
-        <Field label={t("transfer.search")}>
-          <Input
-            type="search"
-            value={filters.draft.q ?? q}
-            onChange={(e) => filters.debounced("q", e.target.value)}
-            placeholder={t("customer.searchPlaceholder")}
-          />
-        </Field>
-        {isFetching && <span className="ds-filter-bar__note"><Loading /></span>}
-      </Card>
+      <FilterBar
+        controls={filters} search={t("customer.searchPlaceholder")}
+        tools={isFetching && <span className="ds-muted"><Loading /></span>}
+      />
 
       {isError && (
         <ErrorState

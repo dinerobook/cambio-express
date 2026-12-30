@@ -8,6 +8,7 @@ import Transfers from "./Transfers";
 import { ToastProvider } from "../components/ui";
 import { setCurrentIdentity } from "../lib/auth";
 import { TEST_ADMIN } from "../test/setup";
+import { pickFilter } from "../test/filters";
 
 // Transfers list: filters and page live in the URL, the query sent to
 // the API follows them (search only from 2 characters), each row shows
@@ -153,12 +154,12 @@ describe("Transfers list", () => {
     expect(lastArgs()).toMatchObject({
       status: "Pending", date_from: "2026-10-01", q: "ana", page: 2,
     });
-    expect(screen.getByLabelText("Status")).toHaveValue("Pending");
+    expect(screen.getByRole("button", { name: "Remove filter: Status: Pending" })).toBeInTheDocument();
   });
 
   it("puts a changed status in the URL and returns to page 1", async () => {
     renderPage("/transfers?page=3");
-    await userEvent.setup().selectOptions(screen.getByLabelText("Status"), "Cancelled");
+    await pickFilter("Status", "Cancelled");
     await waitFor(() =>
       expect(screen.getByTestId("search").textContent).toContain("status=Cancelled"));
     expect(screen.getByTestId("search").textContent).not.toContain("page=3");
@@ -237,9 +238,8 @@ describe("Transfers list", () => {
   it("filters by service and by how it was paid, through the URL", async () => {
     renderPage("/transfers?service=Payout&page=2");
     expect(lastArgs()).toMatchObject({ service: "Payout", page: 2 });
-    expect(screen.getByLabelText("Service")).toHaveValue("Payout");
-    const user = userEvent.setup();
-    await user.selectOptions(screen.getByLabelText("Paid by"), "debit_card");
+    expect(screen.getByRole("button", { name: /^Remove filter: Service/ })).toBeInTheDocument();
+    await pickFilter("Paid by", "debit_card");
     await waitFor(() =>
       expect(screen.getByTestId("search").textContent).toContain("paid_by=debit_card"));
     expect(screen.getByTestId("search").textContent).not.toContain("page=2");

@@ -7,6 +7,7 @@ import { mockFetch } from "../test/fetchMock";
 import { renderRoute } from "../test/renderRoute";
 import { setLanguage } from "../i18n";
 import { englishLeftovers } from "../test/i18n";
+import { openFilters, pickFilter } from "../test/filters";
 
 // Transactions → Items: every line sold (Modisoft's item report).
 // The unit it sold at against its regular price, a below-regular
@@ -79,9 +80,9 @@ describe("Transactions — Items", () => {
     renderRoute(<TransactionItems />);
     await screen.findByText("ALANI WATERMELON WAVE");
     expect(calls.at(-1)!.url.searchParams.get("sort")).toBe("time");
-    await user.selectOptions(screen.getByLabelText("Department"), "Lotto (Sell)");
+    await pickFilter("Department", "Lotto (Sell)");
     await waitFor(() => expect(calls.at(-1)!.url.searchParams.get("department")).toBe("4"));
-    await user.selectOptions(screen.getByLabelText("Show"), "Voided");
+    await pickFilter("Show", "Voided");
     await waitFor(() => expect(calls.at(-1)!.url.searchParams.get("show")).toBe("voided"));
     await user.click(screen.getByRole("button", { name: /Amount/ }));
     await waitFor(() => expect(calls.at(-1)!.url.searchParams.get("sort")).toBe("amount"));
@@ -93,10 +94,9 @@ describe("Transactions — Items", () => {
         body: list({ departments: [{ code: "10", name: "Taxable" }, { code: "12", name: "" }] }),
       },
     });
-    const user = userEvent.setup();
     renderRoute(<TransactionItems />);
     await screen.findByText("ALANI WATERMELON WAVE");
-    await user.selectOptions(screen.getByLabelText("Department"), "Dept 12");
+    await pickFilter("Department", "Dept 12");
     await waitFor(() => expect(calls.at(-1)!.url.searchParams.get("department")).toBe("12"));
   });
 
@@ -162,6 +162,7 @@ describe("Transactions — Items", () => {
     const row = (await screen.findByText("ALANI WATERMELON WAVE")).closest("tr")!;
     expect(row).toHaveTextContent("bajo el precio normal");
     expect(screen.getByRole("tab", { name: "Artículos" })).toBeInTheDocument();
+    await openFilters();
     expect(screen.getByLabelText("Mostrar")).toHaveDisplayValue("Todo lo vendido");
     expect(englishLeftovers(document.body, ["posItems.", "posTx."])).toEqual([]);
   });

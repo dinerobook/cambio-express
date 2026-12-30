@@ -529,7 +529,7 @@ export default function StoreBookDay() {
           on screen while a day loads, so stepping through days never
           takes the arrows from under the cursor. */}
       <DayToolbar
-        lead={<PageCrumbs current={formatDayLabel(day)} />}
+        lead={<PageCrumbs back={false} current={formatDayLabel(day)} />}
         trail={
           <>
             <OverShortReadout
