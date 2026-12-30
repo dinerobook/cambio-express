@@ -145,7 +145,9 @@ RBAC_RESOURCE_ACTIONS: dict[str, list[str]] = {
     # "My day" on the dashboard: today's register and
     # transfers. Everyone at a store had it before it was a box.
     "dashboard": ["read"],
-    # The store's numbers on the dashboard: the month, bank, batches.
+    # The store's numbers on the dashboard: totals of sales and
+    # transfers, who is clocked in. Each card's box:
+    # api/Modules/Dashboard/SCENARIOS.md.
     # The store Admin's alone before it was a box.
     "dashboard_overview": ["read"],
     # The Retail Daily book (and Transactions): see it, change it. A

@@ -297,29 +297,35 @@ export const NAV: NavGroup[] = [
     ],
   },
   {
-    // Reports: the Monthly P&L and the tax pack, for people who do
-    // not have the store's numbers on their dashboard (where an Admin
-    // opens them). The MSB and store report centers sit in their
-    // business's group (MSB / Retail). Built for the accountant; since
-    // Accountant is an ordinary store role (owner, 2026-12-08) the
-    // boxes decide: hidden with dashboard_overview.read, and each
-    // page shows with its own box (monthly.read, reports.read).
+    // Reports: the ones that belong to the store and to neither
+    // business (the MSB and store report centers sit in MSB / Retail).
+    // For everyone, the Admin too, each page by its own box
+    // (monthly.read, reports.read): "jis k pass role k ander
+    // permission hongi usko dikhenga" (owner, 2026-12-30).
     title: "Reports",
     roles: STORE_LOGIN_ROLES,
-    hiddenWith: "dashboard_overview.read",
     icon: iconReports(),
     items: [
       {
+        // The money services P&L; a store with none of them has its
+        // profit on the Retail P&L.
         to: "/monthly", label: "Monthly P&L",
         roles: STORE_LOGIN_ROLES,
+        flag: "module_money_services",
         icon: iconRollup(),
         desc: "Profit and loss, month by month.",
       },
       {
         to: "/admin/data-export", label: "Data export",
         roles: STORE_LOGIN_ROLES,
-        icon: iconAudit(),
+        icon: iconDownload(),
         desc: "Year-end tax pack and CSV downloads.",
+      },
+      {
+        to: "/admin/audit-log", label: "Audit log",
+        roles: STORE_LOGIN_ROLES,
+        icon: iconAudit(),
+        desc: "Who changed what at your store.",
       },
     ],
   },
@@ -811,6 +817,17 @@ function iconAudit() {
       <path d="M14 2v6h6" />
       <path d="M9 13h6" />
       <path d="M9 17h4" />
+    </svg>
+  );
+}
+function iconDownload() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"
+      stroke="currentColor" strokeWidth="2" strokeLinecap="round"
+      strokeLinejoin="round">
+      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+      <path d="M7 10l5 5 5-5" />
+      <path d="M12 15V3" />
     </svg>
   );
 }

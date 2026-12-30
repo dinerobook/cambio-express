@@ -1458,6 +1458,15 @@ The owner role and every `/owner/*` page were removed on 2026-12-04
 
 ## Housekeeping (lowest priority)
 
+- **Dashboard: drop what an old open page needed.** A page opened
+  before the one Dashboard went live (2026-12-30) asks
+  `GET /dashboard/summary` without `one=1` and gets `view` and empty
+  lists in place of nulls (`_for_an_old_page`). In a release after that
+  one remove the function, `view`, the `one` parameter (page and tests),
+  rows 18 and 18a of `api/Modules/Dashboard/SCENARIOS.md` with their
+  tests, `NO_CARDS` in the query of `src/api/dashboard.ts` (the test
+  fixture keeps it) and `ABOUT` in `Dashboard.tsx`.
+
 - [ ] **Prune stale `claude/*` branches on GitHub.** ~514
       orphan branches accumulated during the multi-month Flask
       removal + SPA cutover + per-module migration arcs. All have

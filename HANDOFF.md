@@ -271,7 +271,8 @@ doubt, write it here rather than leaving it in chat.
     employee dashboards render sections per enabled module
     (day-close store sales / drawer O-S / department mix) and skip money-services queries entirely when that
     module is off; msb_hybrid stores see the pre-pivot layout
-    unchanged.
+    unchanged. One Dashboard for everybody since 2026-12-30, each card
+    by its own box (`api/Modules/Dashboard/SCENARIOS.md`).
 11. ✅ SHIPPED (PR #870) — module_check_cashing flag (bundle ON
     for every business type, per-store override to hide) gating
     the Returned-checks pages and the check-cashing / hold-fee

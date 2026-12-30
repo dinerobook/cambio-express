@@ -1536,181 +1536,6 @@
         "title": "AdminCreateEntryRequest",
         "type": "object"
       },
-      "AdminDashboard": {
-        "additionalProperties": false,
-        "properties": {
-          "clocked_in": {
-            "items": {
-              "$ref": "#/components/schemas/ClockedInRow"
-            },
-            "title": "Clocked In",
-            "type": "array"
-          },
-          "company_stats": {
-            "items": {
-              "$ref": "#/components/schemas/CompanyStat"
-            },
-            "title": "Company Stats",
-            "type": "array"
-          },
-          "kpis": {
-            "$ref": "#/components/schemas/AdminDashboardKpis"
-          },
-          "modules": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Modules",
-            "type": "array"
-          },
-          "pl_month": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/DashboardPLMonth"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "purchases": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/PurchasesBlock"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "recent_batches": {
-            "items": {
-              "$ref": "#/components/schemas/DashboardBatchRow"
-            },
-            "title": "Recent Batches",
-            "type": "array"
-          },
-          "recent_receipts": {
-            "items": {
-              "$ref": "#/components/schemas/ReceiptRow"
-            },
-            "title": "Recent Receipts",
-            "type": "array"
-          },
-          "recent_transfers": {
-            "items": {
-              "$ref": "#/components/schemas/DashboardTransferRow"
-            },
-            "title": "Recent Transfers",
-            "type": "array"
-          },
-          "register": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/RegisterActivityBlock"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "sales": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/SalesBlock"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "stripe_accounts": {
-            "items": {
-              "$ref": "#/components/schemas/DashboardBankAccount"
-            },
-            "title": "Stripe Accounts",
-            "type": "array"
-          },
-          "today": {
-            "title": "Today",
-            "type": "string"
-          },
-          "top_departments": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/TopDepartments"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "transfers_rollup": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/TransfersRollup"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "view": {
-            "const": "overview",
-            "title": "View",
-            "type": "string"
-          }
-        },
-        "required": [
-          "view",
-          "today",
-          "modules",
-          "top_departments",
-          "sales",
-          "purchases",
-          "clocked_in",
-          "register",
-          "recent_receipts",
-          "transfers_rollup",
-          "pl_month",
-          "kpis",
-          "company_stats",
-          "recent_transfers",
-          "recent_batches",
-          "stripe_accounts"
-        ],
-        "title": "AdminDashboard",
-        "type": "object"
-      },
-      "AdminDashboardKpis": {
-        "additionalProperties": false,
-        "properties": {
-          "pending_ach": {
-            "title": "Pending Ach",
-            "type": "integer"
-          },
-          "today_report_entered": {
-            "title": "Today Report Entered",
-            "type": "boolean"
-          },
-          "today_transfers": {
-            "title": "Today Transfers",
-            "type": "integer"
-          },
-          "total_transfers": {
-            "title": "Total Transfers",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "total_transfers",
-          "today_transfers",
-          "pending_ach",
-          "today_report_entered"
-        ],
-        "title": "AdminDashboardKpis",
-        "type": "object"
-      },
       "AdminUpdateEntryRequest": {
         "additionalProperties": false,
         "description": "Admin-side edit. Every field is optional \u2014 a partial\nPUT leaves omitted fields alone. ``clock_out_at`` may be\nexplicitly set to None (use ``clock_out_at: null`` in JSON)\nto re-open a closed shift; the server distinguishes\n\"not in payload\" from \"set to null\" via ``model_fields_set``.\n\nNotes is replace-not-append (it's an admin override \u2014\ncashier-supplied notes survive only when the admin leaves\nthe field out of the patch).",
@@ -9699,9 +9524,66 @@
         "title": "DashboardBatchRow",
         "type": "object"
       },
+      "DashboardKpis": {
+        "additionalProperties": false,
+        "properties": {
+          "pending_ach": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pending Ach"
+          },
+          "today_report_entered": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Today Report Entered"
+          },
+          "today_transfers": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Today Transfers"
+          },
+          "total_transfers": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Transfers"
+          }
+        },
+        "required": [
+          "total_transfers",
+          "today_transfers",
+          "pending_ach",
+          "today_report_entered"
+        ],
+        "title": "DashboardKpis",
+        "type": "object"
+      },
       "DashboardPLMonth": {
         "additionalProperties": false,
-        "description": "The month's profit tile (the store's numbers view, with the\nMonthly P&L box): the Monthly P&L's figures, or the Retail P&L's at\na store with no money services (``retail``; the income is then its\ngross profit).",
+        "description": "The month's profit tile (the Monthly P&L box): the Monthly P&L's\nfigures, or the Retail P&L's at a store with no money services\n(``retail``; the income is then its gross profit).",
         "properties": {
           "days_entered": {
             "title": "Days Entered",
@@ -9754,6 +9636,234 @@
           "to_reconcile"
         ],
         "title": "DashboardPLMonth",
+        "type": "object"
+      },
+      "DashboardSummaryResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "clocked_in": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ClockedInRow"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clocked In"
+          },
+          "company_stats": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CompanyStat"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Stats"
+          },
+          "kpis": {
+            "$ref": "#/components/schemas/DashboardKpis"
+          },
+          "modules": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Modules",
+            "type": "array"
+          },
+          "pl_month": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DashboardPLMonth"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "purchases": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PurchasesBlock"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recent_batches": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/DashboardBatchRow"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recent Batches"
+          },
+          "recent_receipts": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ReceiptRow"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recent Receipts"
+          },
+          "recent_transfers": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/DashboardTransferRow"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recent Transfers"
+          },
+          "register": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RegisterActivityBlock"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sales": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SalesBlock"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "store_sales": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DaySales"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "stripe_accounts": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/DashboardBankAccount"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stripe Accounts"
+          },
+          "today": {
+            "title": "Today",
+            "type": "string"
+          },
+          "today_transfers": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TodayTransferRow"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Today Transfers"
+          },
+          "top_departments": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TopDepartments"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "totals": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TodayTransferTotals"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "transfers_rollup": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TransfersRollup"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "view": {
+            "enum": [
+              "overview",
+              "day"
+            ],
+            "title": "View",
+            "type": "string"
+          }
+        },
+        "required": [
+          "view",
+          "today",
+          "modules",
+          "pl_month",
+          "sales",
+          "store_sales",
+          "top_departments",
+          "register",
+          "recent_receipts",
+          "purchases",
+          "clocked_in",
+          "stripe_accounts",
+          "transfers_rollup",
+          "kpis",
+          "company_stats",
+          "recent_transfers",
+          "recent_batches",
+          "today_transfers",
+          "totals"
+        ],
+        "title": "DashboardSummaryResponse",
         "type": "object"
       },
       "DashboardTransferRow": {
@@ -12114,68 +12224,6 @@
         "title": "EmployeeCreateRequest",
         "type": "object"
       },
-      "EmployeeDashboard": {
-        "additionalProperties": false,
-        "properties": {
-          "modules": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Modules",
-            "type": "array"
-          },
-          "register": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/RegisterActivityBlock"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "store_sales": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/DaySales"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "today": {
-            "title": "Today",
-            "type": "string"
-          },
-          "today_transfers": {
-            "items": {
-              "$ref": "#/components/schemas/EmployeeTodayRow"
-            },
-            "title": "Today Transfers",
-            "type": "array"
-          },
-          "totals": {
-            "$ref": "#/components/schemas/EmployeeTotals"
-          },
-          "view": {
-            "const": "day",
-            "title": "View",
-            "type": "string"
-          }
-        },
-        "required": [
-          "view",
-          "today",
-          "modules",
-          "store_sales",
-          "register",
-          "today_transfers",
-          "totals"
-        ],
-        "title": "EmployeeDashboard",
-        "type": "object"
-      },
       "EmployeeLinkRequest": {
         "additionalProperties": false,
         "properties": {
@@ -12365,153 +12413,6 @@
           "login"
         ],
         "title": "EmployeeRecord",
-        "type": "object"
-      },
-      "EmployeeTodayRow": {
-        "additionalProperties": false,
-        "properties": {
-          "company": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Company"
-          },
-          "confirm_number": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Confirm Number"
-          },
-          "country": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Country"
-          },
-          "created_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Created At"
-          },
-          "fee": {
-            "title": "Fee",
-            "type": "number"
-          },
-          "id": {
-            "title": "Id",
-            "type": "integer"
-          },
-          "payment_method": {
-            "title": "Payment Method",
-            "type": "string"
-          },
-          "recipient_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Recipient Name"
-          },
-          "send_amount": {
-            "title": "Send Amount",
-            "type": "number"
-          },
-          "sender_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Sender Name"
-          },
-          "service_type": {
-            "title": "Service Type",
-            "type": "string"
-          },
-          "status": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Status"
-          }
-        },
-        "required": [
-          "id",
-          "created_at",
-          "sender_name",
-          "company",
-          "service_type",
-          "payment_method",
-          "send_amount",
-          "fee",
-          "recipient_name",
-          "country",
-          "confirm_number",
-          "status"
-        ],
-        "title": "EmployeeTodayRow",
-        "type": "object"
-      },
-      "EmployeeTotals": {
-        "additionalProperties": false,
-        "properties": {
-          "count": {
-            "title": "Count",
-            "type": "integer"
-          },
-          "fees": {
-            "title": "Fees",
-            "type": "number"
-          },
-          "paid_out": {
-            "title": "Paid Out",
-            "type": "number"
-          },
-          "sent": {
-            "title": "Sent",
-            "type": "number"
-          }
-        },
-        "required": [
-          "sent",
-          "paid_out",
-          "fees",
-          "count"
-        ],
-        "title": "EmployeeTotals",
         "type": "object"
       },
       "EmployeeUpdateRequest": {
@@ -34380,6 +34281,153 @@
         "title": "TimeClockStatusResponse",
         "type": "object"
       },
+      "TodayTransferRow": {
+        "additionalProperties": false,
+        "properties": {
+          "company": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company"
+          },
+          "confirm_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirm Number"
+          },
+          "country": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Country"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "fee": {
+            "title": "Fee",
+            "type": "number"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "payment_method": {
+            "title": "Payment Method",
+            "type": "string"
+          },
+          "recipient_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recipient Name"
+          },
+          "send_amount": {
+            "title": "Send Amount",
+            "type": "number"
+          },
+          "sender_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sender Name"
+          },
+          "service_type": {
+            "title": "Service Type",
+            "type": "string"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          }
+        },
+        "required": [
+          "id",
+          "created_at",
+          "sender_name",
+          "company",
+          "service_type",
+          "payment_method",
+          "send_amount",
+          "fee",
+          "recipient_name",
+          "country",
+          "confirm_number",
+          "status"
+        ],
+        "title": "TodayTransferRow",
+        "type": "object"
+      },
+      "TodayTransferTotals": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "fees": {
+            "title": "Fees",
+            "type": "number"
+          },
+          "paid_out": {
+            "title": "Paid Out",
+            "type": "number"
+          },
+          "sent": {
+            "title": "Sent",
+            "type": "number"
+          }
+        },
+        "required": [
+          "sent",
+          "paid_out",
+          "fees",
+          "count"
+        ],
+        "title": "TodayTransferTotals",
+        "type": "object"
+      },
       "TopCustomersResponse": {
         "additionalProperties": false,
         "properties": {
@@ -55142,9 +55190,19 @@
     },
     "/dashboard/summary": {
       "get": {
-        "description": "The landing payload for /app/dashboard, chosen by box, never\nby the login's role name (owner, 2026-12-08): the store's\nnumbers (``dashboard_overview.read``) or \"my day\"\n(``dashboard.read``). Returns ``{view, ...payload}`` so the SPA\nrenders the matching panel without a second round-trip. Each\nsection inside is gated on its own box too.",
+        "description": "The store's Dashboard, the one page every login opens. Either of\nits boxes opens it (``dashboard.read``, today's work, or\n``dashboard_overview.read``, the store's numbers); each card inside\nasks its own (``_summary``), never the login's role name (owner,\n2026-12-08 and 2026-12-30). ``one`` is how today's page asks; a page\nopened before it existed does not (``_for_an_old_page``).",
         "operationId": "dashboard_summary_dashboard_summary_get",
         "parameters": [
+          {
+            "in": "query",
+            "name": "one",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "One",
+              "type": "boolean"
+            }
+          },
           {
             "in": "header",
             "name": "authorization",
@@ -55183,22 +55241,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "discriminator": {
-                    "mapping": {
-                      "day": "#/components/schemas/EmployeeDashboard",
-                      "overview": "#/components/schemas/AdminDashboard"
-                    },
-                    "propertyName": "view"
-                  },
-                  "oneOf": [
-                    {
-                      "$ref": "#/components/schemas/AdminDashboard"
-                    },
-                    {
-                      "$ref": "#/components/schemas/EmployeeDashboard"
-                    }
-                  ],
-                  "title": "Response 200 Dashboard Summary Dashboard Summary Get"
+                  "$ref": "#/components/schemas/DashboardSummaryResponse"
                 }
               }
             },

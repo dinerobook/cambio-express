@@ -363,7 +363,7 @@ def test_batch_total_leaves_out_a_linked_payout(test_store_id):
             db.session, test_store_id, ["B-PO"]) == {"B-PO": 2}
 
 
-def test_employee_dashboard_totals_split_sent_and_paid_out(
+def test_dashboard_totals_split_sent_and_paid_out(
     client, test_store_id, admin, emp_id,
 ):
     from api.Modules.Admin.Services.store_hours import store_now
@@ -380,16 +380,7 @@ def test_employee_dashboard_totals_split_sent_and_paid_out(
     ):
         assert client.post("/api/v2/transfers", headers=admin,
                            json=body).status_code == 201
-    from api.Modules.Dashboard.Controllers import _employee_summary
-    from api.Modules.Tenancy.Models import User
-    with db_session():
-        admin_user = db.session.query(User).filter_by(
-            store_id=test_store_id, role="admin").first()
-        claims = {"sub": str(admin_user.id), "role": "admin",
-                  "store_id": test_store_id}
-        data = _employee_summary(db.session, test_store_id, claims)
-    if not data["today_transfers"]:
-        pytest.skip("money services module off for the test store")
+    data = client.get("/api/v2/dashboard/summary", headers=admin).json()
     kinds = {(r["service_type"], r["payment_method"]) for r in data["today_transfers"]}
     assert ("Payout", "cash") in kinds
     assert ("Money Transfer", "debit_card") in kinds

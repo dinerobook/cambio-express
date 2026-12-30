@@ -13,10 +13,10 @@ import styles from "./PLMonthTile.module.css";
  *  A store with no money services gets its Retail P&L here instead
  *  (`pl.retail`): the same figures that page shows.
  *
- *  The server sends `pl_month` to store Admins only (Dashboard
- *  `_pl_month_block`); every other role gets null or no key, so the
- *  tile simply does not render. It is the kit `KpiCard`, wider: it
- *  spans two columns where the row has room. */
+ *  The server sends `pl_month` to whoever holds the Monthly P&L's box
+ *  (Dashboard `_pl_month_block`) and null to everyone else, so the tile
+ *  simply does not render. It is the kit `KpiCard`, wider: it spans two
+ *  columns where the row has room. */
 export function PLMonthTile({ pl }: { pl: DashboardPLMonth }) {
   const t = useT();
   const empty = pl.days_entered === 0

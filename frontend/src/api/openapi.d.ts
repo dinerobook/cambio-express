@@ -4408,12 +4408,12 @@ export interface paths {
         };
         /**
          * Dashboard Summary
-         * @description The landing payload for /app/dashboard, chosen by box, never
-         *     by the login's role name (owner, 2026-12-08): the store's
-         *     numbers (``dashboard_overview.read``) or "my day"
-         *     (``dashboard.read``). Returns ``{view, ...payload}`` so the SPA
-         *     renders the matching panel without a second round-trip. Each
-         *     section inside is gated on its own box too.
+         * @description The store's Dashboard, the one page every login opens. Either of
+         *     its boxes opens it (``dashboard.read``, today's work, or
+         *     ``dashboard_overview.read``, the store's numbers); each card inside
+         *     asks its own (``_summary``), never the login's role name (owner,
+         *     2026-12-08 and 2026-12-30). ``one`` is how today's page asks; a page
+         *     opened before it existed does not (``_for_an_old_page``).
          */
         get: operations["dashboard_summary_dashboard_summary_get"];
         put?: never;
@@ -9499,48 +9499,6 @@ export interface components {
             /** Store Employee Id */
             store_employee_id: number;
         };
-        /** AdminDashboard */
-        AdminDashboard: {
-            /** Clocked In */
-            clocked_in: components["schemas"]["ClockedInRow"][];
-            /** Company Stats */
-            company_stats: components["schemas"]["CompanyStat"][];
-            kpis: components["schemas"]["AdminDashboardKpis"];
-            /** Modules */
-            modules: string[];
-            pl_month: components["schemas"]["DashboardPLMonth"] | null;
-            purchases: components["schemas"]["PurchasesBlock"] | null;
-            /** Recent Batches */
-            recent_batches: components["schemas"]["DashboardBatchRow"][];
-            /** Recent Receipts */
-            recent_receipts: components["schemas"]["ReceiptRow"][];
-            /** Recent Transfers */
-            recent_transfers: components["schemas"]["DashboardTransferRow"][];
-            register: components["schemas"]["RegisterActivityBlock"] | null;
-            sales: components["schemas"]["SalesBlock"] | null;
-            /** Stripe Accounts */
-            stripe_accounts: components["schemas"]["DashboardBankAccount"][];
-            /** Today */
-            today: string;
-            top_departments: components["schemas"]["TopDepartments"] | null;
-            transfers_rollup: components["schemas"]["TransfersRollup"] | null;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            view: "overview";
-        };
-        /** AdminDashboardKpis */
-        AdminDashboardKpis: {
-            /** Pending Ach */
-            pending_ach: number;
-            /** Today Report Entered */
-            today_report_entered: boolean;
-            /** Today Transfers */
-            today_transfers: number;
-            /** Total Transfers */
-            total_transfers: number;
-        };
         /**
          * AdminUpdateEntryRequest
          * @description Admin-side edit. Every field is optional — a partial
@@ -13357,12 +13315,22 @@ export interface components {
             /** Variance */
             variance: number;
         };
+        /** DashboardKpis */
+        DashboardKpis: {
+            /** Pending Ach */
+            pending_ach: number | null;
+            /** Today Report Entered */
+            today_report_entered: boolean | null;
+            /** Today Transfers */
+            today_transfers: number | null;
+            /** Total Transfers */
+            total_transfers: number | null;
+        };
         /**
          * DashboardPLMonth
-         * @description The month's profit tile (the store's numbers view, with the
-         *     Monthly P&L box): the Monthly P&L's figures, or the Retail P&L's at
-         *     a store with no money services (``retail``; the income is then its
-         *     gross profit).
+         * @description The month's profit tile (the Monthly P&L box): the Monthly P&L's
+         *     figures, or the Retail P&L's at a store with no money services
+         *     (``retail``; the income is then its gross profit).
          */
         DashboardPLMonth: {
             /** Days Entered */
@@ -13381,6 +13349,41 @@ export interface components {
             total_income: number;
             /** Year */
             year: number;
+        };
+        /** DashboardSummaryResponse */
+        DashboardSummaryResponse: {
+            /** Clocked In */
+            clocked_in: components["schemas"]["ClockedInRow"][] | null;
+            /** Company Stats */
+            company_stats: components["schemas"]["CompanyStat"][] | null;
+            kpis: components["schemas"]["DashboardKpis"];
+            /** Modules */
+            modules: string[];
+            pl_month: components["schemas"]["DashboardPLMonth"] | null;
+            purchases: components["schemas"]["PurchasesBlock"] | null;
+            /** Recent Batches */
+            recent_batches: components["schemas"]["DashboardBatchRow"][] | null;
+            /** Recent Receipts */
+            recent_receipts: components["schemas"]["ReceiptRow"][] | null;
+            /** Recent Transfers */
+            recent_transfers: components["schemas"]["DashboardTransferRow"][] | null;
+            register: components["schemas"]["RegisterActivityBlock"] | null;
+            sales: components["schemas"]["SalesBlock"] | null;
+            store_sales: components["schemas"]["DaySales"] | null;
+            /** Stripe Accounts */
+            stripe_accounts: components["schemas"]["DashboardBankAccount"][] | null;
+            /** Today */
+            today: string;
+            /** Today Transfers */
+            today_transfers: components["schemas"]["TodayTransferRow"][] | null;
+            top_departments: components["schemas"]["TopDepartments"] | null;
+            totals: components["schemas"]["TodayTransferTotals"] | null;
+            transfers_rollup: components["schemas"]["TransfersRollup"] | null;
+            /**
+             * View
+             * @enum {string}
+             */
+            view: "overview" | "day";
         };
         /** DashboardTransferRow */
         DashboardTransferRow: {
@@ -14113,23 +14116,6 @@ export interface components {
             /** Zip Code */
             zip_code?: string | null;
         };
-        /** EmployeeDashboard */
-        EmployeeDashboard: {
-            /** Modules */
-            modules: string[];
-            register: components["schemas"]["RegisterActivityBlock"] | null;
-            store_sales: components["schemas"]["DaySales"] | null;
-            /** Today */
-            today: string;
-            /** Today Transfers */
-            today_transfers: components["schemas"]["EmployeeTodayRow"][];
-            totals: components["schemas"]["EmployeeTotals"];
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            view: "day";
-        };
         /** EmployeeLinkRequest */
         EmployeeLinkRequest: {
             /** User Id */
@@ -14197,44 +14183,6 @@ export interface components {
             state: string;
             /** Zip Code */
             zip_code: string;
-        };
-        /** EmployeeTodayRow */
-        EmployeeTodayRow: {
-            /** Company */
-            company: string | null;
-            /** Confirm Number */
-            confirm_number: string | null;
-            /** Country */
-            country: string | null;
-            /** Created At */
-            created_at: string | null;
-            /** Fee */
-            fee: number;
-            /** Id */
-            id: number;
-            /** Payment Method */
-            payment_method: string;
-            /** Recipient Name */
-            recipient_name: string | null;
-            /** Send Amount */
-            send_amount: number;
-            /** Sender Name */
-            sender_name: string | null;
-            /** Service Type */
-            service_type: string;
-            /** Status */
-            status: string | null;
-        };
-        /** EmployeeTotals */
-        EmployeeTotals: {
-            /** Count */
-            count: number;
-            /** Fees */
-            fees: number;
-            /** Paid Out */
-            paid_out: number;
-            /** Sent */
-            sent: number;
         };
         /**
          * EmployeeUpdateRequest
@@ -23238,6 +23186,44 @@ export interface components {
         TimeClockStatusResponse: {
             /** Open Entries */
             open_entries: components["schemas"]["TimeClockEntryRow"][];
+        };
+        /** TodayTransferRow */
+        TodayTransferRow: {
+            /** Company */
+            company: string | null;
+            /** Confirm Number */
+            confirm_number: string | null;
+            /** Country */
+            country: string | null;
+            /** Created At */
+            created_at: string | null;
+            /** Fee */
+            fee: number;
+            /** Id */
+            id: number;
+            /** Payment Method */
+            payment_method: string;
+            /** Recipient Name */
+            recipient_name: string | null;
+            /** Send Amount */
+            send_amount: number;
+            /** Sender Name */
+            sender_name: string | null;
+            /** Service Type */
+            service_type: string;
+            /** Status */
+            status: string | null;
+        };
+        /** TodayTransferTotals */
+        TodayTransferTotals: {
+            /** Count */
+            count: number;
+            /** Fees */
+            fees: number;
+            /** Paid Out */
+            paid_out: number;
+            /** Sent */
+            sent: number;
         };
         /** TopCustomersResponse */
         TopCustomersResponse: {
@@ -32893,7 +32879,9 @@ export interface operations {
     };
     dashboard_summary_dashboard_summary_get: {
         parameters: {
-            query?: never;
+            query?: {
+                one?: boolean;
+            };
             header?: {
                 authorization?: string | null;
             };
@@ -32910,7 +32898,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AdminDashboard"] | components["schemas"]["EmployeeDashboard"];
+                    "application/json": components["schemas"]["DashboardSummaryResponse"];
                 };
             };
             /** @description Validation Error */

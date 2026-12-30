@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it } from "vitest";
 
@@ -48,15 +48,29 @@ describe("PageCrumbs", () => {
   it("hangs a page the sidebar does not list under the page named", () => {
     expect(
       trailAt(
-        "/monthly/edit",
-        <PageCrumbs under="/reports" via={[{ label: "Monthly P&L", to: "/monthly" }]} current="Categories" />,
+        "/reports/fees",
+        <PageCrumbs under="/transfers" via={[{ label: "Transfer #12", to: "/transfers/12" }]} current="Edit" />,
       ),
     ).toEqual([
       { text: "MSB", href: "/hub/msb" },
-      { text: "MSB reports", href: "/reports" },
-      { text: "Monthly P&L", href: "/monthly" },
-      { text: "Categories", href: null },
+      { text: "Transfers", href: "/transfers" },
+      { text: "Transfer #12", href: "/transfers/12" },
+      { text: "Edit", href: null },
     ]);
+  });
+
+  it("names the Reports pages under Reports", () => {
+    for (const [path, label] of [
+      ["/monthly", "Monthly P&L"], ["/admin/data-export", "Data export"],
+      ["/admin/audit-log", "Audit log"],
+    ]) {
+      expect(trailAt(path, <PageCrumbs />)).toEqual([
+        { text: "Reports", href: "/hub/reports" }, { text: label, href: null },
+      ]);
+      cleanup();
+    }
+    expect(trailAt("/monthly/edit", <PageCrumbs current="Edit" />).map((c) => c.text))
+      .toEqual(["Reports", "Monthly P&L", "Edit"]);
   });
 
   it("shows only the page when the sidebar has no entry for it", () => {

@@ -1267,8 +1267,8 @@ fails on each rule below.
   typed by hand:
   - a sidebar page: `<PageCrumbs />`;
   - a page under one (`/transfers/12`): `<PageCrumbs current="Transfer #12" />`;
-  - a page the sidebar does not list: `<PageCrumbs under="/reports"
-    via={[{ label: "Monthly P&L", to: "/monthly" }]} current="Edit" />`.
+  - a page the sidebar does not list: `<PageCrumbs under="/transfers"
+    via={[{ label: "Transfer #12", to: "/transfers/12" }]} current="Edit" />`.
 
   The trail replaces "← Back to …" links at the top of a page.
 - **One name per role.** A built-in role is named by `roleLabel()`
@@ -1427,7 +1427,7 @@ This is enforced by the kit, not by per-page checks:
   | The work | **MSB**, **Retail** | **Customers**: Users (store logins), Stores |
   | **People** | Employees, Roles & access, Time clock, Payroll, Schedule, Punch credentials | — |
   | **Money** | Bank accounts, Reconcile, Bank rules | Billing |
-  | **Reports** | in MSB and Retail (the accountant's own menu: Monthly P&L, Data export) | — |
+  | **Reports** | Monthly P&L (with Money services), Data export, Audit log; each business's own reports are in MSB and Retail | — |
   | **Setup** | Store settings (General, Money services, Billing, Referrals), Departments, Categories, Chart of accounts, TV display | — |
   | **Account** / **System** | Account: Notifications, My activity, Devices | System: Team (tabs Team, Team roles), Tickets, Audit log, Announcements, Maintenance, Devices |
 
@@ -1505,7 +1505,9 @@ This is enforced by the kit, not by per-page checks:
   book, fuel, transactions, price book, purchases, Retail P&L,
   store reports).
   Each business carries its own report center; the **Reports** group
-  is the accountant's menu (Monthly P&L, Data export). A group shows
+  holds the store's own (Monthly P&L, Data export, Audit log), for
+  whoever holds a page's box, the Admin too (owner, 2026-12-30: "jis k
+  pass role k ander permission hongi usko dikhenga"). A group shows
   only what the store's module switches turn on, so a pure
   money-services store never sees Retail and a gas station's MSB holds
   only its check work. A renamed group keeps its old `/hub/<slug>`
@@ -1645,14 +1647,20 @@ This is enforced by the kit, not by per-page checks:
   for an accountant, the dashboard for whoever holds its box, else the
   first page of the person's own sidebar). A page that shows several downloads
   hides each one the viewer's sign-in would be refused (Data export).
+- **One Dashboard for everybody** (owner, 2026-12-30). One page, one
+  title, one order of cards; each card shows with its own box and its
+  module, never by the role's name or by which other box the person
+  has. Which card asks what: `api/Modules/Dashboard/SCENARIOS.md`. A
+  card that is not theirs is not there: never a 0, "All clear" or
+  "Pending" in its place. With no card at all the page says "Nothing
+  to show yet".
 - **Money figures a role must not see never leave the server.**
   Hiding a tile in the SPA is not the gate: the dashboard builds a
   block only for the people allowed to see it and sends null (or no
   key) to everyone else, and the SPA renders the block only when it
-  arrives. The Monthly P&L tile (`PLMonthTile`, first on the admin
-  dashboard, owner 2026-11-27) is for store Admins who can read the
-  P&L: never employees, custom roles or accountants, even
-  with report rights (`_pl_month_block` in the Dashboard controller).
+  arrives. The Monthly P&L tile (`PLMonthTile`, first on the
+  Dashboard, owner 2026-11-27) is for whoever holds the Monthly P&L's
+  box (`_pl_month_block` in the Dashboard controller).
 - **One store switch.** Whoever may move between stores (an
   accountant whose sign-in is linked to several stores, or a store
   admin or employee who works at several stores) does it
@@ -1874,8 +1882,8 @@ checks on hold, and its server messages), with the kit month calendar
 and day / week / month stepper; transfers (the list, new and edit
 forms, detail page and delete popup, receipt, sender search and
 recent recipients, and their server messages), with the kit's table
-error, retry button, toasts, info tip and row actions; the store and
-employee dashboards, customers and merge, ACH batches, returned checks
+error, retry button, toasts, info tip and row actions; the store's
+Dashboard, customers and merge, ACH batches, returned checks
 and their payments, and the shell pieces every page can show (store
 gate, impersonation bar, command palette, help panel, announcement
 banner, install button, 404, and the rest of the kit); the team pages

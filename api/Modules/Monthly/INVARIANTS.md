@@ -368,9 +368,9 @@ the return-check workflow (for `return_check_gl`) → the stored value.
   either book, no tagged bank row, no return-check activity.
 - `GET /monthly/months` lists saved months AND months with a day in
   either book.
-- The owner P&L roll-up and the admin dashboard's Monthly P&L tile
-  (`pl_month`: income, expenses, net, days entered; store Admins
-  only) call `summarize_monthly`, so they read the same live month.
+- The Dashboard's Monthly P&L tile (`pl_month`: income, expenses,
+  net, days entered; for whoever holds `monthly.read`) calls
+  `summarize_monthly`, so it reads the same live month.
 - `MonthlyRow.days_entered` counts distinct days in either book.
 
 ## Transactions — every dollar, one row (`pl_transactions`)

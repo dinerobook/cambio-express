@@ -165,7 +165,7 @@ export default function AdminDataExport() {
   return (
     <PageShell maxWidth="56rem">
 
-      <PageCrumbs under="/reports" current={navWord("Data export")} />
+      <PageCrumbs />
 
       <PageHeader title={navWord("Data export")} />
 

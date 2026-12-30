@@ -12,10 +12,7 @@ import {
 } from "../components/RegisterActivity";
 
 import {
-  useDashboardSummary,
-  type AdminDashboard,
-  type EmployeeDashboard,
-  type DashboardSummary,
+  useDashboardSummary, type DashboardSummary,
 } from "../api/dashboard";
 import { chartSeries, moneyChartOptions, seriesFill } from "../lib/chartOptions";
 
@@ -27,6 +24,7 @@ import { useStoreInfo } from "../api/account";
 import { AppLink,
   ButtonLink,
   Card,
+  EmptyState,
   ErrorState,
   KpiCard,
   KpiGrid,
@@ -53,16 +51,17 @@ import TransferKindPill from "../components/TransferKindPill";
 import { apiErrorMessage } from "../lib/api";
 import { getCurrentIdentity } from "../lib/auth";
 import { homePathFor } from "../lib/home";
-import { hasPermission } from "../lib/permissions";
 import {
   addDaysIso, formatDateTime, formatShortDate, formatTime, getOpenStatus,
   hourSlotLabels, monthName, weekdayNameLong,
 } from "../lib/datetime";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
 
-// /api/v2/dashboard/summary returns one payload tagged by `view`
-// (the box the person holds); we render the matching panel. Platform
-// logins have their own dashboard and are sent there.
+// One Dashboard for everybody (owner, 2026-12-30). The server sends
+// each card to whoever holds its box and null to everyone else
+// (api/Modules/Dashboard/SCENARIOS.md), so a card here asks one thing:
+// did it arrive. Platform logins have their own dashboard and are sent
+// there.
 export default function Dashboard() {
   const t = useT();
   const identity = getCurrentIdentity();
@@ -92,15 +91,11 @@ export default function Dashboard() {
     return <Navigate to={homePathFor(identity)} replace />;
   }
 
-  // "My day" or the store's numbers: which one comes from the box the
-  // person holds (the payload's `view`), never the role's name.
-  const title = data?.view === "day" ? t("dash.myTitle") : t("dash.title");
-
   return (
     <PageShell>
 
       <PageHeader
-        title={title}
+        title={t("dash.title")}
         actions={openStatus ? (
           <span
             title={
@@ -139,41 +134,45 @@ export default function Dashboard() {
         />
       )}
 
-      {data && <Body summary={data} />}
+      {data && <Cards d={data} />}
     </PageShell>
   );
 }
 
-function Body({ summary }: { summary: DashboardSummary }) {
-  const t = useT();
-  if (summary.view === "overview") return <AdminPanel d={summary} />;
-  if (summary.view === "day") return <EmployeePanel d={summary} />;
-  // A superadmin is sent to /superadmin/dashboard before this
-  // renders; their platform figures live on Platform → Controls.
-  return <ErrorState message={t("dash.unknownRole")} />;
+// What the answer says about itself: everything else in it is a card.
+const ABOUT = new Set(["view", "today", "modules"]);
+
+/** Boxes for the Dashboard and for none of its cards, or a store whose
+ *  register has not sent anything yet. */
+function hasNoCard({ kpis, ...rest }: DashboardSummary): boolean {
+  return Object.values(kpis).every((v) => v === null)
+    && Object.entries(rest).every(([key, v]) => ABOUT.has(key) || v === null);
 }
 
-// ── Admin ─────────────────────────────────────────────────────
-
-function AdminPanel({ d }: { d: AdminDashboard }) {
+function Cards({ d }: { d: DashboardSummary }) {
   const t = useT();
   const month = monthName(Number(d.today.slice(5, 7)), "short");
-  // Module-driven layout (P1-10 → D-1): the dashboard leads with
-  // generic STORE numbers (sales, purchases, labor); each module
-  // contributes its section; money services is one module section
-  // among many, not the headline.
-  const ms = d.modules.includes("module_money_services");
+  // The dashboard leads with the STORE's numbers (sales, purchases,
+  // labor); money services is one section among many, not the headline.
+  const { kpis } = d;
   const hasTrend = d.sales?.trend.some((p) => p.amount > 0) ?? false;
   // A balance has its own date: the bank sync brings transactions, not
   // balances. The tile says the oldest one.
-  const oldestBalance = d.stripe_accounts
+  const accounts = d.stripe_accounts ?? [];
+  const oldestBalance = accounts
     .flatMap((a) => (a.last_balance_as_of ? [a.last_balance_as_of] : [])).sort()[0];
+  const top = d.pl_month || d.sales || d.store_sales || d.purchases
+    || d.clocked_in || accounts.length > 0;
+  const msKpis = Object.values(kpis).some((v) => v !== null);
+  const lists = d.recent_transfers || d.recent_batches || d.stripe_accounts;
+  if (hasNoCard(d)) {
+    return <EmptyState title={t("dash.nothingYetTitle")} body={t("dash.nothingYetBody")} />;
+  }
   return (
     <>
-      <KpiGrid>
-        {/* Store Admins only: the server sends `pl_month` to nobody
-            else (owner, 2026-11-27). First, so the P&L is one click
-            from sign-in. */}
+      {top && <KpiGrid>
+        {/* First, so the P&L is one click from sign-in (owner,
+            2026-11-27). */}
         {d.pl_month && <PLMonthTile pl={d.pl_month} />}
         {d.sales && (
           <>
@@ -199,6 +198,19 @@ function AdminPanel({ d }: { d: AdminDashboard }) {
             />
           </>
         )}
+        {/* For someone without the store's numbers: the last day's
+            sales, never beside the cards above. */}
+        {d.store_sales && (
+          <KpiCard
+            label={t("dash.storeSalesOn", { date: formatShortDate(d.store_sales.date) })}
+            value={fmtMoney2(d.store_sales.amount)}
+            sub={
+              <AppLink to="/store-book" className="ds-link" style={{ color: tokens.accent }}>
+                {t("dash.openDailyBook")}
+              </AppLink>
+            }
+          />
+        )}
         {d.purchases && (
           <KpiCard
             label={t("dash.purchases30")}
@@ -220,7 +232,7 @@ function AdminPanel({ d }: { d: AdminDashboard }) {
             tone={d.purchases.open_count > 0 ? "warning" : "positive"}
           />
         )}
-        {hasPermission("time_clock", "read") && <KpiCard
+        {d.clocked_in && <KpiCard
           label={t("dash.clockedInNow")}
           value={fmtNumber(d.clocked_in.length)}
           sub={
@@ -232,13 +244,13 @@ function AdminPanel({ d }: { d: AdminDashboard }) {
           }
           tone={d.clocked_in.length > 0 ? "positive" : "neutral"}
         />}
-        {d.stripe_accounts.length > 0 && <KpiCard
+        {accounts.length > 0 && <KpiCard
           label={t("dash.bankAccounts")}
-          value={t("dash.nConnected", { n: fmtNumber(d.stripe_accounts.length) })}
+          value={t("dash.nConnected", { n: fmtNumber(accounts.length) })}
           sub={oldestBalance ? t("dash.balanceAsOf", { time: formatDateTime(oldestBalance) }) : "—"}
           tone="positive"
         />}
-      </KpiGrid>
+      </KpiGrid>}
 
       {d.sales && hasTrend && (
         <Section title={t("dash.dailySales14")}>
@@ -269,7 +281,9 @@ function AdminPanel({ d }: { d: AdminDashboard }) {
 
       {/* What the register did (D-4) — receipts, voids, refunds and
           fuel. Its own grid rather than more tiles in the one above:
-          these are register facts, not the store's own ledger. */}
+          these are register facts, not the store's own ledger. A
+          cashier sees them too: the void count on their shift should
+          not need a manager. */}
       <RegisterActivityTiles register={d.register} />
 
       {d.sales?.hourly && (
@@ -327,7 +341,7 @@ function AdminPanel({ d }: { d: AdminDashboard }) {
         </Section>
       )}
 
-      {d.clocked_in.length > 0 && (
+      {d.clocked_in && d.clocked_in.length > 0 && (
         <Section
           title={t("dash.clockedInCount", { count: fmtNumber(d.clocked_in.length) })}
           actions={
@@ -357,7 +371,7 @@ function AdminPanel({ d }: { d: AdminDashboard }) {
         transfers={d.transfers_rollup}
       />
 
-      <RecentReceipts receipts={d.recent_receipts} />
+      {d.recent_receipts && <RecentReceipts receipts={d.recent_receipts} />}
 
       {d.top_departments && (
         <Section title={t("dash.departmentSales", { date: formatShortDate(d.top_departments.date) })}>
@@ -382,41 +396,49 @@ function AdminPanel({ d }: { d: AdminDashboard }) {
         </Section>
       )}
 
-      {ms && (
+      {msKpis && (
       <Section title={t("dash.moneyServices")}>
         <KpiGrid>
-          <KpiCard label={t("dash.totalTransfers")} value={fmtNumber(d.kpis.total_transfers)} sub={t("dash.allTime")} />
-          <KpiCard
-            label={t("dash.todayTransfers")}
-            value={fmtNumber(d.kpis.today_transfers)}
-            sub={formatShortDate(d.today)}
-            tone="positive"
-          />
-          <KpiCard
-            label={t("dash.unreconciledAch")}
-            value={fmtNumber(d.kpis.pending_ach)}
-            sub={d.kpis.pending_ach > 0 ? t("dash.needsAttention") : t("dash.allClear")}
-            tone={d.kpis.pending_ach > 0 ? "negative" : "positive"}
-          />
-          <KpiCard
-            label={t("dash.todayMsbBook")}
-            value={d.kpis.today_report_entered ? t("dash.entered") : t("dash.pending")}
-            sub={
-              <AppLink
-                to={`/daily/edit?date=${d.today}`}
-                className="ds-link"
-                style={{ color: tokens.accent }}
-              >
-                {d.kpis.today_report_entered ? t("dash.editReport") : t("dash.enterNow")}
-              </AppLink>
-            }
-            tone={d.kpis.today_report_entered ? "positive" : "warning"}
-          />
+          {kpis.total_transfers !== null && (
+            <KpiCard label={t("dash.totalTransfers")} value={fmtNumber(kpis.total_transfers)} sub={t("dash.allTime")} />
+          )}
+          {kpis.today_transfers !== null && (
+            <KpiCard
+              label={t("dash.todayTransfers")}
+              value={fmtNumber(kpis.today_transfers)}
+              sub={formatShortDate(d.today)}
+              tone="positive"
+            />
+          )}
+          {kpis.pending_ach !== null && (
+            <KpiCard
+              label={t("dash.unreconciledAch")}
+              value={fmtNumber(kpis.pending_ach)}
+              sub={kpis.pending_ach > 0 ? t("dash.needsAttention") : t("dash.allClear")}
+              tone={kpis.pending_ach > 0 ? "negative" : "positive"}
+            />
+          )}
+          {kpis.today_report_entered !== null && (
+            <KpiCard
+              label={t("dash.todayMsbBook")}
+              value={kpis.today_report_entered ? t("dash.entered") : t("dash.pending")}
+              sub={
+                <AppLink
+                  to={`/daily/edit?date=${d.today}`}
+                  className="ds-link"
+                  style={{ color: tokens.accent }}
+                >
+                  {kpis.today_report_entered ? t("dash.editReport") : t("dash.enterNow")}
+                </AppLink>
+              }
+              tone={kpis.today_report_entered ? "positive" : "warning"}
+            />
+          )}
         </KpiGrid>
       </Section>
       )}
 
-      {ms && (
+      {d.company_stats && (
       <Section title={t("dash.monthByCompany")}>
         <div
           style={{
@@ -457,14 +479,14 @@ function AdminPanel({ d }: { d: AdminDashboard }) {
       </Section>
       )}
 
-      <div
+      {lists && <div
         style={{
           display: "grid",
           gridTemplateColumns: "repeat(auto-fit, minmax(min(360px, 100%), 1fr))",
           gap: space.lg,
         }}
       >
-        {ms && (
+        {d.recent_transfers && (
         <Card>
           <Section
             title={t("dash.recentTransfers")}
@@ -520,8 +542,9 @@ function AdminPanel({ d }: { d: AdminDashboard }) {
         </Card>
         )}
 
+        {(d.recent_batches || d.stripe_accounts) && (
         <div style={{ display: "flex", flexDirection: "column", gap: space.lg }}>
-          {ms && (
+          {d.recent_batches && (
           <Card>
             <Section
               title={t("dash.recentBatches")}
@@ -579,16 +602,16 @@ function AdminPanel({ d }: { d: AdminDashboard }) {
           </Card>
           )}
 
-          {hasPermission("bank_sync", "read") && <Card>
+          {d.stripe_accounts && <Card>
             <Section
               title={t("dash.bankAccounts")}
               actions={<ButtonLink to="/bank" tone="secondary" size="sm">{t("common.viewAll")}</ButtonLink>}
             >
-              {d.stripe_accounts.length === 0 ? (
+              {accounts.length === 0 ? (
                 <Empty>{t("dash.noBank")}</Empty>
               ) : (
                 <div style={{ display: "flex", flexDirection: "column", gap: space.sm }}>
-                  {d.stripe_accounts.map((a) => (
+                  {accounts.map((a) => (
                     <div
                       key={a.id}
                       style={{
@@ -625,44 +648,10 @@ function AdminPanel({ d }: { d: AdminDashboard }) {
             </Section>
           </Card>}
         </div>
-      </div>
-    </>
-  );
-}
-
-// ── Employee ──────────────────────────────────────────────────
-
-function EmployeePanel({ d }: { d: EmployeeDashboard }) {
-  const t = useT();
-  const ms = d.modules.includes("module_money_services");
-  return (
-    <>
-      <KpiGrid>
-        {ms && (
-          <KpiCard
-            label={t("dash.todayTransfers")}
-            value={fmtNumber(d.totals.count)}
-            sub={formatShortDate(d.today)}
-          />
         )}
-        {d.store_sales && (
-          <KpiCard
-            label={t("dash.storeSalesOn", { date: formatShortDate(d.store_sales.date) })}
-            value={fmtMoney2(d.store_sales.amount)}
-            sub={
-              <AppLink to="/store-book" className="ds-link" style={{ color: tokens.accent }}>
-                {t("dash.openDailyBook")}
-              </AppLink>
-            }
-          />
-        )}
-      </KpiGrid>
+      </div>}
 
-      {/* A cashier sees the register's own numbers too — the void
-          count on their shift should not need a manager. */}
-      <RegisterActivityTiles register={d.register} />
-
-      {ms && (
+      {d.today_transfers && (
       <Section
         title={t("dash.todayTransfers")}
         actions={
@@ -752,7 +741,7 @@ function EmployeePanel({ d }: { d: EmployeeDashboard }) {
       </Section>
       )}
 
-      {ms && d.totals.count > 0 && (
+      {d.totals && d.totals.count > 0 && (
         <Card>
           <div
             style={{
