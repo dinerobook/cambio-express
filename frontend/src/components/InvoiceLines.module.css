@@ -22,6 +22,13 @@
   color: var(--db-warning);
 }
 
+/* The picker takes the width it is given: alone in a row it has none. */
+.forAll {
+  flex: 1 1 19rem;
+  min-width: 0;
+  max-width: 28rem;
+}
+
 .start {
   margin-left: auto;
 }
