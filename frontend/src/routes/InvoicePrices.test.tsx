@@ -52,6 +52,7 @@ function open(
     [`PUT ${API}/invoices/5`]: {
       body: {
         invoice, items_cost_updated: 0, prices_to_check: 0, prices_changed: 0,
+        prices_at_register: 0,
         verified_now: false, ...saved,
       },
     },
@@ -516,14 +517,18 @@ describe("InvoicePrices: the whole invoice", () => {
     expect(sums()).toHaveTextContent(/\$86\.40.*\$108\.00/);
   });
 
-  it("after Verify it says which prices to type at the register", async () => {
-    open([{}], { paper_total: 86.4 }, { prices_changed: 1, prices_to_check: 0, verified_now: true });
+  it.each([
+    ["has sold it: they are listed", 1], ["never had it: nothing to open", 0],
+  ])("after Verify it says which prices to type at the register, which %s", async (_how, listedThere) => {
+    open([{}], { paper_total: 86.4 }, {
+      prices_changed: 1, prices_at_register: listedThere, verified_now: true,
+    });
     await ready();
     typed(box("Retail price"), "2.29");
     await userEvent.click(button("Save and verify"));
     expect(await screen.findByText(/1 item has a new price\. Change it at the register too\./))
       .toBeInTheDocument();
-    expect(button("Check them")).toBeInTheDocument();
+    expect(screen.queryAllByRole("button", { name: "Check them" })).toHaveLength(listedThere);
   });
 
   it("reads in Spanish", async () => {

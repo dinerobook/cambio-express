@@ -465,8 +465,10 @@ describe("what the customer pays", () => {
       .toEqual([[false, 1.99], [false, 1.99]]);
     const dearer = withPrice(lines, lines[0], 2.49);
     expect(asCameIn(dearer, dearer[1]).map((l) => lineBody(l).new_price)).toEqual([2.49, 2.49]);
-    // Alone, it has the one typed for it.
+    // Alone, it has the one typed for it, whatever else goes back.
     expect(asCameIn([back], back).map(priceNow)).toEqual([12]);
+    const other = { ...inGroup(22, "Lemon 20oz"), sentBack: true, price: 9 };
+    expect(asCameIn([other, back], back).map(priceNow)).toEqual([9, 12]);
   });
 
   it("one that is in the stock already is so when it is scanned again", () => {

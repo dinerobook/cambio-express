@@ -241,7 +241,7 @@ Verify, and never by itself.
 | An older invoice typed late | The cost of today stays, the price typed is today's. It was typed beside the old cost: worse beside today's, it is under Prices to check, and the message after Verify counts it | `test_a_price_on_an_older_invoice` `test_an_older_invoice_says_a_price_beside_its_own_cost` |
 | Verified | Decided: not under Prices to check for the cost. Under "Change these at the register" until the register sells at it | `test_a_price_typed_on_the_invoice_is_the_items_at_verify` |
 | Verify is refused (no case size, a question about the count) | No price changed | `test_a_refused_verify_changes_no_price` |
-| The page after Verify | Says how many prices changed and that the register needs them too | `InvoicePrices: after Verify it says which prices to type at the register` |
+| The page after Verify | Says how many prices changed and that the register needs them too; "Check them" only when Prices to check has one of them, or a cost that went up | `InvoicePrices: after Verify it says which prices to type at the register, which %s` `test_a_price_typed_on_the_invoice_is_the_items_at_verify` `test_the_price_of_a_group_is_every_items` |
 | Without the Price book Edit box | Price and margin to read. What is sent is not taken; one typed by who may stays and counts at Verify | `test_who_may_not_change_prices_changes_none` `InvoicePrices: who may not change prices reads them` |
 | Without the Price book box at all | The same; a new item is priced all the same | `test_a_new_item_is_priced_by_who_verifies` |
 | The item is deleted while it waits | A new item again, at the price typed | `test_a_deleted_item_comes_back_at_the_price_typed` |

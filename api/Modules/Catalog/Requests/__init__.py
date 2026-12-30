@@ -795,6 +795,9 @@ class InvoiceResponse(BaseModel):
     # How many items got the retail price typed on it: the register
     # needs it too.
     prices_changed: int
+    # How many of those the register has sold at another price: they
+    # are listed under Prices to check until it sells them at this one.
+    prices_at_register: int
 
 
 class InvoiceTabCounts(BaseModel):

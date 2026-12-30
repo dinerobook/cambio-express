@@ -97,6 +97,14 @@ def count_costs_up(db: Session, store_id: int) -> int:
     return singles + len(groups)
 
 
+def asks_another(item: PriceBookItem) -> bool:
+    """The register has sold it, last at another price."""
+    return (
+        not item.price_required and item.register_price_at is not None
+        and item.register_price_cents != item.price_cents
+    )
+
+
 def at_the_register(
     db: Session, store_id: int,
 ) -> list[tuple[PriceBookItem, int]]:
@@ -167,6 +175,6 @@ def decide_price(
 
 
 __all__ = [
-    "CostUp", "at_the_register", "costs_up", "count_costs_up",
+    "CostUp", "asks_another", "at_the_register", "costs_up", "count_costs_up",
     "decide_price", "look_at",
 ]

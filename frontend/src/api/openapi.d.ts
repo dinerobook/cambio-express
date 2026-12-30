@@ -15318,6 +15318,8 @@ export interface components {
             invoice: components["schemas"]["InvoiceDetail"];
             /** Items Cost Updated */
             items_cost_updated: number;
+            /** Prices At Register */
+            prices_at_register: number;
             /** Prices Changed */
             prices_changed: number;
             /** Prices To Check */

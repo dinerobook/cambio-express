@@ -87,7 +87,7 @@ const loaded = (invoice: InvoiceDetail | undefined, over = {}) => ({
 });
 const answer = (over: Partial<InvoiceDetail> = {}, more = {}) => ({
   invoice: invoiceDetail(over), items_cost_updated: 0, prices_to_check: 0,
-  prices_changed: 0,
+  prices_changed: 0, prices_at_register: 0,
   verified_now: false, ...more,
 });
 

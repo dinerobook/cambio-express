@@ -58,7 +58,7 @@ from api.Modules.Catalog.Services.invoices import (
     INVOICE_TABS, Saved, create_invoice, delete_invoice, invoices_query,
     live_invoice, tab_counts, update_invoice,
 )
-from api.Modules.Catalog.Services.price_checks import look_at
+from api.Modules.Catalog.Services.price_checks import asks_another, look_at
 from api.Modules.StoreBook.Services.cash_purchases import audit_followed
 
 router = APIRouter(prefix="/catalog", tags=["catalog"])
@@ -170,6 +170,10 @@ def _answer(db: Session, saved: Saved) -> InvoiceResponse:
             for item in changed if look_at(item)
         }),
         prices_changed=len(saved.prices_changed),
+        prices_at_register=sum(
+            item.id in saved.prices_changed and asks_another(item)
+            for item in changed
+        ),
     )
 
 

@@ -423,7 +423,10 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
   /** What the save did, on the list it goes back to. */
   function say(
     counts: boolean, verify: boolean,
-    { prices_to_check: toCheck, prices_changed: changed }: InvoiceSaved,
+    {
+      prices_to_check: toCheck, prices_changed: changed,
+      prices_at_register: atRegister,
+    }: InvoiceSaved,
   ) {
     if (!verify) {
       toast({
@@ -435,7 +438,9 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
     }
     const units = goingIn.filter((l) => !l.sentBack)
       .reduce((sum, l) => sum + pieces(l), 0);
-    const mayCheck = toCheck + changed > 0 && hasPermission("catalog", "update");
+    // The page it opens lists these two; a price the register never had
+    // is on neither list.
+    const mayCheck = toCheck + atRegister > 0 && hasPermission("catalog", "update");
     toast({
       message: [
         t("invForm.verifiedNow"),

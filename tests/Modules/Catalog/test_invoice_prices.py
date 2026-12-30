@@ -210,6 +210,7 @@ def test_a_price_typed_on_the_invoice_is_the_items_at_verify(
     assert _price(client, h, cola) == 2             # saved, not verified
     saved = _call(client, h, "put", f"/invoices/{bill['id']}", verify=True)
     assert (saved["prices_changed"], saved["prices_to_check"]) == (1, 0)
+    assert saved["prices_at_register"] == 1
     line = saved["invoice"]["lines"][0]
     assert (line["new_price"], line["item_price"]) == (None, 2.29)
     now = _item(client, h, cola)
@@ -234,7 +235,9 @@ def test_the_price_of_a_group_is_every_items(client, h, vendor, day):
                   lines=[_line(cola, 1, 1.8, new_price=2.29)])
     line = saved["invoice"]["lines"][0]
     assert line["item_price_group_name"] == "20 oz soda"
-    assert saved["prices_changed"] == 2
+    # The register never sold one: on no list of what to change there.
+    assert (saved["prices_changed"], saved["prices_at_register"]) == (2, 0)
+    assert _checks(client, h) == ([], [])
     assert [_price(client, h, i) for i in (cola, lime, water)] == [2.29, 2.29, 2]
 
 
