@@ -555,7 +555,7 @@ describe("what the customer pays", () => {
           if (lines.length === 0) typed = 0;
           undos.push((now) => {
             const stayed = now.some((l) => before.some((b) => b.key === l.key));
-            if (!stayed) typed = typed || was;
+            if (!stayed) typed = was || typed;
             return putBack(now, before, [any], place);
           });
         } else if (what === 6 && undos.length > 0) {
@@ -587,15 +587,26 @@ describe("what the customer pays", () => {
         ]));
         expect(lines.map((l) => lineBody(l).new_price), story)
           .toEqual(lines.map((l) => (asksPrice(l) && typed ? typed : null)));
+        // The foot: goods that go back are off at the group's new price.
+        const goesIn = asked().length > 0 ? typed : 0;
+        const retail = lines.reduce((sum, l) => {
+          const own = OWN[l.itemId!] ?? 0;
+          const sells = own > 0 && !l.counted ? goesIn || own : own;
+          return sum + (l.sentBack ? -1 : 1) * 24 * Number(l.quantity) * sells;
+        }, 0);
+        expect(invoiceSums(lines)?.retail ?? 0, story).toBeCloseTo(retail, 2);
       }
     }
   });
 
   it("a new item is one, with one name and price, whatever is done in whatever order", () => {
+    // The register sold it, under a name of its own.
+    const SOLD = { name: "SPRK 16", price: 8.99 };
+    const spark = unknown({ register_item: { ...SOLD, department_id: null } });
     for (let seed = 1; seed <= 300; seed += 1) {
       const pick = picker(seed);
       let lines: LineDraft[] = [];
-      let is = { name: "", price: 0 };
+      let is = SOLD;
       const undos: Undo[] = [];
       const did: string[] = [];
       for (let step = 0; step < 20; step += 1) {
@@ -603,7 +614,7 @@ describe("what the customer pays", () => {
         const what = any ? pick(7) : 0;
         if (what <= 1) {
           did.push("scan");
-          lines = addScan(lines, unknown(), pick(2) === 0);
+          lines = addScan(lines, spark, pick(2) === 0);
         } else if (what === 2) {
           const price = pick(4);
           did.push(`type the price ${price}`);
@@ -618,10 +629,10 @@ describe("what the customer pays", () => {
           did.push("remove");
           const [before, place, was] = [lines, lines.indexOf(any), is];
           lines = lines.filter((l) => l !== any);
-          if (lines.length === 0) is = { name: "", price: 0 };
+          if (lines.length === 0) is = SOLD;
           undos.push((now) => {
             if (!now.some((l) => before.some((b) => b.key === l.key))) {
-              is = { name: is.name || was.name, price: is.price || was.price };
+              is = { name: was.name || is.name, price: was.price || is.price };
             }
             return putBack(now, before, [any], place);
           });
@@ -630,7 +641,7 @@ describe("what the customer pays", () => {
           [lines] = undos.splice(pick(undos.length), 1).map((back) => back(lines));
         } else if (what === 6) {
           did.push("scan with the cursor in its price");
-          lines = addScan(asItWas(withPrice(lines, any, 7), any), unknown(), false);
+          lines = addScan(asItWas(withPrice(lines, any, 7), any), spark, false);
         }
         expect(lines.map((l) => ({ name: l.name, price: l.price })),
           `seed ${seed}: ${did.join(", ")}`).toEqual(lines.map(() => is));
@@ -707,6 +718,9 @@ describe("what an invoice comes to", () => {
       withTotal(chargeLine(false), 5), withTotal(chargeLine(false, true), 20),
     ];
     expect(invoiceSums(all)).toMatchObject({ cost: 20.4, retail: 47.76, left: 0 });
+    // One came in at a new price and one went back: nothing is sold.
+    const swap = addScan(addScan([], colaScan, false), colaScan, true);
+    expect(invoiceSums(withPrice(swap, swap[1], 2.49))).toMatchObject({ cost: 0, retail: 0 });
     // The discount is in the cost, the price typed in the retail.
     const typed = { ...withDiscount(goods[0], 2.4), price: 2 };
     expect(invoiceSums([typed])).toMatchObject({ cost: 36, retail: 96, margin: 62.5 });

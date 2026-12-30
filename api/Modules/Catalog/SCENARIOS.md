@@ -226,9 +226,9 @@ Verify, and never by itself.
 | A price is saved for a group, and the register sells one of them at it before Verify | The others of the group still get it at Verify, and the line says so | `InvoicePrices: saved for the group, then sold at it: the others still get it` `test_a_group_price_the_register_gave_one_of_them_meanwhile` |
 | Two items with a saved price each are made one group before the invoice is opened again | One price, the last one, as at Verify | `invoiceLines: two prices saved before the two were one group: the last, as at Verify` |
 | One of the group is in the stock already, or goes back, and the cursor is in its boxes when something is scanned | It shows its own price; the new one of the group stays | `InvoicePrices: a scan with the cursor on one %s leaves the new price of its group` `InvoicePrices: one in the stock keeps its own price beside a new one of its group` |
-| A new item is on two lines (received, sent back); one is taken off, its name or price typed on the other, then Undo | One item: what was typed last | `invoiceLines: a new item is one, with one name and price, whatever is done in whatever order` |
+| A new item is on two lines (received, sent back); one is taken off, its name or price typed on the other, then Undo | One item: what stands on the line that stayed. None stayed, it was scanned again and the register has a name for it: what was typed before it was taken off | `invoiceLines: a new item is one, with one name and price, whatever is done in whatever order` |
 | There a box is typed back key by key, or its margin typed and emptied, while a new price stands for the group | What the box said when the cursor came in, on every line of the group | `InvoicePrices: %s by keys leaves the new price of the group` |
-| A line is taken off, something else happens (a scan of the same item, of its group or of another one, a price on another item), then Undo | The line comes back with the price typed on it, for the whole group; was another one typed or taken off for the group since, that one | `InvoicePrices: taken off, the price now %s and Undo: one price for the group` `invoiceLines: taken off, then %s and Undo: the price typed stays` |
+| A line is taken off, something else happens (a scan of the same item, of its group or of another one, a price on another item), then Undo | The line comes back with the price typed on it, for the whole group; did a line of the group stay, that one has the last word | `InvoicePrices: taken off, the price now %s and Undo: one price for the group` `invoiceLines: taken off, then %s and Undo: the price typed stays` |
 | Any of these one after the other: a price typed, emptied, typed back, a line taken off and put back, scanned, sent back and received after all, saved and opened again | One new price for the group at any time, or none | `invoiceLines: a price group has one new price or none, whatever is done in whatever order` `invoiceLines: a new item made one of the group meanwhile has the group's new price` |
 | No cost on the line yet | The margin box waits and says for what | `InvoicePrices: without a cost there is no margin to type` |
 | The item is in a price group | Every item of the group, said before with how many | `test_the_price_of_a_group_is_every_items` `InvoicePrices: a price group is one price, on all its lines` |
@@ -253,7 +253,7 @@ Verify, and never by itself.
 | The page after Verify | Says how many prices changed and that the register needs them too; "Check them" only when Prices to check has one of them, or a cost that went up | `InvoicePrices: after Verify it says which prices to type at the register, which %s` `test_a_price_typed_on_the_invoice_is_the_items_at_verify` `test_the_price_of_a_group_is_every_items` |
 | Without the Price book Edit box | Price and margin to read. What is sent is not taken; one typed by who may stays and counts at Verify | `test_who_may_not_change_prices_changes_none` `InvoicePrices: who may not change prices reads them` |
 | Without the Price book box at all | The same; a new item is priced all the same | `test_a_new_item_is_priced_by_who_verifies` |
-| The item is deleted while it waits | A new item again, at the price typed | `test_a_deleted_item_comes_back_at_the_price_typed` |
+| The item is deleted while it waits | A new item again, at the price typed, also on a line that sends some of it back | `test_a_deleted_item_comes_back_at_the_price_typed` `test_a_deleted_item_that_also_goes_back_has_one_price` |
 | A new code somebody made an item of meanwhile | Its price is the price book's, not the line's | `test_a_new_code_that_became_an_item_keeps_that_price` |
 | Deleted invoice, before Verify and after | No price changed; the price stays | `test_a_deleted_invoice_and_its_prices` |
 | Who changed it | "Purchase invoice" in the price history, with the name | `test_a_price_typed_on_the_invoice_is_the_items_at_verify` |
@@ -265,7 +265,7 @@ Verify, and never by itself.
 |---|---|---|
 | Goods with prices | Total cost, Total retail and the margin of the invoice under the lines | `invoiceLines: an invoice says what its goods sell for` `InvoicePrices: the foot says the cost, the retail and the margin` |
 | Delivery, deposits, things for store use, tax | In none of the three | `invoiceLines: an invoice says what its goods sell for` |
-| Goods sent back | Off both | `invoiceLines: an invoice says what its goods sell for` |
+| Goods sent back | Off both, at the new price of the item or its group when one is typed | `invoiceLines: an invoice says what its goods sell for` |
 | An item without a price or a cost here, or one the cashier prices | Left out of both, and said how many | `invoiceLines: goods with no price yet are left out of both` |
 | No goods | Nothing to say | `invoiceLines: an invoice of a delivery alone says nothing` |
 

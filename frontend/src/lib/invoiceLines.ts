@@ -286,9 +286,9 @@ export const asItWas = (lines: LineDraft[], was: LineDraft): LineDraft[] =>
   say(lines.map((l) => (l.key === was.key ? was : l)), was, saidOnce(was));
 
 /** Undo: these lines (`gone`) as they were, in their place if they are
- *  still there, else at `at`. `before` = the list they went from. What is
- *  said on a line that stayed since then stands; on one that came later,
- *  what was typed there, else what these had. */
+ *  still there, else at `at`. `before` = the list they went from. A line
+ *  of theirs that stayed has the last word on what is said once. One that
+ *  came later does not: a scan fills in what the register calls it. */
 export function putBack(
   lines: LineDraft[], before: LineDraft[], gone: LineDraft[], at: number,
 ): LineDraft[] {
@@ -298,10 +298,10 @@ export function putBack(
   return gone.reduce((cur, g) => {
     const others = lines.filter((l) => !isGone(l) && onePrice(l, g));
     if (others.length === 0) return cur;
-    const [theirs, its] = [saidOnce(others[0]), saidOnce(g)];
+    const theirs = saidOnce(others[0]);
     const stayed = others.some((l) => before.some((b) => b.key === l.key));
     return say(cur, g, stayed ? theirs : {
-      ...its, ...Object.fromEntries(Object.entries(theirs).filter(([, v]) => v)),
+      ...theirs, ...Object.fromEntries(Object.entries(saidOnce(g)).filter(([, v]) => v)),
     });
   }, [...rest.slice(0, at), ...lost, ...rest.slice(at)]);
 }
@@ -337,6 +337,14 @@ export function priceToKeep(
     : { margin, isGoal: line.book.goal != null, price };
 }
 
+/** What one of a line's sells for once this is verified. Goods that go
+ *  back show no price, and theirs is the new one of their group too. */
+function sellsAt(line: LineDraft, lines: LineDraft[]): number {
+  const goesWith = line.sentBack && !line.counted && line.book.price != null
+    && lines.find((l) => isPriced(l) && onePrice(l, line));
+  return goesWith ? goesWith.price : priceNow(line);
+}
+
 /** What the goods of an invoice cost and sell for. Delivery, a deposit
  *  and what the store uses itself are not sold; goods with no cost or no
  *  price are in neither (`left`: how many). A free case beside a paid
@@ -349,7 +357,7 @@ export function invoiceSums(lines: LineDraft[]): {
   const costs = costsOfOne(lines);
   let cost = 0, retail = 0, left = 0;
   for (const line of goods) {
-    const sells = pieces(line) * priceNow(line);
+    const sells = pieces(line) * sellsAt(line, lines);
     if (!(sells > 0) || (!(line.cost > 0) && costs.get(line.key) == null)) left += 1;
     else {
       cost += lineAmount(line);

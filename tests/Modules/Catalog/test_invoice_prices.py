@@ -562,6 +562,16 @@ def test_a_deleted_item_comes_back_at_the_price_typed(client, h, vendor, day):
     assert [_price(client, h, {"id": x["item_id"]}) for x in done["lines"]] == [2.29, 2]
 
 
+def test_a_deleted_item_that_also_goes_back_has_one_price(client, h, vendor, day):
+    cola = _add(client, h, "1")
+    bill = _new(client, h, vendor, day(), _line(cola, 2, 1.5, new_price=2.29),
+                _line(cola, 1, 1.5, is_return=True))
+    _call(client, h, "delete", f"/items/{cola['id']}")
+    read = _call(client, h, "get", f"/invoices/{bill['id']}")["invoice"]
+    assert [(x["is_return"], x["new_price"]) for x in read["lines"]] == [
+        (False, 2.29), (True, 2.29)]
+
+
 def test_a_new_code_that_became_an_item_keeps_that_price(client, h, vendor, day):
     line = _new_line("99999", "Gum", 1.29)
     one = _new(client, h, vendor, day(), line)
