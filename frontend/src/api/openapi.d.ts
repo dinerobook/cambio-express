@@ -3345,7 +3345,8 @@ export interface paths {
         /** Lookup Product Route */
         get: operations["lookup_product_route_catalog_products_lookup_get"];
         put?: never;
-        post?: never;
+        /** Lookup Products Route */
+        post: operations["lookup_products_route_catalog_products_lookup_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -19916,6 +19917,31 @@ export interface components {
             product: components["schemas"]["UniversalProductRow"] | null;
             register_item: components["schemas"]["RegisterItemRow"] | null;
         };
+        /**
+         * ScanLookupsRequest
+         * @description Everything that was scanned for one invoice, asked in one go.
+         */
+        ScanLookupsRequest: {
+            /** Codes */
+            codes: components["schemas"]["ScannedCode"][];
+            /** Vendor Id */
+            vendor_id?: number | null;
+        };
+        /** ScanLookupsResponse */
+        ScanLookupsResponse: {
+            /** Found */
+            found: components["schemas"]["ScanLookupResponse"][];
+        };
+        /** ScannedCode */
+        ScannedCode: {
+            /**
+             * By Hand
+             * @default false
+             */
+            by_hand: boolean;
+            /** Code */
+            code: string;
+        };
         /** SectionTotalsResponse */
         SectionTotalsResponse: {
             /** Amount */
@@ -30457,6 +30483,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ScanLookupResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    lookup_products_route_catalog_products_lookup_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScanLookupsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScanLookupsResponse"];
                 };
             };
             /** @description Validation Error */

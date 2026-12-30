@@ -13,7 +13,7 @@
 from __future__ import annotations
 
 import re
-from typing import Any
+from typing import Any, Iterable
 
 from sqlalchemy import func
 from sqlalchemy.orm import Query, Session, selectinload
@@ -56,6 +56,28 @@ ITEM_SORT_COLUMNS: dict[str, Any] = {
 }
 
 
+# What an item's row says that stands in another table.
+_NAMES = (
+    selectinload(PriceBookItem.department),
+    selectinload(PriceBookItem.vendor),
+    selectinload(PriceBookItem.category),
+    selectinload(PriceBookItem.price_group),
+    selectinload(PriceBookItem.linked_item),
+    selectinload(PriceBookItem.pack_of),
+)
+_CHUNK = 500
+
+
+def read_names(db: Session, items: Iterable[PriceBookItem]) -> None:
+    """Their departments, vendors and the rest of ``_NAMES`` in a query
+    each, for items that were found in some other way."""
+    ids = sorted({int(item.id) for item in items})
+    for i in range(0, len(ids), _CHUNK):
+        db.query(PriceBookItem).options(*_NAMES).filter(
+            PriceBookItem.id.in_(ids[i:i + _CHUNK]),
+        ).all()
+
+
 def items_query(
     db: Session,
     store_id: int,
@@ -73,14 +95,7 @@ def items_query(
     ways an operator actually looks an item up."""
     query = (
         db.query(PriceBookItem)
-          .options(
-              selectinload(PriceBookItem.department),
-              selectinload(PriceBookItem.vendor),
-              selectinload(PriceBookItem.category),
-              selectinload(PriceBookItem.price_group),
-              selectinload(PriceBookItem.linked_item),
-              selectinload(PriceBookItem.pack_of),
-          )
+          .options(*_NAMES)
           .filter(
               PriceBookItem.store_id == store_id,
               PriceBookItem.is_active.is_(True),
@@ -503,5 +518,5 @@ def delete_item(db: Session, store_id: int, item_id: int) -> PriceBookItem:
 
 __all__ = [
     "create_item", "delete_item", "items_query", "live_item", "live_vendor",
-    "update_item",
+    "read_names", "update_item",
 ]

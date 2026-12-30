@@ -26426,6 +26426,75 @@
         "title": "ScanLookupResponse",
         "type": "object"
       },
+      "ScanLookupsRequest": {
+        "additionalProperties": false,
+        "description": "Everything that was scanned for one invoice, asked in one go.",
+        "properties": {
+          "codes": {
+            "items": {
+              "$ref": "#/components/schemas/ScannedCode"
+            },
+            "maxItems": 1000,
+            "minItems": 1,
+            "title": "Codes",
+            "type": "array"
+          },
+          "vendor_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vendor Id"
+          }
+        },
+        "required": [
+          "codes"
+        ],
+        "title": "ScanLookupsRequest",
+        "type": "object"
+      },
+      "ScanLookupsResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "found": {
+            "items": {
+              "$ref": "#/components/schemas/ScanLookupResponse"
+            },
+            "title": "Found",
+            "type": "array"
+          }
+        },
+        "required": [
+          "found"
+        ],
+        "title": "ScanLookupsResponse",
+        "type": "object"
+      },
+      "ScannedCode": {
+        "additionalProperties": false,
+        "properties": {
+          "by_hand": {
+            "default": false,
+            "title": "By Hand",
+            "type": "boolean"
+          },
+          "code": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "title": "ScannedCode",
+        "type": "object"
+      },
       "SectionTotalsResponse": {
         "additionalProperties": false,
         "properties": {
@@ -49541,6 +49610,79 @@
           }
         },
         "summary": "Lookup Product Route",
+        "tags": [
+          "catalog"
+        ]
+      },
+      "post": {
+        "operationId": "lookup_products_route_catalog_products_lookup_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScanLookupsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScanLookupsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Lookup Products Route",
         "tags": [
           "catalog"
         ]

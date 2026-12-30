@@ -1006,7 +1006,7 @@ def test_another_stores_invoices_are_not_there(client, h, vendor, day, test_stor
         assert live_departments(db.session, test_store_id) == set()
         assert (count_to_verify(db.session, them),
                 count_to_verify(db.session, test_store_id)) == (1, 0)
-        sold = sold_as(db.session, test_store_id, "777")
+        sold = sold_as(db.session, test_store_id, ["777"])["777"]
         assert (sold.name, sold.department_id) == ("GUM", None)
     assert _call(client, h, "get", "/products/lookup?code=777")["item"] is None
     assert _call(client, h, "get", "/invoices/owed") == {"rows": [], "total": 0}

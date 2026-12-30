@@ -152,9 +152,10 @@ from api.Modules.Catalog.Services.modisoft_import import (
 )
 from api.Modules.Catalog.Services.price_checks import look_at
 from api.Modules.Catalog.Services.prices import By, changes_query
+from api.Modules.Catalog.Services.items import read_names
 from api.Modules.Catalog.Services.products import lookup_scan_codes
 from api.Modules.Catalog.Services.register_items import sold_as
-from api.Modules.Catalog.Services.search import item_numbered
+from api.Modules.Catalog.Services.search import items_numbered
 from api.Modules.Catalog.Services.stock import count_new_item
 
 router = APIRouter(prefix="/catalog", tags=["catalog"])
@@ -805,18 +806,26 @@ def _look_up(
     db: Session, store_id: int, codes: list[tuple[str, bool]],
     vendor_id: int | None,
 ) -> list[ScanLookupResponse]:
-    """What each code is, with whether a person typed it."""
+    """What each code is, with whether a person typed it. As many queries
+    for a whole invoice as for one code."""
     known = lookup_scan_codes(db, store_id, [code for code, _ in codes])
+    sales = sold_as(db, store_id, [
+        code for code, found in known.items()
+        if found.item is None and found.code.kind != "invalid"
+    ])
+    numbered = items_numbered(db, store_id, [
+        code for code, by_hand in codes if by_hand and code not in sales
+        and known[code].item is None and known[code].product is None
+    ], vendor_id)
+    read_names(db, [
+        item for item in (*(found.item for found in known.values()), *numbered.values())
+        if item is not None
+    ])
     out = []
     for code, by_hand in codes:
         found = known[code]
-        item = found.item
-        sold = (
-            sold_as(db, store_id, code)
-            if item is None and found.code.kind != "invalid" else None
-        )
-        if by_hand and item is None and found.product is None and sold is None:
-            item = item_numbered(db, store_id, code, vendor_id)
+        item = found.item or (numbered.get(code) if by_hand else None)
+        sold = sales.get(code)
         out.append(ScanLookupResponse(
             code=found.code.raw, kind=found.code.kind,
             note=found.code.note,

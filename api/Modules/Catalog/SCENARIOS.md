@@ -94,12 +94,14 @@ button is.
 |---|---|---|
 | Starts an invoice | Purchases, "+ Add invoice"; an empty store has it in the middle | `PurchaseInvoices: an empty store is told the first step, not shown empty tabs` |
 | Its vendor is not there | "+ Add vendor" beside the picker; who may not add one reads who does | `PurchaseInvoiceForm: adds the vendor from the vendor picker and picks it` `PurchaseInvoiceForm: a store without a vendor hears who adds the first one` |
-| Puts an item in | "Scan" or "By hand"; a scan, a number or a part of the name | `PurchaseInvoiceForm: scans everything first, only how many; then the list with the costs` `PurchaseInvoiceForm: finds an item by a part of its name and takes the first with Enter` |
-| The item is new | "Add as a new item" on its line, while scanning and in the list; nothing to scan: "+ Add new item" on both | `PurchaseInvoiceForm: a new item is told what it is while scanning, or put in by hand` `PurchaseInvoiceForm: the button on its line asks what it is, and says what one makes` |
+| Puts an item in | "Scan" or "By hand"; a scan, a number or a part of the name | `InvoiceScanStep: one paper from the first scan to Save` `PurchaseInvoiceForm: finds an item by a part of its name and takes the first with Enter` |
+| The item is new | After "Next", "Add as a new item" on its line; nothing to scan: "+ Add new item" in the same list | `PurchaseInvoiceForm: the button on its line asks what it is, and says what one makes` `PurchaseInvoiceForm: goes on the invoice with its name, and on to the boxes of its line` |
+| A UPC is wrong | "Back" in the list, then "Edit" beside the UPC | `InvoiceScanStep: Back, and a wrong UPC is put right` |
+| A row is too much | The cross, "Remove", at its end, while scanning and in the list; "Undo" on the message | `InvoiceScanStep: the cross takes a row off, and Undo puts it back` `PurchaseInvoiceForm: removes a line, and Undo puts it back where it was` |
 | Its department is not there | "+ Add department" in the popup and in "one department for all"; also the store's very first. Who may not add one reads who does; who may needs no other box for that popup | `test_who_adds_a_department_or_an_item_reads_what_its_form_asks` `PurchaseInvoiceForm: adds the department it belongs to, and picks it` `PurchaseInvoiceForm: offers a new department to who may add one, also the very first` |
 | An item is added on its own page, its department is not there | "+ Add department" beside the picker, like "+ Add category", "+ Add price group" and "+ Add vendor" | `ItemPage: adds the department it belongs to, and picks it` `ItemPage: who may not add a department has no button for it` `ItemPage: a store without a department says what to do (without %j)` |
 | A delivery, a deposit, or a paper with one amount | "+ Add delivery, deposit or other charge" in the list | `PurchaseInvoiceForm: writes a delivery or a deposit as a charge` |
-| Bags, cleaner, receipt paper: the store uses it itself | Scanned: "For store use" in the popup that asks what it is; no barcode: "+ Add something for store use" in the list | `PurchaseInvoiceForm: is marked while scanning too: it stays in sight and is counted` `PurchaseInvoiceForm: has a button of its own for what has no barcode: a name and the money` |
+| Bags, cleaner, receipt paper: the store uses it itself | Scanned: "For store use" in the popup that asks what it is, in the list; no barcode: "+ Add something for store use" there | `PurchaseInvoiceForm: is marked in the list; back at the scanning it stays in sight and is counted` `PurchaseInvoiceForm: has a button of its own for what has no barcode: a name and the money` |
 | Goods go back | "Sent back" over the scan box | `PurchaseInvoiceForm: puts goods sent back on a line of their own, off the total` |
 | Says how it was paid, now or later | On the invoice; under Not paid, several of one vendor at once, and Undo; one that was searched for there, on its row | `PurchaseInvoiceForm: not paid yet, until told otherwise; a check with its number` `PurchaseInvoices: one check pays the ticked ones, what went back comes off it` `PurchaseInvoices: one that was searched for is paid from there, only that one ticked` `PurchaseInvoices: a credit that was searched for is got back; who may only look has no button` |
 | Verifies | "Save and verify"; To verify and the bell list what waits | `PurchaseInvoiceForm: verifies at once, and says how many pieces came` |
@@ -116,15 +118,61 @@ button is.
 ## Step by step
 | What happens | What is right | Test |
 |---|---|---|
-| A new invoice, by scanner | The paper; then everything scanned, only how many of each and a count to hold against the paper; then the list, costs filled in | `PurchaseInvoiceForm: scans everything first, only how many; then the list with the costs` |
+| A new invoice, by scanner | The paper; then everything scanned, only the UPC and how many of each; "Next" says what each one is, and there is the list, costs filled in ("The scan step", below) | `InvoiceScanStep: one paper from the first scan to Save` |
 | A new invoice, by hand | The paper, then the list at once | `PurchaseInvoiceForm: by hand there is the list at once` |
 | Vendor, number or date missing, or a paid day | Asked before the items, one at a time, at its box | `PurchaseInvoiceForm: asks for the vendor, the number and the day, one after the other` |
 | Scanned before anybody pressed Scan | On the invoice; the box the cursor was in keeps what was typed | `PurchaseInvoiceForm: a scan before anybody pressed Scan is on the invoice` |
 | Back to the paper, on again; from the list back to scanning | Nothing typed or scanned is gone | `PurchaseInvoiceForm: back to the paper and on again: nothing scanned is gone` |
-| Next is pressed while a scan is on its way, or one failed | The first arrives in the list, the second still asks | `PurchaseInvoiceForm: Next does not leave a scan behind that is on its way, or that failed` |
-| One item scanned many times | Looked up once; taken off and scanned again, looked up again | `PurchaseInvoiceForm: asks once what a code is, however often it is scanned` |
+| Back is pressed in the list while a scan there is on its way | It arrives in the scan list, with what it is | `InvoiceScanStep: a scan on its way in the list arrives, wherever the person is by then` |
+| One item scanned many times in the list | Looked up once; taken off and scanned again, looked up again | `PurchaseInvoiceForm: asks once what a code is, however often it is scanned` |
 | Goods sent back, or a charge, while scanning | What went back is counted apart; a charge waits in the list, what is for store use stays in sight | `PurchaseInvoiceForm: counts what goes back apart, and has no place for a charge` |
 | A saved invoice is opened | Whole, no steps; "Scan many at once" is there too | `PurchaseInvoiceForm: a saved one opens whole, and can be scanned on to` |
+
+## The scan step
+Owner, 2026-12-30: "bs nechai row ajaye kuch check nahi karo k product ha k
+nahi ... aur same scan kare toh quantity update ho", "next k button per dekh
+leve k kon se product ha aur kon se nahi", "back ka button do takay woo theek
+kar sake upc ko. aur row hatane ka ek cross icon bhi", "do alag upc ha toh woo
+alag hi product count honga".
+
+| What happens | What is right | Test |
+|---|---|---|
+| A UPC is scanned | A row at once, on top: the UPC and how many. The server is asked nothing; no name, no "New item", no button for one | `InvoiceScanStep: a scan is a row at once: the UPC and how many, and nothing is looked up` |
+| The very same UPC again | One more on its row, which comes back on top | `InvoiceScanStep: the same UPC again is one more, on top` |
+| A roll, and the can that is in it | Two UPCs are two products, always: two rows, two lines after Next, two items after Verify | `InvoiceScanStep: two UPCs are two products, always: a roll and its can` `test_two_upcs_of_one_invoice_are_two_items` |
+| The same, and the store linked the two (a carton and its single) | Still two rows and two lines | `InvoiceScanStep: %s` |
+| The same UPC received and sent back | Two rows, each with its own count | `InvoiceScanStep: the same UPC received and sent back is two rows` |
+| Scanned once, the quantity typed; or − and + | The quantity of that row | `InvoiceScanStep: scanned once and the quantity typed; a scan leaves it as typed` |
+| Scanned while the cursor is in a quantity | A row more; the quantity stays as typed | `InvoiceScanStep: scanned once and the quantity typed; a scan leaves it as typed` |
+| No scanner: a whole UPC typed, Enter | A row like a scanned one | `InvoiceScanStep: a UPC typed by hand is a row too; a word is none` |
+| No scanner: a part of the name, picked from the list | A row with its name: it is known already | `InvoiceScanStep: an item picked by its name has it on its row` |
+| The vendor's own number is typed | A row; Next finds the item of this invoice's vendor | `InvoiceScanStep: the vendor's own number, typed, is found at Next` `test_many_codes_say_what_each_alone_says` |
+| A word, zeros, or a square code longer than any UPC | "This is not a UPC", at once; it holds nothing else up | `InvoiceScanStep: a UPC typed by hand is a row too; a word is none` `invoiceLines: %j is no UPC` |
+| Next | All of them looked up in one question, each UPC once: found, its name and cost are filled; not found, "New item" with "Add as a new item" | `InvoiceScanStep: Next asks for all of them at once, each UPC once` |
+| Next, and the store has no items yet | Every one is "New item" | `InvoiceScanStep: in a store without any item every one is new` |
+| Next with nothing scanned | The list, empty, with its buttons | `InvoiceScanStep: Next with nothing scanned opens the list and asks nothing` |
+| Next without internet | It says so, everything stays; Next again goes on | `InvoiceScanStep: without internet the scanning goes on, and Next says it could not check` |
+| Next in a store that may not save now (trial over, maintenance) | The server's own sentence, everything stays | `InvoiceScanStep: Next says why the server refused` |
+| Something is scanned while Next looks up | Looked up too, before the list opens | `InvoiceScanStep: scanned while Next looks up, it is looked up too` |
+| Back to the paper is pressed while Next looks up | The person stays where they went | `InvoiceScanStep: who went back meanwhile is not carried on to the list` |
+| A UPC is changed or its row removed while Next looks up | The old answer changes nothing | `InvoiceScanStep: a row changed while Next looks up is not filled with the old answer` |
+| Back in the list | The rows with their names, "New item" on what nobody sells yet; nothing typed is lost; Next asks only for what is new | `InvoiceScanStep: Back keeps all that was typed, and Next asks only for what is new` |
+| Back, and a wrong UPC is put right | How many, its cost, discount and case stay; name, price and department of the wrong item go. Next looks the new one up | `InvoiceScanStep: Back, and a wrong UPC is put right` `invoiceLines: another UPC keeps what the paper says, and drops what the wrong item said` |
+| The wrong UPC was a new item somebody named | What they typed stays; a name the shared products or the register said goes | `invoiceLines: another UPC keeps the name a person typed for a new item` |
+| It is put right to a UPC that is on the list | One row, both quantities | `InvoiceScanStep: a UPC put right to one that is there is one row` |
+| The same, each with another cost typed | Two lines: neither cost is lost | `invoiceLines: two costs typed for one UPC stay two lines` |
+| Its box is emptied, or a word is typed | Said at the box, also at Next; the row keeps the UPC it had | `InvoiceScanStep: an empty UPC box, or a word, is said there, and Next waits` |
+| Esc in that box | The UPC it had | `InvoiceScanStep: Esc leaves the UPC as it was` |
+| Scanned while that box is open | It is the UPC of that row, not one more row | `InvoiceScanStep: a scan while the UPC box is open is the UPC of that row` |
+| The cross | The row is gone; Undo puts it back where it was, with its quantity | `InvoiceScanStep: the cross takes a row off, and Undo puts it back` |
+| The cross is double-clicked | One row is gone, not the next one with it | `InvoiceScanStep: a double click on the cross takes one row` |
+| Next is pressed while "Undo" is still offered | The message goes: a row not looked up cannot come into the list | `InvoiceScanStep: Undo of the scan list is over in the list with the costs` |
+| The short 8 digits and the 12 digits of one can | Two rows while scanning; Next sees it is one item: one line | `InvoiceScanStep: one barcode written two ways is one line after Next` `invoiceLines: %s` |
+| The UPC of a deleted item | "New item" | `test_many_codes_say_what_each_alone_says` |
+| A saved invoice, "Scan many at once" | The same rows, the same Next; what was on it stays | `InvoiceScanStep: a saved invoice is scanned on to the same way` |
+| "By hand" is chosen with something scanned already | It is looked up first, then the list | `InvoiceScanStep: scanned on the paper step, then By hand: looked up first` |
+| 1,000 UPCs in one question | Answered in as many queries as 10 | `test_a_thousand_codes_are_as_few_queries_as_ten` |
+| More than that, or none; another store; without the box | Refused; only this store's items; 403 | `test_the_question_for_many_codes_is_checked` `test_who_may_ask_for_many_codes` |
 
 ## Scanning and typing
 | What happens | What is right | Test |
@@ -135,7 +183,7 @@ button is.
 | Something is scanned while its number is looked up | The next item, not its number | `PurchaseInvoiceForm: a scan while its number is looked up is the next item` |
 | The number typed there is an item's already, or the lookup fails | Told whose it is, nothing made twice; asked again | `PurchaseInvoiceForm: says whose number it is, and makes nothing twice` `PurchaseInvoiceForm: another number after that is asked anew; no answer keeps the popup` |
 | It was scanned before it is named by hand | Its line gets the name, not one more | `PurchaseInvoiceForm: names a line that was scanned already, and counts no second one` |
-| An unknown code scanned twice | One new item, two of it | `PurchaseInvoiceForm: a code nobody sells yet is a line at once, twice is two` |
+| An unknown code scanned twice in the list | One new item, two of it | `PurchaseInvoiceForm: a code nobody sells yet is a line at once, twice is two` |
 | No scanner | A part of the name finds it | `PurchaseInvoiceForm: finds an item by a part of its name and takes the first with Enter` |
 | Scanned while the cursor is in a cost or on a button | Counts, and changes no box | `PurchaseInvoiceForm: takes a scan while the cursor is in a cost, and leaves the cost alone` `PurchaseInvoiceForm: takes a scan while the cursor is on a button` |
 | A number typed while the cursor is on a button | Goes into the scan box; a letter does not, nor a number on the vendor picker that has such a vendor | `PurchaseInvoiceForm: a number typed on a button is typed here; a letter, or a vendor's name, is not` |
