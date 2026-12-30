@@ -287,8 +287,10 @@ class CostUpRow(BaseModel):
     items: int
     price: float
     cost: float
-    # The cost its price was decided at. 0 = it had none.
+    # What it cost before. 0 = it had none.
     cost_was: float
+    # The margin its price was decided at, in percent. None = no margin.
+    margin_was: float | None
     margin_goal: float | None
 
 

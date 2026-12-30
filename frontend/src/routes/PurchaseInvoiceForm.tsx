@@ -29,7 +29,7 @@ import { formatDate, isIsoDay, todayIso } from "../lib/datetime";
 import { fmtMoney2, fmtNumber, fmtQuantity } from "../lib/formatters";
 import { couldBe, dateDoubt } from "../lib/invoiceDates";
 import {
-  addsUpTo, asCameIn, explainGap, isCharge, isCredit, isUsed, lineBody, lineFromDetail,
+  addsUpTo, asCameIn, explainGap, isCharge, isCredit, isUsed, lineBody, linesFromDetail,
   lineProblem, MOST_LINES, needsCaseSize, newItemGap, newItemLines, pieces,
   signedPaper, signedTax, taxInItsBox, type LineDraft,
 } from "../lib/invoiceLines";
@@ -173,7 +173,7 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
   // The day it was paid follows the invoice's until somebody types one.
   const [dayTyped, setDayTyped] = useState(existing?.status === "paid");
   const [lines, setLines] = useState<LineDraft[]>(
-    () => existing?.lines.map(lineFromDetail) ?? [],
+    () => linesFromDetail(existing?.lines ?? []),
   );
   const [taxTyped, setTax] = useState(
     () => taxInItsBox(existing?.tax ?? 0, existing?.paper_total ?? null, lines),

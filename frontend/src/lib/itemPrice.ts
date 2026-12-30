@@ -38,9 +38,9 @@ export function suggestedPrice(cost: number, goal: number): number | null {
  *  its margin goal, or else the margin it had before. Never less than
  *  it sells for now; null when nothing says what it should earn. */
 export function priceAfterCost(item: {
-  price: number; cost: number; cost_was: number; margin_goal: number | null;
+  price: number; cost: number; margin_was: number | null; margin_goal: number | null;
 }): number | null {
-  const goal = item.margin_goal ?? marginOf(item.price, item.cost_was) ?? 0;
+  const goal = item.margin_goal ?? item.margin_was ?? 0;
   const price = suggestedPrice(item.cost, goal);
   return price == null ? null : Math.max(price, item.price);
 }

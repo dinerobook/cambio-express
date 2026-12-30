@@ -8493,6 +8493,17 @@
             ],
             "title": "Margin Goal"
           },
+          "margin_was": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Margin Was"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -8531,6 +8542,7 @@
           "price",
           "cost",
           "cost_was",
+          "margin_was",
           "margin_goal"
         ],
         "title": "CostUpRow",

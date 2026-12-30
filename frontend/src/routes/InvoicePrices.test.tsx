@@ -277,6 +277,22 @@ describe("InvoicePrices: a group the register gave two prices", () => {
     expect((await save()).map((l) => l.new_price)).toEqual([null, null]);
   });
 
+  it.each([
+    ["the price typed back", "Retail price", ["2", "2.", "2.1", "2.19"]],
+    ["an emptied margin", "Margin %", ["4", "40", ""]],
+  ])("%s by keys leaves the new price of the group", async (_how, label, keys) => {
+    two();
+    await ready();
+    typed(box("Retail price", "Lemon 20oz"), "2.19");
+    fireEvent.focus(box(label));
+    for (const value of keys) fireEvent.change(box(label), { target: { value } });
+    fireEvent.blur(box(label));
+    expect(both()).toEqual(["2.19", "2.19"]);
+    // Emptied, or its own price typed anew: nobody has a new one.
+    typed(box("Retail price"), "");
+    expect(both()).toEqual(["2.19", "1.99"]);
+  });
+
   it("the price of one of them typed on the other is the group's", async () => {
     two();
     await ready();
@@ -286,7 +302,18 @@ describe("InvoicePrices: a group the register gave two prices", () => {
     await userEvent.click(button(/Lemon 20oz.*Remove|Remove.*Lemon 20oz/));
     await userEvent.click(button("Undo"));
     expect(both()).toEqual(["2.19", "2.19"]);
+    // Only the lemon says it has a new one.
+    expect(screen.getAllByText(/New price, was/)).toHaveLength(1);
     expect((await save()).map((l) => l.new_price)).toEqual(expect.arrayContaining([null, 2.19]));
+  });
+
+  it("opened again, the price saved on the one is there on both", async () => {
+    open([
+      { ...GROUP, item_price: 2.19 },
+      { ...GROUP, item_id: 10, item_name: "Lemon 20oz", item_pos_code: "012345678912", item_price: 1.99, new_price: 2.49 },
+    ]);
+    await ready();
+    expect(both()).toEqual(["2.49", "2.49"]);
   });
 
   it("a scan with the cursor in the price of the one leaves the other's new one", async () => {

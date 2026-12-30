@@ -216,10 +216,8 @@ class Paper:
             if n in told:
                 self.beside[n] = min(self.cost(n), told[n])
             elif waited and self.beside[n]:
-                may = int(self.beside[n] * cents / was + 0.5)
-                more = self.cost(n) - may
-                if more <= 0 or (self.cost(n) < cents and more * 100 < cents):
-                    self.beside[n] = self.cost(n)
+                self.beside[n] = min(
+                    self.cost(n), int(self.beside[n] * cents / was + 0.5))
             elif cents < was:
                 self.beside[n] = 0 if self.cost(n) >= cents else self.cost(n)
         self.first_cost()

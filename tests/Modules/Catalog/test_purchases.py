@@ -332,7 +332,8 @@ def test_a_cost_that_went_up_is_listed_until_decided(client, h, day, vendor):
     assert _checks(client, h)["costs_up"] == [{
         "item_id": item["id"], "pos_code": "1", "name": "Item 1",
         "price_group_id": None, "price_group_name": "", "items": 1,
-        "price": 1.49, "cost": 1.1, "cost_was": 1.0, "margin_goal": None,
+        "price": 1.49, "cost": 1.1, "cost_was": 1.0,
+        "margin_was": pytest.approx(49 / 1.49), "margin_goal": None,
     }]
     # Kept: the price is decided at the new cost.
     _call(client, h, "post", f"/items/{item['id']}/price", price=None)

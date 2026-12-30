@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from sqlalchemy import func
 from sqlalchemy.orm import Session, selectinload
 
-from api.Modules.Catalog.Models import PriceBookItem
+from api.Modules.Catalog.Models import PriceBookItem, PriceBookItemChange
 from api.Modules.Catalog.Services.prices import By, needs_a_look, set_price_and_cost
 
 
@@ -29,6 +29,8 @@ class CostUp:
     item: PriceBookItem
     # How many items take the price.
     items: int
+    # What it cost before, a cost it really had. 0 = it had none.
+    cost_was: int
 
 
 def _checked(db: Session, store_id: int) -> list[PriceBookItem]:
@@ -68,19 +70,44 @@ def _group(db: Session, item: PriceBookItem) -> list[PriceBookItem]:
     )
 
 
+def cost_before(db: Session, items: list[PriceBookItem]) -> dict[int, int]:
+    """What each cost when its price was decided, or, where the price
+    moved since, the last other cost in its history that was lower."""
+    past: dict[int, list[int]] = {int(item.id): [] for item in items}
+    for item_id, cost in (
+        db.query(PriceBookItemChange.item_id, PriceBookItemChange.cost_cents)
+          .filter(PriceBookItemChange.item_id.in_(past))
+          .order_by(PriceBookItemChange.changed_at, PriceBookItemChange.id)
+    ):
+        past[int(item_id)].append(int(cost))
+    out: dict[int, int] = {}
+    for item in items:
+        costs, decided = past[int(item.id)], int(item.price_cost_cents or 0)
+        lower = [c for c in costs if c < int(item.cost_cents or 0)]
+        out[int(item.id)] = (
+            decided if not decided or decided in costs or not lower else lower[-1]
+        )
+    return out
+
+
 def costs_up(db: Session, store_id: int) -> list[CostUp]:
-    out: list[CostUp] = []
+    alone: list[PriceBookItem] = []
     of_group: dict[int, PriceBookItem] = {}
     for item in _checked(db, store_id):
         if not look_at(item):
             continue
         if item.price_group_id is None:
-            out.append(CostUp(item, 1))
+            alone.append(item)
             continue
         worst = of_group.get(int(item.price_group_id))
         if worst is None or int(item.cost_cents) > int(worst.cost_cents):
             of_group[int(item.price_group_id)] = item
-    out += [CostUp(item, len(_group(db, item))) for item in of_group.values()]
+    was = cost_before(db, [*alone, *of_group.values()])
+    out = [CostUp(item, 1, was[int(item.id)]) for item in alone]
+    out += [
+        CostUp(item, len(_group(db, item)), was[int(item.id)])
+        for item in of_group.values()
+    ]
     return sorted(out, key=lambda row: (str(row.item.name).lower(), row.item.id))
 
 
@@ -147,8 +174,8 @@ def decide_price(
     these items cost, and not beside the cost of any other item of the
     group. Who looks at the list sees the highest cost of them all.
 
-    One nobody saw that waited for a look goes on waiting as it did,
-    until the price makes as much of it again as when it was decided."""
+    One nobody saw that waited for a look goes on waiting, until the
+    price makes as much of it again as when it was decided."""
     changed: list[int] = []
     price = int(item.price_cents) if price_cents is None else price_cents
     for one in _group(db, item):
@@ -164,10 +191,9 @@ def decide_price(
             # An older paper, typed late, says less than it costs today.
             one.price_cost_cents = min(cost, said[int(one.id)])
         elif beside:
-            # What it may cost at this price for the same margin as then.
-            may = int(beside * price / was + 0.5)
-            waits = needs_a_look(price, cost, may, one.margin_goal)
-            one.price_cost_cents = beside if waits else cost
+            # What it may cost at this price for the margin it had. (So it
+            # follows the price: ``cost_before`` says what it did cost.)
+            one.price_cost_cents = min(cost, int(beside * price / was + 0.5))
         elif price < was or not was:
             # Nobody saw its cost: at a loss, or under its goal, it asks.
             asks = needs_a_look(price, cost, 0, one.margin_goal)

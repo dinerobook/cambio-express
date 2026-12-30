@@ -12726,6 +12726,8 @@ export interface components {
             items: number;
             /** Margin Goal */
             margin_goal: number | null;
+            /** Margin Was */
+            margin_was: number | null;
             /** Name */
             name: string;
             /** Pos Code */

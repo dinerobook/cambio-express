@@ -441,10 +441,36 @@ def test_an_item_that_waits_for_a_look_waits_until_it_makes_as_much_again(
         # And says what it did cost, not a figure nobody ever paid.
         [row] = _call(client, h, "get", "/price-checks")["costs_up"]
         assert (row["cost"], row["cost_was"]) == (1.2, 1)
+        assert row["margin_was"] == pytest.approx(100 / 3, abs=.5)
     else:
         # Decided at what it costs now: the next rise is asked about.
         _new(client, h, vendor, day(), _line(lime, 1, 1.25), verify=True)
         assert _item(client, h, lime)["price_to_check"] is True
+
+
+@pytest.mark.parametrize("prices, asks", [
+    ((1.25, 1.50), True),    # back at the 20% it was waiting with
+    ((1.35, 1.60), True),
+    ((1.75, 1.60), True),
+    ((1.75, 1.80), False),   # the third it made
+    ((1.25, 1.99), False),
+    ((1.25, 1.75, 1.79), True),
+    ((1.75, 1.25, 1.81), False),
+])
+def test_an_item_waits_the_same_after_prices_one_after_the_other(
+    client, h, vendor, day, prices, asks,
+):
+    """The lime made a third of its price, costs 1.20 for 1.00 and waits;
+    each price is typed on an invoice that has only the cola."""
+    cola, lime = _add(client, h, "1", cost=1, price=1.5), \
+        _add(client, h, "2", cost=1, price=1.5)
+    _group(client, h, cola, lime, price=1.5)
+    _new(client, h, vendor, day(3), _line(lime, 1, 1.2), verify=True)
+    for price in prices:
+        _new(client, h, vendor, day(), _line(cola, 1, 0.95, new_price=price), verify=True)
+    got = _call(client, h, "get", "/price-checks")["costs_up"]
+    assert [(r["name"], r["price"], r["cost"], r["cost_was"]) for r in got] == (
+        [(lime["name"], prices[-1], 1.2, 1)] if asks else [])
 
 
 def test_a_group_price_for_an_item_that_never_had_one(client, h, vendor, day):

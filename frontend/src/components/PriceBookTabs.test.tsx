@@ -72,7 +72,7 @@ describe("Prices to check", () => {
   const COLA = {
     item_id: 9, pos_code: "012345678905", name: "Cola 12oz",
     price_group_id: null, price_group_name: "", items: 1, price: 1.99,
-    cost: 1.5, cost_was: 1.2, margin_goal: null,
+    cost: 1.5, cost_was: 1.2, margin_was: 39.7, margin_goal: null,
   };
   const CHECKS = {
     costs_up: [COLA, {
