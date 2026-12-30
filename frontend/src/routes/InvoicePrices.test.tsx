@@ -36,6 +36,8 @@ const NEW_ITEM = { ...NO_ITEM, new_code: "070000000012" };
 const GROUP = { item_price_group_id: 5, item_price_group_name: "20 oz soda" };
 
 let calls: MockRequest[] = [];
+/** What the search under the scan box lists. */
+let listed: PriceBookItem[] = [];
 
 function open(
   lines: Partial<InvoiceLineRow>[], over: Partial<InvoiceDetail> = {}, saved: object = {},
@@ -53,13 +55,17 @@ function open(
         verified_now: false, ...saved,
       },
     },
-    [`GET ${API}/vendors`]: { body: { vendors: [{ id: 3, name: "Coca-Cola Bottling" }] } },
+    [`GET ${API}/vendors`]: {
+      body: { vendors: [{ id: 3, name: "Coca-Cola Bottling" }, { id: 4, name: "Frio" }] },
+    },
     [`GET ${API}/price-groups`]: {
       body: { price_groups: [{ id: 5, name: "20 oz soda", item_count: 12, price: 2 }] },
     },
     [`GET ${API}/products/lookup`]: { body: scanOf({ item: scanned }) },
     [`GET ${API}/items`]: {
-      body: { rows: [], page: 1, per_page: 8, total: 0, total_pages: 1 },
+      body: {
+        rows: listed, page: 1, per_page: 8, total: listed.length, total_pages: 1,
+      },
     },
     "GET /api/v2/dayclose/departments": {
       body: { departments: [{ id: 2, name: "Drinks", pos_codes: [] }] },
@@ -97,6 +103,7 @@ beforeEach(() => {
   setLanguage("en");
   signInAs();
   startKeyClock();
+  listed = [];
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
@@ -267,12 +274,17 @@ describe("InvoicePrices: whose line it is", () => {
     expect(await save()).toMatchObject([{ new_price: 2.5, new_department_id: 2 }]);
   });
 
-  it("the vendor's number typed with Enter is that item, never a new one", async () => {
+  it.each([
+    ["typed with Enter", false], ["with Enter on its list", true],
+  ])("the vendor's number %s is that item, never a new one", async (_how, onList) => {
     vi.useRealTimers();
+    listed = onList ? [{ ...ITEM, item_number: "7712" }] : [];
     open([{ item_id: 10, item_name: "Milk", item_pos_code: "041383090219" }]);
     await screen.findByText("UPC 041383090219");
     const user = userEvent.setup({ delay: null });
-    await user.type(screen.getByLabelText("Scan an item, or type its UPC or name"), "7712{Enter}");
+    await user.type(screen.getByLabelText("Scan an item, or type its UPC or name"), "7712");
+    if (onList) await screen.findByRole("option", { name: /Vendor's item number: 7712/ });
+    await user.keyboard("{Enter}");
     await ready();
     expect(screen.queryByText("New item")).toBeNull();
     const [asked] = callsTo(calls, `GET ${API}/products/lookup`);
@@ -280,6 +292,20 @@ describe("InvoicePrices: whose line it is", () => {
     expect(asked.url.searchParams.get("by_hand")).toBe("true");
     // The number is one of this invoice's vendor.
     expect(asked.url.searchParams.get("vendor_id")).toBe("3");
+  });
+
+  it("another vendor picked, the same number is asked for again", async () => {
+    vi.useRealTimers();
+    open([{ item_id: 10, item_name: "Milk", item_pos_code: "041383090219" }]);
+    await screen.findByText("UPC 041383090219");
+    const user = userEvent.setup({ delay: null });
+    const find = screen.getByLabelText("Scan an item, or type its UPC or name");
+    await user.type(find, "7712{Enter}");
+    await ready();
+    await user.selectOptions(screen.getByLabelText(/^Vendor/), "4");
+    await user.type(find, "7712{Enter}");
+    await waitFor(() => expect(callsTo(calls, `GET ${API}/products/lookup`).map(
+      (c) => c.url.searchParams.get("vendor_id"))).toEqual(["3", "4"]));
   });
 });
 
