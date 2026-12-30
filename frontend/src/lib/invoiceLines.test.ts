@@ -1183,11 +1183,15 @@ describe("a UPC that is put right", () => {
     const [line] = next(row(long), { [long]: { code: long } });
     expect(next([...row("04963406"), withCost(line, 9)], { "04963406": { code: long } }))
       .toMatchObject([{ code: long, quantity: "2", cost: 9 }]);
+    // The same of an item: the cost typed on its line is this case's too.
+    expect(next([...row("04963406"), withCost(cola(), 19)], { "04963406": { item: ITEM } }))
+      .toMatchObject([{ itemId: ITEM.id, quantity: "2", cost: 19 }]);
     // A new item put right with a cost, and one sent back, both new here:
     // that cost was not said of the other one.
+    const seven = wrong(withCost(cola(), 7));
     const put = recoded(
-      [wrong(withCost(cola(), 7)), ...addRow([], ROLL, true, "scan")],
-      wrong(cola()).key, ROLL, "scan");
+      [seven, ...addRow([], ROLL, true, "scan")], seven.key, ROLL, "scan");
+    expect(put.map((l) => l.code)).toEqual([ROLL, ROLL]);
     for (const lines of [put, [...put].reverse()]) {
       expect(next(lines).map((l) => [l.sentBack, l.cost]).sort()).toEqual([[false, 7], [true, 0]]);
     }
