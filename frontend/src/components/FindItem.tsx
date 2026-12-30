@@ -235,7 +235,9 @@ export function FindItem({
                 </>
               )}
               active={keys.active === i}
-              onMark={() => keys.mark(i)}
+              // A list that opens under a resting mouse marks nothing: Enter
+              // is about the UPC in the box.
+              onMark={() => { if (!numbered) keys.mark(i); }}
               onPick={() => pick(item)}
             />
           ))}

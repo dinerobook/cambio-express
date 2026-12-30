@@ -25,6 +25,9 @@ export interface LineDraft {
   /** Scanned, or typed by hand, and nobody asked yet what it is ("Next"
    *  does): no item, and no new one either. "" = that is known. */
   lookUp: "" | "scan" | "hand";
+  /** While it waits: what a person typed off the paper before its UPC was
+   *  put right. {} = it was only scanned. */
+  kept: Partial<Paper>;
   /** The UPC as the scanner read it, where the price book writes it
    *  another way: the same one again is one more. */
   scanned: string;
@@ -64,6 +67,9 @@ export interface LineDraft {
   counted: boolean;
 }
 
+/** How it was bought, off the paper. */
+type Paper = Pick<LineDraft, "unit" | "caseSize" | "cost" | "discount" | "typed">;
+
 interface Book {
   cost: number;
   /** null = the cashier types it: there is none to change. */
@@ -95,7 +101,7 @@ const num = (text: string) => Number.parseFloat(text) || 0;
 const NO_PART: NewItemPart = { name: "", departmentId: null, price: 0 };
 
 const blank = (): LineDraft => ({
-  key: newKey(), itemId: null, code: "", lookUp: "", scanned: "", name: "",
+  key: newKey(), itemId: null, code: "", lookUp: "", kept: {}, scanned: "", name: "",
   storeUse: false, told: NO_PART, departmentId: null,
   price: 0, unit: "each", caseSize: "", quantity: "1", cost: 0, discount: 0,
   typed: false, sentBack: false, book: NO_BOOK, counted: false,
@@ -466,24 +472,22 @@ const filled = (book: Book): Pick<LineDraft, "unit" | "caseSize"> => ({
   caseSize: book.caseSize > 1 ? String(book.caseSize) : "",
 });
 
-/** What a person typed off the paper about how it was bought. */
 const PAPER = ["unit", "caseSize", "cost", "discount", "typed"] as const;
-const ofPaper = ({ unit, caseSize, cost, discount, typed }: LineDraft) =>
+const ofPaper = ({ unit, caseSize, cost, discount, typed }: LineDraft): Paper =>
   ({ unit, caseSize, cost, discount, typed });
-const isOwn = (l: LineDraft) => l.typed !== false
-  || l.unit !== filled(l.book).unit || l.caseSize !== filled(l.book).caseSize;
-/** Only that: how many are in a case is the item's own word, unless
- *  somebody typed another. A typed cost is of the case, or the piece,
- *  it was typed for. */
-const typedOf = (l: LineDraft): Partial<LineDraft> => {
-  const { unit, caseSize } = filled(l.book);
-  const { cost, discount, typed } = l;
-  return {
-    ...(typed !== false && { cost, discount, typed, unit: l.unit }),
-    ...(l.unit !== unit && { unit: l.unit }),
-    ...(l.caseSize !== caseSize && l.caseSize !== "" && { caseSize: l.caseSize }),
+
+/** Only what a person typed; the rest is the item's own word. All of it
+ *  was typed for this unit, so it never goes anywhere without it. */
+function typedOf(l: LineDraft): Partial<Paper> {
+  if (isWaiting(l)) return l.kept;
+  const usual = filled(l.book);
+  const { unit, caseSize, cost, discount, typed } = l;
+  const said: Partial<Paper> = {
+    ...(typed !== false && { cost, discount, typed }),
+    ...(caseSize !== usual.caseSize && caseSize !== "" && { caseSize }),
   };
-};
+  return unit !== usual.unit || Object.keys(said).length > 0 ? { ...said, unit } : {};
+}
 
 /** What is known about `line` now, in its place: what was typed off the
  *  paper stays on it. */
@@ -576,9 +580,11 @@ export const couldBeUpc = (text: string) =>
   text.length <= 64 && /\d/.test(text) && !/^[0\s-]*$/.test(text);
 
 /** The very same UPC, the same way round. Another one is another
- *  product, always: a roll has its own, and the can in it. */
+ *  product, always: a roll has its own, and the can in it. (A charge has
+ *  none.) */
 const sameUpc = (l: LineDraft, code: string, sentBack: boolean) =>
-  l.sentBack === sentBack && !isCharge(l) && (l.code === code || l.scanned === code);
+  code !== "" && l.sentBack === sentBack && !isCharge(l)
+  && (l.code === code || l.scanned === code);
 
 /** A UPC that was scanned goes on top as it is, or is one more of the
  *  row that has it. Nobody is asked what it is. */
@@ -596,35 +602,66 @@ export function addRow(
   return [row, ...lines.filter((l) => l !== had)];
 }
 
-/** Both on one line, in the place of `twin`; null where that would lose
- *  what was typed off the paper on one of them. */
-function joined(
-  lines: LineDraft[], twin: LineDraft, line: LineDraft,
-): LineDraft[] | null {
-  const typed = inPlaceOf(line, twin);
-  if (isOwn(twin) && isOwn(line) && PAPER.some((part) => twin[part] !== typed[part])) {
-    return null;
-  }
-  const both: LineDraft = {
-    ...(isOwn(twin) ? twin : { ...typed, key: twin.key }),
-    scanned: twin.scanned || line.scanned, quantity: added(twin, num(line.quantity)),
-    ...(twin.itemId == null && {
-      name: twin.name || line.name, price: twin.price || line.price,
-      departmentId: twin.departmentId ?? line.departmentId,
-    }),
+/** Two rows of one item as one, in the place of `twin`; null where they
+ *  do not count the same thing (a case and a piece, a case of 24 and one
+ *  of 30), or the paper has two costs. */
+function asOne(twin: LineDraft, line: LineDraft): LineDraft | null {
+  const quantity = added(twin, num(line.quantity));
+  const about = {
+    name: twin.name || line.name, price: twin.price || line.price,
+    departmentId: twin.departmentId ?? line.departmentId,
   };
-  return lines.flatMap((l) => (
-    l.key === twin.key ? [both] : l.key === line.key ? [] : [l]));
+  if (isWaiting(twin) && isWaiting(line)) {
+    // What they count is only known after "Next".
+    return PAPER.some((part) => twin.kept[part] !== line.kept[part]) ? null : {
+      ...twin, ...about, quantity,
+      lookUp: line.lookUp === "scan" ? "scan" : twin.lookUp,
+    };
+  }
+  // One of them says what the item is: the other one is that as well.
+  const [known, waits] = isWaiting(twin) ? [line, twin] : [twin, line];
+  const other = isWaiting(waits) ? inPlaceOf(waits, fromBook({
+    ...known, ...filled(known.book), typed: false,
+  })) : waits;
+  const caseSize = known.caseSize || other.caseSize;
+  const paid = known.typed === false ? other : known;
+  if (known.unit !== other.unit
+    || (known.unit === "case" && (other.caseSize || caseSize) !== caseSize)
+    || (other.typed !== false && (cents(other.cost) !== cents(paid.cost)
+      || cents(other.discount) !== cents(paid.discount)))) return null;
+  return {
+    ...known, ...(isNew(known) && about), key: twin.key, quantity, caseSize,
+    cost: paid.cost, discount: paid.discount, typed: paid.typed,
+    scanned: known.scanned || other.scanned,
+  };
 }
 
-/** Back on the list (Undo) where the same UPC was scanned again since:
- *  one row, like any UPC scanned again. */
-export const onOneRow = (lines: LineDraft[], back: LineDraft[]): LineDraft[] =>
-  back.reduce((all, { key }) => {
-    const line = all.find((l) => l.key === key);
-    const twin = line && all.find((l) => l !== line && sameUpc(l, line.code, line.sentBack));
-    return (line && twin && joined(all, twin, line)) ?? all;
-  }, lines);
+/** `line` on the first of `same` (rows of its UPC, or its item) that it
+ *  can be one with; null = it stays a row of its own. */
+function joined(
+  lines: LineDraft[], line: LineDraft, same: LineDraft[],
+): LineDraft[] | null {
+  for (const twin of same) {
+    const one = asOne(twin, line);
+    if (one) {
+      return lines.flatMap((l) => (
+        l.key === twin.key ? [one] : l.key === line.key ? [] : [l]));
+    }
+  }
+  return null;
+}
+
+/** Back on the list (Undo) where the same UPC was scanned again since
+ *  (`before`: the list they went from): one row, like any UPC scanned
+ *  again. */
+export const onOneRow = (
+  lines: LineDraft[], back: LineDraft[], before: LineDraft[],
+): LineDraft[] => back.reduce((all, { key }) => {
+  const line = all.find((l) => l.key === key);
+  return (line && joined(all, line, all.filter((l) => (
+    !before.some((b) => b.key === l.key) && sameUpc(l, line.code, line.sentBack)
+  )))) ?? all;
+}, lines);
 
 /** Another UPC on the row that has the wrong one. How many came and what
  *  they cost is on the paper, so it stays; what the wrong item said goes,
@@ -635,19 +672,19 @@ export function recoded(
   const line = lines.find((l) => l.key === key);
   if (!line || code === line.code || code === line.scanned) return lines;
   const { told } = line;
+  const kept = typedOf(line);
   const next: LineDraft = {
     ...blank(), key, code, lookUp: by, unit: "case",
-    quantity: line.quantity, sentBack: line.sentBack,
-    ...typedOf(line),
+    quantity: line.quantity, sentBack: line.sentBack, ...kept, kept,
     ...(line.itemId == null && {
       name: line.name === told.name ? "" : line.name,
       departmentId: line.departmentId === told.departmentId ? null : line.departmentId,
       price: line.price === told.price ? 0 : line.price,
     }),
   };
-  const twin = lines.find((l) => l !== line && sameUpc(l, code, line.sentBack));
-  return (twin && joined(lines, twin, next))
-    ?? lines.map((l) => (l === line ? next : l));
+  return joined(lines, next, lines.filter((l) => (
+    l !== line && sameUpc(l, code, line.sentBack)
+  ))) ?? lines.map((l) => (l === line ? next : l));
 }
 
 /** The same UPC is asked about once. */
@@ -680,16 +717,16 @@ export function lookedUp(
       departmentId: said?.departmentId ?? line.departmentId ?? fresh.departmentId,
       price: said?.price || line.price || fresh.price,
     };
-    const next: LineDraft = {
-      ...inPlaceOf(line, fresh), ...(item == null && part),
+    const read: LineDraft = {
+      ...line,
       // Typed off the paper, it may have been the vendor's number.
       scanned: line.lookUp === "scan" ? otherWay(line.code, fresh.code) : "",
     };
-    const twin = now.find((l) => l.key !== key && l.sentBack === next.sentBack && (
-      item != null ? l.itemId === item.id : isNew(l) && l.code === next.code));
-    const out = (twin && joined(now, twin, next))
-      ?? now.map((l) => (l.key === key ? next : l));
-    return item != null ? out : patchNewItem(out, next.code, part);
+    const same = now.filter((l) => l.sentBack === line.sentBack && (
+      item != null ? l.itemId === item.id : isNew(l) && l.code === fresh.code));
+    const out = joined(now, read, same)
+      ?? now.map((l) => (l.key === key ? inPlaceOf(read, fresh) : l));
+    return item != null ? out : patchNewItem(out, fresh.code, part);
   }, lines);
 }
 

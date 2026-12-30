@@ -309,6 +309,8 @@ describe("InvoiceScanStep: scanning", () => {
     await type("0123");
     await as.click(button("Add"));
     await type("12");
+    // The list opened under the mouse, which nobody moved.
+    await as.hover(screen.getByRole("option", { name: /Cola 12oz/ }));
     pause();
     await as.keyboard("{Enter}");
     expect(seen()).toEqual([["12", "1"], ["0123", "1"], [SMOKES, "1"], [COLA, "1"]]);

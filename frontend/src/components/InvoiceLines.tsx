@@ -279,7 +279,7 @@ export function InvoiceLines({
         label: t("bell.undo"),
         onClick: () => {
           const back = putBack(now.current, before, gone, at);
-          put(seen.current === "scan" ? onOneRow(back, gone) : back);
+          put(seen.current === "scan" ? onOneRow(back, gone, before) : back);
         },
       },
     }));
