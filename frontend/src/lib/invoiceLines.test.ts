@@ -450,6 +450,16 @@ describe("what the customer pays", () => {
     expect(withPrice(counted, counted[0], 2.29).map((l) => l.price)).toEqual([2.29, 0]);
   });
 
+  it("the group has the price of one of them, and it is said again there", () => {
+    // The register raised the cola alone.
+    const lemon = inGroup(22, "Lemon 20oz");
+    const raised = { ...inGroup(21, "Cola 20oz"), book: { ...lemon.book, price: 2.19 } };
+    const lines = withPrice([raised, lemon], lemon, 2.19);
+    expect(lines.map((l) => lineBody(l).new_price)).toEqual([null, 2.19]);
+    expect(withPrice(lines, lines[0], 2.19).map(priceNow)).toEqual([2.19, 2.19]);
+    expect(withPrice(lines, lines[0], 0).map(priceNow)).toEqual([2.19, 1.99]);
+  });
+
   it("an item of the group scanned later has the group's new price", () => {
     const first = inGroup(21, "Cola 20oz");
     const typed = withPrice([first], first, 2.29);

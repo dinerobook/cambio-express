@@ -222,7 +222,7 @@ Verify, and never by itself.
 | The price is under the cost | "You lose", in words; saved all the same | `InvoicePrices: under the cost it says what is lost` |
 | The price is typed back to what it was | Untouched again | `InvoicePrices: typed back, it is no new price` |
 | The register raised one item of a price group alone ($2.19, the others $1.99 until they are sold), and nobody types a new price: one typed back, a scan with the cursor in a price, goods that came in after all | Each keeps its own, on every line | `InvoicePrices: %s is no new price, on no line` `InvoicePrices: a scan with the cursor in %s, on %s, leaves every price alone` `InvoicePrices: goods that came in after all have the price of their item` |
-| There the price of one is typed on another | It is the whole group's | `InvoicePrices: the price of one of them typed on the other is the group's` |
+| There the price of one is typed on another | It is the whole group's | `InvoicePrices: the price of one of them typed on the other is the group's` `InvoicePrices: a scan with the cursor in the price of the one leaves the other's new one` `invoiceLines: the group has the price of one of them, and it is said again there` |
 | A line is taken off, another price typed for its group, then Undo | The line comes back with the new one: never two in a group | `InvoicePrices: taken off, the price now %s and Undo: one price for the group` |
 | No cost on the line yet | The margin box waits and says for what | `InvoicePrices: without a cost there is no margin to type` |
 | The item is in a price group | Every item of the group, said before with how many | `test_the_price_of_a_group_is_every_items` `InvoicePrices: a price group is one price, on all its lines` |

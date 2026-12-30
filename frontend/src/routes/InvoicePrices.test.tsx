@@ -282,10 +282,24 @@ describe("InvoicePrices: a group the register gave two prices", () => {
     await ready();
     typed(box("Retail price", "Lemon 20oz"), "2.19");
     expect(both()).toEqual(["2.19", "2.19"]);
-    // The same again on the first says nothing else.
-    typed(box("Retail price"), "2.19");
+    // Taken off and back again, it is as it was.
+    await userEvent.click(button(/Lemon 20oz.*Remove|Remove.*Lemon 20oz/));
+    await userEvent.click(button("Undo"));
     expect(both()).toEqual(["2.19", "2.19"]);
     expect((await save()).map((l) => l.new_price)).toEqual(expect.arrayContaining([null, 2.19]));
+  });
+
+  it("a scan with the cursor in the price of the one leaves the other's new one", async () => {
+    vi.useRealTimers();
+    two();
+    await ready();
+    typed(box("Retail price", "Lemon 20oz"), "2.19");
+    const user = userEvent.setup({ delay: null });
+    await user.click(box("Retail price"));
+    pause();
+    await user.keyboard("012345678905{Enter}");
+    await waitFor(() => expect(screen.getByLabelText(`How many of ${COLA}`)).toHaveValue("3"));
+    expect(both()).toEqual(["2.19", "2.19"]);
   });
 
   it("goods that came in after all have the price of their item", async () => {
