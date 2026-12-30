@@ -12,7 +12,7 @@ import { getCurrentIdentity } from "../lib/auth";
 import { BELL_ITEMS, type BellIcon } from "../lib/bellItems";
 import { inDesktopApp } from "../lib/scanner";
 import { useApiErrorToast } from "../lib/useApiErrorToast";
-import { AppLink, Button, CountBadge, useToast } from "./ui";
+import { AppLink, Button, CountBadge, CrossIcon, useToast } from "./ui";
 import { workspaceForPath } from "./navConfig";
 import styles from "./NotificationBell.module.css";
 
@@ -206,12 +206,7 @@ export function NotificationBell() {
                           title={t("bell.dismissTitle")}
                           onClick={() => void onDismiss(item)}
                         >
-                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none"
-                            stroke="currentColor" strokeWidth="2" strokeLinecap="round"
-                            strokeLinejoin="round" aria-hidden="true">
-                            <path d="M18 6 6 18" />
-                            <path d="m6 6 12 12" />
-                          </svg>
+                          <CrossIcon />
                         </button>
                       )}
                     </li>

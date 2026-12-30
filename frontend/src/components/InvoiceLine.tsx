@@ -14,6 +14,7 @@ import { cents, marginOf } from "../lib/itemPrice";
 import { DepartmentPicker } from "./DepartmentPicker";
 import { FinishButton } from "./InvoiceNewItem";
 import { InvoiceQuantity } from "./InvoiceQuantity";
+import { RemoveButton } from "./InvoiceRemove";
 import { MarginInput } from "./MarginInput";
 import {
   AppLink, Button, Checkbox, Field, Input, MoneyInput, Pill, Select,
@@ -129,13 +130,7 @@ export const InvoiceLine = memo(function InvoiceLine({
             <FinishButton line={line} open={gap != null} onFinish={actions.finish} />
           )}
         </div>
-        <Button
-          tone="ghost" className={styles.remove}
-          aria-label={t("invForm.removeOf", { name })}
-          onClick={(e) => actions.remove(line, e.detail === 0)}
-        >
-          {t("invForm.remove")}
-        </Button>
+        <RemoveButton line={line} onRemove={actions.remove} className={styles.remove} />
       </div>
       <div className={styles.boxes} data-no-case={charge || !byCase || undefined}>
         <InvoiceQuantity

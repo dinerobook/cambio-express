@@ -1,14 +1,17 @@
 import {
-  useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent,
+  useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState,
+  type KeyboardEvent, type Ref,
 } from "react";
 import { flushSync } from "react-dom";
 
 import { useDepartments } from "../api/dayclose";
-import type { ScanLookup } from "../api/catalog";
+import { lookupScanCodes, type ScanLookup } from "../api/catalog";
+import { apiErrorMessage } from "../lib/api";
 import { fmtNumber, fmtQuantity } from "../lib/formatters";
 import {
-  addScan, asCameIn, asStoreUse, chargeLine, costsOfOne, isCharge, isNew, isUsed, lineName,
-  newItemGap, newItemLines, patchNewItem, priceNow, putBack, withPrice, type LineDraft,
+  addRow, addScan, asCameIn, asStoreUse, askedAs, chargeLine, costsOfOne, couldBeUpc,
+  isCharge, isNew, isUsed, isWaiting, lineName, lookedUp, MOST_LINES, newItemGap,
+  newItemLines, patchNewItem, priceNow, putBack, recoded, withPrice, type LineDraft,
   type NewItemPart,
 } from "../lib/invoiceLines";
 import { hasPermission } from "../lib/permissions";
@@ -20,7 +23,7 @@ import { InvoiceFinishItem } from "./InvoiceNewItem";
 import {
   InvoiceScan, type ScanHandle, type ScanStart, type Waiting,
 } from "./InvoiceScan";
-import { InvoiceScanned } from "./InvoiceScanned";
+import { InvoiceScanned, type UpcEdit } from "./InvoiceScanned";
 import { InvoiceSums } from "./InvoiceSums";
 import {
   Button, EmptyState, ErrorState, Pill, Section, useToast,
@@ -35,28 +38,53 @@ import { t, tn, tNodes, useT } from "../i18n";
 // "New item": the button on it asks what it is, when there is time. By
 // the case or by the piece, the line says what ONE comes to.
 //
-// The same lines are seen two ways: a light list with only how many, to
-// scan the whole paper in one go, and the list with everything about
-// each (InvoiceLine.tsx).
+// The same lines are seen two ways: the scan step, where a UPC is a row at
+// once and nobody is asked what it is (InvoiceScanned.tsx), and the list
+// with everything about each (InvoiceLine.tsx). "Next" goes from the one
+// to the other and looks up all that was scanned, in one go.
 
-/** What the last scan did. */
-interface Said { name: string; quantity: string; back: boolean; fresh: boolean }
+/** What the last scan did, in the list or while only scanning. */
+interface Said { line: LineDraft; table: boolean }
 
 /** Only scanning, or everything about each line; "wait" = the page asks
  *  for something else first, and hears a scan all the same. */
 export type LinesView = "wait" | "scan" | "table";
 
-const amount = (line: LineDraft) => (line.unit === "case"
-  ? tn("invForm.nCases", Number(line.quantity) || 0, fmtQuantity)
-  : tn("invForm.nPieces", Number(line.quantity) || 0, fmtQuantity));
+export interface LinesHandle {
+  /** Asks what everything scanned is, before the list opens; the reason
+   *  when it could not, null = all of it is known. */
+  lookUp: () => Promise<string | null>;
+}
+
+/** While only scanning: how many of it. In the list also of what. */
+function SaidOf({ line, table }: Said) {
+  const many = Number(line.quantity) || 0;
+  const fresh = table && isNew(line);
+  return (
+    <>
+      {fresh ? <Pill tone="warning">{t("invForm.newItem")}</Pill>
+        : <span className={styles.tick} aria-hidden="true">✓</span>}
+      <span>
+        {tNodes(!table ? line.sentBack ? "invForm.saidRowBack" : "invForm.saidRow"
+          : fresh ? "invForm.saidNew"
+            : line.sentBack ? "invForm.saidBack" : "invForm.saidIn", {
+          name: <strong>{line.name || line.code}</strong>,
+          quantity: !table ? fmtQuantity(many)
+            : tn(line.unit === "case" ? "invForm.nCases" : "invForm.nPieces",
+              many, fmtQuantity),
+        })}
+      </span>
+    </>
+  );
+}
 
 export function InvoiceLines({
   view, onMany, vendorId, inStock, lines, setLines, checked, finishing, onFinishing,
-  onWaiting, onScan, onAdded,
+  onWaiting, onScan, onAdded, ref,
 }: {
   view: LinesView;
-  /** From the table to only scanning. */
-  onMany: () => void;
+  /** From the table to only scanning; left out where "Back" does it. */
+  onMany?: () => void;
   /** Whose invoice it is; null = not said yet. */
   vendorId: number | null;
   /** The items a Verify of it put in the stock already. */
@@ -73,6 +101,7 @@ export function InvoiceLines({
   onScan: (code: string) => boolean;
   /** An item went on the invoice. */
   onAdded: () => void;
+  ref?: Ref<LinesHandle>;
 }) {
   useT(); // re-render on a language switch
   const toast = useToast();
@@ -84,6 +113,9 @@ export function InvoiceLines({
   const [said, setSaid] = useState<Said | null>(null);
   // The line the last scan went on: `n` tells two scans of it apart.
   const [hot, setHot] = useState<{ key: string; n: number } | null>(null);
+  // The view a scan finds that began in another one.
+  const seen = useRef(view);
+  const undos = useRef<(() => void)[]>([]);
 
   // The lines as they are when a lookup comes back, not when it left.
   const now = useRef(lines);
@@ -92,6 +124,47 @@ export function InvoiceLines({
     now.current = next;
     setLines(next);
   }, [setLines]);
+
+  /** It is seen where it went, and said beside the scan box. */
+  const show = useCallback((line: LineDraft) => {
+    setSaid({ line, table: seen.current === "table" });
+    setHot((cur) => ({ key: line.key, n: (cur?.n ?? 0) + 1 }));
+  }, []);
+
+  // ── Only scanning ──
+  const onRow = useCallback((code: string, by: "scan" | "hand") => {
+    const next = addRow(now.current, code, sentBack, by);
+    put(next);
+    show(next[0]);
+    onAdded();
+  }, [put, show, sentBack, onAdded]);
+
+  // The UPC somebody is putting right.
+  const [edit, setEdit] = useState<UpcEdit | null>(null);
+  const editing = useRef(edit);
+  const editUpc = useCallback((next: UpcEdit | null) => {
+    editing.current = next;
+    setEdit(next);
+  }, []);
+  /** That row's UPC is this one now; false = it is none, and its box
+   *  says so. */
+  const setUpc = useCallback((code: string, by: "scan" | "hand") => {
+    const { current: box } = editing;
+    if (box == null) return true;
+    if (!couldBeUpc(code)) {
+      editUpc({ ...box, text: code, wrong: true });
+      return false;
+    }
+    editUpc(null);
+    const before = now.current;
+    const next = recoded(before, box.key, code, by);
+    if (next !== before) {
+      put(next);
+      const line = next.find((l) => l.code === code);
+      if (line) show(line);
+    }
+    return true;
+  }, [editUpc, put, show]);
 
   // The lists as they were when the last few scans began.
   const starts = useRef<ScanStart[]>([]);
@@ -114,15 +187,40 @@ export function InvoiceLines({
       ...(typed.departmentId != null && { departmentId: typed.departmentId }),
       ...(typed.price > 0 && { price: typed.price }),
     }) : added;
-    const [line] = next;
     put(next);
-    setSaid({
-      name: line.name || line.code, quantity: amount(line), back,
-      fresh: isNew(line),
-    });
-    setHot((cur) => ({ key: line.key, n: (cur?.n ?? 0) + 1 }));
+    show(next[0]);
     onAdded();
-  }, [put, onAdded, inStock]);
+  }, [put, show, onAdded, inStock]);
+
+  // ── "Next" ──
+  useImperativeHandle(ref, () => ({
+    async lookUp() {
+      const answers = new Map<string, ScanLookup>();
+      // A box left open is what it says now.
+      if (!setUpc(editing.current?.text.trim() ?? "", "hand")) return t("item.scanBad");
+      // Again for what was scanned, or put right, while it was asked.
+      for (;;) {
+        const waiting = now.current.filter(isWaiting);
+        const none = waiting.find((l) => answers.get(askedAs(l))?.kind === "invalid");
+        if (none) return `${none.code}: ${t("item.scanBad")}`;
+        const asked = [...new Map(waiting.map((l) => [askedAs(l), l]))].slice(0, MOST_LINES);
+        if (asked.length === 0) return null;
+        try {
+          const found = await lookupScanCodes(asked.map(([, l]) => ({
+            code: l.code, by_hand: l.lookUp === "hand",
+          })), vendorId);
+          asked.forEach(([as], i) => answers.set(as, found[i]));
+        } catch (err) {
+          return `${apiErrorMessage(err, t("item.findFailed"))} ${t("invForm.nothingLost")}`;
+        }
+        const known = new Map([...answers].filter(([, one]) => one.kind !== "invalid"));
+        put(lookedUp(now.current, known, inStock));
+        starts.current.forEach((start) => {
+          start.lines = lookedUp(start.lines, known, inStock);
+        });
+      }
+    },
+  }), [setUpc, put, vendorId, inStock]);
 
   const nameOf = useCallback((code: string) => (
     now.current.find((l) => isNew(l) && l.code === code)?.name.trim() ?? ""), []);
@@ -130,9 +228,10 @@ export function InvoiceLines({
     now.current.some((l) => l.itemId === itemId)), []);
 
   // On to the next step, the cursor is where the next scan goes.
-  const seen = useRef(view);
   useEffect(() => {
     if (seen.current !== view && view !== "wait") scan.current?.focus();
+    // A row nobody looked up yet does not come back into the list.
+    if (view === "table") undos.current.splice(0).forEach((close) => close());
     seen.current = view;
   }, [view]);
 
@@ -157,8 +256,12 @@ export function InvoiceLines({
         name: was.name, departmentId: was.departmentId, price: was.price,
       }) : back);
     }
-    return onScan(code);
-  }, [put, onScan]);
+    if (!onScan(code)) return false;
+    // With the box of a UPC open it is that row's, wherever the cursor is.
+    if (editing.current == null || seen.current !== "scan") return true;
+    if (setUpc(code, "scan")) scan.current?.focus();
+    return false;
+  }, [put, onScan, setUpc]);
 
   // Never under the bar at the bottom: seen without a hand on the mouse.
   useEffect(() => {
@@ -167,7 +270,6 @@ export function InvoiceLines({
   }, [hot]);
 
   // "Undo" is about this page: it goes when the page does.
-  const undos = useRef<(() => void)[]>([]);
   useEffect(() => () => undos.current.forEach((close) => close()), []);
   const undo = useCallback((gone: LineDraft[], message: string) => {
     const before = now.current;
@@ -193,12 +295,20 @@ export function InvoiceLines({
       if (isUsed(line)) {
         undo([line], t("invForm.removed", { name: lineName(line) }));
       }
+      if (editing.current?.key === line.key) editUpc(null);
       put(now.current.filter((l) => l.key !== line.key));
       // The button is gone; on a phone the keyboard stays down.
       if (byKeyboard) scan.current?.focus();
     },
     finish: onFinishing,
-  }), [put, undo, onFinishing]);
+  }), [put, undo, editUpc, onFinishing]);
+  const rowActions = useMemo(() => ({
+    patch: actions.patch, remove: actions.remove, editUpc,
+    setUpc: (on: boolean) => {
+      const ok = setUpc(editing.current?.text.trim() ?? "", "hand");
+      if (ok && on) scan.current?.focus();
+    },
+  }), [actions, editUpc, setUpc]);
 
   /** A line that is no item goes last, its name box first. */
   function addNoItem(storeUse: boolean) {
@@ -234,7 +344,6 @@ export function InvoiceLines({
   const noDepartment = fresh.filter(
     (l) => !departments.some((d) => d.id === l.departmentId),
   );
-  const open = new Set(toFinish.map((l) => l.code));
   // The one in the popup, and the one after it, down the list.
   const at = fresh.findIndex((l) => l.code === finishing);
   const inPopup = at < 0 ? null : fresh[at];
@@ -242,12 +351,11 @@ export function InvoiceLines({
   const nextUp = left.find((l) => fresh.indexOf(l) > at) ?? left[0];
   const finished = useRef<string | undefined>(undefined);
   useEffect(() => { if (inPopup) finished.current = inPopup.key; }, [inPopup]);
-  /** Its line's button, else the name of what is no item now; while one
-   *  only scans, the box for the next scan. */
+  /** Its line's button, else the name of what is no item now. */
   function afterPopup() {
     const line = [...list.current?.querySelectorAll<HTMLElement>("[data-line]") ?? []]
       .find((el) => el.dataset.line === finished.current);
-    return line?.querySelector<HTMLElement>(table ? "[data-finish], input" : "[data-finish]")
+    return line?.querySelector<HTMLElement>("[data-finish], input")
       ?? scan.current?.input() ?? null;
   }
 
@@ -283,23 +391,11 @@ export function InvoiceLines({
     >
       <InvoiceScan
         ref={scan} vendorId={vendorId} sentBack={sentBack} onSentBack={setSentBack}
-        onFound={onFound} onWaiting={onWaiting}
+        onRow={table ? undefined : onRow} onFound={onFound} onWaiting={onWaiting}
         onScanStart={onScanStart} onScan={taken} nameOf={nameOf} isOn={isOn}
-        onNoItem={table ? addNoItem : undefined} onMany={table ? onMany : undefined}
+        onNoItem={addNoItem} onMany={onMany}
         newestBox={() => list.current?.querySelector("input") ?? null}
-        said={said == null ? t("invForm.scanHelp") : (
-          <>
-            {said.fresh
-              ? <Pill tone="warning">{t("invForm.newItem")}</Pill>
-              : <span className={styles.tick} aria-hidden="true">✓</span>}
-            <span>
-              {tNodes(said.fresh ? "invForm.saidNew"
-                : said.back ? "invForm.saidBack" : "invForm.saidIn", {
-                name: <strong>{said.name}</strong>, quantity: said.quantity,
-              })}
-            </span>
-          </>
-        )}
+        said={said?.table === table ? <SaidOf {...said} /> : t("invForm.scanHelp")}
       />
       {table && loaded.isError && fresh.length > 0 && (
         <ErrorState
@@ -328,7 +424,7 @@ export function InvoiceLines({
         )} />
       ) : !table ? (
         <InvoiceScanned
-          ref={list} lines={shown} open={open} hot={hot} actions={actions}
+          ref={list} lines={shown} edit={edit} hot={hot} actions={rowActions}
           onEnter={onEnter}
         />
       ) : (

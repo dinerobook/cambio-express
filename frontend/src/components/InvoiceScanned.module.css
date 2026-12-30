@@ -1,4 +1,4 @@
-/* What was scanned so far (InvoiceScanned.tsx): a name and a number. */
+/* What was scanned so far (InvoiceScanned.tsx): a UPC and a number. */
 
 .list {
   margin: 0;
@@ -9,7 +9,7 @@
 
 .row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 9.5rem 3rem auto;
+  grid-template-columns: minmax(0, 1fr) 9.5rem auto;
   gap: 0.7rem;
   align-items: center;
   padding: 0.55rem 0.6rem;
@@ -24,10 +24,6 @@
 
 .row:last-child {
   border-bottom: 0;
-}
-
-.row[data-new] {
-  background: var(--db-tone-warning-bg);
 }
 
 .row[data-flash="0"] { animation: scanned-a 200ms ease-out 3 alternate; }
@@ -50,10 +46,45 @@
   font-size: 1.05rem;
 }
 
+/* The UPC and what puts it right stay together. */
+.upc {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 0.9rem;
+  min-width: 0;
+}
+
 .code {
-  color: var(--db-text-muted);
+  color: var(--db-text);
   font-family: var(--db-font-mono);
-  font-size: 0.9rem;
+  font-size: 1.05rem;
+}
+
+/* A name beside it is what a person looks for. */
+.who > strong + .upc .code {
+  color: var(--db-text-muted);
+  font-size: 0.95rem;
+}
+
+.edit {
+  min-height: 2.75rem;
+}
+
+.upcBox {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.upcBox .upc {
+  gap: 0.6rem;
+}
+
+/* As wide as the longest barcode. */
+.upcBox input {
+  width: 14rem;
+  max-width: 100%;
 }
 
 /* The box's own name is there for screen readers only. */
@@ -68,7 +99,8 @@
 
 @container (max-width: 38rem) {
   .row {
-    grid-template-columns: 9.5rem minmax(0, 1fr) auto;
+    grid-template-columns: 9.5rem auto;
+    justify-content: space-between;
   }
 
   .who {

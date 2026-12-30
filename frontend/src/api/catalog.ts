@@ -400,6 +400,21 @@ export function lookupScanCode(
   return api<ScanLookup>(`/api/v2/catalog/products/lookup?${qs}`);
 }
 
+export type ScannedCode = components["schemas"]["ScannedCode"];
+
+/** The same for everything that was scanned for an invoice, in one go:
+ *  an answer for each, in their order. It is a POST only because so many
+ *  codes fit in no address; it writes nothing. */
+export async function lookupScanCodes(
+  codes: ScannedCode[], vendorId: number | null,
+): Promise<ScanLookup[]> {
+  const answer = await api<components["schemas"]["ScanLookupsResponse"]>(
+    "/api/v2/catalog/products/lookup",
+    { method: "POST", json: { codes, vendor_id: vendorId } },
+  );
+  return answer.found;
+}
+
 /** Check (`apply: false`, writes nothing) or import a Modisoft price
  *  book export. The same file is sent both times. */
 export async function importModisoftPriceBook(

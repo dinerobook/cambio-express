@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 
@@ -11,7 +12,7 @@ import { useDepartments } from "../api/dayclose";
 import { InvoiceBar } from "../components/InvoiceBar";
 import { BarcodeIcon, PencilIcon } from "../components/InvoiceIcons";
 import type { Checked } from "../components/InvoiceLine";
-import { InvoiceLines } from "../components/InvoiceLines";
+import { InvoiceLines, type LinesHandle } from "../components/InvoiceLines";
 import type { Waiting } from "../components/InvoiceScan";
 import { InvoiceCount } from "../components/InvoiceScanned";
 import { InvoiceState, InvoiceView } from "../components/InvoiceView";
@@ -29,7 +30,7 @@ import { formatDate, isIsoDay, todayIso } from "../lib/datetime";
 import { fmtMoney2, fmtNumber, fmtQuantity } from "../lib/formatters";
 import { couldBe, dateDoubt } from "../lib/invoiceDates";
 import {
-  addsUpTo, asCameIn, explainGap, isCharge, isCredit, isUsed, lineBody, linesFromDetail,
+  addsUpTo, asCameIn, explainGap, isCharge, isCredit, isUsed, isWaiting, lineBody, linesFromDetail,
   lineProblem, MOST_LINES, needsCaseSize, newItemGap, newItemLines, pieces,
   signedPaper, signedTax, taxInItsBox, type LineDraft,
 } from "../lib/invoiceLines";
@@ -51,9 +52,10 @@ import { t, tn, useT } from "../i18n";
 // bottom holds the page's total against the paper's.
 //
 // A new one goes in step by step (owner, 2026-12-28): what the paper
-// says; then everything on it scanned in one go, only counted; then the
-// table with all of it filled. "By hand" goes from the paper to the
-// table. A saved one opens whole.
+// says; then everything on it scanned in one go, only its UPC and how
+// many (2026-12-30); "Next" looks all of it up and opens the table with it
+// filled, and "Back" there goes to the scanning again. "By hand" goes from
+// the paper to the table. A saved one opens whole.
 //
 // Two steps (owner, 2026-12-26): Save keeps the paper, whatever is still
 // missing on it; Verify is somebody saying "this is right", and only
@@ -159,6 +161,10 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
   // How its items go in, and that the whole page was there once.
   const [way, setWay] = useState<"" | "scan" | "hand">("");
   const [seenAll, setSeenAll] = useState(existing != null);
+  // On the way to the table, everything scanned is looked up.
+  const items = useRef<LinesHandle>(null);
+  const [lookingUp, setLookingUp] = useState(false);
+  const moves = useRef(0);
   // The new item whose popup is open.
   const [finishing, setFinishing] = useState<string | null>(null);
 
@@ -280,10 +286,27 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
   }
 
   function goTo(next: Step, how = way) {
+    moves.current += 1;
     setStep(next);
     setWay(how);
+    setError(null);
     setRefused({});
     if (next === "all") setSeenAll(true);
+  }
+
+  /** The table, once it is known what everything scanned is. */
+  async function openTable(how = way) {
+    const from = moves.current;
+    setLookingUp(true);
+    const why = await items.current?.lookUp() ?? null;
+    // At once: what is scanned after this is looked up in the table.
+    flushSync(() => {
+      setLookingUp(false);
+      if (moves.current !== from) return; // gone back meanwhile
+      if (why == null) goTo("all", how);
+      else setError(why);
+    });
+    if (why != null) showFirstError();
   }
 
   function stop(message: string | null, missing: Refused = {}) {
@@ -319,6 +342,8 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
   function choose(how: "scan" | "hand") {
     const missing = missingOnPaper();
     if (missing) return stop(null, missing);
+    // Back from the scanning, there may be something to look up.
+    if (how === "hand" && lines.some(isWaiting)) return void openTable(how);
     goTo(how === "scan" ? "scan" : "all", how);
   }
 
@@ -557,9 +582,9 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
               </div>
             )}
             <InvoiceLines
-              key={turned}
+              key={turned} ref={items}
               view={step === "paper" ? "wait" : step === "scan" ? "scan" : "table"}
-              onMany={() => goTo("scan")}
+              onMany={way === "scan" ? undefined : () => goTo("scan", "scan")}
               vendorId={Number(vendorId) || null} inStock={inStock}
               lines={lines} setLines={changeLines} checked={checked}
               finishing={finishing} onFinishing={setFinishing}
@@ -589,22 +614,24 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
         </Card>}
         <FormActions
           guard={guard}
-          summary={step !== "all" ? (
-            // Back from the scanning: what was scanned is still there.
-            (step === "scan" || lines.length > 0) && <InvoiceCount lines={lines} />
-          ) : (
+          summary={(
             <>
               {error && (
                 <div data-save-error tabIndex={-1} className={styles.error}>
                   <Alert tone="error">{error}</Alert>
                 </div>
               )}
-              <InvoiceBar
-                lines={lines} adds={adds} paper={owed} typed={paper}
-                paperBox={paperBox} onPaper={setPaper}
-                onTurn={(line) => changeLines(line.sentBack ? asCameIn(lines, line)
-                  : lines.map((l) => (l.key === line.key ? { ...l, sentBack: true } : l)))}
-              />
+              {step === "all" ? (
+                <InvoiceBar
+                  lines={lines} adds={adds} paper={owed} typed={paper}
+                  paperBox={paperBox} onPaper={setPaper}
+                  onTurn={(line) => changeLines(line.sentBack ? asCameIn(lines, line)
+                    : lines.map((l) => (l.key === line.key ? { ...l, sentBack: true } : l)))}
+                />
+              ) : (step === "scan" || lines.length > 0) && (
+                // Back from the scanning: what was scanned is still there.
+                <InvoiceCount lines={lines} />
+              )}
             </>
           )}
         >
@@ -615,12 +642,20 @@ function InvoiceForm({ existing: opened }: { existing: InvoiceDetail | null }) {
                   {t("common.back")}
                 </Button>
               )}
-              <Button type="button" onClick={() => goTo("all")}>
+              <Button type="button" busy={lookingUp} onClick={() => { void openTable(); }}>
                 {t("invForm.next")}
               </Button>
             </>
           ) : verified && !dirty ? leave(t("common.close")) : (
             <>
+              {way === "scan" && (
+                <Button
+                  tone="secondary" type="button" disabled={busy}
+                  onClick={() => goTo("scan")}
+                >
+                  {t("common.back")}
+                </Button>
+              )}
               {(verified || !canVerify) && leave(t("common.cancel"))}
               {(!verified || !verifies) && (
                 <Button

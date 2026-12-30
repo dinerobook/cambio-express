@@ -8,7 +8,7 @@ import {
 import { apiErrorMessage } from "../lib/api";
 import { isName } from "../lib/findItem";
 import {
-  NO_ITEM, type LineDraft, type NewItemDraft, type NewItemPart,
+  NO_ITEM, couldBeUpc, type LineDraft, type NewItemDraft, type NewItemPart,
 } from "../lib/invoiceLines";
 import { useDebouncedValue } from "../lib/useDebouncedValue";
 import { useInTurn } from "../lib/useInTurn";
@@ -25,8 +25,10 @@ import { useT } from "../i18n";
 // item's name, and pick it from the list. What the box does not find goes
 // in with the buttons under it: a new item, a charge, a thing for the
 // store's own use.
-// What was scanned goes on the invoice at once, wherever the cursor was;
-// only what could not be looked up waits here, so nothing scanned is lost.
+// While one only scans, a UPC is a row at once and nobody is asked what it
+// is (owner, 2026-12-30): "Next" asks for all of them. In the list it is
+// looked up as it comes; what could not be waits here, so nothing scanned
+// is lost.
 
 /** A scan that could not be looked up. It stays until it is dealt with:
  *  the next good scan must not hide it. */
@@ -54,7 +56,7 @@ const isTyping = (el: EventTarget | null) =>
   el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement;
 
 export function InvoiceScan({
-  vendorId, sentBack, onSentBack, onFound, onWaiting, onScanStart, onScan,
+  vendorId, sentBack, onSentBack, onRow, onFound, onWaiting, onScanStart, onScan,
   onNoItem, onMany, isOn, nameOf, newestBox, said, ref,
 }: {
   /** Whose invoice it is; null = not said yet. */
@@ -62,6 +64,9 @@ export function InvoiceScan({
   /** Which way the next scan goes. */
   sentBack: boolean;
   onSentBack: (back: boolean) => void;
+  /** While one only scans: the UPC as it came, not looked up. Then the
+   *  buttons for what the box does not find wait for the list. */
+  onRow?: (code: string, by: "scan" | "hand") => void;
   /** `typed`: a new item put in by hand. */
   onFound: (
     found: ScanLookup, sentBack: boolean, times: number, typed?: NewItemPart | null,
@@ -73,9 +78,8 @@ export function InvoiceScan({
   onScanStart: () => ScanStart;
   /** The scanner was used, wherever the cursor is; false = not now. */
   onScan: (code: string, before: ScanStart | undefined) => boolean;
-  /** The other buttons under the box: not while one only scans. A
-   *  charge, or a thing for the store's own use. */
-  onNoItem?: (storeUse: boolean) => void;
+  /** A charge, or a thing for the store's own use. */
+  onNoItem: (storeUse: boolean) => void;
   onMany?: () => void;
   /** The invoice has this item already. */
   isOn: (itemId: number) => boolean;
@@ -110,14 +114,6 @@ export function InvoiceScan({
   const input = () => box.current?.querySelector<HTMLInputElement>("[data-scan-box]") ?? null;
   const focus = useCallback(() => input()?.focus(), []);
   useImperativeHandle(ref, () => ({ focus, input }), [focus]);
-
-  useScanner((scanned, before) => {
-    if (fresh != null && !adding) return setFresh({ ...fresh, code: scanned });
-    if (!onScan(scanned, before)) return;
-    setCode("");
-    look(scanned, sentBack, 1, false);
-    if (!popupIsOpen()) focus();
-  }, onScanStart);
 
   // Digits typed while the cursor is on a button (+ of a line, Remove)
   // are meant for here: they would do nothing there.
@@ -195,11 +191,25 @@ export function InvoiceScan({
     });
   }
 
+  function take(wanted: string, byHand: boolean) {
+    if (!couldBeUpc(wanted)) {
+      miss({ code: wanted, sentBack, byHand, times: 1, again: false }, t("item.scanBad"));
+    } else if (onRow) onRow(wanted, byHand ? "hand" : "scan");
+    else look(wanted, sentBack, 1, byHand);
+  }
+
+  useScanner((scanned, before) => {
+    if (fresh != null && !adding) return setFresh({ ...fresh, code: scanned });
+    if (!onScan(scanned, before)) return;
+    setCode("");
+    take(scanned, false);
+    if (!popupIsOpen()) focus();
+  }, onScanStart);
+
   /** Typed whole, or from a scanner too slow to be told from a person. */
   function typed(wanted: string) {
     setCode("");
-    if (/\d/.test(wanted)) look(wanted, sentBack, 1, true);
-    else miss({ code: wanted, sentBack, byHand: true, times: 1, again: false }, t("item.scanBad"));
+    take(wanted, true);
   }
 
   return (
@@ -217,7 +227,7 @@ export function InvoiceScan({
         <FindItem
           big scans value={code} onChange={setCode} onPick={pick} onCode={typed}
           vendorId={vendorId}
-          onNew={({ name, scan }) => openFresh({
+          onNew={onRow ? undefined : ({ name, scan }) => openFresh({
             name: name ?? scan?.product?.name ?? "", code: scan?.code ?? "",
           })}
           button={t("itemList.addScanned")}
@@ -227,26 +237,24 @@ export function InvoiceScan({
         <div className={styles.said} role="status">
           {slow ? t("invForm.lookingUp") : said}
         </div>
-        <div className={styles.ways}>
-          {onMany && (
-            <Button tone="secondary" onClick={onMany}>{t("invForm.scanMany")}</Button>
-          )}
-          <Button tone="secondary" onClick={() => openFresh(
-            isName(text) ? { name: text } : { code: text },
-          )}>
-            {t("itemList.newItem")}
-          </Button>
-          {onNoItem && (
-            <>
-              <Button tone="secondary" onClick={() => onNoItem(true)}>
-                {t("invForm.addStoreUse")}
-              </Button>
-              <Button tone="secondary" onClick={() => onNoItem(false)}>
-                {t("invForm.addCharge")}
-              </Button>
-            </>
-          )}
-        </div>
+        {!onRow && (
+          <div className={styles.ways}>
+            {onMany && (
+              <Button tone="secondary" onClick={onMany}>{t("invForm.scanMany")}</Button>
+            )}
+            <Button tone="secondary" onClick={() => openFresh(
+              isName(text) ? { name: text } : { code: text },
+            )}>
+              {t("itemList.newItem")}
+            </Button>
+            <Button tone="secondary" onClick={() => onNoItem(true)}>
+              {t("invForm.addStoreUse")}
+            </Button>
+            <Button tone="secondary" onClick={() => onNoItem(false)}>
+              {t("invForm.addCharge")}
+            </Button>
+          </div>
+        )}
       </div>
       <InvoiceNewItem
         draft={fresh} nameOf={nameOf}

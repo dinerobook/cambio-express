@@ -10,7 +10,8 @@
 // A key is "METHOD /path". The path matches the request's pathname
 // exactly, or — when the key carries a `?` — the full path + query.
 // A key ending in `*` matches any path with that prefix. A value may
-// be a function of the request, to answer differently per call.
+// be a function of the request, to answer differently per call, or later
+// (a Promise); one that throws is a request that never arrived.
 // Unmatched requests answer 599 so a test fails loudly instead of
 // hanging on a pending query. The returned array records every call.
 import { vi } from "vitest";
@@ -25,7 +26,8 @@ export interface MockResponse {
   status?: number;
   body?: unknown;
 }
-export type MockHandler = MockResponse | ((req: MockRequest) => MockResponse);
+export type MockHandler = MockResponse
+  | ((req: MockRequest) => MockResponse | Promise<MockResponse>);
 
 function matches(key: string, req: MockRequest): boolean {
   const [method, pattern] = key.split(" ", 2);
@@ -53,7 +55,7 @@ export function mockFetch(routes: Record<string, MockHandler>): MockRequest[] {
     const handler: MockHandler = key
       ? routes[key]
       : { status: 599, body: { detail: `unmocked ${method} ${req.path}` } };
-    const res = typeof handler === "function" ? handler(req) : handler;
+    const res = await (typeof handler === "function" ? handler(req) : handler);
     const status = res.status ?? 200;
     if (status === 204) return new Response(null, { status });
     return new Response(JSON.stringify(res.body ?? {}), {
