@@ -1162,6 +1162,10 @@ describe("a UPC that is put right", () => {
     }
     expect(next(recoded([free], free.key, CIGS.pos_code, "scan"), { [CIGS.pos_code]: { item: CIGS } }))
       .toMatchObject([{ itemId: 10, cost: 0, quantity: "1" }]);
+    // A new item has no cost of its own: its $0 is one nobody typed yet.
+    const unsaid = lineFromDetail(saved({ ...unsold, units_per_case: null, quantity: 1, unit_cost: 0, line_total: 0 }));
+    expect(next(recoded([unsaid], unsaid.key, CIGS.pos_code, "scan"), { [CIGS.pos_code]: { item: CIGS } }))
+      .toMatchObject([{ itemId: 10, cost: 60, caseSize: "10" }]);
     // A new item with a cost, and a row of it sent back: that cost.
     const paid = withCost(next(row(ROLL))[0], 9);
     const [back] = addRow([], ROLL, true, "scan");
