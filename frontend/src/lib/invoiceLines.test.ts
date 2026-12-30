@@ -1007,6 +1007,14 @@ describe("a UPC that is put right", () => {
       paid.key, CIGS.pos_code, "scan"), said);
     expect(both).toHaveLength(1);
     expect(both[0]).toMatchObject({ caseSize: "10", cost: 55, quantity: "2" });
+    // The same cost typed on both: one row at once, not only after Next.
+    const cigs = withCost(next(row(CIGS.pos_code), said)[0], 55);
+    expect(recoded([paid, cigs], paid.key, CIGS.pos_code, "scan")).toHaveLength(1);
+    // A cost typed for a case is one of a case, also where the right item
+    // was always bought by the piece.
+    const gum = { ...CIGS, case_size: null, case_cost: null };
+    expect(next([line], { [CIGS.pos_code]: { item: gum } })[0])
+      .toMatchObject({ unit: "case", caseSize: "", cost: 55 });
     // Typed by the piece, it is the cost of a piece.
     const [piece] = right([withCost(withUnit(cola(), "each"), 3)], CIGS.pos_code);
     expect(next([piece], said)[0]).toMatchObject({ unit: "each", cost: 3 });
