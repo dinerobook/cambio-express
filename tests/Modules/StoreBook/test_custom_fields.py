@@ -652,6 +652,20 @@ def test_money_typed_on_a_deleted_field_is_not_filled_beside_it(
     assert after["totals"] == before["totals"]
 
 
+def test_a_deleted_field_of_the_other_side_holds_other_money(client, test_store_id, platform):
+    """House account in In is not the built-in one in Out."""
+    _ready_store(test_store_id)
+    set_store_modules(test_store_id, REGISTER_DAY_FLAG)
+    mine = _add(client, platform, name="House account", column="sales")
+    _type(client, platform, mine, 700)
+    _delete(client, platform, mine)
+    r = client.put(f"{BOOK}/accounts", headers=platform, json={
+        "payment_types": [{"code": "6", "place": "house", "name": "Six"}]})
+    assert r.status_code == 200, r.text
+    sheet = client.post(f"{BOOK}/{DAY_ISO}/register", headers=platform).json()
+    assert (sheet["values"]["house_account"], sheet["values"][mine]) == (500, 700)
+
+
 def test_the_registers_own_figure_on_a_deleted_field_hides_nothing(
     client, test_store_id, platform,
 ):
@@ -780,6 +794,8 @@ def test_two_of_one_name_from_before_still_take_another_tick(client, test_store_
     _type(client, platform, key, 300)
     assert _switch(client, platform, key, name="Cards", category="expense").status_code == 200
     assert _switch(client, platform, "cards").status_code == 200
+    # Both are the store's own doing: a day shows them as before.
+    assert {"cards", key} <= set(_shown(_day(client, platform), "tenders"))
     _delete(client, platform, key)
     assert _switch(client, platform, key).status_code == 422
 
@@ -1072,7 +1088,7 @@ def test_in_brings_a_departments_own_field_back_and_logs_it(client, test_store_i
         said = place_departments(db.session, test_store_id, [
             {"department_id": dept, "line": "in"}], user_id=None)
         db.session.commit()
-    assert "daily book line 'Bait': brought back" in said
+    assert said.count("daily book line 'Bait': brought back") == 1
     assert not _row(client, platform, key)["hidden"]
 
 

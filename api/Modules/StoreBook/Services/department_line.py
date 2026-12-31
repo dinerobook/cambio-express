@@ -59,7 +59,8 @@ def _side_line(
     """The store's line for ``dept`` on ``side``, and what was done for
     it, in words (None: nothing). In order: the line it is on when that
     is the side already and no other department shares it; one of its
-    name there; the empty one it is leaving, moved across; a new one."""
+    name there, also a deleted one (``_back_in_use``); the empty one it
+    is leaving, moved across; a new one."""
     column = SIDES[side]
     name = _line_name(dept.name)
     lines = own_lines(db, store_id)
@@ -98,11 +99,7 @@ def _side_line(
     ]
     for line in [*alone, *mine]:
         if line.column == column:
-            back = bool(line.hidden)
-            line.hidden = False
-            return line, (
-                f"daily book line {line.name!r}: brought back" if back else None
-            )
+            return line, None
     for line in mine:
         if line_key(int(line.id)) == here and not line.type_key and (
             only_on_it(db, store_id, line, dept)
@@ -306,7 +303,8 @@ def _back_in_use(
     db: Session, store_id: int, changes: list[dict[str, Any]],
 ) -> list[str]:
     """A deleted line that a department, its discounts or its refunds are
-    put on (a page open since before it was deleted) is in use again."""
+    put on (In or Out said again, or a page open since before it was
+    deleted) is in use again."""
     named = {
         line_id_of(str(change.get(where) or "")) for change in changes
         for where in ("line", "discount_line", "refund_line")

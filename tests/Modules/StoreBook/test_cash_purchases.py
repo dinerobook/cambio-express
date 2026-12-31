@@ -150,6 +150,26 @@ def test_typed_on_a_field_of_its_name_deleted_since_it_is_not_put_here_too(
     assert book.box() == 9_000
 
 
+def test_emptied_beside_the_same_money_on_a_deleted_field_it_stays_empty(book):
+    """A day held both: the line filled, then switched off, then the money
+    typed on a field of the store's own. That one is deleted and the line
+    on again; a person empties its box."""
+    give_admin_boxes(
+        book.store_id, "purchases.delete", "custom_fields.update", "custom_fields.delete")
+    book.invoice("90.00")
+    book.switch_line(off=True)
+    lines = book.call("post", "/storebook/lines", name="Cash purchases",
+                      column="tenders", category="expense")["lines"]
+    mine = next(x["key"] for x in lines if x["custom"])
+    book.call("patch", f"/storebook/{ISO}", values={mine: 9_000})
+    book.call("delete", f"/storebook/lines/{mine}")
+    book.switch_line(off=False)
+    assert book.box() == 9_000
+    book.type(None)
+    sheet = book.sheet()
+    assert (sheet["values"][LINE], sheet["values"][mine]) == (0, 9_000)
+
+
 @pytest.fixture
 def book(client, test_store_id):
     # The line is switched off as a field, on the Chart of accounts.
