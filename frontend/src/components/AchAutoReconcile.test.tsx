@@ -4,12 +4,13 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { AchPullModal, AchScheduleModal } from "./AchAutoReconcile";
+import { AchPullByKey, AchPullModal, AchScheduleModal } from "./AchAutoReconcile";
 import { ToastProvider } from "./ui";
 import { scheduleSummary, type AchPullRow, type AchSetup } from "../api/batches";
 import { ApiError } from "../lib/api";
 import { setCurrentIdentity } from "../lib/auth";
 import { setLanguage } from "../i18n";
+import { englishLeftovers } from "../test/i18n";
 import { TEST_ADMIN } from "../test/setup";
 
 // ACH auto-reconcile's popups (owner, 2026-12-14; opened from
@@ -29,6 +30,7 @@ const deleteAchSchedule = vi.fn();
 const runAch = vi.fn();
 const acceptAchPull = vi.fn();
 const unmatchAchPull = vi.fn();
+const changeAchDays = vi.fn();
 
 vi.mock("../api/batches", async (importOriginal) => {
   const real = await importOriginal<typeof import("../api/batches")>();
@@ -41,6 +43,7 @@ vi.mock("../api/batches", async (importOriginal) => {
     runAch: (...a: unknown[]) => runAch(...a),
     acceptAchPull: (...a: unknown[]) => acceptAchPull(...a),
     unmatchAchPull: (...a: unknown[]) => unmatchAchPull(...a),
+    changeAchDays: (...a: unknown[]) => changeAchDays(...a),
   };
 });
 
@@ -84,6 +87,12 @@ const DETAIL = {
     { id: 71, date: "2026-12-14", amount: 1000, description: "INTERMEX ACH" },
     { id: 72, date: "2026-12-15", amount: 990, description: "INTERMEX ACH 2" },
   ],
+  day_choices: [
+    { day: "2026-12-09", has_book: true, total: 200, in_pull: false, pull_day: "2026-12-11", taken: false },
+    { day: "2026-12-10", has_book: true, total: 505, in_pull: true, pull_day: "2026-12-14", taken: false },
+    { day: "2026-12-11", has_book: false, total: 495, in_pull: true, pull_day: "2026-12-14", taken: false },
+  ],
+  suggestion: null,
   reason: "two_rows" as const,
   words: ["intermex"],
   window_first: "2026-12-11",
@@ -123,7 +132,7 @@ beforeEach(() => {
   setCurrentIdentity(TEST_ADMIN);
   useAchSetup.mockReturnValue(setup());
   useAchPull.mockReturnValue({ data: DETAIL, isLoading: false });
-  for (const f of [saveAchSchedule, deleteAchSchedule, runAch, acceptAchPull, unmatchAchPull]) {
+  for (const f of [saveAchSchedule, deleteAchSchedule, runAch, acceptAchPull, unmatchAchPull, changeAchDays]) {
     f.mockReset().mockResolvedValue({ reconciled: 1, review: 0 });
   }
 });
@@ -362,5 +371,187 @@ describe("ACH popups", () => {
     renderPull();
     expect(screen.getByText("Revisar coincidencia")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Aceptar" })).toBeInTheDocument();
+  });
+});
+
+// A company late around a holiday took two pulls' days at once (owner,
+// 2026-12-30): the store says which days the pull took.
+describe("Change days", () => {
+  const dialog = () => screen.getByRole("dialog");
+  const saved = (over: Partial<AchPullRow> = {}) => ({ pull: pull(over), learned_word: "" });
+
+  it("ticks another day in, with the amounts following, and saves", async () => {
+    changeAchDays.mockResolvedValue(saved());
+    const off = pull({ bank_transaction_id: 71, bank_amount: 1200, bank_date: "2026-12-14" });
+    useAchPull.mockReturnValue({
+      data: {
+        ...DETAIL, pull: off, reason: "amount_off",
+        candidates: [{ id: 71, date: "2026-12-14", amount: 1200, description: "INTERMEX ACH" }],
+      },
+      isLoading: false,
+    });
+    renderPull(off);
+    await userEvent.click(within(dialog()).getByRole("button", { name: "Change days" }));
+    const save = within(dialog()).getByRole("button", { name: "Save days" });
+    expect(save).toBeDisabled();
+    expect(within(dialog()).queryByRole("button", { name: "Accept" })).not.toBeInTheDocument();
+    expect(within(dialog()).getByText("Now in the pull of Dec 11, 2026")).toBeInTheDocument();
+    expect(within(dialog()).getByRole("row", { name: "Difference $200.00" })).toBeInTheDocument();
+    await userEvent.click(within(dialog()).getByRole("checkbox", { name: /Dec 9/ }));
+    expect(within(dialog()).getByRole("row", { name: "Expected $1,200.00" })).toBeInTheDocument();
+    expect(within(dialog()).getByRole("row", { name: "Difference $0.00" })).toBeInTheDocument();
+    await userEvent.click(save);
+    await waitFor(() => expect(changeAchDays).toHaveBeenCalledWith({
+      schedule_id: 5, scheduled_on: "2026-12-14",
+      days: ["2026-12-09", "2026-12-10", "2026-12-11"],
+    }));
+    expect(await screen.findByText("Days saved")).toBeInTheDocument();
+    // Back on the pull, to accept what is left.
+    expect(await within(dialog()).findByRole("button", { name: "Accept" })).toBeInTheDocument();
+  });
+
+  it("offers the days that add up in one click, in place of the reason", async () => {
+    changeAchDays.mockResolvedValue(saved({ scheduled_on: "2026-12-15", bank_day: "2026-12-15" }));
+    const onClose = vi.fn();
+    useAchPull.mockReturnValue({
+      data: {
+        ...DETAIL, reason: "no_words",
+        suggestion: {
+          scheduled_on: "2026-12-15", days: ["2026-12-10", "2026-12-11", "2026-12-12"],
+          expected: 1500.5, bank_amount: 1499, bank_date: "2026-12-15",
+        },
+      },
+      isLoading: false,
+    });
+    wrap(<AchPullModal row={pull({ status: "not_seen" })} onClose={onClose} />);
+    expect(within(dialog()).getByText(
+      "The bank took $1,499.00 on Dec 15, 2026. Dec 10 to Dec 12 adds up to $1,500.50.",
+    )).toBeInTheDocument();
+    expect(within(dialog()).queryByText(/No bank debit from/)).not.toBeInTheDocument();
+    expect(within(dialog()).queryByLabelText(/^Words on the bank line/)).not.toBeInTheDocument();
+    await userEvent.click(within(dialog()).getByRole("button", { name: "Use these days" }));
+    await waitFor(() => expect(changeAchDays).toHaveBeenCalledWith({
+      schedule_id: 5, scheduled_on: "2026-12-15",
+      days: ["2026-12-10", "2026-12-11", "2026-12-12"],
+    }));
+    // The days are in the other pull now, so this one closes.
+    expect(await screen.findByText("Days saved in the pull of Dec 15, 2026")).toBeInTheDocument();
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("is all the popup shows while ticking, with one row of buttons", async () => {
+    renderPull();
+    expect(within(dialog()).getByRole("radiogroup")).toBeInTheDocument();
+    await userEvent.click(within(dialog()).getByRole("button", { name: "Change days" }));
+    expect(within(dialog()).queryByRole("radiogroup")).not.toBeInTheDocument();
+    expect(within(dialog()).getAllByRole("button").map((b) => b.textContent))
+      .toEqual(expect.arrayContaining(["Cancel", "Save days"]));
+    expect(within(dialog()).queryByRole("button", { name: "Close" })).not.toBeInTheDocument();
+    await userEvent.click(within(dialog()).getByRole("button", { name: "Cancel" }));
+    expect(within(dialog()).getByRole("radiogroup")).toBeInTheDocument();
+  });
+
+  it("leaves out the daily book parts no day has money in", () => {
+    const parts = (sends: number, tax: number) => ({ sends, tax, payouts: 0 });
+    const days = (tax: number) => [
+      { day: "2026-12-10", has_book: true, parts: parts(500, tax), total: 500 + tax },
+      { day: "2026-12-11", has_book: true, parts: parts(490, 0), total: 490 },
+    ];
+    const heads = () => within(dialog()).getAllByRole("columnheader").map((h) => h.textContent);
+    useAchPull.mockReturnValue({ data: { ...DETAIL, days: days(5) }, isLoading: false });
+    const { unmount } = renderPull();
+    expect(heads()).toEqual(["Day", "Sends", "Federal tax", "Total"]);
+    unmount();
+    // One part alone is the total.
+    useAchPull.mockReturnValue({ data: { ...DETAIL, days: days(0) }, isLoading: false });
+    renderPull();
+    expect(heads()).toEqual(["Day", "Total"]);
+  });
+
+  it("says what happens when no day is left", async () => {
+    renderPull();
+    await userEvent.click(within(dialog()).getByRole("button", { name: "Change days" }));
+    await userEvent.click(within(dialog()).getByRole("checkbox", { name: /Dec 10/ }));
+    await userEvent.click(within(dialog()).getByRole("checkbox", { name: /Dec 11/ }));
+    expect(within(dialog()).getByText(
+      "This pull did not run: its days go to the next pull of Intermex.")).toBeInTheDocument();
+    await userEvent.click(within(dialog()).getByRole("button", { name: "Save days" }));
+    await waitFor(() => expect(changeAchDays).toHaveBeenCalledWith(
+      expect.objectContaining({ days: [] })));
+  });
+
+  it("keeps the days of a reconciled pull, and shows the server's refusal", async () => {
+    changeAchDays.mockRejectedValue(apiError("day_taken"));
+    useAchPull.mockReturnValue({
+      data: {
+        ...DETAIL,
+        day_choices: [{ ...DETAIL.day_choices[0], taken: true }, ...DETAIL.day_choices.slice(1)],
+      },
+      isLoading: false,
+    });
+    renderPull();
+    await userEvent.click(within(dialog()).getByRole("button", { name: "Change days" }));
+    expect(within(dialog()).getByRole("checkbox", { name: /Dec 9/ })).toBeDisabled();
+    expect(within(dialog()).getByText("In the pull of Dec 11, 2026, already reconciled"))
+      .toBeInTheDocument();
+    await userEvent.click(within(dialog()).getByRole("checkbox", { name: /Dec 11/ }));
+    await userEvent.click(within(dialog()).getByRole("button", { name: "Save days" }));
+    expect(await within(dialog()).findByText(
+      "A day you ticked is in a pull that is already reconciled.")).toBeInTheDocument();
+    // Cancel leaves everything as it was.
+    await userEvent.click(within(dialog()).getByRole("button", { name: "Cancel" }));
+    expect(within(dialog()).getByRole("button", { name: "Change days" })).toBeInTheDocument();
+  });
+
+  it("is not there for a reconciled pull, nor without batches.update", async () => {
+    const done = pull({ status: "reconciled", bank_transaction_id: 71 });
+    useAchPull.mockReturnValue({ data: { ...DETAIL, pull: done, day_choices: [] }, isLoading: false });
+    const { unmount } = renderPull(done);
+    expect(within(dialog()).queryByRole("button", { name: "Change days" })).not.toBeInTheDocument();
+    unmount();
+    setCurrentIdentity({ ...TEST_ADMIN, permissions: ["batches.read"] } as typeof TEST_ADMIN);
+    useAchPull.mockReturnValue({
+      data: {
+        ...DETAIL,
+        suggestion: {
+          scheduled_on: "2026-12-14", days: ["2026-12-10"], expected: 1, bank_amount: 1,
+          bank_date: "2026-12-14",
+        },
+      },
+      isLoading: false,
+    });
+    renderPull();
+    expect(within(dialog()).queryByRole("button", { name: "Change days" })).not.toBeInTheDocument();
+    expect(within(dialog()).queryByRole("button", { name: "Use these days" })).not.toBeInTheDocument();
+  });
+
+  it("opens straight on the ticks when asked to", () => {
+    wrap(<AchPullByKey scheduleId={5} scheduledOn="2026-12-14" changeDays onClose={vi.fn()} />);
+    expect(within(dialog()).getByRole("button", { name: "Save days" })).toBeInTheDocument();
+  });
+
+  it("puts a small difference on ACH differences, no note needed", async () => {
+    useAchPull.mockReturnValue({
+      data: {
+        ...DETAIL,
+        candidates: [{ id: 74, date: "2026-12-14", amount: 996.95, description: "INTERMEX ACH" }],
+      },
+      isLoading: false,
+    });
+    renderPull();
+    await userEvent.click(within(dialog()).getByRole("radio", { name: /996/ }));
+    expect(within(dialog()).getByLabelText("Put the $3.05 difference on the Monthly P&L"))
+      .toHaveValue("ach_differences");
+    await userEvent.click(within(dialog()).getByRole("button", { name: "Accept" }));
+    await waitFor(() => expect(acceptAchPull).toHaveBeenCalledWith(
+      expect.objectContaining({ bank_transaction_id: 74, note: "", pl_slug: "ach_differences" })));
+  });
+
+  it("reads in Spanish", async () => {
+    setLanguage("es");
+    renderPull();
+    await userEvent.click(within(dialog()).getByRole("button", { name: "Cambiar días" }));
+    expect(within(dialog()).getByRole("button", { name: "Guardar días" })).toBeInTheDocument();
+    expect(englishLeftovers(document.body, ["ach.days", "ach.day", "ach.changeDays"])).toEqual([]);
   });
 });

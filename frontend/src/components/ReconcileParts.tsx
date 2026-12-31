@@ -10,10 +10,11 @@ import {
 } from "../api/bankSync";
 import type { BankCategoryGroup } from "../api/bankSync";
 import {
-  ACH_STATUS_TONES, acceptAchPull, achStatusLabel, unmatchAchPull, useAchPull,
+  ACH_STATUS_TONES, acceptAchPull, achDaysLabel, achStatusLabel, unmatchAchPull,
   type AchPullRow, type AchStatus,
 } from "../api/batches";
-import { AchPullModal } from "./AchAutoReconcile";
+import { AchPullByKey, AchPullModal } from "./AchAutoReconcile";
+import { useChangeAchDays } from "../lib/useChangeAchDays";
 import { LinkedReturnedCheck, ReturnedCheckModal } from "./ReturnedCheckMatch";
 import { BankCategoryCell } from "./BankCategoryCell";
 import {
@@ -198,7 +199,9 @@ function useAcceptLastTime() {
 /** The answers to an ACH pull that is off the daily book: small →
  *  one click onto "ACH differences"; the bank took less → a company
  *  credit or bonus, or the daily book is missing something; it took
- *  more → the daily book is missing a send. Always: not this pull.
+ *  more → the daily book is missing a send. Other days add up to it
+ *  (a pull late around a holiday) → those days, first. Always: change
+ *  its days, not this pull.
  *  Never answered by itself; every answer can be undone. */
 function AchAnswers({ row, smallCents }: { row: BankTransactionRow; smallCents: number }) {
   useT();
@@ -207,7 +210,9 @@ function AchAnswers({ row, smallCents }: { row: BankTransactionRow; smallCents: 
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState(false);
+  const [changing, setChanging] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const saveDays = useChangeAchDays();
   const pull = row.ach_pull;
   const off = achOff(row, smallCents);
   if (!pull || pull.schedule_id == null || !off) return null;
@@ -218,11 +223,13 @@ function AchAnswers({ row, smallCents }: { row: BankTransactionRow; smallCents: 
     return qc.invalidateQueries({ queryKey: ["batches"] });
   };
 
-  async function run(fn: () => Promise<unknown>, done: string) {
+  const fits = pull.suggested_days ?? [];
+
+  async function run(fn: () => Promise<unknown>, done?: string) {
     setBusy(true); setErr(null);
     try {
       await fn();
-      toast({ message: done, tone: "success" });
+      if (done) toast({ message: done, tone: "success" });
       setConfirm(false);
       await refresh();
     } catch (e) {
@@ -243,6 +250,12 @@ function AchAnswers({ row, smallCents }: { row: BankTransactionRow; smallCents: 
 
   return (
     <div className={styles.actions}>
+      {fits.length > 0 && (
+        <Button size="sm" perm="batches.update" busy={busy}
+          onClick={() => { void run(() => saveDays(scheduleId, pull.scheduled_on, fits)); }}>
+          {t("reconcile.achCovers", { days: achDaysLabel(fits) })}
+        </Button>
+      )}
       {off === "small" && (
         <Button size="sm" perm="batches.update" busy={busy}
           onClick={() => { void accept("ach_differences"); }}>
@@ -251,15 +264,26 @@ function AchAnswers({ row, smallCents }: { row: BankTransactionRow; smallCents: 
       )}
       {off === "less" && (
         <Button size="sm" perm="batches.update" busy={busy}
+          tone={fits.length ? "secondary" : "primary"}
           onClick={() => { void accept("pl_mt_commission_in_bank"); }}>
           {t("reconcile.achCredit", { amount })}
         </Button>
       )}
-      {off !== "small" && days.length > 0 && (
+      {off !== "small" && !fits.length && days.length > 0 && (
         <span className={styles.dayLinks}>
           {t(off === "less" ? "reconcile.achBookMissing" : "reconcile.achSendMissing")}{" "}
           {days.flatMap((d, i) => (i ? [" · ", d] : [d]))}
         </span>
+      )}
+      {hasPermission("batches", "read") && (
+        <Button size="sm" tone="ghost" perm="batches.update" disabled={busy}
+          onClick={() => setChanging(true)}>
+          {t("ach.changeDays")}
+        </Button>
+      )}
+      {changing && (
+        <AchPullByKey changeDays scheduleId={scheduleId} scheduledOn={pull.scheduled_on}
+          onClose={() => setChanging(false)} />
       )}
       <Button size="sm" tone="ghost" perm="batches.update" disabled={busy}
         onClick={() => { setErr(null); setConfirm(true); }}>
@@ -313,16 +337,6 @@ export function RowPanel({ row, matching }: { row: BankTransactionRow; matching:
       )}
     </div>
   );
-}
-
-/** The ACH pull popup, opened from a bank row or the Expected tab:
- *  waits for the pull's detail, then the same popup as ACH batches. */
-function AchPullByKey({
-  scheduleId, scheduledOn, onClose,
-}: { scheduleId: number; scheduledOn: string; onClose: () => void }) {
-  const detail = useAchPull(scheduleId, scheduledOn);
-  if (!detail.data) return null;
-  return <AchPullModal row={detail.data.pull} onClose={onClose} />;
 }
 
 function expectedStatus(status: string): AchStatus {

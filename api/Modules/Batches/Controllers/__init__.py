@@ -18,6 +18,7 @@ from api.Modules.Batches.Models import ACHBatch, Transfer
 from api.Modules.Batches.Requests import (
     BatchLinkedTransferRow,
     BatchListResponse,
+    BatchPull,
     BatchResponse,
     BatchRow,
     BatchTransfersResponse,
@@ -34,6 +35,7 @@ from api.Modules.Batches.Services import (
     summarize_batch,
     update_batch,
 )
+from api.Modules.Batches.Services.ach_auto import parse_days
 from api.Modules.Batches.Services.batches import BatchSummary
 from api.Core.Money import to_cents, to_dollars
 from typing import Any
@@ -66,6 +68,11 @@ def _row(s: BatchSummary) -> BatchRow:
         card_credit_next_to=s.credit.next_to,
         auto=s.pull is not None,
         ach_state=s.pull.state if s.pull is not None else "",
+        pull=BatchPull(
+            schedule_id=s.schedule_id,
+            scheduled_on=s.pull.scheduled_on.isoformat(),
+            days=[d.isoformat() for d in parse_days(s.pull.covered_days)],
+        ) if s.pull is not None and s.schedule_id is not None else None,
     )
 
 

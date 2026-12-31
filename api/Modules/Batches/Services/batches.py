@@ -19,11 +19,12 @@ both credits coming from the company's previous batch.
 """
 from dataclasses import dataclass
 
+from sqlalchemy import and_, func
 from sqlalchemy.orm import Session
 
 from api.Core.Money import to_dollars
 from api.Core.Pagination import PaginationParams, paginate
-from api.Modules.Batches.Models import ACHBatch, ACHPull
+from api.Modules.Batches.Models import ACHBatch, ACHPull, ACHSchedule
 from api.Modules.Batches.Repositories import (
     batches_query,
     credit_totals_for_batch_refs,
@@ -96,6 +97,8 @@ class BatchSummary:
     # Set when the ACH auto-reconcile made this batch: its pull
     # (state + the expected pull worked out from the daily book).
     pull: ACHPull | None = None
+    # That pull's schedule, to open the pull.
+    schedule_id: int | None = None
 
     @property
     def expected_ach(self) -> float:
@@ -154,17 +157,24 @@ def page_store_batches(
     )
 
 
+_NO_PULL: tuple[ACHPull | None, int | None] = (None, None)
+
+
 def _pulls_for(
     db: Session, store_id: int, batch_ids: list[int],
-) -> dict[int, ACHPull]:
+) -> dict[int, tuple[ACHPull, int | None]]:
+    """The pull each batch DineroBook made is for, and its schedule."""
     if not batch_ids:
         return {}
     return {
-        int(p.batch_id): p
-        for p in db.query(ACHPull).filter(
-            ACHPull.store_id == store_id, ACHPull.batch_id.in_(batch_ids),
-            not_typed(),
-        )
+        int(p.batch_id): (p, int(sid) if sid is not None else None)
+        for p, sid in db.query(ACHPull, ACHSchedule.id)
+          .outerjoin(ACHSchedule, and_(
+              ACHSchedule.store_id == ACHPull.store_id,
+              func.lower(ACHSchedule.company) == func.lower(ACHPull.company),
+              ACHSchedule.stream == ACHPull.stream))
+          .filter(ACHPull.store_id == store_id, ACHPull.batch_id.in_(batch_ids),
+                  not_typed())
     }
 
 
@@ -182,7 +192,8 @@ def _summaries(
             transfers_total=totals.get(r.batch_ref, 0.0),
             transfer_count=counts.get(r.batch_ref, 0),
             credit=credits.get(r.id, BatchCredit()),
-            pull=pulls.get(int(r.id)),
+            pull=pulls.get(int(r.id), _NO_PULL)[0],
+            schedule_id=pulls.get(int(r.id), _NO_PULL)[1],
         )
         for r in rows
     ]
@@ -196,10 +207,12 @@ def summarize_batch(
     refs = [batch.batch_ref] if batch.batch_ref else []
     totals = sum_transfer_totals_for_batch_refs(db, store_id, refs)
     counts = transfer_count_by_batch_ref(db, store_id, refs)
+    pull, schedule_id = _pulls_for(
+        db, store_id, [int(batch.id)]).get(int(batch.id), _NO_PULL)
     return BatchSummary(
         batch=batch,
         transfers_total=totals.get(batch.batch_ref, 0.0),
         transfer_count=counts.get(batch.batch_ref, 0),
         credit=credits_for_store(db, store_id).get(batch.id, BatchCredit()),
-        pull=_pulls_for(db, store_id, [int(batch.id)]).get(int(batch.id)),
+        pull=pull, schedule_id=schedule_id,
     )

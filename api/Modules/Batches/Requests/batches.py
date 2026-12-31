@@ -2,6 +2,15 @@
 from pydantic import BaseModel, ConfigDict, Field
 
 
+class BatchPull(BaseModel):
+    """The ACH pull a batch DineroBook made is for."""
+    model_config = ConfigDict(extra="forbid")
+
+    schedule_id: int
+    scheduled_on: str
+    days: list[str]
+
+
 class BatchRow(BaseModel):
     """One ACH batch row. Mirrors the columns the legacy
     `/batches` table renders + the computed totals
@@ -39,6 +48,9 @@ class BatchRow(BaseModel):
     # person typed.
     auto: bool = False
     ach_state: str = ""
+    # That pull, to open it and see or change its sales days; None for
+    # a typed batch.
+    pull: BatchPull | None = None
 
 
 class BatchListResponse(BaseModel):

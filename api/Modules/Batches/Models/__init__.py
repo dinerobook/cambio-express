@@ -19,7 +19,7 @@ from typing import Any
 
 from sqlalchemy import (
     BigInteger, Boolean, Column, Date, DateTime, ForeignKey, Integer,
-    String, UniqueConstraint, func,
+    String, Text, UniqueConstraint, func,
 )
 from sqlalchemy.orm import Session
 
@@ -132,6 +132,10 @@ class ACHSchedule(Base):
     tolerance_cents  = Column(BigInteger, nullable=False, default=0)
     starts_on        = Column(Date, nullable=False)
     active           = Column(Boolean, nullable=False, default=True)
+    # The sales days a person says another pull took (a holiday made
+    # the company late): "<sales day>:<scheduled run>", comma-separated.
+    # NULL = every day goes where ``pull_days`` says.
+    moved_days       = Column(Text, nullable=True)
     created_at       = Column(DateTime, default=utc_now)
     updated_at       = Column(DateTime, default=utc_now)
     __table_args__ = (

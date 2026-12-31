@@ -43,6 +43,17 @@ vi.mock("../api/batches", async (importOriginal) => {
   };
 });
 
+vi.mock("../components/AchAutoReconcile", () => ({
+  AchPullByKey: (p: {
+    scheduleId: number; scheduledOn: string; changeDays?: boolean; onClose: () => void;
+  }) => (
+    <div role="dialog">
+      {`pull ${p.scheduleId} ${p.scheduledOn}${p.changeDays ? " days" : ""}`}
+      <button type="button" onClick={p.onClose}>close pull</button>
+    </div>
+  ),
+}));
+
 const existing = {
   id: 7, ach_date: "2026-09-30", company: "Maxi", batch_ref: "ACH-77",
   ach_amount: 1234.5, status: "Cleared", reconciled: true,
@@ -265,6 +276,59 @@ describe("BatchForm", () => {
     expect(screen.getByText(
       "$52.50 paid by debit card and $60.00 paid out on this batch are credited on batch ACH-78.",
     )).toBeInTheDocument();
+  });
+
+  // The batch DineroBook made for a pull (owner, 2026-12-30): the
+  // person changes its sales days from here when the company was late.
+  const auto = {
+    ...existing, auto: true, ach_state: "review", status: "Pending", reconciled: false,
+    transfers_total: 0, transfer_count: 0, ach_amount: 36838.69, expected_ach: 20783.74,
+    variance: 16054.95,
+    pull: { schedule_id: 4, scheduled_on: "2026-12-29", days: ["2026-12-25", "2026-12-26", "2026-12-27", "2026-12-28"] },
+  };
+
+  it("shows a pull's batch its sales days and opens them to change", async () => {
+    useBatch.mockReturnValue({ data: { batch: auto }, isLoading: false });
+    renderForm("/batches/7/edit");
+    expect(screen.getByText("Dec 25 to Dec 28")).toBeInTheDocument();
+    expect(screen.getByText("$20,783.74")).toBeInTheDocument();
+    expect(screen.getByText("$16,054.95")).toBeInTheDocument();
+    // Nothing is linked and nothing credited: no $0 boxes.
+    expect(screen.queryByText("Linked sends")).not.toBeInTheDocument();
+    expect(screen.queryByText("Payout credit")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Change days" }));
+    expect(screen.getByRole("dialog")).toHaveTextContent("pull 4 2026-12-29 days");
+    expect(updateBatch).not.toHaveBeenCalled();
+  });
+
+  it("only opens a reconciled pull, and keeps the boxes when sends are linked", async () => {
+    useBatch.mockReturnValue({
+      data: { batch: { ...auto, ach_state: "reconciled", transfer_count: 2 } }, isLoading: false,
+    });
+    renderForm("/batches/7/edit");
+    expect(screen.getByText("Linked sends")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Open the pull" }));
+    expect(screen.getByRole("dialog")).toHaveTextContent(/^pull 4 2026-12-29close pull$/);
+  });
+
+  it("says the batch is gone when its pull was let go", async () => {
+    useBatch.mockReturnValue({ data: { batch: auto }, isLoading: false });
+    renderForm("/batches/7/edit");
+    await userEvent.click(screen.getByRole("button", { name: "Change days" }));
+    useBatch.mockReturnValue({
+      data: { batch: auto }, isLoading: false, isError: true,
+      error: new ApiError(404, "Batch not found", { detail: "Batch not found" }), refetch: vi.fn(),
+    });
+    await userEvent.click(screen.getByRole("button", { name: "close pull" }));
+    expect(await screen.findByText("Batch not found")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Save changes" })).not.toBeInTheDocument();
+  });
+
+  it("a typed batch has no pull to open", () => {
+    useBatch.mockReturnValue({ data: { batch: { ...existing, pull: null } }, isLoading: false });
+    renderForm("/batches/7/edit");
+    expect(screen.queryByRole("button", { name: "Change days" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Open the pull" })).not.toBeInTheDocument();
   });
 
   it("shows no expected ACH on a new batch", () => {

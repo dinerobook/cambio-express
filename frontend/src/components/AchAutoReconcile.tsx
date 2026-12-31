@@ -11,6 +11,8 @@ import { ApiError, apiErrorMessage } from "../lib/api";
 import { addDaysIso, formatDate, formatDayLabel, todayIso, weekdayNameLong } from "../lib/datetime";
 import { fmtMoney2 } from "../lib/formatters";
 import { useT, type MessageKey, type Translate } from "../i18n";
+import { useChangeAchDays } from "../lib/useChangeAchDays";
+import { AchDaysPicker, AchDaysSuggested } from "./AchDays";
 import {
   Alert, Button, Checkbox, ConfirmDialog, DateInput,
   ErrorState, Field, Input, Loading, Modal, ModalActions, MoneyInput, Pill,
@@ -26,9 +28,10 @@ import styles from "./AchAutoReconcile.module.css";
 //     figures the pull is made of); opened from the company's popup
 //     in Settings → Money services;
 //   * AchPullModal — one pull (each day's figures, the bank row,
-//     Accept / Unmatch / pick another bank row); opened from Reconcile
-//     (a row, or Waiting for the bank). Reconcile answers most pulls
-//     on the row itself (ReconcileParts `NextStep`).
+//     Accept / Unmatch / pick another bank row, Change days); opened
+//     from Reconcile (a row, or Waiting for the bank) and from the
+//     batch it made. Reconcile answers most pulls on the row itself
+//     (ReconcileParts `NextStep`).
 //
 // Nothing here writes the daily book.
 
@@ -57,6 +60,8 @@ const ERROR_KEYS: Record<string, MessageKey> = {
   duplicate: "ach.errDuplicate",
   in_use: "ach.errInUse",
   no_parts: "ach.errNoParts",
+  day_taken: "ach.errDayTaken",
+  bad_days: "ach.errBadDays",
 };
 
 function errorText(err: unknown, t: Translate, fallback: MessageKey): string {
@@ -243,7 +248,22 @@ export function AchScheduleModal({
 
 // ── One pull ───────────────────────────────────────────────
 
-export function AchPullModal({ row, onClose }: { row: AchPullRow; onClose: () => void }) {
+/** The pull popup when only the pull's key is known (a bank row, a
+ *  batch): waits for its detail. */
+export function AchPullByKey({ scheduleId, scheduledOn, changeDays, onClose }: {
+  scheduleId: number; scheduledOn: string; changeDays?: boolean; onClose: () => void;
+}) {
+  const detail = useAchPull(scheduleId, scheduledOn);
+  if (!detail.data) return null;
+  return <AchPullModal row={detail.data.pull} changeDays={changeDays} onClose={onClose} />;
+}
+
+export function AchPullModal({ row, changeDays = false, onClose }: {
+  row: AchPullRow;
+  /** Open on the day ticks. */
+  changeDays?: boolean;
+  onClose: () => void;
+}) {
   const t = useT();
   const toast = useToast();
   const refresh = useRefreshAch();
@@ -256,21 +276,37 @@ export function AchPullModal({ row, onClose }: { row: AchPullRow; onClose: () =>
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [confirmUnmatch, setConfirmUnmatch] = useState(false);
+  const [picking, setPicking] = useState(changeDays);
+  const saveDays = useChangeAchDays();
+  const setup = useAchSetup();
 
   const pull = detail.data?.pull ?? row;
   const days = detail.data?.days ?? [];
   const candidates = detail.data?.candidates ?? [];
   const done = pull.status === "reconciled" || pull.status === "accepted";
-  const partKeys = days.length ? Object.keys(days[0].parts) : [];
+  // A part no day has money in is left out, and one part alone is the
+  // total, so the amounts fit a phone.
+  const usedParts = Object.keys(days[0]?.parts ?? {}).filter((k) => days.some((d) => d.parts[k]));
+  const partKeys = usedParts.length > 1 ? usedParts : [];
   const picked = candidates.find((c) => c.id === pick);
   const off = picked ? Math.round((picked.amount - pull.expected) * 100) / 100 : 0;
   // An off amount goes on the Monthly P&L (owner, 2026-12-15): an
   // income line when the bank took less (a bonus kept off the pull),
-  // an expense line when it took more.
-  const plLines = off < 0 ? detail.data?.income_lines ?? [] : detail.data?.expense_lines ?? [];
-  const plValue = plSlug ?? (off < 0 ? detail.data?.suggested_income ?? "" : "");
-  const plLabel = (slug: string) =>
-    [...(detail.data?.income_lines ?? []), ...(detail.data?.expense_lines ?? [])]
+  // an expense line when it took more; a small one either way on
+  // "ACH differences", as on Reconcile's own row.
+  const small = off !== 0 && Math.abs(off) <= (setup.data?.small_difference ?? 0);
+  const plLines = [
+    ...(small ? [{ slug: "ach_differences", label: t("pl.line.ach_differences") }] : []),
+    ...(off < 0 ? detail.data?.income_lines ?? [] : detail.data?.expense_lines ?? []),
+  ];
+  const plValue = plSlug ?? (small ? "ach_differences"
+    : off < 0 ? detail.data?.suggested_income ?? "" : "");
+  const choices = detail.data?.day_choices ?? [];
+  const pickingDays = picking && choices.length > 0;
+  const suggestion = detail.data?.suggestion ?? null;
+  const plLabel = (slug: string) => slug === "ach_differences"
+    ? t("pl.line.ach_differences")
+    : [...(detail.data?.income_lines ?? []), ...(detail.data?.expense_lines ?? [])]
       .find((l) => l.slug === slug)?.label ?? slug;
 
   const accept = async () => {
@@ -315,10 +351,27 @@ export function AchPullModal({ row, onClose }: { row: AchPullRow; onClose: () =>
     }
   };
 
+  const choose = async (scheduledOn: string, chosen: string[]) => {
+    setBusy(true);
+    setErr(null);
+    try {
+      const now = await saveDays(
+        pull.schedule_id, scheduledOn, chosen, pull.scheduled_on);
+      // The days are in another pull: this one is not there any more.
+      if (now.scheduled_on !== pull.scheduled_on) onClose();
+      else setPicking(false);
+      await refresh();
+    } catch (ex) {
+      setErr(errorText(ex, t, "ach.saveFailed"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <Modal open size="lg" onClose={onClose} disabled={busy}
       title={t("ach.pullTitle", { company: pull.company, day: formatDate(pull.bank_day) })}
-      actions={(
+      actions={pickingDays ? undefined : (
         <>
           {pull.bank_transaction_id != null && (
             <Button tone="danger" perm="batches.update" disabled={busy}
@@ -340,12 +393,16 @@ export function AchPullModal({ row, onClose }: { row: AchPullRow; onClose: () =>
         <ErrorState message={apiErrorMessage(detail.error, t("ach.loadFailed"))}
           onRetry={() => { void detail.refetch(); }} />
       ) : detail.isLoading ? <Loading /> : (
-        <>
+        <div className={styles.pull}>
           <div className={styles.statusLine}>
             <Pill tone={ACH_STATUS_TONES[pull.status]}>{achStatusLabel(pull.status)}</Pill>
             <span className="ds-muted">{achStreamLabel(pull.stream)}</span>
           </div>
-          {detail.data && Object.hasOwn(REASON_KEYS, detail.data.reason) && (
+          {suggestion && !pickingDays && (
+            <AchDaysSuggested suggestion={suggestion} busy={busy}
+              onUse={() => { void choose(suggestion.scheduled_on, suggestion.days); }} />
+          )}
+          {detail.data && !suggestion && Object.hasOwn(REASON_KEYS, detail.data.reason) && (
             <Alert tone={detail.data.reason === "by_hand" || detail.data.reason === "not_due" ? "info" : "warning"}>
               {t(REASON_KEYS[detail.data.reason], {
                 words: detail.data.words.map((w) => w.toUpperCase()).join(", "),
@@ -355,7 +412,7 @@ export function AchPullModal({ row, onClose }: { row: AchPullRow; onClose: () =>
               })}
             </Alert>
           )}
-          {detail.data?.reason === "no_words" && (
+          {detail.data?.reason === "no_words" && !suggestion && (
             <AchWordsEditor scheduleId={pull.schedule_id} />
           )}
           {pull.status === "changed" && pull.reconciled_expected != null && (
@@ -369,7 +426,19 @@ export function AchPullModal({ row, onClose }: { row: AchPullRow; onClose: () =>
               {t("ach.plWas", { amount: fmtMoney2(pull.pl_amount), line: plLabel(pull.pl_slug) })}
             </p>
           )}
-          <Section title={t("ach.daysTitle")}>
+          <Section title={t("ach.daysTitle")} tip={t("ach.daysTip")}
+            actions={choices.length > 0 && !picking && (
+              <Button size="sm" tone="secondary" perm="batches.update" disabled={busy}
+                onClick={() => setPicking(true)}>
+                {t("ach.changeDays")}
+              </Button>
+            )}>
+            {pickingDays ? (
+              <AchDaysPicker pull={pull} choices={choices} busy={busy}
+                bankAmount={picked?.amount ?? pull.bank_amount ?? null}
+                onSave={(chosen) => { void choose(pull.scheduled_on, chosen); }}
+                onCancel={() => setPicking(false)} />
+            ) : (
             <div className="ds-table-scroll">
               <table className={styles.table}>
                 <thead>
@@ -401,8 +470,9 @@ export function AchPullModal({ row, onClose }: { row: AchPullRow; onClose: () =>
                 </tfoot>
               </table>
             </div>
+            )}
           </Section>
-          <Section title={t("ach.bankTitle")}>
+          {!pickingDays && <Section title={t("ach.bankTitle")}>
             {done ? (
               <p>
                 {t("ach.bankLinked", {
@@ -427,7 +497,7 @@ export function AchPullModal({ row, onClose }: { row: AchPullRow; onClose: () =>
               </div>
             )}
             {!done && picked && off !== 0 && (
-              <Field label={t("ach.noteLabel", { amount: fmtMoney2(off) })} required>
+              <Field label={t("ach.noteLabel", { amount: fmtMoney2(off) })} required={!plValue}>
                 <Textarea value={note} maxLength={255} onChange={(e) => setNote(e.target.value)} />
               </Field>
             )}
@@ -440,8 +510,8 @@ export function AchPullModal({ row, onClose }: { row: AchPullRow; onClose: () =>
                 </Select>
               </Field>
             )}
-          </Section>
-        </>
+          </Section>}
+        </div>
       )}
       <ConfirmDialog
         open={confirmUnmatch}

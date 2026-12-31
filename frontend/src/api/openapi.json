@@ -356,6 +356,53 @@
         "title": "AchDay",
         "type": "object"
       },
+      "AchDayChoice": {
+        "additionalProperties": false,
+        "description": "A sales day a person may put in the pull (\"Change days\").",
+        "properties": {
+          "day": {
+            "title": "Day",
+            "type": "string"
+          },
+          "has_book": {
+            "title": "Has Book",
+            "type": "boolean"
+          },
+          "in_pull": {
+            "title": "In Pull",
+            "type": "boolean"
+          },
+          "pull_day": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pull Day"
+          },
+          "taken": {
+            "title": "Taken",
+            "type": "boolean"
+          },
+          "total": {
+            "title": "Total",
+            "type": "number"
+          }
+        },
+        "required": [
+          "day",
+          "has_book",
+          "total",
+          "in_pull",
+          "pull_day",
+          "taken"
+        ],
+        "title": "AchDayChoice",
+        "type": "object"
+      },
       "AchDayState": {
         "additionalProperties": false,
         "properties": {
@@ -451,6 +498,44 @@
           "states"
         ],
         "title": "AchDayStatesResponse",
+        "type": "object"
+      },
+      "AchDaysSuggestion": {
+        "additionalProperties": false,
+        "description": "The days in a row that add up to what the bank took, in this\npull or (for one the bank does not show) in one near it.",
+        "properties": {
+          "bank_amount": {
+            "title": "Bank Amount",
+            "type": "number"
+          },
+          "bank_date": {
+            "title": "Bank Date",
+            "type": "string"
+          },
+          "days": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Days",
+            "type": "array"
+          },
+          "expected": {
+            "title": "Expected",
+            "type": "number"
+          },
+          "scheduled_on": {
+            "title": "Scheduled On",
+            "type": "string"
+          }
+        },
+        "required": [
+          "scheduled_on",
+          "days",
+          "expected",
+          "bank_amount",
+          "bank_date"
+        ],
+        "title": "AchDaysSuggestion",
         "type": "object"
       },
       "AchOwedResponse": {
@@ -620,6 +705,37 @@
         "title": "AchPlLine",
         "type": "object"
       },
+      "AchPullDaysRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "days": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 31,
+            "title": "Days",
+            "type": "array"
+          },
+          "schedule_id": {
+            "minimum": 1.0,
+            "title": "Schedule Id",
+            "type": "integer"
+          },
+          "scheduled_on": {
+            "maxLength": 10,
+            "minLength": 10,
+            "title": "Scheduled On",
+            "type": "string"
+          }
+        },
+        "required": [
+          "schedule_id",
+          "scheduled_on",
+          "days"
+        ],
+        "title": "AchPullDaysRequest",
+        "type": "object"
+      },
       "AchPullDetailResponse": {
         "additionalProperties": false,
         "properties": {
@@ -628,6 +744,13 @@
               "$ref": "#/components/schemas/AchBankRow"
             },
             "title": "Candidates",
+            "type": "array"
+          },
+          "day_choices": {
+            "items": {
+              "$ref": "#/components/schemas/AchDayChoice"
+            },
+            "title": "Day Choices",
             "type": "array"
           },
           "days": {
@@ -672,6 +795,16 @@
             "title": "Suggested Income",
             "type": "string"
           },
+          "suggestion": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AchDaysSuggestion"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "window_first": {
             "title": "Window First",
             "type": "string"
@@ -691,6 +824,8 @@
         "required": [
           "pull",
           "days",
+          "day_choices",
+          "suggestion",
           "candidates",
           "reason",
           "words",
@@ -4271,6 +4406,34 @@
         "title": "BatchListResponse",
         "type": "object"
       },
+      "BatchPull": {
+        "additionalProperties": false,
+        "description": "The ACH pull a batch DineroBook made is for.",
+        "properties": {
+          "days": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Days",
+            "type": "array"
+          },
+          "schedule_id": {
+            "title": "Schedule Id",
+            "type": "integer"
+          },
+          "scheduled_on": {
+            "title": "Scheduled On",
+            "type": "string"
+          }
+        },
+        "required": [
+          "schedule_id",
+          "scheduled_on",
+          "days"
+        ],
+        "title": "BatchPull",
+        "type": "object"
+      },
       "BatchResponse": {
         "additionalProperties": false,
         "description": "Single-batch payload used by the create / edit / detail\nendpoints. Same shape as a row from the list endpoint.",
@@ -4358,6 +4521,16 @@
             "default": 0.0,
             "title": "Payout Credit Next",
             "type": "number"
+          },
+          "pull": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BatchPull"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "reconciled": {
             "default": false,
@@ -26172,6 +26345,15 @@
           "stream": {
             "title": "Stream",
             "type": "string"
+          },
+          "suggested_days": {
+            "default": [],
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": "Suggested Days",
+            "type": "array"
           }
         },
         "required": [
@@ -46152,6 +46334,82 @@
           }
         },
         "summary": "Accept Route",
+        "tags": [
+          "batches"
+        ]
+      }
+    },
+    "/batches/ach/pull/days": {
+      "put": {
+        "description": "The sales days the pull really took (a company late around a\nholiday takes two pulls' days at once). Answers the pull that has the\ndays now: another one when none was left here.",
+        "operationId": "days_route_batches_ach_pull_days_put",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AchPullDaysRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AchPullResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Days Route",
         "tags": [
           "batches"
         ]

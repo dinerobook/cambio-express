@@ -2725,6 +2725,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/batches/ach/pull/days": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Days Route
+         * @description The sales days the pull really took (a company late around a
+         *     holiday takes two pulls' days at once). Answers the pull that has the
+         *     days now: another one when none was left here.
+         */
+        put: operations["days_route_batches_ach_pull_days_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/batches/ach/pull/unmatch": {
         parameters: {
             query?: never;
@@ -9068,6 +9090,24 @@ export interface components {
             /** Total */
             total: number;
         };
+        /**
+         * AchDayChoice
+         * @description A sales day a person may put in the pull ("Change days").
+         */
+        AchDayChoice: {
+            /** Day */
+            day: string;
+            /** Has Book */
+            has_book: boolean;
+            /** In Pull */
+            in_pull: boolean;
+            /** Pull Day */
+            pull_day: string | null;
+            /** Taken */
+            taken: boolean;
+            /** Total */
+            total: number;
+        };
         /** AchDayState */
         AchDayState: {
             /** Bank Date */
@@ -9103,6 +9143,23 @@ export interface components {
             enabled: boolean;
             /** States */
             states: components["schemas"]["AchDayState"][];
+        };
+        /**
+         * AchDaysSuggestion
+         * @description The days in a row that add up to what the bank took, in this
+         *     pull or (for one the bank does not show) in one near it.
+         */
+        AchDaysSuggestion: {
+            /** Bank Amount */
+            bank_amount: number;
+            /** Bank Date */
+            bank_date: string;
+            /** Days */
+            days: string[];
+            /** Expected */
+            expected: number;
+            /** Scheduled On */
+            scheduled_on: string;
         };
         /**
          * AchOwedResponse
@@ -9165,10 +9222,21 @@ export interface components {
             /** Slug */
             slug: string;
         };
+        /** AchPullDaysRequest */
+        AchPullDaysRequest: {
+            /** Days */
+            days: string[];
+            /** Schedule Id */
+            schedule_id: number;
+            /** Scheduled On */
+            scheduled_on: string;
+        };
         /** AchPullDetailResponse */
         AchPullDetailResponse: {
             /** Candidates */
             candidates: components["schemas"]["AchBankRow"][];
+            /** Day Choices */
+            day_choices: components["schemas"]["AchDayChoice"][];
             /** Days */
             days: components["schemas"]["AchDay"][];
             /** Expense Lines */
@@ -9183,6 +9251,7 @@ export interface components {
             reason: "" | "not_due" | "no_book" | "no_words" | "amount_off" | "two_rows" | "changed" | "by_hand";
             /** Suggested Income */
             suggested_income: string;
+            suggestion: components["schemas"]["AchDaysSuggestion"] | null;
             /** Window First */
             window_first: string;
             /** Window Last */
@@ -10966,6 +11035,18 @@ export interface components {
             total_pages: number;
         };
         /**
+         * BatchPull
+         * @description The ACH pull a batch DineroBook made is for.
+         */
+        BatchPull: {
+            /** Days */
+            days: string[];
+            /** Schedule Id */
+            schedule_id: number;
+            /** Scheduled On */
+            scheduled_on: string;
+        };
+        /**
          * BatchResponse
          * @description Single-batch payload used by the create / edit / detail
          *     endpoints. Same shape as a row from the list endpoint.
@@ -11041,6 +11122,7 @@ export interface components {
              * @default 0
              */
             payout_credit_next: number;
+            pull?: components["schemas"]["BatchPull"] | null;
             /**
              * Reconciled
              * @default false
@@ -19885,6 +19967,11 @@ export interface components {
             state: string;
             /** Stream */
             stream: string;
+            /**
+             * Suggested Days
+             * @default []
+             */
+            suggested_days: string[];
         };
         /** SalesBlock */
         SalesBlock: {
@@ -28930,6 +29017,43 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["AchAcceptRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AchPullResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    days_route_batches_ach_pull_days_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AchPullDaysRequest"];
             };
         };
         responses: {
