@@ -27,6 +27,7 @@ from datetime import date
 from sqlalchemy import and_
 from sqlalchemy.orm import Session, selectinload
 
+from api.Modules.PosImport.Services.ingest import IMPORT_SOURCE
 from api.Modules.StoreBook.Models import (
     FIELD_COLUMN, LINE_LABELS, NOT_IN_TOTAL_FIELDS, StoreDailyEntry,
     StoreDailyLineValue, line_id_of, line_key,
@@ -40,6 +41,9 @@ from api.Modules.StoreBook.Services import (
 def _namesakes(db: Session, store_id: int) -> dict[str, str]:
     """Built-in line -> the store's deleted field called the same."""
     from api.Modules.StoreBook.Services.lines import deleted_lines, own_lines
+    deleted = deleted_lines(db, store_id)
+    if not deleted:
+        return {}
     called = {
         (side, LINE_LABELS[key].lower(), key not in NOT_IN_TOTAL_FIELDS): key
         for key, side in FIELD_COLUMN.items()
@@ -50,12 +54,9 @@ def _namesakes(db: Session, store_id: int) -> dict[str, str]:
             str(line.column), str(line.name or "").lower(),
             line.in_total is not False,
         ))
-        if key and line.hidden and str(line.source or "entry") == "entry":
+        if key and line_key(int(line.id)) in deleted:
             found[key] = line_key(int(line.id))
-    if not found:
-        return found
-    deleted = deleted_lines(db, store_id)
-    return {key: mine for key, mine in found.items() if mine in deleted}
+    return found
 
 
 def _on(entry: StoreDailyEntry, namesakes: dict[str, str]) -> dict[str, str]:
@@ -94,10 +95,13 @@ def stand_ins_by_day(
             StoreDailyLineValue.amount_cents != 0,
         )),
     ).options(selectinload(StoreDailyEntry.line_values))
-    return {
-        entry.entry_date: found for entry in entries
-        if (found := _on(entry, namesakes))
-    }
+    out: dict[date, dict[str, str]] = {}
+    for entry in entries:
+        found = _on(entry, namesakes)
+        if found:
+            day: date = entry.entry_date  # type: ignore[assignment]
+            out[day] = found
+    return out
 
 
 def give_back(db: Session, entry: StoreDailyEntry, key: str) -> str:
@@ -106,9 +110,7 @@ def give_back(db: Session, entry: StoreDailyEntry, key: str) -> str:
     for, which has the day again as a take would have left it, else
     ``key`` itself."""
     from api.Modules.StoreBook.Services.lines import off_lines
-    from api.Modules.StoreBook.Services.register_day import (
-        IMPORT_SOURCE, figure_beside,
-    )
+    from api.Modules.StoreBook.Services.register_day import figure_beside
     line = next((
         line for line, mine in stand_ins(db, entry).items() if mine == key
     ), None)

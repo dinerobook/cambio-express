@@ -678,6 +678,16 @@ def _add_built_in_row(sid, key, *, hidden):
         db.session.commit()
 
 
+def _sent_again(sid, cents):
+    """The register's row for payment number 6, once more."""
+    from api.Modules.PosImport.Models import PosMiscSummaryMovement as Msm
+    with db_session():
+        db.session.query(Msm).filter_by(
+            store_id=sid, summary_sub_code="MOP", summary_sub_code_modifier="6",
+        ).update({"summary_amount_cents": cents})
+        db.session.commit()
+
+
 def _take(client, h):
     r = client.post(f"{BOOK}/{DAY_ISO}/register", headers=h)
     assert r.status_code == 200, r.text
@@ -712,13 +722,8 @@ def test_the_money_taken_off_a_deleted_field_is_the_built_in_ones(
 def test_the_registers_0_used_on_a_deleted_field_gives_the_day_back(
     client, test_store_id, platform,
 ):
-    from api.Modules.PosImport.Models import PosMiscSummaryMovement as Msm
     mine, _ = _house_account_typed(client, platform, test_store_id, 700)
-    with db_session():
-        db.session.query(Msm).filter_by(
-            store_id=test_store_id, summary_sub_code="MOP", summary_sub_code_modifier="6",
-        ).update({"summary_amount_cents": 0})
-        db.session.commit()
+    _sent_again(test_store_id, 0)
     assert _take(client, platform)["originals"][mine] == 0
     r = client.post(f"{BOOK}/{DAY_ISO}/restore", headers=platform, json={"field_key": mine})
     assert r.status_code == 200, r.text
@@ -748,13 +753,23 @@ def test_a_day_with_money_on_both_keeps_both_until_one_is_emptied(
     for sheet in (_day(client, platform), _take(client, platform)):
         assert (sheet["values"]["house_account"], sheet["values"][mine]) == (500, 500)
         assert sheet["totals"] == before
+    # A 0 typed on the built-in one is a person's word: it stays there.
+    _sent_again(test_store_id, 600)
+    for sheet in (_type(client, platform, "house_account", 0), _take(client, platform)):
+        assert (sheet["values"]["house_account"], sheet["values"][mine]) == (0, 500)
+        assert "house_account" in _shown(sheet, "tenders")
+        assert sheet["typed_zeros"] == ["house_account"]
+    _sent_again(test_store_id, 500)
+    _take(client, platform)
+    if emptied == "the deleted one":
+        _type(client, platform, "house_account", 500)
     gone, stays = "house_account", mine
     if emptied == "the deleted one":
         gone, stays = stays, gone
     for sheet in (_type(client, platform, gone, None), _take(client, platform)):
         assert (sheet["values"][gone], sheet["values"][stays]) == (0, 500)
         out = _shown(sheet, "tenders")
-        assert stays in out and gone not in out
+        assert stays in out and gone not in out and sheet["typed_zeros"] == []
         assert sheet["originals"][stays] == 500 and gone not in sheet["originals"]
 
 
@@ -769,6 +784,30 @@ def test_a_deleted_field_stands_in_for_a_line_that_is_off_too(
         assert "house_account" in [x["code"] for x in sheet["register_day"]["unplaced"]]
         assert (sheet["values"]["house_account"], sheet["values"][mine]) == (0, 0)
         assert not {"house_account", mine} & {*_shown(sheet, "tenders"), *sheet["originals"]}
+
+
+def test_one_the_register_still_fills_does_not_stand_in(client, test_store_id, platform):
+    """Switched off before 2026-12-30 with a payment type on it: a field
+    like any other, so the two lines stay two."""
+    _ready_store(test_store_id)
+    set_store_modules(test_store_id, REGISTER_DAY_FLAG)
+    mine = _add(client, platform, name="House account", column="tenders", category="tender")
+    with db_session():
+        db.session.add(StorePaymentType(
+            store_id=test_store_id, code="6", place="own", name="Six", line=mine))
+        db.session.commit()
+    assert _take(client, platform)["values"][mine] == 500
+    _type(client, platform, mine, 700)
+    _hide(mine)
+    _add_built_in_row(test_store_id, "house_account", hidden=False)
+    # The store has a deleted one too.
+    ice = _add(client, platform)
+    _type(client, platform, ice, 100)
+    _delete(client, platform, ice)
+    sheet = _take(client, platform)
+    assert {mine, "house_account"} <= {*_shown(sheet, "tenders")}
+    assert (sheet["values"]["house_account"], sheet["values"][mine]) == (0, 700)
+    assert sheet["originals"][mine] == 500
 
 
 def test_a_deleted_field_that_is_only_shown_holds_other_money(

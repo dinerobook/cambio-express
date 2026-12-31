@@ -198,6 +198,20 @@ def test_emptied_the_invoice_goes_on_the_line_at_once(book, feed):
     assert book.box() == 10_000 and _on_the_pl(book) == 10_000
 
 
+def test_the_registers_0_used_beside_an_invoice_is_a_0_typed(book):
+    """As on the line itself: with an invoice there by itself, the
+    register's 0.00 is the person's choice."""
+    book.register()
+    book.rings(0)
+    mine = _typed_on_its_own(book, 7_000)
+    book.invoice("90.00")
+    sheet = book.call("post", f"/storebook/{ISO}/restore", field_key=mine)
+    for sheet in (sheet, book.take()):
+        assert (sheet["values"][LINE], sheet["values"][mine]) == (0, 0)
+        assert sheet["typed_zeros"] == [LINE] and sheet["cash_invoices"]["line"] == LINE
+    assert _on_the_pl(book) == 0
+
+
 def test_invoices_of_another_amount_show_under_the_deleted_field(book):
     mine = _typed_on_its_own(book, 4_000)
     book.invoice("90.00")
@@ -693,6 +707,24 @@ def test_a_day_filled_before_the_line_went_off_still_follows(book):
     assert book.box() == 13_000
     book.delete(paper)
     assert book.box() == 0
+
+
+@pytest.mark.parametrize("invoices,left", [(None, 0), ("90.00", 9_000)])
+def test_a_line_that_went_off_keeps_no_figure_the_register_took_back(book, invoices, left):
+    """The day has the register's 200.00 there; the line goes off, and
+    the register sends the day again with 50.00: that is named, and what
+    is left in the box is the invoices'."""
+    book.register()
+    if invoices:
+        book.invoice(invoices)
+    assert book.box() == RUNG
+    book.switch_line(off=True)
+    assert book.take()["values"][LINE] == RUNG
+    sheet = book.rings(5_000)
+    assert sheet["values"][LINE] == left and LINE not in sheet["originals"]
+    assert (LINE, 5_000) in [
+        (x["code"], x["amount_cents"]) for x in sheet["register_day"]["unplaced"]]
+    assert not sheet["register_day"]["pending"]
 
 
 def test_the_line_switched_on_again_takes_what_its_days_missed(book, test_store_id):
