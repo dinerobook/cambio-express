@@ -62,7 +62,8 @@ function open(at: string) {
       { path: "/transfers", element: <Transfers /> },
       { path: "/transfers/new", element: <><PageCrumbs current="New" /><Link to="/transfers/2">Saved</Link></> },
       { path: "/transfers/:id", element: <Transfer /> },
-      { path: "/customers", element: <PageCrumbs /> },
+      { path: "/customers", element: <><PageCrumbs /><Link to="/transactions/items">Items</Link></> },
+      { path: "/transactions/items", element: <PageCrumbs tab current="Items" /> },
       {
         path: "/return-checks/*",
         element: (
@@ -144,6 +145,18 @@ describe("going back", () => {
     open("/return-checks");
     await userEvent.click(screen.getByRole("tab", { name: "Batches" }));
     noBack();
+  });
+
+  it("offers a tab no way back to its own page, only to where the person was", async () => {
+    open("/transactions/items");
+    noBack();
+  });
+
+  it("goes back from a tab to the page that opened it", async () => {
+    const at = open("/customers");
+    await userEvent.click(screen.getByRole("link", { name: "Items" }));
+    await userEvent.click(back("Customers"));
+    expect(at()).toBe("/customers");
   });
 
   it("leads to the page above when the record was opened by its address", async () => {

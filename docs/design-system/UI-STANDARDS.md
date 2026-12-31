@@ -1336,7 +1336,8 @@ fails on each rule below.
   `leftAt("/transfers")`, never the plain path; a page many places open
   returns with `cameFrom(…)`; a list keeps its state in the URL
   (`useUrlFilterState`), or there is nothing to come back to. The
-  sidebar always starts fresh, tabs of one page are not steps, and a
+  sidebar always starts fresh, tabs of one page are not steps (a tab with
+  its own address says `<PageCrumbs tab …>`: no Back to its own page), and a
   form that made a record is skipped. A day book has its own way back
   to the calendar (`back={false}`).
 - **One name per role.** A built-in role is named by `roleLabel()`

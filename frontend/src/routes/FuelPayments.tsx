@@ -157,7 +157,7 @@ export default function FuelPayments() {
 
   return (
     <PageShell>
-      <PageCrumbs under="/fuel" current={t("fuel.tab.payments")} />
+      <PageCrumbs tab under="/fuel" current={t("fuel.tab.payments")} />
       <PageHeader
         title={navWord("Fuel")} tip={t("fuel.pay.tip")}
         actions={addPayment}

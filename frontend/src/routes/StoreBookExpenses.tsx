@@ -157,7 +157,7 @@ export default function StoreBookExpenses() {
 
   return (
     <PageShell>
-      <PageCrumbs under="/store-book" current={t("sb.tab.expenses")} />
+      <PageCrumbs tab under="/store-book" current={t("sb.tab.expenses")} />
       <PageHeader
         title={navWord("Daily book")}
         subtitle={formatMonthYear(year, month)}

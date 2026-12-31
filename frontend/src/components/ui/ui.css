@@ -451,7 +451,10 @@
 }
 
 /* ── The trail above a page title, led by "Back to …" ────────── */
+/* As tall with a Back button as without: nothing under it moves when
+ * the person goes from one tab to the next. */
 .ds-trail {
+  min-height: 2rem;
   display: flex;
   flex-wrap: wrap;
   align-items: center;

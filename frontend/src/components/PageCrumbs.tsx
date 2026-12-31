@@ -31,7 +31,7 @@ import { navWord } from "../i18n/navWords";
  *  the sidebar has none; one opened by its address goes to the page
  *  it hangs off. */
 export function PageCrumbs({
-  current, under, via = [], back = true,
+  current, under, via = [], back = true, tab = false,
 }: {
   current?: string;
   under?: string;
@@ -39,6 +39,9 @@ export function PageCrumbs({
   /** False on a day book, whose header has its own way back to the
    *  calendar. */
   back?: boolean;
+  /** The page is a tab of the one above it: that page is one press
+   *  away already, so Back shows only for a page the person came from. */
+  tab?: boolean;
 }) {
   const t = useT(); // re-render when the language changes
   const { pathname } = useLocation();
@@ -76,7 +79,7 @@ export function PageCrumbs({
   const before = places.at(-1)?.path === pathname ? places.at(-2) : undefined;
   const from = before
     ? { label: before.label || pageName(before.path, groups), to: before.path + before.search }
-    : parent?.to ? { label: parent.label, to: parent.to } : undefined;
+    : parent?.to && !tab ? { label: parent.label, to: parent.to } : undefined;
   return (
     <Breadcrumbs
       crumbs={crumbs.map((c) => (c.to ? { ...c, to: leftAt(c.to, places) } : c))}
