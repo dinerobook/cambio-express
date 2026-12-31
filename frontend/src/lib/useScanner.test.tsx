@@ -2,7 +2,7 @@ import { useState } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { useScanner } from "./useScanner";
+import { afterScan, useScanner } from "./useScanner";
 import { MoneyInput } from "../components/ui";
 
 // A scanner types into whatever has the cursor. Pinned here:
@@ -29,6 +29,8 @@ function Page() {
       </select>
       <input aria-label="Number" data-own-scan defaultValue="" />
       <input aria-label="Scan" data-scan-box defaultValue="" />
+      <input aria-label="UPC" data-own-scan="always" defaultValue="111111" />
+      <input aria-label="Search" type="search" defaultValue="cola" />
       <textarea aria-label="Notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
       <button type="button" onClick={() => pressed("anyway")}>Verify anyway</button>
       <button type="submit">Send</button>
@@ -66,6 +68,56 @@ function open() {
   pressed.mockReset();
   render(<Page />);
 }
+
+describe("afterScan: an answer waits for the scan that is being typed", () => {
+  /** What the wait took once the server answered, after `typing` (each
+   *  key and the pause before it). */
+  async function held(typing: [string, number][], before: [string, number][] = []) {
+    open();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    try {
+      const type = async (list: [string, number][]) => {
+        for (const [key, wait] of list) {
+          await vi.advanceTimersByTimeAsync(wait);
+          keys("", key, wait);
+          clock -= 5000;
+        }
+      };
+      await type(before);
+      await vi.advanceTimersByTimeAsync(1);
+      let answer = () => {};
+      let done: number | null = null;
+      void afterScan(new Promise<void>((go) => { answer = go; }))
+        .then(() => { done = performance.now(); });
+      await type(typing);
+      const from = performance.now();
+      answer();
+      await vi.advanceTimersByTimeAsync(5000);
+      return done == null ? null : done - from;
+    } finally {
+      vi.useRealTimers();
+    }
+  }
+
+  it("no key: not at all, also when one had just been pressed", async () => {
+    expect(await held([])).toBe(0);
+    expect(await held([], [["1", 0], ["2", 5]])).toBe(0);
+  });
+
+  it("a scan that is over: not at all", async () => {
+    expect(await held([["0", 0], ["4", 5], ["9", 5], ["Enter", 5]])).toBe(0);
+  });
+
+  it("one key, a person's: a blink", async () => {
+    expect(await held([["1", 0]])).toBeLessThan(120);
+  });
+
+  it("half a scan: until its scanner cannot go on any more, never for ever", async () => {
+    const took = await held([["0", 0], ["4", 5], ["9", 5]]);
+    expect(took).toBeGreaterThan(900);
+    expect(took).toBeLessThan(1200);
+  });
+});
 
 describe("useScanner", () => {
   it("leaves a money box as it was, and hands the code over", () => {
@@ -110,6 +162,21 @@ describe("useScanner", () => {
     expect(vendor).toHaveValue("a");
   });
 
+  it("keeps the digit a picker had, when the page sends the cursor on to its scan box", () => {
+    open();
+    const vendor = screen.getByLabelText("Vendor");
+    const scan = screen.getByLabelText<HTMLInputElement>("Scan");
+    // None of its choices starts with a 0: the page moves the cursor.
+    vendor.addEventListener("keydown", () => scan.focus());
+    for (const code of ["070000100012", "0123456"]) {
+      vendor.focus();
+      keys(code);
+      expect(onScan).toHaveBeenLastCalledWith(code, 20.5);
+      expect(vendor).toHaveValue("a");
+    }
+    expect(onScan).toHaveBeenCalledTimes(2);
+  });
+
   it("takes a code with letters, a Tab at its end, one scan after another", () => {
     open();
     keys("AB12345", "Tab");
@@ -142,6 +209,16 @@ describe("useScanner", () => {
     keys("012345678905");
     expect(onScan).toHaveBeenCalledWith("012345678905", 20.5);
     expect(number).toHaveValue("3010456789");
+  });
+
+  it.each(["UPC", "Search"])("a scan into the %s box is that box's, be it filled", (name) => {
+    open();
+    const box = screen.getByLabelText<HTMLInputElement>(name);
+    box.focus();
+    box.select();
+    keys("012345678905");
+    expect(onScan).not.toHaveBeenCalled();
+    expect(box).toHaveValue("012345678905");
   });
 
   it("starts anew in another box, and goes on from a button into one", () => {

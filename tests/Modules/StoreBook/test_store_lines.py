@@ -1,15 +1,18 @@
 """A store's own daily book lines (owner, 2026-11-28: each store has its
 own fields, departments are put on them with a plus or a minus).
 
-A store adds a line (name + column), hides a line it does not use,
-renames or deletes its own. Its lines are boxes on the day like any
+A store adds a line (name + column), renames or deletes its own, and
+switches off a built-in one it does not use. Its lines are boxes on the day like any
 other: they count in their column, the register fills them through
 the chart of accounts, a typed number is never replaced. Figures are
 invented, in the shapes of the register feed's own tests.
 """
+from datetime import timedelta
+
 import pytest
 
 from api.Modules.DayClose.Models import Department
+from api.Modules.DayClose.Services import delete_department
 from api.Modules.PosImport.Models import PosMerchandiseCodeMovement
 from api.Modules.StoreBook.Models import (
     DEFAULT_OFF_FIELDS, FIELD_GROUPS, StoreBookLine, StoreDailyEntry,
@@ -141,31 +144,34 @@ def test_one_stores_lines_are_its_own():
             update_entry(db.session, entry, {key: 1_000})
         db.session.rollback()
         with pytest.raises(LineNotFound):
-            update_line(db.session, b, key, hidden=True, user_id=None)
+            update_line(db.session, b, key, name="Ours", user_id=None)
         with pytest.raises(LineNotFound):
             delete_line(db.session, b, key)
 
 
-def test_a_hidden_line_leaves_the_page_but_never_hides_money():
+def test_a_line_off_or_deleted_leaves_the_page_but_never_hides_money():
     with db_session():
         sid = _store("sl-hide")
         update_line(db.session, sid, "gas_pos_cards", hidden=True, user_id=None)
         own = _line(sid, "Givable", "tenders")
-        update_line(db.session, sid, own, hidden=True, user_id=None)
+        before = get_or_create_entry(db.session, sid, DAY - timedelta(days=1))
+        update_entry(db.session, before, {own: 100})
+        assert delete_line(db.session, sid, own) == "Givable"
         db.session.commit()
 
         empty = get_or_create_entry(db.session, sid, DAY)
         keys = _keys(layout_for(db.session, sid, empty), "tenders")
         assert "gas_pos_cards" not in keys and own not in keys
 
-        # A day that holds money on them still shows them, and counts it.
+        # A day that holds money on them still shows them, and counts it:
+        # one typed on a page open since before is no less money.
         update_entry(db.session, empty, {"gas_pos_cards": 2_500, own: 700})
         db.session.commit()
         keys = _keys(layout_for(db.session, sid, empty), "tenders")
         assert "gas_pos_cards" in keys and own in keys
         assert column_totals(empty)["tenders"] == 3_200
 
-        # The setup page names every line, hidden ones too.
+        # The setup page names every line, those too.
         assert own in _keys(layout_for(db.session, sid, include_hidden=True), "tenders")
 
 
@@ -382,9 +388,10 @@ def test_moving_a_department_off_an_own_line_empties_it():
 # ── Deleting ────────────────────────────────────────────────
 
 
-def test_an_unused_own_line_can_be_deleted_a_used_one_is_hidden_instead():
+def test_an_unused_own_line_goes_whole_one_with_money_stays_for_its_days():
     with db_session():
         sid = _store("sl-delete")
+        _flag_on(sid)
         _setup_departments(sid)
         typo = _line(sid, "Clb Citgo")
         entry = get_or_create_entry(db.session, sid, DAY)
@@ -398,31 +405,37 @@ def test_an_unused_own_line_can_be_deleted_a_used_one_is_hidden_instead():
         update_entry(db.session, entry, {money: 100})
         mapped = _line(sid, "With a department")
         _put(sid, "Lotto Paid In", mapped)
-        for key in (money, mapped):
-            with pytest.raises(StoreBookError):
-                delete_line(db.session, sid, key)
+        with pytest.raises(StoreBookError, match="Lotto Paid In"):
+            delete_line(db.session, sid, mapped)
         with pytest.raises(LineNotFound):
             delete_line(db.session, sid, "cards")
-        rows = {r["key"]: r["in_use"] for r in lines_overview(db.session, sid)}
-        assert rows[money] and rows[mapped] and rows["cards"]
+        assert delete_line(db.session, sid, money) == "With money"
+        with pytest.raises(LineNotFound):
+            delete_line(db.session, sid, money)
+        rows = {r["key"]: r for r in lines_overview(db.session, sid)}
+        # What the delete asks about: whether a day has a figure on it.
+        assert rows[money]["in_use"] and rows["cards"]["in_use"]
+        assert not rows[mapped]["in_use"]
+        assert rows[money]["hidden"] and not rows[mapped]["hidden"]
+        assert get_cents(entry, money) == 100
 
 
-def test_a_type_line_with_departments_of_its_type_is_in_use():
+def test_a_type_line_with_departments_of_its_type_is_not_deleted():
     """Lotto Paid In lands on the Lotto sales line by its type: the
     line cannot be deleted while a department of the type is there."""
     with db_session():
         sid = _store("sl-type-in-use")
+        _flag_on(sid)
         _setup_departments(sid)
         lotto = _type_line(sid, "lotto_sell")
-        with pytest.raises(StoreBookError):
+        with pytest.raises(StoreBookError, match="Lotto Paid In"):
             delete_line(db.session, sid, lotto)
         db.session.rollback()
         rows = {r["key"]: r for r in lines_overview(db.session, sid)}
-        assert rows[lotto]["in_use"] is True
         assert rows[lotto]["type_key"] == "lotto_sell"
         # Its department deleted, nothing holds it any more.
-        dept = db.session.get(Department, _dept_id(sid, "Lotto Paid In"))
-        dept.is_active = False
+        db.session.get(StoreBookLine, int(lotto.partition(":")[2])).updated_by = 1
+        delete_department(db.session, sid, _dept_id(sid, "Lotto Paid In"))
         db.session.commit()
         assert delete_line(db.session, sid, lotto) == "Lotto Sales"
 
@@ -431,12 +444,13 @@ def test_a_type_line_with_departments_of_its_type_is_in_use():
 
 
 URL = "/api/v2/storebook/lines"
+EDIT, DELETE = "custom_fields.update", "custom_fields.delete"
 
 
 def test_a_store_that_types_by_hand_has_its_own_lines_too(client, test_store_id):
     """No register feed: the lines are what such a store needs most
     (audit, 2026-12-24); the Chart of accounts stays a 404."""
-    give_admin_boxes(test_store_id, "chart_of_accounts.delete")
+    give_admin_boxes(test_store_id, EDIT, DELETE)
     h = _h(login_admin(client, test_store_id))
     r = client.post(URL, headers=h, json={"name": "Bank deposit", "column": "tenders"})
     assert r.status_code == 200, r.text
@@ -450,11 +464,12 @@ def test_a_store_that_types_by_hand_has_its_own_lines_too(client, test_store_id)
     assert client.get("/api/v2/storebook/accounts", headers=h).status_code == 404
 
 
-def test_a_store_adds_hides_renames_and_deletes_lines(client, test_store_id):
+def test_a_store_adds_renames_and_deletes_lines_and_switches_one_off(client, test_store_id):
     from api.Modules.Audit.Models import OperatorAuditLog
     _ready_store(test_store_id)
     with db_session():
         _flag_on(test_store_id)
+    give_admin_boxes(test_store_id, EDIT)
     h = _h(login_admin(client, test_store_id))
 
     r = client.post(URL, headers=h, json={"name": " Club Citgo ", "column": "sales"})
@@ -495,9 +510,7 @@ def test_a_store_adds_hides_renames_and_deletes_lines(client, test_store_id):
 
     # Edit alone deletes nothing: that box starts off.
     assert client.delete(f"{URL}/{key}", headers=h).status_code == 403
-    give_admin_boxes(test_store_id, "chart_of_accounts.delete")
-    # In use (1,500 on a day): refused, hidden instead.
-    assert client.delete(f"{URL}/{key}", headers=h).status_code == 409
+    give_admin_boxes(test_store_id, DELETE)
     client.patch(f"/api/v2/storebook/{DAY_ISO}", headers=h, json={"values": {key: 0}})
     r = client.delete(f"{URL}/{key}", headers=h)
     assert r.status_code == 200
@@ -529,6 +542,7 @@ def test_a_store_adds_hides_renames_and_deletes_lines(client, test_store_id):
     ("patch", f"{URL}/closing_cash", {"hidden": True}),
 ])
 def test_a_bad_line_request_is_refused(client, test_store_id, method, path, body):
+    give_admin_boxes(test_store_id, EDIT)
     with db_session():
         _flag_on(test_store_id)
     h = _h(login_admin(client, test_store_id))
@@ -537,11 +551,11 @@ def test_a_bad_line_request_is_refused(client, test_store_id, method, path, body
 
 
 def test_an_unknown_line_is_not_found(client, test_store_id):
-    give_admin_boxes(test_store_id, "chart_of_accounts.delete")
+    give_admin_boxes(test_store_id, EDIT, DELETE)
     with db_session():
         _flag_on(test_store_id)
     h = _h(login_admin(client, test_store_id))
-    assert client.patch(f"{URL}/line:987654", headers=h, json={"hidden": True}).status_code == 404
+    assert client.patch(f"{URL}/line:987654", headers=h, json={"name": "X"}).status_code == 404
     assert client.delete(f"{URL}/line:987654", headers=h).status_code == 404
 
 

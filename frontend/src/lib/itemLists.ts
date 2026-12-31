@@ -1,6 +1,6 @@
 import type { Category, PriceBookItem, PriceGroup } from "../api/catalog";
 import type { MessageKey } from "../i18n";
-import type { ItemArrival } from "./itemForm";
+import type { ItemDraft } from "./itemForm";
 
 // The two lists a store keeps for its items: categories (to find
 // items) and price groups (one price for every item in it). What is
@@ -10,11 +10,11 @@ export type ItemListKind = "category" | "group";
 export type ItemListRow = Category | PriceGroup;
 
 export const LIST_WORDS: Record<ItemListKind, Record<
-  "tab" | "tip" | "add" | "addTitle" | "name" | "none" | "noneBody"
+  "tab" | "one" | "tip" | "add" | "addTitle" | "name" | "none" | "noneBody"
   | "loadFailed" | "deleteBody" | "change" | "gone", MessageKey
 >> = {
   category: {
-    tab: "pb.tabCategories", tip: "itemList.categoryTip",
+    tab: "pb.tabCategories", one: "item.category", tip: "itemList.categoryTip",
     add: "itemList.addCategory", addTitle: "itemList.addCategoryTitle",
     name: "itemList.categoryName", none: "itemList.noCategories",
     noneBody: "itemList.noCategoriesBody",
@@ -23,7 +23,7 @@ export const LIST_WORDS: Record<ItemListKind, Record<
     change: "itemList.changeName", gone: "itemList.categoryGone",
   },
   group: {
-    tab: "pb.tabGroups", tip: "itemList.groupTip",
+    tab: "pb.tabGroups", one: "item.priceGroup", tip: "itemList.groupTip",
     add: "itemList.addGroup", addTitle: "itemList.addGroupTitle",
     name: "itemList.groupName", none: "itemList.noGroups",
     noneBody: "itemList.noGroupsBody",
@@ -54,14 +54,10 @@ export const listOf = (kind: ItemListKind, item: PriceBookItem) =>
     ? { id: item.category_id, name: item.category_name }
     : { id: item.price_group_id, name: item.price_group_name };
 
-/** Opens the item page with this list picked, and back here after. */
-export function arrivalFrom(
+/** What an item added from this list starts with: the list, and the price
+ *  its items share. */
+export const boxesOf = (
   kind: ItemListKind, row: ItemListRow,
-): ItemArrival {
-  return {
-    back: listPage(kind, row.id),
-    start: kind === "category"
-      ? { categoryId: String(row.id) }
-      : { priceGroupId: String(row.id), price: listPrice(row) ?? 0 },
-  };
-}
+): Partial<ItemDraft> => (kind === "category"
+  ? { categoryId: String(row.id) }
+  : { priceGroupId: String(row.id), price: listPrice(row) ?? 0 });

@@ -3,15 +3,15 @@ import { useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 
 import {
-  updateFuelDay, useFuelDay,
+  readAgainWhenOpened, updateFuelDay, useFuelDay,
   type FuelDay as FuelDaySheet, type FuelDayLine, type FuelDayLineWrite,
   type FuelGrade,
 } from "../api/fuel";
 import {
   Alert, Button, ButtonLink, Card, ConfirmDialog, EmptyState, ErrorState, Field, InfoTip, Input,
-  Loading, PageShell, PeriodStepper, Pill, Textarea, useToast,
+  Loading, PageHeader, PageShell, PeriodStepper, Pill, Textarea, useToast,
 } from "../components/ui";
-import { DayStepLabel, DayToolbar } from "../components/DayBookChrome";
+import { DayStepLabel } from "../components/DayBookChrome";
 import { FuelTabs } from "../components/FuelTabs";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { RegisterFigure } from "../components/RegisterFigure";
@@ -23,6 +23,7 @@ import { fmtMoney2, fmtQuantity } from "../lib/formatters";
 import { useInTurn } from "../lib/useInTurn";
 import { useUnsavedGuard } from "../lib/useUnsavedGuard";
 import { useT } from "../i18n";
+import { navWord } from "../i18n/navWords";
 import styles from "./FuelDay.module.css";
 
 // /app/fuel?date=YYYY-MM-DD — the fuel book for one day.
@@ -50,10 +51,29 @@ const FIELDS: FieldKey[] = [
 
 const NOTES_KEY = "notes";
 
-type Buffer = Record<number, Record<FieldKey, string>>;
+type Buffer = Record<string, Record<FieldKey, string>>;
 
 function num(value: number | null | undefined): string {
   return value == null ? "" : String(value);
+}
+
+/** What each grade's boxes are kept under, and the grades last seen. */
+type RowKeys = { grades: FuelGrade[]; of: ReadonlyMap<number, string> };
+
+/** A grade keeps the key it was first seen with. The ready-made ones
+ *  (ids below zero) get their real ids with the store's first save,
+ *  while somebody may be typing in the next box: the grade of the same
+ *  number and name then goes on under the same key. */
+function nextRowKeys(was: RowKeys, grades: FuelGrade[]): RowKeys {
+  const of = new Map(was.of);
+  for (const g of grades) {
+    if (of.has(g.id)) continue;
+    const ready = was.grades.find((b) => (
+      b.id < 0 && b.code === g.code && b.name === g.name
+    ));
+    of.set(g.id, (ready && of.get(ready.id)) ?? `grade ${g.id}`);
+  }
+  return { grades, of };
 }
 
 /** The boxes of a line as the server sent them: a sold box shows the
@@ -86,6 +106,12 @@ export default function FuelDay() {
   const { data, isLoading, isError, error, refetch } = useFuelDay(day);
   const canEdit = canDo("fuel.update");
 
+  const [rowKeys, setRowKeys] = useState<RowKeys>({ grades: [], of: new Map() });
+  if (data && rowKeys.grades !== data.grades) {
+    setRowKeys(nextRowKeys(rowKeys, data.grades));
+  }
+  const rowOf = (gradeId: number) => rowKeys.of.get(gradeId) ?? `grade ${gradeId}`;
+
   const [boxes, setBoxes] = useState<Buffer>({});
   const [notes, setNotes] = useState("");
   const [serverError, setServerError] = useState<string | null>(null);
@@ -99,9 +125,9 @@ export default function FuelDay() {
   const taking = useRef(new Set<string>());
   // What the last save of it refused: a grade's row, or the notes.
   // Shown until that very part is saved, whatever else saves meanwhile.
-  const [failed, setFailed] = useState<ReadonlySet<number | typeof NOTES_KEY>>(new Set());
+  const [failed, setFailed] = useState<ReadonlySet<string>>(new Set());
   const [savedAt, setSavedAt] = useState<Date | null>(null);
-  // Boxes typed in and not saved yet (`grade:field`), each with how
+  // Boxes typed in and not saved yet (`row:field`), each with how
   // many times: a fresh answer from the server fills every other box.
   const dirty = useRef(new Map<string, number>());
   const hydratedFor = useRef<string | null>(null);
@@ -122,18 +148,28 @@ export default function FuelDay() {
       const next: Buffer = {};
       for (const line of data.lines) {
         const sent = boxesOf(line);
-        const mine = prev[line.grade_id];
-        next[line.grade_id] = Object.fromEntries(
+        const row = rowKeys.of.get(line.grade_id) ?? `grade ${line.grade_id}`;
+        const mine = prev[row];
+        next[row] = Object.fromEntries(
           (Object.keys(sent) as FieldKey[]).map((k) => [
             k,
-            typing.has(`${line.grade_id}:${k}`) && mine ? mine[k] : sent[k],
+            typing.has(`${row}:${k}`) && mine ? mine[k] : sent[k],
           ]),
         ) as Record<FieldKey, string>;
       }
       return next;
     });
     if (!typing.has(NOTES_KEY)) setNotes(data.notes);
-  }, [data]);
+    // Typed on a grade that is not here any more (deleted, or a
+    // ready-made one somebody else changed): not saved, and said so.
+    const here = new Set(data.lines.map((line) => rowKeys.of.get(line.grade_id)));
+    const gone = [...typing.keys()].filter((k) => k !== NOTES_KEY)
+      .map((k) => k.slice(0, k.lastIndexOf(":"))).filter((row) => !here.has(row));
+    if (gone.length > 0) {
+      setServerError(t("fuel.server.gradesChanged"));
+      setFailed((was) => new Set([...was, ...gone]));
+    }
+  }, [data, rowKeys, t]);
 
   const inTurn = useInTurn();
   // What the server does not have is lost with the page: asked first,
@@ -151,15 +187,15 @@ export default function FuelDay() {
     else guard.confirmLeave(go);
   }
 
-  function setBox(gradeId: number, key: FieldKey, value: string) {
-    const k = `${gradeId}:${key}`;
+  function setBox(row: string, key: FieldKey, value: string) {
+    const k = `${row}:${key}`;
     taking.current.delete(k);
     dirty.current.set(k, (dirty.current.get(k) ?? 0) + 1);
-    setBoxes((b) => ({ ...b, [gradeId]: { ...b[gradeId], [key]: value } }));
+    setBoxes((b) => ({ ...b, [row]: { ...b[row], [key]: value } }));
   }
 
   async function send(
-    part: number | typeof NOTES_KEY, keys: string[],
+    part: string, keys: string[],
     body: Parameters<typeof updateFuelDay>[1],
   ): Promise<boolean> {
     const sent = keys.map((k) => [k, dirty.current.get(k)] as const);
@@ -186,6 +222,8 @@ export default function FuelDay() {
         queryKey: ["fuel", "day"],
         predicate: (q) => q.queryKey[3] !== next.day,
       });
+      // A first figure can make the ready-made grades the store's own.
+      void qc.invalidateQueries({ queryKey: ["fuel", "grades"] });
       void qc.invalidateQueries({ queryKey: ["retail-pl"] });
       if (!here) return true;
       setFailed((was) => {
@@ -196,6 +234,7 @@ export default function FuelDay() {
       setSavedAt(new Date());
       return true;
     } catch (err) {
+      readAgainWhenOpened(qc);
       const reason = apiErrorMessage(err, t("fuel.saveFailed"));
       if (shown.current !== day) {
         // The page already shows another day: say which one failed.
@@ -220,13 +259,14 @@ export default function FuelDay() {
     line: FuelDayLine, take?: "gallons_sold" | "amount_sold",
   ): Promise<boolean> {
     if (!canEdit) return true;
-    const id = (k: FieldKey) => `${line.grade_id}:${k}`;
+    const row = rowOf(line.grade_id);
+    const id = (k: FieldKey) => `${row}:${k}`;
     if (take) taking.current.add(id(take));
     // Still not saved from an earlier try: goes again with this one.
     const taken = FIELDS.filter((k) => taking.current.has(id(k)));
     const typed = FIELDS.filter((k) => dirty.current.has(id(k)) && !taken.includes(k));
     if (typed.length === 0 && taken.length === 0) return true;
-    const box = boxes[line.grade_id] ?? boxesOf(line);
+    const box = boxes[row] ?? boxesOf(line);
     const write: FuelDayLineWrite = { grade_id: line.grade_id };
     for (const k of typed) {
       const value = parse(box[k]);
@@ -238,7 +278,7 @@ export default function FuelDay() {
     }
     if (taken.includes("gallons_sold")) write.gallons_sold = null;
     if (taken.includes("amount_sold")) write.amount_sold_cents = null;
-    return send(line.grade_id, [...typed, ...taken].map(id), { lines: [write] });
+    return send(row, [...typed, ...taken].map(id), { lines: [write] });
   }
 
   async function saveNotes(): Promise<boolean> {
@@ -248,9 +288,11 @@ export default function FuelDay() {
 
   async function saveAgain(): Promise<boolean> {
     const tries = (data?.lines ?? [])
-      .filter((line) => failed.has(line.grade_id)).map((line) => saveRow(line));
+      .filter((line) => failed.has(rowOf(line.grade_id))).map((line) => saveRow(line));
     if (failed.has(NOTES_KEY)) tries.push(saveNotes());
-    return (await Promise.all(tries)).every(Boolean);
+    // A row whose grade is gone has no save left to try: still not saved.
+    const all = tries.length === failed.size;
+    return (await Promise.all(tries)).every(Boolean) && all;
   }
 
   const grades = new Map<number, FuelGrade>(
@@ -259,26 +301,31 @@ export default function FuelDay() {
   const notFound = error instanceof ApiError && error.status === 404;
 
   return (
-    <PageShell gap="1rem">
-      <DayToolbar
-        lead={<PageCrumbs current={formatDayLabel(day)} />}
-        // Never "Saved" beside a row that was not.
-        trail={savedAt && failed.size === 0 ? (
-          <Pill tone="accent">{t("daily.savedAt", { time: formatTime(savedAt) })}</Pill>
-        ) : null}
-      >
-        <PeriodStepper
-          unit="day"
-          variant="chevrons"
-          arrowKeys
-          onPrev={() => { void goToDay(addDaysIso(day, -1)); }}
-          onNext={() => { void goToDay(addDaysIso(day, 1)); }}
-          onToday={day === todayIso() ? undefined : () => { void goToDay(todayIso()); }}
-        >
-          <DayStepLabel>{formatDayLabel(day)}</DayStepLabel>
-        </PeriodStepper>
-      </DayToolbar>
-
+    <PageShell>
+      <PageCrumbs current={formatDayLabel(day)} />
+      {/* The day is picked in the header, so the Fuel tabs stay where
+          they are on every tab. */}
+      <PageHeader
+        title={navWord("Fuel")} tip={t("fuel.tip")}
+        actions={(
+          <>
+            {/* Never "Saved" beside a row that was not. */}
+            {savedAt && failed.size === 0 && (
+              <Pill tone="accent">{t("daily.savedAt", { time: formatTime(savedAt) })}</Pill>
+            )}
+            <PeriodStepper
+              unit="day"
+              variant="chevrons"
+              arrowKeys
+              onPrev={() => { void goToDay(addDaysIso(day, -1)); }}
+              onNext={() => { void goToDay(addDaysIso(day, 1)); }}
+              onToday={day === todayIso() ? undefined : () => { void goToDay(todayIso()); }}
+            >
+              <DayStepLabel>{formatDayLabel(day)}</DayStepLabel>
+            </PeriodStepper>
+          </>
+        )}
+      />
       <FuelTabs />
 
       {isLoading && <Loading />}
@@ -302,7 +349,7 @@ export default function FuelDay() {
             title={t("fuel.empty.title")}
             body={t("fuel.empty.body")}
             cta={(
-              <ButtonLink to="/fuel/grades" perm="fuel_setup.update" tone="primary" size="sm">
+              <ButtonLink to="/fuel/grades" perm="fuel_setup.update" tone="primary">
                 {t("fuel.empty.cta")}
               </ButtonLink>
             )}
@@ -355,15 +402,16 @@ export default function FuelDay() {
             {data.lines.map((line) => {
               const grade = grades.get(line.grade_id);
               if (!grade) return null;
+              const row = rowOf(line.grade_id);
               return (
                 <GradeRow
-                  key={line.grade_id}
+                  key={row}
                   grade={grade}
                   line={line}
-                  box={boxes[line.grade_id] ?? boxesOf(line)}
+                  box={boxes[row] ?? boxesOf(line)}
                   readOnly={!canEdit}
                   large={data.large_over_short_gallons}
-                  onBox={(key, value) => setBox(line.grade_id, key, value)}
+                  onBox={(key, value) => setBox(row, key, value)}
                   onLeave={() => { void saveRow(line); }}
                   onUseRegister={(key) => { void saveRow(line, key); }}
                 />

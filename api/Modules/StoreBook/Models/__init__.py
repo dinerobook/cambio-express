@@ -104,7 +104,7 @@ FIELD_GROUPS: list[dict] = [
                  "default_off": True},
             ]},
             {"key": "paid_out", "label": "Paid out", "fields": [
-                {"key": "paid_out_purchases", "label": "Purchases"},
+                {"key": "paid_out_purchases", "label": "Cash purchases"},
             ]},
             {"key": "cash_out", "label": "Cash out", "fields": [
                 {"key": "safe_drop", "label": "Safe drop", "default_off": True},
@@ -282,7 +282,9 @@ class StoreDailyEntry(Base):
     # NULL = not (an open day, or one locked before 2026-12-23).
     worked_kept = Column(Boolean, nullable=True)
     # The boxes a person typed 0 in, comma separated: an empty box takes
-    # the register's figure, a typed 0 stays (owner, 2026-12-24).
+    # the register's figure, a typed 0 stays (owner, 2026-12-24). And
+    # ``paid_out_purchases`` when any number was typed in it, not the
+    # automatic one (``Services/cash_purchases.py``).
     typed_zeros = Column(Text, nullable=True)
 
     __table_args__ = (
@@ -453,10 +455,13 @@ class StoreBookLine(Base):
       for a ``default_off`` line (EBT, House account and Loyalty rewards
       while no payment type number is on them; ``lines._starts_off``).
 
-    A hidden line still counts, and a day that holds money on it still
-    shows it: hiding is about an empty box, never about hiding money.
-    A hidden worked-out line holds no money of its own: it stops
-    counting on every open day, and a locked day keeps it.
+    ``hidden`` on a built-in line is off; on the store's own it is
+    deleted, the row kept for the days that have money on it (owner,
+    2026-12-30; ``lines.delete_line``, ``lines.deleted_lines``). Both
+    still count, and a day that holds money on one still shows it: it is
+    about an empty box, never about hiding money. A worked-out line holds
+    no money of its own: deleted, it stops counting on every open day,
+    and a locked day keeps it.
     """
 
     __tablename__ = "retail_store_book_line"
@@ -467,7 +472,7 @@ class StoreBookLine(Base):
     builtin_key = Column(String(40), nullable=True)
     name        = Column(String(40), nullable=True)
     column      = Column(String(10), nullable=True)
-    # Shown or not. For a built-in line the row exists only when the
+    # Off, or deleted. For a built-in line the row exists only when the
     # store chose something other than the line's default
     # (``lines._starts_off``).
     hidden      = Column(Boolean, nullable=False, default=False, server_default=false())
@@ -501,8 +506,8 @@ class StoreBookLine(Base):
 
 class StarterLine(Base):
     """One ready-made Daily book line, kept by the superadmin for every
-    store (System → Starting lines; owner, 2026-12-22). A store
-    picks one in the Daily book's Add line and gets it as its own
+    store (System → Starting fields; owner, 2026-12-22). A store picks
+    one in "Add field" (Chart of accounts → Custom fields) and gets it as its own
     ``StoreBookLine`` row, once: changing this list changes no store (``Services.starter_lines``)."""
 
     __tablename__ = "retail_starter_line"

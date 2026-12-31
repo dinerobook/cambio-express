@@ -82,15 +82,15 @@ def create_product(
     scan = normalize_scan_code(code)
     if scan.kind == "store":
         raise CatalogConflictError(
-            "A code this short is each store's own, so no product can have it."
+            "A UPC this short is each store's own, so no product can have it."
         )
     if scan.key is None:
-        raise CatalogConflictError("This is not a scan code.")
+        raise CatalogConflictError("This is not a UPC.")
     name, size = _words(name, size)
     product = db.query(Product).filter_by(gtin=scan.key).first()
     if product is not None and product.is_active:
         raise CatalogConflictError(
-            f'This code is already "{product.name}".'
+            f'This UPC is already "{product.name}".'
         )
     if product is None:
         product = Product(

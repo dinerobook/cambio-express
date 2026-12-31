@@ -39,12 +39,12 @@ describe("item prices", () => {
   });
 
   it("offers the price that keeps the goal, or the margin it had", () => {
-    const item = { price: 1.99, cost: 1.5, cost_was: 1.2, margin_goal: null };
-    // 1.20 of 1.99 was 39.7%: with 1.50 that takes 2.49.
+    const item = { price: 1.99, cost: 1.5, margin_was: 39.7, margin_goal: null };
+    // With 1.50 that takes 2.49.
     expect(priceAfterCost(item)).toBe(2.49);
     expect(priceAfterCost({ ...item, margin_goal: 30 })).toBe(2.19);
     // Never a lower price than now, and none out of thin air.
     expect(priceAfterCost({ ...item, margin_goal: 5 })).toBe(1.99);
-    expect(priceAfterCost({ ...item, cost_was: 0 })).toBeNull();
+    expect(priceAfterCost({ ...item, margin_was: null })).toBeNull();
   });
 });

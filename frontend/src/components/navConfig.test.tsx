@@ -32,7 +32,7 @@ describe("filterNavForRole → section-hub resolution", () => {
     it(`drops empty groups for ${role} (no blank hubs)`, () => {
       const groups = filterNavForRole(role, []);
       // Every surviving group is either a real menu (has items) or a
-      // direct-link group (has `to`, e.g. Reports → Report Center).
+      // direct-link group (has `to`, e.g. Dashboard).
       // What we never want is a group with neither — a blank hub.
       for (const g of groups) {
         expect(g.items.length > 0 || !!g.to).toBe(true);
@@ -61,14 +61,12 @@ describe("filterNavForRole → section-hub resolution", () => {
     expect(trail.map((c) => c.label)).toEqual(["Developer"]);
   });
 
-  it("each business carries its own reports; an admin has no Reports menu", () => {
+  it("each business carries its own reports", () => {
     // Owner, 2026-11-19: MSB reports sit in MSB, Store reports in
-    // Retail (sidebar option 2). Reports is the accountant's menu.
-    // An Admin holds the store's numbers on the dashboard, where the
-    // Monthly P&L opens: no Reports menu for them.
+    // Retail (sidebar option 2).
     const groups = filterNavForRole(
       "admin", ["reports.read", "check_cashing.read", "dashboard_overview.read"],
-      ["module_day_close", CHECK_DESK_FLAG],
+      ["module_day_close", "module_money_services", CHECK_DESK_FLAG],
     );
     const items = (title: string) =>
       groups.find((g) => g.title === title)?.items.map((i) => i.label);
@@ -76,17 +74,43 @@ describe("filterNavForRole → section-hub resolution", () => {
       expect.arrayContaining(["MSB reports", "Check cashing report"]),
     );
     expect(items("Retail")).toContain("Store reports");
-    expect(groups.map((g) => g.title)).not.toContain("Reports");
-    // Whoever lacks that box gets the Reports menu by their boxes,
-    // whatever their role is called (Accountant is a store role).
-    const keeper = filterNavForRole("employee", ["reports.read", "monthly.read"]);
-    expect(keeper.find((g) => g.title === "Reports")?.items.map((i) => i.label))
-      .toEqual(["Monthly P&L", "Data export"]);
     // Store reports is flag-gated — an MSB-profile store (no
     // module_day_close) sees only the MSB center.
     const msbOnly = filterNavForRole("admin", ["reports.read"], []);
     expect(msbOnly.flatMap((g) => g.items.map((i) => i.label)))
       .not.toContain("Store reports");
+  });
+
+  // Owner, 2026-12-30: "jis k pass role k ander permission hongi usko
+  // dikhenga". Each row is a case of api/Modules/Dashboard/SCENARIOS.md.
+  const reportsOf = (role: string, perms: string[], features?: string[]) =>
+    filterNavForRole(role, perms, features)
+      .find((g) => g.title === "Reports")?.items.map((i) => i.label);
+
+  it("Reports is there for whoever holds its pages' boxes, the Admin too", () => {
+    const msb = ["module_money_services"];
+    for (const role of ["admin", "employee"]) {
+      for (const dash of [[], ["dashboard.read"], ["dashboard.read", "dashboard_overview.read"]]) {
+        expect(reportsOf(role, [...dash, "monthly.read", "reports.read"], msb))
+          .toEqual(["Monthly P&L", "Data export", "Audit log"]);
+        expect(reportsOf(role, [...dash, "monthly.read"], msb)).toEqual(["Monthly P&L"]);
+        expect(reportsOf(role, [...dash, "reports.read"], msb)).toEqual(["Data export", "Audit log"]);
+        expect(reportsOf(role, dash, msb)).toBeUndefined();
+      }
+    }
+  });
+
+  it("the Monthly P&L goes and comes back with money services", () => {
+    const perms = ["monthly.read", "retail_pl.read", "reports.read", "dashboard_overview.read"];
+    const retail = ["module_day_close", "module_price_book"];
+    expect(reportsOf("admin", perms, retail)).toEqual(["Data export", "Audit log"]);
+    expect(reportsOf("admin", perms, [...retail, "module_money_services"]))
+      .toEqual(["Monthly P&L", "Data export", "Audit log"]);
+    // The Retail P&L has a box of its own and never leaves with it.
+    for (const features of [retail, [...retail, "module_money_services"]]) {
+      expect(filterNavForRole("admin", perms, features)
+        .find((g) => g.title === "Retail")?.items.map((i) => i.label)).toContain("Retail P&L");
+    }
   });
 
   it("Money links the rules page so it is reachable from the nav", () => {
@@ -112,7 +136,7 @@ describe("filterNavForRole → section-hub resolution", () => {
       "settings.read", "reports.read", "dashboard.read",
       "dashboard_overview.read",
     ]);
-    expect(admin).toEqual(["Dashboard", "MSB", "Retail", "People", "Money", "Setup", "Account"]);
+    expect(admin).toEqual(["Dashboard", "MSB", "Retail", "People", "Money", "Reports", "Setup", "Account"]);
     // The platform has no People group (owner, 2026-12-09): store
     // logins are Customers → Users, the team is System → Team.
     expect(titles("superadmin", [])).toEqual(
@@ -164,7 +188,7 @@ describe("filterNavForRole → section-hub resolution", () => {
     const group = (role: string, title: string, perms: string[] = []) => filterNavForRole(role, perms)
       .find((g) => g.title === title)?.items.map((i) => i.label);
     expect(group("superadmin", "System"))
-      .toEqual(["Team", "Tickets", "Audit log", "Announcements", "Maintenance", "Starting categories", "Starting lines", "Products", "Banks", "Devices"]);
+      .toEqual(["Team", "Tickets", "Audit log", "Announcements", "Maintenance", "Starting categories", "Starting fields", "Products", "Banks", "Devices"]);
     expect(group("superadmin", "Customers")).toEqual(["Users", "Stores"]);
     // A tickets-only login lands in System, with nothing under Customers.
     expect(group("staff", "System", ["sa_tickets.read"])).toEqual(["Tickets", "Devices"]);
@@ -233,23 +257,63 @@ describe("filterNavForRole → section-hub resolution", () => {
     expect(groups.map((g) => g.title)).not.toContain("Money services");
   });
 
-  it("a gas station sees MSB only for its check work; a money-services store no Retail", () => {
-    const perms = [
-      "transfers.read", "customers.read", "daily_book.read", "reports.read",
-      "return_checks.read", "day_close.read", "catalog.read",
-    ];
-    // The business-type bundles (api/Modules/Billing/Services/feature_flags.py).
-    const gasStation = filterNavForRole("admin", perms, [
-      "module_day_close", "module_check_cashing", "module_price_book",
+  it("the Retail pages stand in the owner's order", () => {
+    // Owner, 2026-12-31: no headings among the seven, Transactions
+    // beside the Daily book and Purchases before the Price book.
+    const boxes = ["day_close.read", "fuel.read", "purchases.read", "catalog.read", "retail_pl.read", "reports.read"];
+    const retail = (perms: string[], features: string[]) => filterNavForRole("admin", perms, features)
+      .find((g) => g.title === "Retail")?.items.map((i) => i.label);
+    const shop = ["module_day_close", "module_price_book"];
+    expect(retail(boxes, [...shop, "fuel_book"])).toEqual([
+      "Daily book", "Transactions", "Fuel", "Purchases", "Price book", "Retail P&L", "Store reports",
     ]);
-    const msb = gasStation.find((g) => g.title === "MSB")!;
-    expect(msb.items.map((i) => i.label))
-      .toEqual(["MSB daily book", "Returned checks", "MSB reports"]);
-    expect(gasStation.map((g) => g.title)).toContain("Retail");
-    const msbHybrid = filterNavForRole("admin", perms, [
-      "module_money_services", "module_check_cashing",
+    // Without pumps, and for a cashier, the rest keeps its order.
+    expect(retail(boxes, shop)).toEqual([
+      "Daily book", "Transactions", "Purchases", "Price book", "Retail P&L", "Store reports",
     ]);
-    expect(msbHybrid.map((g) => g.title)).not.toContain("Retail");
+    expect(retail(["day_close.read"], [...shop, "fuel_book"])?.slice(0, 2)).toEqual(["Daily book", "Transactions"]);
+  });
+
+  // Owner, 2026-12-30: money services and Retail are two modules; the
+  // switch takes every page of its business with it, and brings them back.
+  const EVERY_BOX = [
+    "transfers.read", "customers.read", "daily_book.read", "reports.read",
+    "return_checks.read", "batches.read", "monthly.read", "monthly.update",
+    "tv_display.read", "day_close.read", "catalog.read", "retail_pl.read",
+    "expenses.read", "settings.read",
+  ];
+  const linksOf = (features: string[], perms = EVERY_BOX) =>
+    filterNavForRole("admin", perms, features).flatMap((g) => g.items.map((i) => i.to));
+  const MONEY_SERVICES_PAGES = [
+    "/daily", "/transfers", "/customers", "/return-checks", "/batches", "/reports",
+    "/monthly", "/account/categories", "/tv-display",
+  ];
+  // What the server sends each kind of store (`enabled_module_flags`).
+  const SHOP = ["module_day_close", "module_price_book"];
+  const MSB = ["module_money_services", "tv_display"];
+
+  it("a shop without money services has no money services page", () => {
+    const shop = linksOf(SHOP);
+    expect(MONEY_SERVICES_PAGES.filter((to) => shop.includes(to))).toEqual([]);
+    expect(shop).toContain("/retail-pl");
+    expect(filterNavForRole("admin", EVERY_BOX, SHOP).map((g) => g.title)).not.toContain("MSB");
+    // Switched on, all of it is there, beside Retail.
+    expect(linksOf([...SHOP, ...MSB])).toEqual(expect.arrayContaining(MONEY_SERVICES_PAGES));
+    // And a money services store has no Retail.
+    expect(filterNavForRole("admin", EVERY_BOX, MSB).map((g) => g.title)).not.toContain("Retail");
+  });
+
+  it("a shop that bought the TV display keeps it", () => {
+    expect(linksOf([...SHOP, "tv_display"])).toContain("/tv-display");
+  });
+
+  it("the Daily book link opens the Expenses tab for who holds only that", () => {
+    const link = (perms: string[]) => filterNavForRole("employee", perms, SHOP)
+      .flatMap((g) => g.items).find((i) => i.label === "Daily book")?.to;
+    expect(link(["day_close.read", "expenses.read"])).toBe("/store-book");
+    expect(link(["day_close.read"])).toBe("/store-book");
+    expect(link(["expenses.read"])).toBe("/store-book/expenses");
+    expect(link(["expense_categories.update"])).toBeUndefined();
   });
 
   it("MSB links the check cashing app where the store has it", () => {
@@ -270,7 +334,7 @@ describe("filterNavForRole → section-hub resolution", () => {
     // visibility comes from the route table, so it has to be held here.
     const groups = filterNavForRole(
       "admin", ["return_checks.read", "settings.read", "tv_display.read"],
-      ["module_check_cashing"],
+      ["module_money_services", "tv_display"],
     );
     const ms = groups.find((g) => g.title === "MSB");
     expect(ms!.items.map((i) => i.label)).toContain("Returned checks");
@@ -365,25 +429,14 @@ describe("module-flag gating (business-type bundles)", () => {
   ];
 
   it("hides money-services items when the module flag is off", () => {
-    // module_check_cashing is bundled ON for every business type,
-    // so a realistic features list carries it even when money
-    // services is off (P1-11).
-    const groups = filterNavForRole(
-      "admin", perms, ["module_check_cashing"],
-    );
+    const groups = filterNavForRole("admin", perms, ["module_day_close"]);
     const labels = groups.flatMap((g) => g.items.map((i) => i.label));
     expect(labels).not.toContain("Transfers");
     expect(labels).not.toContain("Customers");
     expect(labels).not.toContain("ACH batches");
-    expect(labels).toContain("Returned checks");
-    expect(labels).toContain("MSB daily book");
-  });
-
-  it("hides Returned checks when check cashing is switched off", () => {
-    const groups = filterNavForRole("admin", perms, []);
-    const labels = groups.flatMap((g) => g.items.map((i) => i.label));
+    // Returned checks are money services too (owner, 2026-12-30).
     expect(labels).not.toContain("Returned checks");
-    expect(labels).toContain("MSB daily book");
+    expect(labels).not.toContain("MSB daily book");
   });
 
   it("shows them when module_money_services is on", () => {
@@ -481,7 +534,7 @@ describe("navTrail", () => {
   });
 
   it("returns nothing for a route the sidebar does not cover", () => {
-    expect(navTrail("/monthly", admin)).toEqual([]);
+    expect(navTrail("/nowhere", admin)).toEqual([]);
   });
 });
 
@@ -496,6 +549,24 @@ describe("Chart of accounts in the sidebar", () => {
       .not.toContain("Chart of accounts");
     expect(labels(perms, ["module_day_close", "register_day_book"]))
       .toContain("Chart of accounts");
+  });
+
+  it("with the Custom fields box it shows in every Retail store, only there", () => {
+    const perms = ["day_close.read", "custom_fields.update"];
+    expect(labels(perms, ["module_day_close"])).toContain("Chart of accounts");
+    expect(labels(perms, ["module_day_close", "register_day_book"])).toContain("Chart of accounts");
+    // An MSB store.
+    expect(labels(perms, ["module_money_services"])).not.toContain("Chart of accounts");
+    // Its Delete alone opens nothing.
+    expect(labels(["day_close.read", "custom_fields.delete"], ["module_day_close"]))
+      .not.toContain("Chart of accounts");
+  });
+
+  it("with an Expense categories box too: that tab needs no register", () => {
+    for (const box of ["expense_categories.update", "expense_categories.delete"]) {
+      expect(labels([box], ["module_day_close"])).toContain("Chart of accounts");
+      expect(labels([box], ["module_money_services"])).not.toContain("Chart of accounts");
+    }
   });
 
   it("sits in Setup beside Departments, not in Retail", () => {

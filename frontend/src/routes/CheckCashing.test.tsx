@@ -177,7 +177,7 @@ describe("check cashing sidebar and route rights", () => {
     // Owner, 2026-11-19: the MSB group opens the app ("Check
     // cashing"); the app's own pages stay in its own sidebar.
     const perms = [...MANAGER, "return_checks.read"];
-    const flags = ["check_desk", "module_check_cashing"];
+    const flags = ["check_desk", "module_money_services"];
     const intoTheApp = filterNavForRole("admin", perms, flags)
       .flatMap((g) => g.items)
       .filter((i) => i.to === CHECK_HOME || i.to.startsWith(`${CHECK_HOME}/`))

@@ -64,6 +64,7 @@ export function ReceiptPanel({
       {isGone(query.error) ? (
         <EmptyState
           title={t("posTx.ticketGone")}
+          body={t("posTx.ticketGoneBody")}
           cta={<Button tone="primary" onClick={onClose}>{t("posTx.back")}</Button>}
         />
       ) : query.isError && (

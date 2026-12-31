@@ -47,6 +47,9 @@ export function ModalActions({ children }: { children: ReactNode }) {
   return <div className={styles.actions}>{children}</div>;
 }
 
+/** The longest a double click takes (Windows' own setting). */
+const DOUBLE_CLICK_MS = 500;
+
 export function Modal({
   open, onClose, title, children, actions, size = "md",
   closeOnBackdrop = true, closeOnEscape = true, disabled = false,
@@ -68,7 +71,8 @@ export function Modal({
   /** `sm` (24rem) for confirm dialogs, `md` (32rem) for short
    *  forms, `lg` (48rem) for long forms / tables / wizards, `xl`
    *  (64rem) for a wide grid of inputs (the daily book's money
-   *  transfer table: eight columns of amounts). */
+   *  transfer table: eight columns of amounts) or cards beside
+   *  each other (Add item). */
   size?: "sm" | "md" | "lg" | "xl";
   /** Set false to keep the modal open when the user clicks the
    *  backdrop.  Default true. */
@@ -88,8 +92,11 @@ export function Modal({
   // What had the cursor before: noted here, for a box of the popup may
   // take it (autoFocus) before the popup itself hears that it opened.
   const cameFrom = useRef<Element | null>(null);
+  const openedAt = useRef(0);
   useLayoutEffect(() => {
-    if (open) cameFrom.current = document.activeElement;
+    if (!open) return;
+    cameFrom.current = document.activeElement;
+    openedAt.current = performance.now();
   }, [open]);
   return (
     <Dialog.Root
@@ -155,10 +162,15 @@ export function Modal({
               if (!closeOnEscape || disabled) e.preventDefault();
             }}
             onPointerDownOutside={(e) => {
-              if (!closeOnBackdrop || disabled) e.preventDefault();
+              // The second press of a double click on what opened it
+              // lands on the backdrop: it is not a press to close.
+              const doubleClick =
+                performance.now() - openedAt.current < DOUBLE_CLICK_MS;
+              if (!closeOnBackdrop || disabled || doubleClick
+                || isOnMessage(e)) e.preventDefault();
             }}
             onInteractOutside={(e) => {
-              if (!closeOnBackdrop || disabled) e.preventDefault();
+              if (!closeOnBackdrop || disabled || isOnMessage(e)) e.preventDefault();
             }}
           >
             {/* Three parts (UI-STANDARDS §2 "A popup's size"): the
@@ -192,8 +204,8 @@ export function Modal({
               </Dialog.Close>
             </div>
             <div className={styles.body} ref={trackScroll}>
-              {/* Opened from inside a <Field> ("+ New department" in its
-                  list), a popup's boxes are not that field's: its error
+              {/* Opened from inside a <Field> ("+ Add department" beside
+                  its list), a popup's boxes are not that field's: its error
                   is not theirs. */}
               <FieldContext.Provider value={null}>{children}</FieldContext.Provider>
             </div>
@@ -210,6 +222,13 @@ export function Modal({
       </Dialog.Portal>
     </Dialog.Root>
   );
+}
+
+/** A press on a message over the popup ("Cola added", its ×, its Undo) is
+ *  not one beside the popup: it closes nothing. */
+function isOnMessage(e: CustomEvent<{ originalEvent: Event }>): boolean {
+  const { target } = e.detail.originalEvent;
+  return target instanceof Element && target.closest("[data-messages]") != null;
 }
 
 /** Marks the card while its body is scrolled (`data-scrolled`: a line

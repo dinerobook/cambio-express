@@ -1,0 +1,39 @@
+/* A picker and the button that adds to its list (PickOrAdd.tsx). */
+
+.box {
+  container-type: inline-size;
+  min-width: 0;
+}
+
+.pick {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.5rem;
+  align-items: start;
+}
+
+/* Beside the box, not beside its label: the label's line plus the
+   field's own gap; as tall as the box. The sizes are those of a page's
+   form; a popup's fields are a little smaller (`.inPopup`). */
+.add {
+  margin-top: var(--pick-top, 1.685rem);
+  min-height: var(--pick-height, 2.75rem) !important;
+}
+
+.inPopup {
+  --pick-top: 1.488rem;
+  --pick-height: 2.637rem;
+}
+
+/* A phone, or half of a popup's form: the picked name whole, the button
+   under it, also where its word is long (Spanish). */
+@container (max-width: 22rem) {
+  .pick {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .add {
+    margin-top: 0;
+    justify-self: start;
+  }
+}

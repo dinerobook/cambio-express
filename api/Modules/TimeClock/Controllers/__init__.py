@@ -580,7 +580,8 @@ def admin_create_route(
 ) -> TimeClockPunchResponse:
     """Admin back-fill: create a TimeClockEntry from scratch.
     Use case: cashier forgot to punch and the admin reconstructs
-    the shift from memory / camera footage / a paper sign-in."""
+    the shift from memory / camera footage / a paper sign-in. 409
+    for a second shift without an end for the same person."""
     _require_payroll(claims)
     store_id = resolve_store_scope(claims)
     clock_in_at  = _parse_iso(body.clock_in_at, "clock_in_at")
@@ -599,6 +600,8 @@ def admin_create_route(
         )
     except RosterEmployeeNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
+    except AlreadyClockedInError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
     _write_audit(
@@ -626,7 +629,8 @@ def admin_update_route(
 ) -> TimeClockPunchResponse:
     """Admin edit: replace timestamps / notes on an existing
     entry. Hours are recomputed. Field-level diff lands in the
-    audit summary."""
+    audit summary. 409 when it would leave the person with two
+    open shifts."""
     _require_payroll(claims)
     store_id = resolve_store_scope(claims)
     patch: dict[str, Any] = {}
@@ -659,6 +663,8 @@ def admin_update_route(
         )
     except EntryNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
+    except AlreadyClockedInError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
     _write_audit(

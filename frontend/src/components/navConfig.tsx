@@ -1,5 +1,5 @@
 import { STORE_LOGIN_ROLES, canAccessWith } from "../lib/access";
-import { RETURNED_CHECKS_MODULE } from "../lib/storeModules";
+import { MONEY_SERVICES_MODULE } from "../lib/storeModules";
 import type { NavGroup, NavItem } from "./SlimSidebar";
 
 // Single source of truth for the SPA's primary navigation.  Both
@@ -43,6 +43,9 @@ export const CHECK_DESK_FLAG = "check_desk";
 export const REGISTER_DAY_FLAG = "register_day_book";
 // The fuel book: on in every Retail store, a store's switch turns it off.
 export const FUEL_FLAG = "fuel_book";
+// The rate board's page: money services, or a shop that bought it
+// (`enabled_module_flags` on the server answers both).
+export const TV_DISPLAY_FLAG = "tv_display";
 // The check cashing app's home: every page under it is that app.
 export const CHECK_HOME = "/check-cashing";
 export const CHECK_SETTINGS = "/check-cashing/settings";
@@ -70,10 +73,10 @@ export const NAV: NavGroup[] = [
   },
   {
     // MSB — everything the store does as a money services business:
-    // the MSB daily book, money transfers (module_money_services:
-    // transfers, the sender directory, ACH batches), returned checks
-    // and check cashing (their own switches: plenty of c-stores cash
-    // checks without sending transfers), and the MSB reports.
+    // the MSB daily book, money transfers, the sender directory, ACH
+    // batches, returned checks and the MSB reports, all with the money
+    // services module (owner, 2026-12-30: two modules); and check
+    // cashing, its own switch.
     // Store items carry roles: superadmin is the platform operator,
     // not a store, so store modules stay off their nav (they can
     // still reach any route directly for support).
@@ -82,27 +85,28 @@ export const NAV: NavGroup[] = [
     items: [
       {
         to: "/daily", label: "MSB daily book",
+        flag: MONEY_SERVICES_MODULE,
         roles: STORE_LOGIN_ROLES,
         icon: iconDaily(),
         desc: "MSB cash ledger and daily close-out.",
       },
       {
         to: "/transfers", label: "Transfers",
-        flag: "module_money_services",
+        flag: MONEY_SERVICES_MODULE,
         roles: STORE_LOGIN_ROLES,
         icon: iconTransfers(),
         desc: "Log and review money transfers.",
       },
       {
         to: "/customers", label: "Customers",
-        flag: "module_money_services",
+        flag: MONEY_SERVICES_MODULE,
         roles: STORE_LOGIN_ROLES,
         icon: iconCustomers(),
         desc: "Sender and recipient records.",
       },
       {
         to: "/return-checks", label: "Returned checks",
-        flag: RETURNED_CHECKS_MODULE,
+        flag: MONEY_SERVICES_MODULE,
         roles: STORE_LOGIN_ROLES,
         icon: iconReturnChecks(),
         desc: "Track bounced checks and recovery.",
@@ -120,8 +124,10 @@ export const NAV: NavGroup[] = [
       },
       {
         // Each business carries its own reports (owner, 2026-11-19).
-        // The accountant sees this one too: it is their landing page.
+        // The accountant sees this one too: it is their landing page
+        // where the store has Money services (`lib/home.ts`).
         to: "/reports", label: "MSB reports",
+        flag: MONEY_SERVICES_MODULE,
         roles: STORE_LOGIN_ROLES,
         icon: iconReports(),
         desc: "Money-services analytics and exports.",
@@ -131,7 +137,7 @@ export const NAV: NavGroup[] = [
         // only for someone who may read batches but not the bank.
         to: "/batches", label: "ACH batches",
         hiddenWith: "bank_sync.read",
-        flag: "module_money_services",
+        flag: MONEY_SERVICES_MODULE,
         roles: STORE_LOGIN_ROLES,
         icon: iconBatches(),
         desc: "Every ACH batch, past and present.",
@@ -149,21 +155,33 @@ export const NAV: NavGroup[] = [
   },
   {
     // Retail — the convenience store / gas station back office:
-    // register closes, tickets, the price book and vendor
+    // register closes, transactions, the price book and vendor
     // invoices, and the store reports. Every item rides a retail
     // module switch, so a pure money-services store never sees it.
+    // The order is the owner's (2026-12-31), without headings.
     title: "Retail",
     icon: iconRegister(),
     items: [
       {
         // On screen simply "Daily book" (owner, 2026-11-23); the MSB
         // group's book stays "MSB daily book", so the two never share
-        // a name.
+        // a name. Someone with only the Expenses box lands on that tab.
         to: "/store-book", label: "Daily book",
+        alt: ["/store-book/expenses"], also: ["/store-book"],
         roles: STORE_LOGIN_ROLES,
         flag: "module_day_close",
         icon: iconRegister(),
         desc: "Money in, money out, and the day's over/short.",
+      },
+      {
+        // Every sale the register sent, line by line. Same flag + read
+        // right as the store daily book it belongs beside — a
+        // cashier looking up a customer's receipt needs no more.
+        to: "/transactions", label: "Transactions",
+        roles: STORE_LOGIN_ROLES,
+        flag: "module_day_close",
+        icon: iconReceipt(),
+        desc: "Every register transaction, item by item.",
       },
       {
         // Gallons by grade: sold (the register), delivered and the
@@ -177,14 +195,11 @@ export const NAV: NavGroup[] = [
         desc: "Gallons sold, delivered and in the tanks.",
       },
       {
-        // Ticket-level detail from the register. Same flag + read
-        // right as the store daily book it belongs beside — a
-        // cashier looking up a customer's ticket needs no more.
-        to: "/transactions", label: "Transactions",
+        to: "/purchase-invoices", label: "Purchases",
         roles: STORE_LOGIN_ROLES,
-        flag: "module_day_close",
-        icon: iconReceipt(),
-        desc: "Every register ticket, item by item.",
+        flag: "module_price_book",
+        icon: iconInvoice(),
+        desc: "Vendor invoices and costs.",
       },
       {
         to: "/price-book", label: "Price book",
@@ -194,15 +209,8 @@ export const NAV: NavGroup[] = [
         desc: "Items, prices, and vendors.",
       },
       {
-        to: "/purchase-invoices", label: "Purchases",
-        roles: STORE_LOGIN_ROLES,
-        flag: "module_price_book",
-        icon: iconInvoice(),
-        desc: "Vendor invoices and costs.",
-      },
-      {
         // The store's profit and loss for any dates, fuel and store
-        // apart. The P&L's own rights, like the Monthly P&L.
+        // apart, with a box of its own.
         to: "/retail-pl", label: "Retail P&L",
         roles: STORE_LOGIN_ROLES,
         flag: "module_day_close",
@@ -297,29 +305,35 @@ export const NAV: NavGroup[] = [
     ],
   },
   {
-    // Reports: the Monthly P&L and the tax pack, for people who do
-    // not have the store's numbers on their dashboard (where an Admin
-    // opens them). The MSB and store report centers sit in their
-    // business's group (MSB / Retail). Built for the accountant; since
-    // Accountant is an ordinary store role (owner, 2026-12-08) the
-    // boxes decide: hidden with dashboard_overview.read, and each
-    // page shows with its own box (monthly.read, reports.read).
+    // Reports: the ones that belong to the store and to neither
+    // business (the MSB and store report centers sit in MSB / Retail).
+    // For everyone, the Admin too, each page by its own box
+    // (monthly.read, reports.read): "jis k pass role k ander
+    // permission hongi usko dikhenga" (owner, 2026-12-30).
     title: "Reports",
     roles: STORE_LOGIN_ROLES,
-    hiddenWith: "dashboard_overview.read",
     icon: iconReports(),
     items: [
       {
+        // The money services P&L; a store with none of them has its
+        // profit on the Retail P&L.
         to: "/monthly", label: "Monthly P&L",
         roles: STORE_LOGIN_ROLES,
+        flag: MONEY_SERVICES_MODULE,
         icon: iconRollup(),
         desc: "Profit and loss, month by month.",
       },
       {
         to: "/admin/data-export", label: "Data export",
         roles: STORE_LOGIN_ROLES,
-        icon: iconAudit(),
+        icon: iconDownload(),
         desc: "Year-end tax pack and CSV downloads.",
+      },
+      {
+        to: "/admin/audit-log", label: "Audit log",
+        roles: STORE_LOGIN_ROLES,
+        icon: iconAudit(),
+        desc: "Who changed what at your store.",
       },
     ],
   },
@@ -352,28 +366,36 @@ export const NAV: NavGroup[] = [
         icon: iconPriceBook(),
         desc: "Register numbers, types, tax and age limits.",
       },
-      // Every P&L category, built in and the store's own, with their
-      // sub-categories (owner, 2026-12-16). Replaced Monthly P&L ›
-      // Categories; for someone who may change the P&L.
+      // Every category of the Monthly P&L, built in and the store's
+      // own, with their sub-categories (owner, 2026-12-16); for someone
+      // who may change that P&L. Retail's names are the Chart of
+      // accounts' Expense categories (owner, 2026-12-30).
       {
         to: "/account/categories", label: "Categories",
         roles: STORE_LOGIN_ROLES,
+        flag: MONEY_SERVICES_MODULE,
         icon: iconRollup(),
         desc: "Income and expense categories for your P&L.",
       },
-      // Which line each register department's sales go to. Only where
-      // the register's day close is switched on, and only for someone
-      // who may edit the book.
+      // Which line each register department's sales go to: only where
+      // the register's day close is switched on. Its Custom fields and
+      // Expense categories tabs (owner, 2026-12-29/30) are for every
+      // Retail store, each for who holds its box.
       {
         to: "/account/chart-of-accounts", label: "Chart of accounts",
         roles: STORE_LOGIN_ROLES,
         flag: REGISTER_DAY_FLAG,
+        orWith: {
+          flag: "module_day_close",
+          perms: ["custom_fields.update", "expense_categories.update", "expense_categories.delete"],
+        },
         icon: iconAccounts(),
-        desc: "Which register figure fills which daily book line.",
+        desc: "What shows on the Daily book, In or Out.",
       },
       // The customer-facing screens the store runs: the TV rate board.
       {
         to: "/tv-display", label: "TV display",
+        flag: TV_DISPLAY_FLAG,
         roles: STORE_LOGIN_ROLES,
         icon: iconDevice(),
         desc: "In-store rate board and pairing.",
@@ -438,8 +460,8 @@ export const NAV: NavGroup[] = [
       { to: "/superadmin/category-templates", label: "Starting categories", icon: iconRollup(), desc: "P&L categories a store can start with." },
       // The Daily book lines a store can start with, basic to advanced
       // (owner, 2026-12-22).
-      { to: "/superadmin/starter-lines", label: "Starting lines", icon: iconRollup(), desc: "Ready-made Daily book lines for retail stores." },
-      // The products every store shares, by barcode (owner, 2026-12-25).
+      { to: "/superadmin/starter-lines", label: "Starting fields", icon: iconRollup(), desc: "Ready-made Daily book fields for retail stores." },
+      // The products every store shares, by UPC (owner, 2026-12-25).
       { to: "/superadmin/products", label: "Products", icon: iconPriceBook(), desc: "Names and sizes every store's scan fills in." },
       { to: "/superadmin/banks", label: "Banks", icon: iconBank(), desc: "Banks a store can pick, with their rules." },
       { to: "/account/sessions",         label: "Devices",       icon: iconDevice(),      desc: "Signed-in devices and sessions." },
@@ -587,7 +609,9 @@ export function filterNavForRole(
   const visible = (i: NavItem) => {
     if (i.roles && !i.roles.includes(role)) return false;
     if (!canAccessWith(identity, i.to)) return false;
-    if (i.flag && !hasModule(i.flag)) return false;
+    if (i.flag && !hasModule(i.flag)
+      && !(i.orWith && hasModule(i.orWith.flag)
+        && i.orWith.perms.some((p) => permissions.includes(p)))) return false;
     if (i.hiddenWith && permissions.includes(i.hiddenWith)) return false;
     return true;
   };
@@ -814,6 +838,17 @@ function iconAudit() {
     </svg>
   );
 }
+function iconDownload() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"
+      stroke="currentColor" strokeWidth="2" strokeLinecap="round"
+      strokeLinejoin="round">
+      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+      <path d="M7 10l5 5 5-5" />
+      <path d="M12 15V3" />
+    </svg>
+  );
+}
 function iconBanner() {
   return (
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"
@@ -989,7 +1024,7 @@ function iconInvoice() {
   );
 }
 function iconPriceBook() {
-  // A price tag with a barcode — items + prices.
+  // A price tag with bars — items + prices.
   return (
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"
       stroke="currentColor" strokeWidth="2" strokeLinecap="round"

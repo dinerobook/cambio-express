@@ -271,9 +271,13 @@ def test_a_number_that_leaves_a_line_is_no_news_for_an_old_day():
 
 def test_an_own_line_named_ebt_from_before_is_not_doubled():
     """Typed by hand until the register's day close was switched on: the
-    built-in EBT stays off and the day names its money, till a person
-    chooses."""
-    from api.Modules.StoreBook.Services.lines import add_line
+    built-in EBT stays off and the day names its money, till the store's
+    own is deleted."""
+    from api.Modules.StoreBook.Services import (
+        StoreBookError, get_or_create_entry, set_cents,
+    )
+    from api.Modules.StoreBook.Services.lines import add_line, delete_line
+    from api.Modules.StoreBook.Services.payment_types import check_line_name
     with db_session():
         sid = _new_store("rm-own-ebt")
         own = add_line(
@@ -285,12 +289,21 @@ def test_an_own_line_named_ebt_from_before_is_not_doubled():
         assert "ebt" not in figures.values
         assert [(i.kind, i.code, i.amount_cents) for i in figures.unplaced] == [
             ("line", "ebt", EBT_CENTS)]
-        # Switched on by the store, or its own line gone: filled.
-        assert update_line(
-            db.session, sid, "ebt", hidden=False, user_id=None) == "ebt: on"
+        # Never both: the page's switch says what to do first.
+        with pytest.raises(StoreBookError, match="Your store has added a field"):
+            check_line_name(db.session, sid, key="ebt", switch_on=True)
+        # Its own one deleted, with money on an old day or without: filled.
+        key = f"line:{own.id}"
+        old = get_or_create_entry(db.session, sid, DAY - timedelta(days=9))
+        set_cents(old, key, 500)
+        db.session.commit()
+        delete_line(db.session, sid, key)
         assert register_day(db.session, sid, DAY).values["ebt"] == EBT_CENTS
-        update_line(db.session, sid, "ebt", hidden=True, user_id=None)
-        db.session.delete(own)
+        update_line(db.session, sid, key, hidden=False, user_id=None)
+        assert "ebt" not in register_day(db.session, sid, DAY).values
+        set_cents(old, key, 0)
+        db.session.commit()
+        delete_line(db.session, sid, key)
         db.session.commit()
         assert register_day(db.session, sid, DAY).values["ebt"] == EBT_CENTS
         # One of that name in In is other money.
@@ -372,11 +385,12 @@ def test_a_second_line_named_ebt_is_refused(client, test_store_id):
     """Typed there and filled on the built-in one, EBT counted twice."""
     with db_session():
         _flag_on(test_store_id)
+    give_admin_boxes(test_store_id, "custom_fields.update")
     h = {"Authorization": f"Bearer {login_admin(client, test_store_id)}"}
     url = "/api/v2/storebook/lines"
     r = client.post(url, headers=h, json={"name": " ebt ", "column": "tenders"})
     assert r.status_code == 422
-    assert r.json()["detail"] == "There is already a line named 'EBT'."
+    assert r.json()["detail"] == "There is already a field named 'EBT'."
     # One its Daily book does not show is free, and so is another name.
     for name in ("House account", "EBT cash"):
         r = client.post(url, headers=h, json={"name": name, "column": "tenders"})

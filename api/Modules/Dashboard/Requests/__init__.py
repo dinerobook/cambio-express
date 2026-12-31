@@ -1,11 +1,12 @@
-"""Answer of ``GET /dashboard/summary`` — one shape per view.
+"""Answer of ``GET /dashboard/summary`` — one shape for everybody.
 
 The route returns the dict its builders make, unchanged; this model
 documents it (``response_model=None, responses={200: {"model": …}}``)
 and the test suite's response contract proves it on every test
-answer. ``view`` tells the two apart.
+answer. A card that is not the person's (its module is off, or they
+lack its box) is null.
 """
-from typing import Annotated, Literal
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -107,30 +108,27 @@ class ReceiptRow(_Strict):
     has_voided_line: bool
 
 
-# ── Admin ────────────────────────────────────────────────────────
+# ── The cards ────────────────────────────────────────────────────
 
 
-class AdminDashboardKpis(_Strict):
-    total_transfers: int
-    today_transfers: int
-    pending_ach: int
-    today_report_entered: bool
+class DashboardKpis(_Strict):
+    total_transfers: int | None
+    today_transfers: int | None
+    pending_ach: int | None
+    today_report_entered: bool | None
 
 
 class DashboardPLMonth(_Strict):
-    """The month's profit tile (the store's numbers view, with the
-    Monthly P&L box): the Monthly P&L's figures, or the Retail P&L's at
-    a store with no money services (``retail``; the income is then its
-    gross profit)."""
+    """The month's profit on one of the two statements: the Monthly
+    P&L's, or the Retail P&L's (its income is then the gross profit)."""
     year: int
     month: int
-    retail: bool
     total_income: float
     total_expenses: float
     net_profit: float
     days_entered: int
-    # Bank rows still to reconcile; null when the person cannot tag
-    # bank rows or the store has no bank sync.
+    # Bank rows still to reconcile, on the first of the two cards; null
+    # when the person cannot tag bank rows or the store has no bank sync.
     to_reconcile: int | None
 
 
@@ -168,32 +166,7 @@ class DashboardBankAccount(_Strict):
     last_balance_as_of: str | None
 
 
-class AdminDashboard(_Strict):
-    # The store's numbers (``dashboard_overview.read``).
-    view: Literal["overview"]
-    today: str
-    modules: list[str]
-    top_departments: TopDepartments | None
-    sales: SalesBlock | None
-    purchases: PurchasesBlock | None
-    clocked_in: list[ClockedInRow]
-    # ``register`` is a BaseModel method name, so the field takes it
-    # as an alias.
-    register_: RegisterActivityBlock | None = Field(alias="register")
-    recent_receipts: list[ReceiptRow]
-    transfers_rollup: TransfersRollup | None
-    pl_month: DashboardPLMonth | None
-    kpis: AdminDashboardKpis
-    company_stats: list[CompanyStat]
-    recent_transfers: list[DashboardTransferRow]
-    recent_batches: list[DashboardBatchRow]
-    stripe_accounts: list[DashboardBankAccount]
-
-
-# ── Employee ─────────────────────────────────────────────────────
-
-
-class EmployeeTodayRow(_Strict):
+class TodayTransferRow(_Strict):
     id: int
     created_at: str | None
     sender_name: str | None
@@ -208,27 +181,37 @@ class EmployeeTodayRow(_Strict):
     status: str | None
 
 
-class EmployeeTotals(_Strict):
+class TodayTransferTotals(_Strict):
     sent: float
     paid_out: float
     fees: float
     count: int
 
 
-class EmployeeDashboard(_Strict):
-    # "My day" (``dashboard.read``).
-    view: Literal["day"]
+class DashboardSummaryResponse(_Strict):
+    # Read only by a page opened before the one Dashboard (2026-12-30)
+    # went live, which would say "Unrecognised role." without it.
+    # Nothing reads it now: goes in the next release (BACKLOG).
+    view: Literal["overview", "day"]
     today: str
     modules: list[str]
+    pl_month: DashboardPLMonth | None
+    retail_pl_month: DashboardPLMonth | None
+    sales: SalesBlock | None
+    # The last day with sales, for someone without ``sales``.
     store_sales: DaySales | None
+    top_departments: TopDepartments | None
     # ``register`` is a BaseModel method name, so the field takes it
     # as an alias.
     register_: RegisterActivityBlock | None = Field(alias="register")
-    today_transfers: list[EmployeeTodayRow]
-    totals: EmployeeTotals
-
-
-DashboardSummaryResponse = Annotated[
-    AdminDashboard | EmployeeDashboard,
-    Field(discriminator="view"),
-]
+    recent_receipts: list[ReceiptRow] | None
+    purchases: PurchasesBlock | None
+    clocked_in: list[ClockedInRow] | None
+    stripe_accounts: list[DashboardBankAccount] | None
+    transfers_rollup: TransfersRollup | None
+    kpis: DashboardKpis
+    company_stats: list[CompanyStat] | None
+    recent_transfers: list[DashboardTransferRow] | None
+    recent_batches: list[DashboardBatchRow] | None
+    today_transfers: list[TodayTransferRow] | None
+    totals: TodayTransferTotals | None

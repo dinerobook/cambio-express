@@ -25,7 +25,7 @@ Write-side:
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from sqlalchemy.orm import Session
 
-from api.Core.Database import get_db
+from api.Core.Database import get_db, lock_store
 from api.Modules.Auth.Controllers import get_principal
 from api.Modules.Auth.Services import resolve_store_scope
 from api.Modules.Auth.Services.principal import require_permission
@@ -70,6 +70,7 @@ from api.Modules.BankSync.Requests import (
     MatchedEntry,
     RowAchPull,
 )
+from api.Modules.BankSync.Services.categories import DAILY_GROUP, past_options
 from api.Modules.BankSync.Services import (
     DailyBookLockedError,
     TransactionDismissedError,
@@ -88,6 +89,7 @@ from api.Modules.BankSync.Controllers.rule_validation import (
     validate_rule_conditions,
 )
 from api.Modules.DailyBook.Models import DailyLineItem
+from api.Modules.RetailPL.Services.expense_categories import category_id
 from typing import Any
 import logging
 from api.Core.Clock import parse_iso_day, utc_now
@@ -232,18 +234,23 @@ def list_categories_route(
     this — it must not carry its own slug list."""
     require_permission(claims, "bank_sync", "read")
     sid = resolve_store_scope(claims)
-    groups = [
-        BankCategoryGroup(
-            label=label,
-            posts_to_daily=(idx == 0),
-            options=[
-                BankCategoryOption(slug=slug, label=opt_label)
-                for slug, opt_label in options
-            ],
-        )
-        for idx, (label, options) in enumerate(bank_category_groups(db, sid))
-    ]
-    return BankCategoriesResponse(groups=groups)
+    groups = bank_category_groups(db, sid)
+
+    def options(pairs: list[tuple[str, str]]) -> list[BankCategoryOption]:
+        return [
+            BankCategoryOption(slug=slug, label=label) for slug, label in pairs
+        ]
+
+    return BankCategoriesResponse(
+        groups=[
+            BankCategoryGroup(
+                label=label, posts_to_daily=label == DAILY_GROUP,
+                options=options(pairs),
+            )
+            for label, pairs in groups
+        ],
+        past=options(past_options(db, sid, groups)),
+    )
 
 
 @router.get("/transactions", response_model=BankTransactionListResponse)
@@ -779,6 +786,9 @@ def _validate_rule_body(
     highlight the offending input. `require_condition` is on for
     create (an unconditional rule tags everything); an update of a
     pre-existing rule keeps whatever shape it already had."""
+    # One of Retail's names: nobody deletes it while its rule is saved.
+    if category_id(body.target_kind) is not None:
+        lock_store(db, store_id)
     if not is_valid_bank_category(db, body.target_kind, store_id):
         raise HTTPException(
             status_code=422,

@@ -36,6 +36,7 @@ export function TableStates({
   errorMessage,
   emptyTitle,
   emptyBody,
+  emptyCta,
   rows = 5,
   cols = 5,
 }: {
@@ -47,6 +48,7 @@ export function TableStates({
   errorMessage?: string;
   emptyTitle: string;
   emptyBody?: ReactNode;
+  emptyCta?: ReactNode;
   rows?: number;
   cols?: number;
 }) {
@@ -66,7 +68,7 @@ export function TableStates({
     );
   }
   if (isEmpty && !isLoading) {
-    return <EmptyState title={emptyTitle} body={emptyBody} />;
+    return <EmptyState title={emptyTitle} body={emptyBody} cta={emptyCta} />;
   }
   return null;
 }

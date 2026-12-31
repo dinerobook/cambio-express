@@ -4,23 +4,24 @@ import { useQueryClient } from "@tanstack/react-query";
 
 import {
   countItem, fetchItemStock, lookupScanCode, type CountedItem,
-  type ScanLookup,
+  type PriceBookItem,
 } from "../api/catalog";
 import { apiErrorMessage } from "../lib/api";
 import { fmtQuantity } from "../lib/formatters";
-import type { ItemArrival } from "../lib/itemForm";
+import type { FindNotice, NewItemStart } from "../lib/findItem";
 import {
   countTotal, ONE, packKey, type Counts,
 } from "../lib/stockCount";
 import { useInTurn } from "../lib/useInTurn";
 import { useUnsavedGuard } from "../lib/useUnsavedGuard";
+import { AddItemModal } from "../components/AddItemModal";
 import { CountBoxes } from "../components/CountBoxes";
 import { PageCrumbs } from "../components/PageCrumbs";
-import { ScanBox } from "../components/ScanBox";
+import { ScanBox, ScanNotice } from "../components/ScanBox";
 import { TimezoneFirst } from "../components/TimezoneFirst";
 import {
-  Alert, Button, Card, DataTable, PageHeader, PageShell, Section,
-  SectionTitle, type AlertTone, type DataColumn,
+  Button, Card, DataTable, PageHeader, PageShell, Section, SectionTitle,
+  type DataColumn,
 } from "../components/ui";
 import styles from "./CountStock.module.css";
 import { t, useT } from "../i18n";
@@ -47,21 +48,20 @@ const unsaved = (entry: Entry | undefined) => entry != null
   && Object.values(entry.counts).some((text) => text !== "")
   && countTotal(entry.item, entry.counts) !== entry.saved;
 
-interface Notice { tone: AlertTone; text: string; scan?: ScanLookup }
-
 export default function CountStock() {
   useT(); // re-render on a language switch
   const navigate = useNavigate();
   const qc = useQueryClient();
   const inTurn = useInTurn();
   const [code, setCode] = useState("");
-  const [notice, setNotice] = useState<Notice | null>(null);
+  const [notice, setNotice] = useState<FindNotice | null>(null);
   // Newest first; the first one is being counted while `open`.
   const [entries, setEntries] = useState<Entry[]>([]);
   const [open, setOpen] = useState(false);
   // The box to go to next; a new object goes there again.
   const [box, setBox] = useState<{ key: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [adding, setAdding] = useState<NewItemStart | null>(null);
   const [noTimezone, setNoTimezone] = useState(false);
   const scanRow = useRef<HTMLDivElement>(null);
   const boxes = useRef<HTMLDivElement>(null);
@@ -94,13 +94,11 @@ export default function CountStock() {
     input?.select();
   }, [box]);
 
-  function scanned() {
-    const wanted = code.trim();
-    if (!wanted) return;
+  function scanned(wanted: string, byHand: boolean, picked: PriceBookItem | null = null) {
     setCode("");
-    focusScan(); // from the button too
+    focusScan();
     void inTurn(async () => {
-      if (await saveTyped()) await find(wanted);
+      if (await saveTyped()) await find(wanted, byHand, picked);
       // Not saved: the code waits in its box, it is not lost.
       else setCode((cur) => cur || wanted);
     });
@@ -130,20 +128,24 @@ export default function CountStock() {
     });
   }
 
-  async function find(wanted: string) {
+  async function find(wanted: string, byHand: boolean, picked: PriceBookItem | null) {
     setBusy(true);
     try {
-      const found = await lookupScanCode(wanted);
-      if (!found.item) {
-        setNotice(found.kind === "invalid"
-          ? { tone: "error", text: `${wanted}: ${t("item.scanBad")}` }
-          : {
-            tone: "warning", scan: found,
-            text: t("itemList.notInBook", { code: wanted }),
-          });
-        return;
+      let one = picked;
+      if (!one) {
+        const found = await lookupScanCode(wanted, byHand);
+        one = found.item;
+        if (!one) {
+          setNotice(found.kind === "invalid"
+            ? { tone: "error", text: `${wanted}: ${t("item.scanBad")}` }
+            : {
+              tone: "warning", start: { scan: found },
+              text: t("itemList.notInBook", { code: wanted }),
+            });
+          return;
+        }
       }
-      const { item, stock, needs_timezone } = await fetchItemStock(found.item.id);
+      const { item, stock, needs_timezone } = await fetchItemStock(one.id);
       setNoTimezone(needs_timezone);
       if (needs_timezone) {
         setNotice(null);
@@ -159,7 +161,7 @@ export default function CountStock() {
       setNotice(null);
       show(true);
       setBox({
-        key: found.item.pack_of_item_id != null ? packKey(found.item.id) : ONE,
+        key: one.pack_of_item_id != null ? packKey(one.id) : ONE,
       });
     } catch (err) {
       setNotice({
@@ -169,6 +171,12 @@ export default function CountStock() {
     } finally {
       setBusy(false);
     }
+  }
+
+  function newItem(start: NewItemStart) {
+    setCode("");
+    setNotice(null);
+    setAdding(start);
   }
 
   async function save(): Promise<boolean> {
@@ -228,7 +236,7 @@ export default function CountStock() {
   ];
 
   return (
-    <PageShell maxWidth="60rem">
+    <PageShell>
       <PageCrumbs
         via={[{ label: t("pb.tabStock"), to: STOCK }]} current={t("count.title")}
       />
@@ -242,28 +250,12 @@ export default function CountStock() {
       />
       <Card className={styles.scan}>
         <ScanBox
-          ref={scanRow} label={t("invForm.scanLabel")} value={code}
-          onChange={setCode} onEnter={scanned} button={t("item.find")}
-          placeholder={t("item.scanPlaceholder")}
+          ref={scanRow} value={code} onChange={setCode}
+          onPick={(item) => scanned(item.pos_code, true, item)} onCode={scanned}
+          onNew={newItem} button={t("item.find")}
         />
         {noTimezone && <TimezoneFirst />}
-        {notice && (
-          <Alert tone={notice.tone}>
-            {notice.text}
-            {notice.scan && (
-              <div className="ds-alert-actions">
-                <Button
-                  size="sm" tone="secondary"
-                  onClick={() => navigate("/price-book/new", {
-                    state: { back: HERE, scan: notice.scan } satisfies ItemArrival,
-                  })}
-                >
-                  {t("itemList.addNew")}
-                </Button>
-              </div>
-            )}
-          </Alert>
-        )}
+        {notice && <ScanNotice notice={notice} onNew={newItem} />}
         {current && (
           <div ref={boxes} className={styles.current}>
             <SectionTitle>{current.item.name}</SectionTitle>
@@ -299,6 +291,12 @@ export default function CountStock() {
             />
           </Section>
         </Card>
+      )}
+      {adding && (
+        <AddItemModal
+          start={adding} back={HERE} onClose={() => setAdding(null)}
+          focusAfter={() => scanInput() ?? null}
+        />
       )}
     </PageShell>
   );

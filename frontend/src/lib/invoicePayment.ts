@@ -11,8 +11,8 @@ export type PaidHow = "" | "open" | "cash" | "check" | "bank";
 export interface Payment {
   how: PaidHow;
   checkNumber: string;
-  /** The register's cash: the Daily book's Purchases already hold that
-   *  money, so the Retail P&L counts it once. */
+  /** The register's cash: that money is on the Daily book's Cash
+   *  purchases, and the Retail P&L reads it there, once. */
   fromRegister: boolean;
   paidOn: string;
 }

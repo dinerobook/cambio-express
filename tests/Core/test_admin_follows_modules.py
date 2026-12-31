@@ -14,14 +14,18 @@ jese users ya team jo bhi tha". Pinned
   access cannot edit the Admin row (403) while the Employee row still
   saves (the superadmin's store grid went, 2026-12-08: the store page
   makes saved roles instead, and those hold only the Admin's boxes);
-* an Employee's grants do not follow modules; a per-user overlay on an
-  Admin still applies.
+* an Employee's grants do not follow modules, but for money services
+  switched off, whose boxes close for everybody at the store (owner,
+  2026-12-30); a per-user overlay on an Admin still applies.
 """
 from api.Core.Permissions import RBAC_ACTIONS, RBAC_RESOURCES, actions_for
 from tests._app import db, db_session
 from tests.conftest import login_admin, login_superadmin
 
-NO_MODULE = ("users", "settings", "reports", "time_clock", "monthly", "day_lock")
+NO_MODULE = ("users", "settings", "reports", "time_clock", "day_lock")
+# Each business has its own P&L (owner, 2026-12-30: two modules).
+MSB = ("transfers", "customers", "batches", "daily_book", "return_checks",
+       "monthly", "month_close", "profit_split")
 
 
 def _h(token):
@@ -66,10 +70,10 @@ def _ensure_flag(key):
 
 
 def test_msb_store_admin_has_msb_areas_and_not_retail(test_store_id):
-    for resource in ("transfers", "customers", "batches", "daily_book",
-                     "return_checks"):
+    for resource in MSB:
         assert _all(test_store_id, resource), resource
-    for resource in ("day_close", "catalog", "purchases", "check_cashing",
+    for resource in ("day_close", "catalog", "purchases", "retail_pl",
+                     "expenses", "expense_categories", "check_cashing",
                      "check_cashing_manage"):
         assert not any(
             _admin_can(test_store_id, resource, a) for a in actions_for(resource)
@@ -78,11 +82,13 @@ def test_msb_store_admin_has_msb_areas_and_not_retail(test_store_id):
 
 def test_cstore_admin_has_retail_and_not_msb():
     sid = _store("follow-cstore", "cstore")
-    for resource in ("transfers", "customers", "batches", "daily_book"):
-        assert not _admin_can(sid, resource), resource
-    for resource in ("day_close", "return_checks"):
+    for resource in MSB:
+        assert not any(
+            _admin_can(sid, resource, a) for a in actions_for(resource)
+        ), resource
+    for resource in ("day_close", "retail_pl"):
         assert _all(sid, resource), resource
-    for resource in ("catalog", "purchases"):
+    for resource in ("catalog", "purchases", "expenses", "expense_categories"):
         assert _all_but_delete(sid, resource), resource
 
 

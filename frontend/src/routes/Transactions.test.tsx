@@ -6,7 +6,6 @@ import Transactions from "./Transactions";
 import { callsTo, mockFetch } from "../test/fetchMock";
 import { renderRoute, signInAs } from "../test/renderRoute";
 import { setLanguage } from "../i18n";
-import { setDisplayTimezone } from "../lib/datetime";
 import { englishLeftovers } from "../test/i18n";
 
 // Register tickets as receipts: a tab per kind of ticket with its
@@ -94,22 +93,22 @@ describe("POS transactions", () => {
     renderRoute(<Transactions />);
     await screen.findByText("T-1001");
     for (const label of [
-      "All (80)", "Sales (70)", "Refunds (4)", "Voided transactions (2)",
-      "Voided items (3)", "No sales (5)",
+      "All 80", "Sales 70", "Refunds 4", "Voided transactions 2",
+      "Voided items 3", "No sales 5",
     ]) {
       expect(screen.getByRole("tab", { name: label })).toBeInTheDocument();
     }
-    expect(screen.getByRole("tab", { name: "All (80)" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: "All 80" })).toHaveAttribute("aria-selected", "true");
 
-    await user.click(screen.getByRole("tab", { name: "No sales (5)" }));
+    await user.click(screen.getByRole("tab", { name: "No sales 5" }));
     await waitFor(() => expect(calls.at(-1)!.url.searchParams.get("kind")).toBe("no_sale"));
     expect(calls.at(-1)!.url.searchParams.get("voided_only")).toBeNull();
 
-    await user.click(screen.getByRole("tab", { name: "Voided items (3)" }));
+    await user.click(screen.getByRole("tab", { name: "Voided items 3" }));
     await waitFor(() => expect(calls.at(-1)!.url.searchParams.get("voided_only")).toBe("true"));
     expect(calls.at(-1)!.url.searchParams.get("kind")).toBeNull();
 
-    await user.click(screen.getByRole("tab", { name: "Refunds (4)" }));
+    await user.click(screen.getByRole("tab", { name: "Refunds 4" }));
     await waitFor(() => expect(calls.at(-1)!.url.searchParams.get("kind")).toBe("refund"));
   });
 
@@ -139,15 +138,10 @@ describe("POS transactions", () => {
         }] }),
       },
     });
-    // Render in the store's zone (US Central), set here rather than
-    // taken from the computer's clock, so the test reads the same on a
-    // UTC machine: 19:02 UTC is 14:02 CDT; the receipt time would read
-    // 18:59. The shared setup clears the zone after the test.
-    setDisplayTimezone("America/Chicago");
     renderRoute(<Transactions />);
     const row = (await screen.findByText("T-1001")).closest("tr")!;
-    expect(row).toHaveTextContent("14:02");
-    expect(row).not.toHaveTextContent("18:59");
+    expect(row).toHaveTextContent("19:02");
+    expect(row).not.toHaveTextContent("23:59");
   });
 
   it("flags a fuel prepay deposit its completion superseded", async () => {
@@ -285,11 +279,11 @@ describe("POS transactions", () => {
     renderRoute(<Transactions />);
     await screen.findByText("T-1001");
     expect(screen.getByText("Total rung")).toBeInTheDocument();
-    await user.click(screen.getByRole("tab", { name: "Voided transactions (2)" }));
+    await user.click(screen.getByRole("tab", { name: "Voided transactions 2" }));
     await waitFor(() => expect(screen.queryByText("Total rung")).not.toBeInTheDocument());
-    await user.click(screen.getByRole("tab", { name: "No sales (5)" }));
+    await user.click(screen.getByRole("tab", { name: "No sales 5" }));
     expect(screen.queryByText("Total rung")).not.toBeInTheDocument();
-    await user.click(screen.getByRole("tab", { name: "Refunds (4)" }));
+    await user.click(screen.getByRole("tab", { name: "Refunds 4" }));
     expect(await screen.findByText("Total rung")).toBeInTheDocument();
   });
 
@@ -310,10 +304,10 @@ describe("POS transactions", () => {
     renderRoute(<Transactions />, { path: "/transactions" });
     await screen.findByText("T-1001");
     await user.click(screen.getByRole("button", { name: "Open transaction T-1001" }));
-    expect(await screen.findByText(/This transaction was re-read from the register/)).toBeInTheDocument();
+    expect(await screen.findByText("This transaction was read again")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Back to transactions" }));
-    await waitFor(() => expect(screen.queryByText(/re-read from the register/)).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByText("This transaction was read again")).not.toBeInTheDocument());
   });
 
   it("names cashiers in a popup and saves only what changed", async () => {
@@ -363,7 +357,7 @@ describe("POS transactions", () => {
     expect(row).toHaveTextContent("artículo anulado");
     expect(row).toHaveTextContent("práctica");
     expect(screen.getByRole("heading", { name: /Transacciones/ })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Sin venta (5)" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Sin venta 5" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Nombres de cajeros" })).toBeInTheDocument();
     expect(screen.getAllByRole("columnheader").map((h) => h.textContent))
       .toEqual(expect.arrayContaining(["Hora", "Caja", "Cajero", "Artículos"]));

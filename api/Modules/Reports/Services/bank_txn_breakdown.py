@@ -32,7 +32,7 @@ def bank_txn_breakdown(
         (positive dollars), `outflow` (negative dollars).
     """
     from api.Modules.BankSync.Models import BankTransaction
-    from api.Modules.BankSync.Services import bank_category_label
+    from api.Modules.BankSync.Services import bank_category_label, retail_names
     from api.Modules.Reports.Services.date_helpers import (
         day_end, day_start,
     )
@@ -53,6 +53,7 @@ def bank_txn_breakdown(
         .group_by(BankTransaction.category_slug)
         .all()
     )
+    names = retail_names(db, [slug or "" for slug, *_ in rows_q])
     rows: list[dict[str, Any]] = []
     totals = {"count": 0, "amount": 0.0, "inflow": 0.0, "outflow": 0.0}
     for slug, count, cents in rows_q:
@@ -60,7 +61,7 @@ def bank_txn_breakdown(
         signed = float(cents or 0) / 100.0
         rows.append({
             "slug":   slug or "",
-            "label":  bank_category_label(slug or ""),
+            "label":  bank_category_label(slug or "", names),
             "count":  c,
             "signed": signed,
             "amount": abs(signed),

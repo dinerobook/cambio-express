@@ -6,7 +6,7 @@ ki permission ho jo module mein ho aur jo module k bahir ho".
 
 * The dashboard is two boxes: ``dashboard`` ("my day", every employee
   had it) and ``dashboard_overview`` (the store's numbers, the Admin's
-  alone). The payload's ``view`` follows the box, never the role.
+  alone). Either opens the one Dashboard; each card asks its own box.
 * The Employee row is edited by whoever holds Roles & access Edit,
   capped at what they hold.
 * Referrals go with Billing; TV display with its box; the report list
@@ -40,26 +40,15 @@ def test_the_dashboard_is_two_boxes_with_todays_defaults():
     assert "dashboard_overview" not in RESOURCE_MODULE
 
 
-def test_the_view_follows_the_box_not_the_role(client, test_store_id):
-    from tests.conftest import login_admin
-    admin = client.get(SUMMARY, headers=_h(login_admin(client, test_store_id))).get_json()
-    assert admin["view"] == "overview"
-    # An employee with today's defaults: "my day".
-    emp_client, h = _employee(test_store_id, "box_day_emp")
-    assert emp_client.get(SUMMARY, headers=h).get_json()["view"] == "day"
-    # An employee given the store's numbers sees them, whatever the
-    # role is called.
-    emp2_client, h2 = _employee(
-        test_store_id, "box_overview_emp",
-        perms={"dashboard_overview": {"read": True}, "dashboard": {"read": True}},
+def test_either_dashboard_box_opens_it_and_neither_means_none(client, test_store_id):
+    # Which cards each box shows: tests/Modules/Dashboard/test_one_dashboard.py.
+    for box in ("dashboard", "dashboard_overview"):
+        who, h = _employee(test_store_id, f"box_{box}", perms={box: {"read": True}})
+        assert who.get(SUMMARY, headers=h).status_code == 200, box
+    nobody, h = _employee(
+        test_store_id, "box_none_emp", perms={"transfers": {"read": True}},
     )
-    assert emp2_client.get(SUMMARY, headers=h2).get_json()["view"] == "overview"
-    # Neither box: no dashboard at all.
-    emp3_client, h3 = _employee(
-        test_store_id, "box_none_emp",
-        perms={"transfers": {"read": True}},
-    )
-    resp = emp3_client.get(SUMMARY, headers=h3)
+    resp = nobody.get(SUMMARY, headers=h)
     assert resp.status_code == 403
     assert "dashboard.read" in resp.text
 
@@ -171,7 +160,9 @@ def test_who_enters_invoices_may_pick_a_department(client, test_store_id):
         **perms, "purchases": {"read": True, "create": True},
     })
     assert emp_client.get("/api/v2/dayclose/departments", headers=h).status_code == 200
-    assert emp_client.get("/api/v2/dayclose/day/2026-11-03", headers=h).status_code == 403
+    assert emp_client.get(
+        "/api/v2/storebook/2026-11-03", headers=h,
+    ).status_code == 403
     emp_client, h = _employee(test_store_id, "box_no_dept", perms=perms)
     assert emp_client.get("/api/v2/dayclose/departments", headers=h).status_code == 403
 

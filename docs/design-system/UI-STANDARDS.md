@@ -24,7 +24,7 @@ the kit first, then use it — never hand-roll one in a route.
 | Boolean toggled **from a table row** | `<RowActions>` item ("Disable"/"Enable") | a Switch inside a table cell |
 | Enum (3+ meaningful values) | `<Select>` | radios for >2 options unless all options must be visible at once |
 | Two-to-four **modes that change what's below** (not a boolean) | radio group or `<TabsButton>` segmented control | — |
-| One of two-to-four **values of a field** that is not a boolean, where seeing every option is the point ("In" / "Out" / "Don't show" for a department that waits on the Chart of accounts; "Not paid yet" / "Cash" / "Check" / "Bank") | `<SegmentedControl>` (real buttons with `aria-pressed`, a named group; an `icon` stands before the word, never instead of it; `tone: "warning"` for the side that takes away) | a two-option `<Select>`; a page's own button pair |
+| One of two-to-four **values of a field** that is not a boolean, where seeing every option is the point ("In" / "Out" / "Don't show" for a department that waits on the Chart of accounts; "Not paid yet" / "Cash" / "Check" / "Bank") | `<SegmentedControl>` (real buttons with `aria-pressed`, a named group; an `icon` stands before the word, never instead of it; `tone: "warning"` for the side that takes away; `boxes` when nothing is chosen for the person yet, so both read as buttons), under a label in a `<Field group>` | a two-option `<Select>`; a page's own button pair |
 | Free text | `<Field>` + `<Input>` / `<Textarea>` | raw inputs |
 | Money | `<MoneyInput>` — reads as money ("1,250.50") when not being typed in, the plain number while typing (owner, 2026-12-17); after Tab all of it is marked, so typing replaces it | raw number inputs |
 | Date | `<DateInput>` | raw `type="date"` |
@@ -88,6 +88,9 @@ draws the rest, the same on every screen:
   point at them with `aria-describedby` (`components/ui/fieldContext.ts`),
   so a screen reader reads the label as the name and the help as the
   description. Never put help text or an error inside `label=`.
+- **A group of buttons** (`<SegmentedControl>`) sits in a `<Field
+  group>`: a plain `<label>` would press the first button when its text
+  is clicked. The hint and the error are read out with the group.
 - **Required** is `<Field required>`: one quiet `*` after the label and
   `aria-required` on the control. Never type `*` into a label string.
   A form marks the smaller group: `required` when most fields are
@@ -132,13 +135,15 @@ draws the rest, the same on every screen:
 | Data loading | list/table routes: `<TableStates>` (skeleton→error→empty); a whole page waiting for its data: `<PageSkeleton header={false} />` under its own title (a grey outline of figure cards and a table); a page's code loading: the shell's `<PageSkeleton />` (App.tsx, the sidebar and top bar stay); a small wait inside a card: `<Loading />`. Never bare "Loading…" text, never an info Alert, never a lone spinner for a whole page (owner, 2026-12-09, after the PaceUI study) |
 | Zero rows (whole region: table, tab pane, page section) | `<EmptyState title body>` — never an ad-hoc muted `<p>` |
 | Zero rows (small in-card sub-list) or permission/scope gate | `<Empty>` |
+| Taking a row off a list that is not saved yet | the cross at the row's end with its word, "Remove" (`CrossIcon`; an invoice line: `RemoveButton`): gone at once, no question, and a message offers "Undo", which puts it back where it was. A double click takes one row, not the next one under the pointer |
 | Destructive action | `<ConfirmDialog>` (deleting a record of a list: `<ConfirmDelete>`, below) — never `window.confirm` / `alert()`. The title asks the question ("Delete this rule?", "Disconnect this bank?"), the confirm button repeats the verb ("Delete", "Disconnect"), and a destructive verb (Delete, Remove, Disconnect, Revoke, Deactivate, Unlink, Unpair) gets `confirmTone="danger"` (red) |
 | Buttons at the bottom of a popup | `<Modal actions={…}>`, or `<ModalActions>` as the last child when the body is a `<form>` (the submit button must sit inside it). Cancel first, the primary action last, right-aligned, wrapping on a phone. The row stays pinned to the bottom of a long popup while the fields scroll behind it. Never a page-local `.modalActions` class or an inline flex row |
 | Leaving a popup | every `<Modal>` has the ✕ in its top-right corner ("Close window", disabled while `disabled`), besides Escape and the backdrop. It is last in the DOM, so the first field still takes focus on open. Never a second hand-made ✕ |
-| A popup's size | the card never grows past the window: its max height is the whole card (`box-sizing: border-box`; before 2026-11-19 a long popup was ~3rem taller than the screen and lost its title and Save off the edges). Widths: `sm` / `md` / `lg` for confirms, short forms, long forms; `xl` for a wide grid of inputs (the daily book's Services table). Nothing inside a popup scrolls sideways except a table in its own wrapper |
+| A popup's size | the card never grows past the window: its max height is the whole card (`box-sizing: border-box`; before 2026-11-19 a long popup was ~3rem taller than the screen and lost its title and Save off the edges). Widths: `sm` / `md` / `lg` for confirms, short forms, long forms; `xl` for a wide grid of inputs (the daily book's Services table) or cards that need the room (Add item). Nothing inside a popup scrolls sideways except a table in its own wrapper |
 | A popup taller than the window | three parts: the header (title + ✕) and the button row stay put and only the body between them scrolls, with a scrollbar you can see. While more is below, the content fades into the button row and the row's edge darkens; once scrolled, a line runs under the header. Tab scrolls a field clear of a pinned row (`scroll-padding`). Never a popup whose last fields sit behind Save with nothing saying it scrolls (Add a department, owner's report 2026-11-19) |
 | A popup on a phone (≤480px) | a sheet from the bottom edge, full width, rounded on top, as tall as the screen allows — the same shape as the row-actions sheet |
-| Where focus lands in a popup | on the first field — not on a label's (i) button (its tip then covered the box) and not on a date box (its calendar then covered the buttons). No field: the first button; only a date box: the card. The kit does this; never set focus by hand. Closed, the cursor goes back to what had it before the popup (`<Modal>` remembers it), or to what `focusAfter` names; never to nowhere, where the next scan or key is lost. A question whose first button is the risky one ("Verify anyway"), or that has no safe one, names what gets the focus with `data-first-focus` |
+| Where focus lands in a popup | on the first field — not on a label's (i) button (its tip then covered the box) and not on a date box (its calendar then covered the buttons). No field: the first button; only a date box: the card. The kit does this; never set focus by hand, but one that opens with some boxes filled in goes to the first one that is not (`ItemForm` `startAt`). Closed, the cursor goes back to what had it before the popup (`<Modal>` remembers it), or to what `focusAfter` names; never to nowhere, where the next scan or key is lost. A question whose first button is the risky one ("Verify anyway"), or that has no safe one, names what gets the focus with `data-first-focus` |
+| A double click on what opens a popup | leaves it open: for half a second a press on the backdrop is that click's second press, not a wish to close (2026-12-29: every "+ Add" popup closed the moment it had opened). The kit does this |
 | Every button row in a popup | is `<ModalActions>` — a form shown only in popups (`BankRuleForm`, the daily book's box editors) uses it too, never `<FormActions>` or a page-local save row, so Save stays pinned. Passing `<ModalActions>` to `actions=` draws one row, not a row in a row |
 | Tabs inside a popup or a box | `<TabsBar wrap>`: they wrap onto a second line instead of hiding the last tab behind a 4px scrollbar (daily book `BoxTabs`) |
 | A page's tab strip on a phone | scrolls sideways, and `<TabsBar>` scrolls the open tab into view, so Settings → Billing never opens with "Billing" off-screen (QA, 2026-12-03) |
@@ -163,7 +168,6 @@ The only Adds that keep a page are forms that need the room:
 | Transfer (`/transfers/new`, and its edit) | running money entry with the customer lookup |
 | ACH batch (`/batches/new`) | the batch picks its transfers from a list |
 | Purchase invoice (`/purchase-invoices/new`) | step by step: what the paper says, everything on it scanned in one go (or "By hand"), then the list with its costs, tax and total |
-| Price book item (`/price-book/new`, and its edit) | scan, then what it is, what it costs and what the register does, with the profit beside it |
 | Returned-check batch (`/return-checks/batches/new`) | one row per check the bank sent back |
 | Role and staff role (`/team/roles/new`, `/superadmin/staff/roles/new`) | a whole permission grid, one card per part |
 | Check cashing customer / company (`/check-cashing/*/new`) | desk-app screens (`DeskPage`) |
@@ -183,7 +187,13 @@ Everything else is a popup: add / edit store (`StoreFormModal`), add
 employee (`EmployeeFormModal`), add returned check
 (`ReturnCheckFormModal`, on the list and on a batch's page with the
 batch preset), staff logins, departments, bank rules, vendors, item
-categories, price groups, products, fuel grades, payroll entries, announcements, tickets.
+categories, price groups, products, fuel grades, payroll entries,
+planned shifts (never a form inside the day's own narrow column, where
+the times were cut off), announcements, tickets, and the price book item
+(`AddItemModal`; owner, 2026-12-30: "medium ya large popup ... takay usko
+redirect nahi hona phare"). It opens over whatever asked for it: the price
+book, a category, a price group, Count stock, another item. What that page
+held stays as it was.
 
 **A list of things that each have several settings shows summary
 rows, and the row opens a popup** (Money services → companies,
@@ -286,8 +296,9 @@ country. Never a single free-text address box.
 **Editing stays on the record's own page** when that page carries
 more than the form — tabs, history, actions around it: an employee
 (Profile, Payroll, Login), a returned check (status, paybacks), a
-transfer. The popup and that page render the SAME fields component
-(`EmployeeFields`, `ReturnCheckFields`), so they never drift apart.
+price book item (purchases, price history, stock), a transfer. The popup
+and that page render the SAME fields component (`EmployeeFields`,
+`ReturnCheckFields`, `ItemForm`), so they never drift apart.
 
 How the popup is built:
 
@@ -300,19 +311,33 @@ How the popup is built:
 - the Add button sits in the page header with the same `perm` the old
   link had, so someone who may not add never sees it;
 - on success: toast, refresh the queries the change touches, close.
-  After Add it may open the new thing's page;
-- no unsaved guard: closing a popup is explicit.
+  After Add it may open the new thing's page. A popup that stays for the
+  next one is not closed by a press on that toast (`Modal` sees to it);
+- no unsaved guard: closing a popup is explicit. The exception is a long
+  one, which somebody fills for minutes and a click beside it would empty
+  (Add item): `useUnsavedGuard`, with every way out through
+  `guard.confirmLeave`, its `<ConfirmDialog>` inside the popup, and the
+  button says what it does: "Close without saving", or "Add the other
+  item" where the popup stays.
+
+**An item and a purchase invoice take nothing while they are saved**
+(`inert={busy}` on the `<form>`, and on the box over it that finds an
+item): what changes then would not be on what is saved. A scan is heard
+all the same, and answered once the save is settled. An item that is
+refused after the person went to another page is told there, in a toast
+that stays ("Cola was not saved. ...": `useItemForm.ts`).
 
 **A form never dead-ends on a missing record** (purchase invoice,
 2026-12-17): when the thing a form needs is not set up yet, the form
-adds it in the list's OWN popup and carries on with it picked. The
-invoice's Vendor picker ends with "+ New vendor" (the Price book's
-`VendorModal`, `components/PriceBookForms.tsx`), shown only to someone
-who may add there (`catalog.update`); a department's picker with
-"+ New department" (`DepartmentPicker`, the Departments page's own
-`DepartmentModal`, `departments.create`). Who may not add one, in a store
-that has none, reads who does. Never a second copy of the form, and never
-"go to the other page first".
+adds it in the list's OWN popup and carries on with it picked. One
+component does it, `<PickOrAdd>` (`components/PickOrAdd.tsx`): the picker
+with the "+ Add vendor" button beside it (under it where the picked name
+would not fit whole: a phone, half of a popup's form), never an
+"add" hidden among the choices. The popup is the list's own (`VendorModal`,
+`DepartmentModal`, `ItemListModal`), the button shows only to someone who
+may add there. Who may not add one, in a store that has none, reads who
+does. Never a second copy of the form, and never "go to the other page
+first".
 
 **A flow is whole before it is done** (owner, 2026-12-28: "new product
 add karne ka button nahi dala toh flow complete nahi huwa na"): list
@@ -324,19 +349,27 @@ What is left to do somewhere else is one press away (a toast's
 `action`, "Check them").
 
 **Work that comes in one after the other never stops for one of them**
-(purchase invoice, owner 2026-12-26): a person with a scanner in the hand
-looks at the shelf, not at the screen. A code the store does not know is
-a line at once, marked "New item" with one button on it ("Add as a new
-item"), and they go on scanning; "3 new items to finish" stands over the
-lines, with "Finish them" (one popup after the other) and one department
-for all. No popup opens between two scans. Save keeps it unfinished; only
-the step that makes it count (Verify) asks for what is missing.
+(purchase invoice, owner 2026-12-26 and 2026-12-30): a person with a
+scanner in the hand looks at the shelf, not at the screen. While they
+scan, a scan is a row (the UPC, how many, a cross) and nothing is asked,
+of them or of the server: "Next" looks everything up at once and the list
+then says what is known and what is new. A new one is marked "New item"
+with one button on it ("Add as a new item"); "3 new items to finish"
+stands over the lines, with "Finish them" (one popup after the other) and
+one department for all. No popup opens between two scans. Save keeps it
+unfinished; only the step that makes it count (Verify) asks for what is
+missing.
 
 **A long form that starts with a scanner goes step by step** (purchase
 invoice, owner 2026-12-28): first what identifies the thing, then two big
 buttons, "Scan" and "By hand", each with a line that says what it does;
-the scanning shows only what a scan needs (name, number, how many, and
-the one button of a new item), and the full list comes after "Next". Back loses nothing, the steps are said
+the scanning shows only what a scan needs (the UPC and how many), and the
+full list comes after "Next". The list has its "Back" to the scanning, and
+the scanning its "Back" to the first step until the list was seen (the
+first step's boxes stand over the list too); it loses
+nothing: what is wrong is put right where it was put in. A step that has
+to ask the server first is busy meanwhile, and stays where it is with the
+reason when it could not ask. The steps are said
 under the title ("Step 2: scan the items"), a scan counts at every step,
 and a saved record opens whole. Rows out of sight are not drawn
 (`content-visibility: auto` on the row, with room at its edges for a focus
@@ -346,9 +379,9 @@ new figures over old ones, the first click into a figure marks all of it
 
 **Whatever a scan does, a hand can do** (owner, 2026-12-28): the box's
 label stands over it, not only inside it, and says a name or a number
-works too. A search that finds nothing ends with the way on ("+ New item
-"Blue cup"", `SuggestList`'s `footer`), and the same button stands under
-the box, beside the other thing that has no barcode (a charge). Its popup
+works too. In the list a search that finds nothing ends with the way on ("+ Add
+"Blue cup" as a new item", `SuggestList`'s `footer`), and the same button stands under
+the box, beside the other thing that has no UPC (a charge). Its popup
 insists only on what the line cannot be without (name, number); the
 cursor then goes to the first box of the new line.
 
@@ -357,11 +390,12 @@ cursor then goes to the first box of the new line.
 and then presses Enter, so a scan used to end in the cost that was just
 typed, or pressed a popup's button. The hook takes every fast run of
 keys that ends in Enter, puts the box back as it was and hands the code
-over. A scanner without a wire may stop for a moment inside a code: what
-came before the stop belongs to it when the two together are a barcode
-(its check digit), so half a code never becomes an item. A question open
-at that moment is closed, not answered. A box that
-asks for the paper's own barcode (the invoice number) says so with
+over. `<ScanBox>` comes into sight with the answer under it, however far
+down the person was. A scanner without a wire may stop for a moment
+inside a code: what came before the stop belongs to it when the two
+together are a whole UPC (its check digit), so half a UPC never becomes
+an item. A question open at that moment is closed, not answered. A box that
+asks for what is printed on the paper (the invoice number) says so with
 `data-own-scan` and keeps it while it is empty.
 
 An Add popup never has a route of its own. An old `/new` address
@@ -437,7 +471,8 @@ Rules:
   post-save navigation in `guard.proceed(...)`.
 - Sign-out never prompts (the session is already gone).
 - Not guarded: sign-in / sign-up / password / 2FA screens, forms
-  inside a `<Modal>` (closing one is explicit), autosave pages (the
+  inside a `<Modal>` (closing one is explicit; a long one is guarded:
+  "How the popup is built" above), autosave pages (the
   store daily book saves on blur), single-field row editors with
   their own Save (pay rate), and pick-then-push
   tools that hold no typed data (bulk permissions).
@@ -593,7 +628,7 @@ month" button, and the copies inside `EditDailyBook.tsx`). Owner,
 Where a machine reported a figure for a line a person can also type
 (the store daily book's register day close), the machine's figure
 sits under the box, right-aligned with it, in mono 0.75rem:
-"Register $1,031.07". While the box still holds it: the accent colour
+"Register $1,025.50". While the box still holds it: the accent colour
 and a tick. Once the box differs: the negative colour, a "not equal"
 mark and a "Use" button that takes the figure back. The mark is an
 `<svg role="img">` with a name ("Matches the register." / "Different
@@ -609,7 +644,7 @@ too (`MoneyInput` `zeroTyped` / `onZeroTyped` tell a 0 from an empty box)
 (`api/Modules/StoreBook/CLAUDE.md`).
 
 It is one component, `components/RegisterFigure.tsx`: the daily book
-and the fuel book (gallons sold and the amount, "Register 508.114
+and the fuel book (gallons sold and the amount, "Register 512.375
 gal") both render it, and the caller only places it. A new page with
 a register figure under a typed box uses it, never its own caption.
 
@@ -637,8 +672,17 @@ on both sides (BankSync `INVARIANTS.md` → "Matching"):
   to that box asks first in a `ConfirmDialog` ("Already here from
   the bank?", "Add anyway" / "Don't add") — never a silent add, never
   a block.
-- **One page for P&L categories: Setup → Categories**
-  (`/account/categories`, `routes/Categories.tsx`; owner, 2026-12-16).
+- **Each business has its own list of P&L names** (owner, 2026-12-30:
+  two modules). Retail's is the Chart of accounts' **Expense categories**
+  tab (`components/ExpenseCategories.tsx`): one card for Expenses, one
+  for Other income, "+ Add category" over them, Edit and Delete on each
+  row. **Retail has no Archive / Restore**: what is not wanted is deleted
+  (its own box), and past amounts keep the name. A row that is always
+  there says "Always in the list" and has no buttons.
+- **Money services' one page for P&L categories: Setup → Categories**
+  (`/account/categories`, `routes/Categories.tsx`; owner, 2026-12-16),
+  there with money services on; at a shop its address opens the Expense
+  categories tab.
   Income then Expenses, each one kit `<Table>`: the built-in lines
   ("Built in": Rename, Add sub-category, Hide / Show; never deleted)
   and the store's own ("Yours": Rename, Add sub-category, Archive
@@ -664,7 +708,8 @@ on both sides (BankSync `INVARIANTS.md` → "Matching"):
   outside the fold. Internal codes (`LOTTERY_SALES`) never show in a
   list, only in the form that edits them. No text on these pages is
   under 0.85rem.
-- **Ready-made rows a store picks from** (Setup → Categories): the superadmin's list, a popup of kit
+- **Ready-made rows a store picks from** (Setup → Categories, Expense
+  categories): the superadmin's list, a popup of kit
   `<Checkbox>` rows with one plain sentence each, nothing ticked
   beforehand, one it has already ticked and disabled ("Already
   added"), and the button says how many it adds.
@@ -713,7 +758,7 @@ on both sides (BankSync `INVARIANTS.md` → "Matching"):
     links (a company never takes more than the money sent); the bank
     took less → "Company credit or bonus" or the days' links; always
     "Not this pull" (confirmed). Nothing is accepted by itself.
-  - **A returned check** asks "Which check is it?"
+  - **A returned check** (money services on) asks "Which check is it?"
     (`<ReturnedCheckModal>`): one already typed, add it as a new one,
     or not a returned check. The check's own page shows its bank side.
   - **"Last time: X · Use it"** when the store tagged the same words
@@ -750,6 +795,10 @@ General). The shell sets it once from session-status
 page never fetches or passes a timezone. With none saved, the device's
 zone is used. The server-side twin is `api.Core.Clock.local_today
 (store.timezone)` — never `date.today()` in a store-scoped route.
+**A time the cash register wrote is the exception** (owner, 2026-12-29):
+a sale's time and a day close's period show as the register wrote them,
+`formatTimestamp(r.ended_at, REGISTER_CLOCK)`, with no zone named after
+them. A new store starts with its state's timezone.
 
 `src/lib/sourceGuards.test.ts` fails on the banned patterns in
 this table and on a hand-written API-error toast (use
@@ -806,6 +855,10 @@ the same (owner, 2026-12-13; the owner picked the caret's side):
   (`onRowClick` opens the record) keeps it, and only the caret opens
   the panel; a row with no job of its own opens from anywhere on it.
   On a phone card the caret stays first, at the card's top left.
+- **A statement line made of several sources** is `<StatementTable>`
+  with `parts` (the Retail P&L, "Rent" of the Daily book and of the
+  bank): the line shows the sum and every source's pill, the caret opens
+  the parts under it, and each part keeps its own button.
 - All start closed unless the page has a reason (a search hit).
 - Adding a thing still opens a popup (invariant 25): an Add form is
   never a disclosure.
@@ -874,7 +927,7 @@ Known shared components, and what they own:
 | `pageOf` / `sortRows` (`lib/pagination`) | slicing or sorting a whole list in the browser by hand |
 | `Table`, `TableStates` | small tables inside a form or box (receipt lines, the daily-book boxes) — not list pages |
 | `PermissionMatrixTable` | a per-route permission grid. `grouped` draws one card per part of the store (MSB, Retail, Money, Store, then the platform staff groups), each with its own header row, its "N of M on" count and columns that line up card to card (owner, 2026-12-04); never section rows inside one long table |
-| `STORE_MODULE_GROUPS` / `storeModuleOf` (`lib/storeModules.ts`) | a second list of which permission area or module belongs where. A store's work has four parts, the way its sidebar groups it: MSB, Retail, Money (bank and P&L, used by both) and Store (people, settings, reports). Every permission grid's sections and the superadmin store page's Modules tab (one tile per module, in an accordion per part) read this one table; a new area or flag joins a part here, and one no part names shows under Store (owner, 2026-12-04) |
+| `STORE_MODULE_GROUPS` / `storeModuleOf` (`lib/storeModules.ts`) | a second list of which permission area or module belongs where. A store's work has four parts, the way its sidebar groups it: MSB, Retail, Money (the bank, used by both, and the Monthly P&L) and Store (people, settings, reports). Every permission grid's sections and the superadmin store page's Modules tab (one tile per module, in an accordion per part) read this one table; a new area or flag joins a part here, and one no part names shows under Store (owner, 2026-12-04) |
 | `RolePill` (`components/RolePill.tsx`), `roleLabel` (`api/roles.ts`) | `<Pill tone={roleTone(r)}>{r}</Pill>` (it printed "admin" in lower case), a page-local `{ admin: "Admin", … }` map or an inline role-name ternary |
 | `RowActions` | inline row buttons (it handles the mobile sheet). One or two actions show inline; three or more keep the first non-destructive one as a button and put the rest behind "⋯" (`ROW_ACTIONS_OVERFLOW_AT`), destructive ones last in red under a line (owner, 2026-12-09: four buttons on every row read as noise). Tests reach any of them with `clickRowAction` (`src/test/rowActions.ts`) |
 | `TabsBar` / `TabsLink` / `TabsButton` | a hand-built tab strip, or a number typed into a tab's word: `count` says how many rows are behind it, amber with `todo` while they wait for somebody |
@@ -884,6 +937,7 @@ Known shared components, and what they own:
 | `PageCrumbs` (`components/PageCrumbs.tsx`) | a hand-typed `<Breadcrumbs crumbs={[…]}>` trail |
 | `tn("key", n, fmtNumber)` (`i18n`) | `` `${n.toLocaleString()} ${n === 1 ? "x" : "xs"}` `` |
 | `useUnsavedGuard` / `useDirtyBaseline` + `<FormActions guard>` | your own `beforeunload`, "Unsaved changes" label, leave-confirm dialog, baseline-vs-draft compare, or save bar — see "Unsaved changes" in §2 |
+| `CrossIcon` (kit) | a page's own ✕ drawing (the bell's list, the calendar's popup and an invoice line had three) |
 | `CountBadge` (kit) | a page-local red count circle, an `UnreadBadge`, or a badge that sits in the flow and widens its button — it is drawn on top of its parent so the control never changes size, hides at 0 and caps at `max` ("99+", "9+") |
 | `NotificationBell` (`components/NotificationBell.tsx`) + `BELL_ITEMS` (`lib/bellItems.ts`) | a new top-bar banner, chip or badge that tells someone there is work to do — add a bell item instead (§11) |
 | `toast({ …, action: { label: "Undo", onClick } })` | a hand-built "Undo" link inside a toast message |
@@ -984,6 +1038,19 @@ needed if the kit had been checked first.
     and remembers rows per page per list (`db.page_size.<list>` in
     local storage, guarded). Changing filters or rows per page goes
     back to page 1. Never keep the page in `useState`.
+  - **Never "nothing here" over a list that has rows.** When the last
+    row of the last page is deleted, paid or verified, or an old link
+    names a page that is gone, `<DataTable>` goes back to the last page
+    there is. The list page does nothing for it.
+  - **What was typed stays typed.** The search waits 300 ms; a filter,
+    a tab, a sort or a link of the same list pressed before that takes
+    the words along. One letter alone searches nothing but stays in its
+    box until something else opens (a receipt, Back), and the list stays
+    on the page it is on: only a search that is different starts at
+    page 1. A page that asks
+    "is somebody typing?" does not count it. A tab that is a list of
+    its own (Price book) starts with an empty box. `useUrlFilterState`
+    does all of it; a page adds no timer of its own.
   - **Sort on the server.** A column with `sortKey` becomes a sort
     button (`aria-sort`, flips on a second click, `sortFirst: "desc"`
     for dates and money). `defaultSort` puts `sort` / `dir` in the
@@ -1013,9 +1080,10 @@ needed if the kit had been checked first.
     when the row is clicked (`onRowClick`, `rowLabel` "Open {name}"):
     a store, an employee, a returned check, a batch, an invoice. Never
     also a "View" / "Edit" link column or an "Edit" item in the row's
-    menu for the same thing (the one exception: Departments shows a
-    **Change** button too, asked for by the owner, 2026-12-23, so a
-    first-time user sees a finished answer is not final). `<RowActions>` holds only the OTHER jobs
+    menu for the same thing (two exceptions, so a first-time user sees
+    a finished answer is not final: Departments' **Change** button,
+    asked for by the owner, 2026-12-23, and the Expenses tab's **Edit**,
+    in the picture he approved, 2026-12-30). `<RowActions>` holds only the OTHER jobs
     on that row (Manage access, Enable / Disable, Delete),
     and its column header is blank, never "Actions". Add sits in the
     page header as one primary button and opens the popup or page;
@@ -1029,7 +1097,6 @@ needed if the kit had been checked first.
     row that looks clickable and does nothing. A Delete that a record
     cannot have (a line something uses) is not just left out: the
     page's intro says why, once, never the same note on every row.
-    Rows that are switched off fold under the list ("Switched off (5)").
     A create form never sits open on the list page
     or drops open above it (Announcements, Feature flags and Support
     tickets had one until 2026-12-03): the Add button opens a popup.
@@ -1092,7 +1159,8 @@ needed if the kit had been checked first.
     filters, then the actions on the right. The kit class is
     `ds-filter-bar` (`components/ui/ui.css`): flex, wraps only when
     the window is too narrow, the search takes the spare room up to
-    a readable 26rem, every other control keeps a compact 10rem,
+    a readable 26rem, every other control keeps a compact 10rem (a
+    date range is as wide as its two dates),
     `ds-filter-bar__end` sits on the right (a count, Export CSV) and
     `ds-filter-bar__note` is a short status ("Updating…"), a tick
     (`<Checkbox>`) is as wide as its words, on one line; on a
@@ -1135,7 +1203,7 @@ needed if the kit had been checked first.
     Cronysoft's receipts and Modisoft's item report): ink on white
     in both themes (`--db-paper-*`), like the till slip — the store,
     the time, transaction number, register and cashier (by the name the store
-    gave the number, `cashierLabel`), every line with its scan code
+    gave the number, `cashierLabel`), every line with its UPC
     and department, the regular price in `--db-paper-flag` when the
     register sold below it, voided lines struck through in
     `--db-paper-void` at the price they rang and never added, a
@@ -1253,8 +1321,8 @@ fails on each rule below.
   typed by hand:
   - a sidebar page: `<PageCrumbs />`;
   - a page under one (`/transfers/12`): `<PageCrumbs current="Transfer #12" />`;
-  - a page the sidebar does not list: `<PageCrumbs under="/reports"
-    via={[{ label: "Monthly P&L", to: "/monthly" }]} current="Edit" />`.
+  - a page the sidebar does not list: `<PageCrumbs under="/transfers"
+    via={[{ label: "Transfer #12", to: "/transfers/12" }]} current="Edit" />`.
 
   The trail replaces "← Back to …" links at the top of a page.
 - **One name per role.** A built-in role is named by `roleLabel()`
@@ -1268,13 +1336,40 @@ fails on each rule below.
   page's create button reads "+ New <thing>" (a record you start) or
   "+ Add <thing>" (something you put on a list), and the submit
   button inside the form says what it does ("Create rule", "Add
-  invoice", "Save changes").
+  invoice", "Save changes"). In Retail it is always "+ Add <thing>"
+  (below).
 - **The phone top bar never widens the page.** The shell's single
   column is `minmax(0, 1fr)`; in the top bar only the store name
   shrinks (with an ellipsis) and the referral badge drops to its
   icon. Anything added to the bar must fit a 360px screen beside
   the menu button, the store name, the trial chip, the theme
   toggle and the avatar.
+
+### Retail — one way on every page
+
+The owner (2026-12-28): "pure retail k module mein consistency nahi ha
+naah UI/UX ki naah naming convention ki, kahi per barcode kahi per upc
+kahi per scan code". Every Retail page (the Retail group of the sidebar,
+Departments and Chart of accounts) does the same thing in the same way;
+`src/lib/retailConsistency.test.ts` fails on each rule it can read.
+
+| The thing | The one way |
+|---|---|
+| The number under the bars | **UPC**, in both languages: labels, columns, messages, the server's sentences, imports, exports. Never "scan code", "barcode", "PLU" or "code" on a Retail screen. "Scan" stays as the act |
+| Finding an item | `<FindItem>` / `<ScanBox>`, labelled "Scan an item, or type its UPC or name", with the same list under it. It only finds; an item's own number is the "UPC" box of its form, first in "Item details", with Copy. Its list opens for what a person types, never for a UPC the page puts back beside a message |
+| Adding | the button is "+ Add <thing>" ("+ Agregar ..."), the popup or page it opens is titled "Add <thing>", and so is the button that saves it. Never "New", "Create" or "Record" (a pill may say "New item": that is a state). A change is saved with "Save" / "Save changes"; "Save and add another" stands beside it where many go in one after the other; an invoice, kept before it counts, has "Save" and "Save and verify" |
+| Where Add is | `PageHeader actions`, for the tab that is open, with Import / Count stock before it, always there. An empty list shows it once more in its middle (`emptyCta`, `EmptyState cta`), at the same size. A second list on a page has its own Add at its `Section` title |
+| Titles | one `h1`, the sidebar's name. A page with tabs keeps that one title on every tab, and a tab's list has no title of its own that says the tab again. The (i) is the kit's `tip` (`PageHeader`, `TabsBar`, `Section`, `Field`), never an `<InfoTip>` put into a title by hand; where only some tabs have one, the others pass `tip=""`, so the strip stays the same one and the cursor on it |
+| Width | `<PageShell>` with no `maxWidth` |
+| Day by day, month by month | `<PeriodStepper variant="chevrons">`: the same two arrows on the Daily book, the Fuel book and the Retail P&L |
+| A list's tools | one row (§7 "Filter bar"): "Search" over the box, its hint says what it looks through ("UPC or name"), with no "Search ..." and no dots; each filter has its label and starts with "All" |
+| Tab counts | `<TabsButton count>`, `todo` when they wait for the person; never "(3)" typed into the name |
+| Empty lists | a title with no full stop, one sentence of what to do, the button. A list that never had anything shows no search or filters over it |
+| A picker of a list | `<PickOrAdd>`; nothing picked reads "— Select —" |
+| What is needed | the star alone (`required`); a box without one may stay empty, and says no "(optional)" |
+| Column names | UPC, Item, Department, Category, Price group, Vendor, Quantity, Units in a case, Invoice number, Total (of an invoice). One word for one thing on every page; no "Qty", "#" or "no." (the register's own "POS no" is Gilbarco's) |
+| What an item costs and sells for | **Unit cost**, **Case cost**, **Case discount**, **Total cost** (of a line), **Retail price**, **Margin %**, **Profit** (owner, 2026-12-29: "cost, price, retail price jo bhi sahi naming convention ha"). Never "Price", "Cost" or "Margin" alone, "Cost of one", "Sells at" or "You charge". Margin is the percent of the retail price; percent of the cost is a markup, and is shown nowhere |
+| Price and margin boxes | side by side, each fills the other (`<MarginInput>`); without a cost the margin box waits and says for what. A price ending in 9 is offered, never put in by itself |
 
 ## 8. Access — no access, no control
 
@@ -1296,8 +1391,8 @@ This is enforced by the kit, not by per-page checks:
   `Link` inside the shell; `fallback="text"` keeps the words for a
   link inside a sentence.
 - **Every store capability is its own permission box** (owner,
-  2026-12-02): Departments, Chart of accounts, Fuel setup, Register
-  connection, TV display, Roles & access, Payroll & shifts, Billing
+  2026-12-02): Departments, Chart of accounts, Custom fields, Fuel
+  setup, Register connection, TV display, Roles & access, Payroll & shifts, Billing
   and Support tickets each have their own row in the grid. A page
   or button for one of them asks that box (`perm=` / its
   `lib/access.ts` row), never the area it used to ride on and never
@@ -1307,10 +1402,13 @@ This is enforced by the kit, not by per-page checks:
   (owner, 2026-12-25; Departments since 2026-12-10). Delete has a box
   of its own that starts unticked for every store, its Admin included;
   the platform turns it on from the store page's Admin role. No Status
-  column, no "Show inactive": a deleted item, vendor, game or pack
-  leaves every list and picker, the days and invoices it was on keep
-  their numbers, and adding the same code, name or number brings it
-  back. The Departments page shows Add (and Import)
+  column, no "Show inactive", no "Inactive" mark, no Archive and no
+  switch beside a Delete (2026-12-30): a deleted item, vendor, expense
+  name or field of the Daily book leaves every list and picker, the days
+  and invoices it was on keep their numbers, and adding the same code,
+  name or number brings it back. Something the register still fills is
+  not deleted: the sentence says who is on it. Only what the app itself
+  gives (a built-in Daily book field) has an On / Off switch. The Departments page shows Add (and Import)
   for `departments.create`, a row's Change for `departments.update`
   and Delete (asked first, `confirmTone="danger"`) for
   `departments.delete`. A store's Admin holds Delete only once the
@@ -1350,6 +1448,18 @@ This is enforced by the kit, not by per-page checks:
   and nothing else (owner, 2026-12-24); the line it is on is named under
   its figure, never offered as a list.
   The Departments page shows the place and one banner with a link.
+- **An expense is typed on the Daily book's Expenses tab, never on the
+  P&L** (owner, 2026-12-30). The page has two tabs, Daily and Expenses,
+  each with its own address, on one month (`StoreBookMonthStepper`); a
+  person with one of the two boxes sees that one. "+ Add expense" is the
+  page's button; "+ Add other income" stands at its own list's title.
+- **The Daily book takes amounts, nothing else** (owner, 2026-12-29). A
+  field of the store's own is added and changed on the Chart of
+  accounts' Custom fields tab: "+ Add field" over a card for In and one
+  for Out, "Edit fields" on each: Edit and Delete on the store's own, a
+  switch on the built-in ones. The popup asks where the field goes
+  first (`SegmentedControl` with `boxes`, each side with a few words), and chooses
+  nothing for the person. A tab nobody there may use is not drawn.
 - **The five department types are fixed** (owner, 2026-12-23): no page
   adds, renames or deletes them, and the accounting rules behind them
   never show. A name shows in the person's language (`groupName`).
@@ -1383,11 +1493,11 @@ This is enforced by the kit, not by per-page checks:
   | Group | Store (admin, employee) | Platform (superadmin, staff) |
   |---|---|---|
   | **Dashboard** | a direct link | a direct link |
-  | The work | **MSB**, **Retail** | **Customers**: Users (store logins), Stores |
+  | The work | **MSB**, **Retail** (Daily book, Transactions, Fuel, Purchases, Price book, Retail P&L, Store reports: this order, no headings among them; owner, 2026-12-31) | **Customers**: Users (store logins), Stores |
   | **People** | Employees, Roles & access, Time clock, Payroll, Schedule, Punch credentials | — |
   | **Money** | Bank accounts, Reconcile, Bank rules | Billing |
-  | **Reports** | in MSB and Retail (the accountant's own menu: Monthly P&L, Data export) | — |
-  | **Setup** | Store settings (General, Money services, Billing, Referrals), Departments, Categories, Chart of accounts, TV display | — |
+  | **Reports** | Monthly P&L (with Money services), Data export, Audit log; each business's own reports are in MSB and Retail | — |
+  | **Setup** | Store settings (General, Money services, Billing, Referrals), Departments, Categories (with Money services), Chart of accounts, TV display (with Money services, or where the store bought it) | — |
   | **Account** / **System** | Account: Notifications, My activity, Devices | System: Team (tabs Team, Team roles), Tickets, Audit log, Announcements, Maintenance, Devices |
 
   There is no owner column: no owner role, no Owner overview (owner,
@@ -1461,10 +1571,12 @@ This is enforced by the kit, not by per-page checks:
   checks, the check cashing link, MSB reports, check cashing report;
   ACH batches are a tab of Money → Reconcile, on this menu only for
   someone without the bank) and **Retail** (convenience store / gas station: daily
-  book, fuel, transactions, price book, purchases, Retail P&L,
+  book, transactions, fuel, purchases, price book, Retail P&L,
   store reports).
   Each business carries its own report center; the **Reports** group
-  is the accountant's menu (Monthly P&L, Data export). A group shows
+  holds the store's own (Monthly P&L, Data export, Audit log), for
+  whoever holds a page's box, the Admin too (owner, 2026-12-30: "jis k
+  pass role k ander permission hongi usko dikhenga"). A group shows
   only what the store's module switches turn on, so a pure
   money-services store never sees Retail and a gas station's MSB holds
   only its check work. A renamed group keeps its old `/hub/<slug>`
@@ -1593,7 +1705,7 @@ This is enforced by the kit, not by per-page checks:
   (R-3) can grant or withhold any right, and a role check ignores
   it. Ask `hasPermission(resource, action)` or `canAccess(path)`.
 - **A view-only role has a page list, not just permissions.** The
-  Accountant (fixed access: Reports, monthly P&L, tax pack) may only
+  Accountant (fixed access: Reports, each P&L, tax pack) may only
   open the pages in `ACCOUNTANT_PAGES` (`lib/access.ts`) — the SPA
   twin of the server's route list in
   `api/Core/Permissions/accountant.py`. `canAccessWith` checks it
@@ -1604,14 +1716,21 @@ This is enforced by the kit, not by per-page checks:
   for an accountant, the dashboard for whoever holds its box, else the
   first page of the person's own sidebar). A page that shows several downloads
   hides each one the viewer's sign-in would be refused (Data export).
+- **One Dashboard for everybody** (owner, 2026-12-30). One page, one
+  title, one order of cards; each card shows with its own box and its
+  module, never by the role's name or by which other box the person
+  has. Which card asks what: `api/Modules/Dashboard/SCENARIOS.md`. A
+  card that is not theirs is not there: never a 0, "All clear" or
+  "Pending" in its place. With no card at all the page says "Nothing
+  to show yet".
 - **Money figures a role must not see never leave the server.**
   Hiding a tile in the SPA is not the gate: the dashboard builds a
   block only for the people allowed to see it and sends null (or no
   key) to everyone else, and the SPA renders the block only when it
-  arrives. The Monthly P&L tile (`PLMonthTile`, first on the admin
-  dashboard, owner 2026-11-27) is for store Admins who can read the
-  P&L: never employees, custom roles or accountants, even
-  with report rights (`_pl_month_block` in the Dashboard controller).
+  arrives. The P&L tiles (`PLMonthTile`, first on the Dashboard,
+  owner 2026-11-27) are one per business, Monthly P&L and Retail P&L,
+  each for whoever holds that P&L's box (`_pl_cards` in the Dashboard
+  controller); a store with both shows both (owner, 2026-12-30).
 - **One store switch.** Whoever may move between stores (an
   accountant whose sign-in is linked to several stores, or a store
   admin or employee who works at several stores) does it
@@ -1776,6 +1895,8 @@ always the same Spanish word):
 | Owed to us / We owe | Nos deben / Debemos |
 | Expected back / We pay this back | Se espera de vuelta / Lo devolvemos |
 | Payroll / Purchases / Expenses | Nómina / Compras / Gastos |
+| Cash purchases (Daily book line) | Compras en efectivo |
+| For store use (on an invoice) | Para uso de la tienda |
 | Sales / Sales tax / Taxable | Ventas / Impuesto de venta / Gravable |
 | Payouts | Pagos a beneficiarios |
 | Payout (one transfer) | Pago a beneficiario |
@@ -1804,6 +1925,8 @@ always the same Spanish word):
 | Needs you / Done / Waiting for the bank (Reconcile tabs) | Requiere su atención / Listos / Esperando al banco |
 | Bank rule / Template | Regla bancaria / Plantilla |
 | Monthly P&L / P&L categories | P&L mensual / Categorías del P&L |
+| Retail P&L / Expense categories | P&L de la tienda / Categorías de gastos |
+| Expense / Other income / Other cash | Gasto / Otros ingresos / Otro efectivo |
 | Report / Report center | Reporte / Reportes |
 | Commit (an import) | Confirmar |
 | Linked stores | Tiendas vinculadas |
@@ -1811,7 +1934,9 @@ always the same Spanish word):
 | Ticket (support) / Reopen | Ticket / Reabrir |
 | Pair / Unpair (TV) | Vincular / Desvincular |
 | Register (POS) / Tenders / Void | Caja / Formas de pago / Anular |
-| Price book / Vendor / Scan code | Lista de precios / Proveedor / Código de barras |
+| Price book / Vendor / UPC | Lista de precios / Proveedor / UPC |
+| Unit cost / Case cost / Case discount / Total cost | Costo unitario / Costo por caja / Descuento por caja / Costo total |
+| Retail price / Margin % / Total retail | Precio de venta / Margen % / Venta total |
 | Superadmin | Superusuario |
 | Claim / Release (ticket) | Tomar / Soltar |
 | Two-factor (2FA) / Recovery code | Verificación en dos pasos / Código de recuperación |
@@ -1829,8 +1954,8 @@ checks on hold, and its server messages), with the kit month calendar
 and day / week / month stepper; transfers (the list, new and edit
 forms, detail page and delete popup, receipt, sender search and
 recent recipients, and their server messages), with the kit's table
-error, retry button, toasts, info tip and row actions; the store and
-employee dashboards, customers and merge, ACH batches, returned checks
+error, retry button, toasts, info tip and row actions; the store's
+Dashboard, customers and merge, ACH batches, returned checks
 and their payments, and the shell pieces every page can show (store
 gate, impersonation bar, command palette, help panel, announcement
 banner, install button, 404, and the rest of the kit); the team pages

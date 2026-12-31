@@ -419,6 +419,26 @@ def test_a_department_number_not_set_up_blocks_the_day():
         ]
 
 
+def test_a_department_switched_off_long_ago_stops_no_day():
+    """Deleted since 2026-12-10 for every list, but the days go on as
+    they were until its number is set up again."""
+    with db_session():
+        sid = _store("rd-switched-off")
+        _setup_departments(sid)
+        _seed_reports(sid)
+        before = register_day(db.session, sid, DAY)
+        dept = db.session.query(Department).join(
+            PosMerchandiseMap, PosMerchandiseMap.department_id == Department.id,
+        ).filter(
+            Department.store_id == sid, PosMerchandiseMap.merchandise_code == "3",
+        ).one()
+        dept.is_active = False
+        db.session.commit()
+        after = register_day(db.session, sid, DAY)
+        assert before.ready and after.ready
+        assert after.values == before.values
+
+
 def test_taxed_non_merchandise_is_refused_not_guessed():
     """Everything typed as lottery, nothing left untaxed to take it
     from: the split would go negative, so the day is not filled."""

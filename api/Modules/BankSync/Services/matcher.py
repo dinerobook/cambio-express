@@ -106,14 +106,22 @@ def rule_matches(rule: Any, txn: Any) -> bool:
 def enabled_rules(db: Session, store_id: int) -> list[Any]:
     """The store's rules that are on, in the order they are asked.
     Tie-break on `id` so the order is deterministic when two rules
-    share a priority."""
+    share a priority. A rule that puts rows on a business the store has
+    switched off waits, and stops no other rule."""
     from api.Modules.BankSync.Models import BankRule
-    return (
+    from api.Modules.BankSync.Services.categories import (
+        businesses, slug_is_on,
+    )
+    rules = (
         db.query(BankRule)
           .filter_by(store_id=store_id, enabled=True)
           .order_by(BankRule.priority.asc(), BankRule.id.asc())
           .all()
     )
+    if not rules:
+        return []
+    does = businesses(db, store_id)
+    return [r for r in rules if slug_is_on(str(r.target_kind), does)]
 
 
 def find_matching_rule(

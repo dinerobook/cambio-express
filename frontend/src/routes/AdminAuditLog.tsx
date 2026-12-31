@@ -8,6 +8,7 @@ import {
   Select, space,
 } from "../components/ui";
 import { roleLabel } from "../api/roles";
+import { useHasMsb } from "../lib/useHasMsb";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
 import { AuditTable } from "../components/AuditTable";
 import { AuditFilterFields } from "../components/AuditFilterFields";
@@ -22,6 +23,7 @@ import { tn, useT } from "../i18n";
 
 export default function AdminAuditLog() {
   const t = useT();
+  const msb = useHasMsb();
   const filters = useUrlFilterState(
     { target: "", action: "", user: "" },
     { pageSizeKey: "admin-audit-log" },
@@ -38,13 +40,13 @@ export default function AdminAuditLog() {
   return (
     <PageShell>
 
-      <PageCrumbs under="/reports" current={t("audit.logTitle")} />
+      <PageCrumbs />
 
       <PageHeader
         title={
           <>
             {t("audit.logTitle")}
-            <InfoTip text={t("audit.logTip")} />
+            <InfoTip text={t(msb ? "audit.logTip" : "audit.logTipShop")} />
           </>
         }
       />

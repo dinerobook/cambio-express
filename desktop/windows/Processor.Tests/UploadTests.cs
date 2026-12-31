@@ -117,7 +117,7 @@ public class UploadAnswersTests
 public class RetryPolicyTests
 {
     [Fact]
-    public void Backs_off_like_the_python_agent_then_every_five_minutes()
+    public void Backs_off_step_by_step_then_every_five_minutes()
     {
         Assert.Equal(TimeSpan.FromSeconds(5), RetryPolicy.AfterFailures(1));
         Assert.Equal(TimeSpan.FromSeconds(15), RetryPolicy.AfterFailures(2));

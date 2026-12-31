@@ -51,7 +51,7 @@ async function copyText(text: string): Promise<boolean> {
  *  already on screen in some other form (the big referral code);
  *  otherwise reach for `<CopyField>`. */
 export function CopyButton({
-  text, label, tone = "secondary", size, className,
+  text, label, tone = "secondary", size, className, disabled,
   "aria-label": ariaLabel, onCopyFailed,
 }: {
   text: string;
@@ -59,6 +59,8 @@ export function CopyButton({
   tone?: ButtonTone;
   size?: "sm" | "md" | "lg";
   className?: string;
+  /** There is nothing to copy yet. */
+  disabled?: boolean;
   "aria-label"?: string;
   /** Runs after a failed copy, e.g. to select the text so a manual
    *  Ctrl+C works straight away. */
@@ -92,7 +94,7 @@ export function CopyButton({
 
   return (
     <Button
-      tone={tone} size={size} className={className}
+      tone={tone} size={size} className={className} disabled={disabled}
       aria-label={ariaLabel}
       onClick={() => { void onClick(); }}
     >

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, act, waitFor } from "@testing-library/react";
+import { render, screen, act, fireEvent, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { ToastProvider, useToast } from "./Toast";
@@ -83,6 +83,24 @@ describe("<ToastProvider> + useToast", () => {
     await waitFor(() => {
       expect(screen.queryByText("Click me away.")).toBeNull();
     });
+  });
+
+  it("closes the one that is closed, not another of the same moment", async () => {
+    // The id was the clock plus a draw of 1,000: two could have the same.
+    vi.spyOn(Math, "random").mockReturnValue(0.5);
+    vi.spyOn(Date, "now").mockReturnValue(1_800_000_000_000);
+    render(
+      <ToastProvider>
+        <Trigger message="Cola removed." duration={0} />
+        <Trigger message="Milk removed." duration={0} />
+      </ToastProvider>,
+    );
+    screen.getAllByText("push").forEach((button) => fireEvent.click(button));
+    fireEvent.click(screen.getAllByRole("button", { name: "Dismiss" })[0]);
+    act(() => { vi.advanceTimersByTime(300); });
+    expect(screen.queryByText("Cola removed.")).toBeNull();
+    expect(screen.getByText("Milk removed.")).toBeInTheDocument();
+    vi.restoreAllMocks();
   });
 
   it("throws if useToast is called outside ToastProvider", () => {

@@ -10,7 +10,7 @@ from api.Core.Uploads import b64_len as _b64_len
 from api.Modules.PosImport.Services.agent import MAX_AGENT_FILE_BYTES
 
 
-# ── Site agent (Phase B) ───────────────────────────────────
+# ── The store's computer ───────────────────────────────────
 
 
 class AgentUploadRequest(BaseModel):

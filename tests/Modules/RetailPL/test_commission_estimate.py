@@ -96,21 +96,13 @@ def test_a_real_figure_replaces_the_months_estimate(how):
         if how == "typed":
             _typed(sid, "lottery", 4_700)
         else:
-            _bank(sid, _lottery_category(sid), 4_700)
+            _bank(sid, "rec_lottery", 4_700)
         pl = _pl(sid)
         before = _pl(sid, date(2026, 10, 1), date(2026, 10, 31))
     assert _amounts(pl.other_income) == {(how, "lottery"): 4_700}
     assert _why(pl)[("lottery_estimate", "real_commission")] == 5_000
     # Another month still has only its estimate.
     assert _amounts(before.other_income) == {EST: 5_000}
-
-
-def _lottery_category(sid):
-    """A bank category the P&L reads as the lottery's commission."""
-    from api.Modules.Monthly.Services.custom_categories import create_category
-    made = create_category(db.session, sid, "Lottery commission", "income")
-    db.session.commit()
-    return made.slug
 
 
 def test_a_daily_book_commission_line_replaces_it():

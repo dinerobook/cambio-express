@@ -24,7 +24,9 @@ changed since:
   formulas, the register feeding the Daily book (switch per store), the
   fuel book with invoices and payments, bank Reconcile
   with ACH matching, P&L categories.
-- **Live too:** the Retail P&L (switch per store).
+- **Live too:** the Retail P&L.
+- Money services and Retail are two modules, each with its own P&L and
+  its own names for it (2026-12-30).
 - **Next on retail:** the Daily book built from the chart.
 - Open work is in [`BACKLOG.md`](BACKLOG.md), the rules in `CLAUDE.md`.
 
@@ -233,14 +235,12 @@ doubt, write it here rather than leaving it in chat.
 7. ✅ SHIPPED (PRs #862 backend + #863 frontend) — Generalized
    day-close: per-store Department catalog (operator-owned CRUD;
    its starter prefill was removed 2026-12-16), RegisterClose Z-report rows
-   (gross/tax/tenders, optional counted drawer cash) keyed unique
+   (gross/tax/tenders) keyed unique
    on (store, date, register, shift) with upsert-replace
-   semantics, department sale lines. Derived-not-stored:
-   over_short = counted − cash tender (null until counted, nagged
-   in the day summary), tender_variance surfaced never blocked.
+   semantics, department sale lines.
    Its `/day-close` page became the Daily book (`/store-book`,
-   `module_day_close` + `day_close.read`); writing a close or
-   deleting one needs `day_close.update`.
+   `module_day_close` + `day_close.read`); only booking the
+   register's files writes a close (2026-12-25).
 8. Accounting export — journal-entry CSV first, QuickBooks Online
    OAuth after.
 9. ✅ SHIPPED (PRs #865 parser, #866 ingest API, #867 import
@@ -252,15 +252,15 @@ doubt, write it here rather than leaving it in chat.
    register) with pay-at-pump grouped as one virtual register,
    and books days into DayClose behind a hard merchandise-code →
    Department mapping gate. Files reach it one way: a store
-   computer (DineroBook Manager, `desktop/windows/Processor/`;
-   the older stdlib-only agent in agent/) pushes each to a
+   computer (DineroBook Processor, `desktop/windows/Processor/`)
+   pushes each to a
    key-authenticated staging endpoint the moment Passport writes
    it. Its transactions are on Retail → Transactions at once
    (2026-12-28), and a day books itself once the register's day
    rolls (a late file re-books its day). The manual upload page
    (/pos-import) was removed 2026-12-16; the computer is
-   connected on Account → Devices. Parse stays SERVER-side by design — fleet
-   agents never need updates for parser work; raw gzipped XML is
+   connected on Account → Devices. Parse stays SERVER-side by design: a
+   parser fix needs no new version at a store; raw gzipped XML is
    kept for re-parse. NAXML also covers Verifone Ruby/Commander
    exports (future format, same module). Fuel-grade data (FGM
    gallons + dollars per grade) is parsed and surfaced — the seed
@@ -271,7 +271,8 @@ doubt, write it here rather than leaving it in chat.
     employee dashboards render sections per enabled module
     (day-close store sales / drawer O-S / department mix) and skip money-services queries entirely when that
     module is off; msb_hybrid stores see the pre-pivot layout
-    unchanged.
+    unchanged. One Dashboard for everybody since 2026-12-30, each card
+    by its own box (`api/Modules/Dashboard/SCENARIOS.md`).
 11. ✅ SHIPPED (PR #870) — module_check_cashing flag (bundle ON
     for every business type, per-store override to hide) gating
     the Returned-checks pages and the check-cashing / hold-fee

@@ -193,19 +193,22 @@ class BankCategoryGroup(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     label: str
-    posts_to_daily: bool = False
-    options: list[BankCategoryOption] = Field(default_factory=list)
+    posts_to_daily: bool
+    options: list[BankCategoryOption]
 
 
 class BankCategoriesResponse(BaseModel):
     """GET /bank/categories — the store's category picker, grouped
     the way the operator should read it (daily book, monthly P&L,
-    other). The server is the only source of this list: the SPA
-    must not hard-code slugs."""
+    Retail P&L, other; only the businesses the store does). The server
+    is the only source of this list: the SPA must not hard-code slugs.
+    ``past``: what rows and rules are still on and nobody can pick any
+    more, for its name only."""
 
     model_config = ConfigDict(extra="forbid")
 
-    groups: list[BankCategoryGroup] = Field(default_factory=list)
+    groups: list[BankCategoryGroup]
+    past: list[BankCategoryOption]
 
 
 class MatchCandidateRow(BaseModel):

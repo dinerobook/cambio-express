@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { useTaxExportYears } from "../api/account";
+import { useSessionStatus, useTaxExportYears } from "../api/account";
 import { downloadCsv, apiErrorMessage } from "../lib/api";
 import {
   Alert, Button, Card, DateInput, Field, PageHeader, PageShell,
@@ -12,6 +12,7 @@ import {
 } from "../lib/datetime";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { canAccess, canDo } from "../lib/access";
+import { useHasMsb } from "../lib/useHasMsb";
 import { tNodes, useT } from "../i18n";
 import { navWord } from "../i18n/navWords";
 
@@ -28,10 +29,17 @@ const REPORTS_PATH = "/app/reports";
 //
 // No access, no control: a download the viewer's sign-in would be
 // refused (the customer directory, time clock and audit log for an
-// accountant) is not shown at all.
+// accountant) is not shown at all. The money services' files
+// (customers, transfers, their reports) go with their switch (owner,
+// 2026-12-30: the switch takes every page of its business). The tax
+// pack has each business's own files; the Retail P&L in it asks for its
+// own box, so a shop's pack is not shown without that box.
 
 export default function AdminDataExport() {
   const t = useT();
+  const msb = useHasMsb();
+  const retail = (useSessionStatus().data?.features ?? [])
+    .includes("module_day_close") && canDo("retail_pl.read");
   const taxYears = useTaxExportYears();
 
   // Tax-pack year picker. Default to last year (matches the
@@ -165,12 +173,17 @@ export default function AdminDataExport() {
   return (
     <PageShell maxWidth="56rem">
 
-      <PageCrumbs under="/reports" current={navWord("Data export")} />
+      <PageCrumbs />
 
       <PageHeader title={navWord("Data export")} />
 
+      {(msb || retail) && (
       <Card>
-        <Section title={t("export.taxTitle")} tip={t("export.taxIntro")}>
+        <Section
+          title={t("export.taxTitle")}
+          tip={t(!retail ? "export.taxIntro"
+            : msb ? "export.taxIntroBoth" : "export.taxIntroShop")}
+        >
           {taxErr && (
             <Alert tone="error">{taxErr}</Alert>
           )}
@@ -204,8 +217,9 @@ export default function AdminDataExport() {
           </div>
         </Section>
       </Card>
+      )}
 
-      {canDo("customers.update") && (
+      {msb && canDo("customers.update") && (
         <Card>
           <Section title={t("export.custTitle")} tip={t("export.custIntro")}>
             {customersErr && (
@@ -232,6 +246,7 @@ export default function AdminDataExport() {
       </Card>
       )}
 
+      {msb && (
       <Card>
         <Section title={t("export.transTitle")} tip={t("export.transIntro")}>
           {transErr && (
@@ -268,6 +283,7 @@ export default function AdminDataExport() {
           </div>
         </Section>
       </Card>
+      )}
 
       <Card>
         <Section title={t("export.journalTitle")} tip={t("export.journalIntro")}>
@@ -347,7 +363,7 @@ export default function AdminDataExport() {
 
       {canAccess("/admin/audit-log") && (
         <Card>
-          <Section title={t("export.auditTitle")} tip={t("export.auditIntro")}>
+          <Section title={t("export.auditTitle")} tip={t(msb ? "export.auditIntro" : "export.auditIntroShop")}>
             {auditErr && (
               <Alert tone="error">{auditErr}</Alert>
           )}
@@ -355,7 +371,7 @@ export default function AdminDataExport() {
             <div className={styles.exportText}>
               <div className={styles.exportName}>{t("export.auditName")}</div>
               <div className={styles.exportDesc}>
-                {t("export.auditDesc")}
+                {t(msb ? "export.auditDesc" : "export.auditDescShop")}
               </div>
             </div>
             <div className={styles.exportControls}>
@@ -372,6 +388,7 @@ export default function AdminDataExport() {
       </Card>
       )}
 
+      {msb && (
       <Card>
         <Section title={t("export.moreTitle")}>
           <p className={styles.intro}>
@@ -379,6 +396,7 @@ export default function AdminDataExport() {
           </p>
         </Section>
       </Card>
+      )}
     </PageShell>
   );
 }

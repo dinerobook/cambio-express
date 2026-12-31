@@ -48,9 +48,9 @@ PUBLIC: dict[str, set[str]] = {
     "/posimport/agent/advanced-code": {"POST"},
 }
 
-# Signed in by something other than a person's session: the POS
-# site agent sends its own key. Its body is checked before the key,
-# so it gets its own test with a well-formed body below.
+# Signed in by something other than a person's session: DineroBook
+# Processor sends its own key. Its body is checked before the key, so it
+# gets its own test with a well-formed body below.
 OWN_KEY = {
     "/posimport/agent/upload": {"POST"},
     "/posimport/agent/upload-boinbox": {"POST"},

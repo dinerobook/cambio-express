@@ -5,10 +5,11 @@ changes or adds anything itself.
 * the superadmin adds, changes and deletes (audited); a taken name and
   a column other than In and Out are refused; staff need
   ``sa_starter_lines``; a store login has no way in;
-* "Add line" on the Daily book offers a store the ones it does not
-  have. With a register it is not offered what its departments make;
+* "Add field" (Chart of accounts, Custom fields) offers a store the
+  ones it does not have. With a register it is not offered what its
+  departments make;
 * a store that types its day by hand has the lines too, with
-  ``chart_of_accounts.update``;
+  ``custom_fields.update``;
 * changing the list later changes no store.
 """
 import pytest
@@ -54,7 +55,7 @@ def listed(client, sa):
 
 @pytest.fixture
 def admin(client, test_store_id):
-    give_admin_boxes(test_store_id, "chart_of_accounts.delete")
+    give_admin_boxes(test_store_id, "custom_fields.update", "custom_fields.delete")
     return _h(login_admin(client, test_store_id))
 
 
@@ -104,7 +105,7 @@ def test_staff_need_the_box_and_a_store_has_no_way_in(client, sa, listed, admin)
     assert client.delete(f"{LIST}/{row['id']}", headers=h).status_code == 403
 
 
-# ── A store's "Add line" ───────────────────────────────────
+# ── A store's "Add field" ──────────────────────────────────
 
 
 def _ready(client, headers):

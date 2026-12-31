@@ -1,7 +1,9 @@
 """RetailPL — Models.
 
 The Retail P&L stores no total: it is worked out from the books each
-time it is read. Kept here is only what a person says on the page.
+time it is read. Kept here is only what a person says: the expenses and
+other income typed on the Daily book's Expenses tab, their names, and
+what was changed on the statement itself.
 """
 from __future__ import annotations
 
@@ -17,21 +19,56 @@ from api.Core.Clock import utc_now
 from api.Core.Database import Base
 
 
+class RetailExpenseCategory(Base):
+    """One of a store's own names for an expense or other income of its
+    Retail side: "Rent", "ATM commission" (Setup → Chart of accounts →
+    Expense categories). Its own list: the money services' P&L has
+    another (owner, 2026-12-30: "dono alag module ha").
+
+    Everything points at ``slug``, so the name can change freely. A
+    deleted one leaves every picker and keeps naming what is on it;
+    added again it is this row that comes back."""
+    __tablename__ = "retail_expense_category"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    store_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("tenancy_store.id"), nullable=False, index=True,
+    )
+    name: Mapped[str] = mapped_column(String(60), nullable=False)
+    # "income" | "expense": which half of the statement it is on.
+    section: Mapped[str] = mapped_column(String(10), nullable=False)
+    deleted_at: Mapped[dt.datetime | None] = mapped_column(
+        DateTime, nullable=True,
+    )
+    created_at: Mapped[dt.datetime | None] = mapped_column(
+        DateTime, default=utc_now,
+    )
+    created_by: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("tenancy_user.id"), nullable=True,
+    )
+
+    @property
+    def slug(self) -> str:
+        return f"rec_{self.id}"
+
+
 class RetailPLEntry(Base):
-    """Money a person typed on the Retail P&L: the rent, the payroll, a
-    fuel bill. A store that never connects a bank or never reconciles
-    has its whole statement this way (owner, 2026-12-22); one with a
-    bank may type beside it."""
+    """An expense or other income a person typed on the Daily book's
+    Expenses tab: the rent, the payroll, a fuel bill. A store that never
+    connects a bank or never reconciles has its whole statement this way
+    (owner, 2026-12-22); one with a bank may type beside it."""
     __tablename__ = "retail_pl_entry"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     store_id: Mapped[int] = mapped_column(
         Integer, ForeignKey("tenancy_store.id"), nullable=False, index=True,
     )
     day: Mapped[dt.date] = mapped_column(Date, nullable=False, index=True)
-    # "goods" | "fuel" | "lottery", or one of the store's P&L
-    # categories ("pl_other_taxes", "plc_12", "bank_charges").
+    # "goods" | "fuel" | "lottery" | "bank_charges", or one of the
+    # store's expense categories ("rec_12").
     slug: Mapped[str] = mapped_column(String(60), nullable=False)
     amount_cents: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    # "check" | "bank" | "card" | "cash" (never the register's cash: that
+    # is on the day). None: typed before 2026-12-30, nobody was asked.
+    paid_by: Mapped[str | None] = mapped_column(String(10), nullable=True)
     note: Mapped[str] = mapped_column(
         String(200), nullable=False, default="", server_default="",
     )
@@ -54,7 +91,7 @@ class RetailPLBankLine(Base):
     store_id: Mapped[int] = mapped_column(
         Integer, ForeignKey("tenancy_store.id"), nullable=False, index=True,
     )
-    # The bank category: "pl_other_taxes", "plc_12", "bank_charges".
+    # The bank category: "rec_12", "lottery", "bank_charges".
     slug: Mapped[str] = mapped_column(String(60), nullable=False)
     counted: Mapped[bool] = mapped_column(Boolean, nullable=False)
     updated_at: Mapped[dt.datetime | None] = mapped_column(
@@ -87,6 +124,12 @@ class RetailPLFigure(Base):
     moved_cents: Mapped[int] = mapped_column(
         BigInteger, nullable=False, default=0, server_default="0",
     )
+    # The lines vendor invoices are on: what the line came to by itself
+    # when it was changed. The figure is never more than what it comes to
+    # now and what was put on top of this. None: changed before 2026-12-29.
+    auto_then_cents: Mapped[int | None] = mapped_column(
+        BigInteger, nullable=True,
+    )
     # The lottery's estimate alone: the days it was said for ("1,2,9"),
     # those with no real commission then. One known since takes its
     # share off.
@@ -104,4 +147,7 @@ class RetailPLFigure(Base):
     )
 
 
-__all__ = ["RetailPLBankLine", "RetailPLEntry", "RetailPLFigure"]
+__all__ = [
+    "RetailExpenseCategory", "RetailPLBankLine", "RetailPLEntry",
+    "RetailPLFigure",
+]

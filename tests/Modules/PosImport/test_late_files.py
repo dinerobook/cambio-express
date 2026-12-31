@@ -19,6 +19,7 @@ from datetime import date, timedelta
 from api.Core.Clock import utc_now
 from api.Modules.PosImport.Services.agent import LATE_FILES_WHY
 from tests._app import db, db_session
+from tests._register_close import day_closes
 from tests.Modules.PosImport.test_agent import (
     _admin, _agent_upload, _issue_key,
 )
@@ -39,9 +40,8 @@ def _setup(client, store_id):
     return h, key
 
 
-def _gross(client, h, day):
-    closes = client.get(f"/api/v2/dayclose/day/{day}", headers=h).json()["closes"]
-    return round(sum(c["gross_sales"] for c in closes), 2)
+def _gross(store_id, day):
+    return day_closes(store_id, day)["gross_sales"]
 
 
 def _transactions(store_id, day):
@@ -88,7 +88,7 @@ def _booked_day_one(client, store_id):
     _agent_upload(client, key, "D1-001.xml", _sale(business_date=D1))
     _agent_upload(client, key, "D1-002.xml", _sale(business_date=D1))
     _agent_upload(client, key, "D2-001.xml", _sale(business_date=D2))
-    assert _gross(client, h, D1) == 5.98
+    assert _gross(store_id, D1) == 5.98
     assert _transactions(store_id, D1) == ["D1-001.xml", "D1-002.xml"]
     return h, key
 
@@ -105,13 +105,13 @@ def test_late_files_rebook_their_day_once_on_a_later_upload(
         assert resp.status_code == 200, resp.text
         assert resp.json()["staged"] is True
     # The burst is still arriving: nothing re-booked yet.
-    assert _gross(client, h, D1) == 5.98
+    assert _gross(test_store_id, D1) == 5.98
     assert _late_rebooks(test_store_id, D1) == 0
 
     _quiet(test_store_id)
     _agent_upload(client, key, "D2-002.xml", _sale(business_date=D2))
     # One re-book took all three in, each counted once.
-    assert _gross(client, h, D1) == 5.98 + 6.00
+    assert _gross(test_store_id, D1) == 5.98 + 6.00
     assert _transactions(test_store_id, D1) == [
         "D1-001.xml", "D1-002.xml",
         "D1-LATE-0.xml", "D1-LATE-1.xml", "D1-LATE-2.xml",
@@ -123,7 +123,7 @@ def test_late_files_rebook_their_day_once_on_a_later_upload(
     _quiet(test_store_id)
     _agent_upload(client, key, "D2-004.xml", _sale(business_date=D2))
     assert _late_rebooks(test_store_id, D1) == 1
-    assert _gross(client, h, D1) == 11.98
+    assert _gross(test_store_id, D1) == 11.98
 
 
 def test_a_resent_file_changes_nothing(client, test_store_id):
@@ -141,7 +141,7 @@ def test_a_resent_file_changes_nothing(client, test_store_id):
     _quiet(test_store_id)
     _agent_upload(client, key, "D2-002.xml", _sale(business_date=D2))
     assert _late_rebooks(test_store_id, D1) == 0
-    assert _gross(client, h, D1) == 5.98
+    assert _gross(test_store_id, D1) == 5.98
     assert _transactions(test_store_id, D1) == ["D1-001.xml", "D1-002.xml"]
 
 
@@ -246,5 +246,5 @@ def test_a_day_with_an_unmapped_number_is_read_again_only_once_it_is_mapped(
     dept = _mk_department(client, h, "Misc mapped")
     _map_codes(client, h, {"17": dept["id"]})
     _agent_upload(client, key, "D2-009.xml", _sale(business_date=D2))
-    assert _gross(client, h, D1) == 2.99
+    assert _gross(test_store_id, D1) == 2.99
     assert (test_store_id, first) not in agent._REFUSED

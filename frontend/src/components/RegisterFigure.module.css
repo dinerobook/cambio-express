@@ -12,7 +12,7 @@
 }
 
 /* A long line wraps beside its mark, never under it. */
-.reg > span {
+.reg > svg + span {
   max-width: calc(100% - 12px - 0.3rem);
 }
 

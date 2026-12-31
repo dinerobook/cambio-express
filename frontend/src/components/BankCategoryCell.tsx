@@ -163,10 +163,7 @@ export function BankCategoryCell({
         }
       >
         <option value="">{t("bankTxn.uncategorized")}</option>
-        <BankCategoryOptions groups={groups} />
-        {row.category_slug && !labels.has(row.category_slug) && (
-          <option value={row.category_slug}>{row.category_slug}</option>
-        )}
+        <BankCategoryOptions groups={groups} current={row.category_slug} labels={labels} />
       </Select>
       <BookedLink row={row} />
       {booksALine && !row.booked_on && !locked && (

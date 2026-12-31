@@ -17,7 +17,6 @@ Mounts at `/api/v2/dayclose/*`:
                                    and plan each row (writes nothing)
   POST   /departments/import/modisoft
                                    create / update the reviewed rows
-  GET    /day/{date}               day summary (closes + dept rollup)
 
 Nobody types a register close: booking the register's files makes them
 (``PosImport.Services.ingest``).
@@ -32,7 +31,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from sqlalchemy.orm import Session
 
 from api.Core.Audit import audit_operator
-from api.Core.Clock import parse_iso_day, store_local_today
+from api.Core.Clock import store_local_today
 from api.Core.Database import get_db
 from api.Core.Money import to_dollars
 from api.Core.Responses import OkResponse
@@ -43,9 +42,8 @@ from api.Modules.Auth.Services.principal import (
     require_permission,
     resolve_store_scope,
 )
-from api.Modules.DayClose.Models import Department, RegisterClose
+from api.Modules.DayClose.Models import Department
 from api.Modules.DayClose.Requests import (
-    DayCloseSummaryResponse,
     DepartmentImportCheckRequest,
     DepartmentImportCheckResponse,
     DepartmentImportCheckRow,
@@ -57,21 +55,17 @@ from api.Modules.DayClose.Requests import (
     MissingDepartmentNumbersResponse,
     DepartmentResponse,
     DepartmentRow,
-    DepartmentSaleRow,
     DepartmentSuggestionResponse,
-    DepartmentTotalRow,
     DepartmentTypeGroupRow,
     DepartmentTypeListResponse,
     DepartmentTypeRow,
     DepartmentUpdateRequest,
     DepartmentWriteRequest,
-    RegisterCloseRow,
 )
 from api.Modules.DayClose.Services import (
     DayCloseNotFoundError,
     DayCloseStateError,
     create_department,
-    day_summary,
     delete_department,
     list_departments,
     pos_codes_by_department,
@@ -211,38 +205,6 @@ def _department_rows(
         )
         for d in rows
     ]
-
-
-def _close_row(c: RegisterClose) -> RegisterCloseRow:
-    return RegisterCloseRow(
-        id=c.id,
-        register_label=c.register_label or "",
-        shift_label=c.shift_label or "",
-        gross_sales=c.gross_sales,
-        sales_tax=c.sales_tax,
-        cash_total=c.cash_total,
-        card_total=c.card_total,
-        other_total=c.other_total,
-        cash_counted=c.cash_counted,
-        over_short=(
-            None if c.over_short_cents is None
-            else to_dollars(c.over_short_cents)
-        ),
-        tender_variance=to_dollars(c.tender_variance_cents),
-        notes=c.notes or "",
-        source=c.source or "manual",
-        department_sales=[
-            DepartmentSaleRow(
-                department_id=line.department_id,
-                department_name=line.department.name or "",
-                amount=line.amount,
-            )
-            for line in sorted(
-                c.department_sales,
-                key=lambda l: l.department.name or "",
-            )
-        ],
-    )
 
 
 # ── Departments ────────────────────────────────────────────
@@ -555,46 +517,3 @@ def import_departments_route(
         created=result.created, updated=result.updated,
         unchanged=result.unchanged,
     )
-
-
-# ── Day close ──────────────────────────────────────────────
-
-
-def _summary_response(
-    db: Session, sid: int, day: date,
-) -> DayCloseSummaryResponse:
-    summary = day_summary(db, sid, day)
-    return DayCloseSummaryResponse(
-        date=day.isoformat(),
-        closes=[_close_row(c) for c in summary.closes],
-        department_totals=[
-            DepartmentTotalRow(
-                department_id=t.department.id,
-                department_name=t.department.name or "",
-                amount=to_dollars(t.amount_cents),
-            )
-            for t in summary.department_totals
-        ],
-        gross_sales=to_dollars(summary.gross_sales_cents),
-        sales_tax=to_dollars(summary.sales_tax_cents),
-        cash_total=to_dollars(summary.cash_total_cents),
-        card_total=to_dollars(summary.card_total_cents),
-        other_total=to_dollars(summary.other_total_cents),
-        over_short=(
-            None if summary.over_short_cents is None
-            else to_dollars(summary.over_short_cents)
-        ),
-        tender_variance=to_dollars(summary.tender_variance_cents),
-        uncounted_drawers=summary.uncounted_drawers,
-    )
-
-
-@router.get("/day/{day}", response_model=DayCloseSummaryResponse)
-def day_summary_route(
-    day: str = Path(..., min_length=10, max_length=10),
-    db: Session = Depends(get_db),
-    claims: dict[str, Any] = Depends(get_principal),
-) -> DayCloseSummaryResponse:
-    sid = resolve_store_scope(claims)
-    require_permission(claims, "day_close", "read")
-    return _summary_response(db, sid, parse_iso_day(day, field="day"))

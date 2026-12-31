@@ -1,9 +1,7 @@
 """DayClose — Request/response schemas.
 
 Money crosses the API as dollars floats (the app-wide contract);
-cents stay in the DB + Services (P0-3 convention). ``cash_counted``
-is nullable end-to-end: null means "drawer not counted", which is
-different from a counted $0.00.
+cents stay in the DB + Services (P0-3 convention).
 """
 from datetime import date
 from typing import Annotated, Literal
@@ -306,54 +304,3 @@ class DepartmentImportResponse(BaseModel):
     created: int
     updated: int
     unchanged: int
-
-
-class DepartmentSaleRow(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    department_id: int
-    department_name: str
-    amount: float
-
-
-class RegisterCloseRow(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    id: int
-    register_label: str
-    shift_label: str
-    gross_sales: float
-    sales_tax: float
-    cash_total: float
-    card_total: float
-    other_total: float
-    cash_counted: float | None
-    over_short: float | None
-    tender_variance: float
-    notes: str
-    source: str
-    department_sales: list[DepartmentSaleRow]
-
-
-class DepartmentTotalRow(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    department_id: int
-    department_name: str
-    amount: float
-
-
-class DayCloseSummaryResponse(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    date: str
-    closes: list[RegisterCloseRow]
-    department_totals: list[DepartmentTotalRow]
-    gross_sales: float
-    sales_tax: float
-    cash_total: float
-    card_total: float
-    other_total: float
-    over_short: float | None
-    tender_variance: float
-    uncounted_drawers: int

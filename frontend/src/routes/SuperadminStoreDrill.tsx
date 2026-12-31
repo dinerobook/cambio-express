@@ -1106,7 +1106,11 @@ function StoreRolesTab({ storeId, team }: { storeId: number; team: TeamRow[] }) 
                   </div>
                   <div>
                     <div className={styles.subhead}>{t("saDrill.opens")}</div>
-                    <RoleBoxes matrix={r.matrix} />
+                    {/* Less what the store's Admin does not hold: that
+                        opens nothing. */}
+                    <RoleBoxes
+                      matrix={onlyAllowed(r.matrix, adminBoxes(roles.data?.admin_grants))}
+                    />
                   </div>
                 </div>
               </Accordion>

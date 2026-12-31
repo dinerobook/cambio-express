@@ -1,11 +1,5 @@
 /* Department setup (Setup → Departments) — the few treatments the kit primitives don't cover. */
 
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-}
-
 /* The count at the end of the kit filter bar. */
 .count {
   color: var(--db-text-muted);
@@ -34,7 +28,6 @@
 
 /* Numbers the register sold under that no department holds. */
 .missing {
-  margin-bottom: 1rem;
   padding: 0.75rem 1rem;
   border: 1px solid var(--db-warning);
   border-radius: var(--db-radius-md);

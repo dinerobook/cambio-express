@@ -46,7 +46,7 @@ from api.Modules.PosImport.Services.naxml import (
 from api.Modules.PosImport.Services.transactions import (
     MAX_PER_PAGE, MAX_RANGE_DAYS, TransactionQueryError, cashier_names,
     counts_toward_sales, department_names, happened_between, lines_near,
-    own_time, register_stamp, store_timezone,
+    own_time, register_clock,
 )
 
 # The Items view's "Show" filter.
@@ -251,7 +251,6 @@ def list_transaction_lines(
     )
     rows = ordered.offset((page - 1) * per_page).limit(per_page).all()
 
-    tz = store_timezone(db, store_id)
     names = cashier_names(db, store_id)
     departments = department_names(db, store_id)
     # The Department filter offers every number the register rang in
@@ -268,7 +267,7 @@ def list_transaction_lines(
     choices = {code: departments.get(code, "") for code in rung | set(departments)}
     return {
         "rows": [
-            _row(line, txn, unit_cost, tz, names, departments)
+            _row(line, txn, unit_cost, names, departments)
             for line, txn, unit_cost in rows
         ],
         "total": total,
@@ -295,7 +294,7 @@ def list_transaction_lines(
 
 def _row(
     line: PosTransactionLine, txn: PosTransaction, unit_cost: Any,
-    tz: str, names: dict[str, str], departments: dict[str, str],
+    names: dict[str, str], departments: dict[str, str],
 ) -> dict[str, Any]:
     amount = int(line.amount_cents or 0)
     # A returned item counts minus (its amount's sign), like the totals.
@@ -320,7 +319,7 @@ def _row(
         "transaction_no": txn.transaction_no or "",
         "business_date": line.business_date.isoformat(),
         "reporting_date": (line.reporting_date or line.business_date).isoformat(),
-        "at": register_stamp(txn.ended_at or txn.started_at, tz),
+        "at": register_clock(txn.ended_at or txn.started_at),
         "kind": txn.kind or "",
         "register_id": txn.register_id or "",
         "cashier_id": txn.cashier_id or "",

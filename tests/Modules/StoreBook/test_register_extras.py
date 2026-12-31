@@ -22,14 +22,14 @@ EXTRA_ROWS = {
     ("payins", "total", None): 1_500,
     ("safeLoan", "loan", None): 20_000,
     ("safeDrop", "total", None): -30_000,
-    ("refunds", "total", None): -399,
-    ("statistics", "discounts", None): -384,
+    ("refunds", "total", None): -425,
+    ("statistics", "discounts", None): -350,
     ("discount", "storeCoupons", None): -100,
 }
 # What each line holds: always a plus figure.
 EXTRA_EXPECTED = {
     "pay_ins": 1_500, "safe_loan": 20_000, "safe_drop": 30_000,
-    "refunds": 399, "discounts": 384, "store_coupons": 100,
+    "refunds": 425, "discounts": 350, "store_coupons": 100,
 }
 
 
@@ -126,8 +126,8 @@ def test_refunds_discounts_and_coupons_are_shown_not_counted():
             _switch(sid, key, True)
         pull_register_day(db.session, entry)
         db.session.commit()
-        assert entry.refunds_cents == 399
-        assert entry.discounts_cents == 384
+        assert entry.refunds_cents == 425
+        assert entry.discounts_cents == 350
         assert entry.store_coupons_cents == 100
         assert column_totals(entry) == before
 

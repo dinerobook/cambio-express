@@ -7,7 +7,7 @@
 import { useCallback } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
-import type { MessageKey } from "../i18n";
+import { t, type MessageKey } from "../i18n";
 import { api, ApiError } from "../lib/api";
 import { getCurrentIdentity } from "../lib/auth";
 import type { components } from "./openapi";
@@ -194,34 +194,44 @@ export function useReconcileExpected(enabled: boolean) {
 // ── Categories ─────────────────────────────────────────────
 //
 // The server owns the category list (GET /bank/categories): the
-// daily-book kinds that book a line, the monthly P&L lines, and the
-// per-store bank-charge tags. The SPA used to hard-code a list here
+// daily-book kinds that book a line, the monthly P&L lines, a shop's
+// own Retail names, and the per-store bank-charge tags, only of the
+// businesses the store does. The SPA used to hard-code a list here
 // that had drifted from what the server accepted — never again.
 
 export type BankCategoryOption = components["schemas"]["BankCategoryOption"];
-export interface BankCategoryGroup {
-  label: string;
-  /** True for the group whose slugs book a daily-book line. */
-  posts_to_daily: boolean;
-  options: BankCategoryOption[];
-}
+/** ``posts_to_daily``: the group whose slugs book a daily-book line. */
+export type BankCategoryGroup = components["schemas"]["BankCategoryGroup"];
+/** ``past``: what rows and rules are still on and nobody can pick any
+ *  more, for its name only. */
+export type BankCategories = components["schemas"]["BankCategoriesResponse"];
 
 export function useBankCategories(enabled = true) {
   const identity = getCurrentIdentity();
-  return useQuery<{ groups: BankCategoryGroup[] }>({
+  return useQuery<BankCategories>({
     enabled: enabled && identity?.store_id != null,
     queryKey: ["bank", "categories", identity?.store_id],
-    queryFn: () => api<{ groups: BankCategoryGroup[] }>("/api/v2/bank/categories"),
+    queryFn: () => api<BankCategories>("/api/v2/bank/categories"),
     staleTime: 5 * 60_000,
   });
 }
 
-/** Flat slug → label map over every group, for rendering a row's
- *  current category without walking the groups each time. */
-export function categoryLabels(groups: BankCategoryGroup[] | undefined): Map<string, string> {
-  const m = new Map<string, string>();
-  for (const g of groups ?? []) for (const o of g.options) m.set(o.slug, o.label);
-  return m;
+/** The two Retail names every shop has: ours, so in the person's
+ *  language. */
+const RETAIL_KINDS: Record<string, MessageKey> = {
+  rec_fuel: "exp.kind.fuel", rec_lottery: "exp.kind.lottery",
+};
+
+export function categoryLabel(o: BankCategoryOption): string {
+  return Object.hasOwn(RETAIL_KINDS, o.slug) ? t(RETAIL_KINDS[o.slug]) : o.label;
+}
+
+/** Flat slug → label map over every group and what is no longer
+ *  offered, for rendering a row's current category without walking the
+ *  groups each time. */
+export function categoryLabels(all: BankCategories | undefined): Map<string, string> {
+  const options = [...(all?.past ?? []), ...(all?.groups ?? []).flatMap((g) => g.options)];
+  return new Map(options.map((o) => [o.slug, categoryLabel(o)]));
 }
 
 /** Slugs that book a line on the daily book. */

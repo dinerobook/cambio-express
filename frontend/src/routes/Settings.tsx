@@ -44,6 +44,7 @@ import {
 import styles from "./Settings.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { MONEY_SERVICES_MODULE } from "../lib/storeModules";
+import { useHasMsb } from "../lib/useHasMsb";
 
 // /app/settings — tabbed admin / account hub.  The route is a
 // LAYOUT route (this default export renders the page chrome +
@@ -407,6 +408,7 @@ function StoreInfoCard() {
   const [baseline, setBaseline] = useState<string>("");
   const toast = useToast();
   const t = useT();
+  const msb = useHasMsb();
 
   // Serialize every editable field into one comparable snapshot. Same
   // key order here + at hydrate so the dirty compare is stable.
@@ -665,16 +667,18 @@ function StoreInfoCard() {
           onChange={setHours}
           disabled={!canEdit}
         />
-        <div className={styles.enforceRow}>
-          <Switch
-            checked={enforceHours}
-            disabled={!canEdit}
-            onChange={setEnforceHours}
-          >
-            {t("store.blockOutside")}
-          </Switch>
-          <InfoTip text={t("store.blockOutsideHint")} />
-        </div>
+        {msb && (
+          <div className={styles.enforceRow}>
+            <Switch
+              checked={enforceHours}
+              disabled={!canEdit}
+              onChange={setEnforceHours}
+            >
+              {t("store.blockOutside")}
+            </Switch>
+            <InfoTip text={t("store.blockOutsideHint")} />
+          </div>
+        )}
       </Card>
 
       {err && <Alert tone="error">{err}</Alert>}

@@ -162,7 +162,7 @@ describe("Transactions — Items", () => {
     const row = (await screen.findByText("ALANI WATERMELON WAVE")).closest("tr")!;
     expect(row).toHaveTextContent("bajo el precio normal");
     expect(screen.getByRole("tab", { name: "Artículos" })).toBeInTheDocument();
-    expect(screen.getByLabelText("Mostrar")).toHaveDisplayValue("Todo lo vendido");
+    expect(screen.getByLabelText("Mostrar")).toHaveDisplayValue("Lo vendido");
     expect(englishLeftovers(document.body, ["posItems.", "posTx."])).toEqual([]);
   });
 });

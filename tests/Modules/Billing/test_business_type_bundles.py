@@ -107,6 +107,28 @@ def test_session_status_cstore_drops_money_services(client, test_store_id):
     assert "module_money_services" not in body["features"]
 
 
+def _tv_page(client, store_id) -> bool:
+    body = client.get(
+        "/api/v2/auth/session-status",
+        headers=_headers(login_admin(client, store_id)),
+    ).json()
+    return "tv_display" in body["features"]
+
+
+def test_the_tv_display_goes_with_money_services(client, test_store_id):
+    """A shop without money services has no rate board in its menu; one
+    that bought the add-on keeps the page it pays for."""
+    from api.Modules.Tenancy.Models import Store
+    _set_business_type(test_store_id, "msb_hybrid")
+    assert _tv_page(client, test_store_id)
+    _set_business_type(test_store_id, "cstore")
+    assert not _tv_page(client, test_store_id)
+    with db_session():
+        db.session.get(Store, test_store_id).addons = "tv_display"
+        db.session.commit()
+    assert _tv_page(client, test_store_id)
+
+
 def test_superadmin_gets_every_module(client):
     token = login_superadmin(client)
     body = client.get(
@@ -185,45 +207,6 @@ def test_superadmin_create_and_update_business_type(client):
     assert updated.json()["store"]["business_type"] == "cstore"
 
 
-# ── module_check_cashing (P1-11) ───────────────────────────
-
-
-def test_returned_checks_on_for_every_type_even_with_a_stored_off(
-    client, test_store_id,
-):
-    """Returned checks (module_check_cashing) is permanent: on for
-    every business type, and an old stored off is ignored."""
-    from api.Modules.Billing.Services import store_feature_enabled
-    from api.Modules.Billing.Models import StoreFeatureOverride
-    from api.Modules.Tenancy.Models import Store
-
-    for btype in ("cstore", "gas_station", "grocery", "msb_hybrid"):
-        _set_business_type(test_store_id, btype)
-        with db_session():
-            store = db.session.get(Store, test_store_id)
-            assert store_feature_enabled(
-                db.session, store, "module_check_cashing",
-            ) is True, btype
-
-    with db_session():
-        db.session.add(StoreFeatureOverride(
-            store_id=test_store_id,
-            flag_key="module_check_cashing",
-            enabled=False,
-        ))
-        db.session.commit()
-        store = db.session.get(Store, test_store_id)
-        assert store_feature_enabled(
-            db.session, store, "module_check_cashing",
-        ) is True
-
-    token = login_admin(client, test_store_id)
-    body = client.get(
-        "/api/v2/auth/session-status", headers=_headers(token),
-    ).json()
-    assert "module_check_cashing" in body["features"]
-
-
 def test_every_module_flag_is_seeded_as_a_feature_flag_row():
     """The superadmin turns a module on for ONE store through the
     per-store override, and that endpoint 404s on a key with no
@@ -232,11 +215,10 @@ def test_every_module_flag_is_seeded_as_a_feature_flag_row():
     pages back."""
     from api.Core.Bootstrap import DEFAULT_FEATURE_FLAGS
     from api.Modules.Billing.Services.feature_flags import (
-        MODULE_FLAG_KEYS, PERMANENT_FLAG_KEYS,
+        MODULE_FLAG_KEYS,
     )
     seeded = {key for key, _label, _desc, _enabled in DEFAULT_FEATURE_FLAGS}
-    # A permanent module has no switch, so it needs no row.
-    assert set(MODULE_FLAG_KEYS) - PERMANENT_FLAG_KEYS <= seeded
+    assert set(MODULE_FLAG_KEYS) <= seeded
 
 
 def test_superadmin_can_turn_money_services_on_for_a_cstore(

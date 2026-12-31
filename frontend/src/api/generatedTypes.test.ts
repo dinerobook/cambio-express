@@ -25,7 +25,6 @@ const KEEP: Record<string, string> = {
   "timeclock.ts TimeClockEntryRow": "defaulted fields",
   "timeclock.ts TimeClockStatusResponse": "defaulted fields",
   "timeclock.ts TimeClockEntryList": "holds TimeClockEntryRow",
-  "bankSync.ts BankCategoryGroup": "defaulted fields",
   "bankSync.ts BankTransactionListResponse": "holds BankTransactionRow",
   "customers.ts CustomerSearchResponse": "defaulted fields",
   // Narrows `books_status` to its literal values, which the server

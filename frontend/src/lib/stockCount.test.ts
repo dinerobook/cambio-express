@@ -20,7 +20,7 @@ describe("counting an item", () => {
     expect(countTotal(PACK, { one: "0" })).toBe(0);
   });
 
-  it("is nothing while nothing, or a barcode, is typed", () => {
+  it("is nothing while nothing, or a UPC, is typed", () => {
     expect(countTotal(PACK, {})).toBeNull();
     expect(countTotal(PACK, { one: "" })).toBeNull();
     expect(isScanCode("012345678905")).toBe(true);

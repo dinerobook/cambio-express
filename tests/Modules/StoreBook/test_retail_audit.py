@@ -61,7 +61,7 @@ def test_a_locked_day_keeps_what_its_formulas_gave():
         assert get_cents(entry, line_key(base.id)) == 10_000
 
 
-def test_a_worked_line_switched_off_stops_counting():
+def test_a_worked_line_that_was_deleted_stops_counting():
     with db_session():
         sid = _store("ra-off")
         add_line(db.session, sid, name="Tickets", column="sales", user_id=None)
@@ -69,7 +69,10 @@ def test_a_worked_line_switched_off_stops_counting():
                        source="formula", formula="TICKETS * 0.05")
         entry = get_or_create_entry(db.session, sid, DAY)
         set_cents(entry, line_key(cut.id - 1), 10_000)
-        update_line(db.session, sid, line_key(cut.id), hidden=True, user_id=None)
+        db.session.commit()
+        assert any(worked_day(db.session, sid, entry).totals.values())
+        # One a locked day keeps stays behind, or was switched off before.
+        cut.hidden = True
         db.session.commit()
         day = worked_day(db.session, sid, entry)
         assert not any(day.totals.values()) and set(day.values.values()) == {0}

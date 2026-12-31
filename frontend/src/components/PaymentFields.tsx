@@ -42,7 +42,7 @@ export function PaymentFields({ value, onChange, ways, question, dateError }: {
       {how !== "open" && (
         <div className={styles.boxes}>
           {how === "check" && (
-            <Field label={t("inv.checkNumberOptional")}>
+            <Field label={t("inv.checkNumber")}>
               <Input
                 type="text" inputMode="numeric" value={value.checkNumber}
                 maxLength={40} autoComplete="off"

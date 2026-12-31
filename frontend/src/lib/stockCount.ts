@@ -30,13 +30,13 @@ export function countBoxes(item: CountedItem): CountBox[] {
   return [...boxes, { key: ONE, units: 1, name: "" }];
 }
 
-/** More digits than this is a barcode scanned into the box. */
+/** More digits than this is a UPC scanned into the box. */
 const MAX_DIGITS = 6;
 
 export const isScanCode = (typed: string) =>
   typed.replace(/\D/g, "").length > MAX_DIGITS;
 
-/** Everything together, in singles; null while nothing (or a barcode)
+/** Everything together, in singles; null while nothing (or a UPC)
  *  is typed. An empty box beside a typed one is none of those. */
 export function countTotal(item: CountedItem, counts: Counts): number | null {
   const boxes = countBoxes(item);

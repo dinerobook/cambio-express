@@ -38,7 +38,7 @@ from api.Modules.Catalog.Services.items import live_item
 from api.Modules.Catalog.Services.price_checks import (
     CostUp, at_the_register, costs_up, decide_price,
 )
-from api.Modules.Catalog.Services.prices import By
+from api.Modules.Catalog.Services.prices import By, margin
 from api.Modules.Catalog.Services.stock import (
     Stock, count_item, forget_counts, list_stock, needs_timezone, packs_of,
     sales_through, stock_of,
@@ -187,7 +187,9 @@ def _cost_up_row(row: CostUp) -> CostUpRow:
         price_group_id=item.price_group_id,
         price_group_name=item.price_group.name if item.price_group else "",
         items=row.items, price=item.price, cost=item.cost,
-        cost_was=to_dollars(item.price_cost_cents),
+        cost_was=to_dollars(row.cost_was),
+        margin_was=margin(int(item.price_cents), int(item.price_cost_cents))
+        if item.price_cost_cents else None,
         margin_goal=item.margin_goal,
     )
 

@@ -118,9 +118,12 @@ class _Rules:
 
 
 def _ach_on(db: Session, store_id: int) -> bool:
+    from api.Modules.BankSync.Services.categories import money_services_on
     from api.Modules.Batches.Models import ACHSchedule
     from api.Modules.Batches.Services import ach_auto
-    return ach_auto.enabled(db, store_id) and bool(
+    return ach_auto.enabled(db, store_id) and money_services_on(
+        db, store_id,
+    ) and bool(
         db.query(ACHSchedule.id).filter_by(store_id=store_id).first())
 
 
@@ -320,10 +323,15 @@ def answers(
     } if pulls else {}
     other_days = ach_days.suggestions_for(db, store_id, pulls.values())
     from api.Modules.BankSync.Services import return_checks, transfers
-    from api.Modules.BankSync.Services.categories import counts_on_pl
+    from api.Modules.BankSync.Services.categories import (
+        counts_on_pl, money_services_on,
+    )
     from api.Modules.Monthly.Services.suggestions import suggestions_for
     from api.Modules.Tenancy.Models import Store
 
+    # Without money services no row is a returned check or waits for the
+    # money services' daily book: it needs one of the store's names.
+    asks = money_services_on(db, store_id)
     review = set(reconcile._review_slugs())
     words = transfers.transfer_words(db.get(Store, store_id))
     others = transfers.account_labels(db, store_id, list(txns))
@@ -364,18 +372,22 @@ def answers(
         elif slug == return_checks.SLUG and int(t.amount_cents or 0) < 0:
             out[tid] = (
                 Answer(RETURNED_CHECK) if tid in returned
-                else Answer(TO_REVIEW, REASON_RETURNED)
+                else Answer(TO_REVIEW, REASON_RETURNED if asks else REASON_NO_RULE)
             )
         elif counts_on_pl(slug):
             out[tid] = Answer(PL_LINE)
         elif slug and slug not in review:
             out[tid] = Answer(TAG)
-        elif not slug and not t.not_returned_check and return_checks.looks_returned(t):
+        elif (
+            asks and not slug and not t.not_returned_check
+            and return_checks.looks_returned(t)
+        ):
             out[tid] = Answer(TO_REVIEW, REASON_RETURNED)
         elif status == reconcile.SUGGESTED:
             out[tid] = Answer(TO_REVIEW, REASON_ENTRIES_FIT)
         elif slug:
-            out[tid] = Answer(TO_REVIEW, REASON_NOT_ON_BOOKS)
+            out[tid] = Answer(
+                TO_REVIEW, REASON_NOT_ON_BOOKS if asks else REASON_NO_RULE)
         elif transfers.has_transfer_words(t.description, words):
             # The other account has nothing for it: it left the business.
             out[tid] = Answer(TO_REVIEW, REASON_TRANSFER_ALONE)
@@ -448,15 +460,19 @@ def expected(
     yet, newest first: ACH pulls (``with_ach`` and the store's ACH
     switch on) that are due, not seen, waiting for a pick or changed
     since; and, with bank matching on, check deposits typed
-    in the daily book that no bank row matched or booked. Read only."""
+    in the daily book that no bank row matched or booked. Nothing at a
+    store without money services. Read only."""
     from datetime import timedelta
 
+    from api.Modules.BankSync.Services.categories import money_services_on
     from api.Modules.Batches.Services import ach_auto
     from api.Modules.BankSync.Models import BankDailyMatch, BankTransaction
     from api.Modules.BankSync.Services import reconcile
     from api.Modules.DailyBook.Models import DailyLineItem
 
     out: list[Expected] = []
+    if not money_services_on(db, store_id):
+        return out
     if with_ach and ach_auto.enabled(db, store_id):
         for v in ach_auto.list_pulls(db, store_id, today):
             has_row = v.pull is not None and v.pull.bank_transaction_id

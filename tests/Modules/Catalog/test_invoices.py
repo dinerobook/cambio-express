@@ -575,6 +575,9 @@ def test_invoice_delete_is_the_purchases_box_not_the_price_book(
         test_store_id, username_suffix="pi_deleter",
         permissions={"purchases": {"read": True, "delete": True}},
     )
+    # It opens nothing while the store's Admin does not hold it.
+    assert buyer.delete(url, headers=_headers(btok)).status_code == 403
+    give_admin_boxes(test_store_id, "purchases.delete")
     assert buyer.delete(url, headers=_headers(btok)).status_code == 200
     assert client.get(url, headers=h).status_code == 404
 

@@ -1,4 +1,4 @@
-"""PosImport site-agent flow (P1-9 PR3): keys, staging, booking.
+"""PosImport, what the store's computer sends: keys, staging, booking.
 
 The invariants under test:
 
@@ -14,6 +14,7 @@ The invariants under test:
 """
 import base64
 
+from tests._register_close import day_closes
 from tests.Modules.PosImport.test_ingest import (
     _book, _mk_department, _map_codes, _outside_fuel_sale,
 )
@@ -138,9 +139,7 @@ def test_staged_day_books_behind_the_mapping_gate(client, test_store_id):
     with db_session():
         assert is_booked(db.session, test_store_id, date(2024, 10, 14))
 
-    day = client.get(
-        "/api/v2/dayclose/day/2024-10-14", headers=h,
-    ).json()
+    day = day_closes(test_store_id, "2024-10-14")
     assert {c["register_label"] for c in day["closes"]} == {
         "Register 1", "Pay at pump",
     }
@@ -177,14 +176,14 @@ def test_auto_commit_books_day_when_it_rolls(client, test_store_id):
     _agent_upload(client, key, "G1-D1-002.xml", _sale(
         business_date="2024-11-01",
     ))
-    day = client.get("/api/v2/dayclose/day/2024-11-01", headers=h).json()
+    day = day_closes(test_store_id, "2024-11-01")
     assert day["closes"] == []
 
     # First file of Nov 2 = Nov 1 rolled → Nov 1 auto-books.
     _agent_upload(client, key, "G1-D2-001.xml", _sale(
         business_date="2024-11-02",
     ))
-    day = client.get("/api/v2/dayclose/day/2024-11-01", headers=h).json()
+    day = day_closes(test_store_id, "2024-11-01")
     assert len(day["closes"]) == 1
     assert day["closes"][0]["source"] == "gilbarco"
 
@@ -207,7 +206,7 @@ def test_auto_commit_books_day_when_it_rolls(client, test_store_id):
             .one()
         )
         assert row.user_id is None
-        assert row.user_name == "Gilbarco site agent"
+        assert row.user_name == "DineroBook Processor"
 
 
 def test_auto_commit_gates(client, test_store_id):
@@ -224,9 +223,7 @@ def test_auto_commit_gates(client, test_store_id):
     _agent_upload(client, key, "G2-D2-001.xml", _sale(
         business_date="2024-12-02", merch="909",
     ))
-    assert client.get(
-        "/api/v2/dayclose/day/2024-12-01", headers=h,
-    ).json()["closes"] == []
+    assert day_closes(test_store_id, "2024-12-01")["closes"] == []
 
     # Mapping lands → the NEXT upload books the held day.
     dept = _mk_department(client, h, "Misc G2")
@@ -234,9 +231,7 @@ def test_auto_commit_gates(client, test_store_id):
     _agent_upload(client, key, "G2-D2-002.xml", _sale(
         business_date="2024-12-02", merch="909",
     ))
-    assert len(client.get(
-        "/api/v2/dayclose/day/2024-12-01", headers=h,
-    ).json()["closes"]) == 1
+    assert len(day_closes(test_store_id, "2024-12-01")["closes"]) == 1
 
     # A day with MANUAL closes is skipped even after it rolls.
     from api.Modules.DayClose.Services import upsert_register_close
@@ -247,8 +242,8 @@ def test_auto_commit_gates(client, test_store_id):
             db.session, test_store_id, date(2024, 12, 3),
             register_label="Register 1", shift_label="",
             gross_sales=10.0, sales_tax=0.0, cash_total=10.0,
-            card_total=0.0, other_total=0.0, cash_counted=None,
-            notes="", department_sales={}, created_by=None,
+            card_total=0.0, other_total=0.0,
+            department_sales={}, created_by=None,
             source="manual",
         )
         db.session.commit()
@@ -258,9 +253,7 @@ def test_auto_commit_gates(client, test_store_id):
     _agent_upload(client, key, "G2-D4-001.xml", _sale(
         business_date="2024-12-04", merch="909",
     ))
-    closes = client.get(
-        "/api/v2/dayclose/day/2024-12-03", headers=h,
-    ).json()["closes"]
+    closes = day_closes(test_store_id, "2024-12-03")["closes"]
     assert len(closes) == 1
     assert closes[0]["source"] == "manual"
 
@@ -272,9 +265,7 @@ def test_auto_commit_gates(client, test_store_id):
     _agent_upload(client, key, "G2-D5-001.xml", _sale(
         business_date="2024-12-05", merch="909",
     ))
-    assert client.get(
-        "/api/v2/dayclose/day/2024-06-01", headers=h,
-    ).json()["closes"] == []
+    assert day_closes(test_store_id, "2024-06-01")["closes"] == []
 
 
 def test_oversized_agent_upload_is_refused_before_decoding(client, test_store_id):
@@ -306,9 +297,8 @@ def test_upload_at_the_ceiling_still_validates():
 
 
 def test_no_key_is_made_by_hand(client, test_store_id):
-    """Owner, 2026-12-11 ("saaf karo"): the old "New agent key" box went
-    with the Python site agent's setup. A key comes only from
-    connecting a computer; the list and Revoke stay."""
+    """Owner, 2026-12-11 ("saaf karo"): a key comes only from connecting
+    a computer; the list and Revoke stay."""
     h = _admin(client, test_store_id)
     resp = client.post("/api/v2/posimport/agent-keys", headers=h,
                        json={"label": "x"})
