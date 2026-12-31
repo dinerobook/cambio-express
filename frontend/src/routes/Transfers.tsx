@@ -90,8 +90,10 @@ export default function Transfers() {
 
   // Pause polling while a debounced search is in flight so we don't
   // fire two queries back-to-back (one when the URL updates, one
-  // from the next poll). draft.q !== undefined means a pending edit.
-  const isTypingQuery = draft.q !== undefined && draft.q !== q;
+  // from the next poll). One letter left in the box searches nothing:
+  // nothing is on its way, and the list goes on updating itself.
+  const isTypingQuery = draft.q !== undefined
+    && (draft.q.length >= 2 ? draft.q : "") !== q;
   // The list's filters and sort; the CSV export asks for the same.
   const listQuery = {
     sort: filters.sort?.key, dir: filters.sort?.direction,

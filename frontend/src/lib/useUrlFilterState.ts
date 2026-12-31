@@ -19,7 +19,8 @@
  *
  * Why a hook (not raw useSearchParams):
  *   - Filters reset page automatically (this is wrong to forget)
- *   - Debounce is built in with the right race-condition handling
+ *   - Debounce is built in: a tab, a sort or a link pressed while the
+ *     typing still waits takes it along, and a page left forgets it
  *   - 2-char minimum on free-text inputs matches CLAUDE.md's
  *     "Table search UX" invariant
  *
@@ -52,7 +53,7 @@
  *            onPageChange={filters.setPage} />
  */
 import { useEffect, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useLocation, useSearchParams } from "react-router-dom";
 
 import { DEFAULT_PAGE_SIZE, readPageSize, writePageSize } from "./pagination";
 
@@ -82,8 +83,9 @@ export interface SortState {
 export interface UrlFilterState<TKeys extends string> {
   /** Current URL param values (one per key, empty string when unset). */
   params: Record<TKeys, string>;
-  /** Local draft mirror for debounced inputs. `undefined` for keys
-   *  that haven't been edited since the URL last changed. */
+  /** Local draft mirror for debounced inputs: what stands in the box,
+   *  also one letter that searches nothing yet. `undefined` for keys
+   *  nobody typed in since the URL was changed from outside. */
   draft: Partial<Record<TKeys, string>>;
   /** Current page (1-based). */
   page: number;
@@ -130,21 +132,55 @@ export function useUrlFilterState<TKeys extends string>(
   const page = Number(sp.get("page") ?? 1) || 1;
 
   const [draft, setDraft] = useState<Partial<Record<TKeys, string>>>({});
-  const debounceRefs = useRef<Record<string, ReturnType<typeof setTimeout> | null>>({});
+  // What was typed and still waits for its 300 ms. Whatever is pressed
+  // first (a tab, a sort, a link) takes it along; nothing is lost, and
+  // nothing pressed is undone when the wait is over.
+  const waiting = useRef<Partial<Record<TKeys, string>>>({});
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const live = useRef(sp);
+  const ours = useRef<string | null>(null);
+  // The address of what is on the screen now (see `settle`).
+  const location = useLocation();
+  const shown = useRef("");
+  useEffect(() => { shown.current = window.location.href; }, [location]);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- clear local drafts whenever the URL changes externally (browser back, link arrival)
-    setDraft({});
+    live.current = sp;
+    // Browser back, a link: the boxes say what the address says. An
+    // address written here leaves them as typed: one letter alone is in
+    // no address, and was gone from the box of whoever types slowly.
+    if (sp.toString() !== ours.current) setDraft({ ...waiting.current });
   }, [sp]);
 
-  function setParams(patch: Partial<Record<TKeys, string>>) {
-    const next = new URLSearchParams(sp);
-    for (const [key, value] of Object.entries(patch) as [TKeys, string | undefined][]) {
-      if (value) next.set(key, value);
-      else next.delete(key);
-    }
-    if (!("page" in patch)) next.delete("page");
+  // The page was left: what was typed on it is not for the next one.
+  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+
+  /** The one way into the address. */
+  function write(change: (next: URLSearchParams) => void) {
+    if (timer.current) clearTimeout(timer.current);
+    const next = new URLSearchParams(live.current);
+    const typed = Object.entries(waiting.current) as [TKeys, string][];
+    for (const [key, value] of typed) put(next, key, value.length >= minLength ? value : "");
+    change(next);
+    if (typed.length > 0) next.delete("page");
+    waiting.current = {};
+    ours.current = next.toString();
+    live.current = next;
     setSP(next, { replace: true });
+  }
+
+  function setParams(patch: Partial<Record<TKeys, string>>) {
+    const without = (d: Partial<Record<TKeys, string>>) => Object.fromEntries(
+      Object.entries(d).filter(([key]) => !(key in patch)),
+    ) as Partial<Record<TKeys, string>>;
+    waiting.current = without(waiting.current);
+    setDraft(without);
+    write((next) => {
+      for (const [key, value] of Object.entries(patch) as [TKeys, string | undefined][]) {
+        put(next, key, value);
+      }
+      if (!("page" in patch)) next.delete("page");
+    });
   }
 
   function setParam(key: TKeys, value: string) {
@@ -153,37 +189,33 @@ export function useUrlFilterState<TKeys extends string>(
 
   function debounced(key: TKeys, value: string) {
     setDraft((d) => ({ ...d, [key]: value }));
-    if (debounceRefs.current[key as string]) {
-      clearTimeout(debounceRefs.current[key as string] as ReturnType<typeof setTimeout>);
-    }
-    debounceRefs.current[key as string] = setTimeout(() => {
-      const writeValue = value.length === 0 || value.length >= minLength ? value : "";
-      const next = new URLSearchParams(sp);
-      if (writeValue) next.set(key, writeValue);
-      else next.delete(key);
-      next.delete("page");
-      setSP(next, { replace: true });
-    }, debounceMs);
+    waiting.current = { ...waiting.current, [key]: value };
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(settle, debounceMs);
+  }
+
+  /** The typing is over. When a link was pressed whose page is still on
+   *  its way, the address is that page's already: wait for it. A page
+   *  that was left never comes back here, its timer is gone. */
+  function settle() {
+    if (window.location.href === shown.current) write(() => {});
+    else timer.current = setTimeout(settle, debounceMs);
   }
 
   function setPage(next: number) {
-    const np = new URLSearchParams(sp);
-    np.set("page", String(next));
-    setSP(np, { replace: true });
+    write((np) => np.set("page", String(next)));
   }
 
   function reset() {
-    const np = new URLSearchParams();
-    setSP(np, { replace: true });
+    waiting.current = {};
     setDraft({});
+    write((np) => { for (const key of [...np.keys()]) np.delete(key); });
   }
 
   function setPerPage(next: number) {
     setPerPageState(next);
     if (pageSizeKey) writePageSize(pageSizeKey, next);
-    const np = new URLSearchParams(sp);
-    np.delete("page");
-    setSP(np, { replace: true });
+    write((np) => np.delete("page"));
   }
 
   const urlDir = sp.get("dir");
@@ -191,17 +223,20 @@ export function useUrlFilterState<TKeys extends string>(
     key: sp.get("sort") || defaultSort.key,
     direction: (urlDir === "asc" || urlDir === "desc"
       ? urlDir : defaultSort.direction) as SortDirection,
-    onSort: (key: string, direction: SortDirection) => {
-      const np = new URLSearchParams(sp);
+    onSort: (key: string, direction: SortDirection) => write((np) => {
       np.set("sort", key);
       np.set("dir", direction);
       np.delete("page");
-      setSP(np, { replace: true });
-    },
+    }),
   };
 
   return {
     params, draft, page, setParam, setParams, debounced, setPage, reset,
     perPage, setPerPage, sort,
   };
+}
+
+function put(next: URLSearchParams, key: string, value: string | undefined) {
+  if (value) next.set(key, value);
+  else next.delete(key);
 }

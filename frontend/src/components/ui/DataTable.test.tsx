@@ -175,6 +175,40 @@ describe("<DataTable>", () => {
     expect(onPage).toHaveBeenCalledWith(3);
   });
 
+  it("goes back a page when the last row of the last page is gone, once", () => {
+    // 51 invoices, the 51st deleted on page 2: "No rows yet." stood there,
+    // without a pager, as if the other fifty were gone too.
+    const asked: number[] = [];
+    const at = (page: number, total: number, shown: Row[] | undefined, state = {}) => (
+      <DataTable {...base} {...state} rows={shown}
+        page={{ page, totalPages: Math.max(1, Math.ceil(total / 50)), total, onPage: (n) => asked.push(n) }} />
+    );
+    const { rerender, container } = render(at(2, 51, rows));
+    rerender(at(2, 50, []));
+    expect(asked).toEqual([1]);
+    expect(screen.queryByText("No rows yet.")).toBeNull();
+    expect(container.querySelector(".ds-skel")).not.toBeNull();
+    // Until page 1 is there the old answer is still shown: asked once.
+    rerender(at(2, 50, []));
+    expect(asked).toEqual([1]);
+    rerender(at(1, 50, rows));
+    expect(screen.getByText("Maria")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["nothing is left at all", { page: 2, total: 0 }, [], {}],
+    ["a search found nothing on page 1", { page: 1, total: 0 }, [], {}],
+    ["the page is still loading", { page: 9, total: 50 }, undefined, { isLoading: true }],
+    ["it could not be loaded", { page: 9, total: 50 }, [], { isError: true }],
+  ])("stays on its page when %s", (_, { page, total }, shown, state) => {
+    const onPage = vi.fn();
+    render(
+      <DataTable {...base} {...state} rows={shown}
+        page={{ page, totalPages: 1, total, onPage }} />,
+    );
+    expect(onPage).not.toHaveBeenCalled();
+  });
+
   it("offers rows per page when the list is longer than 25", async () => {
     const onPerPage = vi.fn();
     render(

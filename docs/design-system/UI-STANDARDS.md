@@ -1017,6 +1017,17 @@ needed if the kit had been checked first.
     and remembers rows per page per list (`db.page_size.<list>` in
     local storage, guarded). Changing filters or rows per page goes
     back to page 1. Never keep the page in `useState`.
+  - **Never "nothing here" over a list that has rows.** When the last
+    row of the last page is deleted, paid or verified, or an old link
+    names a page that is gone, `<DataTable>` goes back to the last page
+    there is. The list page does nothing for it.
+  - **What was typed stays typed.** The search waits 300 ms; a filter,
+    a tab, a sort or a link of the same list pressed before that takes
+    the words along. One letter alone searches nothing but stays in its
+    box until something else opens (a receipt, Back); a page that asks
+    "is somebody typing?" does not count it. A tab that is a list of
+    its own (Price book) starts with an empty box. `useUrlFilterState`
+    does all of it; a page adds no timer of its own.
   - **Sort on the server.** A column with `sortKey` becomes a sort
     button (`aria-sort`, flips on a second click, `sortFirst: "desc"`
     for dates and money). `defaultSort` puts `sort` / `dir` in the
