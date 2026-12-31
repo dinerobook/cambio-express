@@ -1,13 +1,14 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import BatchForm from "./BatchForm";
 import { renderRouteWithGuard } from "../test/renderRoute";
 import { ToastProvider } from "../components/ui";
 import { ApiError } from "../lib/api";
+import { visit } from "../lib/places";
 import { todayIso } from "../lib/datetime";
 
 // New / edit ACH batch form: what reaches the API (amount as a
@@ -43,6 +44,17 @@ vi.mock("../api/batches", async (importOriginal) => {
   };
 });
 
+vi.mock("../components/AchAutoReconcile", () => ({
+  AchPullByKey: (p: {
+    scheduleId: number; scheduledOn: string; changeDays?: boolean; onClose: () => void;
+  }) => (
+    <div role="dialog">
+      {`pull ${p.scheduleId} ${p.scheduledOn}${p.changeDays ? " days" : ""}`}
+      <button type="button" onClick={p.onClose}>close pull</button>
+    </div>
+  ),
+}));
+
 const existing = {
   id: 7, ach_date: "2026-09-30", company: "Maxi", batch_ref: "ACH-77",
   ach_amount: 1234.5, status: "Cleared", reconciled: true,
@@ -62,12 +74,17 @@ function renderForm(path: string) {
           <Routes>
             <Route path="/batches/new" element={<BatchForm />} />
             <Route path="/batches/:id/edit" element={<BatchForm />} />
-            <Route path="/batches" element={<div>batches list</div>} />
+            <Route path="/batches" element={<ListAt />} />
           </Routes>
         </MemoryRouter>
       </ToastProvider>
     </QueryClientProvider>,
   );
+}
+
+function ListAt() {
+  const { pathname, search } = useLocation();
+  return <div>batches list<output>{pathname + search}</output></div>;
 }
 
 describe("BatchForm", () => {
@@ -85,6 +102,22 @@ describe("BatchForm", () => {
     expect(submit).toBeDisabled();
     await userEvent.type(screen.getByLabelText("Batch reference"), "ACH-1");
     expect(submit).toBeEnabled();
+  });
+
+  it("goes back to the list as it was left, on Cancel and after a save", async () => {
+    window.sessionStorage.clear();
+    visit("/batches", "?status=Pending&page=2", "start");
+    const first = renderForm("/batches/new");
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(await screen.findByText("/batches?status=Pending&page=2")).toBeInTheDocument();
+    first.unmount();
+
+    createBatch.mockResolvedValue({ batch: existing });
+    renderForm("/batches/new");
+    await userEvent.type(screen.getByLabelText("Batch reference"), "ACH-1");
+    await userEvent.click(screen.getByRole("button", { name: "Create batch" }));
+    expect(await screen.findByText("/batches?status=Pending&page=2")).toBeInTheDocument();
+    window.sessionStorage.clear();
   });
 
   it("creates a batch with a numeric amount and today's date", async () => {
@@ -265,6 +298,59 @@ describe("BatchForm", () => {
     expect(screen.getByText(
       "$52.50 paid by debit card and $60.00 paid out on this batch are credited on batch ACH-78.",
     )).toBeInTheDocument();
+  });
+
+  // The batch DineroBook made for a pull (owner, 2026-12-30): the
+  // person changes its sales days from here when the company was late.
+  const auto = {
+    ...existing, auto: true, ach_state: "review", status: "Pending", reconciled: false,
+    transfers_total: 0, transfer_count: 0, ach_amount: 36838.69, expected_ach: 20783.74,
+    variance: 16054.95,
+    pull: { schedule_id: 4, scheduled_on: "2026-12-29", days: ["2026-12-25", "2026-12-26", "2026-12-27", "2026-12-28"] },
+  };
+
+  it("shows a pull's batch its sales days and opens them to change", async () => {
+    useBatch.mockReturnValue({ data: { batch: auto }, isLoading: false });
+    renderForm("/batches/7/edit");
+    expect(screen.getByText("Dec 25 to Dec 28")).toBeInTheDocument();
+    expect(screen.getByText("$20,783.74")).toBeInTheDocument();
+    expect(screen.getByText("$16,054.95")).toBeInTheDocument();
+    // Nothing is linked and nothing credited: no $0 boxes.
+    expect(screen.queryByText("Linked sends")).not.toBeInTheDocument();
+    expect(screen.queryByText("Payout credit")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Change days" }));
+    expect(screen.getByRole("dialog")).toHaveTextContent("pull 4 2026-12-29 days");
+    expect(updateBatch).not.toHaveBeenCalled();
+  });
+
+  it("only opens a reconciled pull, and keeps the boxes when sends are linked", async () => {
+    useBatch.mockReturnValue({
+      data: { batch: { ...auto, ach_state: "reconciled", transfer_count: 2 } }, isLoading: false,
+    });
+    renderForm("/batches/7/edit");
+    expect(screen.getByText("Linked sends")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Open the pull" }));
+    expect(screen.getByRole("dialog")).toHaveTextContent(/^pull 4 2026-12-29close pull$/);
+  });
+
+  it("says the batch is gone when its pull was let go", async () => {
+    useBatch.mockReturnValue({ data: { batch: auto }, isLoading: false });
+    renderForm("/batches/7/edit");
+    await userEvent.click(screen.getByRole("button", { name: "Change days" }));
+    useBatch.mockReturnValue({
+      data: { batch: auto }, isLoading: false, isError: true,
+      error: new ApiError(404, "Batch not found", { detail: "Batch not found" }), refetch: vi.fn(),
+    });
+    await userEvent.click(screen.getByRole("button", { name: "close pull" }));
+    expect(await screen.findByText("Batch not found")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Save changes" })).not.toBeInTheDocument();
+  });
+
+  it("a typed batch has no pull to open", () => {
+    useBatch.mockReturnValue({ data: { batch: { ...existing, pull: null } }, isLoading: false });
+    renderForm("/batches/7/edit");
+    expect(screen.queryByRole("button", { name: "Change days" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Open the pull" })).not.toBeInTheDocument();
   });
 
   it("shows no expected ACH on a new batch", () => {

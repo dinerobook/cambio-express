@@ -2,6 +2,7 @@
 from api.Modules.Batches.Requests.batches import (
     BatchLinkedTransferRow,
     BatchListResponse,
+    BatchPull,
     BatchResponse,
     BatchRow,
     BatchTransfersResponse,
@@ -11,6 +12,7 @@ from api.Modules.Batches.Requests.batches import (
 __all__ = [
     "BatchLinkedTransferRow",
     "BatchListResponse",
+    "BatchPull",
     "BatchResponse",
     "BatchRow",
     "BatchTransfersResponse",

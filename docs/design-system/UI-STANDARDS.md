@@ -421,13 +421,13 @@ const guard = useUnsavedGuard(dirty && !busy, {
 });
 …
 <FormActions guard={guard}>
-  <Button tone="secondary" onClick={() => guard.confirmLeave(() => navigate("/batches"))}>
+  <Button tone="secondary" onClick={() => guard.confirmLeave(() => navigate(leftAt("/batches")))}>
     Cancel
   </Button>
   <Button type="submit" busy={busy}>Save</Button>
 </FormActions>
 // after a successful save:
-guard.proceed(() => navigate("/batches"));
+guard.proceed(() => navigate(leftAt("/batches"), { replace: true }));
 ```
 
 What the person gets, the same on every form:

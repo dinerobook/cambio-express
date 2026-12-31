@@ -141,18 +141,95 @@ def clean_parts(stream: str, parts: Iterable[str]) -> str:
     return ",".join(p for p in PARTS if p in set(wanted))
 
 
+# What ``ACHPull.covered_days`` holds.
+MAX_DAYS_TEXT = 120
+
+
+def _day_groups(days: Iterable[date]) -> list[tuple[date, date]]:
+    """Days in a row, as (first, last)."""
+    out: list[tuple[date, date]] = []
+    for d in sorted(days):
+        if out and out[-1][1] == d - timedelta(days=1):
+            out[-1] = (out[-1][0], d)
+        else:
+            out.append((d, d))
+    return out
+
+
 def _iso_days(days: Iterable[date]) -> str:
-    return ",".join(d.isoformat() for d in days)
+    """The days as stored: one by one, or as ``first..last`` when a
+    pull took so many that they do not fit."""
+    days = list(days)
+    text = ",".join(d.isoformat() for d in days)
+    if len(text) <= MAX_DAYS_TEXT:
+        return text
+    return ",".join(
+        a.isoformat() if a == b else f"{a.isoformat()}..{b.isoformat()}"
+        for a, b in _day_groups(days))
 
 
 def parse_days(raw: str | None) -> list[date]:
     out = []
     for s in (raw or "").split(","):
+        first, _, last = s.partition("..")
         try:
-            out.append(date.fromisoformat(s))
+            a = date.fromisoformat(first)
+            b = date.fromisoformat(last or first)
+        except ValueError:
+            continue
+        out += [a + timedelta(days=n) for n in range((b - a).days + 1)]
+    return out
+
+
+def _dates_text(days: list[date]) -> str:
+    """A batch's "Transfer dates": every group of days in a row, or
+    the first and the last when they do not fit."""
+    groups = [f"{a.isoformat()}..{b.isoformat()}" for a, b in _day_groups(days)]
+    text = ", ".join(groups)
+    return text if len(text) <= 60 else f"{days[0].isoformat()}..{days[-1].isoformat()}"
+
+
+# ── A schedule's days, with what a person moved ────────────
+#
+# Every reader asks these, never ``ach_calendar`` with ``pull_days``
+# alone: a company that pulled late took other days than its calendar
+# says, and the person said which (``ach_days.choose_days``).
+
+
+def moved_days(sched: ACHSchedule) -> dict[date, date]:
+    """Sales day → the run a person says took it."""
+    out: dict[date, date] = {}
+    for pair in (sched.moved_days or "").split(","):
+        day, _, run = pair.partition(":")
+        try:
+            out[date.fromisoformat(day)] = date.fromisoformat(run)
         except ValueError:
             continue
     return out
+
+
+def set_moved_days(sched: ACHSchedule, moved: dict[date, date]) -> None:
+    """Keep only the days that are not where the calendar puts them."""
+    sched.moved_days = ",".join(
+        f"{d.isoformat()}:{run.isoformat()}" for d, run in sorted(moved.items())
+        if cal.scheduled_pull(sched.pull_days, d) != run) or None
+
+
+def run_of(sched: ACHSchedule, sales_day: date) -> date | None:
+    """The run that takes ``sales_day``."""
+    return cal.run_of(sched.pull_days, sales_day, moved_days(sched))
+
+
+def days_of(sched: ACHSchedule, scheduled_on: date, starts_on: date | None = None) -> list[date]:
+    """The sales days a run takes."""
+    return cal.covered_days(sched.pull_days, scheduled_on,
+                            starts_on or sched.starts_on, moved_days(sched))
+
+
+def runs_of(sched: ACHSchedule, lo: date, hi: date, starts_on: date | None = None) -> list[date]:
+    """The runs from ``lo`` to ``hi`` that take a sales day."""
+    return cal.scheduled_pulls(sched.pull_days, starts_on or sched.starts_on, lo, hi,
+                               moved_days(sched))
 
 
 def _rejected(pull: ACHPull | None) -> set[int]:
@@ -337,7 +414,7 @@ class _Fits:
         pull = self.pulls.get(key)
         if pull is not None and pull.batch_id and key not in self.guesses:
             return self._amounts.get(int(pull.batch_id), int(pull.expected_cents or 0))
-        days = cal.covered_days(s.pull_days, key[2], starts_on)
+        days = days_of(s, key[2], starts_on)
         return expected_cents(self.book.figures(s.company, days), parse_parts(s.parts))
 
     def best(self, company: str, day: date, cents: int) -> list[tuple[Score, PullKey]]:
@@ -345,8 +422,8 @@ class _Fits:
         near = timedelta(days=10)       # a weekend and holidays either side
         out: list[tuple[Score, PullKey]] = []
         for s in self.scheds.get(name, []):
-            real = set(cal.scheduled_pulls(s.pull_days, s.starts_on, day - near, day + near))
-            for p in cal.scheduled_pulls(s.pull_days, date.min, day - near, day + near):
+            real = set(runs_of(s, day - near, day + near))
+            for p in runs_of(s, day - near, day + near, date.min):
                 bank_day, first, last = cal.bank_window(p)
                 if not first <= day <= last:
                     continue
@@ -614,9 +691,7 @@ def _ensure_batch(db: Session, pull: ACHPull, txn, *, cleared: bool) -> ACHBatch
     days = parse_days(pull.covered_days)
     batch.ach_date = bank_date_for(txn)
     batch.ach_amount_cents = abs(int(txn.amount_cents or 0))
-    batch.transfer_dates = (
-        f"{days[0].isoformat()}..{days[-1].isoformat()}" if days else ""
-    )
+    batch.transfer_dates = _dates_text(days) if days else ""
     batch.status = "Cleared" if cleared else "Pending"
     batch.reconciled = cleared
     db.flush()
@@ -861,7 +936,7 @@ def _one_pass(
     for s in _schedules(db, store_id):
         parts = parse_parts(s.parts)
         lo = max(s.starts_on, today - timedelta(days=LOOKBACK_DAYS))
-        for p in cal.scheduled_pulls(s.pull_days, s.starts_on, lo, today + timedelta(days=1)):
+        for p in runs_of(s, lo, today + timedelta(days=1)):
             _bank_day, first, last = cal.bank_window(p)
             if first > today:
                 continue
@@ -869,7 +944,7 @@ def _one_pass(
             pull = existing.get(key)
             if pull is not None and pull.bank_transaction_id is not None and key not in guesses:
                 continue
-            days = cal.covered_days(s.pull_days, p, s.starts_on)
+            days = days_of(s, p)
             expected = expected_cents(book.figures(s.company, days), parts)
             due.append(_Todo(s, p, days, expected, first, last, pull))
     in_reach = {t.key for t in due}
@@ -1053,7 +1128,7 @@ def _view(
     from api.Modules.BankSync.Services.categorize import bank_date_for
 
     days = (parse_days(pull.covered_days) if pull is not None and pull.covered_days
-            else cal.covered_days(sched.pull_days, scheduled_on, sched.starts_on))
+            else days_of(sched, scheduled_on))
     figs = (book or Book(db, int(sched.store_id))).figures(sched.company, days)
     expected = expected_cents(figs, parse_parts(sched.parts))
     bank_day, _first, last = cal.bank_window(scheduled_on)
@@ -1140,7 +1215,7 @@ def list_pulls(db: Session, store_id: int, today: date | None = None) -> list[Pu
     typed = typed_batches(db, store_id, lo, hi, book=book)
     for s in _schedules(db, store_id, active_only=False):
         key_base = (s.company or "").lower()
-        dates = set(cal.scheduled_pulls(s.pull_days, s.starts_on, lo, hi)) if s.active else set()
+        dates = set(runs_of(s, lo, hi)) if s.active else set()
         dates |= {d for (c, st, d), p in pulls.items()
                   if c == key_base and st == s.stream
                   and (d >= lo or p.state == REVIEW)}
@@ -1165,7 +1240,7 @@ def find_schedule(db: Session, store_id: int, schedule_id: int) -> ACHSchedule:
 
 
 def _check_scheduled(sched: ACHSchedule, scheduled_on: date) -> list[date]:
-    days = cal.covered_days(sched.pull_days, scheduled_on, sched.starts_on)
+    days = days_of(sched, scheduled_on)
     if not days:
         raise AchError("not_scheduled", "The company does not pull on that day.")
     return days
@@ -1188,7 +1263,7 @@ def pull_detail(
                  typed=typed_batches(db, store_id, scheduled_on, scheduled_on).get(key))
     if view is None:
         bank_day, _f, _l = cal.bank_window(scheduled_on)
-        days = cal.covered_days(sched.pull_days, scheduled_on, sched.starts_on)
+        days = days_of(sched, scheduled_on)
         view = PullView(
             schedule_id=int(sched.id), company=sched.company, stream=sched.stream,
             scheduled_on=scheduled_on, bank_day=bank_day, days=days,
@@ -1220,7 +1295,7 @@ def day_states(db: Session, store_id: int, day: date) -> list[PullView]:
     for s in _schedules(db, store_id, active_only=False):
         if day < s.starts_on:
             continue
-        p = cal.scheduled_pull(s.pull_days, day)
+        p = run_of(s, day)
         stored = None
         for (c, st, d), row in pulls.items():
             if c == (s.company or "").lower() and st == s.stream and day in parse_days(row.covered_days):
@@ -1485,6 +1560,8 @@ def save_schedule(
     else:
         row = ACHSchedule(store_id=store_id, created_at=utc_now())
         db.add(row)
+    if old_key not in (None, (name.lower(), stream)):
+        row.moved_days = None       # those were another company's pulls
     row.company = name
     row.stream = stream
     row.pull_days = pull_days
@@ -1526,7 +1603,7 @@ def replan(
     for pull in db.query(ACHPull).filter(ACHPull.store_id == sched.store_id).all():
         if ((pull.company or "").lower(), pull.stream) not in keys or pull.scheduled_on < since:
             continue
-        days = cal.covered_days(sched.pull_days, pull.scheduled_on, sched.starts_on)
+        days = days_of(sched, pull.scheduled_on)
         stale = (parse_days(pull.covered_days) != days
                  or pull.stream != sched.stream)
         if pull.batch_origin == EDITED and days and pull.stream == sched.stream:

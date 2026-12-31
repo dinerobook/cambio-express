@@ -9,12 +9,14 @@ import {
   type BatchRow,
   type BatchWriteBody,
   type PullHasBatch,
+  achDaysLabel,
   BATCH_STATUSES,
   batchStatusLabel,
 } from "../api/batches";
 import { ApiError, apiErrorMessage } from "../lib/api";
 import { getCurrentIdentity } from "../lib/auth";
 import { hasPermission } from "../lib/permissions";
+import { leftAt } from "../lib/places";
 import {
   Alert, Button, Card, Checkbox, DateInput, ErrorState,
   Field, FormActions, Input, KpiCard, KpiGrid, Loading, MoneyInput,
@@ -23,6 +25,7 @@ import {
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import { useTransferChoices } from "../api/transfers";
 import StoreListField from "../components/StoreListField";
+import { AchPullByKey } from "../components/AchAutoReconcile";
 import { useUnsavedGuard } from "../lib/useUnsavedGuard";
 import styles from "./BatchForm.module.css";
 import { formatDate, todayIso } from "../lib/datetime";
@@ -75,6 +78,7 @@ export default function BatchForm() {
   const [field, setField] = useState<string | null>(null);
   // The batch this pull already has, once the server says so.
   const [there, setThere] = useState<PullHasBatch | null>(null);
+  const [pullOpen, setPullOpen] = useState(false);
 
   // Hydrate form from existing batch on edit.
   useEffect(() => {
@@ -139,7 +143,7 @@ export default function BatchForm() {
         message: isEdit ? t("batch.updated") : t("batch.created"),
         tone: "success",
       });
-      guard.proceed(() => navigate(`/batches`, { replace: true }));
+      guard.proceed(() => navigate(leftAt("/batches"), { replace: true }));
       void result;
     } catch (err) {
       const existing = err instanceof ApiError ? pullHasBatch(err.body) : null;
@@ -174,21 +178,37 @@ export default function BatchForm() {
     );
   }
 
+  /* The batches are a tab of Reconcile, for whoever has it. */
+  const crumbs = (
+    <PageCrumbs
+      {...(hasPermission("bank_sync", "read") && {
+        under: "/bank-transactions",
+        via: [{ label: navWord("ACH batches"), to: "/bank-transactions?tab=batches" }],
+      })}
+      current={isEdit ? t("batch.editTitle") : t("batch.newCrumb")}
+    />
+  );
+
+  // Gone also when its pull was let go in the popup: the batch
+  // DineroBook made for it goes with it.
+  if (isEdit && detail.isError && !pullOpen) {
+    return (
+      <PageShell maxWidth="62rem">
+        {crumbs}
+        <ErrorState message={apiErrorMessage(detail.error, t("batch.serverNotFound"))}
+          onRetry={() => { void detail.refetch(); }} />
+      </PageShell>
+    );
+  }
   if (isEdit && (detail.isLoading || !detail.data)) {
     return <PageShell maxWidth="62rem"><Loading /></PageShell>;
   }
+  const pull = isEdit ? detail.data?.batch.pull ?? null : null;
 
   return (
     <PageShell maxWidth="62rem">
 
-      {/* The batches are a tab of Reconcile, for whoever has it. */}
-      <PageCrumbs
-        {...(hasPermission("bank_sync", "read") && {
-          under: "/bank-transactions",
-          via: [{ label: navWord("ACH batches"), to: "/bank-transactions?tab=batches" }],
-        })}
-        current={isEdit ? t("batch.editTitle") : t("batch.newCrumb")}
-      />
+      {crumbs}
 
       <PageHeader
         title={isEdit ? t("batch.editNumber", { id: batchId }) : t("batch.newTitle")}
@@ -263,7 +283,10 @@ export default function BatchForm() {
           </Field>
         </Card>
 
-        {isEdit && detail.data && <ExpectedAch batch={detail.data.batch} />}
+        {isEdit && detail.data && (
+          <ExpectedAch batch={detail.data.batch}
+            onOpenPull={() => guard.confirmLeave(() => setPullOpen(true))} />
+        )}
 
         {error && <Alert tone="error">{error}</Alert>}
         {there && (
@@ -292,7 +315,7 @@ export default function BatchForm() {
           <Button
             type="button"
             tone="secondary"
-            onClick={() => guard.confirmLeave(() => navigate("/batches"))}
+            onClick={() => guard.confirmLeave(() => navigate(leftAt("/batches")))}
             disabled={busy}
           >
             {t("common.cancel")}
@@ -305,6 +328,11 @@ export default function BatchForm() {
           </Button>
         </FormActions>
       </form>
+      {pull && pullOpen && (
+        <AchPullByKey scheduleId={pull.schedule_id} scheduledOn={pull.scheduled_on}
+          changeDays={detail.data?.batch.ach_state === "review"}
+          onClose={() => setPullOpen(false)} />
+      )}
     </PageShell>
   );
 }
@@ -312,9 +340,13 @@ export default function BatchForm() {
 /** What this ACH should withdraw, as last saved: the linked sends,
  *  less the credits the company gives on this invoice for the debit
  *  card sends and payouts of its previous batch. Those linked HERE
- *  are credited on the company's next batch. */
-function ExpectedAch({ batch: b }: { batch: BatchRow }) {
+ *  are credited on the company's next batch. A batch DineroBook made
+ *  expects its pull instead: the daily book's sales days, which a
+ *  person may change when the company was late. */
+function ExpectedAch({ batch: b, onOpenPull }: { batch: BatchRow; onOpenPull: () => void }) {
   const t = useT();
+  // No sends linked and no credit: those three say nothing here.
+  const fromBook = b.pull != null && b.transfer_count === 0;
   const from = b.card_credit_from
     ? t("batch.fromBatch", { ref: b.card_credit_from })
     : t("batch.noneFromPrevious");
@@ -333,23 +365,33 @@ function ExpectedAch({ batch: b }: { batch: BatchRow }) {
         : "";
   const parts = (hasCard ? 1 : 0) + (hasPayout ? 1 : 0);
   return (
-    <Section title={t("batch.expectedAch")}>
+    <Section title={t("batch.expectedAch")} actions={b.pull && (
+      <Button size="sm" tone="secondary" onClick={onOpenPull}>
+        {b.ach_state === "review" && hasPermission("batches", "update")
+          ? t("ach.changeDays") : t("reconcile.openPull")}
+      </Button>
+    )}>
       <KpiGrid minWidth="10rem">
-        <KpiCard
-          label={t("batch.linkedSends")}
-          value={fmtMoney2(b.transfers_total)}
-          sub={tn("transfer.count", b.transfer_count, fmtNumber)}
-        />
-        <KpiCard
-          label={t("batch.cardCredit")}
-          value={fmtMoney2(-b.card_credit)}
-          sub={from}
-        />
-        <KpiCard
-          label={t("batch.payoutCredit")}
-          value={fmtMoney2(-b.payout_credit)}
-          sub={from}
-        />
+        {b.pull && <KpiCard label={t("ach.covers")} value={achDaysLabel(b.pull.days)} />}
+        {!fromBook && (
+          <>
+            <KpiCard
+              label={t("batch.linkedSends")}
+              value={fmtMoney2(b.transfers_total)}
+              sub={tn("transfer.count", b.transfer_count, fmtNumber)}
+            />
+            <KpiCard
+              label={t("batch.cardCredit")}
+              value={fmtMoney2(-b.card_credit)}
+              sub={from}
+            />
+            <KpiCard
+              label={t("batch.payoutCredit")}
+              value={fmtMoney2(-b.payout_credit)}
+              sub={from}
+            />
+          </>
+        )}
         <KpiCard label={t("batch.expectedAch")} value={fmtMoney2(b.expected_ach)} tone="primary" />
         <KpiCard
           label={t("batch.variance")}

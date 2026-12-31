@@ -129,11 +129,40 @@ class AchPlLine(BaseModel):
     label: str
 
 
+class AchDayChoice(BaseModel):
+    """A sales day a person may put in the pull ("Change days")."""
+    model_config = ConfigDict(extra="forbid")
+
+    day: str
+    has_book: bool
+    total: float
+    in_pull: bool
+    # The bank day of the pull it is in now; None = never taken.
+    pull_day: str | None
+    # That pull is reconciled: the day is spoken for.
+    taken: bool
+
+
+class AchDaysSuggestion(BaseModel):
+    """The days in a row that add up to what the bank took, in this
+    pull or (for one the bank does not show) in one near it."""
+    model_config = ConfigDict(extra="forbid")
+
+    scheduled_on: str
+    days: list[str]
+    expected: float
+    bank_amount: float
+    bank_date: str
+
+
 class AchPullDetailResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     pull: AchPullRow
     days: list[AchDay]
+    # Empty when the pull is reconciled: its days stay.
+    day_choices: list[AchDayChoice]
+    suggestion: AchDaysSuggestion | None
     candidates: list[AchBankRow]
     # Why it is not reconciled ("" when it is): not_due, no_book,
     # no_words, amount_off, two_rows, changed, by_hand.
@@ -155,6 +184,12 @@ class AchPullKey(BaseModel):
 
     schedule_id: int = Field(..., ge=1)
     scheduled_on: str = Field(..., min_length=10, max_length=10)
+
+
+class AchPullDaysRequest(AchPullKey):
+    # The sales days the pull took. None at all = it did not run: its
+    # days go to the company's next pull.
+    days: list[str] = Field(..., max_length=31)
 
 
 class AchAcceptRequest(AchPullKey):
