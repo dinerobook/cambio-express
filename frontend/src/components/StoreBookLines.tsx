@@ -27,11 +27,14 @@ import styles from "./StoreBookLines.module.css";
 // the Retail P&L reads. The superadmin's ready-made ones the store does
 // not have are offered under the name; a press fills the form in.
 //
-// "Edit fields" lists one card's fields with a switch: a store hides
-// what it does not use, and renames or deletes its own. The rules are
+// "Edit fields" lists one card's fields: the store renames or deletes
+// its own, and a built-in one it does not use has a switch (owner,
+// 2026-12-30: no switch on a field the store added). A deleted one that
+// has money on its old days comes in the answer as `hidden`: no list
+// shows it, and "Add field" with its name brings it back. The rules are
 // the server's (`api/Modules/StoreBook/Services/lines.py`). The whole
 // tab asks `custom_fields.update`, off for every store until the
-// platform turns it on.
+// platform turns it on; Delete asks its own box.
 
 type Side = "sales" | "tenders";
 
@@ -68,10 +71,12 @@ const sameName = (a: string, b: string) =>
 
 const nameOf = (line: StoreBookSheetLine) => storeBookLabel(line.key, line.name);
 
+const isDeleted = (line: StoreBookSheetLine) => line.custom && line.hidden;
+
 /** One card's fields. One on neither card (an old Deposit & balance or
  *  P&L-only one) is listed with Out, or nothing could change it. */
-const linesOf = (data: Lines, side: Side) => data.lines.filter(
-  (l) => l.column === side || (side === "tenders" && l.column !== "sales"));
+const linesOf = (data: Lines, side: Side) => data.lines.filter((l) => !isDeleted(l)
+  && (l.column === side || (side === "tenders" && l.column !== "sales")));
 
 /** A person says what it is; one worked out from others, or made for a
  *  department type, keeps what it is. */
@@ -135,7 +140,6 @@ function SideCard({
   const titleId = useId();
   const lines = linesOf(data, side);
   const own = lines.filter((l) => l.custom);
-  const off = own.filter((l) => l.hidden);
   const builtIn = lines.filter((l) => !l.custom && !l.hidden);
   return (
     <Card className={styles.card}>
@@ -159,7 +163,7 @@ function SideCard({
           </div>
         ) : (
           <ul className={styles.lines}>
-            {own.filter((l) => !l.hidden).map((line) => {
+            {own.map((line) => {
               const pl = plNote(line);
               const fed = line.departments.length > 0 || line.register_fills;
               const notes = [
@@ -177,11 +181,6 @@ function SideCard({
               );
             })}
           </ul>
-        )}
-        {off.length > 0 && (
-          <p className={styles.also}>
-            {t("sbLines.switchedOff", { names: off.map(nameOf).join(", ") })}
-          </p>
         )}
         {builtIn.length > 0 && (
           <p className={styles.also}>
@@ -267,12 +266,13 @@ function LineForm({
 
   const ready = line ? [] : data.ready.filter((r) => r.column === side);
   const picked = ready.find((r) => sameName(name, r.name));
-  // One the store switched off comes back instead of a second one.
-  const off = line ? undefined : data.lines.find((l) => l.custom && l.hidden
+  // One the store deleted comes back instead of a second one: its old
+  // days still have its money.
+  const gone = line ? undefined : data.lines.find((l) => isDeleted(l)
     && l.column === side && sameName(name, l.name));
   // The field there already: its old days are counted the way its tick
   // says, so the box starts from that and not from what is usual.
-  const there = line ?? off;
+  const there = line ?? gone;
   const was = there && side ? counts(side, there.category) : null;
   // Most fields on In are sales; most on Out are not an expense.
   const counted = tick ?? was
@@ -321,7 +321,7 @@ function LineForm({
     try {
       onSaved(await save(side));
       toast({
-        message: t(line ? "sbLines.saved" : "sbLines.added", { name: off?.name ?? name.trim() }),
+        message: t(line ? "sbLines.saved" : "sbLines.added", { name: gone?.name ?? name.trim() }),
         tone: "success",
       });
     } catch (err) {
@@ -361,7 +361,8 @@ function LineForm({
         </Field>
       )}
       <Field
-        label={t("sbLines.name")} required hint={picked?.note || undefined}
+        label={t("sbLines.name")} required
+        hint={gone ? t("sbLines.comesBack") : picked?.note || undefined}
         error={tried ? nameWrong : undefined}
       >
         <Input
@@ -430,7 +431,7 @@ function LineList({
 }) {
   const t = useT();
   const toast = useToast();
-  // A line the register fills is asked before it goes off.
+  // Asked first: a delete, and a line the register fills going off.
   const [asking, setAsking] = useState<Asking | null>(null);
   const [error, setError] = useState<string | null>(null);
   const top = useRef<HTMLDivElement>(null);
@@ -467,16 +468,31 @@ function LineList({
     // A built-in one and one of the store's own are never on together
     // under one name, as this person reads it (the server knows the
     // English one).
-    const other = on && lines.find((l) => l.custom !== line.custom && !l.hidden
-      && sameName(nameOf(l), nameOf(line)));
+    const other = on && lines.find((l) => l.custom && sameName(nameOf(l), nameOf(line)));
     if (other) {
-      refuse(t("srv.lineOnAlready", { name: nameOf(other) }));
+      refuse(t("srv.lineOwnThere", { name: nameOf(other) }));
       return;
     }
     void run(
       () => updateStoreBookLine(line.key, { hidden: !on }),
       t(on ? "sbLines.onToast" : "sbLines.offToast", { name: nameOf(line) }),
     );
+  }
+
+  /** The register would go on filling it, or a formula would lose a
+   *  part: the person reads what is on it before anything is asked. */
+  function askDelete(line: StoreBookSheetLine) {
+    const name = nameOf(line);
+    if (line.departments.length > 0) {
+      refuse(t("srv.lineDepartments", { name, names: line.departments.join(", ") }));
+    } else if (line.payment_types.length > 0) {
+      refuse(t("srv.linePayments", { name, names: line.payment_types.join(", ") }));
+    } else if (line.used_by != null) {
+      refuse(t("srv.lineUsedBy", { name, user: line.used_by }));
+    } else {
+      setError(null);
+      setAsking({ what: "delete", line });
+    }
   }
 
   const asked = asking?.line;
@@ -490,10 +506,14 @@ function LineList({
           </div>
         )}
       </div>
-      <p className={styles.intro}>{t("sbLines.intro")}</p>
       {groups.map((group) => (
         <section key={group.key} className={styles.section}>
-          {group.title && <h3 className={styles.sectionTitle}>{group.title}</h3>}
+          {group.title && (
+            <>
+              <h3 className={styles.sectionTitle}>{group.title}</h3>
+              <p className={styles.intro}>{t("sbLines.intro")}</p>
+            </>
+          )}
           <ul className={styles.lines}>
             {group.lines.map((line) => (
               <li key={line.key} className={styles.line}>
@@ -503,22 +523,21 @@ function LineList({
                     <span className={styles.note}>{t(LINE_HINT[line.key])}</span>
                   )}
                 </span>
-                {line.custom && (
+                {line.custom ? (
                   <RowActions
                     title={nameOf(line)}
                     actions={[
-                      { label: t("sbLines.rename"), onClick: () => onRename(line) },
-                      // One with money, a department or a formula on it
-                      // can only be switched off.
-                      ...(line.in_use || line.used_by != null ? [] : [{
-                        label: t("common.delete"), tone: "danger" as const,
-                        perm: DELETE_PERM,
-                        onClick: () => setAsking({ what: "delete", line }),
-                      }]),
+                      {
+                        label: t("sbLines.rename"), disabled: busy,
+                        onClick: () => onRename(line),
+                      },
+                      {
+                        label: t("common.delete"), tone: "danger", perm: DELETE_PERM,
+                        disabled: busy, onClick: () => askDelete(line),
+                      },
                     ]}
                   />
-                )}
-                {line.always_on
+                ) : line.always_on
                   ? <span className={styles.note}>{t("sbLines.alwaysOn")}</span>
                   : (
                     <Switch
@@ -559,7 +578,7 @@ function LineList({
       <ConfirmDialog
         open={asking?.what === "delete"}
         title={t("sbLines.deleteTitle", { name })}
-        message={t("sbLines.deleteBody")}
+        message={t(asked?.in_use ? "sbLines.deleteKeeps" : "sbLines.deleteBody")}
         confirmLabel={t("common.delete")}
         confirmTone="danger"
         busy={busy}

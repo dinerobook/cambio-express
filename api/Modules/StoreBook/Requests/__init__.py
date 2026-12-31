@@ -346,11 +346,12 @@ class StoreBookLineRow(BaseModel):
 
     `key` is a built-in line's key or `line:<id>` for one the store
     added (`custom`). `section` is the sheet section it sits in
-    (`store_lines` for the store's own). A hidden line is off the day
-    page unless a day holds money or a register figure on it, and the
-    register never fills a built-in line that is off.
-    `in_use` says whether the store's own line can still be deleted
-    (always true for a built-in one). `always_on`: it cannot be
+    (`store_lines` for the store's own). `hidden`: a built-in line that
+    is off (the register never fills it), or one of the store's own that
+    was deleted; a day that holds money or a register figure on it still
+    shows it. `in_use`: the store's own line has money, a register
+    figure, a department or a payment type on it (always true for a
+    built-in one). `always_on`: it cannot be
     switched off. `in_total` false: shown, never added into its
     column. `type_key`: the department type the line was made for;
     `type_payout`: it is that type's payout line (its negative
@@ -503,8 +504,10 @@ class StoreBookLineCreateRequest(BaseModel):
 
 
 class StoreBookLineUpdateRequest(BaseModel):
-    """Change the store's own line (name and account), or hide / show
-    any line. A field left out is left alone."""
+    """Change the store's own line (name and account), or switch a
+    built-in one off or on (`hidden`; false on a deleted line of the
+    store's own brings it back, true on one is refused). A field left out
+    is left alone."""
     model_config = ConfigDict(extra="forbid")
 
     name: LineName | None = None
@@ -545,8 +548,11 @@ class StarterLineListResponse(BaseModel):
 
 class StoreBookSheetLine(StoreBookLineRow):
     """A line with what the register puts on it: the departments
-    (their discounts and refunds too) and its own totals."""
+    (their discounts and refunds too), the payment types and its own
+    totals. Named, because a line of the store's own with one of them on
+    it is not deleted."""
     departments: list[str]
+    payment_types: list[str]
     register_fills: bool
 
 

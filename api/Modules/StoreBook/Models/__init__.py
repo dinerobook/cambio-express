@@ -455,10 +455,13 @@ class StoreBookLine(Base):
       for a ``default_off`` line (EBT, House account and Loyalty rewards
       while no payment type number is on them; ``lines._starts_off``).
 
-    A hidden line still counts, and a day that holds money on it still
-    shows it: hiding is about an empty box, never about hiding money.
-    A hidden worked-out line holds no money of its own: it stops
-    counting on every open day, and a locked day keeps it.
+    ``hidden`` on a built-in line is off; on the store's own it is
+    deleted, the row kept for the days that have money on it (owner,
+    2026-12-30; ``lines.delete_line``, ``lines.deleted_lines``). Both
+    still count, and a day that holds money on one still shows it: it is
+    about an empty box, never about hiding money. A worked-out line holds
+    no money of its own: deleted, it stops counting on every open day,
+    and a locked day keeps it.
     """
 
     __tablename__ = "retail_store_book_line"
@@ -469,7 +472,7 @@ class StoreBookLine(Base):
     builtin_key = Column(String(40), nullable=True)
     name        = Column(String(40), nullable=True)
     column      = Column(String(10), nullable=True)
-    # Shown or not. For a built-in line the row exists only when the
+    # Off, or deleted. For a built-in line the row exists only when the
     # store chose something other than the line's default
     # (``lines._starts_off``).
     hidden      = Column(Boolean, nullable=False, default=False, server_default=false())

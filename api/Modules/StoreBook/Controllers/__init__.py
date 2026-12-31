@@ -62,7 +62,7 @@ from api.Modules.StoreBook.Services.payment_types import (
     first_answers, kinds, save_payment_types,
 )
 from api.Modules.StoreBook.Services.lines import (
-    LineNotFound, add_line, delete_line, layout_for, lines_overview,
+    LineNotFound, add_line, bring_back, delete_line, layout_for, lines_overview,
     own_values, update_line,
 )
 from api.Modules.StoreBook.Services.day_transactions import (
@@ -345,11 +345,16 @@ def _lines_payload(db: Session, store_id: int) -> StoreBookLinesResponse:
         for key in {dept["line"], dept["discount_line"], dept["refund_line"]}:
             if key:
                 names.setdefault(key, []).append(dept["name"])
+    payments: dict[str, list[str]] = {}
+    for pay in chart["payment_types"] if chart else []:
+        if pay["line"]:
+            payments.setdefault(pay["line"], []).append(pay["name"] or pay["code"])
     filled = {row["line"] for row in chart["fixed"]} if chart else set()
     return StoreBookLinesResponse(
         lines=[
             StoreBookSheetLine(
                 **row, departments=names.get(row["key"], []),
+                payment_types=payments.get(row["key"], []),
                 register_fills=row["key"] in filled,
             )
             for row in lines_overview(db, store_id)
@@ -381,12 +386,17 @@ def storebook_line_add_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> StoreBookLinesResponse:
-    """Add a line of the store's own to a column of its daily book."""
+    """Add a line of the store's own to a column of its daily book. A
+    name deleted there comes back as it was, with its days."""
     store_id = resolve_store_scope(claims)
     require_permission(claims, "custom_fields", "update")
     try:
         check_line_name(db, store_id, body.name, column=body.column)
-        line = add_line(
+        back = bring_back(
+            db, store_id, name=body.name, column=body.column,
+            user_id=int(claims["sub"]),
+        )
+        line = back or add_line(
             db, store_id, name=body.name, column=body.column,
             user_id=int(claims["sub"]), code=body.code,
             category=body.category, in_total=body.in_total,
@@ -398,7 +408,8 @@ def storebook_line_add_route(
         raise HTTPException(status_code=422, detail=str(exc))
     _audit_lines(
         db, claims, store_id,
-        f"added the daily book line {line.name!r} ({line.column}, "
+        f"{'brought back' if back else 'added'} the daily book line "
+        f"{line.name!r} ({line.column}, "
         f"{line.code}, {line.source}"
         + (f": {line.formula}" if line.formula else "")
         + (f": {line.carry_from}" if line.carry_from else "") + ")",
@@ -434,8 +445,8 @@ def storebook_line_update_route(
     claims: dict[str, Any] = Depends(get_principal),
 ) -> StoreBookLinesResponse:
     """Change the store's own line (name, code, category, column, in
-    the total, formula or carried figure), or hide / show any line. A
-    formula that does not work out is a 422 saying why."""
+    the total, formula or carried figure), or switch a built-in one off
+    or on. A formula that does not work out is a 422 saying why."""
     store_id = resolve_store_scope(claims)
     require_permission(claims, "custom_fields", "update")
     try:
@@ -468,13 +479,15 @@ def storebook_line_delete_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> StoreBookLinesResponse:
-    """Delete a line of the store's own that nothing uses yet. A line
-    with money, a register figure or a department on it is refused
-    (409): hide it instead."""
+    """Delete a line of the store's own. The days that have money on it
+    keep it. One a department or a payment type is on is refused (409),
+    naming them."""
     store_id = resolve_store_scope(claims)
     require_permission(claims, "custom_fields", "delete")
+    # Nobody puts a department on it meanwhile.
+    lock_store(db, store_id)
     try:
-        name = delete_line(db, store_id, key)
+        name = delete_line(db, store_id, key, user_id=int(claims["sub"]))
     except LineNotFound as exc:
         db.rollback()
         raise HTTPException(status_code=404, detail=str(exc))

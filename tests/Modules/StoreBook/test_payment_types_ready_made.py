@@ -272,9 +272,11 @@ def test_a_number_that_leaves_a_line_is_no_news_for_an_old_day():
 def test_an_own_line_named_ebt_from_before_is_not_doubled():
     """Typed by hand until the register's day close was switched on: the
     built-in EBT stays off and the day names its money, till the store's
-    own is off or gone."""
-    from api.Modules.StoreBook.Services import StoreBookError
-    from api.Modules.StoreBook.Services.lines import add_line
+    own is deleted."""
+    from api.Modules.StoreBook.Services import (
+        StoreBookError, get_or_create_entry, set_cents,
+    )
+    from api.Modules.StoreBook.Services.lines import add_line, delete_line
     from api.Modules.StoreBook.Services.payment_types import check_line_name
     with db_session():
         sid = _new_store("rm-own-ebt")
@@ -287,16 +289,21 @@ def test_an_own_line_named_ebt_from_before_is_not_doubled():
         assert "ebt" not in figures.values
         assert [(i.kind, i.code, i.amount_cents) for i in figures.unplaced] == [
             ("line", "ebt", EBT_CENTS)]
-        # Never both: the page's switch says which one is on.
-        with pytest.raises(StoreBookError, match="is on already"):
+        # Never both: the page's switch says what to do first.
+        with pytest.raises(StoreBookError, match="Your store has added a field"):
             check_line_name(db.session, sid, key="ebt", switch_on=True)
-        # Its own one off, or gone: filled.
+        # Its own one deleted, with money on an old day or without: filled.
         key = f"line:{own.id}"
-        update_line(db.session, sid, key, hidden=True, user_id=None)
+        old = get_or_create_entry(db.session, sid, DAY - timedelta(days=9))
+        set_cents(old, key, 500)
+        db.session.commit()
+        delete_line(db.session, sid, key)
         assert register_day(db.session, sid, DAY).values["ebt"] == EBT_CENTS
         update_line(db.session, sid, key, hidden=False, user_id=None)
         assert "ebt" not in register_day(db.session, sid, DAY).values
-        db.session.delete(own)
+        set_cents(old, key, 0)
+        db.session.commit()
+        delete_line(db.session, sid, key)
         db.session.commit()
         assert register_day(db.session, sid, DAY).values["ebt"] == EBT_CENTS
         # One of that name in In is other money.

@@ -174,7 +174,7 @@ def test_a_line_with_a_payment_type_on_it_cannot_be_deleted():
     with db_session():
         sid = _store("pa-inuse")
         _save(sid, ("6", "own", "Coupon"))
-        with pytest.raises(StoreBookError, match="payment type"):
+        with pytest.raises(StoreBookError, match="Payment types on 'Coupon': Coupon"):
             delete_line(db.session, sid, _row(sid, "6").line)
 
 
@@ -461,13 +461,13 @@ def test_a_spelling_put_right_keeps_the_money_on_one_line():
         assert _names(other) == ["Coupon", "Coupon payments"]
 
 
-def test_a_line_switched_on_again_is_in_the_log():
+def test_a_line_that_comes_back_is_in_the_log():
     with db_session():
         sid = _store("pa-log")
         line = add_line(db.session, sid, name="DoorDash", column="tenders",
                         user_id=None)
         line.hidden = True
-        assert "daily book line 'DoorDash': on" in _save(
+        assert "daily book line 'DoorDash': brought back" in _save(
             sid, ("55", "own", "DoorDash"))
 
 

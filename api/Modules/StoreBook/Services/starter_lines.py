@@ -5,7 +5,7 @@ store wala bhi sub kar paye": the superadmin keeps ONE list of lines
 in three levels (``StarterLine``: System → Starting lines). "Add
 field" on a store's Chart of accounts → Custom fields offers the ones
 of that column it does not have yet; a press fills in the form, and
-what is saved is the store's own line, to rename, switch off or delete
+what is saved is the store's own line, to rename or delete
 (``lines.add_line``).
 
 * Nothing is added to a store by itself, and changing the list changes
@@ -89,8 +89,12 @@ def ready_for_store(
     db: Session, store_id: int, *, register: bool,
 ) -> list[StarterLine]:
     """The ready-made lines this store may still add: none it has a line
-    of that name for, and with a ``register`` none its departments make."""
-    names = {_key(str(line.name)) for line in own_lines(db, store_id)}
+    of that name for (one it deleted is offered again), and with a
+    ``register`` none its departments make."""
+    names = {
+        _key(str(line.name)) for line in own_lines(db, store_id)
+        if not line.hidden
+    }
     return [
         r for r in list_starters(db)
         if _key(str(r.name)) not in names and str(r.column) in SIDES

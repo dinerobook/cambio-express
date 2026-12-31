@@ -538,7 +538,7 @@ def overview(db: Session, store_id: int) -> dict[str, Any]:
     goes now and by default, what it sold on the latest day close,
     and what that close puts on the sheet with the saved choices."""
     # Imported here: ``register_day`` reads this module's targets.
-    from api.Modules.StoreBook.Services.lines import off_lines
+    from api.Modules.StoreBook.Services.lines import deleted_lines, off_lines
     from api.Modules.StoreBook.Services.payment_types import (
         numbers_by_line, payment_type_rows,
     )
@@ -636,8 +636,9 @@ def overview(db: Session, store_id: int) -> dict[str, Any]:
         {"line": line, "source": "day_close", "detail": ""}
         for line in REGISTER_EXTRAS if line not in off
     ]
+    deleted = deleted_lines(db, store_id)
     return {
-        "targets": store_targets(db, store_id),
+        "targets": [t for t in store_targets(db, store_id) if t not in deleted],
         "departments": rows,
         "fixed": fixed,
         "last_close": last_close,

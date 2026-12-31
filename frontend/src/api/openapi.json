@@ -28986,7 +28986,7 @@
       },
       "StoreBookLineRow": {
         "additionalProperties": false,
-        "description": "One line of the store's daily book on the setup page.\n\n`key` is a built-in line's key or `line:<id>` for one the store\nadded (`custom`). `section` is the sheet section it sits in\n(`store_lines` for the store's own). A hidden line is off the day\npage unless a day holds money or a register figure on it, and the\nregister never fills a built-in line that is off.\n`in_use` says whether the store's own line can still be deleted\n(always true for a built-in one). `always_on`: it cannot be\nswitched off. `in_total` false: shown, never added into its\ncolumn. `type_key`: the department type the line was made for;\n`type_payout`: it is that type's payout line (its negative\ndepartments).\n\nThe chart of accounts: `code` is what a formula names the line by\n(a built-in line's key in capitals), `category` what kind of money\nit holds, `source` where its figure comes from (`entry`: typed or\nits departments; `formula`; `carry`: `carry_from`'s figure on the\nday before). `used_by` names a line whose formula uses this one\n(then it cannot be deleted or lose its code). Column `hidden` is on\nno column of the cash count.",
+        "description": "One line of the store's daily book on the setup page.\n\n`key` is a built-in line's key or `line:<id>` for one the store\nadded (`custom`). `section` is the sheet section it sits in\n(`store_lines` for the store's own). `hidden`: a built-in line that\nis off (the register never fills it), or one of the store's own that\nwas deleted; a day that holds money or a register figure on it still\nshows it. `in_use`: the store's own line has money, a register\nfigure, a department or a payment type on it (always true for a\nbuilt-in one). `always_on`: it cannot be\nswitched off. `in_total` false: shown, never added into its\ncolumn. `type_key`: the department type the line was made for;\n`type_payout`: it is that type's payout line (its negative\ndepartments).\n\nThe chart of accounts: `code` is what a formula names the line by\n(a built-in line's key in capitals), `category` what kind of money\nit holds, `source` where its figure comes from (`entry`: typed or\nits departments; `formula`; `carry`: `carry_from`'s figure on the\nday before). `used_by` names a line whose formula uses this one\n(then it cannot be deleted or lose its code). Column `hidden` is on\nno column of the cash count.",
         "properties": {
           "always_on": {
             "title": "Always On",
@@ -29129,7 +29129,7 @@
       },
       "StoreBookLineUpdateRequest": {
         "additionalProperties": false,
-        "description": "Change the store's own line (name and account), or hide / show\nany line. A field left out is left alone.",
+        "description": "Change the store's own line (name and account), or switch a\nbuilt-in one off or on (`hidden`; false on a deleted line of the\nstore's own brings it back, true on one is refused). A field left out\nis left alone.",
         "properties": {
           "carry_from": {
             "anyOf": [
@@ -29748,7 +29748,7 @@
       },
       "StoreBookSheetLine": {
         "additionalProperties": false,
-        "description": "A line with what the register puts on it: the departments\n(their discounts and refunds too) and its own totals.",
+        "description": "A line with what the register puts on it: the departments\n(their discounts and refunds too), the payment types and its own\ntotals. Named, because a line of the store's own with one of them on\nit is not deleted.",
         "properties": {
           "always_on": {
             "title": "Always On",
@@ -29834,6 +29834,13 @@
             "title": "Name",
             "type": "string"
           },
+          "payment_types": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Payment Types",
+            "type": "array"
+          },
           "register_fills": {
             "title": "Register Fills",
             "type": "boolean"
@@ -29897,6 +29904,7 @@
           "carry_from",
           "used_by",
           "departments",
+          "payment_types",
           "register_fills"
         ],
         "title": "StoreBookSheetLine",
@@ -67234,7 +67242,7 @@
         ]
       },
       "post": {
-        "description": "Add a line of the store's own to a column of its daily book.",
+        "description": "Add a line of the store's own to a column of its daily book. A\nname deleted there comes back as it was, with its days.",
         "operationId": "storebook_line_add_route_storebook_lines_post",
         "parameters": [
           {
@@ -67310,7 +67318,7 @@
     },
     "/storebook/lines/{key}": {
       "delete": {
-        "description": "Delete a line of the store's own that nothing uses yet. A line\nwith money, a register figure or a department on it is refused\n(409): hide it instead.",
+        "description": "Delete a line of the store's own. The days that have money on it\nkeep it. One a department or a payment type is on is refused (409),\nnaming them.",
         "operationId": "storebook_line_delete_route_storebook_lines__key__delete",
         "parameters": [
           {
@@ -67386,7 +67394,7 @@
         ]
       },
       "patch": {
-        "description": "Change the store's own line (name, code, category, column, in\nthe total, formula or carried figure), or hide / show any line. A\nformula that does not work out is a 422 saying why.",
+        "description": "Change the store's own line (name, code, category, column, in\nthe total, formula or carried figure), or switch a built-in one off\nor on. A formula that does not work out is a 422 saying why.",
         "operationId": "storebook_line_update_route_storebook_lines__key__patch",
         "parameters": [
           {

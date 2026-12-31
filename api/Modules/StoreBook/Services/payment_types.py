@@ -324,6 +324,11 @@ _ON_ALREADY = (
     "A field named {name!r} is on already. Switch that one off first: "
     "Chart of accounts, Custom fields."
 )
+# The store's own is the one in the way: it has no switch.
+_OWN_THERE = (
+    "Your store has added a field named {name!r}. Delete it or give it "
+    "another name first: Chart of accounts, Custom fields."
+)
 
 
 def shown_built_in(db: Session, store_id: int, column: str | None) -> dict[str, str]:
@@ -347,8 +352,9 @@ def check_line_name(
     fills. On the other side it is other money (a customer paying a house
     account). Asked when a person adds a line (``name``, ``column``) or
     changes the line ``key``: another name, another side, or
-    ``switch_on``, a built-in one too. Two that were there before stay,
-    until one of them is changed."""
+    a deleted one that comes back; or switches a built-in one on
+    (``switch_on``). Two that were there before stay, until one of them is
+    changed."""
     from api.Modules.StoreBook.Services.lines import (
         off_lines, own_lines, own_names,
     )
@@ -356,7 +362,7 @@ def check_line_name(
         if switch_on and key in off_lines(db, store_id) and (
             LINE_LABELS[key].lower() in own_names(db, store_id, FIELD_COLUMN[key])
         ):
-            raise StoreBookError(_ON_ALREADY.format(name=LINE_LABELS[key]))
+            raise StoreBookError(_OWN_THERE.format(name=LINE_LABELS[key]))
         return
     line = next(
         (x for x in own_lines(db, store_id) if line_key(int(x.id)) == key), None,
@@ -365,7 +371,7 @@ def check_line_name(
     wanted = _clean(name).lower() if name is not None else was
     side = column or (line.column if line is not None else None)
     same = line is not None and wanted == was and side == line.column
-    if same and not (switch_on and line is not None and line.hidden):
+    if same and line is not None and not line.hidden:
         return
     label = shown_built_in(db, store_id, side).get(str(wanted or ""))
     if label is not None:
@@ -394,7 +400,10 @@ def _line_called(
 def _free_name(
     db: Session, store_id: int, lines: list[StoreBookLine], name: str,
 ) -> str:
-    names = {str(x.name or "").lower() for x in lines}
+    names = {
+        str(x.name or "").lower() for x in lines
+        if not x.hidden or x.column == "tenders"
+    }
     names |= set(shown_built_in(db, store_id, "tenders"))
     return _line_name(name, taken=_line_name(name).lower() in names)
 
@@ -407,7 +416,7 @@ def _own_line(
     new one. And what was done, in words (None: nothing)."""
     from api.Modules.StoreBook.Services.lines import add_line, own_lines
     lines = own_lines(db, store_id)
-    # One that is off stays off beside a built-in line of its name.
+    # A deleted one stays deleted beside a built-in line of its name.
     shown = shown_built_in(db, store_id, "tenders")
     line = _line_called(
         [x for x in lines if not (x.hidden and str(x.name or "").lower() in shown)],
@@ -417,7 +426,7 @@ def _own_line(
         if not line.hidden:
             return line, None
         line.hidden = False
-        return line, f"daily book line {line.name!r}: on"
+        return line, f"daily book line {line.name!r}: brought back"
     line = add_line(
         db, store_id, name=_free_name(db, store_id, lines, name), column="tenders",
         user_id=user_id,
@@ -571,7 +580,7 @@ def save_payment_types(
     # store had switched off: the register never fills a line that is
     # off, so its money would otherwise go on no line. Not beside one of
     # the store's own of that name (the same money typed there): then the
-    # day names it, until the store's own is off (``_starts_off``).
+    # day names it, until the store's own is gone (``_starts_off``).
     typed = own_names(db, store_id, "tenders")
     for line in sorted(switched_on & off):
         if LINE_LABELS[line].lower() in typed:

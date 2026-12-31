@@ -83,7 +83,7 @@ def _side_line(
             or said not in names and only_on_it(db, store_id, x, dept)
         )
 
-    # One that is off stays off beside a built-in line of its name.
+    # A deleted one stays deleted beside a built-in line of its name.
     built_in = set(shown_built_in(db, store_id, column))
     mine = [
         x for x in takes if its(x)
@@ -98,8 +98,11 @@ def _side_line(
     ]
     for line in [*alone, *mine]:
         if line.column == column:
+            back = bool(line.hidden)
             line.hidden = False
-            return line, None
+            return line, (
+                f"daily book line {line.name!r}: brought back" if back else None
+            )
     for line in mine:
         if line_key(int(line.id)) == here and not line.type_key and (
             only_on_it(db, store_id, line, dept)
@@ -109,7 +112,7 @@ def _side_line(
             db.flush()
             return line, f"daily book line {line.name!r} moved to {column}"
     line = add_line(
-        db, store_id, name=_free_name(lines, name, built_in),
+        db, store_id, name=_free_name(lines, name, column, built_in),
         column=column, user_id=user_id,
         # What the money is: tickets sold are not the store's sales.
         category=category,
@@ -123,11 +126,14 @@ def _line_name(name: object) -> str:
 
 
 def _free_name(
-    lines: list[StoreBookLine], name: str, built_in: set[str],
+    lines: list[StoreBookLine], name: str, column: str, built_in: set[str],
 ) -> str:
-    """``name``, or "Coupons 2" when a line has it already, or one of
-    the built-in ones shown on its side."""
-    taken = {str(x.name or "").lower() for x in lines} | built_in
+    """``name``, or "Coupons 2" when a line has it already (a deleted
+    one: only on that side), or one of the built-in ones shown there."""
+    taken = {
+        str(x.name or "").lower() for x in lines
+        if not x.hidden or x.column == column
+    } | built_in
     free, n = name, 2
     while free.lower() in taken:
         free = f"{name[:NAME_MAX - len(f' {n}')]} {n}"
@@ -159,6 +165,7 @@ def follow_name(db: Session, dept: Department, was: str) -> None:
         ):
             line.name = _free_name(
                 [x for x in lines if x is not line], _line_name(dept.name),
+                str(line.column),
                 set(shown_built_in(db, store_id, str(line.column))),
             )
     db.flush()
@@ -291,7 +298,26 @@ def place_departments(
             }
         _fit(db, store_id, change)
         ready.append(change)
+    made += _back_in_use(db, store_id, ready)
     return made + save_changes(db, store_id, ready, user_id=user_id)
+
+
+def _back_in_use(
+    db: Session, store_id: int, changes: list[dict[str, Any]],
+) -> list[str]:
+    """A deleted line that a department, its discounts or its refunds are
+    put on (a page open since before it was deleted) is in use again."""
+    named = {
+        line_id_of(str(change.get(where) or "")) for change in changes
+        for where in ("line", "discount_line", "refund_line")
+    } - {None}
+    back = db.query(StoreBookLine).filter(
+        StoreBookLine.store_id == store_id, StoreBookLine.id.in_(named),
+        StoreBookLine.builtin_key.is_(None), StoreBookLine.hidden.is_(True),
+    ).all() if named else []
+    for line in back:
+        line.hidden = False
+    return [f"daily book line {line.name!r}: brought back" for line in back]
 
 
 def _fit(db: Session, store_id: int, change: dict[str, Any]) -> None:

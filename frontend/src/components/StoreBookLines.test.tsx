@@ -13,7 +13,9 @@ import { signInAs } from "../test/renderRoute";
 
 // Chart of accounts → Custom fields (owner, 2026-12-29): a card for In
 // and one for Out, "Add field" over them (where it goes, a name and one
-// question, never a code or a category), "Edit fields" on each.
+// question, never a code or a category), "Edit fields" on each: its own
+// fields are renamed or deleted, a built-in one has a switch (owner,
+// 2026-12-30). A deleted one that has money on old days is `hidden`.
 
 const URL = "/api/v2/storebook/lines";
 
@@ -23,7 +25,7 @@ function line(over: Record<string, unknown>) {
     hidden: false, in_use: false, always_on: false, in_total: true,
     type_key: null, type_payout: false, code: "X", category: "tender",
     source: "entry", formula: null, carry_from: null, used_by: null,
-    departments: [], register_fills: false, ...over,
+    departments: [], payment_types: [], register_fills: false, ...over,
   };
 }
 const builtIn = { custom: false, in_use: true };
@@ -85,32 +87,23 @@ afterEach(() => { vi.unstubAllGlobals(); setLanguage("en"); });
 describe("two of one name", () => {
   // The store's own is called as this person reads the built-in one;
   // the server compares the English name alone.
-  it.each([
-    ["the built-in one goes on", "house_account", "line:9"],
-    ["the store's own goes on", "line:9", "house_account"],
-  ])("are not on together: %s", async (_what, off, on) => {
+  it("are not on together", async () => {
     setLanguage("es");
     const name = storeBookLabel("house_account", "House account");
     expect(name).not.toBe("House account");
     const calls = open({ [`GET ${URL}`]: { body: { ready: [], lines: [
-      line({ key: "house_account", name: "House account", custom: false }),
+      line({ key: "house_account", name: "House account", custom: false, hidden: true }),
       line({ key: "line:9", name }),
-    ].map((l) => ({ ...l, hidden: l.key === off })) } } });
+    ] } } });
     const out = within(await screen.findByRole("group", { name: "Salidas" }));
     await userEvent.click(out.getByRole("button", { name: /Editar/ }));
     const dialog = within(await screen.findByRole("dialog"));
-    const switches = dialog.getAllByRole<HTMLInputElement>("switch");
-    await userEvent.click(switches.find((s) => !s.checked)!);
+    await userEvent.click(dialog.getByRole("switch"));
     const said = await dialog.findByRole("alert");
-    expect(said).toHaveTextContent(`Ya hay un campo llamado ${name} en el libro diario`);
+    expect(said).toHaveTextContent(`Su tienda agregó un campo llamado ${name}. Elimínelo`);
     // Brought into sight: the list may be scrolled down.
     await waitFor(() => expect(said.parentElement).toHaveFocus());
     expect(calls.filter((c) => c.method === "PATCH")).toHaveLength(0);
-    // The other one goes off as before.
-    await userEvent.click(switches.find((s) => s.checked)!);
-    await waitFor(() => expect(
-      callsTo(calls, `PATCH ${URL}/${encodeURIComponent(on)}`)[0].body,
-    ).toEqual({ hidden: true }));
   });
 });
 
@@ -130,9 +123,15 @@ describe("the two cards", () => {
     const outCard = await card("Out");
     expect(within(outCard.getByText("Rent paid").closest("li")!)
       .getByText("Expense on the Retail P&L")).toBeInTheDocument();
-    // Built-in ones that are on; an old one on neither card, off.
+    // Built-in ones that are on; a deleted one is nowhere.
     expect(outCard.getByText("Already there: Cards, Closing cash")).toBeInTheDocument();
-    expect(outCard.getByText("Switched off: Old deposit")).toBeInTheDocument();
+    expect(screen.queryByText(/Old deposit/)).toBeNull();
+  });
+
+  it("a card whose only field was deleted has none", async () => {
+    open({ [`GET ${URL}`]: { body: { ready: [], lines: [
+      line({ key: "line:7", name: "Rent paid", hidden: true, in_use: true })] } } });
+    expect((await card("Out")).getByText("No fields yet")).toBeInTheDocument();
   });
 
   it("a typed field that is not counted says so", async () => {
@@ -295,12 +294,17 @@ describe("Add field", () => {
     await waitFor(() => expect(callsTo(calls, `POST ${URL}`)).toHaveLength(1));
   });
 
-  it("a field switched off before comes back instead of a second one", async () => {
+  it("a deleted field comes back instead of a second one", async () => {
     const calls = open({ [`GET ${URL}`]: { body: {
       ...ALL, lines: LINES.map((l) => (l.key === "line:7" ? { ...l, hidden: true } : l)),
     } } });
     const dialog = await add(OUT);
     await userEvent.type(dialog.getByLabelText(/^Name/), "rent  PAID");
+    expect(dialog.getByText(/had this field before\. It comes back/)).toBeInTheDocument();
+    // On the other card it would be a field of its own.
+    await userEvent.click(dialog.getByRole("button", { name: IN }));
+    expect(dialog.queryByText(/It comes back/)).toBeNull();
+    await userEvent.click(dialog.getByRole("button", { name: OUT }));
     // It was an expense: the box starts so, and its old months stay.
     expect(dialog.getByRole("checkbox")).toBeChecked();
     expect(dialog.queryByText("This changes the months before too.")).toBeNull();
@@ -324,7 +328,7 @@ describe("Add field", () => {
       .toEqual({ hidden: false, category: "tender" }));
   });
 
-  it("one the register fills comes back as it was, and nothing is asked", async () => {
+  it("one made for a department type comes back as it was, and nothing is asked", async () => {
     const calls = open({ [`GET ${URL}`]: { body: {
       ...ALL, lines: LINES.map((l) => (l.key === "line:6" ? { ...l, hidden: true } : l)),
     } } });
@@ -352,7 +356,7 @@ describe("Edit fields", () => {
     const calls = open();
     const dialog = await press("Edit fields: Out");
     expect(dialog.getAllByRole("listitem").map((li) => li.querySelector("span span")?.textContent))
-      .toEqual(["Rent paid", "Lotto PO", "Old deposit", "Cards", "Safe drop", "Closing cash"]);
+      .toEqual(["Rent paid", "Lotto PO", "Cards", "Safe drop", "Closing cash"]);
     expect(dialog.queryByText("Taxable")).toBeNull();
     expect(dialog.getByText("Always on")).toBeInTheDocument();
     expect(dialog.queryByRole("switch", { name: "Closing cash on the Daily book" })).toBeNull();
@@ -362,14 +366,22 @@ describe("Edit fields", () => {
       .toEqual({ hidden: false }));
   });
 
-  it("asks before a field the register fills goes off, naming its departments", async () => {
-    const calls = open();
+  it("only the built-in ones have a switch", async () => {
+    open();
     const dialog = await press("Edit fields: Out");
-    await userEvent.click(dialog.getByRole("switch", { name: "Lotto PO on the Daily book" }));
-    expect(await screen.findByText(/Lotto PO, Scratch PO/)).toBeInTheDocument();
-    expect(callsTo(calls, `PATCH ${URL}/line%3A8`)).toHaveLength(0);
+    expect(dialog.getAllByRole("switch").map((s) => s.getAttribute("aria-label")))
+      .toEqual(["Cards on the Daily book", "Safe drop on the Daily book"]);
+  });
+
+  it("asks before a built-in field the register fills goes off, naming its departments", async () => {
+    const calls = open({ [`GET ${URL}`]: { body: { ...ALL, lines: LINES.map((l) => (
+      l.key === "cards" ? { ...l, departments: ["Card fees", "Gift cards"] } : l)) } } });
+    const dialog = await press("Edit fields: Out");
+    await userEvent.click(dialog.getByRole("switch", { name: "Cards on the Daily book" }));
+    expect(await screen.findByText(/Card fees, Gift cards/)).toBeInTheDocument();
+    expect(callsTo(calls, `PATCH ${URL}/cards`)).toHaveLength(0);
     await userEvent.click(screen.getByRole("button", { name: "Switch off" }));
-    await waitFor(() => expect(callsTo(calls, `PATCH ${URL}/line%3A8`)[0].body)
+    await waitFor(() => expect(callsTo(calls, `PATCH ${URL}/cards`)[0].body)
       .toEqual({ hidden: true }));
   });
 
@@ -396,7 +408,7 @@ describe("Edit fields", () => {
     expect(await screen.findByText("Switch off a field your store does not use.")).toBeInTheDocument();
   });
 
-  it("deletes only an unused field, and only with the Delete box", async () => {
+  it("deletes only with the Delete box", async () => {
     const calls = open();
     const first = await press("Edit fields: Out");
     expect(first.queryByRole("button", { name: "Delete" })).toBeNull();
@@ -404,17 +416,60 @@ describe("Edit fields", () => {
 
     signInAs({ also: ["custom_fields.update", "custom_fields.delete"] });
     const dialog = await press("Edit fields: Out");
-    // Two of its own are unused; Lotto PO holds departments.
+    // Every field of its own, whatever is on it.
     expect(dialog.getAllByRole("button", { name: "Delete" })).toHaveLength(2);
     await userEvent.click(dialog.getAllByRole("button", { name: "Delete" })[0]);
-    expect(await screen.findByText("Delete Rent paid?")).toBeInTheDocument();
-    await userEvent.click(screen.getAllByRole("button", { name: "Delete" }).at(-1)!);
+    const asks = within(await screen.findByRole("dialog", { name: "Delete Rent paid?" }));
+    expect(asks.getByText("Nothing is on it yet, so no figure is lost.")).toBeInTheDocument();
+    await userEvent.click(asks.getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(callsTo(calls, `DELETE ${URL}/line%3A7`)).toHaveLength(1));
+    expect(await screen.findByText("Rent paid deleted.")).toBeInTheDocument();
+  });
+
+  it("says the past days keep it when a field with money is deleted", async () => {
+    signInAs({ also: ["custom_fields.update", "custom_fields.delete"] });
+    open({ [`GET ${URL}`]: { body: { ...ALL, lines: LINES.map((l) => (
+      l.key === "line:7" ? { ...l, in_use: true } : l)) } } });
+    const dialog = await press("Edit fields: Out");
+    await userEvent.click(dialog.getAllByRole("button", { name: "Delete" })[0]);
+    const asks = within(await screen.findByRole("dialog", { name: "Delete Rent paid?" }));
+    expect(asks.getByText(/the days that have money on it, and the Retail P&L, keep it/))
+      .toBeInTheDocument();
+  });
+
+  describe.each([
+    ["departments", {}, "Departments on 'Lotto PO': Lotto PO, Scratch PO. Put them somewhere else first: Chart of accounts, Departments."],
+    ["payment types", { departments: [], payment_types: ["Gift card"] }, "Payment types on 'Lotto PO': Gift card. Put them"],
+    ["a formula", { departments: [], used_by: "Half" }, "'Half' uses 'Lotto PO' in its formula"],
+  ])("with %s on it", (_what, over, said) => it("a field the register fills says what is on it and is not deleted", async () => {
+    signInAs({ also: ["custom_fields.update", "custom_fields.delete"] });
+    const calls = open({ [`GET ${URL}`]: { body: { ...ALL, lines: LINES.map((l) => (
+      l.key === "line:8" ? { ...l, ...over } : l)) } } });
+    const dialog = await press("Edit fields: Out");
+    await userEvent.click(dialog.getAllByRole("button", { name: "Delete" })[1]);
+    expect(await dialog.findByRole("alert")).toHaveTextContent(said);
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+    expect(calls.filter((c) => c.method === "DELETE")).toHaveLength(0);
+  }));
+
+  it("the server's no to a delete is said in Spanish too", async () => {
+    setLanguage("es");
+    signInAs({ also: ["custom_fields.update", "custom_fields.delete"] });
+    open({ [`DELETE ${URL}/*`]: { status: 409, body: { detail:
+      "Departments on 'Rent paid': Bait, Air. Put them somewhere else first: Chart of accounts, "
+      + "Departments. That tab is there while the register fills this store's Daily book." } } });
+    const dialog = await press("Editar campos: Salidas");
+    await userEvent.click(dialog.getAllByRole("button", { name: "Eliminar" })[0]);
+    const asks = within(await screen.findByRole("dialog", { name: "¿Eliminar Rent paid?" }));
+    await userEvent.click(asks.getByRole("button", { name: "Eliminar" }));
+    expect(await dialog.findByRole("alert")).toHaveTextContent(
+      "Departamentos en Rent paid: Bait, Air. Primero póngalos en otro lugar");
   });
 });
 
 it("the Custom fields tab and its popups read in Spanish", async () => {
   setLanguage("es");
+  signInAs({ also: ["custom_fields.update", "custom_fields.delete"] });
   open();
   expect(await screen.findByText("Dinero que entra")).toBeInTheDocument();
   expect(englishLeftovers(document.body, ["sbLines."])).toEqual([]);

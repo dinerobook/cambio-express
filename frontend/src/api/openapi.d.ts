@@ -6643,7 +6643,8 @@ export interface paths {
         put?: never;
         /**
          * Storebook Line Add Route
-         * @description Add a line of the store's own to a column of its daily book.
+         * @description Add a line of the store's own to a column of its daily book. A
+         *     name deleted there comes back as it was, with its days.
          */
         post: operations["storebook_line_add_route_storebook_lines_post"];
         delete?: never;
@@ -6664,9 +6665,9 @@ export interface paths {
         post?: never;
         /**
          * Storebook Line Delete Route
-         * @description Delete a line of the store's own that nothing uses yet. A line
-         *     with money, a register figure or a department on it is refused
-         *     (409): hide it instead.
+         * @description Delete a line of the store's own. The days that have money on it
+         *     keep it. One a department or a payment type is on is refused (409),
+         *     naming them.
          */
         delete: operations["storebook_line_delete_route_storebook_lines__key__delete"];
         options?: never;
@@ -6674,8 +6675,8 @@ export interface paths {
         /**
          * Storebook Line Update Route
          * @description Change the store's own line (name, code, category, column, in
-         *     the total, formula or carried figure), or hide / show any line. A
-         *     formula that does not work out is a 422 saying why.
+         *     the total, formula or carried figure), or switch a built-in one off
+         *     or on. A formula that does not work out is a 422 saying why.
          */
         patch: operations["storebook_line_update_route_storebook_lines__key__patch"];
         trace?: never;
@@ -21023,11 +21024,12 @@ export interface components {
          *
          *     `key` is a built-in line's key or `line:<id>` for one the store
          *     added (`custom`). `section` is the sheet section it sits in
-         *     (`store_lines` for the store's own). A hidden line is off the day
-         *     page unless a day holds money or a register figure on it, and the
-         *     register never fills a built-in line that is off.
-         *     `in_use` says whether the store's own line can still be deleted
-         *     (always true for a built-in one). `always_on`: it cannot be
+         *     (`store_lines` for the store's own). `hidden`: a built-in line that
+         *     is off (the register never fills it), or one of the store's own that
+         *     was deleted; a day that holds money or a register figure on it still
+         *     shows it. `in_use`: the store's own line has money, a register
+         *     figure, a department or a payment type on it (always true for a
+         *     built-in one). `always_on`: it cannot be
          *     switched off. `in_total` false: shown, never added into its
          *     column. `type_key`: the department type the line was made for;
          *     `type_payout`: it is that type's payout line (its negative
@@ -21088,8 +21090,10 @@ export interface components {
         };
         /**
          * StoreBookLineUpdateRequest
-         * @description Change the store's own line (name and account), or hide / show
-         *     any line. A field left out is left alone.
+         * @description Change the store's own line (name and account), or switch a
+         *     built-in one off or on (`hidden`; false on a deleted line of the
+         *     store's own brings it back, true on one is refused). A field left out
+         *     is left alone.
          */
         StoreBookLineUpdateRequest: {
             /** Carry From */
@@ -21310,7 +21314,9 @@ export interface components {
         /**
          * StoreBookSheetLine
          * @description A line with what the register puts on it: the departments
-         *     (their discounts and refunds too) and its own totals.
+         *     (their discounts and refunds too), the payment types and its own
+         *     totals. Named, because a line of the store's own with one of them on
+         *     it is not deleted.
          */
         StoreBookSheetLine: {
             /** Always On */
@@ -21345,6 +21351,8 @@ export interface components {
             key: string;
             /** Name */
             name: string;
+            /** Payment Types */
+            payment_types: string[];
             /** Register Fills */
             register_fills: boolean;
             /** Section */
