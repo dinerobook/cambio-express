@@ -8,7 +8,7 @@ calendar. NULL = none, exactly as before. Additive.
 Idempotent. A migration never imports application code.
 
 Revision ID: a6d4f1c8e3b7
-Revises: c3f9e1b7d5a2
+Revises: d9f3b7c1e5a8
 Create Date: 2026-12-30 18:30:00.000000
 
 """
@@ -21,7 +21,7 @@ from sqlalchemy import inspect
 
 # revision identifiers, used by Alembic.
 revision: str = 'a6d4f1c8e3b7'
-down_revision: Union[str, None] = 'c3f9e1b7d5a2'
+down_revision: Union[str, None] = 'd9f3b7c1e5a8'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
