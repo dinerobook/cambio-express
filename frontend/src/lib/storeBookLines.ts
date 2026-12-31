@@ -19,7 +19,7 @@ export const OUT = "out";
 
 /** The departments nobody has said In, Out or "Don't show" for. */
 export function waitingDepartments(data: StoreBookAccounts) {
-  return data.departments.filter((d) => d.is_active && d.waiting);
+  return data.departments.filter((d) => d.waiting);
 }
 
 export function isLine(line: string): boolean {

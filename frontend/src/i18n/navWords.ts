@@ -48,7 +48,7 @@ export const NAV_WORDS_ES: Record<string, string> = {
   "MSB reports": "Reportes MSB",
   "Maintenance": "Mantenimiento",
   "Starting categories": "Categorías iniciales",
-  "Starting lines": "Líneas iniciales",
+  "Starting fields": "Campos iniciales",
   "Products": "Productos",
   "My activity": "Mi actividad",
   "Notifications": "Notificaciones",
@@ -172,8 +172,8 @@ export const NAV_DESCS_ES: Record<string, string> = {
     "El modo de mantenimiento y su mensaje.",
   "P&L categories a store can start with.":
     "Categorías de P&L con que puede empezar una tienda.",
-  "Ready-made Daily book lines for retail stores.":
-    "Líneas del libro diario ya listas para las tiendas.",
+  "Ready-made Daily book fields for retail stores.":
+    "Campos del libro diario ya listos para las tiendas.",
   "Names and sizes every store's scan fills in.":
     "Nombres y tamaños que se llenan al escanear en cualquier tienda.",
   "Banks a store can pick, with their rules.":

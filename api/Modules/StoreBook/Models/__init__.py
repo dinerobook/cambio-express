@@ -506,7 +506,7 @@ class StoreBookLine(Base):
 
 class StarterLine(Base):
     """One ready-made Daily book line, kept by the superadmin for every
-    store (System → Starting lines; owner, 2026-12-22). A store picks
+    store (System → Starting fields; owner, 2026-12-22). A store picks
     one in "Add field" (Chart of accounts → Custom fields) and gets it as its own
     ``StoreBookLine`` row, once: changing this list changes no store (``Services.starter_lines``)."""
 

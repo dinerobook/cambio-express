@@ -2,7 +2,7 @@
 
 "Super admin sub stores ke liye bana dega (basic to advance), phir
 store wala bhi sub kar paye": the superadmin keeps ONE list of lines
-in three levels (``StarterLine``: System → Starting lines). "Add
+in three levels (``StarterLine``: System → Starting fields). "Add
 field" on a store's Chart of accounts → Custom fields offers the ones
 of that column it does not have yet; a press fills in the form, and
 what is saved is the store's own line, to rename or delete
@@ -54,7 +54,7 @@ def _values(
     cleaned = clean_name(name)
     others = [r for r in list_starters(db) if r.id != but]
     if any(_key(r.name) == _key(cleaned) for r in others):
-        raise StoreBookError("The list already has a line with that name.")
+        raise StoreBookError("The list already has a field with that name.")
     if column not in SIDES:
         raise StoreBookError(f"Unknown column {column!r}.")
     category = category or COLUMN_CATEGORY[column]
@@ -103,7 +103,7 @@ def ready_for_store(
 
 
 def starter_fields(row: StarterLine) -> dict[str, Any]:
-    """A row as both pages read it (System → Starting lines, "Add
+    """A row as both pages read it (System → Starting fields, "Add
     field" on Chart of accounts → Custom fields)."""
     return dict(
         id=int(row.id), level=str(row.level), name=str(row.name),

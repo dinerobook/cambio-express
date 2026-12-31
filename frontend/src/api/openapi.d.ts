@@ -20771,8 +20771,6 @@ export interface components {
              * @enum {integer}
              */
             effect: 1 | -1;
-            /** Is Active */
-            is_active: boolean;
             /** Last Amount Cents */
             last_amount_cents: number | null;
             /** Last Discount Cents */

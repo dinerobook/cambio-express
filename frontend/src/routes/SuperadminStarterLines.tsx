@@ -15,7 +15,7 @@ import { PageCrumbs } from "../components/PageCrumbs";
 import { navWord } from "../i18n/navWords";
 import { t, useT } from "../i18n";
 
-// /superadmin/starter-lines — the ready-made Daily book lines (owner,
+// /superadmin/starter-lines — the ready-made Daily book fields (owner,
 // 2026-12-22: the superadmin prepares the Retail setup, basic to
 // advanced; each store takes what it needs and changes or adds the
 // rest itself). "Add field" on a store's Chart of accounts → Custom
@@ -99,7 +99,7 @@ export default function SuperadminStarterLines() {
     <PageShell>
       <PageCrumbs />
       <PageHeader
-        title={navWord("Starting lines")}
+        title={navWord("Starting fields")}
         tip={t("starterLine.subtitle")}
         actions={(
           <Button perm={`${PERM}.create`} onClick={() => setEditing("new")}>

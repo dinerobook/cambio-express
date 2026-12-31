@@ -478,7 +478,9 @@ def _dollars_or_none(cents: Any) -> float | None:
 
 def department_names(db: Session, store_id: int) -> dict[str, str]:
     """Register department number → the store's department name, for
-    every number a department holds."""
+    every number a department holds. One the store switched off while
+    that was possible (before 2026-12-10) is deleted: its number is not
+    set up."""
     return {
         str(m.merchandise_code): str(m.department.name or "")
         for m in (
@@ -486,7 +488,7 @@ def department_names(db: Session, store_id: int) -> dict[str, str]:
             .options(selectinload(PosMerchandiseMap.department))
             .filter(PosMerchandiseMap.store_id == store_id)
         )
-        if m.department is not None
+        if m.department is not None and m.department.is_active
     }
 
 

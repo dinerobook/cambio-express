@@ -237,3 +237,16 @@ karuga toh mein khud permission on kar k sub set kar duga"). They were
 | F33 | Two stores of one owner | Each has its own fields | `test_one_stores_fields_are_not_anothers` |
 | F34 | A field is added, changed, deleted, brought back | Each is in the store's log by name | `test_adding_changing_and_deleting_a_field_is_in_the_log` |
 | F35 | The store is purged | Its fields and their money go, another store's stay | `test_a_purged_store_leaves_no_field` |
+
+## A department switched off long ago
+
+Until 2026-12-10 a department was switched off, not deleted, and kept
+its register number. The owner, 2026-12-30: no "Inactive" anywhere, it
+is a deleted one.
+
+| # | What happens | What is right | Test |
+|---|---|---|---|
+| D1 | The Chart of accounts, Departments | Not listed, no "Inactive" mark | `test_every_department_is_listed_and_no_deleted_one` |
+| D2 | Transactions, Items, the Department filter | Its number reads as not set up, and is offered only when something was rung under it | `test_a_department_switched_off_long_ago_is_not_in_the_filter` |
+| D3 | The register still sells under its number | The bell and the Departments page ask for the number; set up again, it is settled | `test_one_switched_off_long_ago_holds_no_number` |
+| D4 | Nobody has answered yet | The days fill as before: its sales stay on the line they were on | `test_a_department_switched_off_long_ago_stops_no_day` |

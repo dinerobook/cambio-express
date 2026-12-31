@@ -541,7 +541,6 @@ function DepartmentRow({
           ].filter(Boolean).join(" · ")}
         </span>
         <span className={styles.tags}>
-          {!d.is_active && <Pill tone="neutral">{t("coa.inactive")}</Pill>}
           {/* Swapped, never taken off: the rows below must not move
               under the next click. */}
           {d.waiting && (

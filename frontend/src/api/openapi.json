@@ -28334,10 +28334,6 @@
             "title": "Effect",
             "type": "integer"
           },
-          "is_active": {
-            "title": "Is Active",
-            "type": "boolean"
-          },
           "last_amount_cents": {
             "anyOf": [
               {
@@ -28407,7 +28403,6 @@
           "name",
           "pos_codes",
           "department_type",
-          "is_active",
           "line",
           "effect",
           "default_line",

@@ -99,7 +99,7 @@ const LAYOUT = [
 function dept(over: Record<string, unknown>) {
   return {
     department_id: 0, name: "", pos_codes: [], department_type: "merchandise",
-    is_active: true, line: "merchandise", effect: 1,
+    line: "merchandise", effect: 1,
     default_line: "merchandise", default_effect: 1,
     last_amount_cents: null,
     discount_line: null, refund_line: null,

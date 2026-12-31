@@ -269,6 +269,10 @@ def record_register_start(
 def _departments_by_number(
     db: Session, store_id: int,
 ) -> dict[str, Department]:
+    """Also one the store switched off while that was possible (before
+    2026-12-10): it is deleted, and its number is asked for as "not set
+    up" (DayClose ``missing_numbers``), but until somebody answers its
+    sales stay on the line they were on, so no day stops filling."""
     rows = (
         db.query(PosMerchandiseMap.merchandise_code, Department)
         .join(Department, Department.id == PosMerchandiseMap.department_id)

@@ -533,10 +533,10 @@ def _plus(
 
 
 def overview(db: Session, store_id: int) -> dict[str, Any]:
-    """Everything the Chart of accounts page shows: each department
-    (a deleted one only while it holds a register number), where it
-    goes now and by default, what it sold on the latest day close,
-    and what that close puts on the sheet with the saved choices."""
+    """Everything the Chart of accounts page shows: each department,
+    where it goes now and by default, what it sold on the latest day
+    close, and what that close puts on the sheet with the saved
+    choices."""
     # Imported here: ``register_day`` reads this module's targets.
     from api.Modules.StoreBook.Services.lines import deleted_lines, off_lines
     from api.Modules.StoreBook.Services.payment_types import (
@@ -547,13 +547,12 @@ def overview(db: Session, store_id: int) -> dict[str, Any]:
     )
 
     codes = pos_codes_by_department(db, store_id)
-    departments = [
-        d for d in db.query(Department)
-        .filter(Department.store_id == store_id)
+    departments = (
+        db.query(Department)
+        .filter(Department.store_id == store_id, Department.is_active.is_(True))
         .order_by(Department.name)
         .all()
-        if d.is_active or codes.get(int(d.id))
-    ]
+    )
     targets = targets_for(db, store_id, departments)
     by_type = type_line_targets(db, store_id)
     places = type_places(db)
@@ -575,7 +574,6 @@ def overview(db: Session, store_id: int) -> dict[str, Any]:
             "name": d.name or "",
             "pos_codes": dept_codes,
             "department_type": d.department_type or MERCHANDISE_TYPE,
-            "is_active": bool(d.is_active),
             "line": target.line,
             "effect": target.effect,
             "default_line": default.line,

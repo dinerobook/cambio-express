@@ -294,7 +294,6 @@ class StoreBookAccountDepartment(BaseModel):
     name: str
     pos_codes: list[str]
     department_type: str
-    is_active: bool
     line: str
     effect: Literal[1, -1]
     default_line: str

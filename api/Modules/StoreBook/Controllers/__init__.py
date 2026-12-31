@@ -340,8 +340,6 @@ def _lines_payload(db: Session, store_id: int) -> StoreBookLinesResponse:
     chart = overview(db, store_id) if feed else None
     names: dict[str, list[str]] = {}
     for dept in chart["departments"] if chart else []:
-        if not dept["is_active"]:
-            continue
         for key in {dept["line"], dept["discount_line"], dept["refund_line"]}:
             if key:
                 names.setdefault(key, []).append(dept["name"])

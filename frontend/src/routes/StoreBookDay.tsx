@@ -629,7 +629,7 @@ export default function StoreBookDay() {
             <Alert tone="info">
               {canEdit && canDo("day_lock.update")
                 ? t("sbDay.lockedCanUnlock")
-                : t("sbDay.lockedAskAdmin")}
+                : t("sbDay.lockedCannotUnlock")}
             </Alert>
           )}
 

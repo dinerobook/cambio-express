@@ -162,7 +162,7 @@ export type StoreBookLineCreate =
   components["schemas"]["StoreBookLineCreateRequest"];
 export type StoreBookLineUpdate =
   components["schemas"]["StoreBookLineUpdateRequest"];
-// The superadmin's ready-made lines (System → Starting lines), basic
+// The superadmin's ready-made fields (System → Starting fields), basic
 // to advanced: "Add field" offers the ones the store does not have.
 export type StarterLineRow = components["schemas"]["StarterLineRow"];
 export type StarterLevel = StarterLineRow["level"];

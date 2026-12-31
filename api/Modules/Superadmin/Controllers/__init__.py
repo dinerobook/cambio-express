@@ -2533,7 +2533,7 @@ def superadmin_delete_category_template_route(
     return OkResponse(ok=True)
 
 
-# ── Starting lines (owner, 2026-12-22) ───────────────────────────
+# ── Starting fields (owner, 2026-12-22) ──────────────────────────
 #
 # The ready-made Daily book lines, basic to advanced, one list for
 # every retail store, offered by "Add field" on its Chart of accounts
@@ -2544,7 +2544,7 @@ def _starter_or_404(db: Session, line_id: int) -> Any:
     from api.Modules.StoreBook.Models import StarterLine
     row = db.get(StarterLine, line_id)
     if row is None:
-        raise HTTPException(status_code=404, detail="Line not found")
+        raise HTTPException(status_code=404, detail="Field not found")
     return row
 
 

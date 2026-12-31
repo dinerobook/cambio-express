@@ -501,7 +501,7 @@ def test_a_line_the_sheet_no_longer_has_falls_back_to_the_type():
         assert register_day(db.session, sid, DAY).values == expected(sid)
 
 
-def test_every_department_is_listed_and_a_deleted_one_only_with_its_number():
+def test_every_department_is_listed_and_no_deleted_one():
     with db_session():
         sid = _store("coa-listed")
         _setup_departments(sid)
@@ -509,10 +509,17 @@ def test_every_department_is_listed_and_a_deleted_one_only_with_its_number():
         # register number yet is listed too.
         db.session.add(Department(store_id=sid, name="No register number"))
         db.session.add(Department(store_id=sid, name="Deleted", is_active=False))
+        # Switched off before 2026-12-10, when that was not a delete: it
+        # kept its register number, and is deleted all the same.
+        old = Department(store_id=sid, name="Switched off", is_active=False)
+        db.session.add(old)
+        db.session.flush()
+        db.session.add(PosMerchandiseMap(
+            store_id=sid, merchandise_code="977", department_id=old.id))
         db.session.commit()
         names = [d["name"] for d in overview(db.session, sid)["departments"]]
         assert "No register number" in names
-        assert "Deleted" not in names
+        assert not {"Deleted", "Switched off"} & set(names)
         assert "Fuel 1" in names
         # No day close yet: nothing to show beside a department.
         page = overview(db.session, sid)
