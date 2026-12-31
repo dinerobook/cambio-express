@@ -3697,7 +3697,7 @@ export const en = {
   "srv.lineDepartments": "Departments on '{name}': {names}. Put them somewhere else first: Chart of accounts, Departments.",
   "srv.lineOldDepartments": "The register still fills '{name}' from a department deleted long ago: {names}. Set up its number first: Departments.",
   "srv.linePayments": "Payment types on '{name}': {names}. Put them somewhere else first: Chart of accounts, Payment types.",
-  "srv.lineRegisterOff": "The register fills '{name}' from: {names}. It is switched off for this store's Daily book now. Ask DineroBook support to switch it on, then put them somewhere else.",
+  "srv.lineRegisterOff": "The register fills '{name}' from: {names}. Its day close is not on for this store's Daily book, so they cannot be moved. Ask DineroBook support to switch it on first.",
   "srv.lineUsedBy": "'{user}' uses '{name}' in its formula; change that first.",
   "srv.lineNoSwitch": "A field your store added has no switch. Delete it instead.",
   "srv.lineGone": "That field was not found. Refresh the page.",

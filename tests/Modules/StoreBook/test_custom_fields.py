@@ -1250,9 +1250,9 @@ def test_with_the_register_switched_off_a_filled_field_is_not_deleted(
     r = client.delete(f"{URL}/{key}", headers=platform)
     name = "Number 9" if on_it == "payment type" else "Bait"
     assert r.status_code == 409 and r.json()["detail"] == (
-        f"The register fills 'Ice bags' from: {name}. It is switched off for "
-        "this store's Daily book now. Ask DineroBook support to switch it on, "
-        "then put them somewhere else."), r.text
+        f"The register fills 'Ice bags' from: {name}. Its day close is not on "
+        "for this store's Daily book, so they cannot be moved. Ask DineroBook "
+        "support to switch it on first."), r.text
     assert _day(client, platform) == was and not _row(client, platform, key)["hidden"]
 
     set_store_modules(test_store_id, REGISTER_DAY_FLAG)
@@ -1271,6 +1271,26 @@ def test_with_the_register_switched_off_a_filled_field_is_not_deleted(
     _delete(client, platform, key)
     # With no figure on any day it is gone whole.
     assert (_row(client, platform, key) or {}).get("hidden") == (True if money else None)
+
+
+def test_all_that_is_on_a_field_is_named_with_the_register_off(
+    client, test_store_id, platform,
+):
+    """A department, one deleted long ago and a payment type at once."""
+    set_store_modules(test_store_id, REGISTER_DAY_FLAG)
+    key = _add(client, platform)
+    _departments(test_store_id, "Bait", line=key)
+    old, = _departments(test_store_id, "Worms", line=key)
+    _number_on(test_store_id, "9", key)
+    with db_session():
+        db.session.get(Department, old).is_active = False
+        db.session.add(PosMerchandiseMap(
+            store_id=test_store_id, merchandise_code="77", department_id=old))
+        db.session.commit()
+    set_store_modules(test_store_id, REGISTER_DAY_FLAG, enabled=False)
+    r = client.delete(f"{URL}/{key}", headers=platform)
+    assert r.status_code == 409 and r.json()["detail"].startswith(
+        "The register fills 'Ice bags' from: Bait, Worms, Number 9. "), r.text
 
 
 @pytest.mark.parametrize("on_it", ["line", "discount_line", "refund_line"])
@@ -1431,6 +1451,83 @@ def test_a_department_put_on_a_deleted_field_brings_it_back(
     assert key in _shown(_day(client, platform, OLD_DAY), "sales")
     with db_session():
         assert not db.session.get(StoreBookLine, int(key.partition(":")[2])).hidden
+
+
+@pytest.mark.parametrize("where", ["line", "discount_line", "refund_line"])
+@pytest.mark.parametrize("built_in", [True, False], ids=["its name is taken", "free"])
+def test_an_old_page_does_not_bring_a_field_back_beside_the_built_in_one(
+    client, test_store_id, platform, where, built_in,
+):
+    """Safe drops (3.00) typed on the store's own field; it was deleted and
+    the built-in Safe drop switched on. A page open since before still has
+    the department there and saves: refused, and the 3.00 is on the day
+    once. With the name free it is a field in use again."""
+    _ready_store(test_store_id)
+    set_store_modules(test_store_id, REGISTER_DAY_FLAG)
+    _dropped(test_store_id, 300)
+    mine = _add(client, platform, name="Safe drop", column="tenders", category="tender")
+    dept, = _departments(test_store_id, "Bait")
+    _type(client, platform, mine, 300)
+    _delete(client, platform, mine)
+    if built_in:
+        assert _switch(client, platform, "safe_drop").status_code == 200
+    was = _take(client, platform)
+    r = client.put(f"{BOOK}/accounts", headers=platform, json={"departments": [
+        {"department_id": dept, "line": "in", where: mine}]})
+    if built_in:
+        assert r.status_code == 422 and r.json()["detail"] == (
+            "That field was not found. Refresh the page."), r.text
+        assert "Bait" not in _shown_names(client, platform)
+    else:
+        assert r.status_code == 200, r.text
+    assert _row(client, platform, mine)["hidden"] == built_in
+    for sheet in (_day(client, platform), _take(client, platform)):
+        assert sheet["totals"] == was["totals"]
+        assert (sheet["values"]["safe_drop"], sheet["values"][mine]) == (0, 300)
+
+
+def _shown_names(client, h):
+    """The store's own fields, by name."""
+    return [x["name"] for x in client.get(URL, headers=h).json()["lines"] if x["custom"]]
+
+
+@pytest.mark.parametrize("step", ["saved again", "another name", "added again"])
+def test_one_switched_off_before_with_something_on_it_goes_on_as_it_was(
+    client, test_store_id, platform, step,
+):
+    """Switched off before 2026-12-30 with a department on it: no deleted
+    field, though the built-in one of its name is on. Its department is
+    saved again, or gets another name, which the field takes; or an old
+    department that is on it too is added again: it keeps its place."""
+    set_store_modules(test_store_id, REGISTER_DAY_FLAG)
+    key = _add(client, platform, name="Safe drop", column="tenders", category="tender")
+    dept, = _departments(test_store_id, "Safe drop", line=key)
+    old, = _departments(test_store_id, "Worms", line=key)
+    with db_session():
+        db.session.get(Department, old).is_active = False
+        db.session.commit()
+    _hide(key)
+    _add_built_in_row(test_store_id, "safe_drop", hidden=False)
+    if step == "saved again":
+        _place(client, platform, dept, key)
+        assert not _row(client, platform, key)["hidden"]
+        return
+    if step == "another name":
+        with db_session():
+            # Alone on it: a field two are on keeps its name.
+            db.session.query(StoreBookAccount).filter_by(department_id=old).delete()
+            db.session.commit()
+        r = client.put(f"/api/v2/dayclose/departments/{dept}", headers=platform,
+                       json={"name": "Drops"})
+        assert r.status_code == 200, r.text
+        assert _row(client, platform, key)["name"] == "Drops"
+        return
+    r = client.post("/api/v2/dayclose/departments", headers=platform, json={
+        "name": "Worms", "department_type": "service", "pos_codes": []})
+    assert r.status_code in (200, 201), r.text
+    row = next(x for x in client.get(f"{BOOK}/accounts", headers=platform).json()["departments"]
+               if x["name"] == "Worms")
+    assert (row["line"], row["waiting"]) == (key, False)
 
 
 def test_in_brings_a_departments_own_field_back_and_logs_it(client, test_store_id, platform):

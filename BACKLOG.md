@@ -600,10 +600,17 @@ fixtures of the same shape (`tests/Modules/PosImport/movement_fixtures.py`).
       another name: "House account" typed by hand, then renamed, is other
       money on the days before the rename too, so a day sent again fills
       the built-in line beside it.
-- [ ] Two departments made the same day on one field with money typed that
-      day, both moved off it in one save: the last one alone keeps the
-      commission of that money (`remember_line` writes them down one by
-      one, `api/Modules/StoreBook/Services/accounts.py`).
+- [ ] Commission of money typed by hand on a field two departments share,
+      when they leave it (on `main` too, before the field's Delete). Made
+      the same day and moved off (or deleted) that day, in one save or two:
+      the last one alone has the commission of all of it ("Air pump" 5%,
+      "Bait" 50%, 100.00 typed: 5.00 becomes 50.00). One deleted before
+      2026-12-10 beside one still used: its percent takes over the typed
+      days when the other leaves, or when it is added again on the field.
+      Added again after the field was deleted, the total stays and only
+      its line on the Retail P&L changes (lottery or other commission).
+      `remember_line` (`api/Modules/StoreBook/Services/accounts.py`)
+      needs a rule of its own: whose percent typed money has.
 - [x] Chart of accounts (owner, 2026-11-28): a store says which
       daily book line each register department goes to, added or
       subtracted (`/account/chart-of-accounts`, same flag). The default is

@@ -32,8 +32,8 @@ from api.Modules.StoreBook.Services.accounts import (
     save_changes, targets_for, wait_for_person,
 )
 from api.Modules.StoreBook.Services.lines import (
-    add_line, delete_unused_made_line, deleted_lines, only_on_it, others_on,
-    own_lines, payments_on,
+    LineNotFound, add_line, delete_unused_made_line, deleted_lines, only_on_it,
+    others_on, own_lines, payments_on,
 )
 from api.Modules.StoreBook.Services.payment_types import shown_built_in
 from api.Modules.StoreBook.Services.type_lines import (
@@ -280,6 +280,7 @@ def place_departments(
     caller rolls back on ``StoreBookError``."""
     made: list[str] = []
     ready: list[dict[str, Any]] = []
+    deleted = deleted_lines(db, store_id)
     for change in changes:
         side = change.get("line")
         if side in SIDES:
@@ -298,15 +299,19 @@ def place_departments(
         _fit(db, store_id, change)
         ready.append(change)
     changed = save_changes(db, store_id, ready, user_id=user_id)
-    return made + _back_in_use(db, store_id, ready) + changed
+    return made + _back_in_use(db, store_id, ready, deleted) + changed
 
 
 def _back_in_use(
     db: Session, store_id: int, changes: list[dict[str, Any]],
+    deleted: set[str],
 ) -> list[str]:
     """A deleted line that a department, its discounts or its refunds are
     on now (In or Out said again, a page open since before it was deleted,
-    or the department follows its type again) is in use again."""
+    or the department follows its type again) is in use again. Not one of
+    those ``deleted`` until now whose name a built-in line shows since: on
+    the days that have its money it is that line (``stand_ins``), and back
+    beside it the register would put the same money there once more."""
     moved = db.query(Department).filter(
         Department.store_id == store_id,
         Department.id.in_({int(change["department_id"]) for change in changes}),
@@ -320,6 +325,11 @@ def _back_in_use(
         StoreBookLine.builtin_key.is_(None), StoreBookLine.hidden.is_(True),
     ).all() if named else []
     for line in back:
+        if line_key(int(line.id)) in deleted and (
+            str(line.name or "").lower()
+            in shown_built_in(db, store_id, str(line.column))
+        ):
+            raise LineNotFound("That field was not found. Refresh the page.")
         line.hidden = False
     return [f"daily book line {line.name!r}: brought back" for line in back]
 

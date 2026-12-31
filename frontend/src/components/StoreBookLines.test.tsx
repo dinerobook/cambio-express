@@ -457,8 +457,8 @@ describe("Edit fields", () => {
       "Departamentos en Rent paid: Bait, Air. Primero póngalos en otro lugar"],
     ["The register still fills 'Rent paid' from a department deleted long ago: Bait. Set up its number first: Departments.",
       "La caja todavía llena Rent paid desde un departamento eliminado hace tiempo: Bait."],
-    ["The register fills 'Rent paid' from: Bait, Gift card. It is switched off for this store's Daily book now. Ask DineroBook support to switch it on, then put them somewhere else.",
-      "La caja llena Rent paid desde: Bait, Gift card. Ahora está desactivada en el libro diario de esta tienda."],
+    ["The register fills 'Rent paid' from: Bait, Gift card. Its day close is not on for this store's Daily book, so they cannot be moved. Ask DineroBook support to switch it on first.",
+      "La caja llena Rent paid desde: Bait, Gift card. Su cierre del día no está activado en el libro diario de esta tienda"],
   ])("the server's no to a delete is said in Spanish too: %s", async (detail, said) => {
     setLanguage("es");
     signInAs({ also: ["custom_fields.update", "custom_fields.delete"] });
