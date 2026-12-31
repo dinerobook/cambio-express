@@ -1,5 +1,5 @@
 import {
-  createContext, useCallback, useContext, useEffect, useMemo, useState,
+  createContext, useCallback, useContext, useEffect, useMemo, useRef, useState,
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
@@ -82,6 +82,7 @@ export function useToast(): PushToast {
 export function ToastProvider({ children }: { children: ReactNode }) {
   const t = useT();
   const [items, setItems] = useState<ToastRecord[]>([]);
+  const lastId = useRef(0);
 
   // Two-phase dismiss: flip to "exit" so CSS runs the slide-out
   // animation, then drop the row from state when the animation
@@ -97,8 +98,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const push = useCallback((input: ToastInput) => {
-    // Monotonic-ish id — sufficient for keys, not crypto.
-    const id = Date.now() + Math.floor(Math.random() * 1000);
+    const id = ++lastId.current;
     setItems((prev) => [...prev, { ...input, id, state: "enter" }]);
     return () => startDismiss(id);
   }, [startDismiss]);

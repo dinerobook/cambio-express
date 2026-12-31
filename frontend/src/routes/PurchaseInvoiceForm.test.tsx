@@ -2520,7 +2520,10 @@ it("reads in Spanish", async () => {
   await user.click(button("Completar después"));
   await user.click(button("+ Agregar algo para uso de la tienda"));
   await user.click(button("Cheque"));
-  await user.click(button("Guardar"));
   await user.type(box("Total en el papel"), "99");
+  expect(englishLeftovers(document.body, ["inv.", "invForm."])).toEqual([]);
+  // Saved, the page is left: nothing is typed on it any more.
+  await user.click(button("Guardar"));
+  await leftFor("/purchase-invoices");
   expect(englishLeftovers(document.body, ["inv.", "invForm."])).toEqual([]);
 });
