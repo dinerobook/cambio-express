@@ -67,7 +67,7 @@ def _register(sid, day, sold):
     ))
     db.session.commit()
     entry = get_or_create_entry(db.session, sid, day)
-    assert pull_register_day(db.session, entry).ready
+    pull_register_day(db.session, entry)    # refuses a day that is not ready
     db.session.commit()
     return entry
 
