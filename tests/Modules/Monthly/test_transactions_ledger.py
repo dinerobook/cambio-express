@@ -123,21 +123,16 @@ def _categorize(client, sid, txn_id, slug, **extra):
 def test_counted_rows_add_up_to_every_statement_line(client, test_store_id):
     from api.Modules.DailyBook.Models import MoneyServiceSummary
     from api.Modules.Monthly.Models import MonthlyFinancial
-    from api.Modules.StoreBook.Models import StoreDailyEntry
     sid = test_store_id
     _flags(sid)
     acct = _account(sid)
-    # MSB: a sales day, entries, an older day typed as one total.
+    # A sales day, entries, an older day typed as one total.
     _msb_day(sid, date(Y, M, 2), taxable_sales=900.0, over_short=-3.0,
              check_cashing_fees=12.0, cash_expense=25.0)
     _entry(sid, date(Y, M, 3), "cash_expense", 40.0, "ice")
     _entry(sid, date(Y, M, 3), "check_purchase", 300.0, "Coke")
     _entry(sid, date(Y, M, 4), "payroll_check", 700.0, "Ana")
     with db_session():
-        db.session.add(StoreDailyEntry(
-            store_id=sid, entry_date=date(Y, M, 5), taxable_sales=1200.0,
-            paid_out_purchases=20.0,
-        ))
         db.session.add(MoneyServiceSummary(
             store_id=sid, report_date=date(Y, M, 6), company="Intermex",
             service="bill_payment", amount=100.0, fees=3.0,
@@ -176,11 +171,10 @@ def test_counted_rows_add_up_to_every_statement_line(client, test_store_id):
     assert body["total_income"] == report["total_income"]
     assert body["total_expenses"] == report["total_expenses"]
     assert body["net_profit"] == report["net_profit"]
-    assert body["days_entered"] == report["days_entered"] == 5
+    assert body["days_entered"] == report["days_entered"] == 4
     assert body["days_in_month"] == 30
     # Spot checks.
     assert by_line["cash_expenses"] == 25.0 + 40.0 + 60.0
-    assert by_line["cash_purchases"] == 20.0
     assert by_line["money_order_rent"] == 150.0
     statuses = {r["status"] for r in rows}
     assert {"person", "added", "to_review", "not_in_pl", "daily",

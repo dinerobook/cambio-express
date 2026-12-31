@@ -13,13 +13,14 @@ import pytest
 from api.Modules.DayClose.Models import Department
 from api.Modules.DayClose.Services import delete_department, update_department
 from api.Modules.PosImport.Models import (
-    PosMerchandiseCodeMovement as Mcm, PosMiscSummaryMovement as Msm,
-    PosTaxLevelMovement as Tlm,
+    PosMerchandiseCodeMovement as Mcm, PosMerchandiseMap,
+    PosMiscSummaryMovement as Msm, PosTaxLevelMovement as Tlm,
 )
 from api.Modules.RetailPL.Services.day_sales import book_sales_by_day
 from api.Modules.StoreBook.Models import DepartmentPastLine, StoreDailyEntry
 from api.Modules.StoreBook.Services import get_or_create_entry, set_cents
 from api.Modules.StoreBook.Services.accounts import targets_for
+from api.Modules.StoreBook.Services.lines import delete_line
 from api.Modules.StoreBook.Services.register_day import pull_register_day
 from tests._app import db, db_session
 from tests.Modules.RetailPL.test_commission_estimate import (
@@ -67,7 +68,7 @@ def _register(sid, day, sold):
     ))
     db.session.commit()
     entry = get_or_create_entry(db.session, sid, day)
-    assert pull_register_day(db.session, entry).ready
+    pull_register_day(db.session, entry)    # refuses a day that is not ready
     db.session.commit()
     return entry
 
@@ -111,6 +112,28 @@ def test_a_change_leaves_the_days_before_it(change):
             _put(sid, a, _where(sid, a), refund_line=back)
         db.session.commit()
         assert _october(sid) == {LOT: 5_000, OTHER: 2_000}
+
+
+def test_an_old_department_added_again_leaves_its_deleted_field_its_commission():
+    """Switched off before 2026-12-10: it kept its place, but its number is
+    another one's now. The field is deleted, then it is added again."""
+    with db_session():
+        sid, a, b = _two_on_a_line("past-old-one")
+        field, code = _where(sid, a), "3"
+        _put(sid, b, "none")
+        a.is_active = False
+        db.session.query(PosMerchandiseMap).filter_by(department_id=a.id).delete()
+        db.session.commit()
+        _dept(sid, "Tickets", "lottery_sell", 0.5, codes=[code])
+        was = _october(sid)
+        delete_line(db.session, sid, field)
+        db.session.commit()
+        assert _october(sid) == was
+        _dept(sid, "Scratch", "lottery_sell", 0.3, line="none")
+        db.session.commit()
+        assert _october(sid) == was
+        assert db.session.query(DepartmentPastLine).filter_by(
+            department_id=a.id, line=field).count() == 1
 
 
 @pytest.mark.parametrize("line", ["none", "in"])
@@ -247,16 +270,13 @@ def test_two_departments_sharing_a_refund_line():
 
 
 def _named_income(sid, name, cents, how):
-    from api.Modules.Monthly.Services.custom_categories import create_category
-    from api.Modules.RetailPL.Services.entries import named_category
-    if how == "typed":
-        slug, _made = named_category(db.session, sid, "new_income", name)
-        db.session.commit()
-        _typed(sid, slug, cents)
-        return
-    slug = create_category(db.session, sid, name, "income").slug
+    from api.Modules.RetailPL.Services.entries import named
+    slug, _made = named(db.session, sid, name, "income", user_id=None)
     db.session.commit()
-    _bank(sid, slug, cents)
+    if how == "typed":
+        _typed(sid, slug, cents)
+    else:
+        _bank(sid, "rec_lottery" if slug == "lottery" else slug, cents)
 
 
 @pytest.mark.parametrize("how", ["typed", "bank"])

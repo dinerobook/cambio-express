@@ -332,7 +332,8 @@ def test_a_cost_that_went_up_is_listed_until_decided(client, h, day, vendor):
     assert _checks(client, h)["costs_up"] == [{
         "item_id": item["id"], "pos_code": "1", "name": "Item 1",
         "price_group_id": None, "price_group_name": "", "items": 1,
-        "price": 1.49, "cost": 1.1, "cost_was": 1.0, "margin_goal": None,
+        "price": 1.49, "cost": 1.1, "cost_was": 1.0,
+        "margin_was": pytest.approx(49 / 1.49), "margin_goal": None,
     }]
     # Kept: the price is decided at the new cost.
     _call(client, h, "post", f"/items/{item['id']}/price", price=None)
@@ -571,7 +572,9 @@ def test_a_deleted_carton_whose_single_becomes_a_carton(client, h, vendor, day):
 def test_a_case_of_a_line_that_is_opened_again(client, h, vendor, day):
     item = _add(client, h, "1", case_size=24, case_cost=30, case_discount=6)
     saved = _buy(client, h, vendor, day(), _each(item, 1, 0))
-    assert saved["invoice"]["lines"][0]["item_case_cost"] == 24
+    line = saved["invoice"]["lines"][0]
+    # As the paper prints it: the case, and what is taken off it.
+    assert (line["item_case_cost"], line["item_case_discount"]) == (30, 6)
 
 
 # ── Who, and whose ─────────────────────────────────────────

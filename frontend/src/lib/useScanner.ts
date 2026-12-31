@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 
-// A barcode scanner is a keyboard that types very fast and then presses
+// A scanner is a keyboard that types very fast and then presses
 // Enter. It types wherever the cursor happens to be: into the cost that
 // was just typed, or "on" a popup's button, which its Enter then
 // presses. This hears a scan anywhere on the page, keeps its keys from
@@ -11,13 +11,13 @@ import { useEffect, useRef } from "react";
  *  nobody types six keys in a row this fast. */
 const PAUSE = 70;
 /** But one without a wire may stop once or twice in the middle of a
- *  code. Half a barcode is another item, so what came before a stop
- *  this short belongs to it when the two together are a barcode. */
+ *  code. Half a UPC is another item, so what came before a stop
+ *  this short belongs to it when the two together are a UPC. */
 const STOP = 1000;
 const MOST_STOPS = 2;
 const SHORTEST = 6;
-/** A whole barcode has 12 to 14 digits. */
-const BARCODE = 12;
+/** A whole UPC has 12 to 14 digits. */
+const WHOLE = 12;
 const LONGEST = 14;
 /** Letters may be part of a code; a word typed fast is none. */
 const FEWEST_DIGITS = 4;
@@ -57,17 +57,50 @@ function putBack(box: Box, text: string) {
   ));
 }
 
-/** A whole barcode (UPC-A, EAN-13, GTIN-14): its last digit is right. */
-function isBarcode(text: string): boolean {
+/** A whole UPC (UPC-A, EAN-13, GTIN-14): its last digit is right. */
+function isWholeUpc(text: string): boolean {
   return /^\d{12,14}$/.test(text) && [...text.padStart(14, "0")]
     .reduce((sum, digit, i) => sum + Number(digit) * (i % 2 ? 1 : 3), 0) % 10 === 0;
 }
 
-/** The barcode of the paper itself, scanned into the empty box that
- *  asks for it (`data-own-scan`): that one stays where it is. */
-const isItsOwn = (run: Run<unknown>) => [...run.before].some(
-  ([box, before]) => box.dataset.ownScan != null && before === "",
-);
+/** Scanned into a box that keeps what is scanned into it, so it stays
+ *  there: a search, a UPC box ("always"), or any other box that asks for
+ *  one (`data-own-scan`) while it is empty. */
+const isItsOwn = (run: Run<unknown>) => [...run.before].some(([box, before]) => (
+  box.type === "search" || box.dataset.ownScan === "always"
+    || (box.dataset.ownScan != null && before === "")
+));
+
+/** A popup is open that asks for something else than the page's box, or
+ *  than `box`, which may stand in a popup itself. A list under a box or a
+ *  calendar is none. */
+export function popupIsOpen(box?: Element | null): boolean {
+  const top = [...document.querySelectorAll("[role=dialog]:not(.ds-popover)")].at(-1);
+  return top != null && !(box != null && top.contains(box));
+}
+
+/** Who listens for a scan: the page, and over it a popup with a scan box
+ *  of its own. The last one hears it, the ones under it nothing. */
+const listening: object[] = [];
+
+/** Keys that may be the start of a scan: how many of them came at its
+ *  pace, and when the last one did. */
+const coming = { keys: 0, at: 0 };
+
+/** An answer, once no scan is being typed: a popup that closes in the
+ *  middle of one would take its first half along, and the page behind read
+ *  the rest as a code. (Keys from before it was asked pressed Save.) */
+export async function afterScan<T>(answer: Promise<T>): Promise<T> {
+  const since = performance.now();
+  try {
+    return await answer;
+  } finally {
+    while (coming.keys > 0 && coming.at >= since
+      && performance.now() - coming.at <= (coming.keys > 1 ? STOP : PAUSE)) {
+      await new Promise((goOn) => { setTimeout(goOn, PAUSE / 2); });
+    }
+  }
+}
 
 /** The scan these runs end with. `atOnce`: its Enter came right behind
  *  it, as a scanner's does. `typed`: the last keys, whatever the pauses
@@ -82,16 +115,16 @@ function scanIn<Page>(
   });
   for (let n = 1; n <= runs.length; n += 1) {
     const whole = together(runs.slice(-n));
-    if (isBarcode(whole.text)) return isItsOwn(whole) ? null : whole;
+    if (isWholeUpc(whole.text)) return isItsOwn(whole) ? null : whole;
   }
   if (!atOnce) return null;
   // A computer too busy to keep up stops longer and oftener than any
-  // scanner: the last keys are a barcode all the same.
-  for (let n = BARCODE; n <= typed.length; n += 1) {
+  // scanner: the last keys are a UPC all the same.
+  for (let n = WHOLE; n <= typed.length; n += 1) {
     const whole = together(typed.slice(-n).map(({ text, box, was, page }) => ({
       text, page, before: new Map(box ? [[box, was]] : []),
     })));
-    if (isBarcode(whole.text)) return isItsOwn(whole) ? null : whole;
+    if (isWholeUpc(whole.text)) return isItsOwn(whole) ? null : whole;
   }
   // Any other code has nothing to check it by. In the scan box, a stop
   // in the middle of one shows: the box holds these runs and no more.
@@ -107,7 +140,7 @@ function scanIn<Page>(
 /** `onStart` hears every first key after a pause: the moment to remember
  *  what may have to be put back (a figure kept finer than its box shows
  *  it). `onScan` gets every code a scanner types on this page, with what
- *  `onStart` said as that code began. */
+ *  `onStart` said as that code began; not while a popup over it listens. */
 export function useScanner<Page>(
   onScan: (code: string, page: Page | undefined) => void, onStart?: () => Page,
 ): void {
@@ -119,11 +152,19 @@ export function useScanner<Page>(
     let at = 0;
     let typed: Key<Page>[] = [];
     let typedInto: Box | null = null;
+    const me = {};
+    listening.push(me);
     function onKey(e: KeyboardEvent) {
       if (e.key === "Shift") return; // a capital letter
+      if (listening.at(-1) !== me) {
+        runs = [];
+        typed = [];
+        return;
+      }
       if (e.repeat || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) {
         runs = [];
         typed = [];
+        coming.keys = 0;
         return;
       }
       const pause = e.timeStamp - at;
@@ -147,13 +188,18 @@ export function useScanner<Page>(
           text: e.key, box, was: box?.value ?? "", page: run.page,
         }].slice(-LONGEST);
         at = e.timeStamp;
-        typedInto = box;
+        coming.keys = run.text.length;
+        coming.at = performance.now();
+        // A picker holds no text: the page may send the cursor on to its
+        // scan box at the first digit, which is the UPC's own.
+        typedInto = box instanceof HTMLSelectElement ? null : box;
         return;
       }
       const scan = runs.length > 0 && (e.key === "Enter" || e.key === "Tab")
         ? scanIn(runs, typed, pause <= PAUSE) : null;
       runs = [];
       typed = [];
+      coming.keys = 0;
       if (scan == null) return;
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -162,6 +208,9 @@ export function useScanner<Page>(
     }
     // Before anything on the page hears the Enter.
     window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
+    return () => {
+      listening.splice(listening.indexOf(me), 1);
+      window.removeEventListener("keydown", onKey, true);
+    };
   }, []);
 }

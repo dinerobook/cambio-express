@@ -13,6 +13,7 @@ import { setCurrentIdentity } from "../lib/auth";
 import { signInAs } from "../test/renderRoute";
 import { TEST_ADMIN } from "../test/setup";
 import { seedTypesQuery } from "../test/departmentTypes";
+import { pickFilter } from "../test/filters";
 
 // The chart of accounts: which daily book line each register
 // department's sales go to.
@@ -27,7 +28,15 @@ import { seedTypesQuery } from "../test/departmentTypes";
 const fetchAccounts = vi.fn();
 const saveStoreBookAccounts = vi.fn();
 const deleteStoreBookPaymentType = vi.fn();
+const fetchLines = vi.fn();
 let missingNumbers: unknown[] = [];
+// The store's switches; undefined = not answered yet.
+let features: string[] | undefined;
+
+vi.mock("../api/account", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../api/account")>()),
+  useSessionStatus: () => ({ data: features && { features } }),
+}));
 
 vi.mock("../api/dayclose", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../api/dayclose")>()),
@@ -39,9 +48,15 @@ vi.mock("../api/dayclose", async (importOriginal) => ({
 // stores after a save is what it then renders.
 vi.mock("../api/storebook", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../api/storebook")>()),
-  useStoreBookAccounts: () => useQuery({
+  useStoreBookAccounts: (enabled = true) => useQuery({
+    enabled,
     queryKey: ["storebook", "accounts", 1],
     queryFn: () => fetchAccounts(),
+    retry: false,
+  }),
+  useStoreBookLines: () => useQuery({
+    queryKey: ["storebook", "lines", 1],
+    queryFn: () => fetchLines(),
     retry: false,
   }),
   saveStoreBookAccounts: (...a: unknown[]) => saveStoreBookAccounts(...a),
@@ -76,7 +91,7 @@ const LAYOUT = [
       { key: "cards", label: "Cards", fields: [{ key: "cards", label: "Cards" }] },
       { key: "paid_out", label: "Paid out", fields: [
         { key: "paid_out_expenses", label: "Expenses" },
-        { key: "paid_out_purchases", label: "Purchases" },
+        { key: "paid_out_purchases", label: "Cash purchases" },
       ] },
     ],
   },
@@ -85,7 +100,7 @@ const LAYOUT = [
 function dept(over: Record<string, unknown>) {
   return {
     department_id: 0, name: "", pos_codes: [], department_type: "merchandise",
-    is_active: true, line: "merchandise", effect: 1,
+    line: "merchandise", effect: 1,
     default_line: "merchandise", default_effect: 1,
     last_amount_cents: null,
     discount_line: null, refund_line: null,
@@ -138,19 +153,19 @@ function linesOf(layout: typeof LAYOUT, over: Record<string, Record<string, unkn
 const PAYMENTS = [
   {
     code: "1", name: "", place: "cash",
-    last_date: "2026-09-14", last_amount_cents: 192_681,
+    last_date: "2026-09-14", last_amount_cents: 185_000,
   },
   {
     code: "3", name: "", place: "card",
-    last_date: "2026-09-14", last_amount_cents: 63_390,
+    last_date: "2026-09-14", last_amount_cents: 62_500,
   },
   {
     code: "4", name: "Debit", place: "card",
-    last_date: "2026-09-14", last_amount_cents: 59_458,
+    last_date: "2026-09-14", last_amount_cents: 61_250,
   },
   {
     code: "8", name: "", place: null,
-    last_date: "2026-09-14", last_amount_cents: 732,
+    last_date: "2026-09-14", last_amount_cents: 750,
   },
 ];
 
@@ -220,7 +235,9 @@ beforeEach(() => {
   fetchAccounts.mockReset().mockResolvedValue(page());
   saveStoreBookAccounts.mockReset();
   deleteStoreBookPaymentType.mockReset();
+  fetchLines.mockReset().mockResolvedValue({ ready: [], lines: linesOf(LAYOUT) });
   missingNumbers = [];
+  features = ["module_day_close", "register_day_book"];
 });
 afterEach(() => setLanguage("en"));
 
@@ -228,7 +245,7 @@ describe("Chart of accounts", () => {
   it("shows where each department goes and what that puts on the line", async () => {
     renderPage();
     const paidOut = await row("Lottery Paid Out");
-    expect(paidOut.getByText("No. 6 · Lottery")).toBeInTheDocument();
+    expect(paidOut.getByText("POS no 6 · Lottery")).toBeInTheDocument();
     expect(
       paidOut.getByLabelText("Where Lottery Paid Out shows on the Daily book"),
     ).toHaveValue("out");
@@ -245,7 +262,7 @@ describe("Chart of accounts", () => {
     expect(grocery.getByText("Taxable / Non tax")).toBeInTheDocument();
 
     const phone = await row("Phone cards");
-    expect(phone.getByText("No. 50, 51 · Service")).toBeInTheDocument();
+    expect(phone.getByText("POS no 50, 51 · Service")).toBeInTheDocument();
     expect(phone.getByText("Waiting for you")).toBeInTheDocument();
     expect(phone.getByText("Not said yet")).toBeInTheDocument();
 
@@ -416,23 +433,23 @@ describe("Chart of accounts", () => {
   it("search and Show narrow the list", async () => {
     renderPage();
     await row("Grocery");
-    await userEvent.type(screen.getByLabelText("Search departments"), "lott");
+    await userEvent.type(screen.getByLabelText("Search"), "lott");
     expect(screen.queryByText("Grocery")).not.toBeInTheDocument();
     expect(screen.getByText("Lottery Paid Out")).toBeInTheDocument();
     expect(screen.getByText("Lotto Paid In")).toBeInTheDocument();
     // A register number finds its department too.
-    await userEvent.clear(screen.getByLabelText("Search departments"));
-    await userEvent.type(screen.getByLabelText("Search departments"), "1024");
+    await userEvent.clear(screen.getByLabelText("Search"));
+    await userEvent.type(screen.getByLabelText("Search"), "1024");
     expect(screen.getByText("Fuel 1")).toBeInTheDocument();
     expect(screen.queryByText("Lottery Paid Out")).not.toBeInTheDocument();
-    await userEvent.clear(screen.getByLabelText("Search departments"));
+    await userEvent.clear(screen.getByLabelText("Search"));
 
-    await userEvent.selectOptions(screen.getByLabelText("Show"), "waiting");
+    await pickFilter("Show", "waiting");
     expect(screen.getByText("Phone cards")).toBeInTheDocument();
     expect(screen.queryByText("Grocery")).not.toBeInTheDocument();
 
     // It waits for an answer: not one somebody said not to show.
-    await userEvent.selectOptions(screen.getByLabelText("Show"), "none");
+    await pickFilter("Show", "none");
     expect(screen.queryByText("Phone cards")).not.toBeInTheDocument();
     // Goods have no line of their own.
     expect(screen.getByText("Grocery")).toBeInTheDocument();
@@ -495,7 +512,7 @@ describe("Chart of accounts", () => {
     expect(steps.getByRole("button", { name: "Set up payment types" }).className)
       .not.toMatch(/primary/);
     await userEvent.click(steps.getByRole("button", { name: "Show them" }));
-    expect(screen.getByLabelText("Show")).toHaveValue("waiting");
+    expect(screen.getByRole("button", { name: /^Remove filter: Show/ })).toBeInTheDocument();
     expect(screen.queryByText("Grocery")).not.toBeInTheDocument();
     await userEvent.click(steps.getByRole("button", { name: "Set up payment types" }));
     expect(await screen.findByRole("tab", { name: "Payment types", selected: true }))
@@ -543,6 +560,7 @@ describe("Chart of accounts", () => {
   });
 
   it("tells a store without the register feed so, not an error", async () => {
+    signInAs({ permissions: ["chart_of_accounts.update"] });
     fetchAccounts.mockRejectedValue(new ApiError(404, "Not on", {}));
     renderPage();
     expect(await screen.findByText("Not switched on for this store"))
@@ -666,6 +684,7 @@ const OWN = page({
 
 describe("Chart of accounts: lines and payment types", () => {
   it("has two tabs; an old link to the Lines tab opens Departments", async () => {
+    signInAs({ permissions: ["chart_of_accounts.update"] });
     renderPage("/account/chart-of-accounts?tab=lines");
     expect(await screen.findByRole("tab", { name: "Departments", selected: true }))
       .toBeInTheDocument();
@@ -694,11 +713,11 @@ describe("Chart of accounts: lines and payment types", () => {
     renderPage("/account/chart-of-accounts?tab=payments");
     expect(await screen.findByRole("tab", { name: "Payment types", selected: true })).toBeInTheDocument();
     // A number never placed says so; a placed one does not.
-    const three = within(screen.getByText("3").closest("tr") as HTMLElement);
+    const three = within((await screen.findByText("3")).closest("tr") as HTMLElement);
     expect(three.queryByText("Not set up")).not.toBeInTheDocument();
     const eight = within(screen.getByText("8").closest("tr") as HTMLElement);
     expect(eight.getByText("Not set up")).toBeInTheDocument();
-    expect(eight.getByText("$7.32")).toBeInTheDocument();
+    expect(eight.getByText("$7.50")).toBeInTheDocument();
     expect(screen.getByLabelText("Name for payment type 4")).toHaveValue("Debit");
 
     await userEvent.selectOptions(screen.getByLabelText("Kind of payment for number 8"), "card");
@@ -812,7 +831,7 @@ describe("Chart of accounts: lines and payment types", () => {
     expect(await screen.findByText("No payment types yet")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Save changes" })).not.toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("button", { name: "Add payment type" }));
+    await userEvent.click(screen.getAllByRole("button", { name: "+ Add payment type" })[1]);
     const popup = within(await screen.findByRole("dialog", { name: "Add payment type" }));
     expect(popup.getByText(/Tender Code Report/)).toBeInTheDocument();
     const add = popup.getByRole("button", { name: "Add payment type" });
@@ -840,7 +859,7 @@ describe("Chart of accounts: lines and payment types", () => {
   it("payment types: a refused one keeps what was typed", async () => {
     saveStoreBookAccounts.mockRejectedValue(new Error("boom"));
     renderPage("/account/chart-of-accounts?tab=payments");
-    await userEvent.click(await screen.findByRole("button", { name: "Add payment type" }));
+    await userEvent.click(await screen.findByRole("button", { name: "+ Add payment type" }));
     const popup = within(await screen.findByRole("dialog"));
     await userEvent.type(popup.getByLabelText(/^Number/), "9");
     await userEvent.type(popup.getByLabelText(/^Name/), "Coupon");
@@ -891,3 +910,86 @@ describe("Chart of accounts: lines and payment types", () => {
   });
 });
 
+// ── Custom fields (owner, 2026-12-29) ──────────────────────────
+
+const FIELDS = ["custom_fields.update"];
+const ACCOUNTS = ["chart_of_accounts.update"];
+const tabNames = () => screen.getAllByRole("tab").map((t) => t.textContent);
+
+describe("Chart of accounts: Custom fields", () => {
+  it("custom fields: the tab is there only for who holds its box", async () => {
+    signInAs({ also: FIELDS });
+    renderPage();
+    await screen.findByText("Grocery");
+    expect(tabNames()).toEqual([
+      "Departments", "Payment types", "Custom fields", "Expense categories",
+    ]);
+    expect(fetchLines).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("tab", { name: "Custom fields" }));
+    expect(await screen.findByRole("group", { name: "In" })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Out" })).toBeInTheDocument();
+    expect(screen.queryByText("Grocery")).toBeNull();
+  });
+
+  it("custom fields: without its box the link opens Departments and asks for nothing", async () => {
+    signInAs({ permissions: ACCOUNTS });
+    renderPage("/account/chart-of-accounts?tab=fields");
+    await screen.findByText("Grocery");
+    expect(tabNames()).toEqual(["Departments", "Payment types"]);
+    expect(fetchLines).not.toHaveBeenCalled();
+  });
+
+  it("custom fields: with only its box it is the one tab, and the departments are not asked for", async () => {
+    signInAs({ permissions: FIELDS });
+    renderPage();
+    expect(await screen.findByRole("button", { name: "+ Add field" })).toBeInTheDocument();
+    expect(tabNames()).toEqual(["Custom fields"]);
+    expect(fetchAccounts).not.toHaveBeenCalled();
+  });
+
+  it("custom fields: a store without the register's day close has only this tab", async () => {
+    features = ["module_day_close"];
+    signInAs({ permissions: [...ACCOUNTS, ...FIELDS] });
+    renderPage("/account/chart-of-accounts?tab=payments");
+    expect(await screen.findByRole("button", { name: "+ Add field" })).toBeInTheDocument();
+    expect(tabNames()).toEqual(["Custom fields"]);
+    expect(fetchAccounts).not.toHaveBeenCalled();
+  });
+
+  it("custom fields: the server's 404 leaves the tab when the switches are not known", async () => {
+    features = undefined;
+    fetchAccounts.mockRejectedValue(new ApiError(404, "Not found", null));
+    signInAs({ permissions: [...ACCOUNTS, ...FIELDS] });
+    renderPage();
+    expect(await screen.findByRole("button", { name: "+ Add field" })).toBeInTheDocument();
+    expect(tabNames()).toEqual(["Custom fields"]);
+  });
+
+  it("without the day close and without the box it says it is not switched on", async () => {
+    features = ["module_day_close"];
+    signInAs({ permissions: ACCOUNTS });
+    renderPage();
+    expect(await screen.findByText("Not switched on for this store")).toBeInTheDocument();
+    expect(screen.queryByRole("tab")).toBeNull();
+    expect(fetchAccounts).not.toHaveBeenCalled();
+  });
+
+  it("custom fields: a department not saved yet is still there after a look at the tab", async () => {
+    signInAs({ also: FIELDS });
+    renderPage();
+    const where = "Where Lottery Paid Out shows on the Daily book";
+    await userEvent.selectOptions(await screen.findByLabelText(where), "in");
+    await userEvent.click(screen.getByRole("tab", { name: "Custom fields" }));
+    await screen.findByRole("button", { name: "+ Add field" });
+    await userEvent.click(screen.getByRole("tab", { name: "Departments" }));
+    expect(await screen.findByLabelText(where)).toHaveValue("in");
+  });
+
+  it("custom fields: departments that cannot be read do not hide the tab", async () => {
+    fetchAccounts.mockRejectedValue(new ApiError(500, "Server error", null));
+    signInAs({ also: FIELDS });
+    renderPage();
+    await userEvent.click(await screen.findByRole("tab", { name: "Custom fields" }));
+    expect(await screen.findByRole("button", { name: "+ Add field" })).toBeInTheDocument();
+  });
+});

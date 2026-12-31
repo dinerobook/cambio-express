@@ -30,9 +30,8 @@ from typing import TYPE_CHECKING, Any, Iterable
 from sqlalchemy.orm import Session
 
 from api.Core.Clock import local_to_utc
-from api.Modules.Catalog.Services.prices import By, set_price_and_cost
+from api.Modules.Catalog.Services.prices import By, cost_zone, set_price_and_cost
 from api.Modules.Catalog.Services.register_items import items_sold
-from api.Modules.Tenancy.Models import Store
 
 if TYPE_CHECKING:
     from api.Modules.PosImport.Services.naxml import PjrEvent
@@ -76,7 +75,7 @@ def take_register_prices(
     items = items_sold(db, store_id, newest)
     if not items:
         return 0
-    zone = db.query(Store.timezone).filter_by(id=store_id).scalar()
+    zone = cost_zone(db, store_id)
     changed = 0
     item: Any
     for code, item in items.items():

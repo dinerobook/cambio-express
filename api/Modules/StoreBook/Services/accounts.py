@@ -369,10 +369,11 @@ def splits_by_tax_report(targets: Iterable[Target]) -> bool:
 # department report. MCM gives each department its ``SalesAmount`` and,
 # beside it, its discounts, promotions and refunds as minus amounts.
 # Whether ``SalesAmount`` already has those taken off depends on the
-# store's Passport ("Calculate Net Sales for MCM and ISM"): off at Brew
-# (gross), and a store may have it on (net). ``mcm_reports_net`` tells
-# the two apart per day; ``department_amounts`` then gives the gross,
-# the discounts and the refunds, which always add up to the net sale.
+# store's Passport ("Calculate Net Sales for MCM and ISM"): off at the
+# store it was checked on (gross), and a store may have it on (net).
+# ``mcm_reports_net`` tells the two apart per day; ``department_amounts``
+# then gives the gross, the discounts and the refunds, which always add
+# up to the net sale.
 
 
 @dataclass(frozen=True)
@@ -457,10 +458,11 @@ def mcm_reports_net(mcm: list[Any], msm: list[Any]) -> bool:
     The day's MSM totalizer is what the register sold, net. When the
     departments' SalesAmount alone adds up to it (to the cent), they
     are net; when SalesAmount plus the minus amounts does, they are
-    gross. Checked on three Brew days (gross): 3389.84 − 3.84
-    promotions = 3386.00, 3007.69 − 3.99 refunds = 3003.70. A day with
-    no discounts or refunds, no MSM, or neither sum matching keeps the
-    gross reading, which is what every day was read as before."""
+    gross. Checked to the cent on three days of one store's register
+    (gross). In invented figures: 2,150.40 − 2.40 promotions = 2,148.00,
+    1,875.25 − 5.25 refunds = 1,870.00. A day with no discounts or
+    refunds, no MSM, or neither sum matching keeps the gross reading,
+    which is what every day was read as before."""
     adjust = sum(
         int(r.discount_amount_cents or 0) + int(r.promotion_amount_cents or 0)
         + int(r.refund_amount_cents or 0)
@@ -533,12 +535,12 @@ def _plus(
 
 
 def overview(db: Session, store_id: int) -> dict[str, Any]:
-    """Everything the Chart of accounts page shows: each department
-    (a deleted one only while it holds a register number), where it
-    goes now and by default, what it sold on the latest day close,
-    and what that close puts on the sheet with the saved choices."""
+    """Everything the Chart of accounts page shows: each department,
+    where it goes now and by default, what it sold on the latest day
+    close, and what that close puts on the sheet with the saved
+    choices."""
     # Imported here: ``register_day`` reads this module's targets.
-    from api.Modules.StoreBook.Services.lines import off_lines
+    from api.Modules.StoreBook.Services.lines import deleted_lines, off_lines
     from api.Modules.StoreBook.Services.payment_types import (
         numbers_by_line, payment_type_rows,
     )
@@ -547,13 +549,12 @@ def overview(db: Session, store_id: int) -> dict[str, Any]:
     )
 
     codes = pos_codes_by_department(db, store_id)
-    departments = [
-        d for d in db.query(Department)
-        .filter(Department.store_id == store_id)
+    departments = (
+        db.query(Department)
+        .filter(Department.store_id == store_id, Department.is_active.is_(True))
         .order_by(Department.name)
         .all()
-        if d.is_active or codes.get(int(d.id))
-    ]
+    )
     targets = targets_for(db, store_id, departments)
     by_type = type_line_targets(db, store_id)
     places = type_places(db)
@@ -575,7 +576,6 @@ def overview(db: Session, store_id: int) -> dict[str, Any]:
             "name": d.name or "",
             "pos_codes": dept_codes,
             "department_type": d.department_type or MERCHANDISE_TYPE,
-            "is_active": bool(d.is_active),
             "line": target.line,
             "effect": target.effect,
             "default_line": default.line,
@@ -636,8 +636,9 @@ def overview(db: Session, store_id: int) -> dict[str, Any]:
         {"line": line, "source": "day_close", "detail": ""}
         for line in REGISTER_EXTRAS if line not in off
     ]
+    deleted = deleted_lines(db, store_id)
     return {
-        "targets": store_targets(db, store_id),
+        "targets": [t for t in store_targets(db, store_id) if t not in deleted],
         "departments": rows,
         "fixed": fixed,
         "last_close": last_close,

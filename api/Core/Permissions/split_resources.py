@@ -43,6 +43,10 @@ A later wave (``LATER_WAVES``) runs the same copy with its own marker:
   payments. The Daily book's View alone does not carry the invoices
   over, as for Purchases: they are what the fuel cost.
 
+- The Retail P&L, the Daily book's Expenses tab and their names
+  (2026-12-30) came from the Monthly P&L: View -> View of the first two,
+  Edit -> the rest of what a person could do there but Delete.
+
 An area can also gain an action (``ACTION_WAVES``), each once with
 its own marker:
 
@@ -54,10 +58,13 @@ its own marker:
   2026-12-25 already names the area and the copy above leaves it: who
   holds the Daily book's Edit gets View, Add and Edit here, and who
   could delete one gets to see it (View comes with every other box).
+- The Retail P&L (2026-12-30) had only Delete, the same way; and that
+  Delete was a typed amount's, which is an expense now.
 
 What the platform changed on one store's Admin (``Store.admin_boxes``)
 is copied with a wave too: a Daily book it closed to that Admin keeps
-the boxes that come out of it closed.
+the boxes that come out of it closed, and a box that moved to another
+area (``MOVED_ADMIN_BOXES``) moves there too, on or off.
 
 An area whose Delete box went away and came back (``CLEARED_ACTIONS``)
 loses the old ticks once: the Price book, Lottery and Purchases had
@@ -113,6 +120,16 @@ LATER_WAVES: tuple[tuple[str, Splits], ...] = (
         "fuel_invoices": ("day_close", {
             "update": ("create", "update"),
         }),
+    }),
+    # The Retail side leaves the Monthly P&L's box (2026-12-30).
+    ("casbin_split:expenses", {
+        "retail_pl": ("monthly", {
+            "read": ("read",), "update": ("update",),
+        }),
+        "expenses": ("monthly", {
+            "read": ("read",), "update": ("create", "update"),
+        }),
+        "expense_categories": ("monthly", {"update": ("update",)}),
     }),
 )
 
@@ -285,6 +302,15 @@ ACTION_WAVES: tuple[tuple[str, ActionWave], ...] = (
         ),
         ("fuel_invoices", "delete"): (("fuel_invoices", "read"),),
     }),
+    ("casbin_actions:retail_pl", {
+        ("monthly", "read"): (("retail_pl", "read"),),
+        ("monthly", "update"): (
+            ("retail_pl", "read"), ("retail_pl", "update"),
+        ),
+        ("retail_pl", "delete"): (
+            ("expenses", "read"), ("expenses", "delete"),
+        ),
+    }),
 )
 
 
@@ -355,6 +381,14 @@ CLEARED_ACTIONS: tuple[tuple[str, frozenset[tuple[str, str]]], ...] = (
     ("casbin_cleared:retail_delete", frozenset({
         ("catalog", "delete"), ("purchases", "delete"),
     })),
+    # It is ``expenses.delete`` now.
+    ("casbin_cleared:retail_pl_delete", frozenset({("retail_pl", "delete")})),
+)
+
+# (marker, {box the platform had set on a store's Admin: the box it is
+# now}).
+MOVED_ADMIN_BOXES: tuple[tuple[str, dict[str, str]], ...] = (
+    ("admin_boxes_moved:expenses", {"retail_pl.delete": "expenses.delete"}),
 )
 
 
@@ -414,6 +448,40 @@ def _run_clear(
     return True
 
 
+def _run_admin_move(
+    session: Session, marker: str, moved: dict[str, str],
+    log: logging.Logger | None,
+) -> bool:
+    from api.Core.Permissions.admin_modules import (
+        clean_admin_boxes, forget_store_modules,
+    )
+    from api.Modules.Superadmin.Models import get_setting, set_setting
+    from api.Modules.Tenancy.Models import Store
+    if get_setting(session, marker) == "1":
+        return False
+    changed = 0
+    try:
+        for store in session.query(Store).filter(Store.admin_boxes.isnot(None)):
+            boxes = clean_admin_boxes(store.admin_boxes)
+            new = {k: on for k, on in boxes.items() if k not in moved}
+            for old, now in moved.items():
+                if old in boxes:
+                    new.setdefault(now, boxes[old])
+            if new != boxes:
+                store.admin_boxes = new  # type: ignore[assignment]
+                changed += 1
+        session.flush()
+        set_setting(session, marker, "1")  # commits it all together
+    except Exception:
+        session.rollback()
+        raise
+    forget_store_modules()
+    (log or logging.getLogger("dinerobook")).info(
+        "Store Admin boxes (%s): moved for %d stores", marker, changed,
+    )
+    return True
+
+
 def split_store_boxes(
     session: Session, log: logging.Logger | None = None,
 ) -> bool:
@@ -426,11 +494,14 @@ def split_store_boxes(
         ran = _run_action_wave(session, marker, wave, log) or ran
     for marker, boxes in CLEARED_ACTIONS:
         ran = _run_clear(session, marker, boxes, log) or ran
+    for marker, moved in MOVED_ADMIN_BOXES:
+        ran = _run_admin_move(session, marker, moved, log) or ran
     return ran
 
 
 __all__ = [
-    "CLEARED_ACTIONS", "LATER_WAVES", "MARKER", "SPLITS",
+    "CLEARED_ACTIONS", "LATER_WAVES", "MARKER", "MOVED_ADMIN_BOXES",
+    "SPLITS",
     "split_admin_boxes", "split_grants",
     "split_rows", "split_store_boxes", "without_boxes",
 ]

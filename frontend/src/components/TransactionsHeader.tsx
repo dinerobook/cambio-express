@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { Button, InfoTip, PageHeader, TabsBar, TabsLink } from "./ui";
+import { Button, PageHeader, TabsBar, TabsLink } from "./ui";
 import { CashierNamesModal } from "./CashierNamesModal";
 import { PageCrumbs } from "./PageCrumbs";
 import { useT } from "../i18n";
@@ -24,12 +24,7 @@ export function TransactionsHeader({
     <>
       <PageCrumbs current={current} />
       <PageHeader
-        title={
-          <>
-            {navWord("Transactions")}
-            <InfoTip text={t("posTx.tip")} />
-          </>
-        }
+        title={navWord("Transactions")} tip={t("posTx.tip")}
         actions={
           <Button tone="secondary" perm="day_close.update" onClick={() => setNamesOpen(true)}>
             {t("posTx.cashierNames")}

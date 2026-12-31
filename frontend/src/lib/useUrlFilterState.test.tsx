@@ -1,7 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { act, renderHook } from "@testing-library/react";
-import { MemoryRouter, useLocation } from "react-router-dom";
-import type { ReactNode } from "react";
+import { act, render, renderHook } from "@testing-library/react";
+import {
+  createBrowserRouter, createMemoryRouter, MemoryRouter, RouterProvider, useLocation, useNavigate,
+} from "react-router-dom";
+import { Suspense, useEffect, type ReactNode } from "react";
 
 import { useUrlFilterState } from "./useUrlFilterState";
 
@@ -50,31 +52,6 @@ describe("useUrlFilterState", () => {
     });
     expect(result.current.params.q).toBe("bar");
     expect(result.current.page).toBe(1);
-  });
-
-  it("keeps a filter picked while the search was still waiting", () => {
-    const { result } = renderHook(
-      () => useUrlFilterState({ q: "", status: "" }), { wrapper: wrapper("/") },
-    );
-    act(() => { result.current.debounced("q", "ana"); });
-    act(() => { result.current.setParam("status", "Sent"); });
-    act(() => { vi.advanceTimersByTime(300); });
-    expect(result.current.params).toEqual({ q: "ana", status: "Sent" });
-  });
-
-  it("drops a waiting search when the person leaves the list", () => {
-    let where = "";
-    const Here = () => { where = useLocation().search; return null; };
-    const { result, unmount } = renderHook(() => useUrlFilterState({ q: "" }), {
-      wrapper: ({ children }: { children: ReactNode }) => (
-        <MemoryRouter initialEntries={["/"]}><Here />{children}</MemoryRouter>
-      ),
-    });
-    act(() => { result.current.debounced("q", "ana"); });
-    unmount();
-    act(() => { vi.advanceTimersByTime(300); });
-    expect(where).toBe("");
-    expect(vi.getTimerCount()).toBe(0);
   });
 
   it("setParam clears the key when value is empty", () => {
@@ -142,6 +119,165 @@ describe("useUrlFilterState", () => {
       vi.advanceTimersByTime(300);
     });
     expect(result.current.params.q).toBe("");
+  });
+
+  // ── something else is pressed while the typing still waits ──
+
+  type State = ReturnType<typeof useUrlFilterState<"q" | "tab">>;
+  const list = (at: string) => renderHook(
+    () => ({
+      f: useUrlFilterState({ q: "", tab: "" }, {
+        defaultSort: { key: "date", direction: "desc" },
+      }),
+      at: useLocation().search,
+      go: useNavigate(),
+    }),
+    { wrapper: wrapper(at) },
+  );
+
+  it.each<[string, (f: State) => void, string]>([
+    ["a tab", (f) => f.setParam("tab", "paid"), "?q=cola&tab=paid"],
+    ["a sort", (f) => f.sort!.onSort("total", "asc"), "?q=cola&tab=due&sort=total&dir=asc"],
+    ["more rows", (f) => f.setPerPage(100), "?q=cola&tab=due"],
+    // Its page 2 is not the page 2 the person pressed.
+    ["the next page", (f) => f.setPage(3), "?q=cola&tab=due"],
+  ])("typed, and %s pressed at once: both count", (_, press, address) => {
+    const { result } = list("/?tab=due&page=2");
+    act(() => result.current.f.debounced("q", "cola"));
+    act(() => press(result.current.f));
+    act(() => { vi.advanceTimersByTime(1000); });
+    const got = new URLSearchParams(result.current.at);
+    expect(Object.fromEntries(got)).toEqual(Object.fromEntries(new URLSearchParams(address)));
+    expect(result.current.f.draft.q ?? result.current.f.params.q).toBe("cola");
+  });
+
+  it("typed, and a link to another tab clicked at once: both count", () => {
+    const { result } = list("/?tab=due");
+    act(() => result.current.f.debounced("q", "cola"));
+    act(() => { void result.current.go("/?tab=paid"); });
+    expect(result.current.f.draft.q ?? result.current.f.params.q).toBe("cola");
+    act(() => { vi.advanceTimersByTime(300); });
+    expect(result.current.f.params).toEqual({ q: "cola", tab: "paid" });
+  });
+
+  it("two filters changed before the page is drawn again: both count", () => {
+    const { result } = list("/?page=2");
+    act(() => {
+      result.current.f.setParam("tab", "paid");
+      result.current.f.setParam("q", "cola");
+    });
+    expect(result.current.f.params).toEqual({ q: "cola", tab: "paid" });
+    expect(result.current.f.page).toBe(1);
+  });
+
+  it("typed, and all filters taken off at once: nothing comes back", () => {
+    const { result } = list("/?tab=due");
+    act(() => result.current.f.debounced("q", "cola"));
+    act(() => result.current.f.reset());
+    act(() => { vi.advanceTimersByTime(1000); });
+    expect(result.current.at).toBe("");
+    expect(result.current.f.draft.q ?? result.current.f.params.q).toBe("");
+  });
+
+  it("typed, and its own box emptied by a button at once: it stays empty", () => {
+    const { result } = list("/?q=old");
+    act(() => result.current.f.debounced("q", "cola"));
+    act(() => result.current.f.setParam("q", ""));
+    act(() => { vi.advanceTimersByTime(1000); });
+    expect(result.current.f.draft.q ?? result.current.f.params.q).toBe("");
+    expect(result.current.at).toBe("");
+  });
+
+  it.each(["/?page=2", "/?q=cola"])("somebody who types slowly keeps the first letter: %s", (at) => {
+    const { result } = list(at);
+    act(() => result.current.f.debounced("q", "c"));
+    act(() => { vi.advanceTimersByTime(1000); });
+    expect(result.current.f.params.q).toBe("");
+    expect(result.current.f.draft.q ?? result.current.f.params.q).toBe("c");
+  });
+
+  it("one letter searches nothing, so the list stays on its page", () => {
+    const { result } = list("/?page=3");
+    act(() => result.current.f.debounced("q", "c"));
+    act(() => { vi.advanceTimersByTime(1000); });
+    expect(result.current.f.page).toBe(3);
+  });
+
+  it("one letter typed, then Next at once: the next page, not the first", () => {
+    const { result } = list("/?page=3");
+    act(() => result.current.f.debounced("q", "c"));
+    act(() => result.current.f.setPage(4));
+    expect(result.current.f.page).toBe(4);
+  });
+
+  it("a search taken back to one letter is a new list: its first page", () => {
+    const { result } = list("/?q=cola&page=3");
+    act(() => result.current.f.debounced("q", "c"));
+    act(() => { vi.advanceTimersByTime(1000); });
+    expect(result.current.f.params.q).toBe("");
+    expect(result.current.f.page).toBe(1);
+  });
+
+  it("the browser's Back puts in the box what the address says", () => {
+    const { result } = list("/?q=cola");
+    act(() => { void result.current.go("/?tab=paid"); });
+    act(() => result.current.f.debounced("q", "c"));
+    act(() => { vi.advanceTimersByTime(300); });
+    act(() => { void result.current.go(-1); });
+    expect(result.current.f.draft.q ?? result.current.f.params.q).toBe("cola");
+  });
+
+  it("typed, and another page opened at once: that page's address is its own", async () => {
+    vi.useRealTimers();
+    let state: State | undefined;
+    function List() {
+      const f = useUrlFilterState({ q: "", tab: "" });
+      useEffect(() => { state = f; });
+      return null;
+    }
+    const router = createMemoryRouter([
+      { path: "/list", element: <List /> }, { path: "/other", element: <p>Other</p> },
+    ], { initialEntries: ["/list"] });
+    render(<RouterProvider router={router} />);
+    act(() => state!.debounced("q", "cola"));
+    await act(() => router.navigate("/other?q=mine"));
+    await act(() => new Promise((done) => { setTimeout(done, 400); }));
+    expect(router.state.location.pathname + router.state.location.search).toBe("/other?q=mine");
+  });
+
+  // The clicked page is not loaded yet, so the list is still there when
+  // the 300 ms are over, but the address is the next page's already.
+  it.each([
+    ["another page", "/other?q=mine", "/other?q=mine"],
+    ["something on the same page", "/list?transaction=7", "/list?transaction=7&q=cola"],
+  ])("typed, and %s opens slowly: neither address is spoiled", async (_, link, address) => {
+    vi.useRealTimers();
+    window.history.replaceState(null, "", "/list");
+    let state: State | undefined;
+    let arrives = () => {};
+    const waits = new Promise<void>((done) => { arrives = done; });
+    let here = false;
+    function List() {
+      const f = useUrlFilterState({ q: "", tab: "" });
+      useEffect(() => { state = f; });
+      return null;
+    }
+    function App() {
+      const at = useLocation();
+      if (at.pathname + at.search === link && !here) throw waits.then(() => { here = true; });
+      return at.pathname === "/list" ? <List /> : <p>Other</p>;
+    }
+    const router = createBrowserRouter([
+      { path: "*", element: <Suspense fallback={null}><App /></Suspense> },
+    ]);
+    render(<RouterProvider router={router} />);
+    act(() => state!.debounced("q", "cola"));
+    act(() => { void router.navigate(link); });
+    await act(() => new Promise((done) => { setTimeout(done, 700); }));
+    await act(async () => { arrives(); await waits; });
+    await act(() => new Promise((done) => { setTimeout(done, 700); }));
+    expect(window.location.pathname + window.location.search).toBe(address);
+    router.dispose();
   });
 
   it("debounced cancels previous timer if called again", () => {

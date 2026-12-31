@@ -381,7 +381,7 @@ def test_item_create_blank_scan_code_and_validation(client, test_store_id):
         "pos_code": "  ", "name": "Blank code",
     })
     assert resp.status_code == 409
-    assert "Scan code" in resp.json()["detail"]
+    assert "UPC" in resp.json()["detail"]
     # Schema-level validation -> 422.
     for bad in (
         {"pos_code": "1", "name": "X", "price": -1},

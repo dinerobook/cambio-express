@@ -25,7 +25,7 @@ Modisoft; until then Sales and Tenders, and the code keeps the keys
   Retail P&L still counts no loss on a day with no closing cash.
 - **Only the register's own lines are built in** (owner, 2026-12-10:
   "bs wahi rehne do jo built in gilbarco se ati ha"): Taxable, Non
-  tax, Sales tax, Fuel, Cards, Gas POS cards, Purchases,
+  tax, Sales tax, Fuel, Cards, Gas POS cards, Cash purchases,
   plus Opening balance and Closing cash, which are always on
   (`ALWAYS_ON_FIELDS`). The register's other day close figures (pay-ins,
   safe loan, refunds, discounts, store coupons, safe drop) start off
@@ -83,8 +83,8 @@ since nobody can count a drawer any more.
   file comes from DineroBook Manager and a day books itself; a late
   file re-books its day (`PosImport/Services/agent.py`). The store
   computer is connected on Account → Devices.
-- Nobody types or deletes a register close: those two routes went
-  2026-12-25. `GET /dayclose/day/{day}` has no SPA caller (`BACKLOG.md`).
+- Nobody types, reads or deletes a register close: those routes went
+  2026-12-25 and 2026-12-30.
 
 ## The register's day close on the sheet
 `api/Modules/StoreBook/Services/register_day.py`. Opt-in per store:
@@ -141,6 +141,20 @@ before changing it; the short version:
     `null` for an empty box. A 0 is a typed number: sent as 0, kept in
     `StoreDailyEntry.typed_zeros` and shown as 0.00. Never treat a
     stored 0 as empty without asking `typed_zeros`.
+  - **Cash purchases hears two** (owner, 2026-12-29): the register's paid
+    out and the vendors' invoices paid from the register's cash are the
+    same money, so the box takes the larger and never the two added
+    (`Services/cash_purchases.py`; every case in `SCENARIOS.md`). The
+    column `typed_zeros` notes that a person typed a number there
+    (`typed_boxes`), and nothing else makes it theirs: every other box
+    follows, also after the day was locked or the line was off. A store
+    that switched the line off gets nothing put on it. **What a day comes
+    to is `cash_days`**: the Retail P&L reads that, never the box, so an
+    invoice paid on a locked day still counts once.
+  - **Every write takes the day through `entry_to_change`** (or
+    `get_or_create_entry`, which does): the sheet is held until the
+    commit, so a person, the register and an invoice on one day wait
+    for each other.
   - **Nobody has to open the day.** `take_register_days` fills it when
     the last of its day reports arrives (`PosImport` `fill_daily_book`),
     and when a first answer frees days that waited (a register number put
@@ -239,14 +253,20 @@ save. **Saves go one after another** (`useInTurn`, the Fuel book too): a
 slower answer never puts an older sheet back. Leaving a day with a figure
 not saved tries once more, then asks (`useUnsavedGuard`); "Saved" shows
 only when nothing waits. A day somebody locked meanwhile (409) is read
-again. A line the register fills asks before it is switched off.
+again. A built-in line the register fills asks before it is switched off.
 
 ## The chart of accounts
 `Services/accounts.py`, table `retail_store_book_account`, page
 `/account/chart-of-accounts` (sidebar: Setup, beside Departments since
-2026-12-01; the old `/store-book/accounts` redirects; only with `register_day_book`
-on and `chart_of_accounts.update`). The owner asked for it on 2026-11-28
-(Modisoft calls its own such page "COA"); its UI is ours, not a copy.
+2026-12-01; the old `/store-book/accounts` redirects). The owner asked
+for it on 2026-11-28 (Modisoft calls its own such page "COA"); its UI is
+ours, not a copy. Four tabs, each there only for who may use it:
+Departments and Payment types with `register_day_book` on and
+`chart_of_accounts.update`; Custom fields in every Retail store with
+`custom_fields.update` (below); Expense categories in every Retail store
+with `expense_categories.update` or `.delete` (the names an expense or a
+bank row can have: RetailPL CLAUDE.md). With none of them the page is
+not in the sidebar.
 
 - **One rule, the page's promise:** a line is the sum of everything
   put on it, each with its own plus or minus. Two departments on
@@ -284,8 +304,10 @@ on and `chart_of_accounts.update`). The owner asked for it on 2026-11-28
      `PUT /storebook/accounts`): a line with the department's own name
      in Sales or Tenders, made by that Save. One it is on alone, or one
      of that name there, is used ("Scratch 5" is not Scratch's); a change
-     of mind moves its empty line across (`_side_line`). "Don't show" is `none`; the route still takes a line's key;
-  2. Daily book → a day → Add line, under In or Out: a name of its own;
+     of mind moves its empty line across (`_side_line`). "Don't show" is `none`; the route still takes a line's key.
+     The department renamed, its line takes the new name (`follow_name`;
+     owner, 2026-12-29), not one somebody gave another name or shares;
+  2. Chart of accounts → Custom fields → Add field: a name of its own;
   3. the same popup's ready-made names (below).
   A department with no line stays off the sheet; the day and the
   page's steps say so. One line per type
@@ -381,8 +403,8 @@ on and `chart_of_accounts.update`). The owner asked for it on 2026-11-28
   over what a department was put on it.
 - **Gross or net MCM, per day** (`mcm_reports_net`). MCM `SalesAmount`
   is gross when Passport's "Calculate Net Sales for MCM and ISM" is off
-  (Brew: 3389.84 − 3.84 promotions = MSM 3386.00; 3007.69 − 3.99
-  refunds = 3003.70) and already net when it is on. The day's MSM
+  (for example 2,150.40 − 2.40 promotions = MSM 2,148.00; 1,875.25 −
+  5.25 refunds = 1,870.00) and already net when it is on. The day's MSM
   `totalizer / sales / sales` (each report's first, added over the
   day's reports) decides: Σ SalesAmount equal to it (±1¢) while Σ
   SalesAmount + the minus amounts is not → net, the gross is worked
@@ -471,8 +493,8 @@ on and `chart_of_accounts.update`). The owner asked for it on 2026-11-28
 
   Two more places (owner, 2026-12-16): `ebt` (P9, "haan EBT ki alag
   line hogi") and `loyalty` (P7: Cartzie's `loyaltyOffer` is a TENDER
-  the store funds: items 9.98 + tax .82 = loyaltyOffer 1.00 + card
-  9.80, so the $1 must sit in Out or the day looks short). Each adds
+  the store funds: items 10.00 + tax .83 = loyaltyOffer 1.00 + card
+  9.83, so the $1 must sit in Out or the day looks short). Each adds
   its numbers to a built-in Out line of its own, EBT and Loyalty
   rewards (`PLACE_LINES`), both `default_off`: the line is on while a
   number is there and a register line only then. **Never by what the
@@ -480,9 +502,9 @@ on and `chart_of_accounts.update`). The owner asked for it on 2026-11-28
   it too, and a day sent again kept its old EBT beside the corrected
   card. A store that switched the line off keeps it off until it puts a
   new number there (`save_payment_types`, audited with it). A person
-  cannot add an Out line of the store's own called like one of these that
-  is on, or rename one so (`check_line_name`); where such a line was there
-  first, the built-in one stays off until the store switches it on. The tab lists the six, every number the
+  cannot add a line of the store's own called like a built-in one shown
+  on that side, or rename one so (`check_line_name`); where such a line was there
+  first, the built-in one stays off until that one is deleted. The tab lists the six, every number the
   register reported (its latest business-day amount) and every one the
   store set; saving goes through `PUT /storebook/accounts` (`payment_types`),
   audited with the departments.
@@ -529,51 +551,109 @@ no store), migration `a9d3f6b1e8c4` with 17 to start from. The owner
 (2026-12-22): the superadmin prepares the Retail setup for all stores,
 each store changes or adds the rest itself.
 
-- The superadmin edits ONE list: System → Starting lines
+- The superadmin edits ONE list: System → Starting fields
   (`frontend/src/routes/SuperadminStarterLines.tsx`, staff area
   `sa_starter_lines`, audited). Levels: `basic`, `more`, `advanced`.
-- A store meets them in the Daily book's Add line popup
-  (`StoreBookLines.tsx`): a press on one fills in its name. What it
+- They are offered in the Add field popup (Chart of accounts, Custom
+  fields) once In or Out is chosen: a press on one fills in its name. What it
   saves is its own line. **Changing the list changes no store.**
+
+## The Expenses tab
+The Daily book page has two tabs, Daily and Expenses
+(`StoreBookTabs.tsx`; owner, 2026-12-30). Expenses holds what the store
+paid by check, bank, card or other cash, and its other income: it goes to
+the Retail P&L and **never moves a day** (RetailPL CLAUDE.md). Cash that
+left the register is the day's own: a Custom field or Cash purchases.
 
 ## Opening balance and yesterday's closing cash
 The day answers `previous_closing` (`formulas.previous_entry`: the
-closing cash counted on the store's sheet before this one). The page
+closing cash counted on the store's sheet before this one; one that only
+a vendor's cash invoice made is no such sheet, `made_by_invoices`). The page
 shows it under Opening balance with a Use button; it is **never filled
 by itself**, because both figures are what a person counted.
 
-## The store's own lines
+## The store's own lines: Custom fields
 `Services/lines.py`, tables `retail_store_book_line` and
-`retail_store_daily_line_value`, "Add line" and "Edit lines" under In
-and Out on the Daily book's day (`StoreBookLines.tsx`; there was a Lines
-tab on the Chart of accounts until 2026-12-24). With a register or
-without one, for whoever has `chart_of_accounts.update`; deleting one
-asks `chart_of_accounts.delete`, off for every store until the platform
-turns it on (Auth INVARIANTS). The owner (2026-11-28): every store has
-its own daily book fields; two of their stores show different sets.
+`retail_store_daily_line_value`. On screen a line is a **field**: Chart
+of accounts → Custom fields, a card for In and one for Out, "Add field"
+over them and "Edit fields" on each (`StoreBookLines.tsx`; owner,
+2026-12-29: "add aur edit line jo araha ha daily book mein woo waha se
+hata du"). The Daily book only takes the amounts. The owner (2026-11-28):
+every store has its own daily book fields; two of their stores show
+different sets.
 
-- **A store adds a line**: name (unique among its own, at most 40) and
-  column: the card it was added under, In (Sales) or Out (Tenders).
+- **The platform makes them, not the store** (owner, 2026-12-29: "store
+  walay ko add line ki permission nahi do ... jab starting mein new store
+  setup karuga toh mein khud permission on kar k sub set kar duga").
+  `custom_fields.update` (see, add, rename, the built-in ones' switch) and
+  `custom_fields.delete` are off for every store, its Admin included,
+  until turned on for one store (store page → Roles → Admin). Taken
+  away again, no role or person there keeps it (Auth INVARIANTS), and the
+  fields and their money stay and are typed into as before. With a
+  register or without one. "Switch on" beside money named on a day asks
+  the update box. In / Out for a department and a payment
+  type's own line are the register's money and stay with
+  `chart_of_accounts.update`. Every case: [`SCENARIOS.md`](SCENARIOS.md).
+- **Adding a field**: In (Sales) or Out (Tenders), a name (unique among
+  the store's own, at most 40, never a built-in one's shown on that side:
+  `check_line_name`) and one tick, "Count it as sales / an
+  expense on the Retail P&L". Ticked = `revenue` / `expense`, not ticked
+  = `liability` / `tender` (a ready-made one keeps its own category). A
+  changed tick counts for the months before too, and the form says so.
+  A deleted field's name brings that one back instead of a second one,
+  its tick as it was (`bring_back`). A built-in line and an own one of the same name are
+  never on together on one side, or the same money counts twice:
+  `check_line_name` asks on a new name, on switching on and on moving a
+  line across; a payment type does not switch the built-in one on beside
+  it (`save_payment_types`), and a line the app makes for a payment type
+  or a department takes another name.
   Its key is `line:<id>`;
   it sits at the end of its column in the section `store_lines`
   ("Your lines"; the day page shows no such heading: they read on from
   the lines above, owner 2026-12-24). Its Sales and Tenders lines are chart of accounts
   targets (`store_targets`), its Deposit lines are not, like the
   built-in ones.
-- **A store switches a line off** it does not use, built-in or its
-  own. No row = the line's default (on, or off for a `default_off`
+- **A built-in line the store does not use is switched off**, by who
+  holds the Custom fields box; the store's own has no switch, only Delete
+  (below). No row = the line's default (on, or off for a `default_off`
   one; a payment line is on while a number is on it); Opening balance and Closing cash cannot be switched off (422).
-  The register never fills a built-in line that is off; a line of the
-  store's own keeps taking the departments put on it. **A day that
+  The register never fills a built-in line that is off. **A day that
   holds money on a line still shows it**: off clears an empty box (0.00
   is one), never money, unless the register sends that day again with
   another figure (`register_day._kept`). The register's extra lines
   (pay-ins, safe loan...) are the exception: off means "not in our
   count", so the next take empties what the register put there.
-- **Rename** only its own lines. **Delete** only its own line that
-  nothing uses (no money on any day, no register figure, no department
-  on it by choice or by its type); anything else is switched off
-  instead, so no figure loses its line.
+- **Rename and Delete** only its own lines (owner, 2026-12-30: "archive
+  ka button q ha? remove aur add hona chiya"; until then one with money
+  on a day could only be switched off). `delete_line`: one with nothing
+  on any day goes whole; one with money stays behind as deleted
+  (`hidden`), so its days, the totals and the Retail P&L keep it and its
+  name, while a new day, the lists and the pickers do not show it. The
+  same name added again on that side brings it back. One a department or
+  a payment type is on, or a formula names, is not deleted, and says who
+  is on it: the register would go on filling it. The same where
+  `register_day_book` is not on: the tabs of the Chart of accounts that
+  would move them are not there, so it says that DineroBook support
+  switches the day close on. So
+  **nothing is ever on a deleted field, and no figure moves with a
+  delete** (one that took them off by itself was tried on 2026-12-30:
+  what is taken off a field goes somewhere, and the days it was on it are
+  counted again). One with something on it was switched off before
+  2026-12-30 and is a field like any other, on its card, to be freed there
+  (`deleted_lines`). A department that comes back does not bring one back
+  (`leave_deleted_lines`), nor does its new name rename one (`follow_name`),
+  nor a page open since before while a built-in line has its name
+  (`_back_in_use`).
+- **A deleted field stands in for the built-in line of its name**
+  (`Services/stand_ins.py`): on a day that has money on it ("EBT", typed
+  before the register filled the book) and nothing on the built-in one, it
+  **is** that line. What the register or a vendor's cash invoice says for
+  the line stands under its box, with Use, never in it, and the built-in
+  line is not on that day. Emptied, the day has the built-in line again.
+  It holds because nothing is on a deleted field: what the register says is
+  the built-in line's. Worked out on read, nothing is stored about it. What
+  fills a built-in line's box asks `stand_ins`; never a rule of its own
+  beside it.
 - Every money path takes both kinds of key: `update_entry`,
   `apply_import`, `restore_original`, `column_totals` (so the month
   page and over/short count them). The Retail P&L reads them by their
@@ -583,7 +663,7 @@ its own daily book fields; two of their stores show different sets.
 `Services/formulas.py`, migration `a3d8f1c6e9b2` (phase 3 of the
 owner's retail engine, 2026-12-10). **No page makes a code, a formula, a
 carried line or a hidden one any more** (the Lines tab's long form went
-on 2026-12-24; "Add line" makes plain typed lines). The engine stays:
+on 2026-12-24; "Add field" makes plain typed lines). The engine stays:
 lines made before keep working, and phase 4 builds on it. The routes
 still take these fields.
 
@@ -595,7 +675,7 @@ still take these fields.
   equity) for the Retail P&L; a built-in line's is fixed
   (`BUILTIN_CATEGORY`). `cogs` (Cost of goods, owner 2026-12-11) is
   what the goods sold cost, so the P&L can show gross profit; the
-  register's Purchases line is one, as Modisoft keeps Cash Purchases.
+  register's Cash purchases line is one, as Modisoft keeps it.
 - **In the total**: a store's own line may be a subtotal (`in_total`
   false): shown, never added into its column.
 - **A fourth column, `hidden`** (Hidden, P&L only): on no column of

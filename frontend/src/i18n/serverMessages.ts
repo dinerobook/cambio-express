@@ -10,7 +10,7 @@
 // rewording can't silently fall back to English.
 
 import { getLanguage, t, type MessageKey } from "./index";
-import { formatDate, isIsoDay } from "../lib/datetime";
+import { formatDate, formatTimestamp, isIsoDay } from "../lib/datetime";
 
 export const SERVER_MESSAGES: Record<string, MessageKey> = {
   "Invalid username or password": "login.invalidCredentials",
@@ -45,19 +45,24 @@ export const SERVER_MESSAGES: Record<string, MessageKey> = {
   "Item name is required.": "srv.itemNameNeeded",
   "Set your store's timezone first (Setup, Store settings).": "count.timezoneFirst",
   "Type a name.": "srv.nameNeeded",
-  "A code this short is each store's own, so no product can have it.": "srv.productShort",
-  "This is not a scan code.": "srv.productBadCode",
+  "A UPC this short is each store's own, so no product can have it.": "srv.productShort",
+  "This is not a UPC.": "srv.productBadCode",
   // Departments (DayClose)
   "The commission can't start after today.": "dept.commission.sinceInvalid",
   "Changing departments you have needs Departments Edit.": "dept.needsEdit",
-  // Retail P&L (RetailPL/Services/entries.py)
-  "Pick what the money was for.": "rpl.entry.whatNeeded",
-  "Give the category a name.": "rpl.entry.newNameNeeded",
-  "The store already has a category with that name.": "rpl.entry.nameTaken",
-  "That entry was not found.": "rpl.entry.notFound",
-  "This month's fuel cost fills itself from Fuel → Invoices. To use your own figure, press “Change the fuel cost”.": "rpl.entry.useFuelInvoices",
-  "You already changed this month's fuel cost. To use another figure, press “Change the fuel cost”.": "rpl.entry.fuelChanged",
-  "A Daily book line has the lottery commission. To use your own figure, press Change on that line.": "rpl.entry.useLotteryLine",
+  // The Daily book's Expenses tab and its names, and the Retail P&L
+  // (RetailPL/Services: entries, expense_categories, figures)
+  "Pick what the money was for.": "exp.whatNeeded",
+  "Pick where the money came from.": "exp.whatIncomeNeeded",
+  "Pick how it was paid.": "exp.howNeeded",
+  "Type an amount above zero.": "exp.amountNeeded",
+  "This one was changed meanwhile. Open it again to see it as it is now.": "exp.server.changed",
+  "That one was not found. Refresh the page.": "exp.server.gone",
+  "This month's fuel cost fills itself from Fuel → Invoices. To use your own figure, press “Change the fuel cost” on the Retail P&L.": "exp.server.useFuelInvoices",
+  "This month's fuel cost was changed by hand. To use another figure, press “Change the fuel cost” on the Retail P&L.": "exp.server.fuelChanged",
+  "A Daily book line has the lottery commission. To use your own figure, press Change on that line of the Retail P&L.": "exp.server.useLotteryLine",
+  "That category was not found. Refresh the page.": "expCat.server.gone",
+  "The starting list changed. Refresh the page and pick again.": "expCat.server.startChanged",
   "Pick at most one year.": "rpl.rangeTooLong",
   "That line is not on this month's statement.": "rpl.fig.gone",
   "That amount is too large.": "rpl.fig.tooLarge",
@@ -140,10 +145,12 @@ export const SERVER_MESSAGES: Record<string, MessageKey> = {
   "Give the fee's amount.": "fuel.server.feeAmount",
   "Give the grade a name.": "fuel.server.gradeName",
   "The shares of a blend add up to 100%.": "fuel.server.blendSum",
+  "That fuel grade was not found.": "fuel.server.gradeGone",
+  "The fuel grades changed. Open the page again.": "fuel.server.gradesChanged",
   // The rest of Retail (Daily book, Departments, Price book, Purchases)
   "This day is locked. Unlock it before making changes.": "srv.dayLocked",
   "This day is before the register Daily book was switched on, so it stays as it was.": "srv.beforeRegister",
-  "Scan code is required.": "srv.codeNeeded",
+  "UPC is required.": "srv.codeNeeded",
   "Vendor name is required.": "srv.vendorNeeded",
   "Invoice number is required.": "srv.invoiceNoNeeded",
   "Finish 1 new item first.": "srv.finishNewItem",
@@ -160,8 +167,9 @@ export const SERVER_MESSAGES: Record<string, MessageKey> = {
   "Each share is more than 0% and at most 100%.": "srv.shareRange",
   "A blend cannot be mixed from itself.": "srv.blendSelf",
   "A fee cannot be below zero.": "srv.feeBelow",
-  "A line needs a name.": "srv.lineName",
-  "This line is always on.": "srv.lineAlwaysOn",
+  "This field is always on.": "srv.lineAlwaysOn",
+  "A field your store added has no switch. Delete it instead.": "srv.lineNoSwitch",
+  "That field was not found. Refresh the page.": "srv.lineGone",
   "Could not read the uploaded file.": "srv.badFile",
   "No header row with Department Name and Depart Type was found. Export the departments from Modisoft and upload that file.": "srv.noDeptHeader",
   "No header row with Scan Code and Item Description was found. Export the price book from Modisoft and upload that file.": "srv.noItemHeader",
@@ -171,28 +179,43 @@ export const SERVER_MESSAGES: Record<string, MessageKey> = {
   "This person signs in with this email at their own store. Only they can change it.": "employee.emailTheirs",
   "This person already has a login. Unlink it first.": "srv.personHasLogin",
   "This person signs in at their own store. Use Remove from this store.": "srv.personOfOtherStore",
+  // Schedule (TimeClock/Services/shifts.py)
+  "End time must be after start time. Split overnight shifts into two rows (one per calendar day).": "srv.shiftTimes",
+  "That roster member isn't on this store's team.": "srv.notOnTeam",
 };
 
 /** Sentences with a name, a number or a date in them: `{name}` stands
  *  for what the server put there. A quote stands for either kind. A
  *  date shows as the pages show it, in English too. */
 export const SERVER_PATTERNS: Record<string, MessageKey> = {
+  "“{name}” is always in the list. Use that one.": "expCat.server.builtIn",
+  "“{name}” is already in Expenses.": "expCat.server.inExpenses",
+  "“{name}” is already in Other income.": "expCat.server.inIncome",
+  "A bank rule puts transactions on “{name}”. Change that rule first (Money → Bank & rules).": "expCat.server.inRule",
+  "Keep the name to {max} characters.": "expCat.server.tooLong",
   "A department named '{name}' already exists.": "srv.deptTaken",
   "POS dept no {code} already belongs to '{name}'.": "srv.posTaken",
-  "There is already a line named '{name}'.": "srv.lineTaken",
-  "'{name}' is in use (money on a day, a register figure, a department or a payment type). Switch it off instead.": "srv.lineInUse",
+  "There is already a field named '{name}'.": "srv.lineTaken",
+  "A field named '{name}' is on already. Switch that one off first: Chart of accounts, Custom fields.": "srv.lineOnAlready",
+  "Your store has added a field named '{name}'. Delete it first: Chart of accounts, Custom fields.": "srv.lineOwnThere",
+  "A deleted field is named '{name}'. To have it back, add it again with Add field.": "srv.lineDeletedName",
+  "Departments on '{name}': {names}. Put them somewhere else first: Chart of accounts, Departments.": "srv.lineDepartments",
+  "The register still fills '{name}' from a department deleted long ago: {names}. Set up its number first: Departments.": "srv.lineOldDepartments",
+  "Payment types on '{name}': {names}. Put them somewhere else first: Chart of accounts, Payment types.": "srv.linePayments",
+  "The register fills '{name}' from: {names}. Its day close is not on for this store's Daily book. Ask DineroBook support to switch it on first.": "srv.lineRegisterOff",
+  "'{user}' uses '{name}' in its formula; change that first.": "srv.lineUsedBy",
   "Give payment type {code} a name: its line on the Daily book is called that.": "pay.needName",
   "The register has sent payment type {code}, so it stays in the list. Change its kind instead.": "srv.payTypeSent",
   "The Daily book has a line '{name}' already. Choose that kind of payment, or give payment type {code} another name.": "srv.payTypeBuiltIn",
   "Number {code} is in the list already. Close this and change it there.": "pay.add.taken",
   "A vendor named '{name}' already exists.": "srv.vendorTaken",
   "'{name}' is itself a carton. Pick the single item.": "srv.packIsPack",
-  "An item with scan code '{code}' already exists.": "srv.itemTaken",
-  "A deleted item has the scan code '{code}'. Add it again to bring it back.": "pb.server.itemDeleted",
+  "An item with UPC '{code}' already exists.": "srv.itemTaken",
+  "A deleted item has the UPC '{code}'. Add it again to bring it back.": "pb.server.itemDeleted",
   "There is already a category called '{name}'.": "srv.categoryTaken",
   "There is already a price group called '{name}'.": "srv.priceGroupTaken",
   "Type the price of this group.": "itemList.priceNeeded",
-  "This code is already '{name}'.": "srv.productTaken",
+  "This UPC is already '{name}'.": "srv.productTaken",
   "A deleted vendor is named '{name}'. Add it again to bring it back.": "pb.server.vendorDeleted",
   "Invoice '{number}' already exists for this vendor.": "srv.invoiceTaken",
   "Invoice '{number}' is already paid.": "srv.invoicePaid",
@@ -205,12 +228,21 @@ export const SERVER_PATTERNS: Record<string, MessageKey> = {
   "There is already a grade named '{name}'.": "srv.gradeNameTaken",
   "{name} is in another grade's mix: it keeps its tank.": "srv.gradeInMix",
   "{name} has stick readings or deliveries: it keeps its tank.": "srv.gradeHasStick",
+  "{name} holds figures or is in a blend, so it stays.": "srv.gradeStays",
   "The file has more than {max} items.": "srv.tooManyItems",
   "The file has more than {max} departments.": "srv.tooManyDepts",
   "{name} already uses this email at this store.": "srv.emailOfPerson",
   "Somebody at your store already uses this email.": "srv.emailOfColleague",
   "{name} has payroll, hours or transfers of their own, so the two can't be joined.": "srv.personHasOwn",
   "Payroll is off for {name}. Switch it on in Edit employee, on the Payroll tab.": "srv.payrollOff",
+  "No shift {id} on this store's schedule.": "srv.shiftGone",
+  "{name} is already clocked in.": "srv.alreadyIn",
+  "{name} is already clocked in, since {date}. Fill in Clock out for this shift, or finish the other one first.":
+    "srv.secondOpenShift",
+  "{name} is not currently clocked in.": "srv.notIn",
+  "{name} is not currently clocked in — start a shift before taking a break.": "srv.breakNotIn",
+  "{name} is already on break.": "srv.alreadyOnBreak",
+  "{name} is not currently on break.": "srv.notOnBreak",
 };
 
 const PATTERNS = Object.entries(SERVER_PATTERNS).map(([template, key]) => ({
@@ -222,13 +254,17 @@ const PATTERNS = Object.entries(SERVER_PATTERNS).map(([template, key]) => ({
     .replace(/\{\w+\}/g, "(.+?)")}$`),
 }));
 
+/** A stored moment (UTC), shown on the store's clock as in a list. */
+const ISO_MOMENT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/;
+
 function withValues(text: string): string | null {
   for (const p of PATTERNS) {
     const found = p.match.exec(text);
     if (found) {
       return t(p.key, Object.fromEntries(p.names.map((name, i) => {
         const value = found[i + 1];
-        return [name, isIsoDay(value) ? formatDate(value) : value];
+        return [name, isIsoDay(value) ? formatDate(value)
+          : ISO_MOMENT.test(value) ? formatTimestamp(value) : value];
       })));
     }
   }

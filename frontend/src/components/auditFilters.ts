@@ -1,12 +1,22 @@
-import { t, type MessageKey } from "../i18n";
+import { t, useT, type MessageKey } from "../i18n";
+import { useSessionStatus } from "../api/account";
+import { MONEY_SERVICES_MODULE } from "../lib/storeModules";
 
-const TARGET_OPTIONS: ReadonlyArray<{ value: string; label: MessageKey }> = [
-  { value: "transfer", label: "audit.targetTransfer" },
-  { value: "daily_report", label: "audit.targetDailyReport" },
-  { value: "batch", label: "audit.targetBatch" },
+type Option = {
+  value: string; label: MessageKey;
+  /** Only a store with this business is offered it. */
+  module?: string;
+};
+
+const TARGET_OPTIONS: readonly Option[] = [
+  { value: "transfer", label: "audit.targetTransfer", module: MONEY_SERVICES_MODULE },
+  { value: "daily_report", label: "audit.targetDailyReport", module: MONEY_SERVICES_MODULE },
+  { value: "batch", label: "audit.targetBatch", module: MONEY_SERVICES_MODULE },
+  { value: "expense", label: "audit.targetExpense", module: "module_day_close" },
+  { value: "expense_category", label: "audit.targetExpenseCategory", module: "module_day_close" },
 ];
 
-const ACTION_OPTIONS: ReadonlyArray<{ value: string; label: MessageKey }> = [
+const ACTION_OPTIONS: readonly Option[] = [
   { value: "create", label: "audit.actCreate" },
   { value: "update", label: "audit.actUpdate" },
   { value: "delete", label: "audit.actDelete" },
@@ -16,13 +26,19 @@ const ACTION_OPTIONS: ReadonlyArray<{ value: string; label: MessageKey }> = [
 ];
 
 /** The Target and Action filters over an audit feed: the store's
- *  Audit log and a person's own Activity offer the same two. Call
- *  during render, so they follow the language. */
-export function auditFilters() {
-  const words = (options: typeof TARGET_OPTIONS) =>
+ *  Audit log and a person's own Activity offer the same two, each
+ *  business its own targets. What is picked (`target`) stays offered,
+ *  or a link's filter would show as "All". */
+export function useAuditFilters(target: string) {
+  useT(); // follow the language
+  const features = useSessionStatus().data?.features;
+  const targets = TARGET_OPTIONS.filter((o) => (
+    !o.module || !features || features.includes(o.module) || o.value === target
+  ));
+  const words = (options: readonly Option[]) =>
     options.map((o) => ({ value: o.value, label: t(o.label) }));
   return [
-    { key: "target", label: t("audit.target"), any: t("audit.all"), options: words(TARGET_OPTIONS) },
+    { key: "target", label: t("audit.target"), any: t("audit.all"), options: words(targets) },
     { key: "action", label: t("audit.action"), any: t("audit.all"), options: words(ACTION_OPTIONS) },
   ] as const;
 }
@@ -37,6 +53,12 @@ const ACTION_KEYS: Record<string, MessageKey> = {
   lock: "audit.actLock",
   unlock: "audit.actUnlock",
   status_changed: "audit.actStatusChanged",
+  expense_save: "audit.actExpenseSaved",
+  expense_delete: "audit.actExpenseDeleted",
+  expense_category_create: "audit.actExpenseCategoryAdded",
+  expense_category_update: "audit.actExpenseCategoryChanged",
+  expense_category_delete: "audit.actExpenseCategoryDeleted",
+  // Typed on the Retail P&L itself, until 2026-12-30.
   retail_pl_entry_save: "audit.actRetailPlSaved",
   retail_pl_entry_delete: "audit.actRetailPlDeleted",
   retail_pl_figure: "audit.actRetailPlFigure",
@@ -112,6 +134,8 @@ const TARGET_KEYS: Record<string, MessageKey> = {
   daily_report: "audit.targetDailyReport",
   batch: "audit.targetBatch",
   bank_category: "audit.targetBankCategory",
+  expense: "audit.targetExpense",
+  expense_category: "audit.targetExpenseCategory",
   retail_pl_entry: "audit.targetRetailPlAmount",
   retail_pl_line: "audit.targetRetailPlLine",
   // The platform log's targets.

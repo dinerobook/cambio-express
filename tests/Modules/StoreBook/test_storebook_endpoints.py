@@ -106,17 +106,17 @@ def test_patch_updates_values_and_recomputes_over_short(client, test_store_id):
     r = client.patch(
         f"/api/v2/storebook/{DAY}",
         json={"values": {
-            "taxable_sales": 2_064_771,
-            "cards": 1_208_534, "closing_cash": 780_900,
-            "safe_drop": 54_800, "paid_out_purchases": 23_000,
+            "taxable_sales": 1_825_000,
+            "cards": 1_050_000, "closing_cash": 700_000,
+            "safe_drop": 50_000, "paid_out_purchases": 26_250,
         }},
         headers=_h(tok),
     )
     assert r.status_code == 200, r.get_data(as_text=True)
     t = r.get_json()["totals"]
-    assert t["sales_cents"] == 2_064_771
-    assert t["tenders_cents"] == 2_067_234
-    assert t["over_short_cents"] == 2_463
+    assert t["sales_cents"] == 1_825_000
+    assert t["tenders_cents"] == 1_826_250
+    assert t["over_short_cents"] == 1_250
 
 
 def test_patch_accepts_an_amount_with_notes(client, test_store_id):
@@ -245,17 +245,17 @@ def test_restore_returns_the_register_number(client, test_store_id):
             db.session, test_store_id, _date(2026, 8, 2),
         )
         apply_import(
-            db.session, e, {"sales_tax": 24_900}, source="gilbarco",
+            db.session, e, {"sales_tax": 25_000}, source="gilbarco",
         )
         db.session.commit()
 
     # Operator overrides it...
     over = client.patch(
         f"/api/v2/storebook/{DAY}",
-        json={"values": {"sales_tax": 41_700}}, headers=_h(tok),
+        json={"values": {"sales_tax": 40_000}}, headers=_h(tok),
     ).get_json()
-    assert over["values"]["sales_tax"] == 41_700
-    assert over["originals"]["sales_tax"] == 24_900
+    assert over["values"]["sales_tax"] == 40_000
+    assert over["originals"]["sales_tax"] == 25_000
 
     # ...then takes the register's number back.
     back = client.post(
@@ -263,7 +263,7 @@ def test_restore_returns_the_register_number(client, test_store_id):
         json={"field_key": "sales_tax"}, headers=_h(tok),
     )
     assert back.status_code == 200
-    assert back.get_json()["values"]["sales_tax"] == 24_900
+    assert back.get_json()["values"]["sales_tax"] == 25_000
 
 
 def test_restore_without_the_register_feed_is_404(client, test_store_id):

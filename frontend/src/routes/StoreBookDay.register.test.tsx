@@ -1,12 +1,15 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import StoreBookDay from "./StoreBookDay";
 import { ToastProvider } from "../components/ui";
+import { setLanguage } from "../i18n";
 import { setCurrentIdentity } from "../lib/auth";
+import { setDisplayTimezone } from "../lib/datetime";
+import { signInAs } from "../test/renderRoute";
 import { TEST_ADMIN } from "../test/setup";
 import { tipText } from "../test/tips";
 
@@ -74,7 +77,7 @@ const LAYOUT = [
 
 const REGISTER = {
   has_data: true, ready: true, pending: false, problem: "",
-  period_start: "2026-09-15T04:59:45", period_end: "2026-09-16T04:59:18",
+  period_start: "2026-09-13T23:59:45", period_end: "2026-09-14T23:59:18",
   received_at: "2026-09-16T05:01:00", unmapped: [], unplaced: [],
   department_split: {}, period_count: 1,
   sales_check: null, card_brands: [], chevron_rewards_cents: 0,
@@ -100,7 +103,7 @@ function sheet(over: Record<string, unknown> = {}) {
     originals: {}, typed_zeros: [], notes: "", layout: LAYOUT, is_locked: false,
     locked_at: null, updated_at: null,
     totals: { sales_cents: 0, tenders_cents: 0, deposit_cents: 0, over_short_cents: 0 },
-    register_day: REGISTER, previous_closing: null,
+    register_day: REGISTER, previous_closing: null, cash_invoices: null,
     ...over,
   };
 }
@@ -134,12 +137,27 @@ beforeEach(() => {
   updateStoreBookLine.mockReset();
 });
 
+describe("Store daily book: when the register day ran", () => {
+  afterEach(() => setDisplayTimezone(null));
+
+  // "" is a store with no timezone saved.
+  it.each(["", "America/Chicago", "Asia/Karachi"])(
+    "shows the period on the register's own clock", async (zone) => {
+      setDisplayTimezone(zone);
+      fetchDay.mockResolvedValue(TAKEN);
+      renderPage();
+      expect(await screen.findByText(/Sep 13, 11:59 PM to Sep 14, 11:59 PM/)).toBeInTheDocument();
+    },
+  );
+});
+
 describe("Store daily book: a line that is off", () => {
   const OFF = sheet({ register_day: { ...REGISTER, unplaced: [
     { kind: "line", code: "cards", name: "Cards", amount_cents: 55_000 },
   ] } });
 
   it("is switched on where its money is named, and the day takes it", async () => {
+    signInAs({ also: ["custom_fields.update"] });
     fetchDay.mockResolvedValue(OFF);
     updateStoreBookLine.mockResolvedValue({ lines: [], ready: [] });
     pullStoreBookRegister.mockResolvedValue(TAKEN);
@@ -149,15 +167,41 @@ describe("Store daily book: a line that is off", () => {
     expect(updateStoreBookLine).toHaveBeenCalledWith("cards", { hidden: false });
     // Nothing on the Chart of accounts could have done it.
     expect(screen.queryByRole("link", { name: "Chart of accounts" })).toBeNull();
+    setCurrentIdentity(TEST_ADMIN as never);
   });
 
-  it("is only named to a person who may not change lines", async () => {
-    setCurrentIdentity(VIEWER as never);
-    fetchDay.mockResolvedValue(OFF);
+  it("is only named to a person without the Custom fields box", async () => {
+    // Departments and Payment types are another box.
+    for (const who of [VIEWER, TEST_ADMIN]) {
+      setCurrentIdentity(who as never);
+      fetchDay.mockResolvedValue(OFF);
+      const { unmount } = renderPage();
+      expect(await screen.findByText("Cards (switched off)")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Switch on Cards" })).toBeNull();
+      unmount();
+    }
+    setCurrentIdentity(TEST_ADMIN as never);
+  });
+
+  it("no field is added or changed on the Daily book, whoever looks", async () => {
+    signInAs({ also: ["custom_fields.update", "custom_fields.delete"] });
+    fetchDay.mockResolvedValue(sheet({}));
     renderPage();
-    expect(await screen.findByText("Cards (switched off)")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Switch on Cards" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Add line" })).toBeNull();
+    expect(await screen.findByLabelText("Lottery sales")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /\b(line|field)s?\b/i })).toBeNull();
+    setCurrentIdentity(TEST_ADMIN as never);
+  });
+
+  it("a person with only the Custom fields box gets no link to place a department", async () => {
+    signInAs({ without: ["chart_of_accounts.update"], also: ["custom_fields.update"] });
+    fetchDay.mockResolvedValue(sheet({ register_day: { ...REGISTER, unplaced: [
+      { kind: "department", code: "50", name: "Phone cards", amount_cents: 1_500 },
+      { kind: "payment_type", code: "8", name: "", amount_cents: 500 },
+    ] } }));
+    renderPage();
+    expect(await screen.findByText(/Phone cards/)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Chart of accounts" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Set up payment types" })).toBeNull();
     setCurrentIdentity(TEST_ADMIN as never);
   });
 });
@@ -201,6 +245,149 @@ describe("Store daily book: opening balance", () => {
     renderPage();
     await screen.findByLabelText("Opening balance");
     expect(screen.queryByText(/^Closing cash/)).not.toBeInTheDocument();
+  });
+});
+
+describe("Store daily book: Cash purchases", () => {
+  const LINE = "paid_out_purchases";
+  const layout = [LAYOUT[0], {
+    column: "tenders", label: "Out",
+    sections: [{ key: "paid_out", label: "Paid out", fields: [
+      { key: "paid_out_expenses", label: "Expenses" },
+      { key: LINE, label: "Cash purchases" },
+    ] }],
+  }];
+  /** The box, what the register rang and what the invoices come to. */
+  const day = (
+    box: number, register: number | null, invoices: number | null,
+    over: Record<string, unknown> = {},
+  ) => sheet({
+    layout, values: { ...ZERO, paid_out_expenses: 0, [LINE]: box },
+    originals: register == null ? {} : { [LINE]: register },
+    cash_invoices: invoices == null ? null : { cents: invoices, count: 2, line: LINE },
+    register_day: { ...REGISTER, lines: register == null ? [] : [LINE] },
+    ...over,
+  });
+  const show = async (data: unknown) => {
+    fetchDay.mockResolvedValue(data);
+    renderPage();
+    return screen.findByLabelText("Cash purchases");
+  };
+  const uses = () => screen.queryAllByRole("button", { name: /^Use: / }).map(
+    (b) => b.getAttribute("aria-label"));
+
+  it("shows the invoices paid in cash under the box that holds them", async () => {
+    expect(await show(day(115_100, null, 115_100))).toHaveValue("1,151.00");
+    expect(screen.getByText("2 cash invoices $1,151.00")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "The same." })).toBeInTheDocument();
+    expect(uses()).toEqual([]);
+  });
+
+  it("a deleted field that holds the cash purchases shows the invoices", async () => {
+    // The built-in line is not on this day: the field is that line.
+    const data = day(0, null, 115_100);
+    const theirs = "line:9";
+    await show({
+      ...data,
+      layout: [{ ...layout[0], sections: [{
+        key: "store_lines", label: "Your lines",
+        fields: [{ key: theirs, label: "Cash purchases" }],
+      }] }],
+      values: { ...data.values, [theirs]: 40_000 },
+      originals: { [theirs]: 20_000 },
+      cash_invoices: { cents: 115_100, count: 2, line: theirs },
+      register_day: { ...REGISTER, lines: [theirs] },
+    });
+    expect(uses()).toEqual(["Use: Register $200.00", "Use: 2 cash invoices $1,151.00"]);
+    expect(screen.getByText("1 changed by hand")).toBeInTheDocument();
+    updateStoreBookDay.mockResolvedValue(data);
+    await userEvent.click(screen.getByRole("button", { name: /^Use: 2 cash invoices/ }));
+    await waitFor(() => expect(updateStoreBookDay).toHaveBeenCalledWith(
+      DAY, { values: { [theirs]: 115_100 } }));
+  });
+
+  it("the larger of the two is there by itself: the other is no change of a person's", async () => {
+    await show(day(120_000, 120_000, 115_100));
+    expect(screen.getByRole("img", { name: "Matches the register." })).toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: "Different." })).toBeNull();
+    expect(uses()).toEqual(["Use: 2 cash invoices $1,151.00"]);
+  });
+
+  it("the same where the invoices are the larger", async () => {
+    await show(day(115_100, 100_000, 115_100));
+    expect(screen.getByText("Register $1,000.00")).toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: "Different from the register." })).toBeNull();
+    expect(screen.queryByText("1 changed by hand")).toBeNull();
+    expect(screen.getByText("Matches the register")).toBeInTheDocument();
+    expect(uses()).toEqual(["Use: Register $1,000.00"]);
+  });
+
+  it("a number somebody typed differs from both, and either can be taken", async () => {
+    await show(day(90_000, 100_000, 115_100));
+    expect(screen.getByRole("img", { name: "Different from the register." })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Different." })).toBeInTheDocument();
+    expect(screen.getByText("1 changed by hand")).toBeInTheDocument();
+    updateStoreBookDay.mockResolvedValue(day(115_100, 100_000, 115_100));
+    await userEvent.click(screen.getByRole("button", { name: /^Use: 2 cash invoices/ }));
+    await waitFor(() => expect(updateStoreBookDay).toHaveBeenCalledWith(
+      DAY, { values: { [LINE]: 115_100 } },
+    ));
+  });
+
+  it("taking $0.00 is a typed 0 only where something else would be there by itself", async () => {
+    // Two invoices, one of them given back: together nothing.
+    await show(day(90_000, null, 0));
+    updateStoreBookDay.mockResolvedValue(day(0, null, 0));
+    await userEvent.click(screen.getByRole("button", { name: /^Use: 2 cash invoices/ }));
+    await waitFor(() => expect(updateStoreBookDay).toHaveBeenLastCalledWith(
+      DAY, { values: { [LINE]: null } },
+    ));
+    cleanup();
+    await show(day(90_000, 100_000, 0));
+    updateStoreBookDay.mockResolvedValue(day(0, 100_000, 0, { typed_zeros: [LINE] }));
+    await userEvent.click(screen.getByRole("button", { name: /^Use: 2 cash invoices/ }));
+    await waitFor(() => expect(updateStoreBookDay).toHaveBeenLastCalledWith(
+      DAY, { values: { [LINE]: 0 } },
+    ));
+  });
+
+  it("the box is described by both figures under it", async () => {
+    const box = await show(day(115_100, 100_000, 115_100));
+    expect(box).toHaveAccessibleDescription(/\$1,000\.00.*2 cash invoices \$1,151\.00/);
+  });
+
+  it("emptied it takes what comes by itself; a 0 is typed, also before anything came", async () => {
+    const box = await show(day(0, null, null));
+    expect(screen.queryByText(/cash invoice/)).toBeNull();
+    updateStoreBookDay.mockResolvedValue(day(0, null, null, { typed_zeros: [LINE] }));
+    await userEvent.type(box, "0");
+    await userEvent.tab();
+    await waitFor(() => expect(updateStoreBookDay).toHaveBeenLastCalledWith(
+      DAY, { values: { [LINE]: 0 } },
+    ));
+    updateStoreBookDay.mockResolvedValue(day(115_100, null, 115_100));
+    await userEvent.clear(box);
+    await userEvent.tab();
+    await waitFor(() => expect(updateStoreBookDay).toHaveBeenLastCalledWith(
+      DAY, { values: { [LINE]: null } },
+    ));
+    expect(await screen.findByText("2 cash invoices $1,151.00")).toBeInTheDocument();
+    expect(box).toHaveValue("1,151.00");
+  });
+
+  it("a locked day says what the invoices are, and takes nothing", async () => {
+    await show(day(100_000, null, 115_100, { is_locked: true }));
+    expect(screen.getByText("2 cash invoices $1,151.00")).toBeInTheDocument();
+    expect(uses()).toEqual([]);
+  });
+
+  it("reads in Spanish", async () => {
+    setLanguage("es");
+    fetchDay.mockResolvedValue(day(115_100, 100_000, 115_100));
+    renderPage();
+    expect(await screen.findByLabelText("Compras en efectivo")).toBeInTheDocument();
+    expect(screen.getByText("2 facturas en efectivo $1,151.00")).toBeInTheDocument();
+    setLanguage("en");
   });
 });
 

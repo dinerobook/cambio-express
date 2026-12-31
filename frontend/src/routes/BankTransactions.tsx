@@ -12,7 +12,7 @@ import {
   useBankTransactions,
   usePossibleDoubles,
   useRefreshBank,
-  type BankCategoryGroup,
+  type BankCategories,
   type BankTransactionFilters,
   type BankTransactionRow,
 } from "../api/bankSync";
@@ -23,7 +23,7 @@ import {
   PageShell, RowActions, TabsBar, TabsButton, useToast, type DataColumn,
   type DataTableProps,
 } from "../components/ui";
-import { useSessionStatus } from "../api/account";
+import { useHasMsb } from "../lib/useHasMsb";
 import { useAchSetup } from "../api/batches";
 import { BatchesTable } from "../components/BatchesTable";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
@@ -104,9 +104,8 @@ export default function BankTransactions() {
     defaultSort: { key: "posted", direction: "desc" },
   });
   const { params, setParams } = url;
-  const features = useSessionStatus().data?.features;
-  const withBatches = hasPermission("batches", "read")
-    && (features == null || features.includes("module_money_services"));
+  const msb = useHasMsb();
+  const withBatches = msb && hasPermission("batches", "read");
   const tabs = TABS.filter((x) => x.slug !== "batches" || withBatches);
   const tab = tabs.some((x) => x.slug === params.tab) ? params.tab : "";
 
@@ -280,7 +279,7 @@ export default function BankTransactions() {
             </>
           )}
           rows={txns.data?.rows}
-          groups={groups}
+          categories={categories.data}
           matching={matching}
           needsYou={needsYou}
           smallCents={smallCents}
@@ -326,10 +325,10 @@ export default function BankTransactions() {
 }
 
 function TxnTable({
-  rows, groups, matching, needsYou, smallCents, ticked, onTick, onMakeRule, ...table
+  rows, categories, matching, needsYou, smallCents, ticked, onTick, onMakeRule, ...table
 }: {
   rows: BankTransactionRow[] | undefined;
-  groups: BankCategoryGroup[] | undefined;
+  categories: BankCategories | undefined;
   /** The store has bank matching on (ticks to dismiss). */
   matching: boolean;
   /** Needs you: "What to do" instead of the category and answer. */
@@ -345,7 +344,8 @@ function TxnTable({
 >) {
   const refresh = useRefreshBank();
   const t = useT();
-  const labels = useMemo(() => categoryLabels(groups), [groups]);
+  const groups = categories?.groups;
+  const labels = useMemo(() => categoryLabels(categories), [categories]);
   const bookable = useMemo(() => dailyBookSlugs(groups), [groups]);
   const columns = useMemo<DataColumn<BankTransactionRow>[]>(() => {
     const canDismiss = matching && hasPermission("bank_dismiss", "update");

@@ -38,6 +38,7 @@ function placeholders(s: string): string[] {
 
 // Words that are the same in both languages on purpose.
 const SAME_IN_BOTH: MessageKey[] = [
+  "fuel.inv.total",
   // Only placeholders: a name and a number, the same in any language.
   "fuel.pay.cardNamed", "fuel.inv.gradeGallons",
   // A payment program's name.
@@ -52,7 +53,7 @@ const SAME_IN_BOTH: MessageKey[] = [
   "range.label", "pl.rangeLeftOutLine", "ach.minusPart", "ach.pullTitle",
   // A brand name, and words Spanish spells the same.
   "daily.boostMobile", "pl.line.boost_mobile", "rep.total", "rep.totalAch", "intermex.colTotal",
-    "fuel.total", "fuel.gal", "fuel.boxOf", "fuel.mixPart", "fuel.grades.namePlaceholder", "posTx.colTicket", "posTx.colTotal", "posTx.tickets", "posTx.ticketTitle", "posTx.cashierNamed", "posTx.galAt", "posTx.at", "posTx.subtotal", "posItems.gallons", "move.no", "inv.colTotal", "invForm.total", "invForm.totalOf", "daily.total", "daily.totalCaps", "daily.totalLabel",
+    "fuel.total", "fuel.gal", "fuel.boxOf", "fuel.mixPart", "fuel.grades.namePlaceholder", "posTx.colTicket", "posTx.colTotal", "posTx.tickets", "posTx.ticketTitle", "posTx.cashierNamed", "posTx.galAt", "posTx.at", "posTx.subtotal", "posItems.gallons", "move.no", "inv.colTotal", "invForm.boxOf", "daily.total", "daily.totalCaps", "daily.totalLabel",
   "transfer.total", "returnCheck.methodZelle", "roles.tabRoles", "saDrill.tabRoles", "roles.no", "payroll.no",
   // An industry code name and a bare "18+" age.
   "dept.colNacs", "dept.agePlus",
@@ -67,6 +68,8 @@ const SAME_IN_BOTH: MessageKey[] = [
   "perm.actCreateShort", "perm.actReadShort", "perm.actUpdateShort",
   // Passport's own folder names.
   "dev.tab.outbox", "dev.tab.inbox",
+  // The number under a barcode, called the same in both.
+  "item.upc",
   // A file format's name.
   "dev.kindPdf",
   // Only placeholders and symbols: "{count} {label}", "{label} (USD)".

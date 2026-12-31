@@ -23,7 +23,7 @@ three places (``StoreBookLine.source``):
   are fractions: ``TAXABLE_SALES * SALES_TAX_RATE``;
 * plain numbers, for what no setting holds (``* 100`` for a percent).
 
-A formula reads figures in dollars (``Purchases / Taxable * 100`` is
+A formula reads figures in dollars (``Cash purchases / Taxable * 100`` is
 a percent); its result is rounded half up to the cent and stored as
 cents like every figure. A division by zero is 0. Formulas are worked out in the order they need
 each other; a loop (A uses B, B uses A, or a line in a column's total
@@ -53,6 +53,7 @@ from api.Modules.StoreBook.Models import (
     StoreBookLine, StoreDailyEntry, line_key,
 )
 from api.Modules.StoreBook.Services import StoreBookError, get_cents
+from api.Modules.StoreBook.Services.cash_purchases import made_by_invoices
 
 CODE_MAX = 30
 CODE_PATTERN = re.compile(r"^[A-Z][A-Z0-9_]{0,29}$")
@@ -573,12 +574,14 @@ def previous_entry(
     db: Session, entry: StoreDailyEntry,
 ) -> StoreDailyEntry | None:
     """The store's sheet before this one (the latest earlier day with
-    one), or None."""
+    one), or None. Not one that only a vendor's invoice made: nobody
+    kept that day."""
     return (
         db.query(StoreDailyEntry)
         .filter(
             StoreDailyEntry.store_id == entry.store_id,
             StoreDailyEntry.entry_date < entry.entry_date,
+            ~made_by_invoices(),
         )
         .order_by(StoreDailyEntry.entry_date.desc())
         .first()
@@ -701,6 +704,14 @@ def worked_days(
         is not None
     ]
     before = previous_entry(db, entries[0]) if carried else None
+    passed_over = {
+        int(i) for (i,) in db.query(StoreDailyEntry.id).filter(
+            StoreDailyEntry.store_id == store_id,
+            StoreDailyEntry.entry_date >= entries[0].entry_date,
+            StoreDailyEntry.entry_date <= entries[-1].entry_date,
+            made_by_invoices(),
+        )
+    } if carried else set()
     commissions = _commissions(
         db, store_id,
         set().union(*(types_in(a.tree) for a in chart.order if a.tree)),
@@ -724,7 +735,8 @@ def worked_days(
             commissions=commissions(cast(date, entry.entry_date)),
             tax_rate=tax_rate,
         ))
-        before = entry
+        if entry.id not in passed_over:
+            before = entry
     return out
 
 

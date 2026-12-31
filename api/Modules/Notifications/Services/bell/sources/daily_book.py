@@ -70,6 +70,7 @@ UNLOCKED = BellSource(
     # Locking needs Edit on the book AND the lock switch — the same
     # pair the lock route checks.
     permissions=("daily_book.update", "day_lock.update"),
+    module="module_money_services",
     collect=collect_unlocked,
 )
 
@@ -77,5 +78,6 @@ DUE_BACK = BellSource(
     kind="daily_book.due_back",
     # The day page (/daily/edit) is where a return is recorded.
     permissions=("daily_book.update",),
+    module="module_money_services",
     collect=collect_due_back,
 )

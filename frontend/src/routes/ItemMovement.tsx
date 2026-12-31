@@ -7,8 +7,8 @@ import {
 } from "../api/posimport";
 import { csvMoney } from "../lib/csv";
 import {
-  Card, DataTable, FilterBar, InfoTip, KpiCard, KpiGrid, PageHeader, PageShell,
-  Pill, Section, tokens, type DataColumn,
+  Card, DataTable, FilterBar, KpiCard, KpiGrid, PageHeader, PageShell,
+  Pill, tokens, type DataColumn,
 } from "../components/ui";
 import { RegisterRangeField } from "../components/RegisterRangeField";
 import { canAccess } from "../lib/access";
@@ -35,7 +35,7 @@ const ITEMS_PATH = "/transactions/items";
 
 // Built during render so the headings follow a language switch.
 const columns = (): DataColumn<MovementRow>[] => [
-  { key: "code", header: t("posTx.colScanCode"), render: (r) => <span style={MONO}>{r.pos_code}</span>,
+  { key: "code", header: t("item.upc"), render: (r) => <span style={MONO}>{r.pos_code}</span>,
     csv: (r) => r.pos_code },
   { key: "item", header: t("posTx.colItem"), render: (r) => r.description || "—", csv: (r) => r.description },
   { key: "qty", header: t("posTx.colQty"), align: "right", render: (r) => <span style={MONO}>{fmtNumber(r.quantity)}</span>,
@@ -91,15 +91,10 @@ export default function ItemMovement() {
   }
 
   return (
-    <PageShell maxWidth="72rem">
+    <PageShell>
       <PageCrumbs current={t("move.title")} />
       <PageHeader
-        title={
-          <>
-            {t("move.title")}
-            <InfoTip text={t("move.tip")} />
-          </>
-        }
+        title={t("move.title")} tip={t("move.tip")}
       />
 
       <FilterBar
@@ -133,32 +128,30 @@ export default function ItemMovement() {
         </KpiGrid>
       )}
 
-      <Section title={t("posTx.items")}>
-        <Card>
-          <DataTable
-            columns={columns()}
-            rows={rangeError ? [] : data?.rows}
-            rowKey={(r) => r.pos_code}
-            onRowClick={canOpenItems ? openItem : undefined}
-            rowLabel={(r) => t("move.openItem", { item: r.description || r.pos_code })}
-            isLoading={!rangeError && movement.isLoading}
-            isError={!rangeError && movement.isError} error={movement.error}
-            onRetry={() => { void movement.refetch(); }}
-            errorMessage={listErrorMessage(movement.error, t("move.loadFailed"))}
-            emptyTitle={rangeError || t("move.empty")}
-            emptyBody={rangeError ? undefined : t("move.emptyBody")}
-            page={data && {
-              page: data.page, totalPages: data.total_pages, total: data.total,
-              onPage: filters.setPage,
-              perPage: filters.perPage, onPerPage: filters.setPerPage,
-            }}
-            exportCsv={{
-              filename: `item-movement-${listQuery.start}-to-${listQuery.end}`,
-              fetchPage: (page, perPage) => fetchItemMovementPage({ ...listQuery, page, perPage }),
-            }}
-          />
-        </Card>
-      </Section>
+      <Card>
+        <DataTable
+          columns={columns()}
+          rows={rangeError ? [] : data?.rows}
+          rowKey={(r) => r.pos_code}
+          onRowClick={canOpenItems ? openItem : undefined}
+          rowLabel={(r) => t("move.openItem", { item: r.description || r.pos_code })}
+          isLoading={!rangeError && movement.isLoading}
+          isError={!rangeError && movement.isError} error={movement.error}
+          onRetry={() => { void movement.refetch(); }}
+          errorMessage={listErrorMessage(movement.error, t("move.loadFailed"))}
+          emptyTitle={rangeError || t("move.empty")}
+          emptyBody={rangeError ? undefined : t("move.emptyBody")}
+          page={data && {
+            page: data.page, totalPages: data.total_pages, total: data.total,
+            onPage: filters.setPage,
+            perPage: filters.perPage, onPerPage: filters.setPerPage,
+          }}
+          exportCsv={{
+            filename: `item-movement-${listQuery.start}-to-${listQuery.end}`,
+            fetchPage: (page, perPage) => fetchItemMovementPage({ ...listQuery, page, perPage }),
+          }}
+        />
+      </Card>
     </PageShell>
   );
 }

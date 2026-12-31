@@ -28,6 +28,11 @@ def as_new(lines: Iterable[PurchaseInvoiceLine]) -> list[PurchaseInvoiceLine]:
     ]
     came = {line.item_id for line in waiting if not line.is_return}
     turned = [line for line in waiting if line.item_id in came]
+    # Goods that go back say no price: theirs is on the line that came in.
+    typed = {
+        line.item_id: line.new_price_cents
+        for line in turned if line.new_price_cents
+    }
     for line in turned:
         item = line.item
         if line.buy_unit == "case" and not line.units_per_case:
@@ -35,7 +40,10 @@ def as_new(lines: Iterable[PurchaseInvoiceLine]) -> list[PurchaseInvoiceLine]:
         line.new_code = item.pos_code
         line.description = item.name
         line.new_department_id = item.department_id
-        line.new_price_cents = int(item.price_cents or 0) or None
+        # One typed on the line is the newer word.
+        line.new_price_cents = (
+            typed.get(line.item_id) or int(item.price_cents or 0) or None
+        )
         line.item = line.item_id = None
     return turned
 

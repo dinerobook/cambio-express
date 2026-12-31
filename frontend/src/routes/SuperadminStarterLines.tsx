@@ -15,11 +15,11 @@ import { PageCrumbs } from "../components/PageCrumbs";
 import { navWord } from "../i18n/navWords";
 import { t, useT } from "../i18n";
 
-// /superadmin/starter-lines — the ready-made Daily book lines (owner,
+// /superadmin/starter-lines — the ready-made Daily book fields (owner,
 // 2026-12-22: the superadmin prepares the Retail setup, basic to
 // advanced; each store takes what it needs and changes or adds the
-// rest itself). "Add line" on a store's Daily book offers them;
-// changing the list changes no store
+// rest itself). "Add field" on a store's Chart of accounts → Custom
+// fields offers them; changing the list changes no store
 // (api/Modules/StoreBook/Services/starter_lines.py).
 
 type List = components["schemas"]["StarterLineListResponse"];
@@ -71,14 +71,14 @@ export default function SuperadminStarterLines() {
     {
       key: "note", header: t("starterLine.note"), label: t("starterLine.note"),
       render: (r) => (
-        <>
+        <div>
           {r.note}
           {/* Lottery, money orders: with a register the department's own
               In or Out makes the line, so it is not offered there. */}
           {r.from_register && (
             <div className="ds-muted">{t("starterLine.byHand")}</div>
           )}
-        </>
+        </div>
       ),
     },
     {
@@ -99,7 +99,7 @@ export default function SuperadminStarterLines() {
     <PageShell>
       <PageCrumbs />
       <PageHeader
-        title={navWord("Starting lines")}
+        title={navWord("Starting fields")}
         tip={t("starterLine.subtitle")}
         actions={(
           <Button perm={`${PERM}.create`} onClick={() => setEditing("new")}>
@@ -192,7 +192,7 @@ function StarterForm({
   return (
     <Modal
       open onClose={onClose} disabled={busy}
-      title={row ? t("starterLine.editTitle") : t("starterLine.add")}
+      title={t(row ? "starterLine.editTitle" : "starterLine.addTitle")}
     >
       <form onSubmit={onSubmit} className="ds-form">
         {err && <Alert tone="error">{err}</Alert>}
@@ -229,7 +229,7 @@ function StarterForm({
             {t("common.cancel")}
           </Button>
           <Button type="submit" busy={busy} disabled={busy || name.trim() === ""}>
-            {t("common.save")}
+            {t(row ? "common.save" : "starterLine.addTitle")}
           </Button>
         </ModalActions>
       </form>

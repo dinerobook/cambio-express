@@ -90,6 +90,8 @@ def smoke_server(tmp_path_factory):
     from sqlalchemy import create_engine
 
     from api.Core.Permissions import seed_defaults
+    from api.Modules.Billing.Models import StoreFeatureOverride
+    from api.Modules.Tenancy.Models import Store
     from tests.conftest import seed_test_data
 
     db_path = tmp_path_factory.mktemp("smoke") / "smoke.db"
@@ -107,6 +109,13 @@ def smoke_server(tmp_path_factory):
         # Then the same fixture data the unit conftest creates, so
         # our test logins match what the rest of the suite expects.
         seed_test_data()
+        # A money services store by its kind. Retail is switched on
+        # beside it, so Retail's pages load in a real browser too.
+        store = db.session.query(Store).filter_by(slug="test-store").one()
+        db.session.add(StoreFeatureOverride(
+            store_id=store.id, flag_key="module_day_close", enabled=True,
+        ))
+        db.session.commit()
 
     from asgi import asgi_app
     port = _free_port()

@@ -66,7 +66,7 @@ function plSourceText(r: PLTransactionRow): string {
       if (r.counted_with?.length) {
         return t("plTx.src.countedWith", { days: dayListText(r.counted_with) });
       }
-      return r.book === "store" ? t("plTx.src.dayStore") : t("plTx.src.dayMsb");
+      return t("plTx.src.dayMsb");
     case "service":
       return t("plTx.src.service");
     case "money_order_charges":

@@ -1,12 +1,5 @@
 /* Page-specific styles for RetailPL.tsx. */
 
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  align-items: center;
-}
-
 /* Side by side when there is room, stacked otherwise. */
 .parts {
   display: grid;

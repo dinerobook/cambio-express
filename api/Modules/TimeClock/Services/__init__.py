@@ -13,15 +13,15 @@ from sqlalchemy.orm import Session
 
 from api.Modules.TimeClock.Models import TimeClockEntry
 from api.Modules.Tenancy.Models import StoreEmployee
-from api.Core.Clock import utc_now
+from api.Core.Clock import iso, utc_now
 
 
 # ── Exceptions ──────────────────────────────────────────────
 
 
 class AlreadyClockedInError(ValueError):
-    """Raised when ``clock_in`` is called for an employee who
-    already has an open shift."""
+    """Raised when a second open shift would be made for an
+    employee: a clock in, or a Payroll entry left without its end."""
 
 
 class NotClockedInError(ValueError):
@@ -70,7 +70,8 @@ def open_entry_for(
     """Return the currently-open ``TimeClockEntry`` for the
     given employee, or None. Open == ``clock_out_at IS NULL``.
     Uses the ``(store_employee_id, clock_out_at)`` composite
-    index — one probe."""
+    index — one probe. Payroll could leave somebody with two until
+    2026-12-29: the latest one answers, so they can still clock out."""
     return (
         db.query(TimeClockEntry)
           .filter(
@@ -78,7 +79,41 @@ def open_entry_for(
               TimeClockEntry.store_employee_id == store_employee_id,
               TimeClockEntry.clock_out_at.is_(None),
           )
-          .one_or_none()
+          .order_by(
+              TimeClockEntry.clock_in_at.desc(), TimeClockEntry.id.desc(),
+          )
+          .first()
+    )
+
+
+def _hold_person(db: Session, store_employee_id: int) -> None:
+    """Hold the person's row until this transaction ends, so two screens
+    opening a shift for them at the same moment wait for each other.
+    Read their open shift AFTER this (``lock_store`` does the same for a
+    store, which a register file can hold for long)."""
+    db.query(StoreEmployee.id).filter(
+        StoreEmployee.id == store_employee_id,
+    ).with_for_update(key_share=True).first()
+
+
+def _require_no_open_shift(
+    db: Session, store_id: int, store_employee_id: int, *,
+    but: Optional[int] = None,
+) -> None:
+    """One open shift per person, on Payroll too (owner, 2026-12-29).
+    ``but`` is the entry being saved: another tab may have just opened
+    it. The other shift may be outside the days on the screen, so its
+    start is said; the page shows it on the store's clock."""
+    _hold_person(db, store_employee_id)
+    other = open_entry_for(db, store_id, store_employee_id)
+    if other is None or other.id == but:
+        return
+    emp = db.get(StoreEmployee, store_employee_id)
+    since = iso(other.clock_in_at)  # type: ignore[arg-type]
+    raise AlreadyClockedInError(
+        f"{emp.name if emp is not None else ''} is already clocked in, since "
+        f"{since}. Fill in Clock out for this shift, or finish the other "
+        "one first.",
     )
 
 
@@ -118,6 +153,7 @@ def clock_in(
     Caller commits.
     """
     emp = _require_roster_member(db, store_id, store_employee_id)
+    _hold_person(db, store_employee_id)
     existing = open_entry_for(db, store_id, store_employee_id)
     if existing is not None:
         raise AlreadyClockedInError(
@@ -349,6 +385,8 @@ def admin_create_entry(
     require_on_payroll(emp)
     if clock_out_at is not None and clock_out_at <= clock_in_at:
         raise ValueError("clock_out_at must be after clock_in_at.")
+    if clock_out_at is None:
+        _require_no_open_shift(db, store_id, store_employee_id)
     entry = TimeClockEntry(
         store_id=store_id,
         store_employee_id=store_employee_id,
@@ -414,6 +452,14 @@ def admin_update_entry(
     if entry is None or entry.store_id != store_id:
         raise EntryNotFoundError(
             "That time-clock entry does not belong to this store.",
+        )
+    if (
+        entry.clock_out_at is not None
+        and patch.get("clock_out_at", entry.clock_out_at) is None
+    ):
+        _require_no_open_shift(
+            db, store_id, entry.store_employee_id,  # type: ignore[arg-type]
+            but=entry_id,
         )
     diffs: list[str] = []
     for k, v in patch.items():

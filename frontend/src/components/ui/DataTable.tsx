@@ -159,6 +159,9 @@ interface TableProps<T> {
   errorMessage?: string;
   emptyTitle: string;
   emptyBody?: ReactNode;
+  /** The next step from an empty list: its Add button (not when a
+   *  search matched nothing). */
+  emptyCta?: ReactNode;
   page?: DataTablePage;
   sort?: DataTableSort;
   /** Rows that open to a full-width panel under them. */
@@ -179,7 +182,7 @@ export type DataTableProps<T, K extends string = string> =
 export function DataTable<T, K extends string = string>({
   columns, rows, rowKey, onRowClick, rowOpens, rowLabel, rowClassName,
   isLoading = false, isError = false, error, onRetry,
-  errorMessage, emptyTitle, emptyBody, page, sort, expandable, footer,
+  errorMessage, emptyTitle, emptyBody, emptyCta, page, sort, expandable, footer,
   exportCsv, controls, search, searchLabel, filters, tools, actions,
 }: DataTableProps<T, K>) {
   const t = useT();
@@ -205,7 +208,20 @@ export function DataTable<T, K extends string = string>({
   const markedRow = useCallback((tr: HTMLTableRowElement | null) => {
     tr?.scrollIntoView?.({ block: "center" });
   }, []);
-  const showStates = isLoading || isError || list.length === 0;
+  // Its last row was deleted, paid or verified, or an old link names a
+  // page there is not any more: back to the last page there is, never
+  // "nothing here" over a list that has rows. Asked once: until that page
+  // is there, the old empty answer is still the one shown.
+  const pastEnd = !isLoading && !isError && rows != null && rows.length === 0
+    && page != null && page.total > 0 && page.page > page.totalPages;
+  const lastPage = page?.totalPages ?? 1;
+  const onPage = useRef(page?.onPage);
+  useEffect(() => { onPage.current = page?.onPage; });
+  useEffect(() => {
+    if (pastEnd) onPage.current?.(lastPage);
+  }, [pastEnd, lastPage]);
+  const waits = isLoading || pastEnd;
+  const showStates = waits || isError || list.length === 0;
   const canExport = Boolean(exportCsv && canDo(exportCsv.perm ?? EXPORT_PERM)) && !showStates;
   // The bar is always the first child, so the search box inside it is
   // never remounted (no lost focus) when the list swaps for a state.
@@ -230,14 +246,15 @@ export function DataTable<T, K extends string = string>({
       <>
         {bar}
         <TableStates
-          isLoading={isLoading}
+          isLoading={waits}
           isError={isError}
           error={error}
-          isEmpty={!isLoading && !isError && list.length === 0}
+          isEmpty={!waits && !isError && list.length === 0}
           onRetry={onRetry ?? (() => {})}
           errorMessage={errorMessage}
           emptyTitle={emptyTitle}
           emptyBody={emptyBody}
+          emptyCta={emptyCta}
           cols={Math.min(columns.length, 6)}
         />
       </>

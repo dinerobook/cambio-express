@@ -117,10 +117,6 @@ body {
   overflow-y: auto;
 }
 
-/* Room for the help button at the end of a page: it floats over the
- * bottom right corner, and stood on a list's "Next" and a form's Save. */
-.app-shell:not(.app-shell--desk) .app-content { padding-bottom: 4.5rem; }
-
 /* Check cashing is a desk program (UI-STANDARDS §8): its pages fill
  * the window and only boxes inside them scroll (DeskPage). */
 .app-shell--desk .app-content {

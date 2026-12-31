@@ -2,8 +2,11 @@
 
 > Loaded automatically when Claude reads a file in this folder. The
 > SPA side is `frontend/src/routes/PriceBook.tsx` (the lists),
-> `frontend/src/routes/ItemPage.tsx` with
-> `frontend/src/components/ItemFormCards.tsx` (one item),
+> `frontend/src/routes/ItemPage.tsx` (one item),
+> `frontend/src/components/AddItemModal.tsx` (a new one), the form of both
+> (`frontend/src/components/ItemForm.tsx`,
+> `frontend/src/components/ItemFormCards.tsx`,
+> `frontend/src/lib/useItemForm.ts`),
 > `frontend/src/components/ItemLists.tsx` (categories, price groups:
 > their tab and popup), `frontend/src/routes/ItemListPage.tsx` with
 > `frontend/src/components/ItemPicker.tsx` (one of them, with its items),
@@ -15,7 +18,9 @@
 > `frontend/src/components/InvoiceScanned.tsx`,
 > `frontend/src/components/DepartmentPicker.tsx`,
 > `frontend/src/components/InvoiceView.tsx` (who may only look),
-> `frontend/src/components/InvoiceLines.tsx` and
+> `frontend/src/components/InvoiceLines.tsx`,
+> `frontend/src/components/InvoiceLine.tsx` (one line),
+> `frontend/src/components/InvoiceSums.tsx` (its foot) and
 > `frontend/src/lib/invoiceLines.ts` (one of them),
 > `frontend/src/components/StockTab.tsx`,
 > `frontend/src/routes/CountStock.tsx`,
@@ -28,6 +33,17 @@
 of products and invoices, what is right, and the test that holds it. A
 new case is a row there first. Then plant a fault in the changed code:
 a test nobody can make red holds nothing.
+
+## The one name: UPC
+The number under the bars is the **UPC** on every Retail screen, in the
+server's sentences, in the imports and in both languages (owner,
+2026-12-28: "kahi per barcode kahi per upc kahi per scan code"). Never
+"scan code" or "barcode". The box on top of a page (`<FindItem>`) only
+finds: a scan, a UPC or a part of a name, with the items under it to
+click. An item's own number is the "UPC" box of its form, first in "Item
+details", filled on Edit, with Copy; another item's is refused there, and
+nothing typed is lost by finding another item without a question. The
+rest of what is the same on every Retail page: UI-STANDARDS §7b "Retail".
 
 ## Two tables: the product and the store's item
 - `retail_product` is shared by every store: code, name, size.
@@ -48,17 +64,39 @@ unit." The register's boxes are Passport's Item Maintenance; the back
 office adds only what buying and pricing need. **A new box needs
 Gilbarco's screen or the owner's word.**
 
-- Gilbarco's: scan code, name, receipt name, department, price, cashier
+- Gilbarco's: UPC, name, receipt name, department, price, cashier
   types the price, price group, unit of measure, sales tax, minimum age,
   EBT, discountable, quantity allowed / required, return price, linked
   item, product code (NACS), for sale.
 - The back office's: category, vendor and its item number, size, units
-  in a case, case cost, discount and rebate, cost of one, margin goal,
-  what it is a pack of, low stock at.
+  in a case, case cost, discount and rebate, unit cost, margin goal,
+  what it is a pack of, low stock at, and on Add item "In stock now" (its
+  first count, `in_stock` on the create; empty = nobody counted).
+- **The vendor's own number for an item finds it** where a person types it
+  (`by_hand` on the lookup, every search), never where a scanner sends
+  it: a UPC comes first, and a number two items have is nobody's. On an
+  invoice it is its vendor's (`vendor_id`), else of an item with none.
 - Left out on purpose: kitchen print, blue law, NACS category,
   ingredients, shelf tag text, sale type, online price, taxing a
   discounted item (another back office's own); Passport's Fee, Item type
   and Pricing method.
+
+## Add item is a popup, a saved item is a page
+Owner, 2026-12-30: "medium ya large popup mein kholwa du aur page nahi
+khule, takay usko redirect nahi hona phare". `AddItemModal` opens over the
+page that asked: Price book, a category or price group, Count stock, an
+open item. It has all the boxes above, and nothing in it leaves the page:
+a UPC that is an item already says whose it is, with "Open". Closing it
+asks when something was typed. **What was scanned and is in no box yet is
+the next item**, whenever it came: before Save, while it saves, or at the
+question about the group's price. The popup stays for it, and nothing
+closes in the middle of a scan (`afterScan`, `useScanner.ts`). While it
+saves only a scan is heard, all else is `inert`. What was asked about is
+kept in one place for the popup and an open item's page (`asked`,
+`useItemForm.ts`): it is answered once the save is settled, never during
+it. An item that is there
+keeps its page, for its purchases, price history and stock. An invoice's
+new item has its own short popup (`InvoiceNewItem.tsx`).
 
 ## A category or price group is a page with its items
 Owner, 2026-12-25: "wahi per reh kar items add nahi kar sakte aur wahi
@@ -68,8 +106,8 @@ nobody leaves the page to fill one:
 - It says how many items it has (a group: and the price they share) and
   lists them. A new one opens on that page, ready for the first scan.
 - Three ways in: **scan** (added at once), **Choose items** (the whole
-  price book, tick many, untick to take out, one Save), **+ New item**
-  (the item page with the list picked; Save comes back). An unknown code
+  price book, tick many, untick to take out, one Save), **+ Add new item**
+  (the Add item popup with the list picked). An unknown code
   offers the third. "Take out" is on every row.
 - `change_items` / `change_group_items` (`Services/item_lists.py`) do it
   all or nothing. An item is in one category and one price group, so one
@@ -88,13 +126,38 @@ Two steps, like the paper: somebody enters it, somebody compares it.
   (`purchases.to_verify`).
 - **A new one goes in step by step** (owner, 2026-12-28: "manual dalo ya
   scan kar k phir sub ek sath scan karne k bad table ajaye"): what the
-  paper says; then **Scan** (the scan box, how many of each and a new
-  item's button, no cost) or **By hand** (the list at once); then the
-  list with every cost filled in, and Save. A saved one opens whole. "Scan many at once" goes
-  back to the scanning at any time. The lines are one component through
-  all steps (`InvoiceLines`, `view`), so a scan counts at every step and a
-  lookup still on its way arrives in the next one. A code whose item is on
-  the invoice already is not looked up again.
+  paper says; then **Scan** or **By hand** (the list at once); then the
+  list with every cost filled in, and Save. A saved one opens whole, and
+  "Scan many at once" goes to the scanning. The lines are one component
+  through all steps (`InvoiceLines`, `view`), so a scan counts at every
+  step and a lookup still on its way arrives in the next one.
+- **The scan step only scans** (owner, 2026-12-30: "bs nechai row ajaye
+  kuch check nahi karo k product ha k nahi", "next k button per dekh leve
+  k kon se product ha aur kon se nahi"). A scan is a row at once: the UPC,
+  how many, a cross (`addRow`). The same UPC again is one more. Nothing is
+  looked up, scanned or typed (`asTyped` of the find box), so nothing
+  waits, and no internet stops nobody. **"Next"**
+  asks for all of them in one question (`POST /products/lookup`; as many
+  queries for a thousand as for ten) and opens the list: what is known has
+  its name and cost, what is not is a new item with its button
+  (`lookedUp`). It could not ask: it says so and the rows stay. **"Back"**
+  in the list goes to the scanning with everything typed: a wrong UPC is
+  put right there ("Edit", or a scan while its box is open: `recoded`; what
+  a person typed off the paper stays, what the wrong item said, its case
+  size too, goes), and
+  Next asks only for what is new.
+- **When two rows of one item are one**: a row nobody typed anything on is
+  only scans, and goes where the next scan would (`scanGoesOn`). One with a
+  unit, a case size or a cost off the paper stays a row of its own; "Next"
+  makes it one only with a line that says the very same (`saysTheSame`). So
+  cases and pieces are never added up, a typed figure never comes to
+  another line, and the order of the rows changes nothing.
+- **Two UPCs are two products, always** (owner, 2026-12-27, and again
+  2026-12-30: "do alag upc ha toh woo alag hi product count honga"): two
+  rows and two lines, never joined, also where the store linked a carton
+  to its single. Only one barcode printed two ways (a can's eight digits
+  and the twelve on its case) is one line after "Next", as it is one item
+  in the price book.
 - **Save refuses nothing that is only unfinished**: a new item without
   its price, a case without its size, an item list that does not add up.
   Verify asks for each, one at a time. A difference with the paper's
@@ -144,27 +207,38 @@ Two steps, like the paper: somebody enters it, somebody compares it.
   what the paper prints; nothing looks for a can inside a box. A person
   may still link the two (`pack_of_item_id`, below).
 - **One box takes everything in**: a scan, a typed number, or a part of
-  the name picked from the list. The same item twice is two; the last
+  the name picked from the list. The same UPC twice is two; the last
   one scanned stands on top. "Sent back" turns the next scans round,
   with plus figures on a line of its own.
-- **A code nobody sells yet is a line at once** (`new_code`), and becomes
-  an item at Verify (`Services/invoice_lines.py`, `make_new_items`). Its
+- **A UPC nobody sells yet is a line of the list like any other**
+  (`new_code`), and becomes an item at Verify
+  (`Services/invoice_lines.py`, `make_new_items`). Its
   line has one button, "Add as a new item": a popup asks its name,
   department and price, then goes on to the next new one ("Next new
   item"), and may be left for later. A department that is not there is
-  added there ("+ New department"). Verify opens the popup by itself. Its
+  added there ("+ Add department"). Verify opens the popup by itself. Its
   boxes are filled from the register's newest sale of it where there is one
   (`Services/register_items.py`). Until then nothing is in the price
-  book. A delivery, a deposit or a paper bag is a charge: a line with
-  words and no item, in the cost of goods and never in stock.
+  book. A delivery or a deposit is a charge: a line with words and no
+  item, in the cost of goods and never in stock.
+- **What the store uses itself is marked "For store use"** (owner,
+  2026-12-29; `PurchaseInvoiceLine.store_use`): bags, cleaner, receipt
+  paper. In the popup of a scanned code, with "+ Add something for store
+  use", or with the box on a line that has no item. A mark is a person's
+  word: never guess it from a line's words, never put it on an old line.
+  It is no item and in no stock; the Retail P&L puts its money in
+  Expenses (`RetailPL/CLAUDE.md`).
 - **Nobody needs a scanner** (owner, 2026-12-28): an item is found by a
   part of its name or by its number, and one the price book does not have
-  goes in with "+ New item" (`InvoiceNewItem.tsx`): its name and number,
+  goes in with "+ Add new item" in the list (`InvoiceNewItem.tsx`): its name and number,
   its department and price there or later. A number that is somebody's
   says whose; it makes nothing twice.
 - **How it was paid** (`paid_how`): cash, check (with its number) or
   bank; empty on an invoice paid before the question existed. Cash asks
-  which cash: only the register's own is already in the Daily book.
+  which cash: only the register's own is in the Daily book, where it
+  fills Cash purchases on the day it was paid (`follow_invoices`; every
+  save, payment, Undo and delete calls it). An invoice paid any other
+  way is never shown there (owner, 2026-12-29).
   `Services/invoice_payments.py` lists what is owed per vendor and pays
   several invoices of one vendor at once, all or none, what went back
   taken off.
@@ -192,6 +266,43 @@ Two steps, like the paper: somebody enters it, somebody compares it.
   One in ten of the 8-digit codes a store makes itself reads as one too:
   a code the register sold as it is keeps its 8 digits, and a sale is
   found under either (`whose_sales`).
+
+## A line: what it cost, and what the customer pays (owner, 2026-12-29)
+"Case Disc dikhao", "margin kese pata chalegi". The names are UI-STANDARDS
+§7b's: Unit cost, Case cost, Case discount, Total cost, Retail price,
+Margin %, Profit.
+
+- **The discount is its own box** (`discount_cents`), off each case or
+  each one. `unit_cost` stays what the paper asks before it; the total is
+  quantity × what is left. The item keeps both, case cost and case
+  discount. A total typed says the case cost; of the two, the one typed
+  last stands when the discount is typed after it.
+- **What one costs is over all its lines** (`costsOfOne` on the page), as
+  Verify makes it: a free case beside a paid one makes both cheaper, and
+  a carton and its single have one cost.
+- **The retail price is decided on the line**, beside the cost that made
+  it a question: price and margin fill each other, with what the item
+  made before ("was 20%") and the price ending in 9 that keeps it, or that
+  reaches its margin goal. Untouched, nothing changes.
+- **It is the item's at Verify, once** (`new_price_cents`, `put_prices`):
+  for the whole price group, noted as "Purchase invoice". The line forgets
+  it then. Another cost never moves the price, only the margin.
+- **It is decided beside the cost the person saw** (`costs_said`), nothing
+  else: when it costs more today (an older paper, typed late), or an item
+  of the group on no line is sold at a loss or under its goal by it, that
+  one is under Prices to check. One that waited there already waits until
+  the price makes as much of it again. The items of a group can have two
+  prices in the price book (the register raises only what it sold), so a
+  price nobody typed is never copied from one line to another.
+- One item, or one group, has one new price on the invoice or none. The
+  page keeps it on EVERY line of them (`LineDraft.price`, 0 = none), also
+  on goods sent back or in the stock: `asksPrice` decides which show and
+  send it (`priceNow`, `isPriced`), never the figure itself.
+- No price on goods sent back, on a line that is in the stock, on what
+  the cashier prices. Who has no `catalog.update` reads price and margin;
+  the server drops one they send (`may_price`). A new item is priced by
+  whoever verifies it.
+- The register is changed by hand: after Verify the page says how many.
 
 ## Cost, stock and the price (owner, 2026-12-25)
 - **A line is bought by the case or each**: its quantity and cost count
@@ -225,16 +336,17 @@ Two steps, like the paper: somebody enters it, somebody compares it.
   number in it moves no cost: the page shows the one it has beside the
   number. Taken off, or its single deleted, each keeps what it has.
 - **A cost that is sent was typed by a person; the server never guesses.**
-  What the item page fills in itself (single x units, or the last item's
+  What the item's form fills in itself (single x units, or the last item's
   cost with "Repeat last values") it does not send for a carton, and of
   an open item it sends only what was changed on it (`changesOf`), so a
   cost that moved meanwhile is not typed back.
-- **Nothing scanned is lost**: the invoice is not saved while a scan is
-  on its way or could not be looked up; an unknown code scanned twice is
+- **Nothing scanned is lost**: the invoice is not saved from the list
+  while a scan is on its way or could not be looked up; an unknown code scanned twice is
   two, and a scan counts wherever the cursor is, changes no box it was
   typed into and answers no popup (`useScanner`). A scanner that stops
   for a moment inside a code still gives the whole one, never half of it.
-- **No price changes by itself.** A higher cost puts the item under
+- **No price changes by itself.** A higher cost whose price nobody
+  decided on the invoice puts the item under
   Price book → Prices to check with a price ending in 9
   (`Services/price_checks.py`): the person takes it, types another or
   keeps the old one. The bell says so (`price_book.cost_up`). The same
@@ -250,7 +362,7 @@ Two steps, like the paper: somebody enters it, somebody compares it.
   what the count had already, a paper of before it. Of the very day of the
   count, Verify asks: before the count, or after it (409
   `counted_same_day`)? **Setting an item up another way never changes how
-  many are left** (`keep_shelves`: a new scan code, a carton linked, taken
+  many are left** (`keep_shelves`: a new UPC, a carton linked, taken
   off, deleted or holding another number, and the shelf of any item whose
   barcode the code may be read as, `_near`): what sold the old way stays on
   the count (`sold_before`). Low = at the number or under it.
@@ -275,7 +387,7 @@ Two steps, like the paper: somebody enters it, somebody compares it.
 - **A price changed at the register changes the item**
   (`Services/register_prices.py`); an older sale that arrives late does
   not. The register adds no item.
-- Case → cost of one → margin is worked out on the page
+- Case → unit cost → margin is worked out on the page
   (`frontend/src/lib/itemPrice.ts`) and saved as plain figures. The case
   fills the cost until a person typed another. Who says it is worked out
   from the boxes as they stand (`costOf`, `withChange`): the person, else
@@ -294,11 +406,11 @@ Two steps, like the paper: somebody enters it, somebody compares it.
   digit, the short 8 digits or the 12 they stand for (`keys_of`, the one
   rule; `spellings` is its other side, and each must be found from the
   other). On one invoice the codes that read one way go first, whichever
-  was scanned first. Add, a new scan code, an invoice, a lookup and the
+  was scanned first. Add, a new UPC, an invoice, a lookup and the
   price file of another program all find the item that has it
   (`items_by_barcode`), a live one before a deleted one. Two would share
   out its stock and its sales. Only a short code the register sells as it is stands for itself:
-  the store made it up (`sold_as_they_are`). A new scan code is refused
+  the store made it up (`sold_as_they_are`). A new UPC is refused
   where another item has the barcode, a deleted one too, unless this is
   the live one of that barcode: then a deleted row with that very code
   takes its old one (`_take_code`).

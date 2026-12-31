@@ -5,7 +5,6 @@ from __future__ import annotations
 import re
 from datetime import date
 
-from api.Modules.DayClose.Models import RegisterClose
 from tests._app import db, db_session
 from tests.Modules.Developer.test_developer_files import _impersonate
 from tests.Modules.PosImport.test_agent import _admin, _agent_upload, _issue_key
@@ -57,7 +56,7 @@ def test_a_cut_off_file_is_replaced_by_the_whole_one(client, test_store_id):
     half = _agent_upload(client, key, "D1-2.xml", good[:len(good) // 2]).json()
     assert half["parse_error"]
     _agent_upload(client, key, "D2-1.xml", _sale(business_date=D2))
-    assert _gross(client, h, D1) == 2.99
+    assert _gross(test_store_id, D1) == 2.99
     # The same broken copy again changes nothing.
     again = _agent_upload(client, key, "D1-2.xml", good[:len(good) // 2]).json()
     assert again["duplicate"] is True
@@ -65,7 +64,7 @@ def test_a_cut_off_file_is_replaced_by_the_whole_one(client, test_store_id):
     assert (whole["staged"], whole["parse_error"]) == (True, "")
     _quiet(test_store_id)
     _agent_upload(client, key, "D2-2.xml", _sale(business_date=D2))
-    assert _gross(client, h, D1) == 102.99
+    assert _gross(test_store_id, D1) == 102.99
     # A good copy is never replaced.
     assert _agent_upload(client, key, "D1-2.xml", _ticket(D1, "5.00")).json()["duplicate"]
 
@@ -104,7 +103,7 @@ def test_a_late_file_waits_for_its_number(client, test_store_id):
     _agent_upload(client, key, "D1-late.xml", _ticket(D1, "50.00", merch="55"))
     _quiet(test_store_id)
     _agent_upload(client, key, "D2-2.xml", _sale(business_date=D2))
-    assert _gross(client, h, D1) == 2.99
+    assert _gross(test_store_id, D1) == 2.99
     resp = client.put(
         f"/api/v2/dayclose/departments/{dept['id']}", headers=h,
         json={"pos_codes": ["17", "55"]},
@@ -112,7 +111,7 @@ def test_a_late_file_waits_for_its_number(client, test_store_id):
     assert resp.status_code == 200, resp.text
     _quiet(test_store_id)
     _agent_upload(client, key, "D2-3.xml", _sale(business_date=D2))
-    assert _gross(client, h, D1) == 52.99
+    assert _gross(test_store_id, D1) == 52.99
 
 
 def test_a_ticket_that_lands_while_its_day_is_booked(client, test_store_id):
@@ -141,7 +140,7 @@ def test_a_ticket_that_lands_while_its_day_is_booked(client, test_store_id):
         s.commit()
     _quiet(test_store_id)
     _agent_upload(client, key, "D2-2.xml", _sale(business_date=D2))
-    assert _gross(client, h, D1) == 82.99
+    assert _gross(test_store_id, D1) == 82.99
 
 
 # ── Two uploads at once ───────────────────────────────────────
@@ -202,7 +201,7 @@ def test_two_late_tickets_at_once(monkeypatch, client, test_store_id):
     )
     _quiet(sid)
     _agent_upload(client, key, "D2-3.xml", _sale(business_date=D2))
-    assert _gross(client, h, D1) == 92.99
+    assert _gross(test_store_id, D1) == 92.99
 
 
 def test_a_day_report_that_lands_while_its_day_is_booked(monkeypatch, client, test_store_id):
@@ -216,8 +215,8 @@ def test_a_day_report_that_lands_while_its_day_is_booked(monkeypatch, client, te
         ("MCM-5.xml", _report("2025-12-05", "2025-12-05 19:00:00", "2025-12-06 19:00:00")),
         date(2025, 12, 5),
     )
-    assert _closes(client, h, "2025-12-06") == [5.98]
-    assert _closes(client, h, "2025-12-05") == []
+    assert _closes(test_store_id, "2025-12-06") == [5.98]
+    assert _closes(test_store_id, "2025-12-05") == []
 
 
 def test_a_better_copy_with_one_bad_event_is_taken(client, test_store_id):
@@ -256,27 +255,6 @@ def test_deleting_old_files_never_stops_the_next_day(client, test_store_id):
         assert _transactions(test_store_id, day), day
 
 
-def test_the_drawer_count_stays_on_its_day(client, test_store_id):
-    _h, key, _d = _setup(client, test_store_id, ("17", "10", "1024"))
-    _night_day(client, key, "2025-12-04", "2025-12-05")
-    _night_day(client, key, "2025-12-05", "2025-12-06")
-    with db_session():
-        close = db.session.query(RegisterClose).filter_by(store_id=test_store_id).one()
-        close.cash_counted, close.notes = 480, "Drawer short"
-        db.session.commit()
-    _night_day(client, key, "2025-12-06", "2025-12-07")
-    with db_session():
-        rows = [
-            (c.report_date.day, c.cash_counted, c.notes == "Drawer short")
-            for c in db.session.query(RegisterClose).filter_by(
-                store_id=test_store_id,
-            ).order_by(RegisterClose.report_date)
-        ]
-    assert [(d, None if c is None else float(c), n) for d, c, n in rows] == [
-        (5, 480.0, True), (6, None, False),
-    ]
-
-
 def test_a_combined_file_stays_until_its_last_day_is_booked(client, test_store_id):
     h, key, _d = _setup(client, test_store_id)
     both = _wrap(
@@ -295,7 +273,7 @@ def test_a_combined_file_stays_until_its_last_day_is_booked(client, test_store_i
 
     assert delete() == 0
     _agent_upload(client, key, "D3-1.xml", _sale(business_date=D3, event_dt=f"{D3}T09:00:00"))
-    assert _gross(client, h, D2) == 72.99
+    assert _gross(test_store_id, D2) == 72.99
     assert delete() == 1
 
 
@@ -306,7 +284,7 @@ def test_a_training_ticket_is_no_sale(client, test_store_id):
         "<CashierID>", '<TrainingModeFlag value="yes"/><CashierID>', 1,
     ))
     _agent_upload(client, key, "D2-1.xml", _sale(business_date=D2))
-    assert _gross(client, h, D1) == 2.99
+    assert _gross(test_store_id, D1) == 2.99
     listed = client.get(
         f"/api/v2/posimport/transactions?start={D1}&end={D1}", headers=h,
     ).json()

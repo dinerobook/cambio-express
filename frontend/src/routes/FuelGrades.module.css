@@ -55,6 +55,20 @@
   color: var(--db-text-muted);
 }
 
+.stays {
+  display: inline-block;
+  max-width: 16rem;
+  font-size: 0.8rem;
+  color: var(--db-text-muted);
+}
+
+/* On a phone it stands under the other values, on their side. */
+@media (max-width: 36rem) {
+  .stays {
+    margin-left: auto;
+  }
+}
+
 .warn {
   color: var(--db-warning);
 }

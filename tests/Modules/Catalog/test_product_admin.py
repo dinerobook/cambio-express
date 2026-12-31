@@ -120,7 +120,7 @@ def test_adding_and_what_is_refused(client, sa):
     for body, word in (
         ({"code": "0" + CODE, "name": "Again"}, 'already "Coke"'),
         ({"code": "1234", "name": "Short"}, "each store's own"),
-        ({"code": "00000", "name": "Zeros"}, "not a scan code"),
+        ({"code": "00000", "name": "Zeros"}, "not a UPC"),
         ({"code": "12345", "name": "  "}, "Type the name"),
     ):
         resp = client.post(URL, headers=sa, json=body)

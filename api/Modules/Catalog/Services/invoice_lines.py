@@ -1,12 +1,20 @@
 """The lines of a purchase invoice, from the scan to the shelf.
 
 * A line was bought by the case or by the piece (``buy_unit``); its
-  quantity and unit cost count that, ``units_per_case`` how many a case
-  holds. Goods sent back (``is_return``) keep plus figures.
+  quantity, unit cost and the vendor's discount count that,
+  ``units_per_case`` how many a case holds. Goods sent back
+  (``is_return``) keep plus figures.
+* A line without an item is a charge of the vendor's (delivery, a
+  deposit), or a thing for the store's own use when a person said so
+  (``store_use``): neither is in the price book or the stock.
 * A scanned code the store has no item for waits on its line
   (``new_code``, with the name, department and price typed so far). The
   item is made when the invoice is verified, once per code however many
   lines have it. Made somewhere else meanwhile: the line is that item's.
+* The line of an item the store has may carry a new retail price
+  (``new_price_cents``): typed by somebody who may change prices, the
+  item's when the line is verified for the first time (``put_prices``),
+  and never said again.
 * An item deleted while its goods wait on an unverified invoice is such
   a code again (``waiting_lines.py``).
 * The goods go in the stock once, when their line is verified for the
@@ -33,8 +41,11 @@ from api.Modules.Catalog.Services.barcodes import clean_code, keys_of
 from api.Modules.Catalog.Services.errors import (
     CatalogConflictError, CatalogNotFoundError, CountQuestion,
 )
-from api.Modules.Catalog.Services.item_costs import family_root, pack_size
+from api.Modules.Catalog.Services.item_costs import (
+    costs_said, family_root, pack_size,
+)
 from api.Modules.Catalog.Services.items import create_item
+from api.Modules.Catalog.Services.price_checks import decide_price
 from api.Modules.Catalog.Services.prices import By, cost_today
 from api.Modules.Catalog.Services.products import lookup_scan_codes
 from api.Modules.Catalog.Services.register_items import sold_as_they_are
@@ -91,21 +102,41 @@ def sold_by_now(
 
 def build_lines(
     db: Session, store_id: int, lines: list[dict[str, Any]],
-    before: Iterable[PurchaseInvoiceLine] = (),
+    before: Iterable[PurchaseInvoiceLine] = (), *, may_price: bool = True,
 ) -> list[PurchaseInvoiceLine]:
     """``before``: the lines these replace. What is in the stock already
-    does not go in again."""
-    in_stock = {
-        int(line.item_id): line.shelf_item_id for line in before
-        if line.item_id is not None
-    }
+    does not go in again. ``may_price=False``: this person changes no
+    item's price; one typed before by who may stays on its line."""
+    in_stock: dict[int, int | None] = {}
+    priced: dict[int, int] = {}
+    for old in before:
+        if old.item_id is None:
+            continue
+        in_stock[int(old.item_id)] = old.shelf_item_id
+        if old.new_price_cents:
+            priced[int(old.item_id)] = int(old.new_price_cents)
     out: list[PurchaseInvoiceLine] = []
     for line, item in zip(lines, _items_of(db, store_id, lines)):
         by_case = line.get("buy_unit") == "case"
         quantity = float(line.get("quantity") or 1.0)
         unit_cost_cents = to_cents(line.get("unit_cost") or 0)
-        line_total, price = line.get("line_total"), line.get("new_price")
+        discount_cents = to_cents(line.get("discount") or 0)
+        line_total = line.get("line_total")
         code = "" if item is not None else clean_code(line.get("new_code"))
+        price: int | None = None
+        if code:
+            if line.get("new_price") is not None:
+                price = to_cents(line["new_price"])
+        elif (
+            item is not None and not item.price_required
+            and not line.get("is_return") and not in_stock.get(int(item.id))
+        ):
+            if not may_price:
+                price = priced.get(int(item.id))
+            elif line.get("item_id"):
+                # Not of a new code that became an item meanwhile: that
+                # one has the price somebody gave it.
+                price = to_cents(line.get("new_price") or 0) or None
         out.append(PurchaseInvoiceLine(
             store_id=store_id,
             item_id=item.id if item is not None else None,
@@ -116,19 +147,19 @@ def build_lines(
             description=str(line.get("description") or "").strip(),
             new_code=code,
             new_department_id=line.get("new_department_id") if code else None,
-            new_price_cents=(
-                to_cents(price) if code and price is not None else None
-            ),
+            new_price_cents=price,
             quantity=quantity,
             buy_unit="case" if by_case else "each",
             units_per_case=line.get("units_per_case") if by_case else None,
             is_return=bool(line.get("is_return")),
+            store_use=bool(line.get("store_use")) and item is None and not code,
             unit_cost_cents=unit_cost_cents,
+            discount_cents=discount_cents,
             # The printed extended amount wins when keyed; otherwise
-            # quantity × unit cost.
+            # quantity × what is left of the cost.
             line_total_cents=(
                 to_cents(line_total) if line_total is not None
-                else round(quantity * unit_cost_cents)
+                else round(quantity * (unit_cost_cents - discount_cents))
             ),
         ))
     for line in as_new(out):
@@ -311,7 +342,35 @@ def put_in_stock(
             )
 
 
+# ── The retail price ───────────────────────────────────────
+
+
+def put_prices(
+    db: Session, fresh: list[PurchaseInvoiceLine], by_name: str,
+) -> list[int]:
+    """The retail prices typed on these lines are their items' now, and
+    their price groups', decided beside what they cost here. The items
+    that changed. Said once: a price on a line is one that still waits."""
+    changed: list[int] = []
+    costs = costs_said(fresh)
+    # Two lines of one item or of one price group: the last one says it.
+    said: dict[tuple[bool, int], PurchaseInvoiceLine] = {}
+    for line in fresh:
+        item = line.item
+        if line.new_price_cents and not item.price_required and not line.is_return:
+            group = item.price_group_id
+            said[(group is None, int(group or item.id))] = line
+    for line in said.values():
+        changed += decide_price(
+            db, line.item, int(line.new_price_cents), By("invoice", by_name),
+            costs)
+    for line in fresh:
+        line.new_price_cents = None
+    return changed
+
+
 __all__ = [
     "NewItem", "build_lines", "check_cases", "going_in", "live_departments",
-    "make_new_items", "new_items", "put_in_stock", "sold_by_now", "to_finish",
+    "make_new_items", "new_items", "put_in_stock", "put_prices",
+    "sold_by_now", "to_finish",
 ]

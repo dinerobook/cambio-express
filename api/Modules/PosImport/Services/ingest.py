@@ -20,7 +20,6 @@ DayClose upsert key), so it is safe and idempotent.
 from __future__ import annotations
 
 import contextlib
-import re
 from dataclasses import dataclass, replace
 from datetime import date
 
@@ -416,19 +415,6 @@ def write_transactions(
     return written
 
 
-_IMPORT_NOTE_PREFIX = "Imported from Gilbarco journal — "
-_IMPORT_NOTE_RE = re.compile(
-    re.escape(_IMPORT_NOTE_PREFIX) + r"\d+ sales(, \d+ refunds)?",
-)
-
-
-def _is_import_note(notes: str | None) -> bool:
-    """True when ``notes`` is blank or exactly what an import wrote
-    (safe to refresh); anything else was typed by a person."""
-    text = (notes or "").strip()
-    return not text or _IMPORT_NOTE_RE.fullmatch(text) is not None
-
-
 @dataclass
 class CommitDayResult:
     day: date
@@ -483,11 +469,6 @@ def commit_business_day(
         .distinct()
         .all()
     }
-    # A register's hand-typed drawer count or note follows the
-    # register to the day its close now sits on.
-    # Only a date this day was shown on before: a store that closes near
-    # midnight has the day BEFORE's close on ``day``.
-    kept = _typed_on_closes(db, store_id, shown_before)
     shown_now = date_events(db, store_id, day, events)
 
     registers: list[str] = []
@@ -500,7 +481,7 @@ def commit_business_day(
         for shown in sorted(shown_before | shown_now):
             labels = _book_reporting_date(
                 db, store_id, shown, day=day, events=events,
-                created_by=created_by, kept=kept,
+                created_by=created_by,
             )
             closes += len(labels)
             registers.extend(lb for lb in labels if lb not in registers)
@@ -511,38 +492,11 @@ def commit_business_day(
         with contextlib.suppress(PosImportError), db.begin_nested():
             _book_reporting_date(
                 db, store_id, day, day=day, events=events,
-                created_by=created_by, kept={},
+                created_by=created_by,
             )
     return CommitDayResult(
         day=day, closes_written=closes, registers=registers,
     )
-
-
-def _typed_on_closes(
-    db: Session, store_id: int, dates: set[date],
-) -> dict[str, tuple[float | None, str]]:
-    """Per register: the drawer count and a typed (non-import) note on
-    its imported closes on ``dates`` — what a re-booking must keep."""
-    kept: dict[str, tuple[float | None, str]] = {}
-    rows = (
-        db.query(RegisterClose)
-        .filter(
-            RegisterClose.store_id == store_id,
-            RegisterClose.report_date.in_(sorted(dates)),
-            RegisterClose.source == IMPORT_SOURCE,
-            RegisterClose.shift_label == "",
-        )
-        .all()
-    )
-    for row in rows:
-        counted = (
-            float(row.cash_counted) if row.cash_counted is not None else None
-        )
-        note = "" if _is_import_note(row.notes) else str(row.notes)
-        if counted is None and not note:
-            continue
-        kept.setdefault(str(row.register_label), (counted, note))
-    return kept
 
 
 def _events_shown_on(
@@ -594,7 +548,6 @@ def _events_shown_on(
 def _book_reporting_date(
     db: Session, store_id: int, shown: date, *,
     day: date, events: list[PjrEvent], created_by: int | None,
-    kept: dict[str, tuple[float | None, str]],
 ) -> list[str]:
     """Rebuild everything the books show on ``shown`` — the register
     closes, hourly buckets and item movement — from every event shown
@@ -624,34 +577,6 @@ def _book_reporting_date(
             for dept_id, cents in dept_cents.items() if cents
         }
         label = register_label_for(agg.register_id)
-        note = (
-            f"{_IMPORT_NOTE_PREFIX}{agg.sale_count} sales"
-            + (f", {agg.refund_count} refunds" if agg.refund_count else "")
-        )
-        # The journal knows the register's totals, not what the
-        # cashier counted or wrote: a re-commit keeps the drawer
-        # count and any note a person typed on the close — also when
-        # the register's day moved to this date.
-        existing = (
-            db.query(RegisterClose)
-            .filter_by(
-                store_id=store_id, report_date=shown,
-                register_label=label, shift_label="",
-            )
-            .first()
-        )
-        cash_counted = (
-            float(existing.cash_counted)
-            if existing is not None and existing.cash_counted is not None
-            else None
-        )
-        if existing is not None and not _is_import_note(existing.notes):
-            note = str(existing.notes)
-        carried_count, carried_note = kept.get(label, (None, ""))
-        if cash_counted is None:
-            cash_counted = carried_count
-        if carried_note and _is_import_note(note):
-            note = carried_note
         upsert_register_close(
             db, store_id, shown,
             register_label=label,
@@ -661,8 +586,6 @@ def _book_reporting_date(
             cash_total=agg.cash_cents / 100.0,
             card_total=agg.card_cents / 100.0,
             other_total=agg.other_tender_cents / 100.0,
-            cash_counted=cash_counted,
-            notes=note[:500],
             department_sales=dept_sales,
             created_by=created_by,
             source=IMPORT_SOURCE,

@@ -195,6 +195,30 @@ def test_department_filter_and_its_choices(client, test_store_id, day):
     assert [r["description"] for r in body["rows"]] == ["BREAKFAST TACOS"]
 
 
+def test_a_department_switched_off_long_ago_is_not_in_the_filter(
+    client, test_store_id, day,
+):
+    """While a department could be switched off (before 2026-12-10) it
+    kept its register number: it is deleted, and the number is not set
+    up. Not offered at all once nothing was rung under it."""
+    with db_session():
+        for name, code in (("Old snacks", "28"), ("Old candy", "99")):
+            dept = Department(store_id=test_store_id, name=name, is_active=False)
+            db.session.add(dept)
+            db.session.flush()
+            db.session.add(PosMerchandiseMap(
+                store_id=test_store_id, merchandise_code=code, department_id=dept.id,
+            ))
+        db.session.commit()
+    body = _get(client, _admin(client, test_store_id)).json()
+    assert body["departments"] == [
+        {"code": "10", "name": "Beverages"},
+        {"code": "1", "name": ""},
+        {"code": "28", "name": ""},
+        {"code": "40", "name": ""},
+    ]
+
+
 def test_department_choices_stay_inside_the_range(client, test_store_id, day):
     """A number rung only on another day is not offered."""
     with db_session():
@@ -265,15 +289,6 @@ def test_search_matches_description_or_scan_code(client, test_store_id, day):
 def test_sort_by_amount(client, test_store_id, day):
     rows = _get(client, _admin(client, test_store_id), sort="amount", dir="asc").json()["rows"]
     assert [r["amount"] for r in rows] == [6.0, 6.0, 6.98, 30.0]
-
-
-def test_times_leave_as_utc_in_the_stores_zone(client, test_store_id, day):
-    from api.Modules.Tenancy.Models import Store
-    with db_session():
-        db.session.get(Store, test_store_id).timezone = "America/Chicago"
-        db.session.commit()
-    rows = _get(client, _admin(client, test_store_id), q="taco").json()["rows"]
-    assert rows[0]["at"] == "2025-12-08T15:00:05"
 
 
 @pytest.mark.parametrize("params", [

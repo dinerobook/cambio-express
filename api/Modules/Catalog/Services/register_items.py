@@ -9,9 +9,10 @@ added by the register itself.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import date, timedelta
 from typing import Iterable
 
+from sqlalchemy import and_, func
 from sqlalchemy.orm import Session
 
 from api.Modules.Catalog.Models import PriceBookItem
@@ -85,56 +86,88 @@ def items_sold(
     }
 
 
-def sold_as(db: Session, store_id: int, code: str) -> SoldAs | None:
+def sold_as(db: Session, store_id: int, codes: Iterable[str]) -> dict[str, SoldAs]:
+    """What the register's newest sale says of each of these codes, by
+    the code as it was given; one it did not sell is not there. A handful
+    of queries, however many codes there are."""
     from api.Modules.PosImport.Models import (
         PosItemDaySale, PosMerchandiseMap, PosTransactionLine,
     )
     from api.Modules.PosImport.Services.naxml import LINE_STATUS_NORMAL
 
+    ways = {code: spellings(code) for code in codes}
+    every = sorted({way for both in ways.values() for way in both})
     since = cost_today(db, store_id) - timedelta(days=_DAYS)
-    sale = (
-        db.query(PosItemDaySale)
-          .filter(
-              PosItemDaySale.store_id == store_id,
-              PosItemDaySale.business_date >= since,
-              PosItemDaySale.pos_code.in_(spellings(code)),
-          )
-          .order_by(PosItemDaySale.business_date.desc(), PosItemDaySale.id.desc())
-          .first()
-    )
-    if sale is None:
-        return None
-    department = (
-        db.query(Department.id)
-          .join(PosMerchandiseMap, PosMerchandiseMap.department_id == Department.id)
+    newest: dict[str, PosItemDaySale] = {}
+    for i in range(0, len(every), _CHUNK):
+        last = (
+            db.query(
+                PosItemDaySale.pos_code,
+                func.max(PosItemDaySale.business_date).label("day"),
+            )
+              .filter(
+                  PosItemDaySale.store_id == store_id,
+                  PosItemDaySale.business_date >= since,
+                  PosItemDaySale.pos_code.in_(every[i:i + _CHUNK]),
+              )
+              .group_by(PosItemDaySale.pos_code)
+              .subquery()
+        )
+        for sale in db.query(PosItemDaySale).join(last, and_(
+            PosItemDaySale.pos_code == last.c.pos_code,
+            PosItemDaySale.business_date == last.c.day,
+        )).filter(PosItemDaySale.store_id == store_id):
+            newest[str(sale.pos_code)] = sale
+    # Of a code the register wrote in two ways, the newer one.
+    sales = {
+        code: max(sold, key=lambda sale: (sale.business_date, sale.id))
+        for code, both in ways.items()
+        if (sold := [newest[way] for way in both if way in newest])
+    }
+    if not sales:
+        return {}
+    departments = {
+        str(number): int(department) for number, department in
+        db.query(PosMerchandiseMap.merchandise_code, Department.id)
+          .join(Department, PosMerchandiseMap.department_id == Department.id)
           .filter(
               PosMerchandiseMap.store_id == store_id,
-              PosMerchandiseMap.merchandise_code == sale.merchandise_code,
               Department.is_active.is_(True),
           )
-          .scalar()
-    )
-    # The shelf price of one, on a sale whose price nobody typed.
-    price = (
-        db.query(PosTransactionLine.regular_price_cents)
-          .filter(
-              PosTransactionLine.store_id == store_id,
-              PosTransactionLine.reporting_date == sale.business_date,
-              PosTransactionLine.pos_code == sale.pos_code,
-              PosTransactionLine.status == LINE_STATUS_NORMAL,
-              PosTransactionLine.is_fuel.is_(False),
-              PosTransactionLine.quantity > 0,
-              PosTransactionLine.regular_price_cents > 0,
-              PosTransactionLine.price_override_cents.is_(None),
-          )
-          .order_by(PosTransactionLine.id.desc())
-          .limit(1).scalar()
-    )
-    return SoldAs(
-        name=str(sale.description or "").strip(),
-        department_id=int(department) if department is not None else None,
-        price_cents=int(price) if price is not None else None,
-    )
+    }
+    # The shelf price of one, on the last sale of that day whose price
+    # nobody typed.
+    prices: dict[tuple[date, str], int] = {}
+    asked = sorted({str(sale.pos_code) for sale in sales.values()})
+    days = {sale.business_date for sale in sales.values()}
+    for i in range(0, len(asked), _CHUNK):
+        lines = (
+            db.query(func.max(PosTransactionLine.id))
+              .filter(
+                  PosTransactionLine.store_id == store_id,
+                  PosTransactionLine.reporting_date.in_(days),
+                  PosTransactionLine.pos_code.in_(asked[i:i + _CHUNK]),
+                  PosTransactionLine.status == LINE_STATUS_NORMAL,
+                  PosTransactionLine.is_fuel.is_(False),
+                  PosTransactionLine.quantity > 0,
+                  PosTransactionLine.regular_price_cents > 0,
+                  PosTransactionLine.price_override_cents.is_(None),
+              )
+              .group_by(PosTransactionLine.reporting_date, PosTransactionLine.pos_code)
+        )
+        for day, code, price in db.query(
+            PosTransactionLine.reporting_date, PosTransactionLine.pos_code,
+            PosTransactionLine.regular_price_cents,
+        ).filter(PosTransactionLine.id.in_(lines.scalar_subquery())):
+            prices[day, str(code)] = int(price)
+    return {
+        code: SoldAs(
+            name=str(sale.description or "").strip(),
+            department_id=departments.get(str(sale.merchandise_code)),
+            price_cents=prices.get((sale.business_date, str(sale.pos_code))),
+        )
+        for code, sale in sales.items()
+    }
 
 
 __all__ = ["SoldAs", "items_sold", "sold_as", "sold_as_they_are"]

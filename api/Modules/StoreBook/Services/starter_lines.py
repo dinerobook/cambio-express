@@ -2,10 +2,11 @@
 
 "Super admin sub stores ke liye bana dega (basic to advance), phir
 store wala bhi sub kar paye": the superadmin keeps ONE list of lines
-in three levels (``StarterLine``: System → Starting lines). "Add line"
-on a store's Daily book offers the ones of that column it does not have
-yet; a press fills in the form, and what the store saves is its own
-line, to rename, switch off or delete (``lines.add_line``).
+in three levels (``StarterLine``: System → Starting fields). "Add
+field" on a store's Chart of accounts → Custom fields offers the ones
+of that column it does not have yet; a press fills in the form, and
+what is saved is the store's own line, to rename or delete
+(``lines.add_line``).
 
 * Nothing is added to a store by itself, and changing the list changes
   no store.
@@ -53,7 +54,7 @@ def _values(
     cleaned = clean_name(name)
     others = [r for r in list_starters(db) if r.id != but]
     if any(_key(r.name) == _key(cleaned) for r in others):
-        raise StoreBookError("The list already has a line with that name.")
+        raise StoreBookError("The list already has a field with that name.")
     if column not in SIDES:
         raise StoreBookError(f"Unknown column {column!r}.")
     category = category or COLUMN_CATEGORY[column]
@@ -88,8 +89,12 @@ def ready_for_store(
     db: Session, store_id: int, *, register: bool,
 ) -> list[StarterLine]:
     """The ready-made lines this store may still add: none it has a line
-    of that name for, and with a ``register`` none its departments make."""
-    names = {_key(str(line.name)) for line in own_lines(db, store_id)}
+    of that name for (one it deleted is offered again), and with a
+    ``register`` none its departments make."""
+    names = {
+        _key(str(line.name)) for line in own_lines(db, store_id)
+        if not line.hidden
+    }
     return [
         r for r in list_starters(db)
         if _key(str(r.name)) not in names and str(r.column) in SIDES
@@ -98,8 +103,8 @@ def ready_for_store(
 
 
 def starter_fields(row: StarterLine) -> dict[str, Any]:
-    """A row as both pages read it (System → Starting lines, the Daily
-    book's "Add line")."""
+    """A row as both pages read it (System → Starting fields, "Add
+    field" on Chart of accounts → Custom fields)."""
     return dict(
         id=int(row.id), level=str(row.level), name=str(row.name),
         column=str(row.column), category=str(row.category),

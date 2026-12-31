@@ -1,0 +1,12 @@
+/* The foot of a purchase invoice (InvoiceSums.tsx). */
+
+.sums {
+  margin-top: 1rem;
+}
+
+.note {
+  margin: 0.6rem 0 0;
+  color: var(--db-text-muted);
+  font-size: 0.95rem;
+  line-height: 1.45;
+}

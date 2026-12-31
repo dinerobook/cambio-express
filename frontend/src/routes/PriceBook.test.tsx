@@ -16,7 +16,8 @@ import { englishLeftovers } from "../test/i18n";
 import { pickFilter } from "../test/filters";
 
 // The Price book's lists. Pinned here:
-//   - A row opens the item's own page (ItemPage.test.tsx), Add a new one.
+//   - A row opens the item's own page (ItemPage.test.tsx), Add a popup
+//     (AddItemModal.test.tsx).
 //   - Someone who can only look items up gets no add / edit controls.
 //   - Categories, price groups and a vendor's count open their items
 //     (ItemListPage.test.tsx).
@@ -170,7 +171,7 @@ describe("PriceBook", () => {
 
     await user.click(screen.getByRole("button", { name: "Edit Frito-Lay" }));
     const dialog = await screen.findByRole("dialog", { name: "Edit Frito-Lay" });
-    expect(within(dialog).getByLabelText("Vendor name")).toHaveValue("Frito-Lay");
+    expect(within(dialog).getByLabelText(/^Vendor name/)).toHaveValue("Frito-Lay");
     await user.click(within(dialog).getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(updateVendor).toHaveBeenCalledWith(
       4, expect.objectContaining({ name: "Frito-Lay", account_number: "FL-77" }),
@@ -196,7 +197,7 @@ describe("PriceBook", () => {
     renderPage();
     const tabs = screen.getAllByRole("tab").map((tab) => tab.textContent);
     expect(tabs).toEqual([
-      "Items", "Stock", "Prices to check", "Categories", "Price groups", "Vendors",
+      "Items", "Stock", "Prices to check 0", "Categories", "Price groups", "Vendors",
     ]);
   });
 
@@ -220,9 +221,10 @@ describe("PriceBook", () => {
 
   it("gives someone who can only look items up no add or edit controls", () => {
     setCurrentIdentity({ ...TEST_ADMIN, permissions: ["catalog.read"] });
-    renderPage();
+    renderPage("/price-book?add=1");
     expect(screen.getByText("Cola 12oz")).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "+ Add item" })).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByRole("button", { name: "+ Add item" })).toBeNull();
     expect(screen.queryByRole("button", { name: /^Edit / })).toBeNull();
     expect(screen.queryByRole("columnheader", { name: "Actions" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Edit Cola 12oz" })).toBeNull();
@@ -233,7 +235,7 @@ describe("PriceBook", () => {
     expect(useItems).toHaveBeenLastCalledWith(expect.objectContaining({
       sort: "name", dir: "asc", page: 1, perPage: 50,
     }));
-    await userEvent.click(screen.getByRole("button", { name: /^Price/ }));
+    await userEvent.click(screen.getByRole("button", { name: /^Retail price/ }));
     expect(useItems).toHaveBeenLastCalledWith(
       expect.objectContaining({ sort: "price", dir: "desc", page: 1 }),
     );
@@ -248,10 +250,30 @@ describe("PriceBook", () => {
     expect(useItems).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, perPage: 100 }));
   });
 
-  it("opens an item on its page, by keyboard too, and Add on a new one", async () => {
+  it("+ Add item opens the popup over the list, and an old address does too", async () => {
+    const { unmount } = renderPage();
+    await userEvent.click(screen.getByRole("button", { name: "+ Add item" }));
+    expect(screen.getByRole("dialog", { name: "Add item" })).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Scan an item/)).toHaveFocus();
+    expect(screen.getByText("Cola 12oz")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("button", { name: "+ Add item" })).toHaveFocus();
+    unmount();
+    // Where /price-book/new leads (App.tsx).
+    renderPage("/price-book?add=1");
+    expect(screen.getByRole("dialog", { name: "Add item" })).toBeInTheDocument();
+  });
+
+  it("on another tab the button opens that tab's popup alone", async () => {
+    renderPage("/price-book?tab=categories");
+    await userEvent.click(screen.getAllByRole("button", { name: "+ Add category" })[0]);
+    expect(await screen.findByRole("dialog", { name: "Add category" })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Add item" })).toBeNull();
+  });
+
+  it("opens an item on its page, by keyboard too", async () => {
     renderPage();
-    expect(screen.getByRole("link", { name: "+ Add item" }))
-      .toHaveAttribute("href", "/price-book/new");
     screen.getByRole("button", { name: "Edit Cola 12oz" }).focus();
     await userEvent.keyboard("{Enter}");
     expect(await screen.findByText("Navigated to /price-book/9")).toBeInTheDocument();
@@ -264,6 +286,18 @@ describe("PriceBook", () => {
     renderPage();
     expect(screen.getByText("Cola 12oz").closest("tr")).toHaveTextContent("Taxable");
     expect(screen.getByText("Bread").closest("tr")).not.toHaveTextContent("Taxable");
+  });
+
+  it("an empty price book shows no filters, but does not take them off while a list loads", () => {
+    const empty = { ...listOf([]), data: { rows: [], total: 0, page: 1, total_pages: 1 } };
+    useItems.mockReturnValue(empty);
+    const { unmount } = renderPage();
+    expect(screen.queryByRole("searchbox")).toBeNull();
+    unmount();
+    // Every filter was just taken off: the old answer, of nothing, still stands.
+    useItems.mockReturnValue({ ...empty, isPlaceholderData: true });
+    renderPage();
+    expect(screen.getByRole("searchbox")).toBeInTheDocument();
   });
 
   it("filters by category", async () => {
@@ -287,9 +321,9 @@ describe("PriceBook", () => {
   it("a new price group has no price to type yet, and opens to be filled", async () => {
     renderPage("/price-book?tab=groups");
     expect(screen.getByText("Soda 20 oz").closest("tr")).toHaveTextContent("$2.29");
-    await userEvent.click(screen.getByRole("button", { name: "+ Group" }));
+    await userEvent.click(screen.getByRole("button", { name: "+ Add price group" }));
     const dialog = within(await screen.findByRole("dialog", { name: "Add price group" }));
-    expect(dialog.queryByLabelText(/^Price of every item/)).toBeNull();
+    expect(dialog.queryByLabelText(/^Retail price of every item/)).toBeNull();
     await userEvent.type(dialog.getByLabelText(/^Price group name/), "Chips");
     await userEvent.click(dialog.getByRole("button", { name: "Add price group" }));
     await waitFor(() => expect(savePriceGroup).toHaveBeenCalledWith(null, { name: "Chips" }));
@@ -317,8 +351,8 @@ describe("PriceBook", () => {
     setLanguage("es");
     renderPage();
     expect(screen.getByRole("heading", { name: /Lista de precios/ })).toBeInTheDocument();
-    expect(screen.getByRole("columnheader", { name: /^Código de barras/ })).toBeInTheDocument();
-    for (const tab of ["Artículos", "Existencias", "Precios por revisar", "Categorías", "Grupos de precio", "Proveedores"]) {
+    expect(screen.getByRole("columnheader", { name: /^UPC/ })).toBeInTheDocument();
+    for (const tab of ["Artículos", "Existencias", /^Precios por revisar/, "Categorías", "Grupos de precio", "Proveedores"]) {
       await userEvent.click(screen.getByRole("tab", { name: tab }));
       expect(englishLeftovers(document.body, ["pb.", "itemList.", "item.", "stock.", "checks."])).toEqual([]);
     }

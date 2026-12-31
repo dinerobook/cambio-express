@@ -295,6 +295,17 @@ def count_item(
     return _stocks(db, store_id, [single])[0]
 
 
+def count_new_item(
+    db: Session, item: PriceBookItem, quantity: float, *, by_name: str,
+) -> None:
+    """How many there are of an item that was just added: its first count."""
+    if item.pack_of_item_id is not None:
+        raise CatalogConflictError(
+            "It holds another item: count that one instead."
+        )
+    count_item(db, item, quantity, by_name=by_name)
+
+
 def shelves(
     db: Session, store_id: int, single_ids: set[int],
 ) -> dict[int, Stock]:
@@ -326,7 +337,7 @@ def forget_counts(db: Session, item: PriceBookItem) -> int:
 
 
 __all__ = [
-    "Stock", "count_item", "forget_counts", "keep_shelves", "last_counts",
-    "list_stock", "needs_timezone", "packs_of", "sales_through", "shelves",
-    "stock_of",
+    "Stock", "count_item", "count_new_item", "forget_counts", "keep_shelves",
+    "last_counts", "list_stock", "needs_timezone", "packs_of",
+    "sales_through", "shelves", "stock_of",
 ]

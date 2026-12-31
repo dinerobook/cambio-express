@@ -202,7 +202,7 @@ export default function AdminTimeClock() {
           state={modal}
           roster={roster.data && onPayroll(roster.data.employees)}
           rosterFailed={roster.isError && !roster.data}
-          onRefused={() => { void roster.refetch(); }}
+          onRefused={() => { void roster.refetch(); void data.refetch(); }}
           onClose={() => setModal({ kind: "closed" })}
           onSaved={() => {
             setModal({ kind: "closed" });
@@ -518,7 +518,8 @@ function EntryModal({
    *  (owner, 2026-12-28). Undefined until the list is here. */
   roster: Person[] | undefined;
   rosterFailed: boolean;
-  /** It may be that payroll was switched off meanwhile. */
+  /** Payroll may have been switched off meanwhile, or the person
+   *  clocked in: the page reads both again. */
   onRefused: () => void;
   onClose: () => void;
   onSaved: () => void;
@@ -533,12 +534,12 @@ function EntryModal({
   const [empId, setEmpId] = useState<number | "">(
     row ? row.store_employee_id : (roster?.[0]?.id ?? ""),
   );
-  const [clockIn, setClockIn]   = useState(
-    row ? utcToZonedInput(row.clock_in_at) : "",
-  );
-  const [clockOut, setClockOut] = useState(
-    row && row.clock_out_at ? utcToZonedInput(row.clock_out_at) : "",
-  );
+  const [was] = useState({
+    clockIn: row ? utcToZonedInput(row.clock_in_at) : "",
+    clockOut: row?.clock_out_at ? utcToZonedInput(row.clock_out_at) : "",
+  });
+  const [clockIn, setClockIn]   = useState(was.clockIn);
+  const [clockOut, setClockOut] = useState(was.clockOut);
   const [notes, setNotes]   = useState(row?.notes ?? "");
   const [status, setStatus] = useState<TimeClockStatus>(
     row?.status ?? "pending",
@@ -551,13 +552,14 @@ function EntryModal({
     setErr(null); setBusy(true);
     try {
       if (isEdit && row) {
+        // Only the times changed here. The person may have clocked out
+        // since the list was read: a note saved then must not open
+        // their shift again. And a box holds minutes, a punch seconds.
         await adminUpdateEntry(row.id, {
-          clock_in_at:  clockIn
-            ? zonedInputToUtcIso(clockIn)
-            : undefined,
-          clock_out_at: clockOut
-            ? zonedInputToUtcIso(clockOut)
-            : null,
+          ...(clockIn !== was.clockIn
+            && { clock_in_at: zonedInputToUtcIso(clockIn) }),
+          ...(clockOut !== was.clockOut
+            && { clock_out_at: clockOut ? zonedInputToUtcIso(clockOut) : null }),
           notes,
           status,
         });

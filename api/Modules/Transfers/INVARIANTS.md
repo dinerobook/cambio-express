@@ -146,8 +146,8 @@ check_payment_rules` on create AND update (422):
   report `period_filters`, the dashboards, the owner and superadmin
   rollups, the daily summary email, the tax pack's per-customer
   totals, recent recipients, ACH batch totals / counts and the list's
-  `page_amount`. The employee dashboard gives them their own
-  `totals.paid_out`. When you add a new volume query, add
+  `page_amount`. The Dashboard's "Today's transfers" gives them their
+  own `totals.paid_out`. When you add a new volume query, add
   `Transfer.is_send` next to the status filter.
 - `total_collected` keeps its formula; on a payout it equals the
   amount paid out (fee and tax are 0). The SPA shows it as cash out.

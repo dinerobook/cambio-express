@@ -1,5 +1,5 @@
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
 import {
@@ -10,18 +10,20 @@ import {
 import { useDepartments } from "../api/dayclose";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import { csvMoney } from "../lib/csv";
+import { LIST_WORDS } from "../lib/itemLists";
 import { hasPermission } from "../lib/permissions";
+import { useAddPopup } from "../lib/useAddPopup";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
 import { idOptions } from "../lib/filterOptions";
 import { ModisoftImportModal } from "./ModisoftImportModal";
+import { AddItemModal } from "../components/AddItemModal";
 import { ItemListTab } from "../components/ItemLists";
 import { PriceChecksTab } from "../components/PriceChecksTab";
 import { StockTab } from "../components/StockTab";
 import { VendorModal } from "../components/PriceBookForms";
 import {
-  AppLink, Button, ButtonLink, Card, ConfirmDelete, DataTable, InfoTip,
-  PageHeader, PageShell, RowActions, Section, TabsBar, TabsButton,
-  type DataColumn,
+  AppLink, Button, ButtonLink, Card, ConfirmDelete, DataTable, PageHeader,
+  PageShell, RowActions, TabsBar, TabsButton, type DataColumn,
 } from "../components/ui";
 import styles from "./PriceBook.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
@@ -34,9 +36,11 @@ const DELETE_PERM = "catalog.delete";
 // /app/price-book — the store's items, how many are left (Stock), the
 // prices waiting for a decision, and the three lists an item picks
 // from: categories, price groups, vendors. An item opens on its own
-// page (routes/ItemPage.tsx). Departments are set up in one place only,
+// page (routes/ItemPage.tsx); a new one is added in a popup here
+// (components/AddItemModal.tsx). Departments are set up in one place only,
 // Account → Departments (owner, 2026-11-19); an item just picks one.
 // catalog.read looks an item up; changing anything needs catalog.update.
+// The open tab's Add stands in the page header (UI-STANDARDS §7).
 
 const TABS = [
   "items", "stock", "checks", "categories", "groups", "vendors",
@@ -44,57 +48,99 @@ const TABS = [
 type Tab = (typeof TABS)[number];
 const TAB_WORDS: Record<Tab, MessageKey> = {
   items: "pb.tabItems", stock: "pb.tabStock", checks: "pb.tabChecks",
-  categories: "pb.tabCategories",
-  groups: "pb.tabGroups", vendors: "pb.tabVendors",
+  categories: LIST_WORDS.category.tab,
+  groups: LIST_WORDS.group.tab, vendors: "pb.tabVendors",
 };
+/** What the open tab is for, behind the (i) beside the tabs. */
+const TAB_TIPS: Partial<Record<Tab, MessageKey>> = {
+  stock: "stock.tip", categories: LIST_WORDS.category.tip,
+  groups: LIST_WORDS.group.tip,
+};
+/** The tabs whose Add is a popup, by the word on its button. */
+const TAB_ADDS: Partial<Record<Tab, MessageKey>> = {
+  items: "pb.addItem",
+  categories: LIST_WORDS.category.add, groups: LIST_WORDS.group.add,
+  vendors: "pb.addVendor",
+};
+
+/** What a tab with an Add popup gets from the page: the button, for
+ *  its empty state, and whether the popup is open. */
+interface PopupProps {
+  add: ReactNode;
+  adding: boolean;
+  onAdded: () => void;
+}
 
 export default function PriceBook() {
   useT(); // re-render on a language switch
   const [search, setSearch] = useSearchParams();
   // Deciding a price is the price book's Edit right.
   const canManage = hasPermission("catalog", "update");
+  const qc = useQueryClient();
   const tabs = TABS.filter((key) => key !== "checks" || canManage);
   const tab = tabs.find((key) => key === search.get("tab")) ?? "items";
   const checks = usePriceChecks(canManage).data;
   const waiting = checks
-    ? checks.costs_up.length + checks.at_register.length : 0;
+    ? checks.costs_up.length + checks.at_register.length : undefined;
+  const adding = useAddPopup("catalog.update");
+  const [importing, setImporting] = useState(false);
+
+  /** The open tab's own button; an empty list shows it once more. */
+  const addWord = TAB_ADDS[tab];
+  const add = !canManage ? undefined
+    : tab === "stock" ? (
+      <ButtonLink to="/price-book/count" tone="primary">{t("count.title")}</ButtonLink>
+    ) : addWord ? (
+      <Button onClick={adding.show}>{t(addWord)}</Button>
+    ) : undefined;
+  const importButton = canManage && tab === "items" && (
+    <Button tone="secondary" onClick={() => setImporting(true)}>
+      {t("pb.importModisoft")}
+    </Button>
+  );
+  const popup: PopupProps = { add, adding: adding.open, onAdded: adding.close };
   return (
-    <PageShell maxWidth="72rem">
+    <PageShell>
       <PageCrumbs />
       <PageHeader
-        title={
-          <>
-            {navWord("Price book")}
-            <InfoTip text={t("pb.tip")} />
-          </>
-        }
+        title={navWord("Price book")} tip={t("pb.tip")}
+        actions={add && <>{importButton}{add}</>}
       />
-      <TabsBar>
+      <TabsBar tip={TAB_TIPS[tab] ? t(TAB_TIPS[tab]) : ""}>
         {tabs.map((key) => (
           <TabsButton
             key={key} active={tab === key}
+            count={key === "checks" ? waiting : undefined} todo
             onClick={() => setSearch(
               key === "items" ? {} : { tab: key }, { replace: true },
             )}
           >
             {t(TAB_WORDS[key])}
-            {key === "checks" && waiting > 0 && ` (${fmtNumber(waiting)})`}
           </TabsButton>
         ))}
       </TabsBar>
-      {tab === "items" && <ItemsTab />}
-      {tab === "stock" && <StockTab />}
+      {tab === "items" && <ItemsTab add={add && <>{add}{importButton}</>} />}
+      {tab === "stock" && <StockTab add={add} />}
       {tab === "checks" && <PriceChecksTab />}
-      {tab === "categories" && <ItemListTab kind="category" />}
-      {tab === "groups" && <ItemListTab kind="group" />}
-      {tab === "vendors" && <VendorsTab />}
+      {tab === "categories" && <ItemListTab kind="category" {...popup} />}
+      {tab === "groups" && <ItemListTab kind="group" {...popup} />}
+      {tab === "vendors" && <VendorsTab {...popup} />}
+      {tab === "items" && adding.open && <AddItemModal onClose={adding.close} />}
+      <ModisoftImportModal
+        open={importing}
+        onClose={() => setImporting(false)}
+        onDone={() => {
+          setImporting(false);
+          void qc.invalidateQueries({ queryKey: ["catalog"] });
+        }}
+      />
     </PageShell>
   );
 }
 
 // ── Items tab ────────────────────────────────────────────────
 
-function ItemsTab() {
+function ItemsTab({ add }: { add: ReactNode }) {
   useT(); // re-render on a language switch
   const canManage = hasPermission("catalog", "update");
   // 300ms debounce + 2-char minimum via the shared URL-filter hook
@@ -122,16 +168,13 @@ function ItemsTab() {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const [deleting, setDeleting] = useState<PriceBookItem | null>(null);
-  const [importing, setImporting] = useState(false);
-
-  function refresh() {
-    void qc.invalidateQueries({ queryKey: ["catalog"] });
-  }
 
   const data = items.data;
+  const narrowed = Boolean(filters.params.q || filters.params.department_id
+    || filters.params.vendor_id || filters.params.category_id);
   const columns: DataColumn<PriceBookItem>[] = [
     {
-      key: "code", header: t("posTx.colScanCode"), sortKey: "code",
+      key: "code", header: t("item.upc"), sortKey: "code",
       render: (i) => <span className={styles.posCode}>{i.pos_code}</span>,
       csv: (i) => i.pos_code,
     },
@@ -142,12 +185,12 @@ function ItemsTab() {
       csv: (i) => i.category_name },
     { key: "vendor", header: t("inv.colVendor"), render: (i) => i.vendor_name || "—", csv: (i) => i.vendor_name },
     {
-      key: "price", header: t("posTx.colPrice"), align: "right", sortKey: "price", sortFirst: "desc",
+      key: "price", header: t("item.retailPrice"), align: "right", sortKey: "price", sortFirst: "desc",
       render: (i) => fmtMoney2(i.price),
       csv: (i) => csvMoney(i.price),
     },
     {
-      key: "cost", header: t("pb.colCost"), align: "right", sortKey: "cost", sortFirst: "desc",
+      key: "cost", header: t("item.costOfOne"), align: "right", sortKey: "cost", sortFirst: "desc",
       render: (i) => (i.cost > 0 ? fmtMoney2(i.cost) : "—"),
       csv: (i) => (i.cost > 0 ? csvMoney(i.cost) : ""),
     },
@@ -166,28 +209,13 @@ function ItemsTab() {
       ),
     },
   ];
+  // Nothing to search in: only what to do first.
+  const nothingYet = !narrowed && data?.total === 0 && !items.isPlaceholderData;
   return (
-    <Section
-      title={t("pb.tabItems")}
-      actions={
-        canManage ? (
-          <div className={styles.toolbarActions}>
-            <Button
-              size="sm" tone="secondary"
-              onClick={() => setImporting(true)}
-            >
-              {t("pb.importModisoft")}
-            </Button>
-            <ButtonLink to="/price-book/new" tone="primary" size="sm">
-              {t("pb.addItem")}
-            </ButtonLink>
-          </div>
-        ) : undefined
-      }
-    >
+    <>
       <Card>
         <DataTable
-          controls={filters}
+          controls={nothingYet ? undefined : filters}
           search={t("pb.searchPlaceholder")}
           filters={[
             {
@@ -214,17 +242,10 @@ function ItemsTab() {
           error={items.error}
           errorMessage={t("pb.loadFailed")}
           onRetry={() => { void items.refetch(); }}
-          emptyTitle={
-            filters.params.q || filters.params.department_id
-            || filters.params.vendor_id || filters.params.category_id
-              ? t("pb.noMatch")
-              : t("pb.none")
-          }
-          emptyBody={
-            canManage
-              ? t("pb.emptyManage")
-              : t("pb.emptyView")
-          }
+          emptyTitle={t(narrowed ? "pb.noMatch" : "pb.none")}
+          emptyBody={narrowed ? t("pb.noMatchBody")
+            : t(canManage ? "pb.emptyManage" : "pb.emptyView")}
+          emptyCta={!narrowed && add}
           sort={filters.sort}
           page={data && {
             page: data.page, totalPages: data.total_pages, total: data.total,
@@ -244,26 +265,20 @@ function ItemsTab() {
         run={(i) => deleteItem(i.id)}
         done={(i) => t("dept.deleted", { name: i.name })}
         failed={t("pb.itemDeleteFailed")}
-        onDone={refresh}
+        onDone={() => { void qc.invalidateQueries({ queryKey: ["catalog"] }); }}
         onClose={() => setDeleting(null)}
       />
-      <ModisoftImportModal
-        open={importing}
-        onClose={() => setImporting(false)}
-        onDone={() => { setImporting(false); refresh(); }}
-      />
-    </Section>
+    </>
   );
 }
 
 // ── Vendors tab ──────────────────────────────────────────────
 
-function VendorsTab() {
+function VendorsTab({ add, adding, onAdded }: PopupProps) {
   useT(); // re-render on a language switch
   const canManage = hasPermission("catalog", "update");
   const vendors = useVendors();
   const qc = useQueryClient();
-  const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<Vendor | null>(null);
   const [deleting, setDeleting] = useState<Vendor | null>(null);
 
@@ -307,16 +322,7 @@ function VendorsTab() {
   ];
 
   return (
-    <Section
-      title={t("pb.tabVendors")}
-      actions={
-        canManage ? (
-          <Button size="sm" onClick={() => setAdding(true)}>
-            {t("pb.addVendor")}
-          </Button>
-        ) : undefined
-      }
-    >
+    <>
       <Card>
         <DataTable
           columns={columns}
@@ -330,14 +336,15 @@ function VendorsTab() {
           errorMessage={t("pb.vendorsFailed")}
           onRetry={() => { void vendors.refetch(); }}
           emptyTitle={t("pb.noVendors")}
-          emptyBody={canManage ? t("pb.noVendorsManage") : t("pb.noVendorsView")}
+          emptyBody={t(canManage ? "pb.noVendorsManage" : "pb.noVendorsView")}
+          emptyCta={add}
         />
       </Card>
       <VendorModal
         open={adding || editing != null}
         existing={editing}
-        onClose={() => { setAdding(false); setEditing(null); }}
-        onDone={() => { setAdding(false); setEditing(null); refresh(); }}
+        onClose={() => { onAdded(); setEditing(null); }}
+        onDone={() => { onAdded(); setEditing(null); refresh(); }}
       />
       <ConfirmDelete
         item={deleting}
@@ -349,6 +356,6 @@ function VendorsTab() {
         onDone={refresh}
         onClose={() => setDeleting(null)}
       />
-    </Section>
+    </>
   );
 }

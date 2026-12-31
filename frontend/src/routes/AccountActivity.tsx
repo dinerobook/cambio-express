@@ -1,7 +1,8 @@
 import { useMyActivity } from "../api/account";
 import { Card, InfoTip, PageHeader, PageShell } from "../components/ui";
 import { AuditTable } from "../components/AuditTable";
-import { auditFilters } from "../components/auditFilters";
+import { useAuditFilters } from "../components/auditFilters";
+import { useHasMsb } from "../lib/useHasMsb";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { fmtNumber } from "../lib/formatters";
@@ -14,12 +15,14 @@ import { tn, useT } from "../i18n";
 
 export default function AccountActivity() {
   const t = useT();
+  const msb = useHasMsb();
   const filters = useUrlFilterState(
     { target: "", action: "" },
     { pageSizeKey: "my-activity" },
   );
   const { target, action } = filters.params;
   const { page, perPage } = filters;
+  const audit = useAuditFilters(target);
 
   const { data, isLoading, isError, error, refetch } = useMyActivity({
     target, action, page, perPage,
@@ -34,7 +37,7 @@ export default function AccountActivity() {
         title={
           <>
             {t("audit.myTitle")}
-            <InfoTip text={t("audit.myTip")} />
+            <InfoTip text={t(msb ? "audit.myTip" : "audit.myTipShop")} />
           </>
         }
         subtitle={data ? tn("audit.events", data.total, fmtNumber) : "—"}
@@ -43,14 +46,12 @@ export default function AccountActivity() {
       <Card>
         <AuditTable
           controls={filters}
-          filters={[
-            ...auditFilters(),
-          ]}
+          filters={audit}
           who="store"
           rows={data?.rows}
           isLoading={isLoading} isError={isError} error={error}
           onRetry={() => { void refetch(); }}
-          emptyTitle={t("audit.myEmpty")}
+          emptyTitle={t(msb ? "audit.myEmpty" : "audit.myEmptyShop")}
           page={data && {
             page: data.page, totalPages: data.total_pages, total: data.total,
             onPage: filters.setPage,

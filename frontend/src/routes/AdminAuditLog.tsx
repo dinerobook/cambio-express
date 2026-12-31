@@ -1,9 +1,10 @@
 import { fetchAdminAuditLog, useAdminAuditLog } from "../api/admin";
 import { Card, InfoTip, PageHeader, PageShell } from "../components/ui";
 import { roleLabel } from "../api/roles";
+import { useHasMsb } from "../lib/useHasMsb";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
 import { AuditTable } from "../components/AuditTable";
-import { auditFilters } from "../components/auditFilters";
+import { useAuditFilters } from "../components/auditFilters";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { fmtNumber } from "../lib/formatters";
 import { tn, useT } from "../i18n";
@@ -14,12 +15,14 @@ import { tn, useT } from "../i18n";
 
 export default function AdminAuditLog() {
   const t = useT();
+  const msb = useHasMsb();
   const filters = useUrlFilterState(
     { target: "", action: "", user: "" },
     { pageSizeKey: "admin-audit-log" },
   );
   const { target, action, user } = filters.params;
   const { page, perPage } = filters;
+  const audit = useAuditFilters(target);
 
   const { data, isLoading, isError, error, refetch } = useAdminAuditLog(
     page, target, action, user, perPage,
@@ -28,13 +31,13 @@ export default function AdminAuditLog() {
   return (
     <PageShell>
 
-      <PageCrumbs under="/reports" current={t("audit.logTitle")} />
+      <PageCrumbs />
 
       <PageHeader
         title={
           <>
             {t("audit.logTitle")}
-            <InfoTip text={t("audit.logTip")} />
+            <InfoTip text={t(msb ? "audit.logTip" : "audit.logTipShop")} />
           </>
         }
         subtitle={data ? tn("audit.events", data.total, fmtNumber) : "—"}
@@ -44,7 +47,7 @@ export default function AdminAuditLog() {
         <AuditTable
           controls={filters}
           filters={[
-            ...auditFilters(),
+            ...audit,
             {
               key: "user", label: t("audit.user"),
               options: (data?.store_users ?? []).map((u) => ({

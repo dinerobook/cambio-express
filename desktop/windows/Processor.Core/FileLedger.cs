@@ -7,8 +7,7 @@ namespace DineroBook.Processor;
 /// The files already dealt with, one per line:
 /// <c>name &lt;TAB&gt; UTC time &lt;TAB&gt; outcome</c>. Append-only. Deleting the
 /// file is safe: the server keeps one copy per filename, so a file sent again
-/// comes back "duplicate". A line with no tab is a bare file name (the
-/// Python agent's uploaded.txt format), so its list can be copied in.
+/// comes back "duplicate". A line with no tab is a bare file name.
 /// </summary>
 public sealed class FileLedger
 {

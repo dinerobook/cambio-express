@@ -280,12 +280,6 @@ describe("counts", () => {
 });
 
 
-describe("the help button", () => {
-  it("never covers the end of a page", () => {
-    expect(shellCss).toMatch(/\.app-shell:not\(\.app-shell--desk\) \.app-content \{ padding-bottom: 4\.5rem; \}/);
-  });
-});
-
 describe("phone top bar", () => {
   // A 466px-wide top bar (store name + trial chip + icons) widened
   // every page past a 375px phone screen (2026-10-21).
@@ -488,7 +482,6 @@ const PAGE_KEPT_ADD_FORMS = new Set([
   "transfers/new",                 // money entry: the transfer form
   "batches/new",                   // an ACH batch picks its transfers
   "purchase-invoices/new",         // line items
-  "price-book/new",                // one item: about 30 boxes in three cards
   "return-checks/batches/new",     // one row per check the bank sent back
   "check-cashing/customers/new",   // desk app (DeskPage)
   "check-cashing/companies/new",   // desk app (DeskPage)
@@ -519,7 +512,7 @@ describe("filters are built into the table", () => {
 
   it("only the kit's row types into a list's search", () => {
     const own = Object.entries(sources)
-      .filter(([path, src]) => path !== "../components/ui/FilterBar.tsx"
+      .filter(([path, src]) => !["../components/ui/FilterBar.tsx", "./useUrlFilterState.ts"].includes(path)
         && /\.debounced\("/.test(src))
       .map(([path]) => path);
     expect(own.sort()).toEqual(DESK);

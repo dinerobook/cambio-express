@@ -12,9 +12,9 @@ operator keys its totals + the department breakdown.
                        the same rows.
 * ``RegisterClose``  — one register/shift Z-report for one day:
                        gross sales, sales tax, tender breakdown
-                       (cash / card / other), optional counted
-                       drawer cash. One row per (store, date,
-                       register, shift) — re-submitting replaces.
+                       (cash / card / other). One row per (store,
+                       date, register, shift) — booking it again
+                       replaces.
 * ``DepartmentSale`` — one department's sales line on one
                        RegisterClose: its NET for that register and
                        day, so a paid-out department (lottery cashed)
@@ -23,10 +23,6 @@ operator keys its totals + the department breakdown.
                        the positive ones. ``store_id`` is denormalized
                        so the retention purge can sweep by store
                        like every other per-store table.
-
-Derived, never stored (same philosophy as the daily-book O/S):
-  over_short      = cash_counted − cash_total   (None until counted)
-  tender_variance = (cash + card + other) − (gross + tax)
 
 Money is integer cents from day one (P0-3 convention) — no Float
 columns in this module, ever.
@@ -40,7 +36,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import relationship
 
 from api.Core.Database import Base
-from api.Core.Money import DollarView, to_cents, to_dollars
+from api.Core.Money import DollarView
 from api.Core.Clock import utc_now
 
 
@@ -275,15 +271,9 @@ class RegisterClose(Base):
     card_total  = DollarView("card_total_cents")
     other_total = DollarView("other_total_cents")
 
-    # Counted drawer cash. NULL = not counted yet — DollarView would
-    # coerce that to $0.00, which is a real (and very different)
-    # count, so this one is a hand-written None-preserving pair.
-    cash_counted_cents = Column(BigInteger, nullable=True)
-
-    notes      = Column(String(500), nullable=False, default="")
-    # Provenance: "manual" (keyed by an operator) or an import
-    # source like "gilbarco" (PosImport NAXML ingest). Display
-    # only — imported closes stay editable like any other.
+    # "gilbarco": booked from the register's files. "manual": keyed by a
+    # person, before those routes went (2026-12-25); booking leaves such
+    # a day alone.
     source     = Column(String(20), nullable=False, default="manual")
     created_by = Column(Integer, ForeignKey("tenancy_user.id"), nullable=True)
     created_at = Column(DateTime, default=utc_now)
@@ -297,40 +287,6 @@ class RegisterClose(Base):
         "DepartmentSale", backref="register_close",
         cascade="all, delete-orphan",
     )
-
-    @property
-    def cash_counted(self) -> float | None:
-        if self.cash_counted_cents is None:
-            return None
-        return to_dollars(self.cash_counted_cents)
-
-    @cash_counted.setter
-    def cash_counted(self, dollars: object) -> None:
-        self.cash_counted_cents = (
-            None if dollars is None else to_cents(dollars)
-        )
-
-    @property
-    def over_short_cents(self) -> int | None:
-        """Drawer over/short: counted − expected cash tender.
-        None until the drawer is actually counted."""
-        if self.cash_counted_cents is None:
-            return None
-        return int(self.cash_counted_cents) - int(self.cash_total_cents or 0)
-
-    @property
-    def tender_variance_cents(self) -> int:
-        """Tenders vs. reported sales: (cash + card + other) −
-        (gross + tax). Non-zero is normal noise (paid-outs, refunds,
-        rounding) — surfaced, never blocked."""
-        tender = (
-            int(self.cash_total_cents or 0)
-            + int(self.card_total_cents or 0)
-            + int(self.other_total_cents or 0)
-        )
-        return tender - (
-            int(self.gross_sales_cents or 0) + int(self.sales_tax_cents or 0)
-        )
 
 
 class DepartmentSale(Base):

@@ -5,8 +5,8 @@ retail ka nahi ha toh admin ko srif msb ki permission milegi aur baki
 jo msb se link nahi jese users ya team jo bhi tha". A store's Admin
 holds every action of every permission area whose module the store
 has, plus every area that belongs to no module (people, settings,
-reports, the Monthly P&L, locking days); turning a module on or off
-for the store changes the Admin at once.
+reports, locking days); turning a module on or off for the store
+changes the Admin at once.
 
 Two exceptions (owner, 2026-12-10: "admin ka bolo ya owner ka role
 bolo toh woo super admin edit kar sake"; departments "add aur edit ki
@@ -39,8 +39,11 @@ RESOURCE_MODULE: dict[str, str] = {
     "batches": "module_money_services",
     "daily_book": "module_money_services",
     "money_services": "module_money_services",
-    # Returned checks and the check-cashing entries of the daily book.
-    "return_checks": "module_check_cashing",
+    "return_checks": "module_money_services",
+    # The Monthly P&L is the money services' one; Retail has its own.
+    "monthly": "module_money_services",
+    "month_close": "module_money_services",
+    "profit_split": "module_money_services",
     # The check cashing desk (opt-in while it is being built).
     "check_cashing": "check_desk",
     "check_cashing_manage": "check_desk",
@@ -55,32 +58,40 @@ RESOURCE_MODULE: dict[str, str] = {
     # Retail setup.
     "departments": "module_day_close",
     "register_connection": "module_day_close",
-    # The page itself needs the register feed too; adding and switching
-    # the Daily book's own lines does not.
+    # The page's Departments and Payment types need the register feed
+    # too; its Custom fields and Expense categories do not.
     "chart_of_accounts": "module_day_close",
+    "custom_fields": "module_day_close",
     "fuel": "fuel_book",
     "fuel_setup": "fuel_book",
     "fuel_invoices": "fuel_book",
-    # Only the delete of a typed amount: the page itself is the
-    # Monthly P&L's box (``monthly``), which no module closes.
     "retail_pl": "module_day_close",
+    "expenses": "module_day_close",
+    "expense_categories": "module_day_close",
     # TV display belongs to no switch here: the add-on a store pays
     # for is ``Store.addons``, which its routes check themselves
     # (``addon_tv_display`` only shows the add-on for sale).
 }
 
+MONEY_SERVICES = "module_money_services"
+
 # Boxes a store's Admin does NOT hold until the platform turns them
 # on for that store: every delete in Retail (owner, 2026-12-10 for
-# departments, 2026-12-25 for the rest). Undoing a fuel payment is a
+# departments, 2026-12-25 for the rest), and the Daily book's custom
+# fields altogether (owner, 2026-12-29: he sets a store up himself and
+# the store asks him for a new one). Undoing a fuel payment is a
 # correction, not a delete: it stays with Edit.
 ADMIN_OFF_BY_DEFAULT: frozenset[tuple[str, str]] = frozenset({
     ("departments", "delete"),
     ("chart_of_accounts", "delete"),
     ("fuel_setup", "delete"),
     ("fuel_invoices", "delete"),
-    ("retail_pl", "delete"),
+    ("expenses", "delete"),
+    ("expense_categories", "delete"),
     ("catalog", "delete"),
     ("purchases", "delete"),
+    ("custom_fields", "update"),
+    ("custom_fields", "delete"),
 })
 
 # Switches that never fail open: the module still being built and the
@@ -92,7 +103,9 @@ _OPT_IN = frozenset({"check_desk", "register_day_book", "fuel_book"})
 # copy (2 s), so a permission check does not read the flags on every
 # call. The tests set 0.
 _TTL = float(os.environ.get("ADMIN_MODULES_CACHE_SECONDS", "2"))
-_cache: dict[int, tuple[float, frozenset[str], dict[str, bool]]] = {}
+_cache: dict[
+    int, tuple[float, frozenset[str] | None, dict[str, bool]]
+] = {}
 _lock = threading.Lock()
 
 
@@ -118,7 +131,11 @@ def clean_admin_boxes(raw: object) -> dict[str, bool]:
     }
 
 
-def _read_store(store_id: int) -> tuple[frozenset[str], dict[str, bool]]:
+def _read_store(
+    store_id: int,
+) -> tuple[frozenset[str] | None, dict[str, bool]]:
+    """The store's open switches (None: there is no such store) and
+    the Admin boxes the platform changed."""
     from api.Core.Database import SessionLocal
     from api.Modules.Billing.Services.feature_flags import (
         opt_in_flag_enabled, store_feature_enabled,
@@ -127,7 +144,7 @@ def _read_store(store_id: int) -> tuple[frozenset[str], dict[str, bool]]:
     with SessionLocal() as db:
         store = db.get(Store, int(store_id))
         if store is None:
-            return frozenset(), {}
+            return None, {}
         keys = set(RESOURCE_MODULE.values())
         return frozenset(
             key for key in keys
@@ -139,7 +156,9 @@ def _read_store(store_id: int) -> tuple[frozenset[str], dict[str, bool]]:
         ), clean_admin_boxes(store.admin_boxes)
 
 
-def _store_entry(store_id: int) -> tuple[frozenset[str], dict[str, bool]]:
+def _store_entry(
+    store_id: int,
+) -> tuple[frozenset[str] | None, dict[str, bool]]:
     now = time.monotonic()
     with _lock:
         hit = _cache.get(int(store_id))
@@ -153,7 +172,7 @@ def _store_entry(store_id: int) -> tuple[frozenset[str], dict[str, bool]]:
 
 def store_open_modules(store_id: int) -> frozenset[str]:
     """The module switches that are on for the store."""
-    return _store_entry(int(store_id))[0]
+    return _store_entry(int(store_id))[0] or frozenset()
 
 
 def store_admin_boxes(store_id: int) -> dict[str, bool]:
@@ -178,6 +197,21 @@ def admin_boxes_open(
     }
 
 
+def closed_money_services(
+    store_id: int, grants: set[tuple[str, str]],
+) -> set[tuple[str, str]]:
+    """The boxes of ``grants`` that belong to the money services of a
+    store that has them switched off (nobody switched anything off at a
+    store that is not there)."""
+    theirs = {g for g in grants if RESOURCE_MODULE.get(g[0]) == MONEY_SERVICES}
+    if not theirs:
+        return set()
+    modules = _store_entry(int(store_id))[0]
+    if modules is None or MONEY_SERVICES in modules:
+        return set()
+    return theirs
+
+
 def admin_grants(
     store_id: int, resources: list[str],
 ) -> set[tuple[str, str]]:
@@ -198,7 +232,8 @@ def admin_grants(
 
 
 __all__ = [
-    "ADMIN_OFF_BY_DEFAULT", "RESOURCE_MODULE", "admin_boxes_open",
-    "admin_grants", "clean_admin_boxes", "forget_store_modules",
+    "ADMIN_OFF_BY_DEFAULT", "MONEY_SERVICES", "RESOURCE_MODULE",
+    "admin_boxes_open", "admin_grants", "clean_admin_boxes",
+    "closed_money_services", "forget_store_modules",
     "store_admin_boxes", "store_open_modules",
 ]

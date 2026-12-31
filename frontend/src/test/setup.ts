@@ -72,6 +72,10 @@ export const TEST_ADMIN = {
     "support_tickets.create", "support_tickets.read", "support_tickets.update",
     // The dashboard's two boxes (owner, 2026-12-08).
     "dashboard.read", "dashboard_overview.read",
+    // The Retail P&L, the Daily book's Expenses tab and its names (owner,
+    // 2026-12-30); both Deletes are off for a store Admin.
+    "retail_pl.read", "retail_pl.update",
+    "expenses.create", "expenses.read", "expenses.update", "expense_categories.update",
     // Purchase invoices, their own box (owner, 2026-12-08).
     "purchases.create", "purchases.read", "purchases.update", "purchases_verify.update",
   ],

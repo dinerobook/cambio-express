@@ -13,18 +13,19 @@
 Verifying is a box of its own (``purchases_verify.update``), on top of
 the one for adding or changing. It makes the items of the codes nobody
 sold yet, also for a person without the price book's box: that is part
-of what verifying is.
+of what verifying is. A new retail price for an item the store has is
+taken only from a person who may change prices (``catalog.update``).
 """
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import date
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from sqlalchemy.orm import Session
 
 from api.Core.Audit import audit_operator, operator_display_name
-from api.Core.Clock import iso_or_none, parse_iso_day, utc_now
+from api.Core.Clock import iso_or_none, paper_day, parse_iso_day
 from api.Core.Database import get_db
 from api.Core.Money import to_cents, to_dollars
 from api.Core.Pagination import PaginationParams, paginate, pagination_dep
@@ -32,7 +33,7 @@ from api.Core.Responses import OkResponse
 from api.Core.Sorting import SORT_DIR_PATTERN
 from api.Modules.Auth.Controllers import get_principal
 from api.Modules.Auth.Services.principal import (
-    require_permission, resolve_store_scope,
+    has_permission, require_permission, resolve_store_scope,
 )
 from api.Modules.Catalog.Models import (
     PriceBookItem, PurchaseInvoice, PurchaseInvoiceLine,
@@ -51,26 +52,22 @@ from api.Modules.Catalog.Services.invoice_lines import (
     live_departments, sold_by_now, to_finish,
 )
 from api.Modules.Catalog.Services.invoice_payments import (
-    owed_by_vendor, pay_invoices, unpay_invoices,
+    Paid, owed_by_vendor, pay_invoices, unpay_invoices,
 )
 from api.Modules.Catalog.Services.invoices import (
     INVOICE_TABS, Saved, create_invoice, delete_invoice, invoices_query,
     live_invoice, tab_counts, update_invoice,
 )
-from api.Modules.Catalog.Services.price_checks import look_at
+from api.Modules.Catalog.Services.price_checks import asks_another, look_at
+from api.Modules.StoreBook.Services.cash_purchases import audit_followed
 
 router = APIRouter(prefix="/catalog", tags=["catalog"])
 
 _TAB_PATTERN = f"^({'|'.join(INVOICE_TABS)})?$"
 
 
-def _case_comes_to(item: PriceBookItem) -> float | None:
-    """A case of it, the vendor's discount taken off."""
-    if item.case_cost_cents is None:
-        return None
-    return to_dollars(max(
-        0, int(item.case_cost_cents) - int(item.case_discount_cents or 0),
-    ))
+def _dollars(cents: int | None) -> float | None:
+    return None if cents is None else to_dollars(cents)
 
 
 def _row_fields(
@@ -120,22 +117,31 @@ def _line_row(
         item_name=item.name if item else "",
         item_pos_code=item.pos_code if item else "",
         item_case_size=item.case_size if item else None,
-        item_case_cost=_case_comes_to(item) if item else None,
+        item_case_cost=_dollars(item.case_cost_cents) if item else None,
+        item_case_discount=_dollars(item.case_discount_cents) if item else None,
         item_cost=item.cost if item else None,
         item_price=item.price if item and not item.price_required else None,
+        item_margin_goal=item.margin_goal if item else None,
+        item_pack_of_item_id=item.pack_of_item_id if item else None,
+        item_pack_units=item.pack_units if item else None,
+        item_price_group_id=item.price_group_id if item else None,
+        item_price_group_name=(
+            item.price_group.name if item and item.price_group else ""
+        ),
         description=(line.description or "") if new or line.item else "",
         new_code=(line.new_code or "") if new else "",
         new_department_id=line.new_department_id if new else None,
-        new_price=(
-            to_dollars(line.new_price_cents)
-            if new and line.new_price_cents is not None else None
-        ),
+        # One typed for a new item is that item's alone: somebody made it
+        # meanwhile, with a price of its own.
+        new_price=_dollars(line.new_price_cents) if new or line.item else None,
         buy_unit=line.buy_unit,
         units_per_case=line.units_per_case,
         is_return=bool(line.is_return),
+        store_use=bool(line.store_use),
         in_stock=line.shelf_item_id is not None,
         quantity=float(line.quantity or 0),
         unit_cost=line.unit_cost,
+        discount=line.discount,
         line_total=line.line_total,
     )
 
@@ -143,11 +149,11 @@ def _line_row(
 def _answer(db: Session, saved: Saved) -> InvoiceResponse:
     invoice = saved.invoice
     sold = sold_by_now(db, invoice)
+    moved = {*saved.cost_changed, *saved.prices_changed}
     changed = (
         db.query(PriceBookItem).filter(
-            PriceBookItem.id.in_(saved.cost_changed),
-            PriceBookItem.is_active.is_(True),
-        ).all() if saved.cost_changed else []
+            PriceBookItem.id.in_(moved), PriceBookItem.is_active.is_(True),
+        ).all() if moved else []
     )
     return InvoiceResponse(
         invoice=InvoiceDetail(
@@ -157,12 +163,17 @@ def _answer(db: Session, saved: Saved) -> InvoiceResponse:
             lines=[_line_row(line, sold) for line in invoice.lines],
         ),
         verified_now=saved.verified_now,
-        items_cost_updated=len(changed),
+        items_cost_updated=sum(item.id in saved.cost_changed for item in changed),
         # The items of a price group are one price.
         prices_to_check=len({
             (item.price_group_id is None, item.price_group_id or item.id)
             for item in changed if look_at(item)
         }),
+        prices_changed=len(saved.prices_changed),
+        prices_at_register=sum(
+            item.id in saved.prices_changed and asks_another(item)
+            for item in changed
+        ),
     )
 
 
@@ -195,19 +206,8 @@ def _refused(exc: Exception) -> HTTPException:
 _REFUSALS = (CatalogNotFoundError, CatalogConflictError)
 
 
-# No vendor's paper says one of these: the year was typed wrong. The
-# page has the same (``couldBe``, lib/invoiceDates.ts).
-_FIRST_DAY = date(2000, 1, 1)
-_DAYS_AHEAD = 366
-
-
 def _day_of(raw: str, field: str) -> date:
-    day = parse_iso_day(raw, field=field)
-    if not _FIRST_DAY <= day <= utc_now().date() + timedelta(days=_DAYS_AHEAD):
-        raise HTTPException(status_code=422, detail={
-            "field": field, "message": "This date cannot be right. Check the year.",
-        })
-    return day
+    return paper_day(parse_iso_day(raw, field=field), field=field)
 
 
 def _changes(
@@ -232,6 +232,12 @@ def _named(invoice: PurchaseInvoice) -> str:
         f"invoice {invoice.invoice_number} ({invoice.vendor.name or ''}) "
         f"${to_dollars(invoice.total_cents):,.2f}"
     )
+
+
+def _priced(saved: Saved) -> str:
+    """The retail prices it changed, for the audit log."""
+    many = len(saved.prices_changed)
+    return f", {many} new price{'' if many == 1 else 's'}" if many else ""
 
 
 @router.get("/invoices", response_model=InvoiceListResponse)
@@ -286,9 +292,10 @@ def owed_route(
 
 
 def _paid_answer(
-    db: Session, claims: dict[str, Any], invoices: list[PurchaseInvoice], *,
+    db: Session, claims: dict[str, Any], paid: Paid, *,
     action: str, how: str = "",
 ) -> PaidInvoicesResponse:
+    invoices = paid.invoices
     total = to_dollars(sum(int(i.total_cents) for i in invoices))
     numbers = ", ".join(str(i.invoice_number) for i in invoices)
     audit_operator(
@@ -298,6 +305,7 @@ def _paid_answer(
             f"{invoices[0].vendor.name or ''}: {numbers}, ${total:,.2f}{how}"
         )[:255],
     )
+    audit_followed(db, claims, paid.book_days)
     db.commit()
     return PaidInvoicesResponse(invoices=len(invoices), total=total)
 
@@ -319,7 +327,7 @@ def pay_invoices_route(
         }, total_cents=None if body.total is None else to_cents(body.total))
     except _REFUSALS as exc:
         raise _refused(exc)
-    number = paid[0].check_number
+    number = paid.invoices[0].check_number
     return _paid_answer(
         db, claims, paid, action="pay_purchase_invoices",
         how=f", {body.paid_how}{f' {number}' if number else ''}",
@@ -335,11 +343,11 @@ def unpay_invoices_route(
     sid = resolve_store_scope(claims)
     require_permission(claims, "purchases", "update")
     try:
-        invoices = unpay_invoices(db, sid, body.invoice_ids)
+        open_again = unpay_invoices(db, sid, body.invoice_ids)
     except _REFUSALS as exc:
         raise _refused(exc)
     return _paid_answer(
-        db, claims, invoices, action="unpay_purchase_invoices",
+        db, claims, open_again, action="unpay_purchase_invoices",
     )
 
 
@@ -371,6 +379,7 @@ def create_invoice_route(
         saved = create_invoice(
             db, sid, _changes(body), created_by=int(claims["sub"]),
             by_name=operator_display_name(claims),
+            may_price=has_permission(claims, "catalog", "update"),
         )
     except _REFUSALS as exc:
         raise _refused(exc)
@@ -379,8 +388,9 @@ def create_invoice_route(
         target_type="purchase_invoice", target_id=str(saved.invoice.id),
         summary=_named(saved.invoice) + (
             ", verified" if saved.verified_now else ""
-        ),
+        ) + _priced(saved),
     )
+    audit_followed(db, claims, saved.book_days)
     db.commit()
     return _saved_answer(db, saved)
 
@@ -400,6 +410,7 @@ def update_invoice_route(
         saved = update_invoice(
             db, sid, invoice_id, _changes(body),
             by_name=operator_display_name(claims), seen_at=body.seen_at,
+            may_price=has_permission(claims, "catalog", "update"),
         )
     except _REFUSALS as exc:
         raise _refused(exc)
@@ -411,8 +422,9 @@ def update_invoice_route(
         target_type="purchase_invoice", target_id=str(saved.invoice.id),
         summary=_named(saved.invoice) + (
             ", to be verified again" if saved.taken_back else ""
-        ),
+        ) + _priced(saved),
     )
+    audit_followed(db, claims, saved.book_days)
     db.commit()
     return _saved_answer(db, saved)
 
@@ -429,13 +441,14 @@ def delete_invoice_route(
     sid = resolve_store_scope(claims)
     require_permission(claims, "purchases", "delete")
     try:
-        invoice = delete_invoice(db, sid, invoice_id)
+        gone = delete_invoice(db, sid, invoice_id)
     except _REFUSALS as exc:
         raise _refused(exc)
     audit_operator(
         db, claims, action="delete_purchase_invoice",
         target_type="purchase_invoice", target_id=str(invoice_id),
-        summary=f"invoice {invoice.invoice_number} deleted",
+        summary=f"invoice {gone.invoice.invoice_number} deleted",
     )
+    audit_followed(db, claims, gone.book_days)
     db.commit()
     return {"ok": True}

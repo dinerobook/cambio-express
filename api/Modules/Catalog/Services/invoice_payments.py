@@ -3,7 +3,8 @@
 A vendor is often paid with one check for the week's invoices, a credit
 for goods sent back taken off. ``pay_invoices`` marks them paid in one
 go, all or none: each carries the same day, way and check number. An
-invoice need not be verified to be paid.
+invoice need not be verified to be paid. Paid from the register's cash,
+they are in the Daily book on that day (``cash_purchases``).
 """
 from __future__ import annotations
 
@@ -20,6 +21,9 @@ from api.Modules.Catalog.Services.errors import (
     CatalogConflictError, CatalogNotFoundError,
 )
 from api.Modules.Catalog.Services.invoices import put_payment
+from api.Modules.StoreBook.Services.cash_purchases import (
+    cash_part, follow_invoices,
+)
 
 
 @dataclass(frozen=True)
@@ -30,6 +34,13 @@ class Owed:
     total_cents: int
     # The first day one of them is due; None = none says.
     next_due: date | None
+
+
+@dataclass(frozen=True)
+class Paid:
+    invoices: list[PurchaseInvoice]
+    # The days whose Cash purchases in the Daily book it changed.
+    book_days: list[date]
 
 
 def owed_by_vendor(db: Session, store_id: int) -> list[Owed]:
@@ -78,7 +89,7 @@ def _these(
 def pay_invoices(
     db: Session, store_id: int, ids: list[int], payment: dict[str, Any], *,
     total_cents: int | None = None,
-) -> list[PurchaseInvoice]:
+) -> Paid:
     """``total_cents``: what the person was told they come to. One
     corrected since came to something else: nothing is paid."""
     invoices = _these(db, store_id, ids)
@@ -95,21 +106,27 @@ def pay_invoices(
         raise CatalogConflictError(
             "An invoice was changed meanwhile. Look at the total again."
         )
-    for invoice in invoices:
-        put_payment(invoice, {**payment, "status": "paid"})
-    db.flush()
-    return invoices
+    return _put(db, store_id, invoices, {**payment, "status": "paid"})
 
 
 def unpay_invoices(
     db: Session, store_id: int, ids: list[int],
-) -> list[PurchaseInvoice]:
+) -> Paid:
     """They are not paid after all (Undo)."""
-    invoices = _these(db, store_id, ids)
+    return _put(db, store_id, _these(db, store_id, ids), {"status": "open"})
+
+
+def _put(
+    db: Session, store_id: int, invoices: list[PurchaseInvoice],
+    payment: dict[str, Any],
+) -> Paid:
+    was = [cash_part(invoice) for invoice in invoices]
     for invoice in invoices:
-        put_payment(invoice, {"status": "open"})
+        put_payment(invoice, payment)
     db.flush()
-    return invoices
+    return Paid(invoices, follow_invoices(
+        db, store_id, was=was, now=[cash_part(i) for i in invoices],
+    ))
 
 
-__all__ = ["Owed", "owed_by_vendor", "pay_invoices", "unpay_invoices"]
+__all__ = ["Owed", "Paid", "owed_by_vendor", "pay_invoices", "unpay_invoices"]

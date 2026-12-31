@@ -177,9 +177,26 @@ describe("Transfers list", () => {
     expect(lastArgs().q).toBe("maria");
   });
 
+  it("keeps itself up to date, also with one letter left in the search", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    const box = screen.getByLabelText("Search");
+    expect(lastArgs().pollMs).toBe(20_000);
+    await user.type(box, "maria");
+    // Not while somebody types: the search itself asks in a moment.
+    expect(lastArgs().pollMs).toBe(0);
+    await waitFor(() => expect(lastArgs()).toMatchObject({ q: "maria", pollMs: 20_000 }));
+    await user.type(box, "{Backspace}{Backspace}{Backspace}{Backspace}");
+    expect(box).toHaveValue("m");
+    await waitFor(() => expect(lastArgs().q).toBeUndefined());
+    expect(box).toHaveValue("m");
+    expect(lastArgs().pollMs).toBe(20_000);
+  });
+
   it("does not send a one-character search to the API", () => {
     renderPage("/transfers?q=m");
     expect(lastArgs().q).toBeUndefined();
+    expect(lastArgs().pollMs).toBe(20_000);
   });
 
   it("says so when nothing matches, and retries on error", async () => {

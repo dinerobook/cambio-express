@@ -139,7 +139,7 @@ export function ButtonLink({
   // perf + drops React-Query / TanStack state on every nav.
   if (to !== undefined) {
     return (
-      <Link to={to} className={cls.join(" ")} style={sharedStyle}>
+      <Link to={to} {...rest} className={cls.join(" ")} style={sharedStyle}>
         {children}
       </Link>
     );

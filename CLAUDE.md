@@ -11,19 +11,19 @@
 > | [`api/`](api/CLAUDE.md) | module map, `api/Core` helpers, the detail behind the backend invariants below, mypy ratchet, templates |
 > | `api/Modules/{Auth,BankSync,CheckCashing,DailyBook,Monthly,Transfers}/` | that module's `INVARIANTS.md` (imported by its `CLAUDE.md`, so in view once a file in that module is read) |
 > | [`api/Modules/Customers/`](api/Modules/Customers/CLAUDE.md) | the Transfers invariants (customer upsert) |
-> | [`api/Modules/Batches/`](api/Modules/Batches/CLAUDE.md) | ACH batches and the ACH auto-reconcile (`ach_auto_reconcile`, on for every store): per-company pull calendar set once, pulls matched to the bank on every sync and answered on their bank row in Money → Reconcile (small difference in one click onto "ACH differences", never by itself), a typed batch matched to its pull, never a second one, the daily book only READ (never written), its pill display only |
-> | [`api/Modules/ReturnChecks/`](api/Modules/ReturnChecks/CLAUDE.md) | returned checks: batches, the company / customer grouping rule, only a cash payback moves the drawer, the bank row that took a check back is linked and counts once, the planned check cashing link |
+> | [`api/Modules/Batches/`](api/Modules/Batches/CLAUDE.md) | ACH batches and the ACH auto-reconcile (`ach_auto_reconcile`, on for every store): per-company pull calendar set once, pulls matched to the bank on every sync and answered on their bank row in Money → Reconcile (small difference in one click onto "ACH differences", never by itself), a typed batch matched to its pull, never a second one, the daily book only READ, its pill display only |
+> | [`api/Modules/ReturnChecks/`](api/Modules/ReturnChecks/CLAUDE.md) | returned checks: batches, the company / customer grouping rule, only a cash payback moves the drawer, the bank row that took a check back is linked and counts once |
 > | [`api/Modules/Notifications/`](api/Modules/Notifications/CLAUDE.md) | the top-bar bell: how items are built, how to add one; every store email has its own switch (`email_*`, Modules → Emails, on by default) |
 > | [`api/Modules/StoreBook/`](api/Modules/StoreBook/CLAUDE.md) | the store daily book: its lines, the register's day close on them (opt-in, never over a typed number), and the chart of accounts that says which line each register department goes to, every line an account with a code, and formulas worked out on read (never stored); one date for a register day (its majority date) on every page that shows register data but Transactions, where each has its own |
 > | [`api/Modules/Catalog/`](api/Modules/Catalog/CLAUDE.md) | the price book: product vs store item, price groups, purchases (an invoice adds to the stock and says its costs once, when it is verified), cost by date, stock |
-> | [`api/Modules/Fuel/`](api/Modules/Fuel/CLAUDE.md) | the fuel book (on in every Retail store; `fuel_book` switches it off): gallons sold by grade from the register, delivered from the day's fuel invoices unless typed, the closing stick typed, book inventory and over / short; a blend (Plus) has no tank; a day nobody stuck never opens the next at 0 |
+> | [`api/Modules/Fuel/`](api/Modules/Fuel/CLAUDE.md) | the fuel book (on in every Retail store; `fuel_book` switches it off): gallons sold by grade from the register, delivered from the day's invoices unless typed, the closing stick typed, over / short; a blend (Plus) has no tank |
 > | [`api/Modules/Staff/`](api/Modules/Staff/CLAUDE.md) | platform staff: the superadmin makes staff roles from every superadmin feature (`STAFF_AREAS`) and staff logins; every `/superadmin` route asks `require_platform(area, action)`, never `role == "superadmin"`; one untouchable superadmin, a staff user gives only what they hold, delete reaches downward only; a staff role holds platform permissions only, and a staff user signed in as a store login may do what that login may; the team is the ONE superadmin Team page under System (tabs Team · Team roles), store logins are Customers → Users, and there is no support role (those logins are staff) |
-> | [`api/Modules/RetailPL/`](api/Modules/RetailPL/CLAUDE.md) | the Retail P&L: where each figure comes from, why no money counts twice, typed amounts and changed figures beside the bank |
+> | [`api/Modules/RetailPL/`](api/Modules/RetailPL/CLAUDE.md) | the Retail P&L and the expenses typed on the Daily book's Expenses tab, never on the P&L: where each figure comes from, why no money counts twice, Retail's own expense names |
 > | [`api/Modules/PosImport/`](api/Modules/PosImport/CLAUDE.md) | the register's files: stored first, then booked; late and training transactions, unreadable files |
 > | [`frontend/`](frontend/CLAUDE.md) | design system, UI standards, OpenAPI types, the SPA checks CI runs |
 > | [`alembic/`](alembic/CLAUDE.md) | migrations and table naming |
 > | [`desktop/windows/`](desktop/windows/README.md) | the Check Desk Windows app (check cashing window + Excella scanner): its own logo and sign-in, refused without check cashing; MagTek's library is only ever called on its own thread, and nothing waits for it without a limit |
-> | [`desktop/windows/`](desktop/windows/CLAUDE.md) | DineroBook Processor, the Windows service that sends Passport's BOOutbox files (and its BOInBox files, when that is switched on), and DineroBook Manager; replaces `agent/` for new installs: what every change keeps, such as never a typed name or password, and deleting from BOOutbox only when the "Delete files from the register" switch is on, and Advanced settings only with the superadmin's code; the whole description is `desktop/windows/Processor/README.md` |
+> | [`desktop/windows/`](desktop/windows/CLAUDE.md) | DineroBook Processor, the Windows service that sends Passport's BOOutbox files (and its BOInBox files, when that is switched on), and DineroBook Manager: what every change keeps, such as never a typed name or password, and deleting from BOOutbox only when the "Delete files from the register" switch is on, and Advanced settings only with the superadmin's code; the whole description is `desktop/windows/Processor/README.md` |
 >
 > `tests/test_instruction_files.py` fails when a key rule disappears
 > from these files or a path they name stops existing. A new rule goes
@@ -47,8 +47,7 @@ straight to production** — nothing may break sign-in or daily use.
 
 ## Stack
 - FastAPI / Starlette on ASGI; `asgi.py` is the single entry point
-  (Flask was removed in PR #550 — `app.py`, `blueprints/`, `api/Flask/`
-  are gone). Routes live in `api/Modules/<domain>/Controllers/`.
+  (Flask is gone). Routes live in `api/Modules/<domain>/Controllers/`.
 - SQLAlchemy, SQLite in tests/dev, Postgres in prod. **Alembic is the
   sole source of schema truth** (`alembic/CLAUDE.md`).
 - React 19 SPA (Vite) under `frontend/` is the whole UI. Jinja2 survives
@@ -100,13 +99,15 @@ is in the file named after the arrow.
    `#3fff00` the only accent, Space Grotesk + Inter + JetBrains Mono,
    semantic `--db-*` tokens, reuse the kit before building. Nothing
    overflows its box, and anything that opens in place is the kit's
-   one pattern (UI-STANDARDS §5 "Open and close").
+   one pattern (UI-STANDARDS §5 "Open and close"). Every Retail page
+   does a thing one way: UPC, "+ Add ..." (§7b "Retail").
    → `frontend/CLAUDE.md`, `docs/design-system/UI-STANDARDS.md`
 2. **Sidebar** is ONE table, `NAV` in
    `frontend/src/components/navConfig.tsx`; a new page joins exactly
    one group and gets its access row in `frontend/src/lib/access.ts`.
    Every role gets one group order and sees only what they may open; a
-   store's work is grouped by business: MSB and Retail. The Developer
+   store's work is grouped by business: MSB and Retail, two modules that
+   share only the bank, the people and the sign-in. The Developer
    group needs a superadmin, or staff with its box, signed in as the store.
    A separate app (check cashing) has its own table (`CHECK_NAV`)
    behind the top-bar "Back office | Check cashing" switch (plus one
@@ -207,8 +208,8 @@ is in the file named after the arrow.
     → `api/Modules/Notifications/CLAUDE.md`, UI-STANDARDS §11
 25. **Add opens a popup, not a page** — in every portal, Add is a
     `<Modal>` on the page that lists the thing; only forms with line
-    items, running money entry, a whole permission grid, the price
-    book item or a desk-app screen keep a `/new` page (the table in
+    items, running money entry, a whole permission grid or a
+    desk-app screen keep a `/new` page (the table in
     UI-STANDARDS; the guard in `consistencyGuards.test.ts`). An old
     `/new` link redirects with `?add=1`. Editing stays on the record's
     page when it has tabs or history, with the same fields component.

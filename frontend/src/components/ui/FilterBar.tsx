@@ -120,6 +120,8 @@ export function FilterBar<K extends string = string>({
               placeholder={search}
               value={state.draft.q ?? state.params.q ?? ""}
               onChange={(e) => state.debounced("q", e.target.value)}
+              // Enter looks; it does not send the form the list sits in.
+              onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault(); }}
             />
           </div>
         )}

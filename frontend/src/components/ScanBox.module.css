@@ -1,43 +1,34 @@
-/* The scan-code box (ScanBox.tsx): the one box a person starts at,
-   large, easy to hit and to read. */
+/* The row of the big box a page starts at (ScanBox.tsx). */
 
 .row {
   display: grid;
-  grid-template-columns: minmax(0, 24rem) auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 30rem) auto minmax(0, 1fr);
   gap: 0.75rem 1rem;
   align-items: end;
+  scroll-margin-top: 5rem; /* a scan brings it out from under the top bar */
 }
 
-/* `.row` too: inside a roomy form (.ds-form--roomy .ds-input) it
-   still stands as tall as its button. */
-.row .input.input {
-  min-height: 3.25rem;
-  font-family: var(--db-font-mono);
-  font-size: 1.15rem;
+.notice {
+  margin-top: 1rem;
 }
 
-/* A sentence, not a code. */
-.input::placeholder {
-  font-family: var(--db-font-body);
-  font-size: 1rem;
-}
-
-.button {
-  min-height: 3.25rem !important; /* over the button's own size */
-}
-
-/* On a phone the button stays beside its box; the rest goes under. */
-@media (max-width: 38rem) {
+/* The button stays beside its box; the rest goes under. */
+@media (max-width: 64rem) {
   .row {
     grid-template-columns: minmax(0, 1fr) auto;
-    gap: 0.75rem 0.5rem;
   }
 
   .row > :nth-child(n + 3) {
     grid-column: 1 / -1;
   }
+}
 
-  .button {
+@media (max-width: 38rem) {
+  .row {
+    gap: 0.75rem 0.5rem;
+  }
+
+  .row > button {
     padding-inline: 1rem !important;
   }
 }

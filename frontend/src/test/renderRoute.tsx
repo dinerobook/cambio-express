@@ -3,7 +3,7 @@
 // host, and a MemoryRouter positioned at `at` with the element mounted
 // on `path` (so `useParams` sees the URL's params). Any navigation
 // away lands on a route that prints "Navigated to <path>".
-import type { ReactElement } from "react";
+import { Suspense, type ReactElement } from "react";
 import { render } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
@@ -14,6 +14,7 @@ import { UnsavedChangesHost } from "../components/UnsavedChangesHost";
 import { ToastProvider } from "../components/ui/Toast";
 import { setCurrentIdentity, type IdentityClaims } from "../lib/auth";
 import { Elsewhere } from "./Elsewhere";
+import { StillLoading } from "./StillLoading";
 import { TEST_ADMIN } from "./setup";
 
 export function renderRoute(
@@ -60,12 +61,14 @@ export function signInAs(
  *  sidebar's path) and see the unsaved-changes prompt. */
 export function renderRouteWithGuard(
   element: ReactElement,
-  { path = "/", at = path, from, state }: {
+  { path = "/", at = path, from, state, slow = false }: {
     path?: string; at?: string;
     /** What the page it came from handed along (`location.state`). */
     state?: unknown;
     /** A page in history before `at`, so the back button has somewhere to go. */
     from?: string;
+    /** The next page never arrives, so this one stays to be looked at. */
+    slow?: boolean;
   } = {},
 ) {
   const qc = new QueryClient({
@@ -75,13 +78,13 @@ export function renderRouteWithGuard(
     [{
       path: "*",
       element: (
-        <>
+        <Suspense>
           <Routes>
             <Route path={path} element={element} />
-            <Route path="*" element={<Elsewhere />} />
+            <Route path="*" element={slow ? <StillLoading /> : <Elsewhere />} />
           </Routes>
           <UnsavedChangesHost />
-        </>
+        </Suspense>
       ),
     }],
     { initialEntries: [...(from ? [from] : []), state == null ? at : { pathname: at, state }] },

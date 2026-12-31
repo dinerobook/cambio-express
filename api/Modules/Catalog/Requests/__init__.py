@@ -7,8 +7,9 @@ SPA's Pager + live-search hooks work unchanged.
 """
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from api.Core.Money import to_cents
 from api.Core.Uploads import b64_len
 from api.Modules.Catalog.Models import CODE_LENGTH
 
@@ -23,6 +24,11 @@ MAX_IMPORT_BYTES = 20 * 1024 * 1024
 MAX_MONEY = 10_000_000_000
 # What an id column holds.
 MAX_ID = 2**31 - 1
+# The most of one item that is counted.
+MAX_COUNT = 10_000_000
+# The page counts them too (``MOST_LINES``, lib/invoiceLines.ts). The
+# longest of 51 real ones had 47.
+MAX_INVOICE_LINES = 1_000
 
 # How the register measures what it sells (Passport's Unit of Measure).
 UnitOfMeasure = Literal["each", "pound", "ounce", "gallon", "liter"]
@@ -131,6 +137,11 @@ class ItemWriteRequest(BaseModel):
     pack_units:      int | None = Field(None, ge=1, le=100_000)
 
 
+class ItemCreateRequest(ItemWriteRequest):
+    # How many there are now: its first count. Null = nobody counted.
+    in_stock:        float | None = Field(None, ge=0, le=MAX_COUNT)
+
+
 class ItemUpdateRequest(ItemWriteRequest):
     """Only what is sent changes; null takes a value off."""
 
@@ -210,11 +221,14 @@ class ItemListResponse(BaseModel):
 
 
 class ItemChangeRow(BaseModel):
-    """What an item's price and cost were from ``changed_at`` on."""
+    """What an item's price and cost were from then on. ``changed_at`` is
+    in UTC; a price the register brought has ``sold_at`` too, the sale's
+    own time as the register wrote it, and that is the one shown."""
     model_config = ConfigDict(extra="forbid")
 
     id: int
     changed_at: str
+    sold_at: str | None
     price: float
     cost: float
     source: Literal[
@@ -279,8 +293,10 @@ class CostUpRow(BaseModel):
     items: int
     price: float
     cost: float
-    # The cost its price was decided at. 0 = it had none.
+    # What it cost before. 0 = it had none.
     cost_was: float
+    # The margin its price was decided at, in percent. None = no margin.
+    margin_was: float | None
     margin_goal: float | None
 
 
@@ -381,7 +397,7 @@ class CountRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
     # How many are on the shelf, in single items.
-    quantity: float = Field(..., ge=0, le=10_000_000)
+    quantity: float = Field(..., ge=0, le=MAX_COUNT)
 
 
 # ── Categories and price groups ────────────────────────────
@@ -530,6 +546,32 @@ class ScanLookupResponse(BaseModel):
     register_item: RegisterItemRow | None
 
 
+class ScannedCode(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    code: str = Field(..., min_length=1, max_length=64)
+    # Typed, not scanned: it may be the vendor's own number for an item.
+    by_hand: bool = False
+
+
+class ScanLookupsRequest(BaseModel):
+    """Everything that was scanned for one invoice, asked in one go."""
+    model_config = ConfigDict(extra="forbid")
+
+    codes: list[ScannedCode] = Field(
+        ..., min_length=1, max_length=MAX_INVOICE_LINES,
+    )
+    # Whose invoice it is: a number typed by hand is theirs.
+    vendor_id: int | None = None
+
+
+class ScanLookupsResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # One for each code, in the order they were asked.
+    found: list[ScanLookupResponse]
+
+
 # ── Modisoft price book import ─────────────────────────────
 
 
@@ -592,26 +634,40 @@ class InvoiceLineWrite(BaseModel):
     # the invoice is verified.
     new_code:    str = Field("", max_length=CODE_LENGTH)
     new_department_id: int | None = Field(None, ge=1, le=MAX_ID)
+    # The retail price: of the new item, or a new one for an item the
+    # store has (null = its price stays). It counts from Verify.
     new_price:   float | None = Field(None, ge=0, le=MAX_MONEY)
     # What was bought: quantity and unit cost count that.
     buy_unit:    Literal["each", "case"] = "each"
     units_per_case: int | None = Field(None, ge=1, le=1_000_000)
     # Sent back to the vendor; the figures stay plus.
     is_return:   bool = False
+    # For the store's own use (bags, cleaning): no item, an expense.
+    store_use:   bool = False
     # Capped apart: their product, and what one of a big case comes to,
     # have to fit a money column.
     quantity:    float = Field(1, ge=0.001, le=1_000_000)
     unit_cost:   float = Field(0, ge=0, le=10_000_000)
-    # The printed extended amount — omit to derive quantity × cost.
+    # What the vendor takes off each case, or each one.
+    discount:    float = Field(0, ge=0, le=10_000_000)
+    # The printed extended amount — omit to derive quantity × what is
+    # left of the cost.
     line_total:  float | None = Field(None, ge=0, le=10_000_000)
+
+    @model_validator(mode="after")
+    def _store_use_is_no_item(self) -> "InvoiceLineWrite":
+        if self.store_use and (self.item_id or self.new_code.strip()):
+            raise ValueError("A line for store use is no item.")
+        return self
+
+    @model_validator(mode="after")
+    def _discount_leaves_a_cost(self) -> "InvoiceLineWrite":
+        if to_cents(self.discount) > to_cents(self.unit_cost):
+            raise ValueError("The discount is more than the cost.")
+        return self
 
 
 PaidHow = Literal["cash", "check", "bank"]
-
-# The page counts them too (``MOST_LINES``, lib/invoiceLines.ts). The
-# longest of 51 real ones had 47.
-MAX_INVOICE_LINES = 1_000
-
 
 class InvoiceWriteRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
@@ -629,7 +685,8 @@ class InvoiceWriteRequest(BaseModel):
     paid_how:       PaidHow | None = None
     check_number:   str = Field("", max_length=40)
     notes:          str = Field("", max_length=500)
-    # Paid from the register's cash (already in its payouts).
+    # Paid from the register's cash: it goes on the Daily book's Cash
+    # purchases.
     paid_from_register: bool = False
     lines:          list[InvoiceLineWrite] = Field(
         default_factory=list, max_length=MAX_INVOICE_LINES,
@@ -687,10 +744,19 @@ class InvoiceLineRow(BaseModel):
     # The item's own case, for a line changed to the case.
     item_case_size: int | None
     item_case_cost: float | None
+    item_case_discount: float | None
     # What the item costs and sells at today. No price = the cashier
     # types it.
     item_cost: float | None
     item_price: float | None
+    item_margin_goal: float | None
+    # A carton costs what the singles in it do: bought on one invoice,
+    # both say one cost.
+    item_pack_of_item_id: int | None
+    item_pack_units: int | None
+    # A new price is the price of the whole group.
+    item_price_group_id: int | None
+    item_price_group_name: str
     description: str
     new_code: str
     new_department_id: int | None
@@ -698,11 +764,13 @@ class InvoiceLineRow(BaseModel):
     buy_unit: Literal["each", "case"]
     units_per_case: int | None
     is_return: bool
+    store_use: bool
     # A Verify put it in the stock already: changed here, neither the
     # stock nor the item's cost moves.
     in_stock: bool
     quantity: float
     unit_cost: float
+    discount: float
     line_total: float
 
 
@@ -749,9 +817,16 @@ class InvoiceResponse(BaseModel):
     # This save verified it.
     verified_now: bool
     # How many price-book items cost something else since this write,
-    # and how many of them have a price to check now.
+    # and how many prices are to be checked now: theirs, and the ones
+    # typed on it.
     items_cost_updated: int
     prices_to_check: int
+    # How many items got the retail price typed on it: the register
+    # needs it too.
+    prices_changed: int
+    # How many of those the register has sold at another price: they
+    # are listed under Prices to check until it sells them at this one.
+    prices_at_register: int
 
 
 class InvoiceTabCounts(BaseModel):

@@ -36,9 +36,18 @@ from api.Modules.Billing.Services.store_state import store_addon_keys
 # boundary — routes stay store-scoped regardless. When modules
 # become billing-tiered, add backend enforcement at that point.
 MODULE_FLAG_KEYS = (
-    "module_money_services", "module_day_close",
-    "module_check_cashing", "module_price_book",
+    "module_money_services", "module_day_close", "module_price_book",
 )
+
+# A switch that is gone (Returned checks follow Money services, owner,
+# 2026-12-30). A page left open over the deploy still asks for it, so a
+# store with money services is told "on" for one more release
+# (BACKLOG "After the Expenses release").
+_ASKED_BY_OLD_PAGES = ("module_check_cashing",)
+
+# Not a switch: the add-on whose page a store keeps with money services
+# off, because it pays for it. The menu asks for this one name.
+TV_DISPLAY_PAGE = "tv_display"
 
 # Upgrades that became how DineroBook works (owner, 2026-12-16: "make
 # them permanent features without switches for all"): on for every
@@ -50,7 +59,7 @@ MODULE_FLAG_KEYS = (
 # keeps its switch.
 PERMANENT_FLAG_KEYS = frozenset({
     "bank_matching", "notification_bell", "pl_transactions",
-    "ach_auto_reconcile", "transfer_receipt", "module_check_cashing",
+    "ach_auto_reconcile", "transfer_receipt",
     # Owner, 2026-12-16 ("reconcile in one place ... a full feature
     # without any switches"): Money → Reconcile and its one engine.
     "reconcile_one_place",
@@ -77,41 +86,32 @@ FOLLOWS_MODULE: dict[str, str] = {"fuel_book": "module_day_close"}
 
 _BUSINESS_TYPE_MODULE_DEFAULTS: dict[str, dict[str, bool]] = {
     # module_money_services: money-transfer ledger + ACH batches +
-    # sender directory. Check cashing / returned checks are NOT in
-    # this bundle — plenty of c-stores cash checks, so those
-    # surfaces stay available to every type.
+    # sender directory + the MSB daily book, returned checks and the
+    # Monthly P&L.
     # module_day_close: register/shift Z-report totals + department
     # sales (P1-7). ON for the retail types; OFF for msb_hybrid,
     # whose day-close is the daily book itself.
-    # module_check_cashing: returned-checks pages + the check-
-    # cashing / hold-fee entries in the daily book (P1-11). ON for
-    # EVERY type — plenty of c-stores cash checks — with the
-    # per-store override as the off switch for stores that don't.
     # module_price_book: item catalog + vendors (P2-1). ON for the
     # retail types (shelves full of scannable items); OFF for the
     # pure money-services profile, which has no shelf inventory.
     "cstore": {
         "module_money_services": False,
         "module_day_close": True,
-        "module_check_cashing": True,
         "module_price_book": True,
     },
     "gas_station": {
         "module_money_services": False,
         "module_day_close": True,
-        "module_check_cashing": True,
         "module_price_book": True,
     },
     "grocery": {
         "module_money_services": False,
         "module_day_close": True,
-        "module_check_cashing": True,
         "module_price_book": True,
     },
     "msb_hybrid": {
         "module_money_services": True,
         "module_day_close": False,
-        "module_check_cashing": True,
         "module_price_book": False,
     },
 }
@@ -253,14 +253,25 @@ def enabled_module_flags(db: Session, store: Store | None) -> list[str]:
     routes to show. ``store=None`` (superadmin / owner without store
     scope) enables everything: platform operators see all modules."""
     if store is None:
-        return list(MODULE_FLAG_KEYS)
-    return [
+        return [*MODULE_FLAG_KEYS, TV_DISPLAY_PAGE]
+    on = [
         key for key in MODULE_FLAG_KEYS
         if store_feature_enabled(db, store, key)
-    ] + [
+    ]
+    if "module_money_services" in on:
+        on += (TV_DISPLAY_PAGE, *_ASKED_BY_OLD_PAGES)
+    elif store_has_addon(store, TV_DISPLAY_PAGE):
+        on.append(TV_DISPLAY_PAGE)
+    return on + [
         key for key in OPT_IN_NAV_FLAG_KEYS
         if opt_in_flag_enabled(db, int(store.id), key)
     ]
+
+
+def module_on(db: Session, store_id: int, key: str) -> bool:
+    """Whether a business module is on for a store: what a page or a job
+    of that module asks before it does anything."""
+    return store_feature_enabled(db, db.get(Store, store_id), key)
 
 
 def store_has_addon(store: Store | None, addon_key: str) -> bool:

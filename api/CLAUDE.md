@@ -51,6 +51,12 @@ superadmin + one trial store. Features smoke-tested in chat must
 graduate into committed tests (tracked in `BACKLOG.md`). Every change
 carries grant / deny / success / failure tests.
 
+**The repo is public: no real store's name, figures or register files**
+in a test, a comment, a doc or PR text, here or in the SPA. Invent
+figures in the real shape and say they are invented; what a rule was
+checked on is written as a count ("three days", "103,954 sales"), never
+as the money, the name, or a date beside an amount.
+
 ## Every JSON answer documents its shape
 A route answers with a Pydantic model: `response_model=X`, or — for a
 route that still builds a plain dict — `response_model=None,
@@ -139,7 +145,7 @@ module until it is finished.
 features without switches for all"): `PERMANENT_FLAG_KEYS` in
 `api/Modules/Billing/Services/feature_flags.py` (`bank_matching`,
 `notification_bell`, `pl_transactions`, `ach_auto_reconcile`,
-`transfer_receipt`, `module_check_cashing`, `reconcile_one_place`).
+`transfer_receipt`, `reconcile_one_place`).
 Every resolver answers
 on for them whatever is stored; they are not in
 `DEFAULT_FEATURE_FLAGS`, not on the superadmin store page, and
@@ -152,6 +158,13 @@ emails, and `fuel_book`, which not every store needs. When one being built is fi
 2026-12-28): `fuel_book` is on wherever Day close is, until the store's
 own switch says otherwise. Every resolver and the superadmin store page
 ask the module, never the stored row's default.
+**Money services and Retail are two modules** (owner, 2026-12-30: "dono
+alag module ha toh share nahi honi chiya, bs woo shareable ho jo same
+ho"): they share the bank account, the people and the sign-in. Each has
+its own P&L, its own list of names and its own boxes;
+`module_money_services` off takes every page of its business away, with
+the server's jobs for it (rules, matching, the bell), and on again
+brings it back with what it held (`module_on` answers for a job).
 
 **7. Audit log** — every superadmin mutation calls
 `audit_superadmin(db, user, action=..., target_type=..., target_id=...,
@@ -229,7 +242,7 @@ the live router and expects 401 from every route a stranger calls,
 except its `PUBLIC` table (sign-in and recovery, sign-up, price list,
 liveness, webhooks). A new public route goes on that list in the same
 PR, with a rate limit. A route that signs in with its own key
-(`OWN_KEY` there — the site agent's `X-Agent-Key`) sends no JWT, so
+(`OWN_KEY` there — DineroBook Processor's `X-Agent-Key`) sends no JWT, so
 the subscription gate and the disabled-store check never see it: it
 asks both itself, the way `agent_store_block`
 (`api/Modules/PosImport/Services/agent.py`) does.
@@ -263,7 +276,7 @@ Every domain owns four layers: `Models`, `Repositories`, `Services`,
 | `Customers` | `upsert` (find or create a sender), autocomplete search, `PHONE_COUNTRY_CODES` |
 | `DailyBook` | Daily report, line items, drops, deposits |
 | `Developer` | The store's Developer tab: its register's import files (BOOutBox) and what a back office wrote for the register (BOInBox), with their raw XML, for the superadmin, or a staff role with the Developer box, on an impersonation token; GET only but one audited delete (a range of booked days' files, superadmin only) |
-| `Dashboard` | Per-role landing data |
+| `Dashboard` | The one Dashboard every store login opens, each card by its own box (`Dashboard/SCENARIOS.md`) |
 | `FeatureFlags` | A store's override of a module / add-on / flag, from the superadmin store page (defaults live in code, `DEFAULT_FEATURE_FLAGS`) |
 | `Monthly` | P&L with the bank-fed lines + the store's own names for its P&L lines |
 | `Notifications` | SMTP send, email templates, push, trial reminders, digests, sign-in alerts |
@@ -289,7 +302,7 @@ Retail modules (`DayClose`, `StoreBook`, `PosImport`, `Catalog`,
 | `Audit` | `audit_operator`, `audit_superadmin`, `@audit_action` — claims-aware wrappers around the recorder Services |
 | `Boot` | `init_db()`, `warn_default_seed_passwords()`, `warn_default_signing_secret()` — called from the `api/main.py` lifespan |
 | `Bootstrap` | Alembic upgrade, index safety-net, legacy backfills |
-| `Clock` | `utc_now()` (the one UTC timestamp — never call `datetime.utcnow()`, model column defaults included; Alembic revisions are the exception); `utc_timestamp` (Unix seconds for a stored naive-UTC datetime — never call `.timestamp()`, which reads naive as the computer's local time); `store_local_today`; `local_to_utc` (a store device's wall clock, e.g. the register's journal times, as naive UTC for the API); `parse_iso_day` (a `YYYY-MM-DD` value or a 422 naming the field — never hand-write `strptime` in a controller); `resolve_period` (a report's `from`/`to`). `tests/Core/test_one_copy_helpers.py` holds the line |
+| `Clock` | `utc_now()` (the one UTC timestamp — never call `datetime.utcnow()`, model column defaults included; Alembic revisions are the exception); `utc_timestamp` (Unix seconds for a stored naive-UTC datetime — never call `.timestamp()`, which reads naive as the computer's local time); `store_local_today`; `local_to_utc` (a store device's wall clock as naive UTC, to compare it with a stored moment; a register time is SENT as written, `register_clock` in PosImport); `parse_iso_day` (a `YYYY-MM-DD` value or a 422 naming the field — never hand-write `strptime` in a controller); `paper_day` (a day typed from a bill or an invoice: a year no paper says is a 422); `resolve_period` (a report's `from`/`to`). `tests/Core/test_one_copy_helpers.py` holds the line |
 | `Config` | Pydantic-settings env loader |
 | `Csv` | `build_csv(headers, rows)` |
 | `Database` | SQLAlchemy engine + `SessionLocal` + `get_db` dependency; `one_row` (the row with this unique key, made once even when two people save it at the same moment; `one_row_made` also says whether this call made it); `lock_store` (hold a store's row so two people doing the same work wait for each other) |

@@ -17,7 +17,7 @@ import { TransactionsHeader } from "../components/TransactionsHeader";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import {
-  csvDate, csvTimestamp, daysAgoIso, formatDate, formatTimestamp,
+  REGISTER_CLOCK, csvDate, csvTimestamp, daysAgoIso, formatDate, formatTimestamp,
 } from "../lib/datetime";
 import { DAY_LIST_PRESETS, rangeLabel, rangeProblem } from "../lib/dateRanges";
 import styles from "./TransactionItems.module.css";
@@ -25,9 +25,9 @@ import { t, useT, type MessageKey } from "../i18n";
 
 // /app/transactions/items — every item the register sold, one row per
 // line (Modisoft's item-level transaction report, 2026-11-20): when it
-// sold and on which ticket, its scan code and department, the quantity,
+// sold and on which transaction, its UPC and department, the quantity,
 // the unit it sold at against its regular price, and the cost and
-// margin when the price book holds a cost. A row opens its ticket's
+// margin when the price book holds a cost. A row opens its transaction's
 // receipt beside the list, like the Receipts view.
 //
 // Same money rules as the tickets (server-side): only tickets that
@@ -70,9 +70,9 @@ const columns = (): DataColumn<PosLineRow>[] => [
   {
     key: "time", header: t("posTx.colTime"), sortKey: "time", sortFirst: "desc",
     render: (r) => (
-      <span className={styles.nowrap}>{r.at ? formatTimestamp(r.at) : formatDate(r.reporting_date)}</span>
+      <span className={styles.nowrap}>{r.at ? formatTimestamp(r.at, REGISTER_CLOCK) : formatDate(r.reporting_date)}</span>
     ),
-    csv: (r) => (r.at ? csvTimestamp(r.at) : csvDate(r.reporting_date)),
+    csv: (r) => (r.at ? csvTimestamp(r.at, REGISTER_CLOCK) : csvDate(r.reporting_date)),
   },
   {
     // Plain text: the row opens the receipt (one way to open a row,
@@ -82,7 +82,7 @@ const columns = (): DataColumn<PosLineRow>[] => [
     csv: (r) => r.transaction_no || `#${r.transaction_id}`,
   },
   {
-    key: "code", header: t("posItems.colScanCode"),
+    key: "code", header: t("item.upc"),
     render: (r) => <span style={MONO}>{r.pos_code || "—"}</span>,
     csv: (r) => r.pos_code,
   },
@@ -128,12 +128,12 @@ const columns = (): DataColumn<PosLineRow>[] => [
     csv: (r) => csvMoney(r.amount),
   },
   {
-    key: "cost", header: t("posItems.colCost"), align: "right",
+    key: "cost", header: t("invForm.total"), align: "right",
     render: (r) => <span style={MONO}>{r.cost != null ? fmtMoney2(r.cost) : "—"}</span>,
     csv: (r) => (r.cost != null ? csvMoney(r.cost) : ""),
   },
   {
-    key: "margin", header: t("posItems.colMargin"), align: "right",
+    key: "margin", header: t("item.margin"), align: "right",
     render: (r) => (
       <span style={MONO}>{r.margin_pct != null ? t("posItems.pct", { pct: r.margin_pct.toFixed(1) }) : "—"}</span>
     ),
@@ -172,7 +172,7 @@ export default function TransactionItems() {
     : null;
 
   return (
-    <PageShell maxWidth="92rem">
+    <PageShell>
       <TransactionsHeader
         start={filters.params.start} end={filters.params.end}
         current={t("posTx.viewItems")}
@@ -182,7 +182,7 @@ export default function TransactionItems() {
         controls={filters} search={t("posItems.searchPlaceholder")}
         filters={[
           {
-            key: "department", label: t("posItems.colDepartment"), any: t("posItems.allDepartments"),
+            key: "department", label: t("posItems.colDepartment"), any: t("pb.all"),
             // Every number rung in the range; an unmapped one by its number.
             options: (data?.departments ?? []).map((d) => ({
               value: d.code, label: d.name || t("posTx.deptNumber", { code: d.code }),
@@ -223,7 +223,7 @@ export default function TransactionItems() {
             tone={filters.params.show === "voided" ? "neutral" : "positive"}
           />
           <KpiCard
-            label={t("posItems.margin")}
+            label={t("item.margin")}
             value={margin != null ? t("posItems.pct", { pct: margin.toFixed(1) }) : "—"}
             sub={margin != null
               ? t("posItems.marginOn", { amount: fmtMoney2(data.costed_amount) })

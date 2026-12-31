@@ -197,7 +197,7 @@ describe("Transactions (register journal)", () => {
     const calls = mockFetch({ "GET /api/v2/posimport/transactions": { body: LIST } });
     renderRoute(<Transactions />, { path: "/transactions" });
     await screen.findByText("T-1001");
-    await userEvent.click(screen.getByRole("tab", { name: "Voided items (1)" }));
+    await userEvent.click(screen.getByRole("tab", { name: "Voided items 1" }));
     await vi.waitFor(() => expect(
       calls.some((c) => c.url.searchParams.get("voided_only") === "true"),
     ).toBe(true));
@@ -241,7 +241,7 @@ describe("Item movement", () => {
     const calls = mockFetch({ "GET /api/v2/posimport/item-movement": { body: MOVE } });
     renderRoute(<ItemMovement />);
     await screen.findByText("Coca-Cola 20oz");
-    await userEvent.type(screen.getByPlaceholderText(/Description or scan code/), "coke");
+    await userEvent.type(screen.getByPlaceholderText("UPC or name"), "coke");
     await vi.waitFor(() => expect(
       calls.some((c) => c.url.searchParams.get("q") === "coke"),
     ).toBe(true), { timeout: 2000 });

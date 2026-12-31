@@ -4,26 +4,28 @@ import { useQueryClient } from "@tanstack/react-query";
 
 import {
   changeListItems, lookupScanCode, useCategories, useItems, usePriceGroups,
-  type PriceBookItem, type ScanLookup,
+  type PriceBookItem,
 } from "../api/catalog";
 import { ApiError, apiErrorMessage } from "../lib/api";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
+import type { FindNotice, NewItemStart } from "../lib/findItem";
 import type { ItemArrival } from "../lib/itemForm";
 import {
-  arrivalFrom, LIST_WORDS, listOf, listPage, listPrice, listTab,
+  boxesOf, LIST_WORDS, listOf, listPage, listPrice, listTab,
   type ItemListKind, type ItemListRow,
 } from "../lib/itemLists";
 import { marginOf } from "../lib/itemPrice";
 import { hasPermission } from "../lib/permissions";
 import { useInTurn } from "../lib/useInTurn";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
+import { AddItemModal } from "../components/AddItemModal";
 import { ItemListModal } from "../components/ItemLists";
 import { ItemPicker } from "../components/ItemPicker";
 import { PageCrumbs } from "../components/PageCrumbs";
-import { ScanBox } from "../components/ScanBox";
+import { ScanBox, ScanNotice } from "../components/ScanBox";
 import {
-  Alert, Button, Card, DataTable, ErrorState, PageHeader, PageShell,
-  PageSkeleton, RowActions, useToast, type AlertTone, type DataColumn,
+  Button, Card, DataTable, ErrorState, PageHeader, PageShell,
+  PageSkeleton, RowActions, useToast, type DataColumn,
 } from "../components/ui";
 import styles from "./ItemListPage.module.css";
 import { t, tn, useT } from "../i18n";
@@ -49,7 +51,7 @@ export default function ItemListPage({ kind }: { kind: ItemListKind }) {
 
   if (row) {
     return (
-      <PageShell maxWidth="72rem">
+      <PageShell>
         <PageCrumbs via={trail} current={row.name} />
         <ItemsOfList key={row.id} kind={kind} row={row} />
       </PageShell>
@@ -58,7 +60,7 @@ export default function ItemListPage({ kind }: { kind: ItemListKind }) {
   // One made a moment ago is not in the list the tab had read.
   if (list.isFetching) return <PageSkeleton />;
   return (
-    <PageShell maxWidth="72rem">
+    <PageShell>
       <PageCrumbs via={trail} />
       <ErrorState
         message={list.isError
@@ -68,9 +70,6 @@ export default function ItemListPage({ kind }: { kind: ItemListKind }) {
     </PageShell>
   );
 }
-
-/** What the last scan did; `scan` = a code to add as a new item. */
-interface Notice { tone: AlertTone; text: string; scan?: ScanLookup }
 
 function ItemsOfList({ kind, row }: { kind: ItemListKind; row: ItemListRow }) {
   const navigate = useNavigate();
@@ -94,9 +93,10 @@ function ItemsOfList({ kind, row }: { kind: ItemListKind; row: ItemListRow }) {
   });
 
   const [code, setCode] = useState("");
-  const [notice, setNotice] = useState<Notice | null>(null);
+  const [notice, setNotice] = useState<FindNotice | null>(null);
   const [changing, setChanging] = useState(false);
   const [choosing, setChoosing] = useState<{ ticked?: PriceBookItem } | null>(null);
+  const [adding, setAdding] = useState<NewItemStart | null>(null);
   const [leaving, setLeaving] = useState<number | null>(null);
   const scanRow = useRef<HTMLDivElement>(null);
   const startsEmpty = useRef(row.item_count === 0);
@@ -108,34 +108,35 @@ function ItemsOfList({ kind, row }: { kind: ItemListKind; row: ItemListRow }) {
     void qc.invalidateQueries({ queryKey: ["catalog"] });
   }
 
-  function newItem(scan?: ScanLookup) {
-    navigate("/price-book/new", {
-      state: { ...arrivalFrom(kind, row), scan } satisfies ItemArrival,
-    });
+  function newItem(start: NewItemStart = {}) {
+    setCode("");
+    setNotice(null);
+    setAdding(start);
   }
 
   /** The box empties at once, so the next one can be scanned while the
    *  last is on its way; they go in one after another. */
-  function scanned() {
-    const wanted = code.trim();
-    if (!wanted) return;
+  function scanned(wanted: string, byHand: boolean, picked: PriceBookItem | null = null) {
     setCode("");
-    void inTurn(() => putIn(wanted));
+    scanRow.current?.querySelector("input")?.focus();
+    void inTurn(() => putIn(wanted, byHand, picked));
   }
 
-  async function putIn(wanted: string) {
-    let item: PriceBookItem | null = null;
+  async function putIn(wanted: string, byHand: boolean, picked: PriceBookItem | null) {
+    let item = picked;
     try {
-      const found = await lookupScanCode(wanted);
-      item = found.item;
       if (!item) {
-        setNotice(found.kind === "invalid"
-          ? { tone: "error", text: t("item.scanBad") }
-          : {
-            tone: "warning", scan: found,
-            text: t("itemList.notInBook", { code: wanted }),
-          });
-        return;
+        const found = await lookupScanCode(wanted, byHand);
+        item = found.item;
+        if (!item) {
+          setNotice(found.kind === "invalid"
+            ? { tone: "error", text: `${wanted}: ${t("item.scanBad")}` }
+            : {
+              tone: "warning", start: { scan: found },
+              text: t("itemList.notInBook", { code: wanted }),
+            });
+          return;
+        }
       }
       const was = listOf(kind, item);
       if (was.id === row.id) {
@@ -190,7 +191,7 @@ function ItemsOfList({ kind, row }: { kind: ItemListKind; row: ItemListRow }) {
 
   const columns: DataColumn<PriceBookItem>[] = [
     {
-      key: "code", header: t("posTx.colScanCode"), sortKey: "code",
+      key: "code", header: t("item.upc"), sortKey: "code",
       render: (i) => <span className="ds-mono">{i.pos_code}</span>,
     },
     { key: "name", header: t("posTx.colItem"), sortKey: "name", render: (i) => i.name },
@@ -199,16 +200,16 @@ function ItemsOfList({ kind, row }: { kind: ItemListKind; row: ItemListRow }) {
       render: (i) => i.department_name || "—",
     },
     {
-      key: "cost", header: t("pb.colCost"), align: "right", sortKey: "cost",
+      key: "cost", header: t("item.costOfOne"), align: "right", sortKey: "cost",
       sortFirst: "desc",
       render: (i) => (i.cost > 0 ? fmtMoney2(i.cost) : "—"),
     },
     {
-      key: "price", header: t("posTx.colPrice"), align: "right",
+      key: "price", header: t("item.retailPrice"), align: "right",
       sortKey: "price", sortFirst: "desc", render: (i) => fmtMoney2(i.price),
     },
     {
-      key: "margin", header: t("item.marginShort"), align: "right",
+      key: "margin", header: t("item.margin"), align: "right",
       render: (i) => {
         const margin = marginOf(i.price, i.cost);
         return margin == null ? "—" : `${margin.toFixed(2)}%`;
@@ -249,12 +250,11 @@ function ItemsOfList({ kind, row }: { kind: ItemListKind; row: ItemListRow }) {
         )}
       />
       {canManage && (
-        <Card className={styles.add}>
+        <Card>
           <ScanBox
-            ref={scanRow} label={t("itemList.scanLabel")}
-            value={code} onChange={setCode} onEnter={scanned}
-            button={t("itemList.addScanned")}
-            placeholder={t("item.scanPlaceholder")}
+            ref={scanRow} value={code} onChange={setCode}
+            onPick={(item) => scanned(item.pos_code, true, item)} onCode={scanned}
+            onNew={newItem} button={t("itemList.addScanned")}
           >
             <div className={styles.ways}>
               <Button size="lg" onClick={() => setChoosing({})}>
@@ -265,21 +265,7 @@ function ItemsOfList({ kind, row }: { kind: ItemListKind; row: ItemListRow }) {
               </Button>
             </div>
           </ScanBox>
-          {notice && (
-            <Alert tone={notice.tone}>
-              {notice.text}
-              {notice.scan && (
-                <div className="ds-alert-actions">
-                  <Button
-                    size="sm" tone="secondary"
-                    onClick={() => newItem(notice.scan)}
-                  >
-                    {t("itemList.addNew")}
-                  </Button>
-                </div>
-              )}
-            </Alert>
-          )}
+          {notice && <ScanNotice notice={notice} onNew={newItem} />}
         </Card>
       )}
       <Card>
@@ -318,6 +304,14 @@ function ItemsOfList({ kind, row }: { kind: ItemListKind; row: ItemListRow }) {
         <ItemPicker
           kind={kind} row={row} ticked={choosing.ticked}
           onClose={() => setChoosing(null)} onNewItem={() => newItem()}
+        />
+      )}
+      {adding && (
+        <AddItemModal
+          start={adding} boxes={boxesOf(kind, row)} back={listPage(kind, row.id)}
+          onClose={() => setAdding(null)}
+          focusAfter={choosing ? undefined
+            : () => scanRow.current?.querySelector("input") ?? null}
         />
       )}
     </>

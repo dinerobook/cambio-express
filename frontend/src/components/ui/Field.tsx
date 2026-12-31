@@ -26,9 +26,12 @@ import { InfoTip } from "./InfoTip";
  *  - `required` draws the one required mark (a `*` after the label)
  *    and says `aria-required` on the control. Never type a `*` into a
  *    label: the mark and its meaning come from here.
+ *  - `group` is for a `<SegmentedControl>`: a `<label>` around several
+ *    buttons would press the first one when its text is clicked. The
+ *    group says its own name (`aria-label`).
  */
 export function Field({
-  label, tip, highlight, error, hint, required, style, children,
+  label, tip, highlight, error, hint, required, group, style, children,
 }: {
   label: ReactNode;
   /** How the field works, behind the (i) after the label. `hint` is
@@ -48,6 +51,8 @@ export function Field({
   /** Shows the required mark after the label and tells assistive
    *  tech the field must be filled. Validation stays the form's job. */
   required?: boolean;
+  /** The control is a group of buttons (`<SegmentedControl>`). */
+  group?: boolean;
   /** Extra style on the field's box. Use for ``gridColumn: "1 / -1"``
    *  style overrides when a field spans the width of its grid. */
   style?: CSSProperties;
@@ -59,15 +64,16 @@ export function Field({
   const invalid = Boolean(error) || Boolean(highlight);
   const describedBy = [hintId, errorId].filter(Boolean).join(" ") || undefined;
   const hasLabel = label !== "" && label != null;
+  const Main = group ? "div" : "label";
   return (
     <div
       className={invalid ? "ds-field ds-field--invalid" : "ds-field"}
       style={style}
     >
-      <label className="ds-field__main">
+      <Main className="ds-field__main">
         {hasLabel && (
           <span className="ds-field__label">
-            {label}
+            {group ? <span aria-hidden="true">{label}</span> : label}
             {required && (
               <span className="ds-field__required" aria-hidden="true">*</span>
             )}
@@ -79,7 +85,7 @@ export function Field({
         >
           {children}
         </FieldContext.Provider>
-      </label>
+      </Main>
       {hint && (
         <span id={hintId} className="ds-field__hint">{hint}</span>
       )}

@@ -22,8 +22,8 @@ import { navWord } from "../i18n/navWords";
  *    item whose route prefixes this URL becomes a link).
  *  - A page the sidebar does not list: name the sidebar page it
  *    hangs off with `under`, and any pages in between with `via`:
- *    `<PageCrumbs under="/reports" via={[{ label: "Monthly P&L",
- *    to: "/monthly" }]} current="Categories" />`.
+ *    `<PageCrumbs under="/transfers" via={[{ label: "Transfer #12",
+ *    to: "/transfers/12" }]} current="Edit" />`.
  *
  *  Before the trail, "← Back to …" returns to the page the person came
  *  from, as they left it; the trail's links do the same

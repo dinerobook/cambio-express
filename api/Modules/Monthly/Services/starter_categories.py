@@ -15,8 +15,10 @@ services) and gets every category of those lists as its own
   or the store's category of that name (made first, or already there);
   its half is the parent's.
 
-Every new store is given the money services list and the list of its own
-kind of business (``give_starting_lists``; owner, 2026-12-23).
+Every new store with money services is given that list and the list of
+its own kind of business (``give_starting_lists``; owner, 2026-12-23).
+A shop without them is given nothing: it ticks names of its own kind's
+list for its own expenses (RetailPL ``starting_names``).
 
 Changing a list later changes no store: what a store got is its own.
 """
@@ -36,6 +38,15 @@ from api.Modules.Monthly.Services.custom_categories import (
 TYPES: tuple[str, ...] = ("msb", "cstore", "gas_station", "grocery")
 
 
+# What only a shop needs of its own kind's list: money services counts
+# these on lines it was born with (Cash payroll, Credit card fees ...).
+# The bare name alone: one the superadmin put under a line, or put
+# sub-categories under, is a category of his own.
+_SHOPS_ONLY = frozenset({
+    "payroll", "payroll taxes", "credit card fees", "taxes and licenses",
+})
+
+
 class TemplateError(ValueError):
     """A template the list cannot take (422)."""
 
@@ -53,6 +64,18 @@ def list_templates(db: Session, business_type: str | None = None) -> list[Any]:
     return list(q.order_by(
         CategoryTemplate.business_type, CategoryTemplate.position, CategoryTemplate.id,
     ))
+
+
+def for_money_services(db: Session) -> list[Any]:
+    """Every list as Setup → Categories gives it."""
+    every = list_templates(db)
+    parents = {(t.business_type, _key(str(t.parent))) for t in every if t.parent}
+    return [
+        t for t in every
+        if t.business_type == "msb" or t.parent
+        or _key(str(t.name)) not in _SHOPS_ONLY
+        or (t.business_type, _key(str(t.name))) in parents
+    ]
 
 
 def _check(db: Session, business_type: str, section: str, name: str,
@@ -129,7 +152,12 @@ def delete_template(db: Session, row: Any) -> None:
 
 
 def give_starting_lists(db: Session, store_id: int, business_type: str) -> None:
-    """A new store's first categories. Caller commits."""
+    """A new store's first categories: the money services' and its own
+    kind's, at a store with money services. A shop picks its names from
+    its own list (RetailPL ``add_starting``). Caller commits."""
+    from api.Modules.Billing.Services.feature_flags import module_on
+    if not module_on(db, store_id, "module_money_services"):
+        return
     apply(db, store_id, ["msb", *([business_type] if business_type in TYPES else [])])
 
 
@@ -148,7 +176,7 @@ def apply(db: Session, store_id: int, types: list[str]) -> Applied:
     picked = [t for t in TYPES if t in set(types)]
     if not picked:
         raise TemplateError("Pick at least one kind of business.")
-    templates = [t for kind in picked for t in list_templates(db, kind)]
+    templates = [t for t in for_money_services(db) if t.business_type in picked]
     have = {
         _key(c.name): c for c in store_categories(db, store_id, include_archived=False)
     }

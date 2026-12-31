@@ -89,7 +89,7 @@ def _as_sent(invoice, **changes):
     """The whole form, as the page sends it back."""
     kept = ("description", "new_code", "new_department_id", "new_price",
             "buy_unit", "units_per_case", "is_return", "quantity",
-            "unit_cost", "line_total", "item_id")
+            "unit_cost", "discount", "line_total", "item_id", "store_use")
     return {
         **{k: invoice[k] for k in (
             "vendor_id", "invoice_number", "invoice_date", "due_date", "tax",
@@ -506,7 +506,7 @@ def test_one_barcode_is_one_item_however_it_is_typed(client, h, vendor, day):
     # The scanner wrote it with its first zeros.
     bill = _new(client, h, vendor, day(), _new_line("0049000006346", "Cola", 2),
                 verify=True)
-    taken = 'An item with scan code "0049000006346" already exists.'
+    taken = 'An item with UPC "0049000006346" already exists.'
     # As it is printed; the small first zero skipped, the check digit
     # too, or both.
     for code in ("049000006346", "49000006346", "04900000634", "4900000634"):
@@ -544,7 +544,7 @@ def test_a_live_item_comes_before_a_deleted_one_of_its_barcode(
         ])
         db.session.commit()
     said = _call(client, h, "post", "/items", 409, pos_code="049000006346", name="x")
-    assert said == 'An item with scan code "0049000006346" already exists.'
+    assert said == 'An item with UPC "0049000006346" already exists.'
 
 
 def test_the_short_barcode_and_its_twelve_digits_are_one_item(
@@ -561,7 +561,7 @@ def test_the_short_barcode_and_its_twelve_digits_are_one_item(
                 verify=True)
     assert bill["lines"][0]["item_id"] == found["id"]
     assert _call(client, h, "post", "/items", 409, pos_code="042100005264",
-                 name="Can") == 'An item with scan code "04252614" already exists.'
+                 name="Can") == 'An item with UPC "04252614" already exists.'
 
 
 @pytest.mark.parametrize("live", [True, False])
@@ -1006,7 +1006,7 @@ def test_another_stores_invoices_are_not_there(client, h, vendor, day, test_stor
         assert live_departments(db.session, test_store_id) == set()
         assert (count_to_verify(db.session, them),
                 count_to_verify(db.session, test_store_id)) == (1, 0)
-        sold = sold_as(db.session, test_store_id, "777")
+        sold = sold_as(db.session, test_store_id, ["777"])["777"]
         assert (sold.name, sold.department_id) == ("GUM", None)
     assert _call(client, h, "get", "/products/lookup?code=777")["item"] is None
     assert _call(client, h, "get", "/invoices/owed") == {"rows": [], "total": 0}

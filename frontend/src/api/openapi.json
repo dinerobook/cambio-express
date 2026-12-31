@@ -1536,181 +1536,6 @@
         "title": "AdminCreateEntryRequest",
         "type": "object"
       },
-      "AdminDashboard": {
-        "additionalProperties": false,
-        "properties": {
-          "clocked_in": {
-            "items": {
-              "$ref": "#/components/schemas/ClockedInRow"
-            },
-            "title": "Clocked In",
-            "type": "array"
-          },
-          "company_stats": {
-            "items": {
-              "$ref": "#/components/schemas/CompanyStat"
-            },
-            "title": "Company Stats",
-            "type": "array"
-          },
-          "kpis": {
-            "$ref": "#/components/schemas/AdminDashboardKpis"
-          },
-          "modules": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Modules",
-            "type": "array"
-          },
-          "pl_month": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/DashboardPLMonth"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "purchases": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/PurchasesBlock"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "recent_batches": {
-            "items": {
-              "$ref": "#/components/schemas/DashboardBatchRow"
-            },
-            "title": "Recent Batches",
-            "type": "array"
-          },
-          "recent_receipts": {
-            "items": {
-              "$ref": "#/components/schemas/ReceiptRow"
-            },
-            "title": "Recent Receipts",
-            "type": "array"
-          },
-          "recent_transfers": {
-            "items": {
-              "$ref": "#/components/schemas/DashboardTransferRow"
-            },
-            "title": "Recent Transfers",
-            "type": "array"
-          },
-          "register": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/RegisterActivityBlock"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "sales": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/SalesBlock"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "stripe_accounts": {
-            "items": {
-              "$ref": "#/components/schemas/DashboardBankAccount"
-            },
-            "title": "Stripe Accounts",
-            "type": "array"
-          },
-          "today": {
-            "title": "Today",
-            "type": "string"
-          },
-          "top_departments": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/TopDepartments"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "transfers_rollup": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/TransfersRollup"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "view": {
-            "const": "overview",
-            "title": "View",
-            "type": "string"
-          }
-        },
-        "required": [
-          "view",
-          "today",
-          "modules",
-          "top_departments",
-          "sales",
-          "purchases",
-          "clocked_in",
-          "register",
-          "recent_receipts",
-          "transfers_rollup",
-          "pl_month",
-          "kpis",
-          "company_stats",
-          "recent_transfers",
-          "recent_batches",
-          "stripe_accounts"
-        ],
-        "title": "AdminDashboard",
-        "type": "object"
-      },
-      "AdminDashboardKpis": {
-        "additionalProperties": false,
-        "properties": {
-          "pending_ach": {
-            "title": "Pending Ach",
-            "type": "integer"
-          },
-          "today_report_entered": {
-            "title": "Today Report Entered",
-            "type": "boolean"
-          },
-          "today_transfers": {
-            "title": "Today Transfers",
-            "type": "integer"
-          },
-          "total_transfers": {
-            "title": "Total Transfers",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "total_transfers",
-          "today_transfers",
-          "pending_ach",
-          "today_report_entered"
-        ],
-        "title": "AdminDashboardKpis",
-        "type": "object"
-      },
       "AdminUpdateEntryRequest": {
         "additionalProperties": false,
         "description": "Admin-side edit. Every field is optional \u2014 a partial\nPUT leaves omitted fields alone. ``clock_out_at`` may be\nexplicitly set to None (use ``clock_out_at: null`` in JSON)\nto re-open a closed shift; the server distinguishes\n\"not in payload\" from \"set to null\" via ``model_fields_set``.\n\nNotes is replace-not-append (it's an admin override \u2014\ncashier-supplied notes survive only when the admin leaves\nthe field out of the patch).",
@@ -3367,7 +3192,7 @@
       },
       "BankCategoriesResponse": {
         "additionalProperties": false,
-        "description": "GET /bank/categories \u2014 the store's category picker, grouped\nthe way the operator should read it (daily book, monthly P&L,\nother). The server is the only source of this list: the SPA\nmust not hard-code slugs.",
+        "description": "GET /bank/categories \u2014 the store's category picker, grouped\nthe way the operator should read it (daily book, monthly P&L,\nRetail P&L, other; only the businesses the store does). The server\nis the only source of this list: the SPA must not hard-code slugs.\n``past``: what rows and rules are still on and nobody can pick any\nmore, for its name only.",
         "properties": {
           "groups": {
             "items": {
@@ -3375,8 +3200,19 @@
             },
             "title": "Groups",
             "type": "array"
+          },
+          "past": {
+            "items": {
+              "$ref": "#/components/schemas/BankCategoryOption"
+            },
+            "title": "Past",
+            "type": "array"
           }
         },
+        "required": [
+          "groups",
+          "past"
+        ],
         "title": "BankCategoriesResponse",
         "type": "object"
       },
@@ -3396,13 +3232,14 @@
             "type": "array"
           },
           "posts_to_daily": {
-            "default": false,
             "title": "Posts To Daily",
             "type": "boolean"
           }
         },
         "required": [
-          "label"
+          "label",
+          "posts_to_daily",
+          "options"
         ],
         "title": "BankCategoryGroup",
         "type": "object"
@@ -8493,6 +8330,17 @@
             ],
             "title": "Margin Goal"
           },
+          "margin_was": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Margin Was"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -8531,6 +8379,7 @@
           "price",
           "cost",
           "cost_was",
+          "margin_was",
           "margin_goal"
         ],
         "title": "CostUpRow",
@@ -9687,9 +9536,66 @@
         "title": "DashboardBatchRow",
         "type": "object"
       },
+      "DashboardKpis": {
+        "additionalProperties": false,
+        "properties": {
+          "pending_ach": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pending Ach"
+          },
+          "today_report_entered": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Today Report Entered"
+          },
+          "today_transfers": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Today Transfers"
+          },
+          "total_transfers": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Transfers"
+          }
+        },
+        "required": [
+          "total_transfers",
+          "today_transfers",
+          "pending_ach",
+          "today_report_entered"
+        ],
+        "title": "DashboardKpis",
+        "type": "object"
+      },
       "DashboardPLMonth": {
         "additionalProperties": false,
-        "description": "The month's profit tile (the store's numbers view, with the\nMonthly P&L box): the Monthly P&L's figures, or the Retail P&L's at\na store with no money services (``retail``; the income is then its\ngross profit).",
+        "description": "The month's profit on one of the two statements: the Monthly\nP&L's, or the Retail P&L's (its income is then the gross profit).",
         "properties": {
           "days_entered": {
             "title": "Days Entered",
@@ -9702,10 +9608,6 @@
           "net_profit": {
             "title": "Net Profit",
             "type": "number"
-          },
-          "retail": {
-            "title": "Retail",
-            "type": "boolean"
           },
           "to_reconcile": {
             "anyOf": [
@@ -9734,7 +9636,6 @@
         "required": [
           "year",
           "month",
-          "retail",
           "total_income",
           "total_expenses",
           "net_profit",
@@ -9742,6 +9643,245 @@
           "to_reconcile"
         ],
         "title": "DashboardPLMonth",
+        "type": "object"
+      },
+      "DashboardSummaryResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "clocked_in": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ClockedInRow"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clocked In"
+          },
+          "company_stats": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CompanyStat"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Stats"
+          },
+          "kpis": {
+            "$ref": "#/components/schemas/DashboardKpis"
+          },
+          "modules": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Modules",
+            "type": "array"
+          },
+          "pl_month": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DashboardPLMonth"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "purchases": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PurchasesBlock"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recent_batches": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/DashboardBatchRow"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recent Batches"
+          },
+          "recent_receipts": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ReceiptRow"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recent Receipts"
+          },
+          "recent_transfers": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/DashboardTransferRow"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recent Transfers"
+          },
+          "register": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RegisterActivityBlock"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "retail_pl_month": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DashboardPLMonth"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sales": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SalesBlock"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "store_sales": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DaySales"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "stripe_accounts": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/DashboardBankAccount"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stripe Accounts"
+          },
+          "today": {
+            "title": "Today",
+            "type": "string"
+          },
+          "today_transfers": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TodayTransferRow"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Today Transfers"
+          },
+          "top_departments": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TopDepartments"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "totals": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TodayTransferTotals"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "transfers_rollup": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TransfersRollup"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "view": {
+            "enum": [
+              "overview",
+              "day"
+            ],
+            "title": "View",
+            "type": "string"
+          }
+        },
+        "required": [
+          "view",
+          "today",
+          "modules",
+          "pl_month",
+          "retail_pl_month",
+          "sales",
+          "store_sales",
+          "top_departments",
+          "register",
+          "recent_receipts",
+          "purchases",
+          "clocked_in",
+          "stripe_accounts",
+          "transfers_rollup",
+          "kpis",
+          "company_stats",
+          "recent_transfers",
+          "recent_batches",
+          "today_transfers",
+          "totals"
+        ],
+        "title": "DashboardSummaryResponse",
         "type": "object"
       },
       "DashboardTransferRow": {
@@ -9802,83 +9942,6 @@
           "status"
         ],
         "title": "DashboardTransferRow",
-        "type": "object"
-      },
-      "DayCloseSummaryResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "card_total": {
-            "title": "Card Total",
-            "type": "number"
-          },
-          "cash_total": {
-            "title": "Cash Total",
-            "type": "number"
-          },
-          "closes": {
-            "items": {
-              "$ref": "#/components/schemas/RegisterCloseRow"
-            },
-            "title": "Closes",
-            "type": "array"
-          },
-          "date": {
-            "title": "Date",
-            "type": "string"
-          },
-          "department_totals": {
-            "items": {
-              "$ref": "#/components/schemas/DepartmentTotalRow"
-            },
-            "title": "Department Totals",
-            "type": "array"
-          },
-          "gross_sales": {
-            "title": "Gross Sales",
-            "type": "number"
-          },
-          "other_total": {
-            "title": "Other Total",
-            "type": "number"
-          },
-          "over_short": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Over Short"
-          },
-          "sales_tax": {
-            "title": "Sales Tax",
-            "type": "number"
-          },
-          "tender_variance": {
-            "title": "Tender Variance",
-            "type": "number"
-          },
-          "uncounted_drawers": {
-            "title": "Uncounted Drawers",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "date",
-          "closes",
-          "department_totals",
-          "gross_sales",
-          "sales_tax",
-          "cash_total",
-          "card_total",
-          "other_total",
-          "over_short",
-          "tender_variance",
-          "uncounted_drawers"
-        ],
-        "title": "DayCloseSummaryResponse",
         "type": "object"
       },
       "DaySales": {
@@ -10524,30 +10587,6 @@
         "title": "DepartmentRow",
         "type": "object"
       },
-      "DepartmentSaleRow": {
-        "additionalProperties": false,
-        "properties": {
-          "amount": {
-            "title": "Amount",
-            "type": "number"
-          },
-          "department_id": {
-            "title": "Department Id",
-            "type": "integer"
-          },
-          "department_name": {
-            "title": "Department Name",
-            "type": "string"
-          }
-        },
-        "required": [
-          "department_id",
-          "department_name",
-          "amount"
-        ],
-        "title": "DepartmentSaleRow",
-        "type": "object"
-      },
       "DepartmentSuggestionResponse": {
         "additionalProperties": false,
         "description": "What a department's name says. `type_group` is null when it could\nbe more than one type and a person has to say; `commission_rate` is\nwhat its box starts with (1 for a fee). `sure` is false when the name\nis taken for goods only because nothing in it says otherwise.",
@@ -10591,30 +10630,6 @@
           "sure"
         ],
         "title": "DepartmentSuggestionResponse",
-        "type": "object"
-      },
-      "DepartmentTotalRow": {
-        "additionalProperties": false,
-        "properties": {
-          "amount": {
-            "title": "Amount",
-            "type": "number"
-          },
-          "department_id": {
-            "title": "Department Id",
-            "type": "integer"
-          },
-          "department_name": {
-            "title": "Department Name",
-            "type": "string"
-          }
-        },
-        "required": [
-          "department_id",
-          "department_name",
-          "amount"
-        ],
-        "title": "DepartmentTotalRow",
         "type": "object"
       },
       "DepartmentTypeGroupRow": {
@@ -12102,68 +12117,6 @@
         "title": "EmployeeCreateRequest",
         "type": "object"
       },
-      "EmployeeDashboard": {
-        "additionalProperties": false,
-        "properties": {
-          "modules": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Modules",
-            "type": "array"
-          },
-          "register": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/RegisterActivityBlock"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "store_sales": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/DaySales"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "today": {
-            "title": "Today",
-            "type": "string"
-          },
-          "today_transfers": {
-            "items": {
-              "$ref": "#/components/schemas/EmployeeTodayRow"
-            },
-            "title": "Today Transfers",
-            "type": "array"
-          },
-          "totals": {
-            "$ref": "#/components/schemas/EmployeeTotals"
-          },
-          "view": {
-            "const": "day",
-            "title": "View",
-            "type": "string"
-          }
-        },
-        "required": [
-          "view",
-          "today",
-          "modules",
-          "store_sales",
-          "register",
-          "today_transfers",
-          "totals"
-        ],
-        "title": "EmployeeDashboard",
-        "type": "object"
-      },
       "EmployeeLinkRequest": {
         "additionalProperties": false,
         "properties": {
@@ -12353,153 +12306,6 @@
           "login"
         ],
         "title": "EmployeeRecord",
-        "type": "object"
-      },
-      "EmployeeTodayRow": {
-        "additionalProperties": false,
-        "properties": {
-          "company": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Company"
-          },
-          "confirm_number": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Confirm Number"
-          },
-          "country": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Country"
-          },
-          "created_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Created At"
-          },
-          "fee": {
-            "title": "Fee",
-            "type": "number"
-          },
-          "id": {
-            "title": "Id",
-            "type": "integer"
-          },
-          "payment_method": {
-            "title": "Payment Method",
-            "type": "string"
-          },
-          "recipient_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Recipient Name"
-          },
-          "send_amount": {
-            "title": "Send Amount",
-            "type": "number"
-          },
-          "sender_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Sender Name"
-          },
-          "service_type": {
-            "title": "Service Type",
-            "type": "string"
-          },
-          "status": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Status"
-          }
-        },
-        "required": [
-          "id",
-          "created_at",
-          "sender_name",
-          "company",
-          "service_type",
-          "payment_method",
-          "send_amount",
-          "fee",
-          "recipient_name",
-          "country",
-          "confirm_number",
-          "status"
-        ],
-        "title": "EmployeeTodayRow",
-        "type": "object"
-      },
-      "EmployeeTotals": {
-        "additionalProperties": false,
-        "properties": {
-          "count": {
-            "title": "Count",
-            "type": "integer"
-          },
-          "fees": {
-            "title": "Fees",
-            "type": "number"
-          },
-          "paid_out": {
-            "title": "Paid Out",
-            "type": "number"
-          },
-          "sent": {
-            "title": "Sent",
-            "type": "number"
-          }
-        },
-        "required": [
-          "sent",
-          "paid_out",
-          "fees",
-          "count"
-        ],
-        "title": "EmployeeTotals",
         "type": "object"
       },
       "EmployeeUpdateRequest": {
@@ -12802,6 +12608,395 @@
         "title": "ExpectedRow",
         "type": "object"
       },
+      "ExpenseBuiltInRow": {
+        "additionalProperties": false,
+        "properties": {
+          "section": {
+            "enum": [
+              "expense",
+              "income"
+            ],
+            "title": "Section",
+            "type": "string"
+          },
+          "slug": {
+            "enum": [
+              "goods",
+              "fuel",
+              "lottery",
+              "bank_charges"
+            ],
+            "title": "Slug",
+            "type": "string"
+          }
+        },
+        "required": [
+          "slug",
+          "section"
+        ],
+        "title": "ExpenseBuiltInRow",
+        "type": "object"
+      },
+      "ExpenseCategoriesResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "built_in": {
+            "items": {
+              "$ref": "#/components/schemas/ExpenseBuiltInRow"
+            },
+            "title": "Built In",
+            "type": "array"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ExpenseCategoryRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "rows",
+          "built_in"
+        ],
+        "title": "ExpenseCategoriesResponse",
+        "type": "object"
+      },
+      "ExpenseCategoryCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 200,
+            "title": "Name",
+            "type": "string"
+          },
+          "section": {
+            "enum": [
+              "expense",
+              "income"
+            ],
+            "title": "Section",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "section"
+        ],
+        "title": "ExpenseCategoryCreate",
+        "type": "object"
+      },
+      "ExpenseCategoryRename": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 200,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "ExpenseCategoryRename",
+        "type": "object"
+      },
+      "ExpenseCategoryRow": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "section": {
+            "enum": [
+              "expense",
+              "income"
+            ],
+            "title": "Section",
+            "type": "string"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "used": {
+            "title": "Used",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "name",
+          "section",
+          "used"
+        ],
+        "title": "ExpenseCategoryRow",
+        "type": "object"
+      },
+      "ExpenseChangeRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "amount_cents": {
+            "title": "Amount Cents",
+            "type": "integer"
+          },
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "new_name": {
+            "default": "",
+            "maxLength": 60,
+            "title": "New Name",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Note",
+            "type": "string"
+          },
+          "paid_by": {
+            "anyOf": [
+              {
+                "enum": [
+                  "check",
+                  "bank",
+                  "card",
+                  "cash"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid By"
+          },
+          "section": {
+            "enum": [
+              "expense",
+              "income"
+            ],
+            "title": "Section",
+            "type": "string"
+          },
+          "slug": {
+            "default": "",
+            "maxLength": 60,
+            "title": "Slug",
+            "type": "string"
+          },
+          "version": {
+            "maxLength": 40,
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "section",
+          "day",
+          "amount_cents",
+          "version"
+        ],
+        "title": "ExpenseChangeRequest",
+        "type": "object"
+      },
+      "ExpenseOption": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "section": {
+            "enum": [
+              "expense",
+              "income"
+            ],
+            "title": "Section",
+            "type": "string"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          }
+        },
+        "required": [
+          "slug",
+          "name",
+          "section"
+        ],
+        "title": "ExpenseOption",
+        "type": "object"
+      },
+      "ExpenseRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "amount_cents": {
+            "title": "Amount Cents",
+            "type": "integer"
+          },
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "new_name": {
+            "default": "",
+            "maxLength": 60,
+            "title": "New Name",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Note",
+            "type": "string"
+          },
+          "paid_by": {
+            "anyOf": [
+              {
+                "enum": [
+                  "check",
+                  "bank",
+                  "card",
+                  "cash"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid By"
+          },
+          "section": {
+            "enum": [
+              "expense",
+              "income"
+            ],
+            "title": "Section",
+            "type": "string"
+          },
+          "slug": {
+            "default": "",
+            "maxLength": 60,
+            "title": "Slug",
+            "type": "string"
+          }
+        },
+        "required": [
+          "section",
+          "day",
+          "amount_cents"
+        ],
+        "title": "ExpenseRequest",
+        "type": "object"
+      },
+      "ExpenseRow": {
+        "additionalProperties": false,
+        "properties": {
+          "amount_cents": {
+            "title": "Amount Cents",
+            "type": "integer"
+          },
+          "day": {
+            "title": "Day",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "paid_by": {
+            "anyOf": [
+              {
+                "enum": [
+                  "check",
+                  "bank",
+                  "card",
+                  "cash"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid By"
+          },
+          "section": {
+            "enum": [
+              "expense",
+              "income"
+            ],
+            "title": "Section",
+            "type": "string"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "day",
+          "section",
+          "slug",
+          "name",
+          "amount_cents",
+          "paid_by",
+          "note",
+          "version"
+        ],
+        "title": "ExpenseRow",
+        "type": "object"
+      },
+      "ExpensesResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/ExpenseOption"
+            },
+            "title": "Options",
+            "type": "array"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ExpenseRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "rows",
+          "options"
+        ],
+        "title": "ExpensesResponse",
+        "type": "object"
+      },
       "FeesVsTaxResponse": {
         "additionalProperties": false,
         "properties": {
@@ -12952,6 +13147,10 @@
             "title": "Code",
             "type": "string"
           },
+          "has_figures": {
+            "title": "Has Figures",
+            "type": "boolean"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -12979,6 +13178,7 @@
           "name",
           "kind",
           "blend",
+          "has_figures",
           "in_use"
         ],
         "title": "FuelBookGrade",
@@ -13652,7 +13852,6 @@
             "type": "integer"
           },
           "grade_id": {
-            "minimum": 1.0,
             "title": "Grade Id",
             "type": "integer"
           },
@@ -15210,6 +15409,10 @@
             "title": "Description",
             "type": "string"
           },
+          "discount": {
+            "title": "Discount",
+            "type": "number"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -15232,6 +15435,17 @@
               }
             ],
             "title": "Item Case Cost"
+          },
+          "item_case_discount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Case Discount"
           },
           "item_case_size": {
             "anyOf": [
@@ -15266,9 +15480,42 @@
             ],
             "title": "Item Id"
           },
+          "item_margin_goal": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Margin Goal"
+          },
           "item_name": {
             "title": "Item Name",
             "type": "string"
+          },
+          "item_pack_of_item_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Pack Of Item Id"
+          },
+          "item_pack_units": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Pack Units"
           },
           "item_pos_code": {
             "title": "Item Pos Code",
@@ -15284,6 +15531,21 @@
               }
             ],
             "title": "Item Price"
+          },
+          "item_price_group_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Price Group Id"
+          },
+          "item_price_group_name": {
+            "title": "Item Price Group Name",
+            "type": "string"
           },
           "line_total": {
             "title": "Line Total",
@@ -15319,6 +15581,10 @@
             "title": "Quantity",
             "type": "number"
           },
+          "store_use": {
+            "title": "Store Use",
+            "type": "boolean"
+          },
           "unit_cost": {
             "title": "Unit Cost",
             "type": "number"
@@ -15342,8 +15608,14 @@
           "item_pos_code",
           "item_case_size",
           "item_case_cost",
+          "item_case_discount",
           "item_cost",
           "item_price",
+          "item_margin_goal",
+          "item_pack_of_item_id",
+          "item_pack_units",
+          "item_price_group_id",
+          "item_price_group_name",
           "description",
           "new_code",
           "new_department_id",
@@ -15351,9 +15623,11 @@
           "buy_unit",
           "units_per_case",
           "is_return",
+          "store_use",
           "in_stock",
           "quantity",
           "unit_cost",
+          "discount",
           "line_total"
         ],
         "title": "InvoiceLineRow",
@@ -15376,6 +15650,13 @@
             "maxLength": 160,
             "title": "Description",
             "type": "string"
+          },
+          "discount": {
+            "default": 0,
+            "maximum": 10000000.0,
+            "minimum": 0.0,
+            "title": "Discount",
+            "type": "number"
           },
           "is_return": {
             "default": false,
@@ -15445,6 +15726,11 @@
             "minimum": 0.001,
             "title": "Quantity",
             "type": "number"
+          },
+          "store_use": {
+            "default": false,
+            "title": "Store Use",
+            "type": "boolean"
           },
           "unit_cost": {
             "default": 0,
@@ -15516,6 +15802,14 @@
             "title": "Items Cost Updated",
             "type": "integer"
           },
+          "prices_at_register": {
+            "title": "Prices At Register",
+            "type": "integer"
+          },
+          "prices_changed": {
+            "title": "Prices Changed",
+            "type": "integer"
+          },
           "prices_to_check": {
             "title": "Prices To Check",
             "type": "integer"
@@ -15529,7 +15823,9 @@
           "invoice",
           "verified_now",
           "items_cost_updated",
-          "prices_to_check"
+          "prices_to_check",
+          "prices_changed",
+          "prices_at_register"
         ],
         "title": "InvoiceResponse",
         "type": "object"
@@ -16117,7 +16413,7 @@
       },
       "ItemChangeRow": {
         "additionalProperties": false,
-        "description": "What an item's price and cost were from ``changed_at`` on.",
+        "description": "What an item's price and cost were from then on. ``changed_at`` is\nin UTC; a price the register brought has ``sold_at`` too, the sale's\nown time as the register wrote it, and that is the one shown.",
         "properties": {
           "changed_at": {
             "title": "Changed At",
@@ -16134,6 +16430,17 @@
           "price": {
             "title": "Price",
             "type": "number"
+          },
+          "sold_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sold At"
           },
           "source": {
             "enum": [
@@ -16156,12 +16463,352 @@
         "required": [
           "id",
           "changed_at",
+          "sold_at",
           "price",
           "cost",
           "source",
           "user_name"
         ],
         "title": "ItemChangeRow",
+        "type": "object"
+      },
+      "ItemCreateRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "case_cost": {
+            "anyOf": [
+              {
+                "maximum": 10000000000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case Cost"
+          },
+          "case_discount": {
+            "anyOf": [
+              {
+                "maximum": 10000000000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case Discount"
+          },
+          "case_rebate": {
+            "anyOf": [
+              {
+                "maximum": 10000000000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case Rebate"
+          },
+          "case_size": {
+            "anyOf": [
+              {
+                "maximum": 1000000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case Size"
+          },
+          "category_id": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Id"
+          },
+          "cost": {
+            "default": 0,
+            "maximum": 10000000000.0,
+            "minimum": 0.0,
+            "title": "Cost",
+            "type": "number"
+          },
+          "department_id": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Department Id"
+          },
+          "in_stock": {
+            "anyOf": [
+              {
+                "maximum": 10000000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "In Stock"
+          },
+          "is_discountable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Discountable"
+          },
+          "is_ebt": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Ebt"
+          },
+          "is_for_sale": {
+            "default": true,
+            "title": "Is For Sale",
+            "type": "boolean"
+          },
+          "is_taxable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Taxable"
+          },
+          "item_number": {
+            "default": "",
+            "maxLength": 40,
+            "title": "Item Number",
+            "type": "string"
+          },
+          "linked_item_id": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Linked Item Id"
+          },
+          "margin_goal": {
+            "anyOf": [
+              {
+                "exclusiveMaximum": 100.0,
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Margin Goal"
+          },
+          "min_age": {
+            "anyOf": [
+              {
+                "maximum": 99.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Age"
+          },
+          "nacs_code": {
+            "anyOf": [
+              {
+                "maxLength": 10,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nacs Code"
+          },
+          "name": {
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "pack_of_item_id": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pack Of Item Id"
+          },
+          "pack_units": {
+            "anyOf": [
+              {
+                "maximum": 100000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pack Units"
+          },
+          "pos_code": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Pos Code",
+            "type": "string"
+          },
+          "price": {
+            "default": 0,
+            "maximum": 10000000000.0,
+            "minimum": 0.0,
+            "title": "Price",
+            "type": "number"
+          },
+          "price_group_id": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Group Id"
+          },
+          "price_required": {
+            "default": false,
+            "title": "Price Required",
+            "type": "boolean"
+          },
+          "price_whole_group": {
+            "default": false,
+            "title": "Price Whole Group",
+            "type": "boolean"
+          },
+          "quantity_allowed": {
+            "default": true,
+            "title": "Quantity Allowed",
+            "type": "boolean"
+          },
+          "quantity_required": {
+            "default": false,
+            "title": "Quantity Required",
+            "type": "boolean"
+          },
+          "receipt_name": {
+            "default": "",
+            "maxLength": 160,
+            "title": "Receipt Name",
+            "type": "string"
+          },
+          "return_price": {
+            "anyOf": [
+              {
+                "maximum": 10000000000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Return Price"
+          },
+          "size": {
+            "default": "",
+            "maxLength": 40,
+            "title": "Size",
+            "type": "string"
+          },
+          "stock_min": {
+            "anyOf": [
+              {
+                "maximum": 1000000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stock Min"
+          },
+          "unit_of_measure": {
+            "default": "each",
+            "enum": [
+              "each",
+              "pound",
+              "ounce",
+              "gallon",
+              "liter"
+            ],
+            "title": "Unit Of Measure",
+            "type": "string"
+          },
+          "vendor_id": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vendor Id"
+          }
+        },
+        "required": [
+          "pos_code",
+          "name"
+        ],
+        "title": "ItemCreateRequest",
         "type": "object"
       },
       "ItemListResponse": {
@@ -17182,333 +17829,6 @@
           }
         },
         "title": "ItemUpdateRequest",
-        "type": "object"
-      },
-      "ItemWriteRequest": {
-        "additionalProperties": false,
-        "description": "An item, as Gilbarco's Item Maintenance asks it, plus what the\nstore buys it for. A field that follows the department is null.",
-        "properties": {
-          "case_cost": {
-            "anyOf": [
-              {
-                "maximum": 10000000000.0,
-                "minimum": 0.0,
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Case Cost"
-          },
-          "case_discount": {
-            "anyOf": [
-              {
-                "maximum": 10000000000.0,
-                "minimum": 0.0,
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Case Discount"
-          },
-          "case_rebate": {
-            "anyOf": [
-              {
-                "maximum": 10000000000.0,
-                "minimum": 0.0,
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Case Rebate"
-          },
-          "case_size": {
-            "anyOf": [
-              {
-                "maximum": 1000000.0,
-                "minimum": 1.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Case Size"
-          },
-          "category_id": {
-            "anyOf": [
-              {
-                "minimum": 1.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Category Id"
-          },
-          "cost": {
-            "default": 0,
-            "maximum": 10000000000.0,
-            "minimum": 0.0,
-            "title": "Cost",
-            "type": "number"
-          },
-          "department_id": {
-            "anyOf": [
-              {
-                "minimum": 1.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Department Id"
-          },
-          "is_discountable": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Is Discountable"
-          },
-          "is_ebt": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Is Ebt"
-          },
-          "is_for_sale": {
-            "default": true,
-            "title": "Is For Sale",
-            "type": "boolean"
-          },
-          "is_taxable": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Is Taxable"
-          },
-          "item_number": {
-            "default": "",
-            "maxLength": 40,
-            "title": "Item Number",
-            "type": "string"
-          },
-          "linked_item_id": {
-            "anyOf": [
-              {
-                "minimum": 1.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Linked Item Id"
-          },
-          "margin_goal": {
-            "anyOf": [
-              {
-                "exclusiveMaximum": 100.0,
-                "exclusiveMinimum": 0.0,
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Margin Goal"
-          },
-          "min_age": {
-            "anyOf": [
-              {
-                "maximum": 99.0,
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Min Age"
-          },
-          "nacs_code": {
-            "anyOf": [
-              {
-                "maxLength": 10,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Nacs Code"
-          },
-          "name": {
-            "maxLength": 160,
-            "minLength": 1,
-            "title": "Name",
-            "type": "string"
-          },
-          "pack_of_item_id": {
-            "anyOf": [
-              {
-                "minimum": 1.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Pack Of Item Id"
-          },
-          "pack_units": {
-            "anyOf": [
-              {
-                "maximum": 100000.0,
-                "minimum": 1.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Pack Units"
-          },
-          "pos_code": {
-            "maxLength": 100,
-            "minLength": 1,
-            "title": "Pos Code",
-            "type": "string"
-          },
-          "price": {
-            "default": 0,
-            "maximum": 10000000000.0,
-            "minimum": 0.0,
-            "title": "Price",
-            "type": "number"
-          },
-          "price_group_id": {
-            "anyOf": [
-              {
-                "minimum": 1.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Price Group Id"
-          },
-          "price_required": {
-            "default": false,
-            "title": "Price Required",
-            "type": "boolean"
-          },
-          "price_whole_group": {
-            "default": false,
-            "title": "Price Whole Group",
-            "type": "boolean"
-          },
-          "quantity_allowed": {
-            "default": true,
-            "title": "Quantity Allowed",
-            "type": "boolean"
-          },
-          "quantity_required": {
-            "default": false,
-            "title": "Quantity Required",
-            "type": "boolean"
-          },
-          "receipt_name": {
-            "default": "",
-            "maxLength": 160,
-            "title": "Receipt Name",
-            "type": "string"
-          },
-          "return_price": {
-            "anyOf": [
-              {
-                "maximum": 10000000000.0,
-                "minimum": 0.0,
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Return Price"
-          },
-          "size": {
-            "default": "",
-            "maxLength": 40,
-            "title": "Size",
-            "type": "string"
-          },
-          "stock_min": {
-            "anyOf": [
-              {
-                "maximum": 1000000.0,
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Stock Min"
-          },
-          "unit_of_measure": {
-            "default": "each",
-            "enum": [
-              "each",
-              "pound",
-              "ounce",
-              "gallon",
-              "liter"
-            ],
-            "title": "Unit Of Measure",
-            "type": "string"
-          },
-          "vendor_id": {
-            "anyOf": [
-              {
-                "minimum": 1.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Vendor Id"
-          }
-        },
-        "required": [
-          "pos_code",
-          "name"
-        ],
-        "title": "ItemWriteRequest",
         "type": "object"
       },
       "LineItemCreateRequest": {
@@ -21155,7 +21475,6 @@
           "book": {
             "enum": [
               "msb",
-              "store",
               ""
             ],
             "title": "Book",
@@ -23986,102 +24305,6 @@
         "title": "RegisterActivityBlock",
         "type": "object"
       },
-      "RegisterCloseRow": {
-        "additionalProperties": false,
-        "properties": {
-          "card_total": {
-            "title": "Card Total",
-            "type": "number"
-          },
-          "cash_counted": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cash Counted"
-          },
-          "cash_total": {
-            "title": "Cash Total",
-            "type": "number"
-          },
-          "department_sales": {
-            "items": {
-              "$ref": "#/components/schemas/DepartmentSaleRow"
-            },
-            "title": "Department Sales",
-            "type": "array"
-          },
-          "gross_sales": {
-            "title": "Gross Sales",
-            "type": "number"
-          },
-          "id": {
-            "title": "Id",
-            "type": "integer"
-          },
-          "notes": {
-            "title": "Notes",
-            "type": "string"
-          },
-          "other_total": {
-            "title": "Other Total",
-            "type": "number"
-          },
-          "over_short": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Over Short"
-          },
-          "register_label": {
-            "title": "Register Label",
-            "type": "string"
-          },
-          "sales_tax": {
-            "title": "Sales Tax",
-            "type": "number"
-          },
-          "shift_label": {
-            "title": "Shift Label",
-            "type": "string"
-          },
-          "source": {
-            "title": "Source",
-            "type": "string"
-          },
-          "tender_variance": {
-            "title": "Tender Variance",
-            "type": "number"
-          }
-        },
-        "required": [
-          "id",
-          "register_label",
-          "shift_label",
-          "gross_sales",
-          "sales_tax",
-          "cash_total",
-          "card_total",
-          "other_total",
-          "cash_counted",
-          "over_short",
-          "tender_variance",
-          "notes",
-          "source",
-          "department_sales"
-        ],
-        "title": "RegisterCloseRow",
-        "type": "object"
-      },
       "RegisterItemRow": {
         "additionalProperties": false,
         "description": "What the register's newest sale says of a code.",
@@ -24338,13 +24561,16 @@
       "RetailPLChecks": {
         "additionalProperties": false,
         "properties": {
-          "bank_on_monthly": {
-            "title": "Bank On Monthly",
-            "type": "boolean"
-          },
           "bank_rows_without_category": {
             "title": "Bank Rows Without Category",
             "type": "integer"
+          },
+          "cash_days_differ": {
+            "items": {
+              "$ref": "#/components/schemas/RetailPLDayAmount"
+            },
+            "title": "Cash Days Differ",
+            "type": "array"
           },
           "days_not_closed": {
             "items": {
@@ -24414,10 +24640,10 @@
           "fuel_below_empty",
           "fuel_big_sticks",
           "fuel_sold_missing",
+          "cash_days_differ",
           "fuel_not_set_up",
           "pass_through_in_sales",
           "no_goods_cost",
-          "bank_on_monthly",
           "bank_rows_without_category"
         ],
         "title": "RetailPLChecks",
@@ -24450,115 +24676,6 @@
           "amount_cents"
         ],
         "title": "RetailPLDayAmount",
-        "type": "object"
-      },
-      "RetailPLEntriesResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "options": {
-            "items": {
-              "$ref": "#/components/schemas/RetailPLOption"
-            },
-            "title": "Options",
-            "type": "array"
-          },
-          "rows": {
-            "items": {
-              "$ref": "#/components/schemas/RetailPLEntryRow"
-            },
-            "title": "Rows",
-            "type": "array"
-          }
-        },
-        "required": [
-          "rows",
-          "options"
-        ],
-        "title": "RetailPLEntriesResponse",
-        "type": "object"
-      },
-      "RetailPLEntryRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "amount_cents": {
-            "title": "Amount Cents",
-            "type": "integer"
-          },
-          "day": {
-            "format": "date",
-            "title": "Day",
-            "type": "string"
-          },
-          "new_name": {
-            "anyOf": [
-              {
-                "maxLength": 60,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "New Name"
-          },
-          "note": {
-            "default": "",
-            "maxLength": 200,
-            "title": "Note",
-            "type": "string"
-          },
-          "slug": {
-            "maxLength": 60,
-            "minLength": 1,
-            "title": "Slug",
-            "type": "string"
-          }
-        },
-        "required": [
-          "day",
-          "slug",
-          "amount_cents"
-        ],
-        "title": "RetailPLEntryRequest",
-        "type": "object"
-      },
-      "RetailPLEntryRow": {
-        "additionalProperties": false,
-        "properties": {
-          "amount_cents": {
-            "title": "Amount Cents",
-            "type": "integer"
-          },
-          "day": {
-            "title": "Day",
-            "type": "string"
-          },
-          "id": {
-            "title": "Id",
-            "type": "integer"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "note": {
-            "title": "Note",
-            "type": "string"
-          },
-          "slug": {
-            "title": "Slug",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "day",
-          "slug",
-          "name",
-          "amount_cents",
-          "note"
-        ],
-        "title": "RetailPLEntryRow",
         "type": "object"
       },
       "RetailPLFigureRequest": {
@@ -24739,7 +24856,10 @@
               "paid_from_register",
               "to_verify",
               "changed",
-              "real_commission"
+              "real_commission",
+              "money_services",
+              "monthly_pl",
+              "no_name"
             ],
             "title": "Reason",
             "type": "string"
@@ -24826,36 +24946,6 @@
           "name"
         ],
         "title": "RetailPLNamedLine",
-        "type": "object"
-      },
-      "RetailPLOption": {
-        "additionalProperties": false,
-        "properties": {
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "section": {
-            "enum": [
-              "cost",
-              "fuel",
-              "income",
-              "expense"
-            ],
-            "title": "Section",
-            "type": "string"
-          },
-          "slug": {
-            "title": "Slug",
-            "type": "string"
-          }
-        },
-        "required": [
-          "slug",
-          "name",
-          "section"
-        ],
-        "title": "RetailPLOption",
         "type": "object"
       },
       "RetailPLResponse": {
@@ -26297,6 +26387,75 @@
         "title": "ScanLookupResponse",
         "type": "object"
       },
+      "ScanLookupsRequest": {
+        "additionalProperties": false,
+        "description": "Everything that was scanned for one invoice, asked in one go.",
+        "properties": {
+          "codes": {
+            "items": {
+              "$ref": "#/components/schemas/ScannedCode"
+            },
+            "maxItems": 1000,
+            "minItems": 1,
+            "title": "Codes",
+            "type": "array"
+          },
+          "vendor_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vendor Id"
+          }
+        },
+        "required": [
+          "codes"
+        ],
+        "title": "ScanLookupsRequest",
+        "type": "object"
+      },
+      "ScanLookupsResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "found": {
+            "items": {
+              "$ref": "#/components/schemas/ScanLookupResponse"
+            },
+            "title": "Found",
+            "type": "array"
+          }
+        },
+        "required": [
+          "found"
+        ],
+        "title": "ScanLookupsResponse",
+        "type": "object"
+      },
+      "ScannedCode": {
+        "additionalProperties": false,
+        "properties": {
+          "by_hand": {
+            "default": false,
+            "title": "By Hand",
+            "type": "boolean"
+          },
+          "code": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "title": "ScannedCode",
+        "type": "object"
+      },
       "SectionTotalsResponse": {
         "additionalProperties": false,
         "properties": {
@@ -27619,6 +27778,83 @@
         "title": "StarterTypesResponse",
         "type": "object"
       },
+      "StartingCategoriesAdded": {
+        "additionalProperties": false,
+        "properties": {
+          "added": {
+            "title": "Added",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "added"
+        ],
+        "title": "StartingCategoriesAdded",
+        "type": "object"
+      },
+      "StartingCategoriesRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "names": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 200,
+            "title": "Names",
+            "type": "array"
+          }
+        },
+        "required": [
+          "names"
+        ],
+        "title": "StartingCategoriesRequest",
+        "type": "object"
+      },
+      "StartingCategoriesResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/StartingCategoryRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "rows"
+        ],
+        "title": "StartingCategoriesResponse",
+        "type": "object"
+      },
+      "StartingCategoryRow": {
+        "additionalProperties": false,
+        "properties": {
+          "have": {
+            "title": "Have",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "section": {
+            "enum": [
+              "expense",
+              "income"
+            ],
+            "title": "Section",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "section",
+          "have"
+        ],
+        "title": "StartingCategoryRow",
+        "type": "object"
+      },
       "StatusOkResponse": {
         "additionalProperties": false,
         "description": "Password change / forgot / reset: always ``{\"status\": \"ok\"}``\n(forgot-password never reveals whether an account exists).",
@@ -27877,10 +28113,6 @@
             "title": "Effect",
             "type": "integer"
           },
-          "is_active": {
-            "title": "Is Active",
-            "type": "boolean"
-          },
           "last_amount_cents": {
             "anyOf": [
               {
@@ -27950,7 +28182,6 @@
           "name",
           "pos_codes",
           "department_type",
-          "is_active",
           "line",
           "effect",
           "default_line",
@@ -28221,6 +28452,31 @@
         "title": "StoreBookCardBrandList",
         "type": "object"
       },
+      "StoreBookCashInvoices": {
+        "additionalProperties": false,
+        "description": "The vendor invoices paid from the register's cash that day, and\nthe box they stand under: Cash purchases, or the deleted field that\nis that line on this day.",
+        "properties": {
+          "cents": {
+            "title": "Cents",
+            "type": "integer"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "line": {
+            "title": "Line",
+            "type": "string"
+          }
+        },
+        "required": [
+          "cents",
+          "count",
+          "line"
+        ],
+        "title": "StoreBookCashInvoices",
+        "type": "object"
+      },
       "StoreBookColumnSpec": {
         "additionalProperties": false,
         "properties": {
@@ -28252,6 +28508,16 @@
         "additionalProperties": false,
         "description": "One day's sheet.\n\n`values` is keyed by field key; `originals` holds\nonly the fields an import supplied, so the SPA renders the\nregister's figure exactly where there is one. `register_day` is null\nfor a store without the register feed.",
         "properties": {
+          "cash_invoices": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StoreBookCashInvoices"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "counts": {
             "additionalProperties": {
               "type": "number"
@@ -28350,7 +28616,8 @@
           "locked_at",
           "layout",
           "register_day",
-          "previous_closing"
+          "previous_closing",
+          "cash_invoices"
         ],
         "title": "StoreBookDayResponse",
         "type": "object"
@@ -28498,7 +28765,7 @@
       },
       "StoreBookLineRow": {
         "additionalProperties": false,
-        "description": "One line of the store's daily book on the setup page.\n\n`key` is a built-in line's key or `line:<id>` for one the store\nadded (`custom`). `section` is the sheet section it sits in\n(`store_lines` for the store's own). A hidden line is off the day\npage unless a day holds money or a register figure on it, and the\nregister never fills a built-in line that is off.\n`in_use` says whether the store's own line can still be deleted\n(always true for a built-in one). `always_on`: it cannot be\nswitched off. `in_total` false: shown, never added into its\ncolumn. `type_key`: the department type the line was made for;\n`type_payout`: it is that type's payout line (its negative\ndepartments).\n\nThe chart of accounts: `code` is what a formula names the line by\n(a built-in line's key in capitals), `category` what kind of money\nit holds, `source` where its figure comes from (`entry`: typed or\nits departments; `formula`; `carry`: `carry_from`'s figure on the\nday before). `used_by` names a line whose formula uses this one\n(then it cannot be deleted or lose its code). Column `hidden` is on\nno column of the cash count.",
+        "description": "One line of the store's daily book on the setup page.\n\n`key` is a built-in line's key or `line:<id>` for one the store\nadded (`custom`). `section` is the sheet section it sits in\n(`store_lines` for the store's own). `hidden`: a built-in line that\nis off (the register never fills it), or one of the store's own that\nwas deleted; a day that holds money or a register figure on it still\nshows it. `in_use`: a day has money or a register figure on the\nstore's own line (always true for a built-in one). `always_on`: it\ncannot be switched off. `in_total` false: shown, never added into its\ncolumn. `type_key`: the department type the line was made for;\n`type_payout`: it is that type's payout line (its negative\ndepartments).\n\nThe chart of accounts: `code` is what a formula names the line by\n(a built-in line's key in capitals), `category` what kind of money\nit holds, `source` where its figure comes from (`entry`: typed or\nits departments; `formula`; `carry`: `carry_from`'s figure on the\nday before). `used_by` names a line whose formula uses this one\n(then it cannot be deleted or lose its code). Column `hidden` is on\nno column of the cash count.",
         "properties": {
           "always_on": {
             "title": "Always On",
@@ -28641,7 +28908,7 @@
       },
       "StoreBookLineUpdateRequest": {
         "additionalProperties": false,
-        "description": "Change the store's own line (name and account), or hide / show\nany line. A field left out is left alone.",
+        "description": "Change the store's own line (name and account), or switch a\nbuilt-in one off or on (`hidden`; false on a deleted line of the\nstore's own brings it back, true on one is refused). A field left out\nis left alone.",
         "properties": {
           "carry_from": {
             "anyOf": [
@@ -29029,7 +29296,7 @@
       },
       "StoreBookRegisterDay": {
         "additionalProperties": false,
-        "description": "The register's day close for this day, for a store that has\nthe register feed switched on.\n\n`pending` means the register holds figures this sheet has not\ntaken yet; the page takes them (POST \u2026/register) when the person\nmay edit and the day is open. Times are naive UTC like every API\ntimestamp; `period_*` are the register's own clock read in the\nstore's zone.",
+        "description": "The register's day close for this day, for a store that has\nthe register feed switched on.\n\n`pending` means the register holds figures this sheet has not\ntaken yet; the page takes them (POST \u2026/register) when the person\nmay edit and the day is open. `received_at` is naive UTC like every\nAPI timestamp; `period_*` are the register's own clock, as written.",
         "properties": {
           "card_brands": {
             "items": {
@@ -29260,7 +29527,7 @@
       },
       "StoreBookSheetLine": {
         "additionalProperties": false,
-        "description": "A line with what the register puts on it: the departments\n(their discounts and refunds too) and its own totals.",
+        "description": "A line with what the register puts on it: the departments\n(their discounts and refunds too), the payment types and its own\ntotals. Named, because a line of the store's own with one of them on\nit is not deleted.",
         "properties": {
           "always_on": {
             "title": "Always On",
@@ -29346,6 +29613,13 @@
             "title": "Name",
             "type": "string"
           },
+          "payment_types": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Payment Types",
+            "type": "array"
+          },
           "register_fills": {
             "title": "Register Fills",
             "type": "boolean"
@@ -29409,6 +29683,7 @@
           "carry_from",
           "used_by",
           "departments",
+          "payment_types",
           "register_fills"
         ],
         "title": "StoreBookSheetLine",
@@ -29446,7 +29721,7 @@
       },
       "StoreBookUpdateRequest": {
         "additionalProperties": false,
-        "description": "Partial update \u2014 only the fields the operator touched.\n\nUnknown keys are rejected by the Service rather than dropped\nhere, so a typo surfaces as an error instead of a save that\nsilently discarded a number.\n\n``null`` = the box was left empty: it takes the register's figure\nwhen there is one (owner, 2026-12-24). 0 is a number a person typed.",
+        "description": "Partial update \u2014 only the fields the operator touched.\n\nUnknown keys are rejected by the Service rather than dropped\nhere, so a typo surfaces as an error instead of a save that\nsilently discarded a number.\n\n``null`` = the box was left empty: it takes the register's figure\nwhen there is one (owner, 2026-12-24), Cash purchases the vendors'\ncash invoices too. 0 is a number a person typed.",
         "properties": {
           "counts": {
             "anyOf": [
@@ -34151,6 +34426,153 @@
         "title": "TimeClockStatusResponse",
         "type": "object"
       },
+      "TodayTransferRow": {
+        "additionalProperties": false,
+        "properties": {
+          "company": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company"
+          },
+          "confirm_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirm Number"
+          },
+          "country": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Country"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "fee": {
+            "title": "Fee",
+            "type": "number"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "payment_method": {
+            "title": "Payment Method",
+            "type": "string"
+          },
+          "recipient_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recipient Name"
+          },
+          "send_amount": {
+            "title": "Send Amount",
+            "type": "number"
+          },
+          "sender_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sender Name"
+          },
+          "service_type": {
+            "title": "Service Type",
+            "type": "string"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          }
+        },
+        "required": [
+          "id",
+          "created_at",
+          "sender_name",
+          "company",
+          "service_type",
+          "payment_method",
+          "send_amount",
+          "fee",
+          "recipient_name",
+          "country",
+          "confirm_number",
+          "status"
+        ],
+        "title": "TodayTransferRow",
+        "type": "object"
+      },
+      "TodayTransferTotals": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "fees": {
+            "title": "Fees",
+            "type": "number"
+          },
+          "paid_out": {
+            "title": "Paid Out",
+            "type": "number"
+          },
+          "sent": {
+            "title": "Sent",
+            "type": "number"
+          }
+        },
+        "required": [
+          "sent",
+          "paid_out",
+          "fees",
+          "count"
+        ],
+        "title": "TodayTransferTotals",
+        "type": "object"
+      },
       "TopCustomersResponse": {
         "additionalProperties": false,
         "properties": {
@@ -37746,7 +38168,7 @@
     },
     "/admin/tax-export.zip": {
       "get": {
-        "description": "Bundle a calendar year of store data into a ZIP and stream\nthe bytes.\n\nAdmin / owner / superadmin only \u2014 cashiers see the year picker\nin the UI but the download itself is gated server-side too.\nStore scope comes from the JWT, never a query param, so a\ncashier swapping the URL can't pivot to another store.\n\nMemory-bound \u2014 the ZIP is built in a ``BytesIO`` and returned\nin one shot. Operators export once a year, so the simpler\nin-memory path is fine; a streaming generator would only pay\noff on multi-GB packs.",
+        "description": "Bundle a calendar year of store data into a ZIP and stream\nthe bytes.\n\nWhoever holds Reports. Each business's files go with its module,\nand the Retail P&L in it with its own box, as its page does: a shop's\npack is nothing else, so there it asks for that box.\nStore scope comes from the JWT, never a query param, so a\ncashier swapping the URL can't pivot to another store.\n\nMemory-bound \u2014 the ZIP is built in a ``BytesIO`` and returned\nin one shot. Operators export once a year, so the simpler\nin-memory path is fine; a streaming generator would only pay\noff on multi-GB packs.",
         "operationId": "download_tax_pack_route_admin_tax_export_zip_get",
         "parameters": [
           {
@@ -37985,7 +38407,7 @@
         ]
       },
       "post": {
-        "description": "Admin back-fill: create a TimeClockEntry from scratch.\nUse case: cashier forgot to punch and the admin reconstructs\nthe shift from memory / camera footage / a paper sign-in.",
+        "description": "Admin back-fill: create a TimeClockEntry from scratch.\nUse case: cashier forgot to punch and the admin reconstructs\nthe shift from memory / camera footage / a paper sign-in. 409\nfor a second shift without an end for the same person.",
         "operationId": "admin_create_route_admin_timeclock_post",
         "parameters": [
           {
@@ -38946,7 +39368,7 @@
         ]
       },
       "put": {
-        "description": "Admin edit: replace timestamps / notes on an existing\nentry. Hours are recomputed. Field-level diff lands in the\naudit summary.",
+        "description": "Admin edit: replace timestamps / notes on an existing\nentry. Hours are recomputed. Field-level diff lands in the\naudit summary. 409 when it would leave the person with two\nopen shifts.",
         "operationId": "admin_update_route_admin_timeclock__entry_id__put",
         "parameters": [
           {
@@ -48045,7 +48467,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ItemWriteRequest"
+                "$ref": "#/components/schemas/ItemCreateRequest"
               }
             }
           },
@@ -49296,6 +49718,36 @@
             }
           },
           {
+            "description": "Typed, not scanned: it may be the vendor's own number for an item.",
+            "in": "query",
+            "name": "by_hand",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Typed, not scanned: it may be the vendor's own number for an item.",
+              "title": "By Hand",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "On an invoice of this vendor: a number typed by hand is theirs, not another vendor's.",
+            "in": "query",
+            "name": "vendor_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "On an invoice of this vendor: a number typed by hand is theirs, not another vendor's.",
+              "title": "Vendor Id"
+            }
+          },
+          {
             "in": "header",
             "name": "authorization",
             "required": false,
@@ -49351,6 +49803,79 @@
           }
         },
         "summary": "Lookup Product Route",
+        "tags": [
+          "catalog"
+        ]
+      },
+      "post": {
+        "operationId": "lookup_products_route_catalog_products_lookup_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScanLookupsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScanLookupsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Lookup Products Route",
         "tags": [
           "catalog"
         ]
@@ -54810,9 +55335,19 @@
     },
     "/dashboard/summary": {
       "get": {
-        "description": "The landing payload for /app/dashboard, chosen by box, never\nby the login's role name (owner, 2026-12-08): the store's\nnumbers (``dashboard_overview.read``) or \"my day\"\n(``dashboard.read``). Returns ``{view, ...payload}`` so the SPA\nrenders the matching panel without a second round-trip. Each\nsection inside is gated on its own box too.",
+        "description": "The store's Dashboard, the one page every login opens. Either of\nits boxes opens it (``dashboard.read``, today's work, or\n``dashboard_overview.read``, the store's numbers); each card inside\nasks its own (``_summary``), never the login's role name (owner,\n2026-12-08 and 2026-12-30). ``one`` is how today's page asks; a page\nopened before it existed does not (``_for_an_old_page``).",
         "operationId": "dashboard_summary_dashboard_summary_get",
         "parameters": [
+          {
+            "in": "query",
+            "name": "one",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "One",
+              "type": "boolean"
+            }
+          },
           {
             "in": "header",
             "name": "authorization",
@@ -54851,22 +55386,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "discriminator": {
-                    "mapping": {
-                      "day": "#/components/schemas/EmployeeDashboard",
-                      "overview": "#/components/schemas/AdminDashboard"
-                    },
-                    "propertyName": "view"
-                  },
-                  "oneOf": [
-                    {
-                      "$ref": "#/components/schemas/AdminDashboard"
-                    },
-                    {
-                      "$ref": "#/components/schemas/EmployeeDashboard"
-                    }
-                  ],
-                  "title": "Response 200 Dashboard Summary Dashboard Summary Get"
+                  "$ref": "#/components/schemas/DashboardSummaryResponse"
                 }
               }
             },
@@ -54886,82 +55406,6 @@
         "summary": "Dashboard Summary",
         "tags": [
           "dashboard"
-        ]
-      }
-    },
-    "/dayclose/day/{day}": {
-      "get": {
-        "operationId": "day_summary_route_dayclose_day__day__get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "day",
-            "required": true,
-            "schema": {
-              "maxLength": 10,
-              "minLength": 10,
-              "title": "Day",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DayCloseSummaryResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Day Summary Route",
-        "tags": [
-          "dayclose"
         ]
       }
     },
@@ -56429,6 +56873,753 @@
         ]
       }
     },
+    "/expenses": {
+      "get": {
+        "description": "What was typed for one month, newest first, and what an expense\ncan be for.",
+        "operationId": "expenses_route_expenses_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "month",
+            "required": true,
+            "schema": {
+              "maxLength": 7,
+              "title": "Month",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExpensesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Expenses Route",
+        "tags": [
+          "expenses"
+        ]
+      },
+      "post": {
+        "description": "Add an expense or other income: the rent, the light bill.",
+        "operationId": "add_expense_route_expenses_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExpenseRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Expense Route",
+        "tags": [
+          "expenses"
+        ]
+      }
+    },
+    "/expenses/categories": {
+      "get": {
+        "operationId": "categories_route_expenses_categories_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExpenseCategoriesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Categories Route",
+        "tags": [
+          "expenses"
+        ]
+      },
+      "post": {
+        "operationId": "add_category_route_expenses_categories_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExpenseCategoryCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Category Route",
+        "tags": [
+          "expenses"
+        ]
+      }
+    },
+    "/expenses/categories/{category_id}": {
+      "delete": {
+        "operationId": "delete_category_route_expenses_categories__category_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "category_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Category Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Category Route",
+        "tags": [
+          "expenses"
+        ]
+      },
+      "put": {
+        "operationId": "rename_category_route_expenses_categories__category_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "category_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Category Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExpenseCategoryRename"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Rename Category Route",
+        "tags": [
+          "expenses"
+        ]
+      }
+    },
+    "/expenses/starting-categories": {
+      "get": {
+        "description": "The superadmin's names for the store's kind of shop, to tick.",
+        "operationId": "starting_categories_route_expenses_starting_categories_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StartingCategoriesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Starting Categories Route",
+        "tags": [
+          "expenses"
+        ]
+      },
+      "post": {
+        "operationId": "add_starting_categories_route_expenses_starting_categories_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartingCategoriesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StartingCategoriesAdded"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Starting Categories Route",
+        "tags": [
+          "expenses"
+        ]
+      }
+    },
+    "/expenses/{entry_id}": {
+      "delete": {
+        "operationId": "delete_expense_route_expenses__entry_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entry_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Entry Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Expense Route",
+        "tags": [
+          "expenses"
+        ]
+      },
+      "put": {
+        "operationId": "change_expense_route_expenses__entry_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entry_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Entry Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExpenseChangeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change Expense Route",
+        "tags": [
+          "expenses"
+        ]
+      }
+    },
     "/feature-flags/{key}/stores/{store_id}": {
       "delete": {
         "description": "Clear a per-store override \u2014 the store reverts to what it\nwould have without one. 404 only when no override exists, so\nDELETE is idempotent for existing overrides.",
@@ -56908,7 +58099,7 @@
             "name": "grade_id",
             "required": true,
             "schema": {
-              "minimum": 1,
+              "minimum": -3,
               "title": "Grade Id",
               "type": "integer"
             }
@@ -56981,7 +58172,7 @@
             "name": "grade_id",
             "required": true,
             "schema": {
-              "minimum": 1,
+              "minimum": -3,
               "title": "Grade Id",
               "type": "integer"
             }
@@ -60746,17 +61937,6 @@
           },
           {
             "in": "query",
-            "name": "register_id",
-            "required": false,
-            "schema": {
-              "default": "",
-              "maxLength": 20,
-              "title": "Register Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
             "name": "voided_only",
             "required": false,
             "schema": {
@@ -63818,338 +64998,6 @@
         ]
       }
     },
-    "/retail-pl/entries": {
-      "get": {
-        "description": "What a person typed on these dates, newest first, and what an\namount can be for.",
-        "operationId": "entries_route_retail_pl_entries_get",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "from",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maxLength": 10,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "From"
-            }
-          },
-          {
-            "in": "query",
-            "name": "to",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maxLength": 10,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "To"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RetailPLEntriesResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Entries Route",
-        "tags": [
-          "retail-pl"
-        ]
-      },
-      "post": {
-        "description": "Type an amount on the statement: the rent, a fuel bill.",
-        "operationId": "add_entry_route_retail_pl_entries_post",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RetailPLEntryRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OkResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Add Entry Route",
-        "tags": [
-          "retail-pl"
-        ]
-      }
-    },
-    "/retail-pl/entries/{entry_id}": {
-      "delete": {
-        "operationId": "delete_entry_route_retail_pl_entries__entry_id__delete",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "entry_id",
-            "required": true,
-            "schema": {
-              "minimum": 1,
-              "title": "Entry Id",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OkResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Delete Entry Route",
-        "tags": [
-          "retail-pl"
-        ]
-      },
-      "put": {
-        "operationId": "change_entry_route_retail_pl_entries__entry_id__put",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "entry_id",
-            "required": true,
-            "schema": {
-              "minimum": 1,
-              "title": "Entry Id",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RetailPLEntryRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OkResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Change Entry Route",
-        "tags": [
-          "retail-pl"
-        ]
-      }
-    },
     "/retail-pl/figures": {
       "put": {
         "description": "Change a figure that filled itself, for one month; the store's\nown then counts. No amount goes back to the automatic one.",
@@ -66022,7 +66870,7 @@
     },
     "/storebook/lines": {
       "get": {
-        "description": "The Daily book's \"Add line\" and \"Edit lines\". For every store\nwith the Daily book, with a register or without one.",
+        "description": "Chart of accounts, Custom fields. For every store with the Daily\nbook, with a register or without one; the box is off for every store\nuntil the platform turns it on (owner, 2026-12-29).",
         "operationId": "storebook_lines_route_storebook_lines_get",
         "parameters": [
           {
@@ -66086,7 +66934,7 @@
         ]
       },
       "post": {
-        "description": "Add a line of the store's own to a column of its daily book.",
+        "description": "Add a line of the store's own to a column of its daily book. A\nname deleted there comes back as it was, with its days.",
         "operationId": "storebook_line_add_route_storebook_lines_post",
         "parameters": [
           {
@@ -66162,7 +67010,7 @@
     },
     "/storebook/lines/{key}": {
       "delete": {
-        "description": "Delete a line of the store's own that nothing uses yet. A line\nwith money, a register figure or a department on it is refused\n(409): hide it instead.",
+        "description": "Delete a line of the store's own. The days that have money on it\nkeep it. One a department or a payment type is on is refused (409),\nnaming them.",
         "operationId": "storebook_line_delete_route_storebook_lines__key__delete",
         "parameters": [
           {
@@ -66238,7 +67086,7 @@
         ]
       },
       "patch": {
-        "description": "Change the store's own line (name, code, category, column, in\nthe total, formula or carried figure), or hide / show any line. A\nformula that does not work out is a 422 saying why.",
+        "description": "Change the store's own line (name, code, category, column, in\nthe total, formula or carried figure), or switch a built-in one off\nor on. A formula that does not work out is a 422 saying why.",
         "operationId": "storebook_line_update_route_storebook_lines__key__patch",
         "parameters": [
           {

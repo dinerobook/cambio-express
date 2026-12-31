@@ -121,6 +121,14 @@ def matching_enabled(db: Session, store_id: int) -> bool:
     return opt_in_flag_enabled(db, store_id, FEATURE_FLAG)
 
 
+def _book_is_open(db: Session, store_id: int) -> bool:
+    """Whether the store keeps the money services' daily book. Without
+    money services what was typed there earlier is history: no bank row
+    is matched to it or asked about it."""
+    from api.Modules.BankSync.Services.categories import money_services_on
+    return money_services_on(db, store_id)
+
+
 def bank_check_number(description: str | None) -> int | None:
     """The check number a bank description carries ("CHECK 1042",
     "CHK #1042"), or None."""
@@ -273,6 +281,8 @@ class CandidateIndex:
               .order_by(DailyLineItem.report_date, DailyLineItem.id)
               .all()
         )
+        if self.lines and not _book_is_open(db, store_id):
+            self.lines = []
         self.matched = _matched_pairs(db, store_id)
         self.taken: set[int] = (
             _bank_added_line_ids(db, store_id) | {l for _, l in self.matched}
@@ -396,7 +406,7 @@ class TwinGuard:
             ).order_by(DailyLineItem.report_date, DailyLineItem.id)
             if int(cents or 0) in amounts
         ]
-        if not found:
+        if not found or not _book_is_open(db, store_id):
             # Most rows: no typed check has their amount, so the
             # store's match history is never read.
             return
@@ -872,16 +882,10 @@ def untagged_rows(
 
 
 def _pl_tagged() -> Any:
-    """SQL for a bank row the Monthly P&L sums by itself
+    """SQL for a bank row a P&L sums by itself
     (`categories.counts_on_pl`)."""
-    from api.Modules.BankSync.Services.categories import BANK_PL_CATEGORIES
-    from api.Modules.Monthly.Services.custom_categories import PREFIX
-
-    slug = BankTransaction.category_slug
-    return or_(
-        slug.in_(list(BANK_PL_CATEGORIES)), slug == "bank_charge",
-        slug.like("bank_charge_%"), slug.like(f"{PREFIX}%"),
-    )
+    from api.Modules.BankSync.Services.categories import pl_tags
+    return pl_tags()
 
 
 def ask_again(db: Session, line: DailyLineItem) -> BankTransaction | None:
@@ -1177,6 +1181,8 @@ def possible_doubles(db: Session, store_id: int) -> list[PossibleDouble]:
     kind and amount sits inside the window, then bank rows on a P&L
     line while a typed check of that amount does: probably the same
     money twice. Listed for a person to fix; nothing is deleted here."""
+    if not _book_is_open(db, store_id):
+        return []
     return _booked_doubles(db, store_id) + _pl_doubles(db, store_id)
 
 

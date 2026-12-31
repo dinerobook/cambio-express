@@ -8,8 +8,8 @@ itself with the first department of a type). So:
 
 * a type with no built-in line (anything but ``merchandise`` and
   ``fuel``) has no line until a person makes one on the Chart of
-  accounts: In or Out beside a department (``department_line``), a
-  ready-made line, or Add line;
+  accounts: In or Out beside a department (``department_line``), or
+  "Add field" under Custom fields, ready-made or typed;
 * a line made for a type (``StoreBookLine.type_key`` links the two) is
   in Sales or Tenders by the type's ``book_side``; the departments
   waiting for one land on it until the store puts them elsewhere. A

@@ -436,11 +436,11 @@ class TestReturnChecks:
                       status="recovered")
         assert "return_checks.pending" not in _kinds(client, admin)
 
-    def test_shown_even_with_a_stored_off(self, client, admin, on):
-        # Returned checks is permanent: an old stored off is ignored.
+    def test_follows_money_services(self, client, admin, on):
         _return_check(on, bounced_on=TODAY - timedelta(days=40))
-        _override(on, "module_check_cashing", False)
         assert "return_checks.pending" in _kinds(client, admin)
+        _override(on, "module_money_services", False)
+        assert "return_checks.pending" not in _kinds(client, admin)
 
     def test_employee_with_view_only_does_not_see_it(self, client, on):
         _return_check(on, bounced_on=TODAY - timedelta(days=40))
@@ -643,6 +643,25 @@ def _department_for(store_id, code, name="Snacks"):
         ))
         db.session.commit()
         return dept.id
+
+
+def test_one_switched_off_long_ago_holds_no_number(client, admin, on):
+    """Before 2026-12-10 a department was switched off, not deleted,
+    and kept its number: nobody sees it any more, so its number is
+    asked for, and setting it up settles it."""
+    from api.Modules.DayClose.Models import Department
+    _override(on, "module_day_close", True)
+    dept_id = _department_for(on, "7")
+    _sold_under(on, "7", day=TODAY - timedelta(days=1))
+    with db_session():
+        db.session.get(Department, dept_id).is_active = False
+        db.session.commit()
+    assert _item(client, admin, "departments.missing")["count"] == 1
+    r = client.post("/api/v2/dayclose/departments", headers=admin, json={
+        "name": "Snacks and chips", "department_type": "merchandise",
+        "pos_codes": ["7"]})
+    assert r.status_code in (200, 201), r.text
+    assert "departments.missing" not in _kinds(client, admin)
 
 
 class TestDepartmentsMissing:

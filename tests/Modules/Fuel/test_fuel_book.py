@@ -1,9 +1,9 @@
 """The fuel book: grades, the register's gallons and the day's book
 inventory and over / short.
 
-The figures are the shapes of real days read in the store's current
-back office (Regular / Plus / Super, Plus = 66% Regular + 34% Super):
-the same formula reproduced every one of them.
+The figures are invented, in the shape of days read in another back
+office (Regular / Plus / Super, Plus = 66% Regular + 34% Super): the
+same formula reproduced every one of those days.
 """
 from datetime import date, time, timedelta
 
@@ -17,6 +17,7 @@ from api.Modules.Fuel.Services import (
 )
 from api.Modules.PosImport.Models import PosFuelGradeMovement
 from tests._app import db, db_session
+from tests._fuel_grades import no_grades
 from tests._modules import give_admin_boxes, set_store_modules
 from tests.conftest import login_admin
 
@@ -55,7 +56,9 @@ def _fgm(store_id, day, sales, *, period=2, seq_start=1):
 
 
 def _grades(store_id):
-    """Regular and Super with a tank, Plus mixed 66 / 34."""
+    """Regular and Super with a tank, Plus mixed 66 / 34, each made by
+    a person."""
+    no_grades(store_id)
     regular = add_grade(db.session, store_id, code="001", name="Regular",
                         user_id=None)
     plus = add_grade(db.session, store_id, code="002", name="Plus",
@@ -86,12 +89,12 @@ def _stick(store_id, day, grade_id, gallons, inches=None, **kw):
 def test_the_register_adds_every_pump_of_a_grade_and_skips_shift_reports():
     with db_session():
         sid = _store("fuel-reg")
-        _fgm(sid, D25, {"001": [(300.114, 90_000), (208.0, 60_044)],
-                        "002": [(25.471, 8_503)]})
+        _fgm(sid, D25, {"001": [(300.375, 90_000), (212.0, 62_995)],
+                        "002": [(25.657, 8_465)]})
         # A shift report of the same day is not read twice.
         _fgm(sid, D25, {"001": [(50.0, 15_000)]}, period=1, seq_start=10)
         assert register_sales(db.session, sid, D25, D25) == {
-            D25: {"001": (508.114, 150_044), "002": (25.471, 8_503)},
+            D25: {"001": (512.375, 152_995), "002": (25.657, 8_465)},
         }
 
 
@@ -99,53 +102,53 @@ def test_the_register_adds_every_pump_of_a_grade_and_skips_shift_reports():
 
 
 def test_a_day_with_a_reading_the_day_before():
-    """11/25: Regular opened at 2,360 (11/24's stick), sold 508.114,
-    and Plus took 66% of its 25.471: books 1,835.075, stick 1,834."""
+    """11/25: Regular opened at 2,400 (11/24's stick), sold 512.375,
+    and Plus took 66% of its 25.657: books 1,870.691, stick 1,870."""
     with db_session():
         sid = _store("fuel-day")
         reg, plus, sup = _grades(sid)
-        _fgm(sid, D25, {"001": [(508.114, 151_044)],
-                        "002": [(25.471, 8_503)],
-                        "003": [(33.548, 12_744)]})
-        _stick(sid, D24, reg, 2360, 29.89)
-        _stick(sid, D24, sup, 1739, 52.72)
-        _stick(sid, D25, reg, 1834, 25.02)
-        _stick(sid, D25, sup, 1695, 51.71)
+        _fgm(sid, D25, {"001": [(512.375, 152_995)],
+                        "002": [(25.657, 8_465)],
+                        "003": [(34.126, 12_968)]})
+        _stick(sid, D24, reg, 2400, 30.25)
+        _stick(sid, D24, sup, 1750, 53.25)
+        _stick(sid, D25, reg, 1870, 25.25)
+        _stick(sid, D25, sup, 1705, 52.25)
 
         day = fuel_day(db.session, sid, D25)
         r = _line(day, reg)
         assert (r.opening_gallons, r.opening_inches, r.opening_estimated) == (
-            2360, 29.89, False,
+            2400, 30.25, False,
         )
-        assert r.sold_gallons == 508.114 and r.sold_amount_cents == 151_044
-        assert r.blend_out_gallons == 16.811
-        assert r.books_gallons == 1835.075
-        assert r.over_short_gallons == -1.075
+        assert r.sold_gallons == 512.375 and r.sold_amount_cents == 152_995
+        assert r.blend_out_gallons == 16.934
+        assert r.books_gallons == 1870.691
+        assert r.over_short_gallons == -0.691
         assert not r.large_over_short
         s = _line(day, sup)
-        assert s.blend_out_gallons == 8.660
-        assert s.books_gallons == 1696.792 and s.over_short_gallons == -1.792
+        assert s.blend_out_gallons == 8.723
+        assert s.books_gallons == 1707.151 and s.over_short_gallons == -2.151
         # A blend has no tank: no opening, books or stick of its own.
         p = _line(day, plus)
-        assert p.sold_gallons == 25.471
+        assert p.sold_gallons == 25.657
         assert p.opening_gallons is None and p.books_gallons is None
         assert day.has_register_data and day.unset == []
 
 
 def test_a_delivery_adds_to_the_tank():
-    """11/11: 1,082 + 7,442 delivered − 320.005 sold − 66% of Plus's
-    48.296 = 8,172.12; the stick said 8,257."""
+    """11/11: 1,100 + 7,450 delivered − 320.125 sold − 66% of Plus's
+    48.52 = 8,197.852; the stick said 8,285."""
     with db_session():
         sid = _store("fuel-delivery")
         reg, _plus, _sup = _grades(sid)
         d = date(2026, 11, 11)
-        _fgm(sid, d, {"001": [(320.005, 108_101)], "002": [(48.296, 18_710)]})
-        _stick(sid, d - timedelta(days=1), reg, 1082, 17.34)
-        _stick(sid, d, reg, 8257, 77.28, delivered_gallons=7442)
+        _fgm(sid, d, {"001": [(320.125, 108_250)], "002": [(48.52, 18_700)]})
+        _stick(sid, d - timedelta(days=1), reg, 1100, 17.5)
+        _stick(sid, d, reg, 8285, 77.5, delivered_gallons=7450)
         r = _line(fuel_day(db.session, sid, d), reg)
-        assert r.delivered_gallons == 7442
-        assert r.books_gallons == 8172.12
-        assert r.over_short_gallons == 84.88
+        assert r.delivered_gallons == 7450
+        assert r.books_gallons == 8197.852
+        assert r.over_short_gallons == 87.148
         # Big enough to be looked at.
         assert r.large_over_short
 
@@ -157,15 +160,15 @@ def test_a_day_nobody_stuck_carries_the_book_forward():
         sid = _store("fuel-gap")
         reg, _plus, _sup = _grades(sid)
         d23 = D24 - timedelta(days=1)
-        _stick(sid, d23, reg, 3214, 37.28)
-        _fgm(sid, D24, {"001": [(506.488, 151_422)], "002": [(41.661, 14_160)]})
+        _stick(sid, d23, reg, 3200, 37.25)
+        _fgm(sid, D24, {"001": [(500.5, 150_000)], "002": [(41.67, 14_000)]})
         save_day(db.session, sid, D24, lines=[
             {"grade_id": reg, "delivered_gallons": 100},
         ], user_id=None)
         db.session.commit()
         r = _line(fuel_day(db.session, sid, D25), reg)
-        # 3214 + 100 − 506.488 − 0.66 × 41.661
-        assert r.opening_gallons == 2780.016
+        # 3200 + 100 − 500.5 − 0.66 × 41.67
+        assert r.opening_gallons == 2771.998
         assert r.opening_estimated and r.opening_from == d23
         assert r.opening_inches is None
 
@@ -186,20 +189,20 @@ def test_a_typed_figure_is_kept_over_the_registers():
     with db_session():
         sid = _store("fuel-typed")
         reg, _plus, _sup = _grades(sid)
-        _fgm(sid, D25, {"001": [(508.114, 151_044)]})
+        _fgm(sid, D25, {"001": [(512.375, 152_995)]})
         save_day(db.session, sid, D25, lines=[{
             "grade_id": reg, "gallons_sold": 500.0, "amount_sold_cents": 150_000,
         }], user_id=None)
         db.session.commit()
         r = _line(fuel_day(db.session, sid, D25), reg)
         assert (r.gallons_sold, r.sold_gallons) == (500.0, 500.0)
-        assert r.register_gallons == 508.114
+        assert r.register_gallons == 512.375
         assert r.sold_amount_cents == 150_000
 
         # Typing the register's own figure back is "take the register's".
         save_day(db.session, sid, D25, lines=[{
-            "grade_id": reg, "gallons_sold": 508.114,
-            "amount_sold_cents": 151_044,
+            "grade_id": reg, "gallons_sold": 512.375,
+            "amount_sold_cents": 152_995,
         }], user_id=None)
         db.session.commit()
         r = _line(fuel_day(db.session, sid, D25), reg)
@@ -235,6 +238,8 @@ def test_grade_names_and_numbers_are_the_stores_own():
     with db_session():
         sid = _store("fuel-names")
         other = _store("fuel-names-2")
+        no_grades(sid)
+        no_grades(other)
         add_grade(db.session, sid, code="001", name="Regular", user_id=None)
         with pytest.raises(FuelError, match="already a grade named"):
             add_grade(db.session, sid, code="009", name=" regular ",
@@ -360,8 +365,9 @@ def test_set_up_type_and_read_a_day(client, test_store_id):
     _flag_on(test_store_id)
     tok = login_admin(client, test_store_id)
     with db_session():
-        _fgm(test_store_id, D25, {"001": [(508.114, 151_044)],
-                                  "002": [(25.471, 8_503)]})
+        no_grades(test_store_id)
+        _fgm(test_store_id, D25, {"001": [(512.375, 152_995)],
+                                  "002": [(25.657, 8_465)]})
     r = client.post("/api/v2/fuel/grades", headers=_h(tok), json={
         "code": "001", "name": "Regular",
     })
@@ -386,21 +392,21 @@ def test_set_up_type_and_read_a_day(client, test_store_id):
 
     client.patch(
         f"/api/v2/fuel/day/{D24.isoformat()}", headers=_h(tok),
-        json={"lines": [{"grade_id": regular, "closing_gallons": 2360}]},
+        json={"lines": [{"grade_id": regular, "closing_gallons": 2400}]},
     )
     r = client.patch(DAY_URL, headers=_h(tok), json={
-        "lines": [{"grade_id": regular, "closing_gallons": 1834,
-                   "closing_inches": 25.02}],
+        "lines": [{"grade_id": regular, "closing_gallons": 1870,
+                   "closing_inches": 25.25}],
         "notes": "  stick read by the morning shift ",
     })
     assert r.status_code == 200, r.get_data(as_text=True)
     day = r.get_json()
     line = day["lines"][0]
-    # 2360 − 508.114 − 25.471 (all of Plus from Regular)
-    assert line["books_gallons"] == 1826.415
-    assert line["over_short_gallons"] == 7.585
+    # 2400 − 512.375 − 25.657 (all of Plus from Regular)
+    assert line["books_gallons"] == 1861.968
+    assert line["over_short_gallons"] == 8.032
     assert line["opening_from"] == D24.isoformat()
-    assert day["totals"] == {"gallons": 533.585, "amount_cents": 159_547}
+    assert day["totals"] == {"gallons": 538.032, "amount_cents": 161_460}
     assert day["notes"] == "stick read by the morning shift"
     assert day["large_over_short_gallons"] == 50.0
 
@@ -421,6 +427,8 @@ def test_a_blend_is_added_with_its_mix_in_one_step(client, test_store_id):
     nothing — a wrong mix adds no grade."""
     _flag_on(test_store_id)
     tok = login_admin(client, test_store_id)
+    with db_session():
+        no_grades(test_store_id)
     ids = {}
     for code, name in (("001", "Regular"), ("003", "Super")):
         grades = client.post("/api/v2/fuel/grades", headers=_h(tok), json={
@@ -471,6 +479,7 @@ def test_a_grade_of_another_store_is_not_found(client, test_store_id):
     _flag_on(test_store_id)
     with db_session():
         other = _store("fuel-other")
+        no_grades(other)
         theirs = add_grade(db.session, other, code="001", name="Regular",
                            user_id=None).id
         db.session.commit()
@@ -502,6 +511,8 @@ def test_bad_numbers_are_refused(client, test_store_id, line):
 def test_a_grade_in_use_is_refused_with_a_conflict(client, test_store_id):
     _flag_on(test_store_id)
     tok = login_admin(client, test_store_id)
+    with db_session():
+        no_grades(test_store_id)
     gid = client.post("/api/v2/fuel/grades", headers=_h(tok), json={
         "code": "001", "name": "Regular",
     }).get_json()["grades"][0]["id"]

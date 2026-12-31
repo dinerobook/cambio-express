@@ -76,7 +76,7 @@ export function RetailPLFigureForm({ figure, month, monthLabel, onClose, onSaved
         {error && <Alert tone="error">{error}</Alert>}
         {askedZero && amount === 0 && <Alert tone="warning">{t("rpl.fig.zero")}</Alert>}
         <Field
-          label={t("rpl.entry.amount")}
+          label={t("exp.amount")}
           hint={t("rpl.fig.hint", {
             amount: fmtMoney2((figure.auto ?? figure.amount) / 100),
           })}

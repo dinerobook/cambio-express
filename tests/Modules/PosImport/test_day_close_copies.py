@@ -193,12 +193,12 @@ def test_a_newer_copy_with_another_end_dates_the_day_again(
     _agent_upload(client, key, "PJR-c.xml", _sale_at(
         "2025-12-06 20:00:00", "2025-12-06"))
     _agent_upload(client, key, "MCM340251206140030000201.xml", _mcm("410.00", **closed))
-    right = _closes(client, h, "2025-12-05"), _closes(client, h, "2025-12-06")
+    right = _closes(test_store_id, "2025-12-05"), _closes(test_store_id, "2025-12-06")
     assert right[0] == [] and right[1] != []
     _agent_upload(client, key, "ISM340251205220030000102.xml", ism(**still_open))
     _agent_upload(client, key, "ISM340251206140031000202.xml", ism(**closed))
     assert (
-        _closes(client, h, "2025-12-05"), _closes(client, h, "2025-12-06"),
+        _closes(test_store_id, "2025-12-05"), _closes(test_store_id, "2025-12-06"),
     ) == right
 
 
@@ -219,11 +219,11 @@ def test_a_newer_copy_without_a_line_dates_nothing(client, test_store_id):
     _agent_upload(client, key, "PJR-c.xml", _sale_at(
         "2025-12-06 20:00:00", "2025-12-06"))
     _agent_upload(client, key, "MCM340251206140030000201.xml", _mcm("410.00", **period))
-    assert _closes(client, h, "2025-12-06") == [2.99]
+    assert _closes(test_store_id, "2025-12-06") == [2.99]
     _agent_upload(client, key, "MCM340251207025816000907.xml", movement_doc("MCM", **period))
     assert _held() == []
-    assert _closes(client, h, "2025-12-06") == [2.99]
-    assert _closes(client, h, "2025-12-05") == []
+    assert _closes(test_store_id, "2025-12-06") == [2.99]
+    assert _closes(test_store_id, "2025-12-05") == []
 
 
 def test_the_tank_report_dates_nothing(test_store_id):

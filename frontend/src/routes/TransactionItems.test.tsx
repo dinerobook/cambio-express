@@ -163,7 +163,7 @@ describe("Transactions — Items", () => {
     expect(row).toHaveTextContent("bajo el precio normal");
     expect(screen.getByRole("tab", { name: "Artículos" })).toBeInTheDocument();
     await openFilters();
-    expect(screen.getByLabelText("Mostrar")).toHaveDisplayValue("Todo lo vendido");
+    expect(screen.getByLabelText("Mostrar")).toHaveDisplayValue("Lo vendido");
     expect(englishLeftovers(document.body, ["posItems.", "posTx."])).toEqual([]);
   });
 });

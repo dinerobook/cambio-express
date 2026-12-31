@@ -9,7 +9,7 @@ import {
 } from "../api/roles";
 import { useApiErrorToast } from "../lib/useApiErrorToast";
 import {
-  actionsFor, adminBoxes, areasWithBoxes, hasPermission,
+  actionsFor, adminBoxes, areasWithBoxes, hasPermission, onlyAllowed,
 } from "../lib/permissions";
 import { areasGranted } from "../lib/roleTemplates";
 import {
@@ -109,11 +109,14 @@ export default function RolesAccess({
       .map((u) => u.full_name || u.username);
   }
 
-  // Only the areas the store's Admin has (owner, 2026-12-06).
+  // Only the areas the store's Admin has (owner, 2026-12-06). A box a
+  // role was given before the Admin's was taken back opens nothing, so it
+  // is not drawn or counted.
+  const allowed = adminBoxes(saved.data?.admin_grants);
   const resources = areasWithBoxes(
     saved.data?.resources ?? builtin.data?.resources ?? [],
     saved.data?.actions ?? builtin.data?.actions ?? [],
-    adminBoxes(saved.data?.admin_grants),
+    allowed,
   );
   const people = (users.data?.rows ?? []).filter((u) => u.is_active);
   // People with access of their own, and employee logins that follow
@@ -130,13 +133,13 @@ export default function RolesAccess({
       key: r,
       name: roleLabel(r),
       builtin: true,
-      matrix: builtin.data?.matrix[r] ?? {},
+      matrix: onlyAllowed(builtin.data?.matrix[r] ?? {}, allowed),
     }));
   const savedColumns: RoleColumn[] = (saved.data?.roles ?? []).map((r) => ({
     key: String(r.id),
     name: r.name,
     builtin: false,
-    matrix: r.matrix,
+    matrix: onlyAllowed(r.matrix, allowed),
   }));
 
   return (
@@ -214,7 +217,8 @@ export default function RolesAccess({
                   role: null,
                 })),
                 ...saved.data.roles.map((r) => ({
-                  kind: "custom" as const, id: String(r.id), name: r.name, matrix: r.matrix,
+                  kind: "custom" as const, id: String(r.id), name: r.name,
+                  matrix: onlyAllowed(r.matrix, allowed),
                   people: r.member_count, role: r,
                 })),
               ]}

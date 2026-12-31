@@ -14,7 +14,7 @@ import { PageCrumbs } from "../components/PageCrumbs";
 import { navWord } from "../i18n/navWords";
 import { t, useT } from "../i18n";
 
-// /superadmin/products — the products every store shares, by barcode
+// /superadmin/products — the products every store shares, by UPC
 // (owner, 2026-12-25): the name and size a scan fills in at a store.
 // A corrected name reaches the store items still carrying the old one;
 // "Checked" is the platform's own mark, no store sees it
@@ -56,7 +56,7 @@ export default function SuperadminProducts() {
 
   const columns: DataColumn<Product>[] = [
     {
-      key: "code", header: t("prod.code"), sortKey: "code",
+      key: "code", header: t("item.upc"), sortKey: "code",
       render: (p) => <span className="ds-mono">{p.code}</span>,
     },
     { key: "name", header: t("common.name"), sortKey: "name", render: (p) => p.name },
@@ -80,21 +80,24 @@ export default function SuperadminProducts() {
     },
   ];
 
+  const add = (
+    <Button perm={`${PERM}.create`} onClick={() => setEditing("new")}>
+      {t("prod.add")}
+    </Button>
+  );
+  const narrowed = Boolean(filters.params.q || filters.params.checked);
+  // Nothing to search in: only what to do first.
+  const nothingYet = !narrowed && list.data?.total === 0 && !list.isPlaceholderData;
+
   return (
     <PageShell>
       <PageCrumbs />
       <PageHeader
-        title={navWord("Products")}
-        tip={t("prod.tip")}
-        actions={(
-          <Button perm={`${PERM}.create`} onClick={() => setEditing("new")}>
-            {t("prod.add")}
-          </Button>
-        )}
+        title={navWord("Products")} tip={t("prod.tip")} actions={add}
       />
       <Card>
         <DataTable
-          controls={filters}
+          controls={nothingYet ? undefined : filters}
           search={t("prod.searchPlaceholder")}
           filters={[{
             key: "checked", label: t("prod.checked"), any: t("pb.all"),
@@ -113,9 +116,9 @@ export default function SuperadminProducts() {
           error={list.error}
           errorMessage={t("prod.loadFailed")}
           onRetry={() => { void list.refetch(); }}
-          emptyTitle={filters.params.q || filters.params.checked
-            ? t("prod.noMatch") : t("prod.none")}
-          emptyBody={t("prod.noneBody")}
+          emptyTitle={t(narrowed ? "prod.noMatch" : "prod.none")}
+          emptyBody={t(narrowed ? "pb.noMatchBody" : "prod.noneBody")}
+          emptyCta={!narrowed && add}
           sort={filters.sort}
           page={list.data && {
             page: list.data.page, totalPages: list.data.total_pages,
@@ -149,8 +152,8 @@ export default function SuperadminProducts() {
   );
 }
 
-/** Add or correct one product, in a popup. The barcode is said once:
- *  another barcode is another product. */
+/** Add or correct one product, in a popup. The UPC is said once:
+ *  another UPC is another product. */
 function ProductForm({
   existing, onClose, onSaved,
 }: {
@@ -191,9 +194,9 @@ function ProductForm({
       <form onSubmit={onSubmit} className="ds-form">
         {error && <Alert tone="error">{error}</Alert>}
         {existing ? (
-          <p className="ds-muted">{t("prod.codeIs", { code: existing.code })}</p>
+          <p className="ds-muted">{`${t("item.upc")} ${existing.code}`}</p>
         ) : (
-          <Field label={t("prod.code")} required hint={t("prod.codeHint")}>
+          <Field label={t("item.upc")} required hint={t("prod.codeHint")}>
             <Input
               type="text" value={code} required maxLength={30} autoFocus
               onChange={(e) => setCode(e.target.value)}

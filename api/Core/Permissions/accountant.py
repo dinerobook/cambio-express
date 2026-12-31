@@ -1,8 +1,8 @@
 """The accountant's route list: the second lock on a view-only role.
 
 An accountant (a store's bookkeeper or CPA, idea D1) holds a FIXED
-grant set in ``FIXED_ROLE_GRANTS`` — Reports and the monthly P&L,
-view only. That is the first lock, and it covers every route gated
+grant set in ``FIXED_ROLE_GRANTS`` — Reports, the P&L of each business
+and the Retail expenses, view only. That is the first lock, and it covers every route gated
 by ``require_permission``. Plenty of routes are not: they answer any
 signed-in store user (the dashboard, the time clock punch, the
 support inbox, the profile) and decide by ``role`` inside, often
@@ -54,9 +54,9 @@ ACCOUNTANT_ROUTES: frozenset[tuple[str, str]] = frozenset({
     ("GET", "/monthly/{year}/{month}"),
     # Any date range (the Period P&L, merged into the Monthly P&L).
     ("GET", "/monthly/range"),
-    # Retail P&L, view only.
+    # Retail P&L and the Daily book's Expenses tab, view only.
     ("GET", "/retail-pl"),
-    ("GET", "/retail-pl/entries"),
+    ("GET", "/expenses"),
     # Tax pack (the ZIP and its year picker).
     ("GET", "/admin/tax-export/years"),
     ("GET", "/admin/tax-export.zip"),
@@ -70,7 +70,10 @@ ACCOUNTANT_ROUTE_PREFIXES: tuple[tuple[str, str], ...] = (
     ("GET", "/reports/"),
 )
 
-REFUSED_DETAIL = "An accountant sign-in can only view reports, the monthly P&L and the tax pack."
+REFUSED_DETAIL = (
+    "An accountant sign-in can only view reports, the P&L, the expenses "
+    "and the tax pack."
+)
 
 
 def accountant_may_call(method: str, route_path: str) -> bool:

@@ -8,13 +8,17 @@
   date on (``item_costs.py``) and its goods are in the stock
   (``invoice_lines.put_in_stock``). Both hear it once: corrected or deleted
   later, an invoice moves no cost and no stock, only what the
-  store owes and its Retail P&L (owner, 2026-12-28).
+  store owes and its Retail P&L (owner, 2026-12-28). So does a retail
+  price somebody typed on a line (``invoice_lines.put_prices``).
 * **A verified invoice that is changed is to be verified again**: its
   vendor, number, date, tax, total or lines. How it was paid, its due
   date and its notes change nothing it counts. Changed and verified in
   one save it never stops counting.
 * **The same paper is not typed twice**: one with the same number is
   refused, one that looks like it is asked about (``_ask_if_same``).
+* **Paid from the register's cash, it is in the Daily book** on the day
+  it was paid, verified or not (owner, 2026-12-29): whatever changes
+  that says so to ``StoreBook/Services/cash_purchases.py``.
 * **The total is the paper's** once a person typed it; the lines may
   come to something else (shown, never blocked). Not typed, it is what
   the lines and the tax add up to.
@@ -35,17 +39,22 @@ from api.Core.Database.lock_store import lock_store
 from api.Core.Money import to_cents
 from api.Core.Sorting import order_by_slug
 from api.Modules.Catalog.Models import (
-    INVOICE_STATUSES, ItemCost, PurchaseInvoice, PurchaseInvoiceLine, Vendor,
+    INVOICE_STATUSES, ItemCost, PriceBookItem, PurchaseInvoice,
+    PurchaseInvoiceLine, Vendor,
 )
 from api.Modules.Catalog.Services.errors import (
     CatalogConflictError, CatalogNotFoundError, SameInvoiceQuestion,
 )
 from api.Modules.Catalog.Services.invoice_lines import (
     build_lines, check_cases, going_in, make_new_items, put_in_stock,
+    put_prices,
 )
 from api.Modules.Catalog.Services.item_costs import put_costs
 from api.Modules.Catalog.Services.items import live_vendor
 from api.Modules.Catalog.Services.prices import decided_at
+from api.Modules.StoreBook.Services.cash_purchases import (
+    cash_part, follow_invoices,
+)
 
 # Column slugs the invoice log sorts by (``?sort=``); anything else =
 # newest invoice date first.
@@ -190,7 +199,8 @@ def live_invoice(db: Session, store_id: int, invoice_id: int) -> PurchaseInvoice
         db.query(PurchaseInvoice)
           .options(
               selectinload(PurchaseInvoice.lines)
-              .selectinload(PurchaseInvoiceLine.item),
+              .selectinload(PurchaseInvoiceLine.item)
+              .selectinload(PriceBookItem.price_group),
           )
           .filter_by(id=invoice_id, store_id=store_id)
           .populate_existing()
@@ -203,14 +213,17 @@ def live_invoice(db: Session, store_id: int, invoice_id: int) -> PurchaseInvoice
 
 @dataclass
 class Saved:
-    """An invoice that was written, and the items that cost something
-    else now."""
+    """An invoice that was written, the items that cost something else
+    now, and the ones that have another retail price."""
 
     invoice: PurchaseInvoice
     cost_changed: list[int] = field(default_factory=list)
+    prices_changed: list[int] = field(default_factory=list)
     # This save verified it, or it is to be verified again since.
     verified_now: bool = False
     taken_back: bool = False
+    # The days whose Cash purchases in the Daily book this save changed.
+    book_days: list[date] = field(default_factory=list)
 
 
 def lines_cents(invoice: PurchaseInvoice) -> int:
@@ -272,7 +285,9 @@ def _paper(invoice: PurchaseInvoice) -> tuple[Any, ...]:
             "" if line.item_id else str(line.description or ""),
             float(line.quantity or 0), str(line.buy_unit),
             int(line.units_per_case or 0), bool(line.is_return),
-            int(line.unit_cost_cents or 0), int(line.line_total_cents or 0),
+            bool(line.store_use),
+            int(line.unit_cost_cents or 0), int(line.discount_cents or 0),
+            int(line.line_total_cents or 0),
         ) for line in invoice.lines),
     )
 
@@ -280,9 +295,10 @@ def _paper(invoice: PurchaseInvoice) -> tuple[Any, ...]:
 def _verify(
     db: Session, invoice: PurchaseInvoice, by_name: str,
     answer: bool | None,
-) -> list[int]:
+) -> tuple[list[int], list[int]]:
     """The price book and the stock hear what it says, once for each
-    line. Which items cost something else now."""
+    line. Which items cost something else now, and which have another
+    price."""
     made = make_new_items(db, invoice, by_name)
     check_cases(invoice)
     fresh = going_in(invoice)
@@ -296,13 +312,14 @@ def _verify(
         # Its price was typed on the invoice, beside what it costs there:
         # it is decided.
         item.price_cost_cents = decided_at(item, int(item.cost_cents or 0))
-    return changed
+    return changed, put_prices(db, fresh, by_name)
 
 
 def create_invoice(
     db: Session, store_id: int, fields: dict[str, Any], *,
-    created_by: int | None, by_name: str = "",
+    created_by: int | None, by_name: str = "", may_price: bool = True,
 ) -> Saved:
+    """``may_price``: this person may give an item another price."""
     lock_store(db, store_id)
     vendor_id = int(
         live_vendor(db, store_id, int(fields["vendor_id"])).id
@@ -325,22 +342,30 @@ def create_invoice(
         created_by_name=by_name[:120],
     )
     put_payment(invoice, fields)
-    invoice.lines = build_lines(db, store_id, fields.get("lines") or [])
+    invoice.lines = build_lines(
+        db, store_id, fields.get("lines") or [], may_price=may_price,
+    )
     _put_money(invoice, fields)
     db.add(invoice)
     db.flush()
     if not fields.get("another_paper"):
         _ask_if_same(db, invoice, numbered=True, summed=True)
-    if not fields.get("verify"):
-        return Saved(invoice)
-    changed_costs = _verify(db, invoice, by_name, fields.get("came_after_count"))
-    return Saved(invoice, changed_costs, verified_now=True)
+    saved = Saved(invoice)
+    if fields.get("verify"):
+        saved.cost_changed, saved.prices_changed = _verify(
+            db, invoice, by_name, fields.get("came_after_count"),
+        )
+        saved.verified_now = True
+    saved.book_days = follow_invoices(
+        db, store_id, was=[], now=[cash_part(invoice)],
+    )
+    return saved
 
 
 def update_invoice(
     db: Session, store_id: int, invoice_id: int,
     changes: dict[str, Any], *, by_name: str = "",
-    seen_at: str | None = None,
+    seen_at: str | None = None, may_price: bool = True,
 ) -> Saved:
     """PATCH-style update. ``lines`` replaces the full set when
     present. ``verify``: it matches the paper; without it a verified one
@@ -357,7 +382,7 @@ def update_invoice(
     # A changed line alone does not touch the invoice's own row.
     invoice.updated_at = utc_now()
     counted = invoice.verified_at is not None
-    paper = _paper(invoice)
+    paper, cash = _paper(invoice), cash_part(invoice)
     numbered = (int(invoice.vendor_id), str(invoice.invoice_number))
     summed = (int(invoice.vendor_id), invoice.invoice_date, int(invoice.total_cents))
     # (vendor, number) is unique per store, so the duplicate check
@@ -400,6 +425,7 @@ def update_invoice(
     if changes.get("lines") is not None:
         invoice.lines = build_lines(
             db, store_id, changes["lines"], before=invoice.lines,
+            may_price=may_price,
         )
     _put_money(invoice, changes)
     if not changes.get("another_paper"):
@@ -413,8 +439,9 @@ def update_invoice(
     changed = _paper(invoice) != paper
     verified_now = bool(changes.get("verify")) and (changed or not counted)
     changed_costs: list[int] = []
+    prices_changed: list[int] = []
     if verified_now:
-        changed_costs = _verify(
+        changed_costs, prices_changed = _verify(
             db, invoice, by_name, changes.get("came_after_count"),
         )
     elif counted and changed:
@@ -424,22 +451,28 @@ def update_invoice(
         invoice.verified_by_name = ""
     db.flush()
     return Saved(
-        invoice, changed_costs, verified_now=verified_now,
+        invoice, changed_costs, prices_changed, verified_now=verified_now,
         taken_back=counted and invoice.verified_at is None,
+        book_days=follow_invoices(
+            db, store_id, was=[cash], now=[cash_part(invoice)],
+        ),
     )
 
 
 def delete_invoice(
     db: Session, store_id: int, invoice_id: int,
-) -> PurchaseInvoice:
+) -> Saved:
     """The stock and the price book stay as they are."""
     lock_store(db, store_id)
     invoice = live_invoice(db, store_id, invoice_id)
     db.query(ItemCost).filter_by(invoice_id=invoice.id).update(
         {ItemCost.invoice_id: None}, synchronize_session=False)
+    cash = cash_part(invoice)
     db.delete(invoice)
     db.flush()
-    return invoice
+    return Saved(
+        invoice, book_days=follow_invoices(db, store_id, was=[cash], now=[]),
+    )
 
 
 __all__ = [

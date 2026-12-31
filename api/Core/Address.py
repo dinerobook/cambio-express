@@ -47,6 +47,35 @@ US_STATES: dict[str, str] = {
     "VI": "U.S. Virgin Islands",
 }
 
+# The timezone most of each state is in, as an IANA name on
+# ``Clock.TIMEZONE_CHOICES``; the territories have none on that list.
+# "Detect from address" on Store settings keeps the same table
+# (frontend/src/lib/timezoneFromAddress.ts;
+# tests/Modules/Auth/test_state_timezone.py compares the two).
+_ZONE_STATES: dict[str, str] = {
+    "America/New_York": (
+        "CT DE FL GA ME MD MA NH NJ NY NC OH PA RI SC VT VA WV DC IN MI KY"
+    ),
+    "America/Chicago": "AL AR IL IA KS LA MN MS MO NE ND OK SD TN TX WI",
+    "America/Denver": "CO ID MT NM UT WY",
+    "America/Phoenix": "AZ",
+    "America/Los_Angeles": "CA NV OR WA",
+    "America/Anchorage": "AK",
+    "Pacific/Honolulu": "HI",
+}
+_STATE_ZONE = {
+    state: zone for zone, states in _ZONE_STATES.items()
+    for state in states.split()
+}
+
+
+def timezone_for_state(state: str | None) -> str:
+    """The timezone a new store starts with (owner, 2026-12-29), "" for
+    a state left empty or a territory. A first answer: Store settings →
+    General changes it."""
+    return _STATE_ZONE.get((state or "").strip().upper(), "")
+
+
 LINE_MAX = 255
 CITY_MAX = 60
 _ZIP = re.compile(r"^(\d{5})(?:-?(\d{4}))?$")
@@ -184,7 +213,7 @@ def address_row(obj: Any) -> dict[str, str]:
 
 
 __all__ = [
-    "ADDRESS_PARTS", "AddressError", "CITY_MAX", "LINE_MAX", "US_STATES",
+    "ADDRESS_PARTS", "AddressError", "CITY_MAX", "LINE_MAX", "US_STATES", "timezone_for_state",
     "UsAddress", "UsAddressFields",
     "address_of", "address_row", "clean_address", "clean_zip",
     "format_address", "set_address", "update_address",

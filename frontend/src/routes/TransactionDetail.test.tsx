@@ -158,7 +158,7 @@ describe("TransactionDetail — leaving and a re-read ticket", () => {
       error: new ApiError(404, "Transaction not found", {}), refetch: vi.fn(),
     };
     renderDetail(["/transactions?q=coffee", "/transactions/42"]);
-    expect(screen.getByText(/This transaction was re-read from the register/)).toBeInTheDocument();
+    expect(screen.getByText("This transaction was read again")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Back to transactions" }));
     expect(await screen.findByText("At /transactions?q=coffee")).toBeInTheDocument();
@@ -182,10 +182,10 @@ describe("TransactionDetail", () => {
     // Struck out at the price it rang at, once.
     expect(screen.getAllByText("$500.00").length).toBe(1);
     expect(screen.getByText("Void")).toBeInTheDocument();
-    expect(screen.getByText("Voided qty")).toBeInTheDocument();
+    expect(screen.getByText("Quantity voided")).toBeInTheDocument();
   });
 
-  it("names each line's scan code and department, and how it was paid", () => {
+  it("names each line's UPC and department, and how it was paid", () => {
     renderDetail();
     expect(screen.getByText("222222222222")).toBeInTheDocument();
     expect(screen.getAllByText(/Grocery/).length).toBeGreaterThanOrEqual(1);
@@ -257,7 +257,7 @@ describe("TransactionDetail", () => {
     expect(screen.getByText("pago en la bomba")).toBeInTheDocument();
     expect(screen.getByText(/Se anuló un artículo en esta transacción/)).toBeInTheDocument();
     expect(screen.getByText("Efectivo")).toBeInTheDocument();
-    expect(screen.getByText("Cant. vendida")).toBeInTheDocument();
+    expect(screen.getByText("Cantidad vendida")).toBeInTheDocument();
     expect(screen.getByText("Anulado")).toBeInTheDocument();
     expect(screen.getByText("Cajón")).toBeInTheDocument();
     expect(englishLeftovers(document.body, ["posTx."])).toEqual([]);

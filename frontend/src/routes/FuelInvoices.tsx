@@ -2,8 +2,9 @@ import { useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
 import {
-  deleteFuelInvoice, fetchFuelInvoicesPage, saveFuelInvoice, useFuelGrades,
-  useFuelInvoices, type FuelGrade, type FuelInvoice,
+  deleteFuelInvoice, fetchFuelInvoicesPage, readAgainWhenOpened,
+  saveFuelInvoice, useFuelGrades, useFuelInvoices, type FuelGrade,
+  type FuelInvoice,
 } from "../api/fuel";
 import { ApiError, apiErrorMessage } from "../lib/api";
 import { canDo } from "../lib/access";
@@ -13,7 +14,7 @@ import { fmtMoney2, fmtQuantity } from "../lib/formatters";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
 import {
   Alert, Button, ButtonLink, Card, ConfirmDelete, DataTable, DateInput, EmptyState, ErrorState,
-  Field, InfoTip, Input, Modal, ModalActions, MoneyInput, PageHeader, PageShell,
+  Field, Input, Modal, ModalActions, MoneyInput, PageHeader, PageShell,
   Pill, RowActions, useToast, type DataColumn,
 } from "../components/ui";
 import { FuelTabs } from "../components/FuelTabs";
@@ -96,6 +97,20 @@ export default function FuelInvoices() {
   const [editing, setEditing] = useState<FuelInvoice | "new" | null>(null);
   const [deleting, setDeleting] = useState<FuelInvoice | null>(null);
 
+  /** Open an invoice with its lines on the grades it was saved on. A
+   *  list of grades read before the store's first save has other ids,
+   *  and the boxes would open empty. */
+  async function openInvoice(row: FuelInvoice) {
+    const known = new Set(tanks.map((g) => g.id));
+    if (
+      row.lines.some((l) => !known.has(l.grade_id))
+      // The page says so, with its Retry.
+      && (await grades.refetch()).isError
+    ) return;
+    // Never over a popup somebody opened meanwhile.
+    setEditing((now) => now ?? row);
+  }
+
   function refresh() {
     // The day's Delivered and the Payments tab's unpaid invoices both
     // follow the invoices, and so does the fuel's cost on the P&L.
@@ -103,18 +118,19 @@ export default function FuelInvoices() {
     void qc.invalidateQueries({ queryKey: ["retail-pl"] });
   }
 
+  const add = (
+    <Button perm="fuel_invoices.create" onClick={() => setEditing("new")}
+      disabled={tanks.length === 0}
+      title={noTanks ? t("fuel.inv.noTanksTitle") : undefined}>
+      {t("fuel.inv.add")}
+    </Button>
+  );
+
   return (
     <PageShell>
       <PageCrumbs under="/fuel" current={t("fuel.tab.invoices")} />
       <PageHeader
-        title={<>{navWord("Fuel")}<InfoTip text={t("fuel.inv.tip")} /></>}
-        actions={(
-          <Button perm="fuel_invoices.create" onClick={() => setEditing("new")}
-            disabled={tanks.length === 0}
-            title={noTanks ? t("fuel.inv.noTanksTitle") : undefined}>
-            {t("fuel.inv.add")}
-          </Button>
-        )}
+        title={navWord("Fuel")} tip={t("fuel.inv.tip")} actions={add}
       />
       <FuelTabs />
       {off ? (
@@ -133,7 +149,7 @@ export default function FuelInvoices() {
             title={t("fuel.inv.noTanksTitle")}
             body={t("fuel.inv.noTanksBody")}
             cta={(
-              <ButtonLink to="/fuel/grades" perm="fuel_setup.update" tone="primary" size="sm">
+              <ButtonLink to="/fuel/grades" perm="fuel_setup.update" tone="primary">
                 {t("fuel.empty.cta")}
               </ButtonLink>
             )}
@@ -148,7 +164,7 @@ export default function FuelInvoices() {
           rowKey={(r) => r.id}
           // The row opens the invoice (UI-STANDARDS §7 "Opening a row");
           // a paid one is settled: it opens to read.
-          onRowClick={grades.isSuccess ? (r) => setEditing(r) : undefined}
+          onRowClick={grades.isSuccess ? (r) => { void openInvoice(r); } : undefined}
           rowLabel={(r) => t("fuel.inv.openNamed", {
             number: r.invoice_no || formatDate(r.invoice_date),
           })}
@@ -156,6 +172,7 @@ export default function FuelInvoices() {
           onRetry={() => { void refetch(); }}
           emptyTitle={filters.params.q ? t("fuel.inv.noMatches") : t("fuel.inv.empty")}
           emptyBody={filters.params.q ? undefined : t("fuel.inv.emptyBody")}
+          emptyCta={!filters.params.q && add}
           page={data && {
             page: data.page, totalPages: data.total_pages, total: data.total,
             onPage: filters.setPage,
@@ -193,7 +210,7 @@ export default function FuelInvoices() {
 
 type LineDraft = { gallons: string; amount: number };
 
-function InvoiceModal({ row, tanks, readOnly, onClose, onSaved }: {
+function InvoiceModal({ row, tanks: offered, readOnly, onClose, onSaved }: {
   row: FuelInvoice | null;
   tanks: FuelGrade[];
   readOnly: boolean;
@@ -201,7 +218,10 @@ function InvoiceModal({ row, tanks, readOnly, onClose, onSaved }: {
   onSaved: () => void;
 }) {
   const t = useT();
+  const qc = useQueryClient();
   const toast = useToast();
+  // The tanks as the popup opened: what is typed is kept by their ids.
+  const [tanks] = useState(offered);
   const [date, setDate] = useState(row?.invoice_date ?? todayIso());
   const [payee, setPayee] = useState(row?.payee ?? "");
   const [number, setNumber] = useState(row?.invoice_no ?? "");
@@ -249,6 +269,7 @@ function InvoiceModal({ row, tanks, readOnly, onClose, onSaved }: {
       toast({ message: t("fuel.inv.saved"), tone: "success" });
       onSaved();
     } catch (err) {
+      readAgainWhenOpened(qc);
       setError(apiErrorMessage(err, t("fuel.inv.saveFailed")));
     } finally {
       setBusy(false);
@@ -260,7 +281,7 @@ function InvoiceModal({ row, tanks, readOnly, onClose, onSaved }: {
       open onClose={onClose} size="lg" disabled={busy}
       title={readOnly
         ? t("fuel.inv.viewTitle", { number: row?.invoice_no || formatDate(row?.invoice_date ?? "") })
-        : row ? t("fuel.inv.editTitle") : t("fuel.inv.add")}
+        : row ? t("fuel.inv.editTitle") : t("fuel.inv.addTitle")}
     >
       <form onSubmit={onSubmit} className={styles.form} noValidate>
         {error && <Alert tone="error">{error}</Alert>}
@@ -319,7 +340,11 @@ function InvoiceModal({ row, tanks, readOnly, onClose, onSaved }: {
           <Button tone="secondary" onClick={onClose} disabled={busy}>
             {readOnly ? t("common.close") : t("common.cancel")}
           </Button>
-          {!readOnly && <Button type="submit" busy={busy}>{t("common.save")}</Button>}
+          {!readOnly && (
+            <Button type="submit" busy={busy}>
+              {t(row ? "common.save" : "fuel.inv.addTitle")}
+            </Button>
+          )}
         </ModalActions>
       </form>
     </Modal>

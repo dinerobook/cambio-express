@@ -2,18 +2,14 @@
 
 Mounts at `/api/v2/dashboard/*`. Single read-only endpoint:
 
-    GET /dashboard/summary  → the landing payload, shaped by box
+    GET /dashboard/summary  → the store's Dashboard
 
-The payload follows the boxes the caller holds, never the role's
-name (owner, 2026-12-08):
-
-  - ``dashboard_overview.read`` → "overview": KPIs, company-of-month
-    rollup, recent transfers / batches, bank-account peek,
-    today / this-month report status.
-  - ``dashboard.read``          → "day": today's transfers +
-    same-day totals.
-
-Every block inside is gated on its own box as well.
+One Dashboard for everybody (owner, 2026-12-30: "jis k pass role k
+ander permission hongi usko dikhenga ... subka dashboard same"). Either
+of its two boxes opens it, and each card is there for whoever holds the
+card's own box, never by the role's name and never by which other box
+the person has. The table of cards, boxes and modules is
+``api/Modules/Dashboard/SCENARIOS.md``.
 
 A platform login (superadmin, staff, support) has no store here: its
 dashboard is ``GET /superadmin/dashboard``.
@@ -39,7 +35,7 @@ def _sales_by_day(
     """Day → its sales in cents: the Daily book's, the same figure the
     Retail P&L counts, so a store that types its book by hand sees its
     sales too; a day with none on the book takes its register closes'.
-    Never both. The overview and "my day" both read this one."""
+    Never both. Every sales card reads this one."""
     from sqlalchemy import func
 
     from api.Modules.DayClose.Models import RegisterClose
@@ -67,9 +63,9 @@ def _sales_by_day(
 def _latest_day_sales(
     db: Session, store_id: int, today: date,
 ) -> dict[str, Any] | None:
-    """"My day"'s store sales: today's, else the last day that has any
-    (30 days back), so the tile shows a real number first thing in the
-    morning."""
+    """The store sales of someone without the store's numbers: today's,
+    else the last day that has any (30 days back), so the tile shows a
+    real number first thing in the morning."""
     from datetime import timedelta
 
     by_day = _sales_by_day(db, store_id, today - timedelta(days=29), today)
@@ -84,7 +80,7 @@ def _top_departments(
 ) -> dict[str, Any] | None:
     """The five departments that sold most on the last booked day."""
     from api.Modules.DayClose.Models import RegisterClose
-    from api.Modules.DayClose.Services import day_summary
+    from api.Modules.DayClose.Services import department_totals
 
     latest = (
         db.query(RegisterClose.report_date)
@@ -100,7 +96,7 @@ def _top_departments(
     # Payouts (a minus department) sold nothing.
     sold = sorted(
         (
-            t for t in day_summary(db, store_id, latest[0]).department_totals
+            t for t in department_totals(db, store_id, latest[0])
             if t.amount_cents > 0
         ),
         key=lambda t: (-t.amount_cents, t.department.name or ""),
@@ -231,10 +227,9 @@ def _recent_receipts(
 
     from api.Modules.PosImport.Models import PosTransaction
     from api.Modules.PosImport.Services.transactions import (
-        cashier_names, counts_toward_sales, register_stamp, store_timezone,
+        cashier_names, counts_toward_sales, register_clock,
     )
 
-    tz = store_timezone(db, store_id)
     names = cashier_names(db, store_id)
     rows = (
         db.query(PosTransaction)
@@ -265,7 +260,7 @@ def _recent_receipts(
             "kind": t.kind or "",
             # What the panel shows: the event's own end time, else its
             # start (the Transactions page's rule).
-            "ended_at": register_stamp(t.ended_at or t.started_at, tz),
+            "ended_at": register_clock(t.ended_at or t.started_at),
             "business_date": (t.reporting_date or t.business_date).isoformat(),
             "total": int(t.grand_total_cents or 0) / 100.0,
             "has_voided_line": bool(t.has_voided_line),
@@ -495,347 +490,344 @@ def _clocked_in_block(db: Session, store_id: int) -> list[dict[str, Any]]:
     ]
 
 
-def _retail_only(modules: list[str]) -> bool:
-    return (
-        "module_day_close" in modules
-        and "module_money_services" not in modules
-    )
-
-
-def _pl_month_block(
-    db: Session, store: Any, store_id: int, claims: dict[str, Any],
-    today: date, summary: Any, modules: list[str],
-) -> dict[str, Any] | None:
-    """The dashboard's Monthly P&L tile: this month's live income,
-    expenses and net (``summarize_monthly``, so it matches /monthly
-    line for line), the days entered, and how many bank rows still
-    need a person.
-
-    Only on the store's numbers view (``dashboard_overview.read``)
-    and only for someone who also holds the Monthly P&L
-    (``monthly.read``); anyone else gets nothing, so the figures
-    never leave the server for them. ``to_reconcile`` is None unless the
-    person can tag bank rows and the store has bank sync on (the
-    bell's bank item asks the same two things).
-
-    A store with no money services has its profit on the Retail P&L (the
-    Monthly one knows neither its fuel nor its lottery commission), so
-    its tile is that statement: ``retail`` True, ``total_income`` its
-    gross profit."""
+def _to_reconcile(db: Session, store: Any, claims: dict[str, Any]) -> int | None:
+    """How many bank rows still need a person. None unless this person
+    can tag bank rows and the store has bank sync on (the bell's bank
+    item asks the same two things)."""
     from api.Modules.Auth.Services.principal import has_permission
+    from api.Modules.BankSync.Services.reconcile import to_reconcile_count
     from api.Modules.Billing.Services.feature_flags import (
         store_feature_enabled,
     )
-    from api.Modules.BankSync.Services.reconcile import to_reconcile_count
-
-    if not has_permission(claims, "monthly", "read"):
-        return None
-    to_reconcile = (
-        to_reconcile_count(db, store_id)
-        if has_permission(claims, "bank_sync", "update")
+    if not (
+        has_permission(claims, "bank_sync", "update")
         and store_feature_enabled(db, store, "bank_sync")
-        else None
-    )
-    if _retail_only(modules):
-        from calendar import monthrange
+    ):
+        return None
+    return to_reconcile_count(db, int(store.id))
 
-        from api.Modules.RetailPL.Services import retail_pl
-        pl = retail_pl(
-            db, store_id, date(today.year, today.month, 1),
-            date(today.year, today.month, monthrange(today.year, today.month)[1]),
-        )
-        return {
-            "year": today.year,
-            "month": today.month,
-            "retail": True,
-            "total_income": pl.gross_profit_cents / 100.0,
-            "total_expenses": pl.expenses_cents / 100.0,
-            "net_profit": pl.net_profit_cents / 100.0,
-            "days_entered": pl.days_in_book,
-            "to_reconcile": to_reconcile,
-        }
+
+def _pl_cards(
+    db: Session, store: Any, claims: dict[str, Any], today: date,
+    *, monthly: bool, retail: bool,
+) -> dict[str, Any]:
+    """The two profit cards: the Monthly P&L's, and the Retail P&L's. A
+    store that does both businesses has both statements, and no money is
+    on the two (owner, 2026-12-30: "dono alag module"). The bank rows
+    still to reconcile are the store's, so they are said once, on the
+    first card there is."""
+    cards = {
+        "pl_month": (
+            _pl_month_block(db, int(store.id), today) if monthly else None),
+        "retail_pl_month": (
+            _retail_pl_month_block(db, int(store.id), today) if retail else None),
+    }
+    first = next((card for card in cards.values() if card is not None), None)
+    if first is not None:
+        first["to_reconcile"] = _to_reconcile(db, store, claims)
+    return cards
+
+
+def _pl_month_block(db: Session, store_id: int, today: date) -> dict[str, Any]:
+    """The Monthly P&L card: this month's live income, expenses and net
+    (``summarize_monthly``, so it matches /monthly line for line) and
+    the days entered."""
+    from api.Modules.Monthly.Services import summarize_monthly
+    summary = summarize_monthly(db, store_id, today.year, today.month)
     return {
         "year": today.year,
         "month": today.month,
-        "retail": False,
         "total_income": summary.total_income if summary else 0.0,
         "total_expenses": summary.total_expenses if summary else 0.0,
         "net_profit": summary.net_profit if summary else 0.0,
         "days_entered": summary.daily.days if summary else 0,
-        "to_reconcile": to_reconcile,
+        "to_reconcile": None,
     }
 
 
-def _admin_summary(
-    db: Session, store_id: int, claims: dict[str, Any],
+def _retail_pl_month_block(
+    db: Session, store_id: int, today: date,
 ) -> dict[str, Any]:
-    from api.Modules.BankSync.Models import StripeBankAccount
-    from api.Modules.Batches.Models import ACHBatch
-    from api.Modules.Billing.Services.feature_flags import (
-        enabled_module_flags,
+    """The Retail P&L card: that statement for this month, its gross
+    profit as the income."""
+    from calendar import monthrange
+
+    from api.Modules.RetailPL.Services import retail_pl
+    pl = retail_pl(
+        db, store_id, today.replace(day=1),
+        today.replace(day=monthrange(today.year, today.month)[1]),
     )
-    from api.Modules.DailyBook.Models import DailyReport
-    from api.Modules.Tenancy.Models import Store
+    return {
+        "year": today.year,
+        "month": today.month,
+        "total_income": pl.gross_profit_cents / 100.0,
+        "total_expenses": pl.expenses_cents / 100.0,
+        "net_profit": pl.net_profit_cents / 100.0,
+        "days_entered": pl.days_in_book,
+        "to_reconcile": None,
+    }
+
+
+def _month_by_company(
+    db: Session, store: Any, store_id: int, today: date,
+) -> list[dict[str, Any]]:
+    """This month's sends by company, every company the store works
+    with, sent or not."""
+    from sqlalchemy import func
+
     from api.Modules.Transfers.Models import EXCLUDED_TRANSFER_STATUSES
     from api.Modules.Transfers.Models import Transfer
     from api.Modules.Transfers.Services import store_mt_companies
-    store = db.get(Store, store_id)
-    if store is None:
-        raise HTTPException(status_code=404, detail="Store not found.")
-    # The store's calendar day, not the server's UTC one.
-    today = local_today(store.timezone)
-    month_start = date(today.year, today.month, 1)
 
-    # The dashboard is module-driven (P1-10): each enabled module
-    # contributes its section; disabled modules cost zero queries.
-    # R-1 layers permission gates on top: a block renders only when
-    # the principal can READ its backing resource, so a user with a
-    # custom overlay ("no numbers") gets no financial payloads at
-    # all — this is enforcement, not just hidden UI.
-    from api.Modules.Auth.Services.principal import has_permission
+    rows = (db.query(
+        Transfer.company,
+        func.count(Transfer.id),
+        func.coalesce(func.sum(Transfer.send_amount_cents), 0) / 100.0,
+        func.coalesce(func.sum(Transfer.fee_cents), 0) / 100.0,
+    ).filter(
+        Transfer.store_id == store_id,
+        Transfer.send_date >= date(today.year, today.month, 1),
+        Transfer.status.notin_(EXCLUDED_TRANSFER_STATUSES),
+        Transfer.is_send,  # a payout is cash out, not volume
+    ).group_by(Transfer.company).all())
+    by_name = {co: (int(c or 0), float(t or 0), float(f or 0))
+               for co, c, t, f in rows}
+    stats = []
+    for co in store_mt_companies(store):
+        count, total, fees = by_name.get(co, (0, 0.0, 0.0))
+        stats.append({"company": co, "count": count, "total": total, "fees": fees})
+    return stats
 
-    def _can(resource: str) -> bool:
-        return has_permission(claims, resource, "read")
 
-    modules = enabled_module_flags(db, store)
-    money_services = (
-        "module_money_services" in modules and _can("transfers")
+def _recent_transfers(db: Session, store_id: int) -> list[dict[str, Any]]:
+    from api.Modules.Transfers.Models import Transfer
+    rows = (
+        db.query(Transfer).filter_by(store_id=store_id)
+        .order_by(Transfer.created_at.desc()).limit(8).all()
     )
+    return [
+        {
+            "id": t.id, "send_date": t.send_date.isoformat(),
+            "sender_name": t.sender_name, "company": t.company,
+            "send_amount": float(t.send_amount or 0),
+            "status": t.status,
+        }
+        for t in rows
+    ]
 
-    total_transfers = today_transfers = pending_ach = 0
-    recent_transfers: list[Any] = []
-    recent_batches: list[Any] = []
-    company_stats: list[dict[str, Any]] = []
-    if money_services:
-        total_transfers = (
-            db.query(Transfer).filter_by(store_id=store_id).count()
-        )
-        today_transfers = (
-            db.query(Transfer)
-            .filter_by(store_id=store_id, send_date=today).count()
-        )
-        # ACH batches are their own box (Batches), not Transfers.
-        pending_ach = (
-            db.query(ACHBatch)
-            .filter_by(store_id=store_id, reconciled=False).count()
-        ) if _can("batches") else 0
-        recent_transfers = (
-            db.query(Transfer).filter_by(store_id=store_id)
-            .order_by(Transfer.created_at.desc()).limit(8).all()
-        )
-        if _can("batches"):
-            from api.Modules.Batches.Services import recent_store_batches
-            recent_batches = recent_store_batches(db, store_id, 5)
 
-        from sqlalchemy import func
-        co_q = (db.query(
-            Transfer.company,
-            func.count(Transfer.id),
-            func.coalesce(func.sum(Transfer.send_amount_cents), 0) / 100.0,
-            func.coalesce(func.sum(Transfer.fee_cents), 0) / 100.0,
-        ).filter(
-            Transfer.store_id == store_id,
-            Transfer.send_date >= month_start,
-            Transfer.status.notin_(EXCLUDED_TRANSFER_STATUSES),
-            Transfer.is_send,  # a payout is cash out, not volume
-        ).group_by(Transfer.company).all())
-        co_by_name = {co: (int(c or 0), float(t or 0), float(f or 0))
-                      for co, c, t, f in co_q}
-        for co in store_mt_companies(store):
-            count, total, fees = co_by_name.get(co, (0, 0.0, 0.0))
-            company_stats.append({
-                "company": co, "count": count, "total": total,
-                "fees": fees,
-            })
-
-    top_departments = (
-        _top_departments(db, store_id, today)
-        if "module_day_close" in modules and _can("day_close")
-        else None
+def _todays_transfers(
+    db: Session, store_id: int, today: date,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Every transfer of the day, newest first, and their totals."""
+    from api.Modules.Transfers.Models import Transfer
+    rows = (
+        db.query(Transfer)
+        .filter_by(store_id=store_id, send_date=today)
+        .order_by(Transfer.created_at.desc()).all()
     )
-
-    # Generic store blocks (D-1): sales-first dashboard. Each block
-    # renders only when its module is on AND the principal can read
-    # its resource; clocked-in follows time_clock.read (the time
-    # clock isn't module-gated).
-    sales = (
-        _sales_block(db, store_id, today)
-        if "module_day_close" in modules and _can("day_close")
-        else None
-    )
-    purchases = (
-        _purchases_block(db, store_id, today)
-        if "module_price_book" in modules and _can("purchases")
-        else None
-    )
-    clocked_in = (
-        _clocked_in_block(db, store_id)
-        if _can("time_clock") else []
-    )
-    # What the register did (D-4). Same gate as the rest of the
-    # store-book block — it is the same permission and the same
-    # module.
-    register = (
-        _register_activity(db, store_id, today)
-        if "module_day_close" in modules and _can("day_close")
-        else None
-    )
-    recent_receipts = (
-        _recent_receipts(db, store_id)
-        if "module_day_close" in modules and _can("day_close")
-        else []
-    )
-    transfers_rollup = (
-        _transfers_rollup(db, store_id, today)
-        if "module_money_services" in modules and _can("transfers")
-        else None
-    )
-
-    today_report = (
-        db.query(DailyReport)
-        .filter_by(store_id=store_id, report_date=today).first()
-        if _can("daily_book") else None
-    )
-    # The store's Monthly P&L net (live bank feed included), so the
-    # KPI matches /monthly rather than the legacy model property. A
-    # retail-only store's tile is its Retail P&L (``_pl_month_block``).
-    from api.Modules.Monthly.Services import summarize_monthly
-    month_summary = (
-        summarize_monthly(db, store_id, today.year, today.month)
-        if _can("monthly") and not _retail_only(modules) else None
-    )
-    pl_month = _pl_month_block(
-        db, store, store_id, claims, today, month_summary, modules,
-    )
-    stripe_accounts = (
-        db.query(StripeBankAccount)
-        .filter_by(store_id=store_id, enabled=True)
-        .order_by(StripeBankAccount.connected_at.desc()).limit(3).all()
-        if _can("bank_sync") else []
-    )
-
-    return {
-        "today": today.isoformat(),
-        "modules": modules,
-        "top_departments": top_departments,
-        "sales": sales,
-        "purchases": purchases,
-        "clocked_in": clocked_in,
-        "register": register,
-        "recent_receipts": recent_receipts,
-        "transfers_rollup": transfers_rollup,
-        "pl_month": pl_month,
-        "kpis": {
-            "total_transfers": total_transfers,
-            "today_transfers": today_transfers,
-            "pending_ach": pending_ach,
-            "today_report_entered": today_report is not None,
-        },
-        "company_stats": company_stats,
-        "recent_transfers": [
-            {
-                "id": t.id, "send_date": t.send_date.isoformat(),
-                "sender_name": t.sender_name, "company": t.company,
-                "send_amount": float(t.send_amount or 0),
-                "status": t.status,
-            }
-            for t in recent_transfers
-        ],
-        "recent_batches": [
-            {
-                "id": b.batch.id, "ach_date": b.batch.ach_date.isoformat(),
-                "company": b.batch.company,
-                "ach_amount": float(b.batch.ach_amount or 0),
-                "variance": b.variance,
-                "status": b.batch.status,
-            }
-            for b in recent_batches
-        ],
-        "stripe_accounts": [
-            {
-                "id": a.id,
-                "display_name": a.display_name,
-                "institution_name": a.institution_name,
-                "last4": a.last4,
-                "last_balance": float(a.last_balance or 0),
-                "last_balance_as_of": (
-                    a.last_balance_as_of.isoformat()
-                    if a.last_balance_as_of else None
-                ),
-            }
-            for a in stripe_accounts
-        ],
+    return [
+        {
+            "id": t.id,
+            "created_at": t.created_at.isoformat() if t.created_at else None,
+            "sender_name": t.sender_name,
+            "company": t.company,
+            "service_type": t.service_type or "Money Transfer",
+            "payment_method": t.payment_method or "cash",
+            "send_amount": float(t.send_amount or 0),
+            "fee": float(t.fee or 0),
+            "recipient_name": t.recipient_name,
+            "country": t.country,
+            "confirm_number": t.confirm_number,
+            "status": t.status,
+        }
+        for t in rows
+    ], {
+        # A payout is cash paid out, so it is not "sent"; it gets its
+        # own total (INVARIANTS.md "Payouts").
+        "sent": sum(float(t.send_amount or 0) for t in rows if t.is_send),
+        "paid_out": sum(float(t.send_amount or 0) for t in rows if t.is_payout),
+        "fees": sum(float(t.fee or 0) for t in rows),
+        "count": len(rows),
     }
 
 
-def _employee_summary(
+def _recent_batches(db: Session, store_id: int) -> list[dict[str, Any]]:
+    from api.Modules.Batches.Services import recent_store_batches
+    return [
+        {
+            "id": b.batch.id, "ach_date": b.batch.ach_date.isoformat(),
+            "company": b.batch.company,
+            "ach_amount": float(b.batch.ach_amount or 0),
+            "variance": b.variance,
+            "status": b.batch.status,
+        }
+        for b in recent_store_batches(db, store_id, 5)
+    ]
+
+
+def _bank_accounts(db: Session, store_id: int) -> list[dict[str, Any]]:
+    from api.Modules.BankSync.Models import StripeBankAccount
+    rows = (
+        db.query(StripeBankAccount)
+        .filter_by(store_id=store_id, enabled=True)
+        .order_by(StripeBankAccount.connected_at.desc()).limit(3).all()
+    )
+    return [
+        {
+            "id": a.id,
+            "display_name": a.display_name,
+            "institution_name": a.institution_name,
+            "last4": a.last4,
+            "last_balance": float(a.last_balance or 0),
+            "last_balance_as_of": (
+                a.last_balance_as_of.isoformat()
+                if a.last_balance_as_of else None
+            ),
+        }
+        for a in rows
+    ]
+
+
+def _for_an_old_page(summary: dict[str, Any]) -> dict[str, Any]:
+    """The same answer for a page opened before the one Dashboard went
+    live (2026-12-30): it reads these without asking whether they are
+    there, so a null would crash it. Goes in the next release, with
+    ``view`` and ``one`` (BACKLOG)."""
+    empty: dict[str, Any] = {
+        "recent_receipts": [], "clocked_in": [], "stripe_accounts": [],
+        "company_stats": [], "recent_transfers": [], "recent_batches": [],
+        "today_transfers": [],
+        "totals": {"sent": 0.0, "paid_out": 0.0, "fees": 0.0, "count": 0},
+    }
+    kpis = {"total_transfers": 0, "today_transfers": 0, "pending_ach": 0}
+    return {
+        **summary,
+        **{k: v for k, v in empty.items() if summary[k] is None},
+        "kpis": {
+            k: kpis.get(k) if v is None else v
+            for k, v in summary["kpis"].items()
+        },
+    }
+
+
+def _summary(
     db: Session, store_id: int, claims: dict[str, Any],
 ) -> dict[str, Any]:
+    """Every card of the Dashboard, null where it is not this person's.
+
+    A card shows by its module and its own box. The areas nearly every
+    login holds to do their work (the Daily book, transfers, the time
+    clock) say two things here: today's work (``dashboard.read``) and
+    the store's totals (``dashboard_overview.read``), so those cards ask
+    that box too. A card not shown costs no query."""
     from api.Modules.Auth.Services.principal import has_permission
+    from api.Modules.Batches.Models import ACHBatch
     from api.Modules.Billing.Services.feature_flags import (
-        enabled_module_flags,
+        enabled_module_flags, store_feature_enabled,
     )
+    from api.Modules.DailyBook.Models import DailyReport
     from api.Modules.Tenancy.Models import Store
     from api.Modules.Transfers.Models import Transfer
+
+    store = db.get(Store, store_id)
+    if store is None:
+        raise HTTPException(status_code=404, detail="Store not found.")
 
     def _can(resource: str) -> bool:
         return has_permission(claims, resource, "read")
 
-    store = db.get(Store, store_id)
-    today = local_today(store.timezone if store is not None else None)
+    # The store's calendar day, not the server's UTC one.
+    today = local_today(store.timezone)
     modules = enabled_module_flags(db, store)
-    rows = []
-    if "module_money_services" in modules and _can("transfers"):
-        rows = (
-            db.query(Transfer)
-            .filter_by(store_id=store_id, send_date=today)
-            .order_by(Transfer.created_at.desc()).all()
-        )
+    my_day, numbers = _can("dashboard"), _can("dashboard_overview")
+    money_services = "module_money_services" in modules
+    register = "module_day_close" in modules and _can("day_close")
+    transfers = money_services and _can("transfers")
+    batches = money_services and _can("batches")
+
+    sales = _sales_block(db, store_id, today) if register and numbers else None
+    todays, totals = (
+        _todays_transfers(db, store_id, today)
+        if transfers and my_day else (None, None)
+    )
     return {
+        "view": "overview" if numbers else "day",
         "today": today.isoformat(),
         "modules": modules,
+        **_pl_cards(
+            db, store, claims, today,
+            monthly=money_services and _can("monthly"),
+            retail="module_day_close" in modules and _can("retail_pl"),
+        ),
+        "sales": sales,
+        # The same money as ``sales``, so never beside it.
         "store_sales": (
             _latest_day_sales(db, store_id, today)
-            if "module_day_close" in modules and _can("day_close")
-            else None
+            if register and sales is None else None
         ),
-        # A cashier gets the register numbers too — the void count
-        # on their own shift is exactly what they should be able to
-        # see without asking a manager.
-        "register": (
-            _register_activity(db, store_id, today)
-            if "module_day_close" in modules and _can("day_close")
-            else None
+        "top_departments": (
+            _top_departments(db, store_id, today)
+            if register and numbers else None
         ),
-        "today_transfers": [
-            {
-                "id": t.id,
-                "created_at": (
-                    t.created_at.isoformat() if t.created_at else None
-                ),
-                "sender_name": t.sender_name,
-                "company": t.company,
-                "service_type": t.service_type or "Money Transfer",
-                "payment_method": t.payment_method or "cash",
-                "send_amount": float(t.send_amount or 0),
-                "fee": float(t.fee or 0),
-                "recipient_name": t.recipient_name,
-                "country": t.country,
-                "confirm_number": t.confirm_number,
-                "status": t.status,
-            }
-            for t in rows
-        ],
-        # A payout is cash paid out, so it is not "sent"; it gets its
-        # own total (INVARIANTS.md "Payouts").
-        "totals": {
-            "sent": sum(float(t.send_amount or 0) for t in rows if t.is_send),
-            "paid_out": sum(
-                float(t.send_amount or 0) for t in rows if t.is_payout
+        # A cashier gets the register's numbers too: the void count on
+        # their own shift is what they should see without a manager.
+        "register": _register_activity(db, store_id, today) if register else None,
+        "recent_receipts": (
+            _recent_receipts(db, store_id) if register and numbers else None
+        ),
+        "purchases": (
+            _purchases_block(db, store_id, today)
+            if "module_price_book" in modules and _can("purchases") else None
+        ),
+        # The time clock's box is every employee's, to punch with: who
+        # else is in is the store's numbers.
+        "clocked_in": (
+            _clocked_in_block(db, store_id)
+            if numbers and _can("time_clock") else None
+        ),
+        "stripe_accounts": (
+            _bank_accounts(db, store_id)
+            if _can("bank_sync")
+            and store_feature_enabled(db, store, "bank_sync") else None
+        ),
+        "transfers_rollup": (
+            _transfers_rollup(db, store_id, today)
+            if transfers and numbers else None
+        ),
+        "kpis": {
+            "total_transfers": (
+                db.query(Transfer).filter_by(store_id=store_id).count()
+                if transfers and numbers else None
             ),
-            "fees": sum(float(t.fee or 0) for t in rows),
-            "count": len(rows),
+            "today_transfers": (
+                None if not transfers
+                else totals["count"] if totals is not None
+                else db.query(Transfer)
+                .filter_by(store_id=store_id, send_date=today).count()
+            ),
+            "pending_ach": (
+                db.query(ACHBatch)
+                .filter_by(store_id=store_id, reconciled=False).count()
+                if batches else None
+            ),
+            "today_report_entered": (
+                db.query(DailyReport)
+                .filter_by(store_id=store_id, report_date=today)
+                .first() is not None
+                if money_services and numbers and _can("daily_book") else None
+            ),
         },
+        "company_stats": (
+            _month_by_company(db, store, store_id, today)
+            if transfers and numbers else None
+        ),
+        "recent_transfers": (
+            _recent_transfers(db, store_id) if transfers and numbers else None
+        ),
+        "recent_batches": _recent_batches(db, store_id) if batches else None,
+        "today_transfers": todays,
+        "totals": totals,
     }
 
 
@@ -844,15 +836,16 @@ def _employee_summary(
     responses={200: {"model": DashboardSummaryResponse}},
 )
 def dashboard_summary(
+    one: bool = False,
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ):
-    """The landing payload for /app/dashboard, chosen by box, never
-    by the login's role name (owner, 2026-12-08): the store's
-    numbers (``dashboard_overview.read``) or "my day"
-    (``dashboard.read``). Returns ``{view, ...payload}`` so the SPA
-    renders the matching panel without a second round-trip. Each
-    section inside is gated on its own box too."""
+    """The store's Dashboard, the one page every login opens. Either of
+    its boxes opens it (``dashboard.read``, today's work, or
+    ``dashboard_overview.read``, the store's numbers); each card inside
+    asks its own (``_summary``), never the login's role name (owner,
+    2026-12-08 and 2026-12-30). ``one`` is how today's page asks; a page
+    opened before it existed does not (``_for_an_old_page``)."""
     from api.Modules.Auth.Services.principal import has_permission
     store_id = claims.get("store_id")
     if not store_id:
@@ -860,16 +853,12 @@ def dashboard_summary(
             status_code=400,
             detail="No store context — sign in to a store first.",
         )
-    if has_permission(claims, "dashboard_overview", "read"):
-        return {
-            "view": "overview",
-            **_admin_summary(db, int(store_id), claims),
-        }
-    if has_permission(claims, "dashboard", "read"):
-        return {
-            "view": "day",
-            **_employee_summary(db, int(store_id), claims),
-        }
-    raise HTTPException(
-        status_code=403, detail="Missing permission: dashboard.read",
-    )
+    if not (
+        has_permission(claims, "dashboard", "read")
+        or has_permission(claims, "dashboard_overview", "read")
+    ):
+        raise HTTPException(
+            status_code=403, detail="Missing permission: dashboard.read",
+        )
+    summary = _summary(db, int(store_id), claims)
+    return summary if one else _for_an_old_page(summary)

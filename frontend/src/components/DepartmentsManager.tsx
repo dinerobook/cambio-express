@@ -13,12 +13,13 @@ import { useLocalFilters } from "../lib/useLocalFilters";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import { formatDate } from "../lib/datetime";
 import {
-  Button, ButtonLink, ConfirmDelete, DataTable, EmptyState, ErrorState, InfoTip,
-  Loading, Pill, RowActions, Section, type DataColumn,
+  Button, ButtonLink, Card, ConfirmDelete, DataTable, EmptyState, ErrorState,
+  InfoTip, Loading, PageHeader, Pill, RowActions, type DataColumn,
 } from "./ui";
 import styles from "./DepartmentsManager.module.css";
 import { DepartmentImportModal } from "./DepartmentImportModal";
 import { DepartmentModal } from "./DepartmentModal";
+import { PageCrumbs } from "./PageCrumbs";
 import { DepartmentsToAnswer } from "./DepartmentsToAnswer";
 import { REGISTER_DAY_FLAG } from "./navConfig";
 import { MERCHANDISE, NONE, lineNaming } from "../lib/storeBookLines";
@@ -51,6 +52,7 @@ function posSortValue(d: Department): number {
 
 type SortKey = "pos" | "name" | "type";
 
+/** The page: header, what waits for an answer, list. */
 export default function DepartmentsManager() {
   useT(); // re-render on a language switch
   const departments = useDepartments();
@@ -201,22 +203,22 @@ export default function DepartmentsManager() {
   const empty = all != null && all.length === 0;
   const waiting = (all ?? []).filter((d) => d.waiting).length;
 
+  const importButton = (
+    <Button tone="secondary" perm={ADD_PERM} onClick={() => setImporting(true)}>
+      {t("deptImport.open")}
+    </Button>
+  );
+  const add = (
+    <Button perm={ADD_PERM} onClick={() => setAdding(true)}>{t("dept.add")}</Button>
+  );
+
   return (
-    <Section
-      actions={
-        <div className={styles.actions}>
-          <Button
-            size="sm" tone="secondary" perm={ADD_PERM}
-            onClick={() => setImporting(true)}
-          >
-            {t("deptImport.open")}
-          </Button>
-          <Button size="sm" perm={ADD_PERM} onClick={() => setAdding(true)}>
-            {t("dept.add")}
-          </Button>
-        </div>
-      }
-    >
+    <>
+      <PageCrumbs />
+      <PageHeader
+        title={t("dept.title")} tip={t("dept.tip")}
+        actions={canAdd && <>{importButton}{add}</>}
+      />
       {missing.length > 0 && (
         <MissingNumbers
           numbers={missing}
@@ -249,31 +251,21 @@ export default function DepartmentsManager() {
       {/* No ready-made list to pick from (owner, 2026-12-16): a new
           store adds its own departments or imports them. */}
       {empty && (
-        <EmptyState
-          title={t("dept.empty")}
-          body={t("dept.emptyBody")}
-          cta={
-            <div className={styles.actions}>
-              <Button size="lg" perm={ADD_PERM} onClick={() => setAdding(true)}>
-                {t("dept.add")}
-              </Button>
-              <Button
-                size="lg" tone="secondary" perm={ADD_PERM}
-                onClick={() => setImporting(true)}
-              >
-                {t("deptImport.open")}
-              </Button>
-            </div>
-          }
-        />
+        <Card>
+          <EmptyState
+            title={t("dept.empty")}
+            body={t("dept.emptyBody")}
+            cta={canAdd && <>{add}{importButton}</>}
+          />
+        </Card>
       )}
       {all != null && !empty && (
-        <>
+        <Card>
           <DataTable
             controls={filters}
-            search={t("dept.searchPlaceholder")} searchLabel={t("dept.search")}
+            search={t("dept.searchPlaceholder")}
             filters={[{
-              key: "type", label: t("dept.colType"), any: t("dept.allTypes"),
+              key: "type", label: t("dept.colType"), any: t("pb.all"),
               options: (groups ?? []).map((g) => ({ value: g.key, label: groupName(g) })),
             }]}
             actions={(
@@ -294,7 +286,7 @@ export default function DepartmentsManager() {
               onSort: (key, direction) => setSort({ key: key as SortKey, direction }),
             }}
           />
-        </>
+        </Card>
       )}
       <DepartmentModal
         open={adding || editing != null}
@@ -321,7 +313,7 @@ export default function DepartmentsManager() {
         onDone={refresh}
         onClose={() => setDeleting(null)}
       />
-    </Section>
+    </>
   );
 }
 

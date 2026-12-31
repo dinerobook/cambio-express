@@ -1,5 +1,6 @@
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 
+import { useFieldControl } from "./fieldContext";
 import styles from "./SegmentedControl.module.css";
 
 /** One of two-to-four values of a field, every option in view.
@@ -15,7 +16,8 @@ import styles from "./SegmentedControl.module.css";
  *  choice is announced and never told by colour alone: the pressed
  *  one also gains weight and a ring. The group needs a name
  *  (`aria-label`) because the options alone do not say what they
- *  set.
+ *  set. Under a label it sits in a `<Field group>`, whose hint and
+ *  error are read out with it.
  *
  *  ```tsx
  *  <SegmentedControl
@@ -27,7 +29,7 @@ import styles from "./SegmentedControl.module.css";
  */
 export function SegmentedControl<T extends string | number>({
   value, onChange, options, disabled = false, fullWidth = false,
-  "aria-label": ariaLabel,
+  boxes = false, ref, "aria-label": ariaLabel,
 }: {
   value: T;
   onChange: (next: T) => void;
@@ -39,13 +41,23 @@ export function SegmentedControl<T extends string | number>({
   disabled?: boolean;
   /** Fill the container, the options sharing it equally. */
   fullWidth?: boolean;
+  /** Each option a box of its own: for a first choice that starts with
+   *  nothing pressed, so both read as buttons. */
+  boxes?: boolean;
+  /** The group, for a form that sends the person back to it. */
+  ref?: Ref<HTMLDivElement>;
   "aria-label": string;
 }) {
+  const field = useFieldControl();
   return (
     <div
-      className={fullWidth ? `${styles.group} ${styles.full}` : styles.group}
+      ref={ref}
+      className={[
+        styles.group, fullWidth && styles.full, boxes && styles.boxes,
+      ].filter(Boolean).join(" ")}
       role="group"
       aria-label={ariaLabel}
+      aria-describedby={field?.describedBy}
       data-options={options.length}
     >
       {options.map((option) => (
