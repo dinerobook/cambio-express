@@ -810,8 +810,8 @@ def delete_line(
         # The tabs of the Chart of accounts to move them are not there.
         raise StoreBookError(
             f"The register fills {name!r} from: {', '.join(on_it)}. Its day "
-            "close is not on for this store's Daily book, so they cannot be "
-            "moved. Ask DineroBook support to switch it on first.",
+            "close is not on for this store's Daily book. Ask DineroBook "
+            "support to switch it on first.",
         )
     for what, names in (("Departments", departments), ("Payment types", payments)):
         if names:

@@ -202,7 +202,7 @@ export const SERVER_PATTERNS: Record<string, MessageKey> = {
   "Departments on '{name}': {names}. Put them somewhere else first: Chart of accounts, Departments.": "srv.lineDepartments",
   "The register still fills '{name}' from a department deleted long ago: {names}. Set up its number first: Departments.": "srv.lineOldDepartments",
   "Payment types on '{name}': {names}. Put them somewhere else first: Chart of accounts, Payment types.": "srv.linePayments",
-  "The register fills '{name}' from: {names}. Its day close is not on for this store's Daily book, so they cannot be moved. Ask DineroBook support to switch it on first.": "srv.lineRegisterOff",
+  "The register fills '{name}' from: {names}. Its day close is not on for this store's Daily book. Ask DineroBook support to switch it on first.": "srv.lineRegisterOff",
   "'{user}' uses '{name}' in its formula; change that first.": "srv.lineUsedBy",
   "Give payment type {code} a name: its line on the Daily book is called that.": "pay.needName",
   "The register has sent payment type {code}, so it stays in the list. Change its kind instead.": "srv.payTypeSent",

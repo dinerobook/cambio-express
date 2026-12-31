@@ -3701,7 +3701,7 @@ export const es: Record<MessageKey, string> = {
   "srv.lineDepartments": "Departamentos en {name}: {names}. Primero póngalos en otro lugar: Catálogo de cuentas, Departamentos.",
   "srv.lineOldDepartments": "La caja todavía llena {name} desde un departamento eliminado hace tiempo: {names}. Primero configure su número: Departamentos.",
   "srv.linePayments": "Formas de pago en {name}: {names}. Primero póngalas en otro lugar: Catálogo de cuentas, Formas de pago.",
-  "srv.lineRegisterOff": "La caja llena {name} desde: {names}. Su cierre del día no está activado en el libro diario de esta tienda, así que no se pueden mover. Primero pida al soporte de DineroBook que lo active.",
+  "srv.lineRegisterOff": "La caja llena {name} desde: {names}. Su cierre del día no está activado en el libro diario de esta tienda. Primero pida al soporte de DineroBook que lo active.",
   "srv.lineUsedBy": "{user} usa {name} en su fórmula; primero cambie eso.",
   "srv.lineNoSwitch": "Un campo que agregó su tienda no tiene interruptor. Mejor elimínelo.",
   "srv.lineGone": "No se encontró ese campo. Actualice la página.",

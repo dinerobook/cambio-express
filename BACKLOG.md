@@ -606,8 +606,8 @@ fixtures of the same shape (`tests/Modules/PosImport/movement_fixtures.py`).
       the last one alone has the commission of all of it ("Air pump" 5%,
       "Bait" 50%, 100.00 typed: 5.00 becomes 50.00). One deleted before
       2026-12-10 beside one still used: its percent takes over the typed
-      days when the other leaves, or when it is added again on the field.
-      Added again after the field was deleted, the total stays and only
+      days when the other leaves, and the other's is back when it is added
+      again on the field. Added again after the field was deleted, the total stays and only
       its line on the Retail P&L changes (lottery or other commission).
       `remember_line` (`api/Modules/StoreBook/Services/accounts.py`)
       needs a rule of its own: whose percent typed money has.

@@ -1251,8 +1251,8 @@ def test_with_the_register_switched_off_a_filled_field_is_not_deleted(
     name = "Number 9" if on_it == "payment type" else "Bait"
     assert r.status_code == 409 and r.json()["detail"] == (
         f"The register fills 'Ice bags' from: {name}. Its day close is not on "
-        "for this store's Daily book, so they cannot be moved. Ask DineroBook "
-        "support to switch it on first."), r.text
+        "for this store's Daily book. Ask DineroBook support to switch it on "
+        "first."), r.text
     assert _day(client, platform) == was and not _row(client, platform, key)["hidden"]
 
     set_store_modules(test_store_id, REGISTER_DAY_FLAG)
