@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -15,6 +15,7 @@ import { setLanguage } from "../i18n";
 //   - A carton opens the single it holds; what was counted of it in
 //     this visit is added to, never written over.
 //   - A UPC typed into a count box is no count; one scanned there is the next item.
+//   - An item nobody has is added in a popup; the counts stay.
 
 const API = "/api/v2/catalog";
 const CARTON = {
@@ -50,9 +51,17 @@ function open(over: Record<string, MockHandler> = {}) {
     [`POST ${API}/items/9/count`]: { body: SHELF },
     ...over,
   });
-  renderRouteWithGuard(<CountStock />, { path: "/price-book/count" });
+  shown = renderRouteWithGuard(<CountStock />, { path: "/price-book/count" });
   return calls;
 }
+let shown: ReturnType<typeof renderRouteWithGuard>;
+const FORM = {
+  "GET /api/v2/dayclose/departments": { body: { departments: [] } },
+  [`GET ${API}/categories`]: { body: { categories: [] } },
+  [`GET ${API}/price-groups`]: { body: { price_groups: [] } },
+  [`GET ${API}/vendors`]: { body: { vendors: [] } },
+  [`POST ${API}/items`]: { status: 201, body: { item: { ...ITEM, id: 20, name: "Fanta" } } },
+};
 const SCAN = "Scan an item, or type its UPC or name";
 const scan = (code: string) =>
   userEvent.type(screen.getByLabelText(/^(Scan an item|Escanee un artículo)/), `${code}{Enter}`);
@@ -114,6 +123,55 @@ describe("CountStock", () => {
     await scan("999999");
     expect(await screen.findByRole("button", { name: "Add it as a new item" })).toBeInTheDocument();
     expect(counted(calls)).toEqual([{ quantity: 12 }]);
+  });
+
+  it("adds the item nobody has, and the counts stay", async () => {
+    const calls = open(FORM);
+    await scan(ITEM.pos_code);
+    await waitFor(() => expect(screen.getByLabelText("Single items")).toHaveFocus());
+    await userEvent.keyboard("12{Enter}");
+    await screen.findByText(/12 saved/);
+    await scan("999999");
+    await userEvent.click(await screen.findByRole("button", { name: "Add it as a new item" }));
+    const add = within(await screen.findByRole("dialog", { name: "Add item" }));
+    expect(add.getByLabelText(/^UPC/)).toHaveValue("999999");
+    await waitFor(() => expect(add.getByLabelText(/^Item name/)).toHaveFocus());
+    await userEvent.keyboard("Fanta");
+    await userEvent.type(add.getByLabelText(/^Retail price/), "2");
+    await userEvent.click(add.getByRole("button", { name: "Add item" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(callsTo(calls, `POST ${API}/items`)[0].body).toMatchObject({ pos_code: "999999", name: "Fanta" });
+    expect(screen.getByRole("button", { name: /Cola 12oz/ }).closest("tr")).toHaveTextContent("12");
+    expect(screen.getByLabelText(SCAN)).toHaveFocus();
+  });
+
+  it("opening another item from the popup asks about the count first", async () => {
+    let known = false;
+    open({
+      ...FORM,
+      [`GET ${API}/items`]: { body: { rows: [], total: 0, page: 1, per_page: 8, total_pages: 1 } },
+      [`GET ${API}/products/lookup`]: () => ({ body: scanOf(known ? { item: CARTON } : { item: ITEM }) }),
+    });
+    await scan(ITEM.pos_code);
+    await waitFor(() => expect(screen.getByLabelText("Single items")).toHaveFocus());
+    await userEvent.keyboard("12");
+    // By its name: nothing was looked up, so nothing was saved.
+    known = true;
+    await userEvent.clear(screen.getByLabelText(SCAN)); // user-event's own copy of it
+    await userEvent.type(screen.getByLabelText(SCAN), "Blue cup");
+    await userEvent.click(await screen.findByRole("button", { name: '+ Add "Blue cup" as a new item' }));
+    const add = within(await screen.findByRole("dialog", { name: "Add item" }));
+    await userEvent.type(add.getByLabelText(/^UPC/), `${CARTON.pos_code}{Enter}`);
+    await userEvent.click(await add.findByRole("button", { name: "Open Carton" }));
+    const asked = within(await screen.findByRole("dialog", { name: "Discard unsaved changes?" }));
+    await userEvent.click(asked.getByRole("button", { name: "Keep editing" }));
+    expect(shown.router.state.location.pathname).toBe("/price-book/count");
+    expect(screen.getByLabelText("Single items")).toHaveValue("12");
+    // Its page leads back to the counting.
+    await userEvent.click(add.getByRole("button", { name: "Open Carton" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Leave" }));
+    await waitFor(() => expect(shown.router.state.location.state)
+      .toMatchObject({ back: "/price-book/count" }));
   });
 
   it("a scan right after Enter never lands in the count", async () => {

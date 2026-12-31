@@ -77,13 +77,61 @@ own "UPC" box (owner, 2026-12-28).
 | A person without the price book | Asked for the UPC, no list | `FindItem: without the price book it asks for the UPC, and lists nothing` |
 | An item is opened to edit | Its UPC first, filled; Copy copies it | `ItemPage: an open item shows its UPC first, and copies it` |
 | Its UPC is changed | Only that is sent | `ItemPage: sends a changed UPC, alone` |
-| A UPC is typed for a new item | The name the shared products have is filled; Enter never saves | `ItemPage: a typed UPC fills the name the shared products have, and Enter never saves` |
-| What is typed is no UPC | It says so under the box | `ItemPage: says so when what is typed is no UPC` |
-| A new item is half typed and another UPC is scanned | The item's own stays | `ItemPage: another UPC never replaces the one of a new item somebody has typed` |
-| A UPC filled the form, then another name is added from the box on top | The UPC and size go with the product they came from; both boxes are empty again | `ItemPage: another name from the box on top never keeps the UPC of the product filled in before` |
-| The UPC could not be looked up | It says so under the box; Save still works, the server checks it | `ItemPage: says under the UPC box that it could not be looked up, and still saves` |
+| A UPC is typed for a new item | The name the shared products have is filled; Enter never saves | `AddItemModal: a typed UPC fills the name the shared products have, and Enter never saves` |
+| A UPC filled the form, nothing was typed, and another UPC is scanned | The boxes are the new one's, name and size too | `AddItemModal: an item nobody typed anything of gives way to the next scan, name and size too (%s)` |
+| What is typed is no UPC | It says so under the box | `AddItemModal: says so when what is typed is no UPC` |
+| A new item is half typed and another UPC is scanned | The item's own stays, also when its name came with its UPC and only its department and price were typed | `AddItemModal: another UPC never replaces the one of a new item somebody has typed` `AddItemModal: a scan never takes the place of an item whose name came with its UPC (%s)` `AddItemModal: a name somebody gave keeps its own UPC when another one is scanned` |
+| A UPC filled the form, then another name is added from the box on top | The UPC and size go with the product they came from; both boxes are empty again | `AddItemModal: another name from the box on top never keeps the UPC of the product filled in before` |
+| The UPC could not be looked up | It says so under the box; Save still works, the server checks it | `AddItemModal: says under the UPC box that it could not be looked up, and still saves` |
 | A refused or waiting UPC goes back into the box | No list opens over the message | `FindItem: a UPC the page puts back into the box opens no list over its message` `CountStock: keeps the number when the save is refused` |
 | A UPC of the shared products is added as new on an invoice | Its name comes along | `PurchaseInvoiceForm: a UPC of the shared products brings its name along` |
+
+## Add item, a popup
+Owner, 2026-12-30: "medium ya large popup mein kholwa du aur page nahi
+khule, takay usko redirect nahi hona phare". A saved item keeps its page.
+
+| What happens | What is right | Test |
+|---|---|---|
+| "+ Add item" in the price book | A popup over the list, the cursor in the box on top; the address stays | `PriceBook: + Add item opens the popup over the list, and an old address does too` |
+| An old link or bookmark to `/price-book/new` | The same popup, for who may add | `PriceBook: + Add item opens the popup over the list, and an old address does too` `PriceBook: gives someone who can only look items up no add or edit controls` |
+| "+ Add new item" on a category's or price group's page | The popup, that list (and the group's price) picked; the item is in the list behind it at once | `ItemListPage: adds a code the store does not have, with the category picked, and stays` `ItemListPage: a price group gives the new item its price` |
+| The same from "Choose items", nothing found | Over that popup: what was ticked there stays ticked | `ItemListPage: a new item from Choose items keeps what was ticked` |
+| On Count stock a UPC nobody has | The popup; what was counted before it stays on the page | `CountStock: adds the item nobody has, and the counts stay` |
+| On an open item a UPC or a name nobody has | The popup over it; the item and what was typed on it stay | `ItemPage: on an open item a UPC nobody has is offered as a new item, and the item stays` `ItemPage: a name nobody has starts the new item with it, and asks its UPC` |
+| "Add item" | Saved, the popup closes, the page behind is where it was | `AddItemModal: fills the name from the shared products and moves on to the department` |
+| Enter in a box | The same as "Add item" | `AddItemModal: Enter saves the item and closes, like the button` |
+| "Save and add another" | Saved; the popup stays, empty, ready for the next scan | `AddItemModal: saves and starts the next one, blank or with the last values` |
+| Pressed twice | One item | `AddItemModal: a double click on Save adds one item` |
+| The server refuses it | The popup stays with everything typed, the reason in sight | `AddItemModal: shows the server's reason when a save is refused` |
+| Closed (the cross, Escape, Cancel, a click beside it) with something typed | Asked first; "Keep editing" keeps all of it | `AddItemModal: asks before it closes on something typed (%s)` |
+| Closed with nothing typed, or only a UPC and what came with it | At once | `AddItemModal: closes at once when nothing was typed` |
+| A UPC that is an item already, scanned or found on top | It says whose it is; what was typed stays; "Open Cola" goes to its page | `AddItemModal: says whose the UPC is, and opens that item only when asked` |
+| "Open" with something typed, there or on the page behind | Asked first | `AddItemModal: another item's UPC is refused at once, and opens that item` `CountStock: opening another item from the popup asks about the count first` |
+| "Open" is the item the page behind is about | The popup closes, the page stays | `ItemPage: its own UPC in the popup leads back to it` |
+| A scan while the popup is open, wherever the cursor is | Goes to the popup, never to the page behind; its answer comes into sight, however far down the person was | `ScanBox: a scan is heard by the popup opened last, not by the page behind` `ScanBox: a scan brings the box, with its answer under it, into sight` |
+| A scan while a question or "Add department" stands over it | Nobody's | `ScanBox: a scan while another popup stands over it is nobody's` |
+| A scan while the item is being saved, all of it or its first half | It is the next item: the popup stays for it and its boxes are its own, never those of the one just saved, and never read by the page behind | `AddItemModal: scanned before %j is answered (%s of it), it is the next item` `AddItemModal: scanned before Add item was pressed, and looked up while it saves, it is the next item` `ItemListPage: half a scan when Add item is answered is not read by the page behind` |
+| The same, and the server refuses the save | The item stays as typed; the scanned one is named and waits | `AddItemModal: a save that is refused keeps the item, and says what was scanned meanwhile` `AddItemModal: a scan never takes the place of an item that was refused, all of it repeated from the last one` |
+| A scan while the question about the group's price is on its way or open | It is the next item too; on "Cancel" it is named and waits | `AddItemModal: a scan that is %s when the group's price is asked is the next item` `AddItemModal: an item of the store, looked up while the group's price is asked, is told after it` `AddItemModal: a scan during a save that asks about the group's price waits when it is not saved` |
+| Typing, a click in the box on top, or "Repeat last values", while the item is being saved, here or on an open item | Not taken: it would not be on what is saved | `AddItemModal: nothing but a scan is taken while the item is being saved` `ItemPage: nothing but a scan is taken while the item is being saved` |
+| How long an answer waits for a scan that is being typed | No key since Save: not at all; half a code: a second at most | `useScanner: half a scan: until its scanner cannot go on any more, never for ever` `useScanner: no key: not at all, also when one had just been pressed` |
+| Two scans, the first answered last | The last scan counts | `AddItemModal: of two scans the last one counts, whichever is answered first` |
+| A scan with the cursor in a box, here or on an open item | The box and what was worked out from it stay | `AddItemModal: with the cursor in the unit cost leaves a cost the case worked out` `ItemPage: a scan with the cursor in its cost is no cost somebody typed` |
+| One scanned before Save waits under the box ("... is not in your store yet") | It is the next item, after "Add item" too; typed by hand in the UPC box it is this one, however it is written | `AddItemModal: one scanned while another is being typed waits, and is the next item after %j` `AddItemModal: one that waits and is typed by hand is not the next item too` `AddItemModal: one that waits and is typed by hand %s is the item just saved (%s, %s)` `AddItemModal: what was typed meanwhile keeps the popup open when the one that waited is the item just saved` |
+| One scanned before Save is no UPC, or could not be looked up | It says so, the code stays in the box on top; "Add item" closes as always | `AddItemModal: one that %s is told and holds nothing` |
+| A UPC typed on top is still being looked up when Save is pressed, or its page is left | Nothing opens; it stays in its box, to press again | `FindItem: a UPC still looked up (%s) when its page is %s does nothing there` |
+| An item is picked from the list while a scan is looked up | The one that was picked; the box on top goes on finding | `AddItemModal: the box on top goes on finding after an item was picked while a scan was looked up` |
+| The popup is closed before its lookup is answered | The answer touches nothing on the page behind | `ItemPage: an answer that comes after the popup was closed touches nothing on the page` |
+| A half-typed item gives way to the scanned one | Asked first ("Add the other item"); with "Repeat last values" the new one starts with them too | `AddItemModal: another UPC never replaces the one of a new item somebody has typed` `AddItemModal: another item that takes the place of a typed one starts like the last saved one too` |
+| A new price for the whole group, then "Save and add another" | "Cancel" keeps all that was typed; on a yes the next item starts at the new price | `ItemListPage: a new price for the whole group is the next item's too` |
+| "A pack of" or "Linked item" found nothing, or is found only after the item was saved | The next item has nothing of it; an open item does not show a link it was saved without | `AddItemModal: what was typed to find another item is gone with the item it was for` `AddItemModal: %s found after the item was saved is not the next item's` `ItemPage: a linked item found while the item is being saved is not said to be on it` |
+| A click on the message "Cola added", or its cross | The popup stays | `Modal: a press on a message over it closes nothing` |
+| "Open Cola" from an old link, then the browser's Back | The page before, not the popup again | `AddItemModal: the browser's Back after Open does not open the popup again` |
+| An open item is being saved and another one is scanned | It waits until that is settled: saved, the scanned one opens; refused, or the group's price not agreed to, what was typed is asked about first | `ItemPage: another item, scanned while this one is being saved, opens once that is settled (%s)` |
+| The same with a UPC nobody has | The page stays, saved, and says so | `ItemPage: a UPC nobody has, scanned while the item is being saved, keeps the page (%s)` |
+| "... is not in your store yet" was read before Save | Save goes back to the list as always | `ItemPage: a UPC nobody has that was told before Save keeps nobody` |
+| Somebody goes to another page while an open item is being saved, and the server refuses it | The page they went to says so, until they close it | `ItemPage: an item that was not saved is told where the person went meanwhile (%s)` |
+| A scan is answered after its page was left | It opens nothing | `ItemPage: a scan that is answered after the page was left opens nothing` |
 
 ## Everything a person does there
 A button that is missing breaks no test, so this list was walked first to
@@ -99,7 +147,7 @@ button is.
 | A UPC is wrong | "Back" in the list, then "Edit" beside the UPC | `InvoiceScanStep: Back, and a wrong UPC is put right` |
 | A row is too much | The cross, "Remove", at its end, while scanning and in the list; "Undo" on the message | `InvoiceScanStep: the cross takes a row off, and Undo puts it back` `PurchaseInvoiceForm: removes a line, and Undo puts it back where it was` |
 | Its department is not there | "+ Add department" in the popup and in "one department for all"; also the store's very first. Who may not add one reads who does; who may needs no other box for that popup | `test_who_adds_a_department_or_an_item_reads_what_its_form_asks` `PurchaseInvoiceForm: adds the department it belongs to, and picks it` `PurchaseInvoiceForm: offers a new department to who may add one, also the very first` |
-| An item is added on its own page, its department is not there | "+ Add department" beside the picker, like "+ Add category", "+ Add price group" and "+ Add vendor" | `ItemPage: adds the department it belongs to, and picks it` `ItemPage: who may not add a department has no button for it` `ItemPage: a store without a department says what to do (without %j)` |
+| An item is added, its department is not there | "+ Add department" beside the picker, like "+ Add category", "+ Add price group" and "+ Add vendor" | `AddItemModal: adds the department it belongs to, and picks it` `AddItemModal: who may not add a department has no button for it` `AddItemModal: a store without a department says what to do (without %j)` |
 | A delivery, a deposit, or a paper with one amount | "+ Add delivery, deposit or other charge" in the list | `PurchaseInvoiceForm: writes a delivery or a deposit as a charge` |
 | Bags, cleaner, receipt paper: the store uses it itself | Scanned: "For store use" in the popup that asks what it is, in the list; no barcode: "+ Add something for store use" there | `PurchaseInvoiceForm: is marked in the list; back at the scanning it stays in sight and is counted` `PurchaseInvoiceForm: has a button of its own for what has no barcode: a name and the money` |
 | Goods go back | "Sent back" over the scan box | `PurchaseInvoiceForm: puts goods sent back on a line of their own, off the total` |
@@ -109,9 +157,12 @@ button is.
 | Says what a new item is | Its department, price and margin on its line, or all of it in "Add as a new item" | `InvoicePrices: a new item has its department, price and margin on its line` |
 | Looks what an item's UPC is | Under its name, on every line | `InvoicePrices: every item says its UPC` |
 | Looks for an item by the vendor's number for it | The same box as for a UPC | `test_an_item_is_found_by_the_vendors_number` `FindItem: the vendor's number is the item, and says so` |
-| Adds an item and has some on the shelf | "In stock now" on Add item | `ItemPage: a new item is counted with the same Save` |
+| Adds an item and has some on the shelf | "In stock now" on Add item | `AddItemModal: a new item is counted with the same Save` |
 | A cost was typed wrong and is verified | The item's name on the invoice opens the item's page | `PurchaseInvoiceForm: says that a change moves neither the stock nor a cost` |
 | Looks for an old invoice | Tabs, search by vendor, number or check, dates, sorting, CSV | `test_invoice_list_tabs_and_a_bad_tab` `test_invoice_list_of_some_days` `PurchaseInvoices: some days only: the list, the address and the CSV ask for them` `PurchaseInvoices: some days there ask for invoices, not for vendors` `PurchaseInvoices: a search in some days finds nothing: other words, or all dates` |
+| Searches, and clicks a tab, a sort or a link at once; or types one letter and stops | Both count; the letter stays in the box | `useUrlFilterState: typed, and %s pressed at once: both count` `useUrlFilterState: typed, and a link to another tab clicked at once: both count` `useUrlFilterState: somebody who types slowly keeps the first letter: %s` |
+| On page 3 of the invoices, types one letter and stops, or presses Next at once | Page 3 stays, Next opens page 4: one letter searches nothing. A search taken back to one letter is a new list, from page 1 | `useUrlFilterState: one letter searches nothing, so the list stays on its page` `useUrlFilterState: one letter typed, then Next at once: the next page, not the first` `useUrlFilterState: a search taken back to one letter is a new list: its first page` |
+| Deletes, pays or verifies the only invoice on the last page | The page before it, with its invoices; never "nothing here" | `DataTable: goes back a page when the last row of the last page is gone, once` |
 | May only look | Opens it to read, no box and no Save | `PurchaseInvoiceForm: sees what came, how many and for how much; no box and no Save` |
 | Takes one away | "Delete" in the list | `PurchaseInvoices: Delete is its own box, and asks first` |
 
@@ -279,7 +330,7 @@ Verify, and never by itself.
 | Nobody touches it | The price stays; a cost that went up is under Prices to check, as before | `test_a_price_nobody_touched_stays` `InvoicePrices: a price nobody touched is not sent` |
 | A new price is typed | The margin follows; the price is the item's at Verify, not at Save | `test_a_price_typed_on_the_invoice_is_the_items_at_verify` `InvoicePrices: the price and the margin say each other` |
 | The margin is typed | The price follows | `InvoicePrices: the price and the margin say each other` |
-| The margin box is emptied, or typed back | The price it was, not the cost; a 0 is a margin | `InvoicePrices: an emptied margin gives the price back, a 0 is a margin` `ItemPage: margin and price work both ways` |
+| The margin box is emptied, or typed back | The price it was, not the cost; a 0 is a margin | `InvoicePrices: an emptied margin gives the price back, a 0 is a margin` `AddItemModal: margin and price work both ways` |
 | A free case is beside the paid one | Margin and offer by what one costs over both, as Verify says it | `InvoicePrices: a free case makes the paid one cheaper, and its margin says so` `test_a_free_case_beside_a_paid_one_prices_by_both` |
 | The cost is typed after the price | The price stays, the margin says what is left | `InvoicePrices: another cost moves the margin, never the price` |
 | The cost went up | "went up, was", the margin it had, and the price ending in 9 that keeps it | `InvoicePrices: a cost that went up offers the price that keeps the margin` |
@@ -420,10 +471,10 @@ Verify, and never by itself.
 | Sold before its invoice is verified | Minus until then, right after | `test_sold_before_the_invoice_is_verified` |
 | A customer brings it back | One more; its cost is that day's | `test_brought_back_by_a_customer_after_the_cost_went_up` |
 | A new UPC, alone or with a new single in the same save | The shelf stays | `test_a_new_scan_code_keeps_the_stock` `test_a_new_scan_code_and_a_new_single_in_one_save` |
-| An item is added with how many there are | It is its first count: the stock starts from it. Left empty, nobody follows it | `test_an_item_is_added_with_its_first_count` `ItemPage: a new item is counted with the same Save` |
+| An item is added with how many there are | It is its first count: the stock starts from it. Left empty, nobody follows it | `test_an_item_is_added_with_its_first_count` `AddItemModal: a new item is counted with the same Save` |
 | 0 is typed there | Counted: none | `test_an_item_is_added_with_its_first_count` |
-| The same without a timezone | The timezone is asked in its place; sent all the same, nothing is made | `test_a_first_count_needs_the_timezone` `ItemPage: without a timezone Add item asks for it where the count goes` |
-| The item added holds another one | No box: the single is counted | `test_a_carton_is_not_counted_when_it_is_added` `ItemPage: a carton has no count of its own` |
+| The same without a timezone | The timezone is asked in its place; sent all the same, nothing is made | `test_a_first_count_needs_the_timezone` `AddItemModal: without a timezone Add item asks for it where the count goes` |
+| The item added holds another one | No box: the single is counted | `test_a_carton_is_not_counted_when_it_is_added` `AddItemModal: a carton has no count of its own` |
 | Down to its number | Low at the number, not under it | `test_low_is_at_the_number_not_under_it` |
 | No timezone set | Asked before the first count | `test_the_timezone_comes_before_the_first_count` `test_a_new_store_with_no_timezone` |
 

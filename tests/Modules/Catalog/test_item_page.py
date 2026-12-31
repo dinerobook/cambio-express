@@ -1,4 +1,4 @@
-"""The item page (owner, 2026-12-25): one page to add or change an item.
+"""An item's boxes (owner, 2026-12-25), when it is added and when it is changed.
 
 * an item follows its department (tax, EBT, age, discount, product code)
   until it is given its own, also when the department changes later;

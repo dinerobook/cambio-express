@@ -133,7 +133,7 @@ def test_the_same_invoice_is_not_saved_twice():
         # Saving the invoice itself again is no twin.
         from api.Modules.Fuel.Services.invoices import update_invoice
         update_invoice(db.session, sid, inv.id, {
-            "invoice_date": D, "payee": "SC Fuels", "invoice_no": "IN-1",
+            "invoice_date": D, "payee": "Acme Fuel", "invoice_no": "IN-1",
             "lines": [{"grade_id": reg, "net_gallons": 10, "amount_cents": 5}],
         }, user_id=None)
 
@@ -189,7 +189,7 @@ def test_an_invoice_saved_already_answers_409(client, on):
         reg, _p, _s = _grades(on)
         other = _invoice(on, reg, invoice_no="IN-2").id
     body = {
-        "invoice_date": str(D), "invoice_no": "IN-1", "payee": "SC Fuels",
+        "invoice_date": str(D), "invoice_no": "IN-1", "payee": "Acme Fuel",
         "lines": [{"grade_id": reg, "net_gallons": 10, "amount_cents": 5}],
     }
     for number, want in (("IN-1", 201), ("in-1", 409)):
@@ -235,9 +235,9 @@ def test_a_line_changes_only_the_numbers_sent_with_it(client, on):
         assert r.status_code == 200
         return r.get_json()["lines"][0]
 
-    save(delivered_gallons=7442)
+    save(delivered_gallons=7450)
     line = save(closing_gallons=8000)
-    assert (line["delivered_gallons"], line["closing_gallons"]) == (7442, 8000)
+    assert (line["delivered_gallons"], line["closing_gallons"]) == (7450, 8000)
     assert line["sold_missing_day"] is None
     line = save(delivered_gallons=None)
     assert (line["delivered_gallons"], line["closing_gallons"]) == (None, 8000)

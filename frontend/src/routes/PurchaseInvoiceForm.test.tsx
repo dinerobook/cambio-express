@@ -2522,8 +2522,9 @@ it("reads in Spanish", async () => {
   await user.click(button("Cheque"));
   await user.type(box("Total en el papel"), "99");
   expect(englishLeftovers(document.body, ["inv.", "invForm."])).toEqual([]);
-  // Saved, the page is left: nothing is typed on it any more.
+  // Save comes last: a saved invoice leaves the form, so nothing is typed after it.
   await user.click(button("Guardar"));
   await leftFor("/purchase-invoices");
+  expect(await screen.findByText(/^Guardada\./)).toBeInTheDocument();
   expect(englishLeftovers(document.body, ["inv.", "invForm."])).toEqual([]);
 });

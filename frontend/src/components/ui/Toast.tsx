@@ -112,7 +112,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
       {typeof document !== "undefined" && createPortal(
         <div
-          role="region"
+          role="region" data-messages
           aria-label={t("common.notifications")}
           className={styles.region}
         >

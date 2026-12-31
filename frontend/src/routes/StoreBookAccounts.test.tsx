@@ -152,19 +152,19 @@ function linesOf(layout: typeof LAYOUT, over: Record<string, Record<string, unkn
 const PAYMENTS = [
   {
     code: "1", name: "", place: "cash",
-    last_date: "2026-09-14", last_amount_cents: 192_681,
+    last_date: "2026-09-14", last_amount_cents: 185_000,
   },
   {
     code: "3", name: "", place: "card",
-    last_date: "2026-09-14", last_amount_cents: 63_390,
+    last_date: "2026-09-14", last_amount_cents: 62_500,
   },
   {
     code: "4", name: "Debit", place: "card",
-    last_date: "2026-09-14", last_amount_cents: 59_458,
+    last_date: "2026-09-14", last_amount_cents: 61_250,
   },
   {
     code: "8", name: "", place: null,
-    last_date: "2026-09-14", last_amount_cents: 732,
+    last_date: "2026-09-14", last_amount_cents: 750,
   },
 ];
 
@@ -716,7 +716,7 @@ describe("Chart of accounts: lines and payment types", () => {
     expect(three.queryByText("Not set up")).not.toBeInTheDocument();
     const eight = within(screen.getByText("8").closest("tr") as HTMLElement);
     expect(eight.getByText("Not set up")).toBeInTheDocument();
-    expect(eight.getByText("$7.32")).toBeInTheDocument();
+    expect(eight.getByText("$7.50")).toBeInTheDocument();
     expect(screen.getByLabelText("Name for payment type 4")).toHaveValue("Debit");
 
     await userEvent.selectOptions(screen.getByLabelText("Kind of payment for number 8"), "card");

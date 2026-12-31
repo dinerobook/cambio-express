@@ -403,8 +403,8 @@ not in the sidebar.
   over what a department was put on it.
 - **Gross or net MCM, per day** (`mcm_reports_net`). MCM `SalesAmount`
   is gross when Passport's "Calculate Net Sales for MCM and ISM" is off
-  (Brew: 3389.84 − 3.84 promotions = MSM 3386.00; 3007.69 − 3.99
-  refunds = 3003.70) and already net when it is on. The day's MSM
+  (for example 2,150.40 − 2.40 promotions = MSM 2,148.00; 1,875.25 −
+  5.25 refunds = 1,870.00) and already net when it is on. The day's MSM
   `totalizer / sales / sales` (each report's first, added over the
   day's reports) decides: Σ SalesAmount equal to it (±1¢) while Σ
   SalesAmount + the minus amounts is not → net, the gross is worked
@@ -493,8 +493,8 @@ not in the sidebar.
 
   Two more places (owner, 2026-12-16): `ebt` (P9, "haan EBT ki alag
   line hogi") and `loyalty` (P7: Cartzie's `loyaltyOffer` is a TENDER
-  the store funds: items 9.98 + tax .82 = loyaltyOffer 1.00 + card
-  9.80, so the $1 must sit in Out or the day looks short). Each adds
+  the store funds: items 10.00 + tax .83 = loyaltyOffer 1.00 + card
+  9.83, so the $1 must sit in Out or the day looks short). Each adds
   its numbers to a built-in Out line of its own, EBT and Loyalty
   rewards (`PLACE_LINES`), both `default_off`: the line is on while a
   number is there and a register line only then. **Never by what the

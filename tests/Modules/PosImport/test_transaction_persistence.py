@@ -22,7 +22,7 @@ def _doc(event_xml: str) -> str:
  <NAXML-POSJournal version="3.4" release="3.4.0">
   <TransmissionHeader><StoreLocationID>1</StoreLocationID></TransmissionHeader>
   <JournalReport>
-   <JournalHeader><BeginTime>13:30:45</BeginTime></JournalHeader>
+   <JournalHeader><BeginTime>10:15:00</BeginTime></JournalHeader>
    {event_xml}
   </JournalReport>
  </NAXML-POSJournal>"""
@@ -34,12 +34,12 @@ SALE_WITH_VOIDED_ITEM = _doc("""<SaleEvent>
     <EventSequenceID>7</EventSequenceID>
     <CashierID>3</CashierID>
     <RegisterID>1</RegisterID>
-    <TillID>0318</TillID>
-    <TransactionID>8945</TransactionID>
+    <TillID>0101</TillID>
+    <TransactionID>1234</TransactionID>
     <EventStartDate>2025-12-09</EventStartDate>
-    <EventStartTime>13:30:45</EventStartTime>
+    <EventStartTime>10:15:00</EventStartTime>
     <ReceiptDate>2025-12-09</ReceiptDate>
-    <ReceiptTime>13:31:38</ReceiptTime>
+    <ReceiptTime>10:15:40</ReceiptTime>
     <BusinessDate>2025-12-08</BusinessDate>
     <TrainingModeFlag value="no"/>
     <OutsideSalesFlag value="no"/>
@@ -191,8 +191,8 @@ def test_transaction_and_lines_are_persisted():
         assert txn.kind == "sale"
         assert txn.register_id == "1"
         assert txn.cashier_id == "3"
-        assert txn.till_id == "0318"
-        assert txn.transaction_no == "8945"
+        assert txn.till_id == "0101"
+        assert txn.transaction_no == "1234"
         assert txn.event_sequence_id == "7"
         assert txn.net_cents == 300
         assert txn.grand_total_cents == 300
@@ -287,52 +287,53 @@ def test_other_days_are_untouched_by_a_rebuild():
         ).count() == 1
 
 
-# ── Real vendor file ────────────────────────────────────────
+# ── The shape of a Passport file ────────────────────────────
 
 
-REAL_PJR = _doc("""<SaleEvent>
+PASSPORT_PJR = _doc("""<SaleEvent>
     <CashierID>3</CashierID><RegisterID>1</RegisterID>
-    <TransactionID>8945</TransactionID>
-    <BusinessDate>2025-12-08</BusinessDate>
+    <TransactionID>1234</TransactionID>
+    <BusinessDate>2026-03-02</BusinessDate>
     <TransactionDetailGroup>
      <TransactionLine status="normal">
       <ItemLine>
-       <ItemCode><POSCode>852895003006</POSCode>
+       <ItemCode><POSCode>012345678905</POSCode>
         <POSCodeFormat format="upcA"></POSCodeFormat>
         <POSCodeModifier name="pc">1</POSCodeModifier></ItemCode>
-       <Description>ABW FIRE EAGLE 612oz CN</Description>
+       <Description>SPARKLING WATER 12oz CN</Description>
        <EntryMethod method="scan"></EntryMethod>
-       <ActualSalesPrice>11.99</ActualSalesPrice>
+       <ActualSalesPrice>3.49</ActualSalesPrice>
        <MerchandiseCode>10</MerchandiseCode>
        <SellingUnits>1</SellingUnits>
-       <RegularSellPrice>11.99</RegularSellPrice>
+       <RegularSellPrice>3.49</RegularSellPrice>
        <SalesQuantity>1</SalesQuantity>
-       <SalesAmount>11.99</SalesAmount>
+       <SalesAmount>3.49</SalesAmount>
        <ItemTax><TaxLevelID>101</TaxLevelID></ItemTax>
       </ItemLine>
      </TransactionLine>
     </TransactionDetailGroup>
     <TransactionSummary>
-     <TransactionTotalGrossAmount>28.98</TransactionTotalGrossAmount>
-     <TransactionTotalNetAmount>31.37</TransactionTotalNetAmount>
-     <TransactionTotalTaxNetAmount>2.39</TransactionTotalTaxNetAmount>
+     <TransactionTotalGrossAmount>9.48</TransactionTotalGrossAmount>
+     <TransactionTotalNetAmount>10.26</TransactionTotalNetAmount>
+     <TransactionTotalTaxNetAmount>0.78</TransactionTotalTaxNetAmount>
     </TransactionSummary>
    </SaleEvent>""")
 
 
 def test_parses_the_shape_a_real_passport_file_uses():
-    """Mirrors a genuine Passport 23.01 SaleEvent — the fields the
-    viewer renders must all survive the round trip."""
-    ev = parse_pjr(REAL_PJR)
+    """Mirrors a Passport 23.01 SaleEvent (the item and the figures are
+    invented) — the fields the viewer renders must all survive the
+    round trip."""
+    ev = parse_pjr(PASSPORT_PJR)
     line = ev.items[0]
-    assert line.pos_code == "852895003006"
+    assert line.pos_code == "012345678905"
     assert line.pos_code_format == "upcA"
-    assert line.description == "ABW FIRE EAGLE 612oz CN"
+    assert line.description == "SPARKLING WATER 12oz CN"
     assert line.entry_method == "scan"
     assert line.selling_units == "1"
-    assert line.actual_price_cents == 1199
-    assert line.regular_price_cents == 1199
+    assert line.actual_price_cents == 349
+    assert line.regular_price_cents == 349
     assert line.tax_level_id == "101"
-    assert ev.gross_cents == 2898
-    assert ev.net_cents == 3137
-    assert ev.tax_cents == 239
+    assert ev.gross_cents == 948
+    assert ev.net_cents == 1026
+    assert ev.tax_cents == 78

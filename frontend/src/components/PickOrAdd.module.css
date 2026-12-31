@@ -25,8 +25,9 @@
   --pick-height: 2.637rem;
 }
 
-/* A phone: the picked name whole, the button under it. */
-@container (max-width: 19rem) {
+/* A phone, or half of a popup's form: the picked name whole, the button
+   under it, also where its word is long (Spanish). */
+@container (max-width: 22rem) {
   .pick {
     grid-template-columns: minmax(0, 1fr);
   }

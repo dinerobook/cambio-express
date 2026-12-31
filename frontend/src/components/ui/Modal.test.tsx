@@ -6,6 +6,7 @@ import userEvent from "@testing-library/user-event";
 import { Field } from "./Field";
 import { Input } from "./Input";
 import { Modal, ModalActions, ConfirmDialog } from "./Modal";
+import { ToastProvider, useToast } from "./Toast";
 
 describe("<Modal>", () => {
   it("renders nothing when open=false", () => {
@@ -84,6 +85,33 @@ describe("<Modal>", () => {
       now.mockReturnValue(1600);
       await user.click(backdrop);
       expect(screen.queryByRole("dialog")).toBeNull();
+    } finally {
+      now.mockRestore();
+    }
+  });
+
+  it("a press on a message over it closes nothing", async () => {
+    const onClose = vi.fn();
+    function Page() {
+      const toast = useToast();
+      return (
+        <Modal open onClose={onClose} title="Add item">
+          <button onClick={() => toast({ message: "Cola added" })}>Save</button>
+        </Modal>
+      );
+    }
+    const now = vi.spyOn(performance, "now").mockReturnValue(1000);
+    try {
+      const user = userEvent.setup({ pointerEventsCheck: 0 });
+      render(<ToastProvider><Page /></ToastProvider>);
+      await user.click(screen.getByRole("button", { name: "Save" }));
+      now.mockReturnValue(2000); // no second press of a double click
+      const message = screen.getByText("Cola added").parentElement!;
+      await user.click(screen.getByText("Cola added"));
+      await user.click(message.querySelector("button")!); // its ×
+      expect(onClose).not.toHaveBeenCalled();
+      await user.click(screen.getByRole("dialog").parentElement!);
+      expect(onClose).toHaveBeenCalledTimes(1);
     } finally {
       now.mockRestore();
     }

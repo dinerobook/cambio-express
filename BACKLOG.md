@@ -619,7 +619,7 @@ fixtures of the same shape (`tests/Modules/PosImport/movement_fixtures.py`).
 - [x] A store's own daily book lines (owner, 2026-11-28; "Custom
       fields" on the Chart of accounts since 2026-12-29, a box of its
       own, off until the platform turns it on): add a field (name, In or
-      Out), switch any off, rename / delete its own unused ones;
+      Out), rename / delete its own, switch a built-in one off;
       departments go on them on the same page
       (`api/Modules/StoreBook/CLAUDE.md`).
 - [x] Retail P&L (owner, 2026-12-22; `api/Modules/RetailPL/CLAUDE.md`):

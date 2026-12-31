@@ -15,7 +15,8 @@ import { setLanguage } from "../i18n";
 import { englishLeftovers } from "../test/i18n";
 
 // The Price book's lists. Pinned here:
-//   - A row opens the item's own page (ItemPage.test.tsx), Add a new one.
+//   - A row opens the item's own page (ItemPage.test.tsx), Add a popup
+//     (AddItemModal.test.tsx).
 //   - Someone who can only look items up gets no add / edit controls.
 //   - Categories, price groups and a vendor's count open their items
 //     (ItemListPage.test.tsx).
@@ -219,9 +220,10 @@ describe("PriceBook", () => {
 
   it("gives someone who can only look items up no add or edit controls", () => {
     setCurrentIdentity({ ...TEST_ADMIN, permissions: ["catalog.read"] });
-    renderPage();
+    renderPage("/price-book?add=1");
     expect(screen.getByText("Cola 12oz")).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "+ Add item" })).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByRole("button", { name: "+ Add item" })).toBeNull();
     expect(screen.queryByRole("button", { name: /^Edit / })).toBeNull();
     expect(screen.queryByRole("columnheader", { name: "Actions" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Edit Cola 12oz" })).toBeNull();
@@ -247,10 +249,30 @@ describe("PriceBook", () => {
     expect(useItems).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, perPage: 100 }));
   });
 
-  it("opens an item on its page, by keyboard too, and Add on a new one", async () => {
+  it("+ Add item opens the popup over the list, and an old address does too", async () => {
+    const { unmount } = renderPage();
+    await userEvent.click(screen.getByRole("button", { name: "+ Add item" }));
+    expect(screen.getByRole("dialog", { name: "Add item" })).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Scan an item/)).toHaveFocus();
+    expect(screen.getByText("Cola 12oz")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("button", { name: "+ Add item" })).toHaveFocus();
+    unmount();
+    // Where /price-book/new leads (App.tsx).
+    renderPage("/price-book?add=1");
+    expect(screen.getByRole("dialog", { name: "Add item" })).toBeInTheDocument();
+  });
+
+  it("on another tab the button opens that tab's popup alone", async () => {
+    renderPage("/price-book?tab=categories");
+    await userEvent.click(screen.getAllByRole("button", { name: "+ Add category" })[0]);
+    expect(await screen.findByRole("dialog", { name: "Add category" })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Add item" })).toBeNull();
+  });
+
+  it("opens an item on its page, by keyboard too", async () => {
     renderPage();
-    expect(screen.getByRole("link", { name: "+ Add item" }))
-      .toHaveAttribute("href", "/price-book/new");
     screen.getByRole("button", { name: "Edit Cola 12oz" }).focus();
     await userEvent.keyboard("{Enter}");
     expect(await screen.findByText("Navigated to /price-book/9")).toBeInTheDocument();

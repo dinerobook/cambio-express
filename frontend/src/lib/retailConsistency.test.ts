@@ -24,11 +24,11 @@ const RETAIL_PAGES = [
   "FuelGrades", "RetailPL", "SuperadminProducts", "SuperadminStarterLines",
 ];
 const RETAIL_PARTS = [
-  "AddPaymentType", "CashierNamesModal", "CountBoxes", "DayLinks", "DepartmentAnswerFields", "DepartmentImportModal",
+  "AddItemModal", "AddPaymentType", "CashierNamesModal", "CountBoxes", "DayLinks", "DepartmentAnswerFields", "DepartmentImportModal",
   "DepartmentModal", "DepartmentPicker", "DepartmentTaxFields", "DepartmentsManager",
   "DepartmentsToAnswer", "ExpenseCategories", "ExpenseForm", "FindItem", "FuelTabs",
   "InvoiceBar", "InvoiceLine", "InvoiceLines", "InvoiceNewItem", "InvoiceQuantity", "InvoiceRemove",
-  "InvoiceScan", "InvoiceScanned", "InvoiceSums", "InvoiceView", "ItemFormCards", "ItemLists", "ItemPicker",
+  "InvoiceScan", "InvoiceScanned", "InvoiceSums", "InvoiceView", "ItemForm", "ItemFormCards", "ItemLists", "ItemPicker",
   "ItemPurchases", "ItemStockCard", "MarginInput", "PayVendor", "PaymentFields", "PickOrAdd",
   "PriceBookForms", "PriceChecksTab", "Receipt", "ReceiptPanel", "RegisterFigure",
   "RegisterRangeField",

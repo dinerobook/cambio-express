@@ -71,10 +71,36 @@ const isItsOwn = (run: Run<unknown>) => [...run.before].some(([box, before]) => 
     || (box.dataset.ownScan != null && before === "")
 ));
 
-/** A popup is open: it asks for something else than the page's box. A
- *  list under a box or a calendar is none. */
-export const popupIsOpen = () => (
-  document.querySelector("[role=dialog]:not(.ds-popover)") != null);
+/** A popup is open that asks for something else than the page's box, or
+ *  than `box`, which may stand in a popup itself. A list under a box or a
+ *  calendar is none. */
+export function popupIsOpen(box?: Element | null): boolean {
+  const top = [...document.querySelectorAll("[role=dialog]:not(.ds-popover)")].at(-1);
+  return top != null && !(box != null && top.contains(box));
+}
+
+/** Who listens for a scan: the page, and over it a popup with a scan box
+ *  of its own. The last one hears it, the ones under it nothing. */
+const listening: object[] = [];
+
+/** Keys that may be the start of a scan: how many of them came at its
+ *  pace, and when the last one did. */
+const coming = { keys: 0, at: 0 };
+
+/** An answer, once no scan is being typed: a popup that closes in the
+ *  middle of one would take its first half along, and the page behind read
+ *  the rest as a code. (Keys from before it was asked pressed Save.) */
+export async function afterScan<T>(answer: Promise<T>): Promise<T> {
+  const since = performance.now();
+  try {
+    return await answer;
+  } finally {
+    while (coming.keys > 0 && coming.at >= since
+      && performance.now() - coming.at <= (coming.keys > 1 ? STOP : PAUSE)) {
+      await new Promise((goOn) => { setTimeout(goOn, PAUSE / 2); });
+    }
+  }
+}
 
 /** The scan these runs end with. `atOnce`: its Enter came right behind
  *  it, as a scanner's does. `typed`: the last keys, whatever the pauses
@@ -114,7 +140,7 @@ function scanIn<Page>(
 /** `onStart` hears every first key after a pause: the moment to remember
  *  what may have to be put back (a figure kept finer than its box shows
  *  it). `onScan` gets every code a scanner types on this page, with what
- *  `onStart` said as that code began. */
+ *  `onStart` said as that code began; not while a popup over it listens. */
 export function useScanner<Page>(
   onScan: (code: string, page: Page | undefined) => void, onStart?: () => Page,
 ): void {
@@ -126,11 +152,19 @@ export function useScanner<Page>(
     let at = 0;
     let typed: Key<Page>[] = [];
     let typedInto: Box | null = null;
+    const me = {};
+    listening.push(me);
     function onKey(e: KeyboardEvent) {
       if (e.key === "Shift") return; // a capital letter
+      if (listening.at(-1) !== me) {
+        runs = [];
+        typed = [];
+        return;
+      }
       if (e.repeat || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) {
         runs = [];
         typed = [];
+        coming.keys = 0;
         return;
       }
       const pause = e.timeStamp - at;
@@ -154,6 +188,8 @@ export function useScanner<Page>(
           text: e.key, box, was: box?.value ?? "", page: run.page,
         }].slice(-LONGEST);
         at = e.timeStamp;
+        coming.keys = run.text.length;
+        coming.at = performance.now();
         // A picker holds no text: the page may send the cursor on to its
         // scan box at the first digit, which is the UPC's own.
         typedInto = box instanceof HTMLSelectElement ? null : box;
@@ -163,6 +199,7 @@ export function useScanner<Page>(
         ? scanIn(runs, typed, pause <= PAUSE) : null;
       runs = [];
       typed = [];
+      coming.keys = 0;
       if (scan == null) return;
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -171,6 +208,9 @@ export function useScanner<Page>(
     }
     // Before anything on the page hears the Enter.
     window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
+    return () => {
+      listening.splice(listening.indexOf(me), 1);
+      window.removeEventListener("keydown", onKey, true);
+    };
   }, []);
 }

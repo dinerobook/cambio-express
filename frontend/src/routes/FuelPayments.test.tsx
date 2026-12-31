@@ -13,19 +13,19 @@ import { englishLeftovers } from "../test/i18n";
 // optional fee) + fees of their own. A payment ticks what it settles.
 
 const INVOICE = {
-  id: 7, invoice_date: "2026-11-11", payee: "SC Fuels", invoice_no: "IN-958583", bol_no: "",
-  total_cents: 2_120_970, gallons: 7442,
-  lines: [{ grade_id: 1, grade_name: "Regular", net_gallons: 7442, amount_cents: 2_120_970, cost_per_gallon_cents: 285 }],
+  id: 7, invoice_date: "2026-11-11", payee: "Acme Fuel", invoice_no: "IN-100200", bol_no: "",
+  total_cents: 2_123_250, gallons: 7450,
+  lines: [{ grade_id: 1, grade_name: "Regular", net_gallons: 7450, amount_cents: 2_123_250, cost_per_gallon_cents: 285 }],
 };
 const OPEN = {
   invoices: [INVOICE],
   cards: [
-    { day: "2026-11-11", code: "3", name: "Credit", gross_cents: 48_699, fee_cents: 0, net_cents: 48_699, fee_locked: false },
-    { day: "2026-11-11", code: "202", name: "Out side credit", gross_cents: 97_223, fee_cents: 0, net_cents: 97_223, fee_locked: false },
+    { day: "2026-11-11", code: "3", name: "Credit", gross_cents: 48_500, fee_cents: 0, net_cents: 48_500, fee_locked: false },
+    { day: "2026-11-11", code: "202", name: "Out side credit", gross_cents: 97_000, fee_cents: 0, net_cents: 97_000, fee_locked: false },
   ],
   fees: [{ id: 4, day: "2026-12-09", fee_cents: 3_200, note: "Monthly fee" }],
-  invoices_cents: 2_120_970, cards_cents: 145_922, fees_cents: 3_200,
-  due_cents: 2_120_970 - 145_922 + 3_200,
+  invoices_cents: 2_123_250, cards_cents: 145_500, fees_cents: 3_200,
+  due_cents: 2_123_250 - 145_500 + 3_200,
 };
 const PAYMENTS = { rows: [], total: 0, page: 1, total_pages: 1 };
 
@@ -51,7 +51,7 @@ describe("Fuel payments", () => {
   it("shows what is open and what the store owes", async () => {
     mockFetch(routes());
     renderRoute(<FuelPayments />, { path: "/fuel/payments" });
-    expect(await screen.findByText("$19,782.48")).toBeInTheDocument();
+    expect(await screen.findByText("$19,809.50")).toBeInTheDocument();
     expect(screen.getByText("Credit (3)")).toBeInTheDocument();
     expect(screen.getByText("Out side credit (202)")).toBeInTheDocument();
     expect(screen.getByText("Monthly fee")).toBeInTheDocument();
@@ -71,15 +71,15 @@ describe("Fuel payments", () => {
     renderRoute(<FuelPayments />, { path: "/fuel/payments" });
     await userEvent.click(await addPayment());
     const dialog = within(await screen.findByRole("dialog"));
-    await userEvent.click(dialog.getByRole("checkbox", { name: /invoice IN-958583/ }));
+    await userEvent.click(dialog.getByRole("checkbox", { name: /invoice IN-100200/ }));
     await userEvent.click(dialog.getByRole("checkbox", { name: /Out side credit/ }));
-    expect(dialog.getByText("Payment amount: $20,237.47")).toBeInTheDocument();
+    expect(dialog.getByText("Payment amount: $20,262.50")).toBeInTheDocument();
     await userEvent.click(dialog.getByRole("button", { name: "Add payment" }));
     await waitFor(() => expect(callsTo(calls, "POST /api/v2/fuel/payments")).toHaveLength(1));
     expect(callsTo(calls, "POST /api/v2/fuel/payments")[0].body).toMatchObject({
       invoice_ids: [7], cards: [{ day: "2026-11-11", code: "202" }], fee_ids: [],
       // What was on screen: the server refuses it when it changed since.
-      amount_cents: 2_023_747,
+      amount_cents: 2_026_250,
     });
   });
 
@@ -90,7 +90,7 @@ describe("Fuel payments", () => {
     renderRoute(<FuelPayments />, { path: "/fuel/payments" });
     await userEvent.click(await addPayment());
     const dialog = within(await screen.findByRole("dialog"));
-    await userEvent.click(dialog.getByRole("checkbox", { name: /invoice IN-958583/ }));
+    await userEvent.click(dialog.getByRole("checkbox", { name: /invoice IN-100200/ }));
     const before = callsTo(calls, "GET /api/v2/fuel/payments/open").length;
     await userEvent.click(dialog.getByRole("button", { name: "Add payment" }));
     expect(await dialog.findByText(/^What this payment settles has changed/)).toBeInTheDocument();

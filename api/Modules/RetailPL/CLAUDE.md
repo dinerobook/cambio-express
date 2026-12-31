@@ -38,8 +38,9 @@ engine (2026-12-22). Every total is worked out on each read
   are ticked by a person. Goods, fuel, the lottery's commission and bank
   charges are built in; bank charges only without money services, whose
   Monthly P&L has the shared account's (`built_in_kinds`).
-- **Both Deletes are boxes of their own, off for every store** until the
-  platform turns them on.
+- **Both Deletes are boxes of their own, off until the platform turns
+  them on** (an expense's was on from the start only where the old Delete
+  of the Retail P&L was).
 - **Lines of one name read as one** on the page ("Rent" of a Custom
   field, of the Expenses tab and of the bank: `byName`,
   `lib/retailPl.ts`), opening to its parts. Only the page joins them:

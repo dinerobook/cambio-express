@@ -2,8 +2,11 @@
 
 > Loaded automatically when Claude reads a file in this folder. The
 > SPA side is `frontend/src/routes/PriceBook.tsx` (the lists),
-> `frontend/src/routes/ItemPage.tsx` with
-> `frontend/src/components/ItemFormCards.tsx` (one item),
+> `frontend/src/routes/ItemPage.tsx` (one item),
+> `frontend/src/components/AddItemModal.tsx` (a new one), the form of both
+> (`frontend/src/components/ItemForm.tsx`,
+> `frontend/src/components/ItemFormCards.tsx`,
+> `frontend/src/lib/useItemForm.ts`),
 > `frontend/src/components/ItemLists.tsx` (categories, price groups:
 > their tab and popup), `frontend/src/routes/ItemListPage.tsx` with
 > `frontend/src/components/ItemPicker.tsx` (one of them, with its items),
@@ -78,6 +81,23 @@ Gilbarco's screen or the owner's word.**
   discounted item (another back office's own); Passport's Fee, Item type
   and Pricing method.
 
+## Add item is a popup, a saved item is a page
+Owner, 2026-12-30: "medium ya large popup mein kholwa du aur page nahi
+khule, takay usko redirect nahi hona phare". `AddItemModal` opens over the
+page that asked: Price book, a category or price group, Count stock, an
+open item. It has all the boxes above, and nothing in it leaves the page:
+a UPC that is an item already says whose it is, with "Open". Closing it
+asks when something was typed. **What was scanned and is in no box yet is
+the next item**, whenever it came: before Save, while it saves, or at the
+question about the group's price. The popup stays for it, and nothing
+closes in the middle of a scan (`afterScan`, `useScanner.ts`). While it
+saves only a scan is heard, all else is `inert`. What was asked about is
+kept in one place for the popup and an open item's page (`asked`,
+`useItemForm.ts`): it is answered once the save is settled, never during
+it. An item that is there
+keeps its page, for its purchases, price history and stock. An invoice's
+new item has its own short popup (`InvoiceNewItem.tsx`).
+
 ## A category or price group is a page with its items
 Owner, 2026-12-25: "wahi per reh kar items add nahi kar sakte aur wahi
 per nahi dekh sakte ... bar bar back and forth jana parta hai". So
@@ -87,7 +107,7 @@ nobody leaves the page to fill one:
   lists them. A new one opens on that page, ready for the first scan.
 - Three ways in: **scan** (added at once), **Choose items** (the whole
   price book, tick many, untick to take out, one Save), **+ Add new item**
-  (the item page with the list picked; Save comes back). An unknown code
+  (the Add item popup with the list picked). An unknown code
   offers the third. "Take out" is on every row.
 - `change_items` / `change_group_items` (`Services/item_lists.py`) do it
   all or nothing. An item is in one category and one price group, so one
@@ -316,7 +336,7 @@ Margin %, Profit.
   number in it moves no cost: the page shows the one it has beside the
   number. Taken off, or its single deleted, each keeps what it has.
 - **A cost that is sent was typed by a person; the server never guesses.**
-  What the item page fills in itself (single x units, or the last item's
+  What the item's form fills in itself (single x units, or the last item's
   cost with "Repeat last values") it does not send for a carton, and of
   an open item it sends only what was changed on it (`changesOf`), so a
   cost that moved meanwhile is not typed back.

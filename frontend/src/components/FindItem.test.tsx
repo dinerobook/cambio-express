@@ -35,11 +35,16 @@ const page = (rows: (typeof ITEM)[]): MockResponse => ({
 /** Puts text in the box the way the page does, not a person. */
 let putIn: (text: string) => void = () => {};
 
+/** Saves the form the box stands in, or leaves its page. */
+let turn: (to: "shown" | "saving" | "left") => void = () => {};
+
 function Page({ withNew }: { withNew: boolean }) {
   const [value, setValue] = useState("");
-  useEffect(() => { putIn = setValue; }, []);
+  const [state, setState] = useState<"shown" | "saving" | "left">("shown");
+  useEffect(() => { putIn = setValue; turn = setState; }, []);
+  if (state === "left") return null;
   return (
-    <form onSubmit={onSave}>
+    <form onSubmit={onSave} inert={state === "saving"}>
       <FindItem
         value={value} onChange={setValue} onPick={onPick} onCode={onCode}
         onNew={withNew ? onNew : undefined} button="Find"
@@ -250,6 +255,34 @@ describe("FindItem", () => {
     await userEvent.click(await screen.findByRole("button", { name: /Add "00"/ }));
     expect(await screen.findByText(/This is not a UPC/)).toBeInTheDocument();
     expect(onNew).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["added as a new item", "saving"], ["added as a new item", "left"],
+    ["Enter", "saving"], ["Enter", "left"],
+  ] as const)("a UPC still looked up (%s) when its page is %s does nothing there", async (how, state) => {
+    let answer = () => {};
+    const its = how === "Enter" ? { item: ITEM } : {};
+    mockFetch({
+      [`GET ${API}/items`]: page(how === "Enter" ? [DIET] : []),
+      [`GET ${API}/products/lookup`]: () => new Promise((go) => {
+        answer = () => go({ body: scanOf(its) });
+      }),
+    });
+    renderRoute(<Page withNew />);
+    await userEvent.type(box(), "0123456");
+    if (how === "Enter") {
+      await options();
+      await userEvent.keyboard("{Enter}");
+    } else await userEvent.click(await screen.findByRole("button", { name: /as a new item/ }));
+    act(() => turn(state));
+    await act(async () => { answer(); await new Promise((go) => { setTimeout(go, 0); }); });
+    expect(onNew).not.toHaveBeenCalled();
+    expect(onPick).not.toHaveBeenCalled();
+    if (state === "left") return;
+    // Nothing typed is lost: it is there to press again.
+    act(() => turn("shown"));
+    expect(box()).toHaveValue("0123456");
   });
 
   it("a UPC the page puts back into the box opens no list over its message", async () => {

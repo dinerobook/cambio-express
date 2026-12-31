@@ -369,10 +369,11 @@ def splits_by_tax_report(targets: Iterable[Target]) -> bool:
 # department report. MCM gives each department its ``SalesAmount`` and,
 # beside it, its discounts, promotions and refunds as minus amounts.
 # Whether ``SalesAmount`` already has those taken off depends on the
-# store's Passport ("Calculate Net Sales for MCM and ISM"): off at Brew
-# (gross), and a store may have it on (net). ``mcm_reports_net`` tells
-# the two apart per day; ``department_amounts`` then gives the gross,
-# the discounts and the refunds, which always add up to the net sale.
+# store's Passport ("Calculate Net Sales for MCM and ISM"): off at the
+# store it was checked on (gross), and a store may have it on (net).
+# ``mcm_reports_net`` tells the two apart per day; ``department_amounts``
+# then gives the gross, the discounts and the refunds, which always add
+# up to the net sale.
 
 
 @dataclass(frozen=True)
@@ -457,10 +458,11 @@ def mcm_reports_net(mcm: list[Any], msm: list[Any]) -> bool:
     The day's MSM totalizer is what the register sold, net. When the
     departments' SalesAmount alone adds up to it (to the cent), they
     are net; when SalesAmount plus the minus amounts does, they are
-    gross. Checked on three Brew days (gross): 3389.84 − 3.84
-    promotions = 3386.00, 3007.69 − 3.99 refunds = 3003.70. A day with
-    no discounts or refunds, no MSM, or neither sum matching keeps the
-    gross reading, which is what every day was read as before."""
+    gross. Checked to the cent on three days of one store's register
+    (gross). In invented figures: 2,150.40 − 2.40 promotions = 2,148.00,
+    1,875.25 − 5.25 refunds = 1,870.00. A day with no discounts or
+    refunds, no MSM, or neither sum matching keeps the gross reading,
+    which is what every day was read as before."""
     adjust = sum(
         int(r.discount_amount_cents or 0) + int(r.promotion_amount_cents or 0)
         + int(r.refund_amount_cents or 0)

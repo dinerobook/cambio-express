@@ -320,7 +320,7 @@ export default function App() {
           <Route path="transactions/items"     element={<Gate><TransactionItems /></Gate>} />
           <Route path="transactions/:id"       element={<Gate><TransactionDetail /></Gate>} />
           <Route path="price-book"             element={<Gate><PriceBook /></Gate>} />
-          <Route path="price-book/new"         element={<Gate><ItemPage /></Gate>} />
+          <Route path="price-book/new"         element={<NavigateToAdd to="/price-book" />} />
           <Route path="price-book/count"       element={<Gate><CountStock /></Gate>} />
           <Route path="price-book/categories/:id" element={<Gate><ItemListPage kind="category" /></Gate>} />
           <Route path="price-book/groups/:id"  element={<Gate><ItemListPage kind="group" /></Gate>} />

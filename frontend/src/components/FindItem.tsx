@@ -20,8 +20,8 @@ import styles from "./FindItem.module.css";
 import { useT } from "../i18n";
 
 // The one box that finds an item of the store, wherever one is asked for
-// (owner, 2026-12-28): the item page, a category, a price group, Count
-// stock, a purchase invoice, "A pack of". Part of a UPC or of a name opens
+// (owner, 2026-12-28): an item's page, Add item, a category, a price group,
+// Count stock, a purchase invoice, "A pack of". Part of a UPC or of a name opens
 // the matching items under it; a click takes one. Enter on a whole UPC is
 // that UPC, as a scanner sends it; Enter on a name takes the first match.
 // The vendor's own number for an item finds it too, typed, never scanned.
@@ -105,12 +105,14 @@ export function FindItem({
   }
 
   /** Looks the typed UPC up while its list is open; null = it changed
-   *  since, or it could not be asked. */
+   *  since, it could not be asked, or its page is gone or being saved
+   *  (`inert`): the UPC stays in the box. */
   async function ask(byHand: boolean): Promise<ScanLookup | null> {
     setAsking(true);
     try {
       const found = await lookupScanCode(text, byHand, vendorId);
-      return now.current === text ? found : null;
+      const at = box.current;
+      return at && !at.closest("[inert]") && now.current === text ? found : null;
     } catch (err) {
       setSaid({ about: text, text: apiErrorMessage(err, t("item.findFailed")) });
       return null;

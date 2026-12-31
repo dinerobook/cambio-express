@@ -67,26 +67,26 @@ function day(over: Record<string, unknown> = {}) {
     grades: GRADES,
     lines: [
       line({
-        grade_id: 1, register_gallons: 508.114, register_amount_cents: 151_044,
-        sold_gallons: 508.114, sold_amount_cents: 151_044,
-        blend_out_gallons: 16.811, opening_gallons: 2360, opening_inches: 29.89,
-        opening_from: "2026-11-24", books_gallons: 1835.075,
-        closing_inches: 25.02, closing_gallons: 1834, over_short_gallons: -1.075,
+        grade_id: 1, register_gallons: 512.375, register_amount_cents: 152_995,
+        sold_gallons: 512.375, sold_amount_cents: 152_995,
+        blend_out_gallons: 16.934, opening_gallons: 2400, opening_inches: 30.25,
+        opening_from: "2026-11-24", books_gallons: 1870.691,
+        closing_inches: 25.25, closing_gallons: 1870, over_short_gallons: -0.691,
       }),
       line({
-        grade_id: 2, register_gallons: 25.471, register_amount_cents: 8_503,
-        sold_gallons: 25.471, sold_amount_cents: 8_503,
+        grade_id: 2, register_gallons: 25.657, register_amount_cents: 8_465,
+        sold_gallons: 25.657, sold_amount_cents: 8_465,
       }),
       line({
-        grade_id: 3, register_gallons: 33.548, register_amount_cents: 12_744,
-        sold_gallons: 33.548, sold_amount_cents: 12_744,
-        blend_out_gallons: 8.66, opening_gallons: 1739, opening_inches: 52.72,
-        opening_from: "2026-11-24", books_gallons: 1696.792,
+        grade_id: 3, register_gallons: 34.126, register_amount_cents: 12_968,
+        sold_gallons: 34.126, sold_amount_cents: 12_968,
+        blend_out_gallons: 8.723, opening_gallons: 1750, opening_inches: 53.25,
+        opening_from: "2026-11-24", books_gallons: 1707.151,
       }),
     ],
     unset: [],
     has_register_data: true,
-    totals: { gallons: 567.133, amount_cents: 172_291 },
+    totals: { gallons: 572.158, amount_cents: 174_428 },
     notes: "",
     updated_at: null,
     large_over_short_gallons: 50,
@@ -121,12 +121,12 @@ afterEach(() => setLanguage("en"));
 describe("FuelDay: the day's invoices fill Delivered", () => {
   it("shows the invoice's gallons in the box and its cost per gallon under it", async () => {
     fetchDay.mockResolvedValue(day({
-      lines: [line({ grade_id: 1, invoice_gallons: 7442, invoice_cost_per_gallon_cents: 285 })],
+      lines: [line({ grade_id: 1, invoice_gallons: 7450, invoice_cost_per_gallon_cents: 285 })],
     }));
     renderPage();
-    expect(await screen.findByText("Invoice 7,442 gal · $2.85 / gal")).toBeInTheDocument();
+    expect(await screen.findByText("Invoice 7,450 gal · $2.85 / gal")).toBeInTheDocument();
     const box = screen.getAllByLabelText(/Delivered/)[0] as HTMLInputElement;
-    expect(box.value).toBe("7442");
+    expect(box.value).toBe("7450");
   });
 });
 
@@ -134,26 +134,26 @@ describe("FuelDay", () => {
   it("shows each grade's opening, sales, book inventory and over / short", async () => {
     renderPage();
     const regular = await gradeRow("Regular");
-    expect(regular.getByText("2,360")).toBeInTheDocument();
-    expect(regular.getByText("29.89 in")).toBeInTheDocument();
-    expect(regular.getByLabelText("Gallons sold, Regular")).toHaveValue(508.114);
-    expect(regular.getByLabelText("Amount sold, Regular")).toHaveValue(1510.44);
-    expect(regular.getByText("1,835.075")).toBeInTheDocument();
-    expect(regular.getByText("Blends took 16.811 gal")).toBeInTheDocument();
-    expect(regular.getByText("-1.075")).toBeInTheDocument();
+    expect(regular.getByText("2,400")).toBeInTheDocument();
+    expect(regular.getByText("30.25 in")).toBeInTheDocument();
+    expect(regular.getByLabelText("Gallons sold, Regular")).toHaveValue(512.375);
+    expect(regular.getByLabelText("Amount sold, Regular")).toHaveValue(1529.95);
+    expect(regular.getByText("1,870.691")).toBeInTheDocument();
+    expect(regular.getByText("Blends took 16.934 gal")).toBeInTheDocument();
+    expect(regular.getByText("-0.691")).toBeInTheDocument();
     // The box still holds the register's figure: marked as matching.
-    expect(regular.getAllByText("Register 508.114 gal")[0]).toBeInTheDocument();
+    expect(regular.getAllByText("Register 512.375 gal")[0]).toBeInTheDocument();
     expect(regular.queryByRole("button", { name: /^Use/ })).not.toBeInTheDocument();
     // Totals of every grade.
-    expect(screen.getByText("567.133 gal")).toBeInTheDocument();
-    expect(screen.getByText("$1,722.91")).toBeInTheDocument();
+    expect(screen.getByText("572.158 gal")).toBeInTheDocument();
+    expect(screen.getByText("$1,744.28")).toBeInTheDocument();
   });
 
   it("shows a blend's mix and no tank boxes", async () => {
     renderPage();
     const plus = await gradeRow("Plus");
     expect(plus.getByText("66% Regular · 34% Super")).toBeInTheDocument();
-    expect(plus.getByLabelText("Gallons sold, Plus")).toHaveValue(25.471);
+    expect(plus.getByLabelText("Gallons sold, Plus")).toHaveValue(25.657);
     expect(plus.queryByLabelText("Closing stick gallons, Plus")).not.toBeInTheDocument();
     expect(plus.queryByLabelText("Delivered, Plus")).not.toBeInTheDocument();
   });
@@ -161,15 +161,15 @@ describe("FuelDay", () => {
   it("saves a row when the cursor leaves it, never storing the register's figure as typed", async () => {
     renderPage();
     const sup = await gradeRow("Super");
-    await userEvent.type(sup.getByLabelText("Closing stick inches, Super"), "51.71");
-    await userEvent.type(sup.getByLabelText("Closing stick gallons, Super"), "1695");
+    await userEvent.type(sup.getByLabelText("Closing stick inches, Super"), "52.25");
+    await userEvent.type(sup.getByLabelText("Closing stick gallons, Super"), "1705");
     await userEvent.type(sup.getByLabelText("Delivered, Super"), "500");
     expect(updateFuelDay).not.toHaveBeenCalled();
     await userEvent.click(screen.getByLabelText("Notes"));
     await waitFor(() => expect(updateFuelDay).toHaveBeenCalledTimes(1));
     expect(updateFuelDay).toHaveBeenCalledWith(DAY, {
       lines: [{
-        grade_id: 3, delivered_gallons: 500, closing_inches: 51.71, closing_gallons: 1695,
+        grade_id: 3, delivered_gallons: 500, closing_inches: 52.25, closing_gallons: 1705,
       }],
     });
     expect(await screen.findByText(/^Saved/)).toBeInTheDocument();
@@ -179,15 +179,15 @@ describe("FuelDay", () => {
     fetchDay.mockResolvedValue(day({
       lines: [
         line({
-          grade_id: 1, register_gallons: 508.114, register_amount_cents: 151_044,
-          gallons_sold: 500, sold_gallons: 500, sold_amount_cents: 151_044,
+          grade_id: 1, register_gallons: 512.375, register_amount_cents: 152_995,
+          gallons_sold: 500, sold_gallons: 500, sold_amount_cents: 152_995,
         }),
       ],
     }));
     renderPage();
     const regular = await gradeRow("Regular");
     expect(regular.getByLabelText("Gallons sold, Regular")).toHaveValue(500);
-    await userEvent.click(regular.getByRole("button", { name: "Use: Register 508.114 gal" }));
+    await userEvent.click(regular.getByRole("button", { name: "Use: Register 512.375 gal" }));
     await waitFor(() => expect(updateFuelDay).toHaveBeenCalledWith(DAY, {
       lines: [{ grade_id: 1, gallons_sold: null }],
     }));
@@ -196,13 +196,13 @@ describe("FuelDay", () => {
   it("Use saves the row's typed boxes with it", async () => {
     fetchDay.mockResolvedValue(day({
       lines: [line({
-        grade_id: 1, register_gallons: 508.114, gallons_sold: 500, sold_gallons: 500,
+        grade_id: 1, register_gallons: 512.375, gallons_sold: 500, sold_gallons: 500,
       })],
     }));
     renderPage();
     const regular = await gradeRow("Regular");
     await userEvent.type(regular.getByLabelText("Closing stick gallons, Regular"), "1700");
-    await userEvent.click(regular.getByRole("button", { name: "Use: Register 508.114 gal" }));
+    await userEvent.click(regular.getByRole("button", { name: "Use: Register 512.375 gal" }));
     await waitFor(() => expect(updateFuelDay).toHaveBeenCalledWith(DAY, {
       lines: [{ grade_id: 1, gallons_sold: null, closing_gallons: 1700 }],
     }));
@@ -211,13 +211,13 @@ describe("FuelDay", () => {
   it("Retry sends a Use that did not arrive again, not the figure it replaced", async () => {
     fetchDay.mockResolvedValue(day({
       lines: [line({
-        grade_id: 1, register_gallons: 508.114, gallons_sold: 500, sold_gallons: 500,
+        grade_id: 1, register_gallons: 512.375, gallons_sold: 500, sold_gallons: 500,
       })],
     }));
     updateFuelDay.mockRejectedValueOnce(new TypeError("Failed to fetch"));
     renderPage();
     const regular = await gradeRow("Regular");
-    await userEvent.click(regular.getByRole("button", { name: "Use: Register 508.114 gal" }));
+    await userEvent.click(regular.getByRole("button", { name: "Use: Register 512.375 gal" }));
     await userEvent.click(await screen.findByRole("button", { name: "Retry" }));
     await waitFor(() => expect(updateFuelDay).toHaveBeenCalledTimes(2));
     expect(updateFuelDay).toHaveBeenLastCalledWith(DAY, {
@@ -265,16 +265,16 @@ describe("FuelDay", () => {
     fetchDay.mockResolvedValue(day({
       lines: [
         line({
-          grade_id: 1, opening_gallons: 2780.016, opening_estimated: true,
-          opening_from: "2026-11-23", books_gallons: 2271.902,
-          closing_gallons: 2360, over_short_gallons: 88.098, large_over_short: true,
+          grade_id: 1, opening_gallons: 2771.998, opening_estimated: true,
+          opening_from: "2026-11-23", books_gallons: 2259.623,
+          closing_gallons: 2400, over_short_gallons: 140.377, large_over_short: true,
         }),
       ],
     }));
     renderPage();
     const regular = await gradeRow("Regular");
     expect(regular.getByText(/^Estimated: last stick/)).toBeInTheDocument();
-    expect(regular.getByText("+88.098")).toBeInTheDocument();
+    expect(regular.getByText("+140.377")).toBeInTheDocument();
     expect(regular.getByText("Check the stick")).toBeInTheDocument();
   });
 
@@ -345,7 +345,7 @@ describe("FuelDay", () => {
       (await gradeRow("Regular")).getByLabelText("Delivered, Regular"), "500",
     );
     const box = (await gradeRow("Super")).getByLabelText("Closing stick gallons, Super");
-    await userEvent.type(box, "16");
+    await userEvent.type(box, "17");
     expect(updateFuelDay).toHaveBeenCalledWith(DAY, {
       lines: [{ grade_id: -1, delivered_gallons: 500 }],
     });
@@ -354,13 +354,13 @@ describe("FuelDay", () => {
     expect(await screen.findByText(/^Saved/)).toBeInTheDocument();
     expect(qc.getQueryState(listed)?.isInvalidated).toBe(true);
     expect(box).toBeInTheDocument();
-    expect(box).toHaveValue(16);
+    expect(box).toHaveValue(17);
     expect(box).toHaveFocus();
-    await userEvent.type(box, "95");
+    await userEvent.type(box, "05");
     await userEvent.click(screen.getByLabelText("Notes"));
     await waitFor(() => expect(updateFuelDay).toHaveBeenCalledTimes(2));
     expect(updateFuelDay).toHaveBeenLastCalledWith(DAY, {
-      lines: [{ grade_id: 3, closing_gallons: 1695 }],
+      lines: [{ grade_id: 3, closing_gallons: 1705 }],
     });
   });
 
@@ -470,7 +470,7 @@ describe("FuelDay", () => {
       (await gradeRow("Regular")).getByLabelText("Delivered, Regular"), "500",
     );
     await userEvent.type(
-      (await gradeRow("Super")).getByLabelText("Closing stick gallons, Super"), "1695",
+      (await gradeRow("Super")).getByLabelText("Closing stick gallons, Super"), "1705",
     );
     await act(async () => {
       land(day({ grades: [GRADES[0], GRADES[1], { ...GRADES[2], name: "Premium" }] }));

@@ -122,7 +122,7 @@ def test_a_paid_card_day_that_lost_its_money_gives_it_back():
         ).delete()
         db.session.commit()
         back = [r for r in open_items(db.session, sid).cards if r.code == "4"]
-        assert [(r.net_cents, r.name) for r in back] == [(-85_740, "Debit")]
+        assert [(r.net_cents, r.name) for r in back] == [(-85_500, "Debit")]
 
 
 def test_a_card_fee_is_never_more_than_its_card_money():
@@ -134,7 +134,7 @@ def test_a_card_fee_is_never_more_than_its_card_money():
         with pytest.raises(FuelPaymentError, match="no card money"):
             set_card_fee(db.session, sid, date_after(D), "3", 100, user_id=None)
         db.session.rollback()
-        set_card_fee(db.session, sid, D, "3", 48_699, user_id=None)
+        set_card_fee(db.session, sid, D, "3", 48_500, user_id=None)
         db.session.commit()
 
 
@@ -167,7 +167,7 @@ def test_cost_per_gallon_rounds_half_up_like_the_popup():
     from api.Modules.Fuel.Services.invoices import cost_per_gallon_cents
     # $21,000.00 for 8,000 gal = 262.5 cents: $2.63, as the popup shows.
     assert cost_per_gallon_cents(2_100_000, 8000) == 263
-    assert cost_per_gallon_cents(2_120_970, 7442) == 285
+    assert cost_per_gallon_cents(2_123_250, 7450) == 285
     assert cost_per_gallon_cents(100, 0) is None
 
 

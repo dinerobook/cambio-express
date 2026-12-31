@@ -139,10 +139,10 @@ draws the rest, the same on every screen:
 | Destructive action | `<ConfirmDialog>` (deleting a record of a list: `<ConfirmDelete>`, below) — never `window.confirm` / `alert()`. The title asks the question ("Delete this rule?", "Disconnect this bank?"), the confirm button repeats the verb ("Delete", "Disconnect"), and a destructive verb (Delete, Remove, Disconnect, Revoke, Deactivate, Unlink, Unpair) gets `confirmTone="danger"` (red) |
 | Buttons at the bottom of a popup | `<Modal actions={…}>`, or `<ModalActions>` as the last child when the body is a `<form>` (the submit button must sit inside it). Cancel first, the primary action last, right-aligned, wrapping on a phone. The row stays pinned to the bottom of a long popup while the fields scroll behind it. Never a page-local `.modalActions` class or an inline flex row |
 | Leaving a popup | every `<Modal>` has the ✕ in its top-right corner ("Close window", disabled while `disabled`), besides Escape and the backdrop. It is last in the DOM, so the first field still takes focus on open. Never a second hand-made ✕ |
-| A popup's size | the card never grows past the window: its max height is the whole card (`box-sizing: border-box`; before 2026-11-19 a long popup was ~3rem taller than the screen and lost its title and Save off the edges). Widths: `sm` / `md` / `lg` for confirms, short forms, long forms; `xl` for a wide grid of inputs (the daily book's Services table). Nothing inside a popup scrolls sideways except a table in its own wrapper |
+| A popup's size | the card never grows past the window: its max height is the whole card (`box-sizing: border-box`; before 2026-11-19 a long popup was ~3rem taller than the screen and lost its title and Save off the edges). Widths: `sm` / `md` / `lg` for confirms, short forms, long forms; `xl` for a wide grid of inputs (the daily book's Services table) or cards that need the room (Add item). Nothing inside a popup scrolls sideways except a table in its own wrapper |
 | A popup taller than the window | three parts: the header (title + ✕) and the button row stay put and only the body between them scrolls, with a scrollbar you can see. While more is below, the content fades into the button row and the row's edge darkens; once scrolled, a line runs under the header. Tab scrolls a field clear of a pinned row (`scroll-padding`). Never a popup whose last fields sit behind Save with nothing saying it scrolls (Add a department, owner's report 2026-11-19) |
 | A popup on a phone (≤480px) | a sheet from the bottom edge, full width, rounded on top, as tall as the screen allows — the same shape as the row-actions sheet |
-| Where focus lands in a popup | on the first field — not on a label's (i) button (its tip then covered the box) and not on a date box (its calendar then covered the buttons). No field: the first button; only a date box: the card. The kit does this; never set focus by hand. Closed, the cursor goes back to what had it before the popup (`<Modal>` remembers it), or to what `focusAfter` names; never to nowhere, where the next scan or key is lost. A question whose first button is the risky one ("Verify anyway"), or that has no safe one, names what gets the focus with `data-first-focus` |
+| Where focus lands in a popup | on the first field — not on a label's (i) button (its tip then covered the box) and not on a date box (its calendar then covered the buttons). No field: the first button; only a date box: the card. The kit does this; never set focus by hand, but one that opens with some boxes filled in goes to the first one that is not (`ItemForm` `startAt`). Closed, the cursor goes back to what had it before the popup (`<Modal>` remembers it), or to what `focusAfter` names; never to nowhere, where the next scan or key is lost. A question whose first button is the risky one ("Verify anyway"), or that has no safe one, names what gets the focus with `data-first-focus` |
 | A double click on what opens a popup | leaves it open: for half a second a press on the backdrop is that click's second press, not a wish to close (2026-12-29: every "+ Add" popup closed the moment it had opened). The kit does this |
 | Every button row in a popup | is `<ModalActions>` — a form shown only in popups (`BankRuleForm`, the daily book's box editors) uses it too, never `<FormActions>` or a page-local save row, so Save stays pinned. Passing `<ModalActions>` to `actions=` draws one row, not a row in a row |
 | Tabs inside a popup or a box | `<TabsBar wrap>`: they wrap onto a second line instead of hiding the last tab behind a 4px scrollbar (daily book `BoxTabs`) |
@@ -168,7 +168,6 @@ The only Adds that keep a page are forms that need the room:
 | Transfer (`/transfers/new`, and its edit) | running money entry with the customer lookup |
 | ACH batch (`/batches/new`) | the batch picks its transfers from a list |
 | Purchase invoice (`/purchase-invoices/new`) | step by step: what the paper says, everything on it scanned in one go (or "By hand"), then the list with its costs, tax and total |
-| Price book item (`/price-book/new`, and its edit) | scan, then what it is, what it costs and what the register does, with the profit beside it |
 | Returned-check batch (`/return-checks/batches/new`) | one row per check the bank sent back |
 | Role and staff role (`/team/roles/new`, `/superadmin/staff/roles/new`) | a whole permission grid, one card per part |
 | Check cashing customer / company (`/check-cashing/*/new`) | desk-app screens (`DeskPage`) |
@@ -190,7 +189,11 @@ employee (`EmployeeFormModal`), add returned check
 batch preset), staff logins, departments, bank rules, vendors, item
 categories, price groups, products, fuel grades, payroll entries,
 planned shifts (never a form inside the day's own narrow column, where
-the times were cut off), announcements, tickets.
+the times were cut off), announcements, tickets, and the price book item
+(`AddItemModal`; owner, 2026-12-30: "medium ya large popup ... takay usko
+redirect nahi hona phare"). It opens over whatever asked for it: the price
+book, a category, a price group, Count stock, another item. What that page
+held stays as it was.
 
 **A list of things that each have several settings shows summary
 rows, and the row opens a popup** (Money services → companies,
@@ -293,8 +296,9 @@ country. Never a single free-text address box.
 **Editing stays on the record's own page** when that page carries
 more than the form — tabs, history, actions around it: an employee
 (Profile, Payroll, Login), a returned check (status, paybacks), a
-transfer. The popup and that page render the SAME fields component
-(`EmployeeFields`, `ReturnCheckFields`), so they never drift apart.
+price book item (purchases, price history, stock), a transfer. The popup
+and that page render the SAME fields component (`EmployeeFields`,
+`ReturnCheckFields`, `ItemForm`), so they never drift apart.
 
 How the popup is built:
 
@@ -307,14 +311,28 @@ How the popup is built:
 - the Add button sits in the page header with the same `perm` the old
   link had, so someone who may not add never sees it;
 - on success: toast, refresh the queries the change touches, close.
-  After Add it may open the new thing's page;
-- no unsaved guard: closing a popup is explicit.
+  After Add it may open the new thing's page. A popup that stays for the
+  next one is not closed by a press on that toast (`Modal` sees to it);
+- no unsaved guard: closing a popup is explicit. The exception is a long
+  one, which somebody fills for minutes and a click beside it would empty
+  (Add item): `useUnsavedGuard`, with every way out through
+  `guard.confirmLeave`, its `<ConfirmDialog>` inside the popup, and the
+  button says what it does: "Close without saving", or "Add the other
+  item" where the popup stays.
+
+**An item and a purchase invoice take nothing while they are saved**
+(`inert={busy}` on the `<form>`, and on the box over it that finds an
+item): what changes then would not be on what is saved. A scan is heard
+all the same, and answered once the save is settled. An item that is
+refused after the person went to another page is told there, in a toast
+that stays ("Cola was not saved. ...": `useItemForm.ts`).
 
 **A form never dead-ends on a missing record** (purchase invoice,
 2026-12-17): when the thing a form needs is not set up yet, the form
 adds it in the list's OWN popup and carries on with it picked. One
 component does it, `<PickOrAdd>` (`components/PickOrAdd.tsx`): the picker
-with the "+ Add vendor" button beside it (under it on a phone), never an
+with the "+ Add vendor" button beside it (under it where the picked name
+would not fit whole: a phone, half of a popup's form), never an
 "add" hidden among the choices. The popup is the list's own (`VendorModal`,
 `DepartmentModal`, `ItemListModal`), the button shows only to someone who
 may add there. Who may not add one, in a store that has none, reads who
@@ -372,10 +390,11 @@ cursor then goes to the first box of the new line.
 and then presses Enter, so a scan used to end in the cost that was just
 typed, or pressed a popup's button. The hook takes every fast run of
 keys that ends in Enter, puts the box back as it was and hands the code
-over. A scanner without a wire may stop for a moment inside a code: what
-came before the stop belongs to it when the two together are a whole UPC
-(its check digit), so half a UPC never becomes an item. A question open
-at that moment is closed, not answered. A box that
+over. `<ScanBox>` comes into sight with the answer under it, however far
+down the person was. A scanner without a wire may stop for a moment
+inside a code: what came before the stop belongs to it when the two
+together are a whole UPC (its check digit), so half a UPC never becomes
+an item. A question open at that moment is closed, not answered. A box that
 asks for what is printed on the paper (the invoice number) says so with
 `data-own-scan` and keeps it while it is empty.
 
@@ -452,7 +471,8 @@ Rules:
   post-save navigation in `guard.proceed(...)`.
 - Sign-out never prompts (the session is already gone).
 - Not guarded: sign-in / sign-up / password / 2FA screens, forms
-  inside a `<Modal>` (closing one is explicit), autosave pages (the
+  inside a `<Modal>` (closing one is explicit; a long one is guarded:
+  "How the popup is built" above), autosave pages (the
   store daily book saves on blur), single-field row editors with
   their own Save (pay rate), and pick-then-push
   tools that hold no typed data (bulk permissions).
@@ -608,7 +628,7 @@ month" button, and the copies inside `EditDailyBook.tsx`). Owner,
 Where a machine reported a figure for a line a person can also type
 (the store daily book's register day close), the machine's figure
 sits under the box, right-aligned with it, in mono 0.75rem:
-"Register $1,031.07". While the box still holds it: the accent colour
+"Register $1,025.50". While the box still holds it: the accent colour
 and a tick. Once the box differs: the negative colour, a "not equal"
 mark and a "Use" button that takes the figure back. The mark is an
 `<svg role="img">` with a name ("Matches the register." / "Different
@@ -624,7 +644,7 @@ too (`MoneyInput` `zeroTyped` / `onZeroTyped` tell a 0 from an empty box)
 (`api/Modules/StoreBook/CLAUDE.md`).
 
 It is one component, `components/RegisterFigure.tsx`: the daily book
-and the fuel book (gallons sold and the amount, "Register 508.114
+and the fuel book (gallons sold and the amount, "Register 512.375
 gal") both render it, and the caller only places it. A new page with
 a register figure under a typed box uses it, never its own caption.
 
@@ -1018,6 +1038,19 @@ needed if the kit had been checked first.
     and remembers rows per page per list (`db.page_size.<list>` in
     local storage, guarded). Changing filters or rows per page goes
     back to page 1. Never keep the page in `useState`.
+  - **Never "nothing here" over a list that has rows.** When the last
+    row of the last page is deleted, paid or verified, or an old link
+    names a page that is gone, `<DataTable>` goes back to the last page
+    there is. The list page does nothing for it.
+  - **What was typed stays typed.** The search waits 300 ms; a filter,
+    a tab, a sort or a link of the same list pressed before that takes
+    the words along. One letter alone searches nothing but stays in its
+    box until something else opens (a receipt, Back), and the list stays
+    on the page it is on: only a search that is different starts at
+    page 1. A page that asks
+    "is somebody typing?" does not count it. A tab that is a list of
+    its own (Price book) starts with an empty box. `useUrlFilterState`
+    does all of it; a page adds no timer of its own.
   - **Sort on the server.** A column with `sortKey` becomes a sort
     button (`aria-sort`, flips on a second click, `sortFirst: "desc"`
     for dates and money). `defaultSort` puts `sort` / `dir` in the
@@ -1538,7 +1571,7 @@ This is enforced by the kit, not by per-page checks:
   checks, the check cashing link, MSB reports, check cashing report;
   ACH batches are a tab of Money → Reconcile, on this menu only for
   someone without the bank) and **Retail** (convenience store / gas station: daily
-  book, fuel, transactions, price book, purchases, Retail P&L,
+  book, transactions, fuel, purchases, price book, Retail P&L,
   store reports).
   Each business carries its own report center; the **Reports** group
   holds the store's own (Monthly P&L, Data export, Audit log), for

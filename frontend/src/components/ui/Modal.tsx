@@ -71,7 +71,8 @@ export function Modal({
   /** `sm` (24rem) for confirm dialogs, `md` (32rem) for short
    *  forms, `lg` (48rem) for long forms / tables / wizards, `xl`
    *  (64rem) for a wide grid of inputs (the daily book's money
-   *  transfer table: eight columns of amounts). */
+   *  transfer table: eight columns of amounts) or cards beside
+   *  each other (Add item). */
   size?: "sm" | "md" | "lg" | "xl";
   /** Set false to keep the modal open when the user clicks the
    *  backdrop.  Default true. */
@@ -165,10 +166,11 @@ export function Modal({
               // lands on the backdrop: it is not a press to close.
               const doubleClick =
                 performance.now() - openedAt.current < DOUBLE_CLICK_MS;
-              if (!closeOnBackdrop || disabled || doubleClick) e.preventDefault();
+              if (!closeOnBackdrop || disabled || doubleClick
+                || isOnMessage(e)) e.preventDefault();
             }}
             onInteractOutside={(e) => {
-              if (!closeOnBackdrop || disabled) e.preventDefault();
+              if (!closeOnBackdrop || disabled || isOnMessage(e)) e.preventDefault();
             }}
           >
             {/* Three parts (UI-STANDARDS §2 "A popup's size"): the
@@ -220,6 +222,13 @@ export function Modal({
       </Dialog.Portal>
     </Dialog.Root>
   );
+}
+
+/** A press on a message over the popup ("Cola added", its ×, its Undo) is
+ *  not one beside the popup: it closes nothing. */
+function isOnMessage(e: CustomEvent<{ originalEvent: Event }>): boolean {
+  const { target } = e.detail.originalEvent;
+  return target instanceof Element && target.closest("[data-messages]") != null;
 }
 
 /** Marks the card while its body is scrolled (`data-scrolled`: a line

@@ -1,4 +1,4 @@
-import type { ReactNode, Ref } from "react";
+import { useImperativeHandle, useRef, type ReactNode, type Ref } from "react";
 
 import type { PriceBookItem } from "../api/catalog";
 import type { FindNotice, NewItemStart } from "../lib/findItem";
@@ -8,10 +8,10 @@ import { Alert, Button } from "./ui";
 import styles from "./ScanBox.module.css";
 import { t, useT } from "../i18n";
 
-/** The big box a page starts at (the item page, a category or price
- *  group, Count stock): `FindItem` with its button and what the page puts
- *  after it on the same row. A scan goes here wherever the cursor is, so
- *  it never lands in a price or saves a half-typed page. */
+/** The big box a page or popup starts at (an item, Add item, a category
+ *  or price group, Count stock): `FindItem` with its button and what is
+ *  put after it on the same row. A scan goes here wherever the cursor is,
+ *  so it never lands in a price or saves something half typed. */
 export function ScanBox({
   value, onChange, onPick, onCode, onNew, onScanStart, button, busy, ref,
   children,
@@ -31,14 +31,19 @@ export function ScanBox({
   ref?: Ref<HTMLDivElement>;
   children?: ReactNode;
 }) {
+  const row = useRef<HTMLDivElement>(null);
+  useImperativeHandle(ref, () => row.current!, []);
   useScanner((code, putBack) => {
     putBack?.();
-    if (popupIsOpen()) return;
+    if (popupIsOpen(row.current)) return;
     onChange("");
     onCode(code, false);
+    // Its answer stands under the box: in sight, however far down the
+    // person was.
+    row.current?.scrollIntoView?.({ block: "nearest" });
   }, onScanStart);
   return (
-    <div ref={ref} className={styles.row}>
+    <div ref={row} className={styles.row}>
       <FindItem
         big scans value={value} onChange={onChange} onPick={onPick}
         onCode={(code) => onCode(code, true)} onNew={onNew} button={button} busy={busy}
@@ -49,13 +54,14 @@ export function ScanBox({
 }
 
 /** What the last find said, under the box: a UPC the store does not have
- *  is added from here. */
-export function ScanNotice({ notice, onNew }: {
+ *  is added from here, the item that has it opened. */
+export function ScanNotice({ notice, onNew, onOpen }: {
   notice: FindNotice;
   onNew: (start: NewItemStart) => void;
+  onOpen?: (item: PriceBookItem) => void;
 }) {
   useT(); // re-render on a language switch
-  const { tone, text, start } = notice;
+  const { tone, text, start, item } = notice;
   return (
     <div className={styles.notice}>
       <Alert tone={tone}>
@@ -64,6 +70,13 @@ export function ScanNotice({ notice, onNew }: {
           <div className="ds-alert-actions">
             <Button size="sm" tone="secondary" onClick={() => onNew(start)}>
               {t("itemList.addNew")}
+            </Button>
+          </div>
+        )}
+        {item && onOpen && (
+          <div className="ds-alert-actions">
+            <Button size="sm" tone="secondary" onClick={() => onOpen(item)}>
+              {t("itemList.open", { name: item.name })}
             </Button>
           </div>
         )}

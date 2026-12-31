@@ -15,6 +15,7 @@ import { hasPermission } from "../lib/permissions";
 import { useAddPopup } from "../lib/useAddPopup";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
 import { ModisoftImportModal } from "./ModisoftImportModal";
+import { AddItemModal } from "../components/AddItemModal";
 import { ItemListTab } from "../components/ItemLists";
 import { PriceChecksTab } from "../components/PriceChecksTab";
 import { StockTab } from "../components/StockTab";
@@ -35,7 +36,8 @@ const DELETE_PERM = "catalog.delete";
 // /app/price-book — the store's items, how many are left (Stock), the
 // prices waiting for a decision, and the three lists an item picks
 // from: categories, price groups, vendors. An item opens on its own
-// page (routes/ItemPage.tsx). Departments are set up in one place only,
+// page (routes/ItemPage.tsx); a new one is added in a popup here
+// (components/AddItemModal.tsx). Departments are set up in one place only,
 // Account → Departments (owner, 2026-11-19); an item just picks one.
 // catalog.read looks an item up; changing anything needs catalog.update.
 // The open tab's Add stands in the page header (UI-STANDARDS §7).
@@ -56,6 +58,7 @@ const TAB_TIPS: Partial<Record<Tab, MessageKey>> = {
 };
 /** The tabs whose Add is a popup, by the word on its button. */
 const TAB_ADDS: Partial<Record<Tab, MessageKey>> = {
+  items: "pb.addItem",
   categories: LIST_WORDS.category.add, groups: LIST_WORDS.group.add,
   vendors: "pb.addVendor",
 };
@@ -85,9 +88,7 @@ export default function PriceBook() {
   /** The open tab's own button; an empty list shows it once more. */
   const addWord = TAB_ADDS[tab];
   const add = !canManage ? undefined
-    : tab === "items" ? (
-      <ButtonLink to="/price-book/new" tone="primary">{t("pb.addItem")}</ButtonLink>
-    ) : tab === "stock" ? (
+    : tab === "stock" ? (
       <ButtonLink to="/price-book/count" tone="primary">{t("count.title")}</ButtonLink>
     ) : addWord ? (
       <Button onClick={adding.show}>{t(addWord)}</Button>
@@ -124,6 +125,7 @@ export default function PriceBook() {
       {tab === "categories" && <ItemListTab kind="category" {...popup} />}
       {tab === "groups" && <ItemListTab kind="group" {...popup} />}
       {tab === "vendors" && <VendorsTab {...popup} />}
+      {tab === "items" && adding.open && <AddItemModal onClose={adding.close} />}
       <ModisoftImportModal
         open={importing}
         onClose={() => setImporting(false)}

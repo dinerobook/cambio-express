@@ -8,7 +8,7 @@ import styles from "./RegisterFigure.module.css";
  *
  *  The daily book and the fuel book both show it; the caller places
  *  it (`className`) and formats the figure (`value`: "$12.50",
- *  "508.114 gal"). */
+ *  "512.375 gal"). */
 export function RegisterFigure({
   id, value, differs, empty = false, onUse, useTitle, className, text: ownText,
 }: {
