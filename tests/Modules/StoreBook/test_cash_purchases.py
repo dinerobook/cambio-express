@@ -1051,3 +1051,29 @@ def test_a_year_of_missed_days_asks_a_few_questions_a_day(test_store_id, sheets)
         finally:
             event.remove(engine, "before_cursor_execute", note)
         assert len(asked) <= 20 + len(days) * (2 if sheets else 10), len(asked)
+
+
+def test_many_days_on_a_deleted_field_are_read_at_once(book):
+    """The Retail P&L of a year asks for them once, not for each day."""
+    from api.Modules.StoreBook.Services import get_or_create_entry, set_cents
+    from api.Modules.StoreBook.Services.stand_ins import stand_ins_by_day
+    mine = _typed_on_its_own(book, 4_000)
+    days = [DAY - timedelta(days=n) for n in range(40)]
+    with db_session():
+        for day in days:
+            set_cents(get_or_create_entry(db.session, book.store_id, day), mine, 4_000)
+        db.session.commit()
+        db.session.expire_all()
+        asked = []
+
+        def note(*_):
+            asked.append(1)
+
+        engine = db.session.get_bind()
+        event.listen(engine, "before_cursor_execute", note)
+        try:
+            found = stand_ins_by_day(db.session, book.store_id, days[-1], days[0])
+        finally:
+            event.remove(engine, "before_cursor_execute", note)
+        assert found == {day: {LINE: mine} for day in days}
+        assert len(asked) < 15, len(asked)

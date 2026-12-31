@@ -592,6 +592,11 @@ fixtures of the same shape (`tests/Modules/PosImport/movement_fixtures.py`).
       `tests/Core/test_no_leftover_columns.py`). Booking the register's
       files still writes the closes; the Dashboard's sales, the
       department reports and the journal export read them.
+- [ ] A field of the store's own is matched to a built-in line by the
+      line's English name (`stand_ins`). One typed in Spanish ("Compras
+      en efectivo") and deleted does not stand in for "Cash purchases";
+      beside a live one only the page refuses the built-in line by its
+      Spanish name, the server by the English one.
 - [x] Chart of accounts (owner, 2026-11-28): a store says which
       daily book line each register department goes to, added or
       subtracted (`/account/chart-of-accounts`, same flag). The default is

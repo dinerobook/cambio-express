@@ -94,7 +94,10 @@ def stand_ins_by_day(
             ),
             StoreDailyLineValue.amount_cents != 0,
         )),
-    ).options(selectinload(StoreDailyEntry.line_values))
+    ).options(
+        selectinload(StoreDailyEntry.line_values),
+        selectinload(StoreDailyEntry.originals),
+    )
     out: dict[date, dict[str, str]] = {}
     for entry in entries:
         found = _on(entry, namesakes)
