@@ -1024,7 +1024,9 @@ needed if the kit had been checked first.
   - **What was typed stays typed.** The search waits 300 ms; a filter,
     a tab, a sort or a link of the same list pressed before that takes
     the words along. One letter alone searches nothing but stays in its
-    box until something else opens (a receipt, Back); a page that asks
+    box until something else opens (a receipt, Back), and the list stays
+    on the page it is on: only a search that is different starts at
+    page 1. A page that asks
     "is somebody typing?" does not count it. A tab that is a list of
     its own (Price book) starts with an empty box. `useUrlFilterState`
     does all of it; a page adds no timer of its own.

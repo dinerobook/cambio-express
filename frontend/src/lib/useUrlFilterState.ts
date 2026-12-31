@@ -160,9 +160,16 @@ export function useUrlFilterState<TKeys extends string>(
     if (timer.current) clearTimeout(timer.current);
     const next = new URLSearchParams(live.current);
     const typed = Object.entries(waiting.current) as [TKeys, string][];
-    for (const [key, value] of typed) put(next, key, value.length >= minLength ? value : "");
+    // Only a search that is different is a new list, from its first
+    // page. One letter searches nothing: the page stays, Next goes on.
+    let searched = false;
+    for (const [key, value] of typed) {
+      const was = next.get(key);
+      put(next, key, value.length >= minLength ? value : "");
+      if (next.get(key) !== was) searched = true;
+    }
     change(next);
-    if (typed.length > 0) next.delete("page");
+    if (searched) next.delete("page");
     waiting.current = {};
     ours.current = next.toString();
     live.current = next;

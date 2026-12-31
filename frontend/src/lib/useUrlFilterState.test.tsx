@@ -196,6 +196,28 @@ describe("useUrlFilterState", () => {
     expect(result.current.f.draft.q ?? result.current.f.params.q).toBe("c");
   });
 
+  it("one letter searches nothing, so the list stays on its page", () => {
+    const { result } = list("/?page=3");
+    act(() => result.current.f.debounced("q", "c"));
+    act(() => { vi.advanceTimersByTime(1000); });
+    expect(result.current.f.page).toBe(3);
+  });
+
+  it("one letter typed, then Next at once: the next page, not the first", () => {
+    const { result } = list("/?page=3");
+    act(() => result.current.f.debounced("q", "c"));
+    act(() => result.current.f.setPage(4));
+    expect(result.current.f.page).toBe(4);
+  });
+
+  it("a search taken back to one letter is a new list: its first page", () => {
+    const { result } = list("/?q=cola&page=3");
+    act(() => result.current.f.debounced("q", "c"));
+    act(() => { vi.advanceTimersByTime(1000); });
+    expect(result.current.f.params.q).toBe("");
+    expect(result.current.f.page).toBe(1);
+  });
+
   it("the browser's Back puts in the box what the address says", () => {
     const { result } = list("/?q=cola");
     act(() => { void result.current.go("/?tab=paid"); });
