@@ -910,7 +910,7 @@ def test_one_set_of_events_holding_both_days_pairs_them():
     assert by_day[DAY2].net_sales_cents == 3200
 
 
-# ── 2. Prepaid fuel: the site agent ────────────────────────
+# ── 2. Prepaid fuel: sent file by file ─────────────────────
 
 
 def test_live_hourly_counts_a_prepaid_ticket_once_in_either_order():

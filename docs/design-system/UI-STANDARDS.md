@@ -1064,7 +1064,6 @@ needed if the kit had been checked first.
     row that looks clickable and does nothing. A Delete that a record
     cannot have (a line something uses) is not just left out: the
     page's intro says why, once, never the same note on every row.
-    Rows that are switched off fold under the list ("Switched off (5)").
     A create form never sits open on the list page
     or drops open above it (Announcements, Feature flags and Support
     tickets had one until 2026-12-03): the Add button opens a popup.
@@ -1326,7 +1325,7 @@ Departments and Chart of accounts) does the same thing in the same way;
 | The number under the bars | **UPC**, in both languages: labels, columns, messages, the server's sentences, imports, exports. Never "scan code", "barcode", "PLU" or "code" on a Retail screen. "Scan" stays as the act |
 | Finding an item | `<FindItem>` / `<ScanBox>`, labelled "Scan an item, or type its UPC or name", with the same list under it. It only finds; an item's own number is the "UPC" box of its form, first in "Item details", with Copy. Its list opens for what a person types, never for a UPC the page puts back beside a message |
 | Adding | the button is "+ Add <thing>" ("+ Agregar ..."), the popup or page it opens is titled "Add <thing>", and so is the button that saves it. Never "New", "Create" or "Record" (a pill may say "New item": that is a state). A change is saved with "Save" / "Save changes"; "Save and add another" stands beside it where many go in one after the other; an invoice, kept before it counts, has "Save" and "Save and verify" |
-| Where Add is | `PageHeader actions`, for the tab that is open, with Import / Count stock before it, always there. An empty list shows it once more in its middle (`emptyCta`, `EmptyState cta`), at the same size. A second list on a page has its own Add at its `Section` title; the Daily book's "+ Add line" stands under its column |
+| Where Add is | `PageHeader actions`, for the tab that is open, with Import / Count stock before it, always there. An empty list shows it once more in its middle (`emptyCta`, `EmptyState cta`), at the same size. A second list on a page has its own Add at its `Section` title |
 | Titles | one `h1`, the sidebar's name. A page with tabs keeps that one title on every tab, and a tab's list has no title of its own that says the tab again. The (i) is the kit's `tip` (`PageHeader`, `TabsBar`, `Section`, `Field`), never an `<InfoTip>` put into a title by hand; where only some tabs have one, the others pass `tip=""`, so the strip stays the same one and the cursor on it |
 | Width | `<PageShell>` with no `maxWidth` |
 | Day by day, month by month | `<PeriodStepper variant="chevrons">`: the same two arrows on the Daily book, the Fuel book and the Retail P&L |
@@ -1370,10 +1369,13 @@ This is enforced by the kit, not by per-page checks:
   (owner, 2026-12-25; Departments since 2026-12-10). Delete has a box
   of its own that starts unticked for every store, its Admin included;
   the platform turns it on from the store page's Admin role. No Status
-  column, no "Show inactive": a deleted item, vendor, game or pack
-  leaves every list and picker, the days and invoices it was on keep
-  their numbers, and adding the same code, name or number brings it
-  back. The Departments page shows Add (and Import)
+  column, no "Show inactive", no "Inactive" mark, no Archive and no
+  switch beside a Delete (2026-12-30): a deleted item, vendor, expense
+  name or field of the Daily book leaves every list and picker, the days
+  and invoices it was on keep their numbers, and adding the same code,
+  name or number brings it back. Something the register still fills is
+  not deleted: the sentence says who is on it. Only what the app itself
+  gives (a built-in Daily book field) has an On / Off switch. The Departments page shows Add (and Import)
   for `departments.create`, a row's Change for `departments.update`
   and Delete (asked first, `confirmTone="danger"`) for
   `departments.delete`. A store's Admin holds Delete only once the
@@ -1421,7 +1423,8 @@ This is enforced by the kit, not by per-page checks:
 - **The Daily book takes amounts, nothing else** (owner, 2026-12-29). A
   field of the store's own is added and changed on the Chart of
   accounts' Custom fields tab: "+ Add field" over a card for In and one
-  for Out, "Edit fields" on each. The popup asks where the field goes
+  for Out, "Edit fields" on each: Edit and Delete on the store's own, a
+  switch on the built-in ones. The popup asks where the field goes
   first (`SegmentedControl` with `boxes`, each side with a few words), and chooses
   nothing for the person. A tab nobody there may use is not drawn.
 - **The five department types are fixed** (owner, 2026-12-23): no page

@@ -48,12 +48,12 @@ class PosMerchandiseMap(Base):
 
 
 class PosAgentCredential(Base):
-    """API key for a site agent (the folder watcher installed at
+    """API key of a store's computer (DineroBook Processor installed at
     the store). The raw key ("pak_…") is shown exactly once at
     creation and stored only as sha256 — same contract as
     password-reset tokens (CLAUDE.md invariant #10). Revoke +
     re-issue instead of editing; ``last_used_at`` powers an
-    "agent is alive" indicator."""
+    "the computer is alive" indicator."""
 
     __tablename__ = "retail_pos_agent_credential"
     id           = Column(Integer, primary_key=True)
@@ -88,9 +88,9 @@ class PosAgentPairing(Base):
 
 
 class PosJournalFile(Base):
-    """One journal file pushed by a site agent, staged until the
+    """One register file DineroBook Processor sent, staged until the
     business day is committed. ``filename`` is unique per store so
-    agent retries are idempotent. The gzipped raw XML is kept so
+    a file sent again changes nothing. The gzipped raw XML is kept so
     commits re-parse the original (and future parser fixes can
     re-book history); ~2KB per transaction at c-store volume."""
 

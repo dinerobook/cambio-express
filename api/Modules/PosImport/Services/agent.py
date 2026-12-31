@@ -1,15 +1,14 @@
-"""PosImport — site-agent credentials + journal staging.
+"""PosImport — the store computer's key + journal staging.
 
-Phase B of the Gilbarco wedge: a thin watcher installed at the
-store pushes each new journal file to the API the moment Passport
-writes it. The agent is deliberately dumb (HANDOFF.md §2 — parse
-stays server-side so fleet agents never need updates for parser
-work): it authenticates with a per-store key, sends the raw file,
-and the server does everything else.
+DineroBook Processor, the Windows service at the store ("agent" in the
+names here and in its routes), pushes each new register file to the API
+the moment Passport writes it. It authenticates with a per-store key
+and sends the raw file; the server does everything else (HANDOFF.md
+§2: a parser fix never needs a new version at the store).
 
 * Keys: "pak_…" shown once, stored as sha256 (invariant #10
   contract). Revoke + re-issue; ``last_used_at`` doubles as the
-  agent heartbeat.
+  computer's heartbeat.
 * Staging: one ``PosJournalFile`` row per pushed file, unique on
   (store, filename) so agent retries are idempotent. Raw XML is
   kept gzipped so day commits re-parse originals and parser fixes
@@ -76,6 +75,8 @@ from api.Modules.PosImport.Services.reporting_date import (
 )
 
 KEY_PREFIX = "pak_"
+# Who the audit log says booked a day by itself.
+PROGRAM_NAME = "DineroBook Processor"
 MAX_AGENT_FILE_BYTES = 4 * 1024 * 1024
 
 # A day marked for re-booking by a late file waits until none of its
@@ -182,7 +183,7 @@ def agent_store_block(db: Session, store_id: int) -> AgentStoreBlock | None:
     disabled (``store_access``), 402 with ``write_block_reason``'s
     reason for a frozen store or a lapsed trial / subscription. A
     store row that is gone counts as disabled (fail closed). The
-    site agent keeps refused files and sends them once the store is
+    Processor keeps refused files and sends them once the store is
     open again."""
     from api.Core.Subscription import write_block_reason
     from api.Modules.Auth.Services.store_access import (
@@ -1018,7 +1019,7 @@ def auto_commit_rolled_days(db: Session, store_id: int) -> list:
             db,
             store_id=store_id,
             user_id=None,
-            user_name="Gilbarco site agent",
+            user_name=PROGRAM_NAME,
             user_role="system",
             target_type="register_close",
             target_id=day.isoformat(),
@@ -1103,7 +1104,7 @@ def _rebook_from_staged(
         db,
         store_id=store_id,
         user_id=None,
-        user_name="Gilbarco site agent",
+        user_name=PROGRAM_NAME,
         user_role="system",
         target_type="register_close",
         target_id=day.isoformat(),
@@ -1249,7 +1250,7 @@ def _book_one_backlog_day(
             db,
             store_id=store_id,
             user_id=None,
-            user_name="Gilbarco site agent",
+            user_name=PROGRAM_NAME,
             user_role="system",
             target_type="register_close",
             target_id=day.isoformat(),

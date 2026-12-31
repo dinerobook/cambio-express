@@ -115,7 +115,7 @@ def _decode_payload(content_base64: str) -> bytes:
     )
 
 
-# ── Site agent (Phase B) ───────────────────────────────────
+# ── The store's computer ───────────────────────────────────
 
 
 def _key_row(c) -> AgentKeyRow:

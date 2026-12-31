@@ -1,4 +1,4 @@
-"""Movement reports through the site agent (G-7).
+"""Movement reports as the store's computer sends them (G-7).
 
 Under test:
 

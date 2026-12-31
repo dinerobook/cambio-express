@@ -1,4 +1,4 @@
-"""PosImport site-agent flow (P1-9 PR3): keys, staging, booking.
+"""PosImport, what the store's computer sends: keys, staging, booking.
 
 The invariants under test:
 
@@ -206,7 +206,7 @@ def test_auto_commit_books_day_when_it_rolls(client, test_store_id):
             .one()
         )
         assert row.user_id is None
-        assert row.user_name == "Gilbarco site agent"
+        assert row.user_name == "DineroBook Processor"
 
 
 def test_auto_commit_gates(client, test_store_id):
@@ -297,9 +297,8 @@ def test_upload_at_the_ceiling_still_validates():
 
 
 def test_no_key_is_made_by_hand(client, test_store_id):
-    """Owner, 2026-12-11 ("saaf karo"): the old "New agent key" box went
-    with the Python site agent's setup. A key comes only from
-    connecting a computer; the list and Revoke stay."""
+    """Owner, 2026-12-11 ("saaf karo"): a key comes only from connecting
+    a computer; the list and Revoke stay."""
     h = _admin(client, test_store_id)
     resp = client.post("/api/v2/posimport/agent-keys", headers=h,
                        json={"label": "x"})

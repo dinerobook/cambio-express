@@ -83,8 +83,8 @@ since nobody can count a drawer any more.
   file comes from DineroBook Manager and a day books itself; a late
   file re-books its day (`PosImport/Services/agent.py`). The store
   computer is connected on Account → Devices.
-- Nobody types or deletes a register close: those two routes went
-  2026-12-25. `GET /dayclose/day/{day}` has no SPA caller (`BACKLOG.md`).
+- Nobody types, reads or deletes a register close: those routes went
+  2026-12-25 and 2026-12-30.
 
 ## The register's day close on the sheet
 `api/Modules/StoreBook/Services/register_day.py`. Opt-in per store:
@@ -253,7 +253,7 @@ save. **Saves go one after another** (`useInTurn`, the Fuel book too): a
 slower answer never puts an older sheet back. Leaving a day with a figure
 not saved tries once more, then asks (`useUnsavedGuard`); "Saved" shows
 only when nothing waits. A day somebody locked meanwhile (409) is read
-again. A line the register fills asks before it is switched off.
+again. A built-in line the register fills asks before it is switched off.
 
 ## The chart of accounts
 `Services/accounts.py`, table `retail_store_book_account`, page
@@ -504,7 +504,7 @@ not in the sidebar.
   new number there (`save_payment_types`, audited with it). A person
   cannot add a line of the store's own called like a built-in one shown
   on that side, or rename one so (`check_line_name`); where such a line was there
-  first, the built-in one stays off until that one is off. The tab lists the six, every number the
+  first, the built-in one stays off until that one is deleted. The tab lists the six, every number the
   register reported (its latest business-day amount) and every one the
   store set; saving goes through `PUT /storebook/accounts` (`payment_types`),
   audited with the departments.
@@ -551,7 +551,7 @@ no store), migration `a9d3f6b1e8c4` with 17 to start from. The owner
 (2026-12-22): the superadmin prepares the Retail setup for all stores,
 each store changes or adds the rest itself.
 
-- The superadmin edits ONE list: System → Starting lines
+- The superadmin edits ONE list: System → Starting fields
   (`frontend/src/routes/SuperadminStarterLines.tsx`, staff area
   `sa_starter_lines`, audited). Levels: `basic`, `more`, `advanced`.
 - They are offered in the Add field popup (Chart of accounts, Custom
@@ -585,12 +585,13 @@ different sets.
 - **The platform makes them, not the store** (owner, 2026-12-29: "store
   walay ko add line ki permission nahi do ... jab starting mein new store
   setup karuga toh mein khud permission on kar k sub set kar duga").
-  `custom_fields.update` (see, add, rename, switch on and off) and
+  `custom_fields.update` (see, add, rename, the built-in ones' switch) and
   `custom_fields.delete` are off for every store, its Admin included,
   until turned on for one store (store page → Roles → Admin). Taken
   away again, no role or person there keeps it (Auth INVARIANTS), and the
-  fields and their money stay and are typed into as before. With a register or without one. "Switch on" beside money named
-  on a day asks the same box. In / Out for a department and a payment
+  fields and their money stay and are typed into as before. With a
+  register or without one. "Switch on" beside money named on a day asks
+  the update box. In / Out for a department and a payment
   type's own line are the register's money and stay with
   `chart_of_accounts.update`. Every case: [`SCENARIOS.md`](SCENARIOS.md).
 - **Adding a field**: In (Sales) or Out (Tenders), a name (unique among
@@ -599,8 +600,8 @@ different sets.
   expense on the Retail P&L". Ticked = `revenue` / `expense`, not ticked
   = `liability` / `tender` (a ready-made one keeps its own category). A
   changed tick counts for the months before too, and the form says so.
-  A name that is switched off comes back instead of a second one, its
-  tick as it was. A built-in line and an own one of the same name are
+  A deleted field's name brings that one back instead of a second one,
+  its tick as it was (`bring_back`). A built-in line and an own one of the same name are
   never on together on one side, or the same money counts twice:
   `check_line_name` asks on a new name, on switching on and on moving a
   line across; a payment type does not switch the built-in one on beside
@@ -612,20 +613,27 @@ different sets.
   the lines above, owner 2026-12-24). Its Sales and Tenders lines are chart of accounts
   targets (`store_targets`), its Deposit lines are not, like the
   built-in ones.
-- **A line the store does not use is switched off**, built-in or its
-  own, by who holds the Custom fields box. No row = the line's default (on, or off for a `default_off`
+- **A built-in line the store does not use is switched off**, by who
+  holds the Custom fields box; the store's own has no switch, only Delete
+  (below). No row = the line's default (on, or off for a `default_off`
   one; a payment line is on while a number is on it); Opening balance and Closing cash cannot be switched off (422).
-  The register never fills a built-in line that is off; a line of the
-  store's own keeps taking the departments put on it. **A day that
+  The register never fills a built-in line that is off. **A day that
   holds money on a line still shows it**: off clears an empty box (0.00
   is one), never money, unless the register sends that day again with
   another figure (`register_day._kept`). The register's extra lines
   (pay-ins, safe loan...) are the exception: off means "not in our
   count", so the next take empties what the register put there.
-- **Rename** only its own lines. **Delete** only its own line that
-  nothing uses (no money on any day, no register figure, no department
-  on it by choice or by its type); anything else is switched off
-  instead, so no figure loses its line.
+- **Rename and Delete** only its own lines (owner, 2026-12-30: "archive
+  ka button q ha? remove aur add hona chiya"; until then one with money
+  on a day could only be switched off). `delete_line`: one with nothing
+  on any day goes whole; one with money stays behind as deleted
+  (`hidden`), so its days, the totals and the Retail P&L keep it and its
+  name, while a new day, the lists and the pickers do not show it. The
+  same name added again on that side brings it back. One a department or
+  a payment type is on, or a formula names, is not deleted, and says who
+  is on it: the register would go on filling it. One switched off before
+  2026-12-30 that the register still fills is a field like any other
+  (`deleted_lines`).
 - Every money path takes both kinds of key: `update_entry`,
   `apply_import`, `restore_original`, `column_totals` (so the month
   page and over/short count them). The Retail P&L reads them by their

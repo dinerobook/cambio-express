@@ -531,9 +531,8 @@ impact ÷ effort. Numbers are an estimate.
 
 Passport writes seven NAXML document families to its back-office
 folder: PJR (POSJournal, one file per register event) and six
-movement reports, one file per family per period close. The site
-agent now sends all seven (default `pattern` in
-`agent/dinerobook_agent.py`); staging routes each file by its root
+movement reports, one file per family per period close. DineroBook
+Processor sends all seven; staging routes each file by its root
 element (`stage_journal_file`), and the five movement families with
 content land in their own tables, one row per detail, money in
 integer cents (`api/Modules/PosImport/Services/movement.py` parses,
@@ -576,7 +575,7 @@ fixtures of the same shape (`tests/Modules/PosImport/movement_fixtures.py`).
 - Columns that stayed empty on all three days at this site: FGM
   discounts, dispenser discounts, pump tests, tax-exempt volume; ISM
   `TransactionCount` and discounts; MCM discounts; TLM refunded,
-  exempt and forgiven-refunded amounts. Install the agent at 2–3 more
+  exempt and forgiven-refunded amounts. Connect 2–3 more
   stores before deciding which of them to show or drop.
 
 **Still to do (not built — each needs the owner's go-ahead):**
@@ -587,21 +586,12 @@ fixtures of the same shape (`tests/Modules/PosImport/movement_fixtures.py`).
       and payouts. Opt-in per store (`register_day_book`), shown under
       each line as the register's figure, never over a typed number
       (`api/Modules/StoreBook/CLAUDE.md`). The Retail P&L reads the book.
-- [ ] The day's "Registers" section and the dashboard's drawer
-      over/short tile were removed (owner, 2026-11-23). Left behind
-      on purpose, to remove in their own PR once nothing else needs
-      them (the routes that typed and deleted a register close went
-      2026-12-25): `GET /dayclose/day/{day}` (only the tests read it),
-      `cash_counted` on a register close, and
-      `over_short` / `uncounted_drawers` in the dashboard's day-close
-      snapshot. Booking tickets still writes register closes; the
-      dashboard sales, department reports and journal export read
-      them.
-- [ ] Server parts no screen reads, left in the 2026-12-24 Retail
-      audit because tests or the upload path lean on them: the fuel
-      grades, refunds and opening cash on the PJR day aggregate,
-      `parse_pjr`, and the transactions list's `register_id` /
-      `changed_since` filters.
+- [ ] After the Retail clean-up release (2026-12-30): drop
+      `cash_counted_cents` and `notes` from `retail_register_close`
+      (no model maps them; `WAITING` in
+      `tests/Core/test_no_leftover_columns.py`). Booking the register's
+      files still writes the closes; the Dashboard's sales, the
+      department reports and the journal export read them.
 - [x] Chart of accounts (owner, 2026-11-28): a store says which
       daily book line each register department goes to, added or
       subtracted (`/account/chart-of-accounts`, same flag). The default is
@@ -669,9 +659,6 @@ fixtures of the same shape (`tests/Modules/PosImport/movement_fixtures.py`).
 - [ ] Only business-day reports (`PrimaryReportPeriod` 2,
       `DAY_REPORT_PERIOD`) are summarised; confirm what other
       periods a site sends before using them.
-- [ ] Existing installs keep `pattern = PJR*.xml` in their
-      `agent.ini`; each store's agent needs that line replaced (see
-      `agent/README.md` → "Upgrading an older install").
 
 ## Fuel prepay — left open by the 2026-11-20 audit
 

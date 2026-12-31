@@ -3,8 +3,7 @@
 > Loaded automatically when Claude reads a file anywhere under
 > `desktop/windows/`. `Processor/`, `Processor.Core/`, `Manager/` and
 > `Processor.Tests/` are DineroBook Processor (the Windows service that
-> replaces the Python `agent/` for new installs) and DineroBook Manager
-> (its window). `CheckDesk/`, `CheckDesk.Core/` and `CheckDesk.Tests/`
+> sends the register's files) and DineroBook Manager (its window). `CheckDesk/`, `CheckDesk.Core/` and `CheckDesk.Tests/`
 > are the Check Desk app: for it read [`README.md`](README.md) instead.
 
 ## Processor and Manager: what every change keeps

@@ -54,7 +54,7 @@ public sealed record UploadResult(UploadVerdict Verdict, int? Status, string Det
 }
 
 /// <summary>
-/// Turns the upload route's answer into a verdict. Mirrors the Python agent:
+/// Turns the upload route's answer into a verdict:
 /// 200 done, 401 key refused, 422 skip for good, everything else try again;
 /// plus 402 / 403 (a closed store, once the server refuses those) and a 422
 /// from the request check, which means this version is out of date.

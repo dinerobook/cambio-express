@@ -2,9 +2,9 @@
 
 The store's Developer tab (owner, 2026-11-20: "developer tab store k
 andar … tab hi dikhe jab super admin … impersonate ho k login kare")
-lists every Passport file the store's register sent — what the
-DineroBook Processor or the site agent uploaded — with why one did
-not import, and opens any of them as raw XML. A superadmin debugs a
+lists every Passport file the store's register sent (DineroBook
+Processor uploads them), with why one did not import, and opens any
+of them as raw XML. A superadmin debugs a
 store from inside it, in the browser, without signing in twice.
 
 Files has a tab for each of Passport's folders (owner, 2026-12-25):
