@@ -12,6 +12,7 @@ from datetime import timedelta
 import pytest
 
 from api.Modules.DayClose.Models import Department
+from api.Modules.DayClose.Services import delete_department
 from api.Modules.PosImport.Models import PosMerchandiseCodeMovement
 from api.Modules.StoreBook.Models import (
     DEFAULT_OFF_FIELDS, FIELD_GROUPS, StoreBookLine, StoreDailyEntry,
@@ -390,6 +391,7 @@ def test_moving_a_department_off_an_own_line_empties_it():
 def test_an_unused_own_line_goes_whole_one_with_money_stays_for_its_days():
     with db_session():
         sid = _store("sl-delete")
+        _flag_on(sid)
         _setup_departments(sid)
         typo = _line(sid, "Clb Citgo")
         entry = get_or_create_entry(db.session, sid, DAY)
@@ -421,6 +423,7 @@ def test_a_type_line_with_departments_of_its_type_is_in_use():
     line cannot be deleted while a department of the type is there."""
     with db_session():
         sid = _store("sl-type-in-use")
+        _flag_on(sid)
         _setup_departments(sid)
         lotto = _type_line(sid, "lotto_sell")
         with pytest.raises(StoreBookError):
@@ -430,8 +433,8 @@ def test_a_type_line_with_departments_of_its_type_is_in_use():
         assert rows[lotto]["in_use"] is True
         assert rows[lotto]["type_key"] == "lotto_sell"
         # Its department deleted, nothing holds it any more.
-        dept = db.session.get(Department, _dept_id(sid, "Lotto Paid In"))
-        dept.is_active = False
+        db.session.get(StoreBookLine, int(lotto.partition(":")[2])).updated_by = 1
+        delete_department(db.session, sid, _dept_id(sid, "Lotto Paid In"))
         db.session.commit()
         assert delete_line(db.session, sid, lotto) == "Lotto Sales"
 

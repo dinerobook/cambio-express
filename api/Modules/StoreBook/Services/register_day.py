@@ -139,7 +139,7 @@ from api.Modules.StoreBook.Services.accounts import (
     department_amounts, mcm_reports_net, splits_by_tax_report,
     target_columns, targets_for, totalizer_sales_cents, type_places,
 )
-from api.Modules.StoreBook.Services.lines import off_lines
+from api.Modules.StoreBook.Services.lines import off_lines, typed_on_deleted
 from api.Modules.StoreBook.Services.payment_types import (
     line_of, payment_places, place_of, placed_lines,
 )
@@ -207,6 +207,9 @@ class RegisterDay:
     # new day (it is in ``unplaced`` too), kept on a day that has it
     # while the register still says the same (``_kept``).
     switched_off: dict[str, int] = field(default_factory=dict)
+    # Built-in lines whose money a person typed that day on a field
+    # deleted since (``lines.typed_on_deleted``): off for this day.
+    typed_elsewhere: set[str] = field(default_factory=set)
     # Shown, never used (owner, 2026-12-15): Taxable and Non tax as the
     # merchandise departments add up, by their setup's ``is_taxable``.
     # The sheet keeps the tax report's split; the day page shows these
@@ -573,15 +576,20 @@ def register_day(db: Session, store_id: int, day: date) -> RegisterDay:
         values[line] = values.get(line, 0) + cents
 
     # A line the store switched off is never filled; its money is named.
-    out.switched_off = {k: v for k, v in values.items() if k in off}
+    # Nor one whose money is there already, on a field deleted since.
+    there = typed_on_deleted(db, store_id, day, day).get(day, set())
+    out.typed_elsewhere = there
+    out.switched_off = {k: v for k, v in values.items() if k in off | there}
     out.unplaced += [
         RegisterItem(
             kind="line", code=line, name=LINE_LABELS[line],
             amount_cents=cents,
         )
-        for line, cents in out.switched_off.items() if cents
+        for line, cents in out.switched_off.items() if cents and line in off
     ]
-    out.values = {k: v for k, v in values.items() if k not in off}
+    out.values = {
+        k: v for k, v in values.items() if k not in out.switched_off
+    }
     out.ready = True
     return out
 

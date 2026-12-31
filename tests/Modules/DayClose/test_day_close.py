@@ -91,6 +91,8 @@ def test_departments_add_up_over_the_days_registers(client, test_store_id):
         cash_total=240.0, card_total=310.0,
         department_sales={beer["id"]: 500.0},
     )
+    # The day after is another day's.
+    book_close(test_store_id, "2026-08-21", department_sales={beer["id"]: 90.0})
     got = day_closes(test_store_id, day)
     assert got["gross_sales"] == 1500.0
     assert got["sales_tax"] == 120.0

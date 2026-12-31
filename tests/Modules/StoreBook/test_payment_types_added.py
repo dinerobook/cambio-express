@@ -173,6 +173,7 @@ def test_an_empty_line_goes_when_its_payment_type_leaves():
 def test_a_line_with_a_payment_type_on_it_cannot_be_deleted():
     with db_session():
         sid = _store("pa-inuse")
+        _flag_on(sid)
         _save(sid, ("6", "own", "Coupon"))
         with pytest.raises(StoreBookError, match="Payment types on 'Coupon': Coupon"):
             delete_line(db.session, sid, _row(sid, "6").line)

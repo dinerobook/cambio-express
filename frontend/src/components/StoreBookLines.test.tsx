@@ -433,7 +433,7 @@ describe("Edit fields", () => {
     const dialog = await press("Edit fields: Out");
     await userEvent.click(dialog.getAllByRole("button", { name: "Delete" })[0]);
     const asks = within(await screen.findByRole("dialog", { name: "Delete Rent paid?" }));
-    expect(asks.getByText(/the days that have money on it, and the Retail P&L, keep it/))
+    expect(asks.getByText(/What was typed on it stays on its days and on the Retail P&L/))
       .toBeInTheDocument();
   });
 
@@ -452,18 +452,20 @@ describe("Edit fields", () => {
     expect(calls.filter((c) => c.method === "DELETE")).toHaveLength(0);
   }));
 
-  it("the server's no to a delete is said in Spanish too", async () => {
+  it.each([
+    ["Departments on 'Rent paid': Bait, Air. Put them somewhere else first: Chart of accounts, Departments.",
+      "Departamentos en Rent paid: Bait, Air. Primero póngalos en otro lugar"],
+    ["The register still fills 'Rent paid' from a department deleted long ago: Bait. Set up its number first: Departments.",
+      "La caja todavía llena Rent paid desde un departamento eliminado hace tiempo: Bait."],
+  ])("the server's no to a delete is said in Spanish too: %s", async (detail, said) => {
     setLanguage("es");
     signInAs({ also: ["custom_fields.update", "custom_fields.delete"] });
-    open({ [`DELETE ${URL}/*`]: { status: 409, body: { detail:
-      "Departments on 'Rent paid': Bait, Air. Put them somewhere else first: Chart of accounts, "
-      + "Departments. That tab is there while the register fills this store's Daily book." } } });
+    open({ [`DELETE ${URL}/*`]: { status: 409, body: { detail } } });
     const dialog = await press("Editar campos: Salidas");
     await userEvent.click(dialog.getAllByRole("button", { name: "Eliminar" })[0]);
     const asks = within(await screen.findByRole("dialog", { name: "¿Eliminar Rent paid?" }));
     await userEvent.click(asks.getByRole("button", { name: "Eliminar" }));
-    expect(await dialog.findByRole("alert")).toHaveTextContent(
-      "Departamentos en Rent paid: Bait, Air. Primero póngalos en otro lugar");
+    expect(await dialog.findByRole("alert")).toHaveTextContent(said);
   });
 });
 

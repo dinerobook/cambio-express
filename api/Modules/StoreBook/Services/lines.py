@@ -25,8 +25,10 @@ stores show different sets). So, per store:
   money on any day stays behind as deleted (``hidden``): those days, the
   totals and the Retail P&L keep it and its name, a new day, the lists
   and the pickers do not, and the same name added again on that side
-  brings it back (``bring_back``). One a department or a payment type
-  is on is not deleted: the register would go on filling it.
+  brings it back (``bring_back``). One the register fills (a
+  department or a payment type is on it) is not deleted: it would go on
+  filling it. What a person typed on one called like a built-in line is
+  not put on that line as well (``typed_on_deleted``).
 
 No row = a built-in line's default. Rows live in ``StoreBookLine``
 (``Models``); a line made for a department type is ``type_lines``.
@@ -43,9 +45,10 @@ have its code changed.
 from __future__ import annotations
 
 import copy
+from datetime import date
 from typing import Any
 
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -154,6 +157,54 @@ def _holds_something(entry: StoreDailyEntry | None, key: str) -> bool:
     return any(o.field_key == key and o.amount_cents for o in entry.originals)
 
 
+def typed_on_deleted(
+    db: Session, store_id: int, start: date, end: date,
+) -> dict[date, set[str]]:
+    """Day -> the built-in lines whose money a person typed that day on a
+    field of the store's own called the same, deleted since ("EBT", typed
+    by hand before the register filled it). It is the same money and that
+    day keeps it there, so nothing puts it on the built-in line too: not
+    the register, not a vendor's cash invoice."""
+    called = {
+        (column, LINE_LABELS[key].lower()): key
+        for key, column in FIELD_COLUMN.items()
+    }
+    same = {
+        int(line.id): called[at] for line in own_lines(db, store_id)
+        if line.hidden
+        and (at := (str(line.column), str(line.name or "").lower())) in called
+    }
+    out: dict[date, set[str]] = {}
+    if not same:
+        return out
+    typed = db.query(
+        StoreDailyEntry.id, StoreDailyEntry.entry_date,
+        StoreDailyLineValue.line_id, StoreDailyLineValue.amount_cents,
+    ).join(
+        StoreDailyEntry, StoreDailyEntry.id == StoreDailyLineValue.entry_id,
+    ).filter(
+        StoreDailyEntry.store_id == store_id,
+        StoreDailyEntry.entry_date >= start, StoreDailyEntry.entry_date <= end,
+        StoreDailyLineValue.line_id.in_(same),
+        StoreDailyLineValue.amount_cents != 0,
+    ).all()
+    # The register's own figure there is not a person's: it leaves with
+    # the register's next take.
+    register = {
+        (int(entry), str(key)): int(cents or 0) for entry, key, cents in db.query(
+            StoreDailyEntryOriginal.entry_id, StoreDailyEntryOriginal.field_key,
+            StoreDailyEntryOriginal.amount_cents,
+        ).filter(
+            StoreDailyEntryOriginal.entry_id.in_([x[0] for x in typed]),
+            StoreDailyEntryOriginal.field_key.in_([line_key(i) for i in same]),
+        )
+    } if typed else {}
+    for entry_id, day, line_id, cents in typed:
+        if register.get((int(entry_id), line_key(int(line_id)))) != int(cents):
+            out.setdefault(day, set()).add(same[int(line_id)])
+    return out
+
+
 def layout_for(
     db: Session, store_id: int, entry: StoreDailyEntry | None = None, *,
     include_hidden: bool = False,
@@ -164,6 +215,10 @@ def layout_for(
     and always with ``include_hidden`` (the setup page names every line).
     """
     hidden = off_lines(db, store_id)
+    if entry is not None:
+        hidden |= typed_on_deleted(
+            db, store_id, entry.entry_date, entry.entry_date,
+        ).get(entry.entry_date, set())
     own = own_lines(db, store_id)
     layout: list[dict[str, Any]] = []
     for column in FIELD_GROUPS:
@@ -250,19 +305,25 @@ def departments_on(db: Session, store_id: int, line: StoreBookLine) -> bool:
 
 def _department_lines(
     db: Session, store_id: int, *, but: Department | None = None,
-) -> list[tuple[str, set[str]]]:
-    """Each department's name and the lines it is on, by choice or by
+) -> list[tuple[Department, set[str]]]:
+    """Each department the register fills lines by (one deleted that
+    still holds its number too) and the lines it is on, by choice or by
     its type, with the ones its discounts and refunds go to."""
+    from api.Modules.DayClose.Services import pos_codes_by_department
     from api.Modules.StoreBook.Services.accounts import targets_for
     departments = db.query(Department).filter(
-        Department.store_id == store_id, Department.is_active.is_(True),
+        Department.store_id == store_id,
+        or_(
+            Department.is_active.is_(True),
+            Department.id.in_(pos_codes_by_department(db, store_id)),
+        ),
         *([Department.id != but.id] if but is not None else []),
     ).order_by(Department.name).all()
     places = targets_for(db, store_id, departments)
-    out: list[tuple[str, set[str]]] = []
+    out: list[tuple[Department, set[str]]] = []
     for dept in departments:
         at = places[int(dept.id)]
-        out.append((str(dept.name or ""), {
+        out.append((dept, {
             key for key in (at.line, at.discount_line, at.refund_line) if key
         }))
     return out
@@ -278,7 +339,11 @@ def _placed(
 
 
 def _filled(db: Session, store_id: int) -> set[str]:
-    """The lines a department or a payment type is on."""
+    """The lines the register goes on filling: a department or a payment
+    type is on them. None while it does not fill this store's book."""
+    from api.Modules.StoreBook.Services.register_day import register_day_enabled
+    if not register_day_enabled(db, store_id):
+        return set()
     return {
         key for _, lines in _department_lines(db, store_id) for key in lines
     } | {
@@ -764,9 +829,6 @@ def delete_if_unused(
     return name if _remove(db, store_id, line) else None
 
 
-_NO_TAB = " That tab is there while the register fills this store's Daily book."
-
-
 def delete_line(
     db: Session, store_id: int, key: str, *, user_id: int | None = None,
 ) -> str:
@@ -774,14 +836,15 @@ def delete_line(
     nothing on it the row goes; with money or a register figure on any
     day it stays behind as deleted, so no day and no month loses a
     figure or its name. A line a department or a payment type is on is
-    refused, naming them: the register would go on filling it. So is one
-    another line's formula names."""
-    from api.Modules.StoreBook.Services.register_day import register_day_enabled
+    refused, naming them: the register would go on filling it. Where it
+    does not fill the book the line stays behind for them, and is a
+    field again if it ever does. One another line's formula names is
+    refused too."""
     line = _own_line(db, store_id, key)
     name, code = str(line.name or ""), str(line.code or "")
-    departments = [
-        said for said, lines in _department_lines(db, store_id) if key in lines
-    ]
+    on_it = [d for d, lines in _department_lines(db, store_id) if key in lines]
+    departments = [str(d.name or "") for d in on_it if d.is_active]
+    gone = [str(d.name or "") for d in on_it if not d.is_active]
     payments = [
         str(row.name or row.code) for row in db.query(StorePaymentType).filter(
             StorePaymentType.store_id == store_id, StorePaymentType.line == key,
@@ -794,16 +857,22 @@ def delete_line(
         raise StoreBookError(
             f"{user!r} uses {name!r} in its formula; change that first.",
         )
-    for what, on_it in (("Departments", departments), ("Payment types", payments)):
-        if on_it:
-            # Without the register's day close the tab is not there.
+    filled = key in _filled(db, store_id)
+    for what, names in (("Departments", departments), ("Payment types", payments)):
+        if filled and names:
             raise StoreBookError(
-                f"{what} on {name!r}: {', '.join(on_it)}. Put them somewhere "
-                f"else first: Chart of accounts, {what}."
-                + ("" if register_day_enabled(db, store_id) else _NO_TAB),
+                f"{what} on {name!r}: {', '.join(names)}. Put them somewhere "
+                f"else first: Chart of accounts, {what}.",
             )
+    if filled:
+        # On no list any more, but the register still sends its number.
+        raise StoreBookError(
+            f"The register still fills {name!r} from a department deleted "
+            f"long ago: {', '.join(gone)}. Set up its number first: "
+            "Departments.",
+        )
     if (
-        _has_figures(db, store_id, line)
+        on_it or payments or _has_figures(db, store_id, line)
         # What only a deleted line's formula names stays behind with it.
         or code in _users_of_codes(db, store_id)
         or not _remove(db, store_id, line)

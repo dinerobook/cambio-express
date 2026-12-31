@@ -631,9 +631,15 @@ different sets.
   name, while a new day, the lists and the pickers do not show it. The
   same name added again on that side brings it back. One a department or
   a payment type is on, or a formula names, is not deleted, and says who
-  is on it: the register would go on filling it. One switched off before
-  2026-12-30 that the register still fills is a field like any other
-  (`deleted_lines`).
+  is on it: the register would go on filling it (`_filled`; with
+  `register_day_book` off nothing fills it, and it goes). One switched off
+  before 2026-12-30 that the register still fills is a field like any
+  other (`deleted_lines`).
+- **Money typed on a deleted field called like a built-in line** ("EBT",
+  typed by hand before the register filled the book) **is that day's money
+  for the built-in one** (`typed_on_deleted`): on that day the line is not
+  shown, and neither the register nor a vendor's cash invoice puts the
+  same money there too. Whatever fills a built-in line asks this first.
 - Every money path takes both kinds of key: `update_entry`,
   `apply_import`, `restore_original`, `column_totals` (so the month
   page and over/short count them). The Retail P&L reads them by their

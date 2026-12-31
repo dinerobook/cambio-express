@@ -152,7 +152,10 @@ def _register_payload(
         ),
         unmapped=_register_items(figures.unmapped),
         unplaced=_register_items(figures.unplaced),
-        lines=register_lines(db, store_id),
+        lines=[
+            line for line in register_lines(db, store_id)
+            if line not in figures.typed_elsewhere
+        ],
         department_split=figures.department_split,
         period_count=figures.period_count,
         sales_check=_sales_check(db, store_id, entry.entry_date),

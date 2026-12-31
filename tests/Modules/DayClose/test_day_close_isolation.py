@@ -72,7 +72,8 @@ def test_other_stores_department_and_close_are_404(client, test_store_id):
 
     assert client.get("/api/v2/dayclose/departments",
                       headers=h_b).json()["departments"] == []
-    assert day_closes(sid_b, "2026-08-20")["closes"] == []
+    got = day_closes(sid_b, "2026-08-20")
+    assert (got["closes"], got["department_totals"]) == ([], {})
     # A's data is untouched.
     assert day_closes(test_store_id, "2026-08-20")["gross_sales"] == 100.0
 

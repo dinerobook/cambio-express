@@ -18,7 +18,9 @@ Retail P&L's (``RetailPL/Services/invoices.py``).
   feed is on now or was then.
 * A store that switched the line off gets nothing put on it; a day that
   holds money there already still follows its invoices. Switched on
-  again, its days take what they missed.
+  again, its days take what they missed, but for one where a person
+  typed the money on a field of that name, deleted since
+  (``lines.typed_on_deleted``): it is there already.
 * A locked day does not move, and takes what it missed when it is
   unlocked. The Retail P&L does not wait for that: it reads ``cash_days``,
   what each day comes to, whatever the sheet holds.
@@ -120,7 +122,7 @@ def cash_days(
             StoreDailyEntry.id, StoreDailyEntryOriginal.amount_cents,
         )
     }
-    off = _is_off(db, store_id)
+    off, typed_there = _is_off(db, store_id), _typed_there(db, store_id, start, end)
     out: dict[date, CashDay] = {}
     for entry, day, cents, noted in sheets.with_entities(
         StoreDailyEntry.id, StoreDailyEntry.entry_date,
@@ -129,7 +131,7 @@ def cash_days(
         box, papers = int(cents or 0), invoices.pop(day, 0)
         typed = LINE in str(noted or "").split(",")
         rang = register.get(int(entry), 0)
-        empty = off and not box
+        empty = (off or day in typed_there) and not box
         out[day] = CashDay(
             box=box,
             counts=box if typed or empty else larger(rang, papers),
@@ -170,7 +172,7 @@ def put_typed(
     if cents is None:
         _let_go_of_hidden_figure(db, entry)
     by_itself = automatic(db, entry)
-    if cents is None and _is_off(db, int(entry.store_id)):
+    if cents is None and _off_that_day(db, entry):
         by_itself = 0
     typed = cents is not None and (
         cents != by_itself or (not cents and not used)
@@ -196,7 +198,7 @@ def take_missed(db: Session, entry: StoreDailyEntry) -> bool:
     store_id = int(entry.store_id)
     return _take(
         entry, cash_on(db, store_id, entry.entry_date),
-        off=_is_off(db, store_id),
+        off=_off_that_day(db, entry),
     )
 
 
@@ -247,6 +249,7 @@ def _follow(db: Session, store_id: int, days: list[date]) -> list[date]:
         return []
     db.flush()
     off = _is_off(db, store_id)
+    typed_there = _typed_there(db, store_id, min(days), max(days))
     # Held first, read after: two invoices saved on one day wait for each
     # other, and the second sees both.
     sheets = {x.entry_date: x for x in db.query(StoreDailyEntry).filter(
@@ -265,7 +268,7 @@ def _follow(db: Session, store_id: int, days: list[date]) -> list[date]:
                 continue
             entry = get_or_create_entry(db, store_id, day)
             papers = cash_on(db, store_id, day)
-        if not _take(entry, papers, off=off):
+        if not _take(entry, papers, off=off or day in typed_there):
             continue
         changed.append(day)
         if get_cents(entry, LINE):
@@ -295,6 +298,23 @@ def _has_book(db: Session, store_id: int) -> bool:
 def _is_off(db: Session, store_id: int) -> bool:
     from api.Modules.StoreBook.Services.lines import off_lines
     return LINE in off_lines(db, store_id)
+
+
+def _typed_there(
+    db: Session, store_id: int, start: date, end: date,
+) -> set[date]:
+    """The days a person typed this money on a field of the store's own of
+    that name, deleted since."""
+    from api.Modules.StoreBook.Services.lines import typed_on_deleted
+    return {
+        day for day, lines in typed_on_deleted(db, store_id, start, end).items()
+        if LINE in lines
+    }
+
+
+def _off_that_day(db: Session, entry: StoreDailyEntry) -> bool:
+    store_id, day = int(entry.store_id), entry.entry_date
+    return _is_off(db, store_id) or day in _typed_there(db, store_id, day, day)
 
 
 # ── A sheet nobody opened ──────────────────────────────────────

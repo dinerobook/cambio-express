@@ -335,6 +335,7 @@ def test_a_negative_department_stays_negative():
 def test_a_switched_off_or_deleted_line_leaves_them_in_the_sales():
     with db_session():
         sid = _store("dr-off")
+        _flag_on(sid)
         dept = _department(sid, "1", "Grocery", "merchandise")
         sales_line = _own(sid, "Grocery sales")
         _seed(sid)

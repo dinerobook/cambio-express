@@ -109,6 +109,47 @@ class Book:
         self.call("patch", f"/storebook/lines/{LINE}", hidden=off)
 
 
+@pytest.mark.parametrize("sheet_first", [True, False])
+def test_typed_on_a_field_of_its_name_deleted_since_it_is_not_put_here_too(
+    book, sheet_first,
+):
+    """The store typed its cash purchases on a field of its own. That one
+    is deleted and this line switched on: a day it typed them on has them
+    there, its invoice is the same money. Every other day takes its own."""
+    from api.Modules.RetailPL.Services import retail_pl
+    give_admin_boxes(
+        book.store_id, "purchases.delete", "custom_fields.update", "custom_fields.delete")
+    book.switch_line(off=True)
+    lines = book.call("post", "/storebook/lines", name="Cash purchases",
+                      column="tenders", category="expense")["lines"]
+    mine = next(x["key"] for x in lines if x["custom"])
+    if sheet_first:
+        book.call("patch", f"/storebook/{ISO}", values={mine: 9_000})
+    book.invoice("90.00")
+    book.invoice("40.00", NEXT)
+    if not sheet_first:
+        book.call("patch", f"/storebook/{ISO}", values={mine: 9_000})
+    before = book.sheet()["totals"]
+    book.call("delete", f"/storebook/lines/{mine}")
+    book.switch_line(off=False)
+    assert (book.box(), book.box(NEXT)) == (0, 4_000)
+    assert book.sheet()["totals"] == before
+    # A second invoice of that day, a lock and an unlock: still there once.
+    more = book.invoice("10.00")
+    book.lock()
+    book.lock(False)
+    assert (book.box(), book.sheet()["totals"]) == (0, before)
+    book.delete(more)
+    with db_session():
+        pl = retail_pl(db.session, book.store_id, DAY, DAY + timedelta(days=1))
+        assert sum(x.amount_cents for x in [*pl.cost, *pl.expenses]) == 13_000
+    # Taken off the deleted one, it is this line's.
+    book.call("patch", f"/storebook/{ISO}", values={mine: 0})
+    book.lock()
+    book.lock(False)
+    assert book.box() == 9_000
+
+
 @pytest.fixture
 def book(client, test_store_id):
     # The line is switched off as a field, on the Chart of accounts.
