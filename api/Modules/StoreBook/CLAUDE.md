@@ -631,18 +631,20 @@ different sets.
   name, while a new day, the lists and the pickers do not show it. The
   same name added again on that side brings it back. One a department or
   a payment type is on, or a formula names, is not deleted, and says who
-  is on it: the register would go on filling it (`_filled`; with
-  `register_day_book` off nothing fills it, and it goes). One deleted that
-  way, or switched off before 2026-12-30, that the register fills is on its
-  card like any other, to be freed there (`deleted_lines`).
+  is on it: the register would go on filling it. With `register_day_book`
+  off the tabs that would free it are not there, so the delete takes them
+  off it itself (`take_off_line`, in `accounts` and `payment_types`):
+  **nothing is ever on a deleted field**. One with something on it was
+  switched off before 2026-12-30 and is a field like any other, on its
+  card, to be freed there (`deleted_lines`).
 - **A deleted field stands in for the built-in line of its name**
   (`Services/stand_ins.py`): on a day that has money on it ("EBT", typed
   before the register filled the book) and nothing on the built-in one, it
   **is** that line. What the register or a vendor's cash invoice says for
   the line stands under its box, with Use, never in it, and the built-in
   line is not on that day. Emptied, the day has the built-in line again.
-  Worked out on read, nothing is stored about it, and it never asks a
-  switch of today: a day reads the same with the feed on and off. What
+  It holds because nothing is on a deleted field: what the register says is
+  the built-in line's. Worked out on read, nothing is stored about it. What
   fills a built-in line's box asks `stand_ins`; never a rule of its own
   beside it.
 - Every money path takes both kinds of key: `update_entry`,

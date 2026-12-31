@@ -20,6 +20,7 @@ from api.Modules.RetailPL.Services.day_sales import book_sales_by_day
 from api.Modules.StoreBook.Models import DepartmentPastLine, StoreDailyEntry
 from api.Modules.StoreBook.Services import get_or_create_entry, set_cents
 from api.Modules.StoreBook.Services.accounts import targets_for
+from api.Modules.StoreBook.Services.lines import delete_line
 from api.Modules.StoreBook.Services.register_day import pull_register_day
 from tests._app import db, db_session
 from tests.Modules.RetailPL.test_commission_estimate import (
@@ -93,10 +94,11 @@ def _two_on_a_line(slug):
     return sid, a, b
 
 
-@pytest.mark.parametrize("change", ["delete", "again", "renumber", "move", "refunds"])
+@pytest.mark.parametrize("change", [
+    "delete", "again", "renumber", "move", "refunds", "the field deleted"])
 def test_a_change_leaves_the_days_before_it(change):
     with db_session():
-        sid, a, _b = _two_on_a_line(f"past-{change}")
+        sid, a, b = _two_on_a_line(f"past-{change}")
         if change in ("delete", "again"):
             delete_department(db.session, sid, a.id)
             db.session.commit()
@@ -109,6 +111,10 @@ def test_a_change_leaves_the_days_before_it(change):
         elif change == "refunds":
             back = _line(sid, "Given back", column="tenders", category="liability")
             _put(sid, a, _where(sid, a), refund_line=back)
+        elif change == "the field deleted":
+            # The register's day close is off: both leave the line with it.
+            delete_line(db.session, sid, _where(sid, a))
+            assert {_where(sid, a), _where(sid, b)} == {"none"}
         db.session.commit()
         assert _october(sid) == {LOT: 5_000, OTHER: 2_000}
 

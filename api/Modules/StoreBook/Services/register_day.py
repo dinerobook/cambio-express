@@ -578,19 +578,12 @@ def register_day(db: Session, store_id: int, day: date) -> RegisterDay:
     for line, cents in extras.items():
         values[line] = values.get(line, 0) + cents
 
-    # Nor one a deleted field is on this day: the figure is beside that,
-    # where the register has none of its own for it (a department is still
-    # on it). With a figure for each, it says itself that they are two.
-    for line, mine in stand_ins_by_day(
-        db, store_id, day, day,
-    ).get(day, {}).items():
-        its_own = values.get(mine)
-        if its_own and values.get(line):
-            continue
-        out.stands_in[line] = mine
-        cents = values.pop(line, None)
-        if cents is not None and not its_own:
-            out.beside[mine] = cents
+    # Nor one a deleted field is on this day: the figure is beside that.
+    out.stands_in = stand_ins_by_day(db, store_id, day, day).get(day, {})
+    out.beside = {
+        mine: values.pop(line)
+        for line, mine in out.stands_in.items() if line in values
+    }
     # A line the store switched off is never filled; its money is named.
     out.switched_off = {k: v for k, v in values.items() if k in off}
     out.unplaced += [

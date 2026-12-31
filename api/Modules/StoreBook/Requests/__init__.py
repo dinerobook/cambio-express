@@ -351,10 +351,9 @@ class StoreBookLineRow(BaseModel):
     (`store_lines` for the store's own). `hidden`: a built-in line that
     is off (the register never fills it), or one of the store's own that
     was deleted; a day that holds money or a register figure on it still
-    shows it. `in_use`: the store's own line has money, a register
-    figure, a department or a payment type on it (always true for a
-    built-in one). `always_on`: it cannot be
-    switched off. `in_total` false: shown, never added into its
+    shows it. `in_use`: a day has money or a register figure on the
+    store's own line (always true for a built-in one). `always_on`: it
+    cannot be switched off. `in_total` false: shown, never added into its
     column. `type_key`: the department type the line was made for;
     `type_payout`: it is that type's payout line (its negative
     departments).

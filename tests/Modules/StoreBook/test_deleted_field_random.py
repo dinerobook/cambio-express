@@ -2,12 +2,14 @@
 ("EBT", "Cash purchases"...) is on a day once, whatever is deleted, added
 again, placed, sent again, emptied, taken with Use, locked and opened, in
 any order, also deleted while the register's feed is off with a department
-still on it: random stores through the real services against a hand count.
+or a payment type on it that sold something: random stores through the real
+services against a hand count.
 
 The hand count is one sentence: a day's money for a line is what a person
 typed on the store's own field, while that holds something that day; else
 what they typed on the built-in line; else what the register (or the
-vendors' cash invoices) says, when the built-in line is on. It shares no
+vendors' cash invoices) says, when the built-in line is on. What the
+register says of the store's own field is there until it is deleted. It shares no
 code with the app. ``VERIFY_SEEDS`` runs more stores
 (``VERIFY_SEEDS=0-200``).
 """
@@ -23,7 +25,9 @@ from api.Modules.Billing.Models import StoreFeatureOverride
 from api.Modules.Catalog.Models import PurchaseInvoice, Vendor
 from api.Modules.DayClose.Models import Department
 from api.Modules.PosImport.Models import PosMiscSummaryMovement as Msm
-from api.Modules.StoreBook.Models import StoreBookAccount, StoreBookLine
+from api.Modules.StoreBook.Models import (
+    StoreBookAccount, StoreBookLine, StorePaymentType,
+)
 from api.Modules.StoreBook.Services import (
     get_cents, get_or_create_entry, restore_original, set_lock, update_entry,
 )
@@ -50,6 +54,7 @@ from tests.Modules.StoreBook.test_register_day import (
 
 DAYS = [DAY + timedelta(days=n) for n in range(4)]
 CASH = "paid_out_purchases"
+SIX = 500       # payment type 6, on every day of ``_seed_reports``
 # The built-in line -> its name, the payment number and its kind.
 LINES: dict[str, tuple[str, str | None, str | None]] = {
     "ebt": ("EBT", "8", "ebt"),
@@ -73,6 +78,25 @@ class Paper:
     rung: dict[tuple[date, str], int] = field(default_factory=dict)
     bills: dict[date, int] = field(default_factory=dict)
     placed: set[str] = field(default_factory=lambda: {"ebt"})
+    # The line whose own field payment type 6 fills, and the days a person
+    # typed 0 there.
+    six: str | None = None
+    noughts: set[date] = field(default_factory=set)
+
+    def own(self, day: date, key: str) -> int:
+        """What the store's own field holds."""
+        fills = key == self.six and day not in self.noughts
+        return self.typed.get((day, key)) or (SIX if fills else 0)
+
+    def write_own(self, day: date, key: str, cents: int | None) -> None:
+        """The register's figure typed over itself is the register's."""
+        self.typed[day, key] = cents or 0
+        if key == self.six:
+            self.noughts.discard(day)
+            if cents == SIX:
+                self.typed[day, key] = 0
+            elif cents == 0:
+                self.noughts.add(day)
 
     def heard(self, day: date, key: str) -> int:
         """What the day shows as the register's for the line: nothing for
@@ -148,6 +172,12 @@ def _put_a_department_on(sid: int, line: str) -> None:
     db.session.flush()
 
 
+def _put_number_6_on(sid: int, line: str) -> None:
+    db.session.add(StorePaymentType(
+        store_id=sid, code="6", place="own", name="Six", line=line))
+    db.session.flush()
+
+
 def _open(paper: Paper, sid: int, day: date) -> None:
     """A person opens the day: it takes what the register has for it."""
     entry = get_or_create_entry(db.session, sid, day)
@@ -172,8 +202,8 @@ def _run(seed: int, steps: int = 34) -> int:
             _sent(sid, day, key, paper.rung[day, key], n)
     vendor = Vendor(store_id=sid, name="Frio")
     s.add(vendor)
-    # With a department on the store's own field: the register names it, so
-    # it is deleted only while the feed is off.
+    # With something on the store's own field: the delete names it, so it
+    # is deleted only while the feed is off.
     held: set[str] = set()
     for key, (name, code, _kind) in LINES.items():
         if dice.random() < 0.7:
@@ -187,6 +217,10 @@ def _run(seed: int, steps: int = 34) -> int:
             paper.on.discard(key)
             if dice.random() < 0.3:
                 _put_a_department_on(sid, paper.mine[key])
+                held.add(key)
+            if dice.random() < 0.5 and paper.six is None:
+                _put_number_6_on(sid, paper.mine[key])
+                paper.six = key
                 held.add(key)
     s.commit()
     done: list[tuple[str, str, int]] = []
@@ -223,7 +257,7 @@ def _run(seed: int, steps: int = 34) -> int:
             else:
                 update_entry(s, entry, {box: cents})
             if own:
-                paper.typed[day, key] = cents or 0
+                paper.write_own(day, key, cents)
                 # Taken off a deleted one, it is said of the built-in one.
                 built_in = not cents and key not in paper.there and key in paper.on
             if built_in:
@@ -235,6 +269,10 @@ def _run(seed: int, steps: int = 34) -> int:
             delete_line(s, sid, paper.mine[key])
             if key in held:
                 _feed(sid, True)
+                held.discard(key)
+            if key == paper.six:
+                paper.six = None
+                paper.noughts.clear()
             paper.there.discard(key)
             if key in paper.placed:
                 paper.on.add(key)
@@ -242,7 +280,7 @@ def _run(seed: int, steps: int = 34) -> int:
                 assert not any(paper.typed.get((d, key)) for d in DAYS)
                 del paper.mine[key]
         elif act == "add again" and key in paper.mine and (
-            key not in paper.there | paper.on | held
+            key not in paper.there | paper.on
         ):
             check_line_name(s, sid, name, column="tenders")
             assert bring_back(s, sid, name=name, column="tenders", user_id=1)
@@ -314,7 +352,7 @@ def _run(seed: int, steps: int = 34) -> int:
             for section in column["sections"] for box in section["fields"]}
         for key in LINES:
             where = (seed, day.day, key, done)
-            typed, own = paper.typed.get((day, key), 0), paper.mine.get(key)
+            typed, own = paper.own(day, key), paper.mine.get(key)
             holds = {
                 k: get_cents(entry, k) for k in (key, own)
                 if k and get_cents(entry, k)}
@@ -338,7 +376,7 @@ def _run(seed: int, steps: int = 34) -> int:
 def test_a_day_really_keeps_its_money_on_a_deleted_field():
     """These stores have such a day, again and again."""
     with db_session():
-        assert sum(_run(seed) for seed in (7, 8, 35, 38)) >= 9
+        assert sum(_run(seed) for seed in (8, 24, 36, 38)) >= 12
 
 
 @pytest.mark.parametrize("seed", _seeds())

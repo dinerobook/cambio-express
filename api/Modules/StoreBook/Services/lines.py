@@ -289,12 +289,9 @@ def _placed(
     )
 
 
-def _filled(db: Session, store_id: int) -> set[str]:
-    """The lines the register goes on filling: a department or a payment
-    type is on them. None while it does not fill this store's book."""
-    from api.Modules.StoreBook.Services.register_day import register_day_enabled
-    if not register_day_enabled(db, store_id):
-        return set()
+def _taken(db: Session, store_id: int) -> set[str]:
+    """The lines a department or a payment type is on, whether the
+    register fills this store's book today or not."""
     return {
         key for _, lines in _department_lines(db, store_id) for key in lines
     } | {
@@ -306,15 +303,14 @@ def _filled(db: Session, store_id: int) -> set[str]:
 
 
 def deleted_lines(db: Session, store_id: int) -> set[str]:
-    """The store's own lines that were deleted, by key. One the register
-    fills all the same is on its card like any other, to be freed there: it
-    was switched off while the store's own had a switch (until
-    2026-12-30), or deleted while the feed was off. On the days with money
-    on it ``stand_ins`` does not ask this."""
+    """The store's own lines that were deleted, by key. Nothing is on a
+    deleted line (``delete_line``). One with a department or a payment
+    type on it was switched off while the store's own had a switch (until
+    2026-12-30): a field like any other, on its card, to be freed there."""
     hidden = {
         line_key(int(line.id)) for line in own_lines(db, store_id) if line.hidden
     }
-    return hidden - _filled(db, store_id) if hidden else hidden
+    return hidden - _taken(db, store_id) if hidden else hidden
 
 
 def _in_use(
@@ -364,7 +360,6 @@ def lines_overview(db: Session, store_id: int) -> list[dict[str, Any]]:
     need its name, and Add field its tick."""
     hidden = off_lines(db, store_id)
     own = own_lines(db, store_id)
-    filled = _filled(db, store_id) if own else set()
     deleted = deleted_lines(db, store_id)
     used = _users_of_codes(db, store_id, live=True)
     by_type = type_categories(db)
@@ -387,16 +382,16 @@ def lines_overview(db: Session, store_id: int) -> list[dict[str, Any]]:
                 })
         for line in own:
             if line.column == column["column"]:
-                out.append(_own_row(db, store_id, line, used, by_type, filled, deleted))
+                out.append(_own_row(db, store_id, line, used, by_type, deleted))
     for line in own:
         if line.column == HIDDEN_COLUMN:
-            out.append(_own_row(db, store_id, line, used, by_type, filled, deleted))
+            out.append(_own_row(db, store_id, line, used, by_type, deleted))
     return out
 
 
 def _own_row(
     db: Session, store_id: int, line: StoreBookLine, used: dict[str, str],
-    by_type: dict[str, str], filled: set[str], deleted: set[str],
+    by_type: dict[str, str], deleted: set[str],
 ) -> dict[str, Any]:
     code, key = str(line.code or ""), line_key(int(line.id))
     return {
@@ -404,7 +399,7 @@ def _own_row(
         "name": str(line.name or ""), "section": OWN_SECTION_KEY,
         "column": str(line.column or "sales"), "custom": True,
         "hidden": key in deleted,
-        "in_use": key in filled or _has_figures(db, store_id, line),
+        "in_use": _has_figures(db, store_id, line),
         "always_on": False, "in_total": line.in_total is not False,
         "type_key": (
             split_type_key(str(line.type_key))[0] if line.type_key else None
@@ -785,14 +780,16 @@ def delete_if_unused(
 def delete_line(
     db: Session, store_id: int, key: str, *, user_id: int | None = None,
 ) -> str:
-    """Delete one of the store's own lines. Returns its name. With
-    nothing on it the row goes; with money or a register figure on any
+    """Delete one of the store's own lines. What was done, in words, for
+    the audit log. The row goes; with money or a register figure on any
     day it stays behind as deleted, so no day and no month loses a
     figure or its name. A line a department or a payment type is on is
-    refused, naming them: the register would go on filling it. Where it
-    does not fill the book the line stays behind for them, and is a
-    field again if it ever does. One another line's formula names is
-    refused too."""
+    refused, naming them: the register goes on filling it. Where it does
+    not fill the book nobody could free it first (those tabs are not
+    there), so they are taken off it here: **nothing is ever on a deleted
+    line**. One another line's formula names is refused too."""
+    from api.Modules.StoreBook.Services import accounts, payment_types
+    from api.Modules.StoreBook.Services.register_day import register_day_enabled
     line = _own_line(db, store_id, key)
     name, code = str(line.name or ""), str(line.code or "")
     on_it = [d for d, lines in _department_lines(db, store_id) if key in lines]
@@ -810,22 +807,26 @@ def delete_line(
         raise StoreBookError(
             f"{user!r} uses {name!r} in its formula; change that first.",
         )
-    filled = key in _filled(db, store_id)
+    filled = register_day_enabled(db, store_id)
     for what, names in (("Departments", departments), ("Payment types", payments)):
         if filled and names:
             raise StoreBookError(
                 f"{what} on {name!r}: {', '.join(names)}. Put them somewhere "
                 f"else first: Chart of accounts, {what}.",
             )
-    if filled:
+    if filled and gone:
         # On no list any more, but the register still sends its number.
         raise StoreBookError(
             f"The register still fills {name!r} from a department deleted "
             f"long ago: {', '.join(gone)}. Set up its number first: "
             "Departments.",
         )
+    off = [
+        *accounts.take_off_line(db, store_id, key, on_it, user_id=user_id),
+        *payment_types.take_off_line(db, store_id, key),
+    ]
     if (
-        on_it or payments or _has_figures(db, store_id, line)
+        _has_figures(db, store_id, line)
         # What only a deleted line's formula names stays behind with it.
         or code in _users_of_codes(db, store_id)
         or not _remove(db, store_id, line)
@@ -833,7 +834,7 @@ def delete_line(
         line.hidden = True
         line.updated_by = user_id
         db.flush()
-    return name
+    return "; ".join([f"deleted the daily book line {name!r}", *off])
 
 
 def _remove(db: Session, store_id: int, line: StoreBookLine) -> bool:

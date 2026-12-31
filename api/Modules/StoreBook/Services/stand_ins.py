@@ -15,13 +15,13 @@ field, the day has the built-in line again: a person takes it off, or a
 take does, where the register had put it there itself (a department was on
 the field) and says it of another line now.
 
-It is worked out on read; nothing is stored about it, and it asks nothing
-of today's switches: a day reads the same with the register's feed on and
-off. What fills the day page's boxes and the Retail P&L's cash purchases
-asks here where a figure goes. "Called the same" is the same name on the
-same side, counted in the total alike: House account in In, or one that is
-only shown, is other money. So are two the register has a figure for each
-on the same day (``register_day``).
+It holds because nothing is ever on a deleted field (``lines.delete_line``):
+the register has no figure for it, so whatever it says is the built-in
+line's. It is worked out on read, nothing is stored about it, and it asks
+nothing of the register's feed. What fills the day page's boxes and the
+Retail P&L's cash purchases asks here where a figure goes. "Called the
+same" is the same name on the same side, counted in the total alike: House
+account in In, or one that is only shown, is other money.
 """
 from __future__ import annotations
 
@@ -41,10 +41,8 @@ from api.Modules.StoreBook.Services import (
 
 
 def _namesakes(db: Session, store_id: int) -> dict[str, str]:
-    """Built-in line -> the store's deleted field called the same, also
-    one something is still put on (``lines.deleted_lines`` leaves that one
-    out while the feed is on)."""
-    from api.Modules.StoreBook.Services.lines import own_lines
+    """Built-in line -> the store's deleted field called the same."""
+    from api.Modules.StoreBook.Services.lines import deleted_lines, own_lines
     called = {
         (side, LINE_LABELS[key].lower(), key not in NOT_IN_TOTAL_FIELDS): key
         for key, side in FIELD_COLUMN.items()
@@ -57,7 +55,10 @@ def _namesakes(db: Session, store_id: int) -> dict[str, str]:
         ))
         if key and line.hidden:
             found[key] = line_key(int(line.id))
-    return found
+    if not found:
+        return found
+    deleted = deleted_lines(db, store_id)
+    return {key: mine for key, mine in found.items() if mine in deleted}
 
 
 def _on(entry: StoreDailyEntry, namesakes: dict[str, str]) -> dict[str, str]:
@@ -109,8 +110,7 @@ def give_back(db: Session, entry: StoreDailyEntry, key: str) -> str:
     """A person takes the money off the box ``key`` (or says 0). Returns
     the box they speak of: the built-in line a deleted field stood in
     for, which has the day again as a take would have left it, else
-    ``key`` itself, also where the register has a figure of its own for
-    it: that is what its empty box takes."""
+    ``key`` itself."""
     from api.Modules.StoreBook.Services.lines import off_lines
     from api.Modules.StoreBook.Services.register_day import figures_shown
     line = next((
@@ -119,8 +119,6 @@ def give_back(db: Session, entry: StoreDailyEntry, key: str) -> str:
     if line is None or line in off_lines(db, int(entry.store_id)):
         return key
     figures = figures_shown(db, entry)
-    if figures is not None and figures.values.get(key):
-        return key
     if figures is not None and key in figures.beside:
         apply_import(
             db, entry, {line: figures.beside[key]}, source=IMPORT_SOURCE)

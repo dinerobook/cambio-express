@@ -12,6 +12,7 @@ from datetime import timedelta
 import pytest
 
 from api.Core.Permissions import check_permission
+from api.Modules.Audit.Models import OperatorAuditLog
 from api.Modules.RetailPL.Services import retail_pl
 from api.Modules.DayClose.Models import Department
 from api.Modules.PosImport.Models import PosMerchandiseMap
@@ -786,40 +787,33 @@ def test_a_deleted_field_stands_in_for_a_line_that_is_off_too(
         assert not {"house_account", mine} & {*_shown(sheet, "tenders"), *sheet["originals"]}
 
 
+def _number_on(sid, code, line):
+    """A payment type number on a line of the store's own."""
+    with db_session():
+        db.session.add(StorePaymentType(
+            store_id=sid, code=code, place="own", name=f"Number {code}", line=line))
+        db.session.commit()
+
+
 def _still_filled(client, h, sid):
     """Payment number 6 (5.00) fills the store's own House account, which
     was switched off before 2026-12-30; the built-in one is on."""
     _ready_store(sid)
     set_store_modules(sid, REGISTER_DAY_FLAG)
     mine = _add(client, h, name="House account", column="tenders", category="tender")
-    with db_session():
-        db.session.add(StorePaymentType(
-            store_id=sid, code="6", place="own", name="Six", line=mine))
-        db.session.commit()
+    _number_on(sid, "6", mine)
     assert _take(client, h)["values"][mine] == 500
     _hide(mine)
     _add_built_in_row(sid, "house_account", hidden=False)
     return mine
 
 
-def test_one_the_register_still_fills_stands_in_too(client, test_store_id, platform):
-    """One House account on the day. Its own figure of the register stands
-    under it, and is what its emptied box takes."""
-    mine = _still_filled(client, platform, test_store_id)
-    for cents, holds in ((None, 500), (700, 700), (None, 500)):
-        for sheet in (_type(client, platform, mine, cents), _take(client, platform)):
-            assert (sheet["values"]["house_account"], sheet["values"][mine]) == (0, holds)
-            assert "house_account" not in _shown(sheet, "tenders")
-            assert sheet["originals"][mine] == 500
-            assert not sheet["register_day"]["pending"]
-
-
-def test_two_the_register_has_a_figure_for_each_are_two(client, test_store_id, platform):
+def test_one_the_register_still_fills_is_a_line_of_its_own(client, test_store_id, platform):
     """Number 6 on the store's own and number 55 (4.00) on the built-in
-    House account: the register says both, so both are money of the day."""
+    House account: two lines, each with its own figure of the register,
+    whatever is typed on either."""
     from api.Modules.PosImport.Models import PosMiscSummaryMovement as Msm
     mine = _still_filled(client, platform, test_store_id)
-    _type(client, platform, mine, 700)
     with db_session():
         db.session.add(Msm(
             **_header(test_store_id, 444, day=DAY), summary_code="sales",
@@ -829,20 +823,27 @@ def test_two_the_register_has_a_figure_for_each_are_two(client, test_store_id, p
     r = client.put(f"{BOOK}/accounts", headers=platform, json={
         "payment_types": [{"code": "55", "place": "house", "name": "Fleet"}]})
     assert r.status_code == 200, r.text
-    sheet = _take(client, platform)
-    assert (sheet["values"]["house_account"], sheet["values"][mine]) == (400, 700)
-    assert {mine, "house_account"} <= {*_shown(sheet, "tenders")}
-    assert (sheet["originals"]["house_account"], sheet["originals"][mine]) == (400, 500)
-    assert not sheet["register_day"]["pending"]
+    _take(client, platform)
+    for key, cents, built_in, own in (
+        (mine, 700, 400, 700), ("house_account", None, 400, 700),
+        ("house_account", 900, 900, 700), (mine, None, 900, 500),
+        (mine, 0, 900, 0), ("house_account", None, 400, 0),
+    ):
+        for sheet in (_type(client, platform, key, cents), _take(client, platform)):
+            assert (sheet["values"]["house_account"], sheet["values"][mine]) == (built_in, own)
+            assert {mine, "house_account"} <= {*_shown(sheet, "tenders")}
+            assert (sheet["originals"]["house_account"], sheet["originals"][mine]) == (400, 500)
+            assert not sheet["register_day"]["pending"]
 
 
-@pytest.mark.parametrize("on_it", [True, False], ids=["department on it", "nothing on it"])
+@pytest.mark.parametrize("on_it", ["nothing", "department", "payment type"])
 def test_a_deleted_field_stands_in_with_the_feed_off_and_on(
     client, test_store_id, platform, on_it,
 ):
     """Safe drops (3.00) typed on the store's own field, deleted while the
-    register did not fill the book. The register's day arrives, nobody
-    opens it: the 3.00 is there once, whatever is still put on the field."""
+    register did not fill the book, with a payment type on it that took
+    5.00 that day, or a department. The register's day arrives, nobody
+    opens it: the 3.00 is there once, and the 5.00 on no line."""
     from api.Modules.PosImport.Models import PosMiscSummaryMovement as Msm
     from api.Modules.StoreBook.Services.register_day import take_register_days
     _ready_store(test_store_id)
@@ -853,8 +854,10 @@ def test_a_deleted_field_stands_in_with_the_feed_off_and_on(
             summary_amount_cents=300))
         db.session.commit()
     mine = _add(client, platform, name="Safe drop", column="tenders", category="tender")
-    if on_it:
+    if on_it == "department":
         _departments(test_store_id, "Drop to safe", line=mine)
+    elif on_it == "payment type":
+        _number_on(test_store_id, "6", mine)
     _type(client, platform, mine, 300)
     _delete(client, platform, mine)
     assert _switch(client, platform, "safe_drop").status_code == 200
@@ -866,6 +869,9 @@ def test_a_deleted_field_stands_in_with_the_feed_off_and_on(
     assert (sheet["values"]["safe_drop"], sheet["values"][mine]) == (0, 300)
     assert "safe_drop" not in _shown(sheet, "tenders")
     assert sheet["originals"][mine] == 300
+    assert not sheet["register_day"]["pending"]
+    assert [(x["code"], x["amount_cents"]) for x in sheet["register_day"]["unplaced"]
+            if x["kind"] == "payment_type"] == [("6", 500)]
 
 
 def test_a_locked_day_with_a_deleted_field_has_nothing_to_take(
@@ -1222,26 +1228,76 @@ def test_a_department_put_on_a_field_while_its_delete_waits(
 def test_a_field_is_deleted_where_the_register_does_not_fill_the_book(
     client, test_store_id, platform, on_it, money,
 ):
-    """Its tabs are not there, so nobody could take it off the field; and
-    nothing fills it. Switched on again, the register does: it is a field
-    like any other."""
+    """Its tabs are not there, so nobody could take it off the field: the
+    delete does. Switched on again, the register asks where it goes, and
+    the field stays deleted."""
     key = _add(client, platform, column="tenders", category="tender")
     if on_it == "department":
         _departments(test_store_id, "Bait", line=key)
     else:
-        with db_session():
-            db.session.add(StorePaymentType(
-                store_id=test_store_id, code="9", place="own", name="Nine", line=key))
-            db.session.commit()
+        _number_on(test_store_id, "9", key)
     if money:
         _type(client, platform, key, money)
+    assert _row(client, platform, key)["in_use"] == bool(money)
     _delete(client, platform, key)
-    assert _row(client, platform, key)["hidden"]
+    # With no figure on any day it is gone whole.
+    assert (_row(client, platform, key) or {}).get("hidden") == (True if money else None)
     assert (key in _shown(_day(client, platform), "tenders")) == bool(money)
     assert client.delete(f"{URL}/{key}", headers=platform).status_code == 404
+    with db_session():
+        assert db.session.query(OperatorAuditLog.summary).order_by(
+            OperatorAuditLog.id.desc()).first()[0] == (
+            "deleted the daily book line 'Ice bags'; "
+            + ("Bait: none" if on_it == "department" else "payment type 9: taken off it"))
     set_store_modules(test_store_id, REGISTER_DAY_FLAG)
-    assert not _row(client, platform, key)["hidden"]
-    assert client.delete(f"{URL}/{key}", headers=platform).status_code == 409
+    assert (_row(client, platform, key) or {}).get("hidden") == (True if money else None)
+    chart = client.get(f"{BOOK}/accounts", headers=platform).json()
+    assert key not in chart["targets"]
+    assert "9" not in [x["code"] for x in chart["payment_types"]]
+    assert [(x["line"], x["waiting"]) for x in chart["departments"]] == (
+        [("none", True)] if on_it == "department" else [])
+
+
+@pytest.mark.parametrize("follows", ["its type", "a line of its own"])
+@pytest.mark.parametrize("where", ["discount_line", "refund_line"])
+def test_discounts_on_a_deleted_field_are_in_the_sales_again(
+    client, test_store_id, platform, where, follows,
+):
+    """Deleted while the feed is off. The department itself stays where
+    it is, on its type's line or the one it was put on."""
+    set_store_modules(test_store_id, REGISTER_DAY_FLAG)
+    key = _add(client, platform, name="Given back")
+    main = _add(client, platform, name="Services")
+    dept, = _departments(test_store_id, "Bait")
+    with db_session():
+        if follows == "its type":
+            db.session.get(StoreBookLine, int(main.partition(":")[2])).type_key = "service"
+        db.session.commit()
+    _place(client, platform, dept,
+           None if follows == "its type" else main, **{where: key})
+    set_store_modules(test_store_id, REGISTER_DAY_FLAG, enabled=False)
+    _delete(client, platform, key)
+    set_store_modules(test_store_id, REGISTER_DAY_FLAG)
+    row, = client.get(f"{BOOK}/accounts", headers=platform).json()["departments"]
+    assert (row["line"], row[where], row["waiting"]) == (main, None, False)
+    with db_session():
+        assert db.session.query(StoreBookAccount).filter_by(
+            store_id=test_store_id).count() == (follows != "its type")
+
+
+@pytest.mark.parametrize("kind,place", [("merchandise", "merchandise"), ("fuel", "fuel_amount")])
+def test_goods_and_fuel_on_a_deleted_field_go_where_they_show_by_themselves(
+    client, test_store_id, platform, kind, place,
+):
+    key = _add(client, platform)
+    dept, = _departments(test_store_id, "Beer", line=key)
+    with db_session():
+        db.session.get(Department, dept).department_type = kind
+        db.session.commit()
+    _delete(client, platform, key)
+    set_store_modules(test_store_id, REGISTER_DAY_FLAG)
+    row, = client.get(f"{BOOK}/accounts", headers=platform).json()["departments"]
+    assert (row["line"], row["waiting"]) == (place, False)
 
 
 def test_a_field_an_old_department_still_fills_is_not_deleted(
@@ -1294,17 +1350,16 @@ def test_one_switched_off_before_reads_as_deleted(client, platform):
 def test_one_switched_off_before_that_is_still_filled_is_listed(
     client, test_store_id, platform, on_it,
 ):
-    """Or nobody could change what the register goes on filling."""
-    set_store_modules(test_store_id, REGISTER_DAY_FLAG)
+    """Or nobody could change what the register goes on filling. It is a
+    field, not a deleted one, with the feed off as well."""
     key = _add(client, platform, column="tenders", category="tender")
     if on_it == "department":
         _departments(test_store_id, "Bait", line=key)
     else:
-        with db_session():
-            db.session.add(StorePaymentType(
-                store_id=test_store_id, code="9", place="own", name="Nine", line=key))
-            db.session.commit()
+        _number_on(test_store_id, "9", key)
     _hide(key)
+    assert not _row(client, platform, key)["hidden"]
+    set_store_modules(test_store_id, REGISTER_DAY_FLAG)
     row = _row(client, platform, key)
     assert not row["hidden"] and row["departments"] + row["payment_types"]
     assert key in client.get(f"{BOOK}/accounts", headers=platform).json()["targets"]
