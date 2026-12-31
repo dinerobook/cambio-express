@@ -51,7 +51,7 @@ describe("StoreBookMonth", () => {
         year: 2026, month: 12,
         total_sales_cents: 1234567, total_fuel_cents: 987650,
         rows: [{
-          entry_date: "2026-12-03", sales_cents: 196300, over_short_cents: -2463,
+          entry_date: "2026-12-03", sales_cents: 196300, over_short_cents: -1250,
           is_locked: true,
         }],
         sales_checks: [
@@ -101,7 +101,7 @@ describe("StoreBookMonth", () => {
     expect(bad).toHaveAttribute("title",
       "Transactions $16,990.00 · Daily book $17,000.00 · difference $10.00");
     expect(screen.getByRole("img", { name: /^Matches: Transactions \$500\.00/ })).toBeInTheDocument();
-    expect(screen.getByText("−$24.63")).toBeInTheDocument();
+    expect(screen.getByText("−$12.50")).toBeInTheDocument();
     expect(tipText(screen.getByText(/✓ Matches the register/))).toMatch(/the day's transactions add up/);
   });
 
@@ -121,10 +121,10 @@ describe("StoreBookMonth", () => {
       { ...day, entry_date: "2026-12-06", over_short_cents: 500 },
     ];
     renderPage();
-    expect(screen.getByText("−$24.63").className).toMatch(/pillShort/);
+    expect(screen.getByText("−$12.50").className).toMatch(/pillShort/);
     expect(screen.getByText("$0.00").className).toMatch(/pillOver/);
     expect(screen.getByText("+$5.00").className).toMatch(/pillOver/);
-    expect(screen.getByRole("link", { name: /2026-12-03\. Over\/short for the day: -\$24\.63\./ }))
+    expect(screen.getByRole("link", { name: /2026-12-03\. Over\/short for the day: -\$12\.50\./ }))
       .toBeInTheDocument();
   });
 

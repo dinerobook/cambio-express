@@ -21,9 +21,9 @@ const GRADES = {
   register_codes: [],
 };
 const INVOICE = {
-  id: 7, invoice_date: "2026-11-11", payee: "SC Fuels", invoice_no: "IN-958583", bol_no: "B-1",
-  total_cents: 2_120_970, gallons: 7442, paid: false,
-  lines: [{ grade_id: 1, grade_name: "Regular", net_gallons: 7442, amount_cents: 2_120_970, cost_per_gallon_cents: 285 }],
+  id: 7, invoice_date: "2026-11-11", payee: "Acme Fuel", invoice_no: "IN-100200", bol_no: "B-1",
+  total_cents: 2_123_250, gallons: 7450, paid: false,
+  lines: [{ grade_id: 1, grade_name: "Regular", net_gallons: 7450, amount_cents: 2_123_250, cost_per_gallon_cents: 285 }],
 };
 const PAID = { ...INVOICE, id: 8, invoice_no: "IN-1000", paid: true };
 const LIST = { rows: [INVOICE, PAID], total: 2, page: 1, total_pages: 1 };
@@ -45,10 +45,10 @@ describe("Fuel invoices", () => {
   it("lists the invoices with gallons and total", async () => {
     mockFetch(routes());
     renderRoute(<FuelInvoices />, { path: "/fuel/invoices" });
-    const row = within((await screen.findByText("IN-958583")).closest("tr") as HTMLElement);
-    expect(row.getByText("SC Fuels")).toBeInTheDocument();
-    expect(row.getByText("Regular 7,442")).toBeInTheDocument();
-    expect(row.getByText("$21,209.70")).toBeInTheDocument();
+    const row = within((await screen.findByText("IN-100200")).closest("tr") as HTMLElement);
+    expect(row.getByText("Acme Fuel")).toBeInTheDocument();
+    expect(row.getByText("Regular 7,450")).toBeInTheDocument();
+    expect(row.getByText("$21,232.50")).toBeInTheDocument();
   });
 
   it("adds an invoice: tank grades only, cost per gallon worked out, cents sent", async () => {
@@ -57,16 +57,16 @@ describe("Fuel invoices", () => {
     await userEvent.click(await screen.findByRole("button", { name: "+ Add invoice" }));
     const dialog = within(await screen.findByRole("dialog"));
     expect(dialog.queryByLabelText("Net gallons of Plus")).not.toBeInTheDocument();
-    await userEvent.type(dialog.getByLabelText("Payee"), "SC Fuels");
-    await userEvent.type(dialog.getByLabelText("Net gallons of Regular"), "7442");
-    await userEvent.type(dialog.getByLabelText("Amount for Regular"), "21209.70");
+    await userEvent.type(dialog.getByLabelText("Payee"), "Acme Fuel");
+    await userEvent.type(dialog.getByLabelText("Net gallons of Regular"), "7450");
+    await userEvent.type(dialog.getByLabelText("Amount for Regular"), "21232.50");
     expect(dialog.getByText("$2.85 / gal")).toBeInTheDocument();
-    expect(dialog.getByText("Invoice total: $21,209.70")).toBeInTheDocument();
+    expect(dialog.getByText("Invoice total: $21,232.50")).toBeInTheDocument();
     await userEvent.click(dialog.getByRole("button", { name: "Add invoice" }));
     await waitFor(() => expect(callsTo(calls, "POST /api/v2/fuel/invoices")).toHaveLength(1));
     expect(callsTo(calls, "POST /api/v2/fuel/invoices")[0].body).toMatchObject({
-      payee: "SC Fuels",
-      lines: [{ grade_id: 1, net_gallons: 7442, amount_cents: 2_120_970 }],
+      payee: "Acme Fuel",
+      lines: [{ grade_id: 1, net_gallons: 7450, amount_cents: 2_123_250 }],
     });
   });
 
@@ -84,7 +84,7 @@ describe("Fuel invoices", () => {
     signInAs({ also: ["fuel_invoices.delete"] });
     const calls = mockFetch(routes());
     renderRoute(<FuelInvoices />, { path: "/fuel/invoices" });
-    const row = within((await screen.findByText("IN-958583")).closest("tr") as HTMLElement);
+    const row = within((await screen.findByText("IN-100200")).closest("tr") as HTMLElement);
     await userEvent.click(row.getByRole("button", { name: "Delete" }));
     await userEvent.click(await screen.findByRole("button", { name: "Delete" }));
     await waitFor(() => expect(callsTo(calls, "DELETE /api/v2/fuel/invoices/7")).toHaveLength(1));
@@ -93,7 +93,7 @@ describe("Fuel invoices", () => {
   it("offers no Delete until the platform gives that box", async () => {
     mockFetch(routes());
     renderRoute(<FuelInvoices />, { path: "/fuel/invoices" });
-    await screen.findByText("IN-958583");
+    await screen.findByText("IN-100200");
     expect(screen.getByRole("button", { name: "+ Add invoice" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
   });
@@ -112,10 +112,10 @@ describe("Fuel invoices", () => {
     });
     mockFetch(routes());
     renderRoute(<FuelInvoices />, { path: "/fuel/invoices" });
-    await screen.findByText("IN-958583");
+    await screen.findByText("IN-100200");
     expect(screen.queryAllByRole("button", { name: "+ Add invoice" })).toHaveLength(shown.add ? 1 : 0);
     expect(screen.queryAllByRole("button", { name: "Delete" })).toHaveLength(shown.remove ? 1 : 0);
-    await userEvent.click(screen.getByText("IN-958583"));
+    await userEvent.click(screen.getByText("IN-100200"));
     const opened = within(await screen.findByRole("dialog"));
     expect(opened.queryAllByRole("button", { name: "Save" })).toHaveLength(shown.save ? 1 : 0);
   });
@@ -142,13 +142,13 @@ describe("Fuel invoices", () => {
     expect(reading.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
     await userEvent.click(reading.getAllByRole("button", { name: "Close" }).slice(-1)[0]);
 
-    const unpaid = within(screen.getByText("IN-958583").closest("tr") as HTMLElement);
+    const unpaid = within(screen.getByText("IN-100200").closest("tr") as HTMLElement);
     expect(unpaid.getByText("Unpaid")).toBeInTheDocument();
     // No separate Edit: the row is the way in (UI-STANDARDS §7).
     expect(unpaid.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
-    await userEvent.click(screen.getByText("IN-958583"));
+    await userEvent.click(screen.getByText("IN-100200"));
     const dialog = within(await screen.findByRole("dialog"));
-    expect(dialog.getByLabelText("Net gallons of Regular")).toHaveValue(7442);
+    expect(dialog.getByLabelText("Net gallons of Regular")).toHaveValue(7450);
     await userEvent.click(dialog.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(callsTo(calls, "PUT /api/v2/fuel/invoices/7")).toHaveLength(1));
   });
@@ -156,7 +156,7 @@ describe("Fuel invoices", () => {
   it("asks for the gallons of a grade that has only an amount", async () => {
     const calls = mockFetch(routes());
     renderRoute(<FuelInvoices />, { path: "/fuel/invoices" });
-    await userEvent.click(await screen.findByText("IN-958583"));
+    await userEvent.click(await screen.findByText("IN-100200"));
     const dialog = within(await screen.findByRole("dialog"));
     await userEvent.clear(dialog.getByLabelText("Net gallons of Regular"));
     await userEvent.click(dialog.getByRole("button", { name: "Save" }));
@@ -182,7 +182,7 @@ describe("Fuel invoices", () => {
     setLanguage("es");
     mockFetch(routes());
     renderRoute(<FuelInvoices />, { path: "/fuel/invoices" });
-    await screen.findByText("IN-958583");
+    await screen.findByText("IN-100200");
     await userEvent.click(screen.getByRole("button", { name: "+ Agregar factura" }));
     await screen.findByRole("dialog");
     expect(englishLeftovers(document.body, ["fuel."])).toEqual([]);

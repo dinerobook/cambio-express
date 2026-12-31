@@ -13,7 +13,7 @@ a person opens the day.
 Opt-in per store (``REGISTER_DAY_FLAG``, off by default): nothing
 changes for a store until it is switched on.
 
-The rules, checked to the cent on three real days (5-7 Dec 2025):
+The rules, checked to the cent on three real days:
 
 * **Each department goes where the chart of accounts says**
   (``accounts.targets_for``): the store's own choice, else what the
@@ -40,8 +40,8 @@ The rules, checked to the cent on three real days (5-7 Dec 2025):
   plain sums on both (``accounts.splits_by_tax_report``).
 * **A department's figure is its net sale**, after discounts,
   promotions and refunds (``accounts.department_amounts``), the figure
-  TLM agrees with. MCM ``SalesAmount`` is gross at Brew (Passport's
-  "Calculate Net Sales" off) and net where a store has it on: the day's
+  TLM agrees with. MCM ``SalesAmount`` is gross where Passport's
+  "Calculate Net Sales" is off and net where a store has it on: the day's
   MSM totalizer tells the two apart (``accounts.mcm_reports_net``), so
   nothing is taken off twice.
 * **A department's discounts and refunds may go to lines of their

@@ -56,11 +56,11 @@ Ground truth from a real Passport 22.01 site (23 business days,
   NetAmount (``PjrEvent.sales_cents``). That figure is also
   exactly the sum of the normal lines' SalesAmount, which Passport
   writes after promotions; TransactionTotalGrossAmount is before
-  promotions (a $50.73 pump sale with a $2.06 promotion has gross
-  50.73 and a 48.67 FuelLine). Checked on 103,954 real sales and
+  promotions (a $40.00 pump sale with a $2.00 promotion has gross
+  40.00 and a 38.00 FuelLine). Checked on 103,954 real sales and
   refunds: Net = Grand and Net − Tax = Σ lines on every one, and
-  tenders − (sales + tax) is −$60 over the whole export, where
-  using Gross instead is −$10,936 (the promotions).
+  tenders − (sales + tax) comes to almost nothing over the whole
+  export, while Gross would be out by the sum of every promotion.
 * **A prepaid fuel ticket is written twice.** Passport writes the
   deposit (a normal FuelPrepayLine, the other items, the tenders)
   when the customer pays. When the pump stops it writes a
@@ -96,11 +96,11 @@ Ground truth from a real Passport 22.01 site (23 business days,
     the prepaid money handed back as change. It names no deposit,
     so it is paired with the suspended deposit on the same register
     and business day that holds the cancelled pump and amount. 45
-    such deposits were counted on top of the real sale ($1,701.71).
+    such deposits were counted on top of the real sale.
   - **The middle ticket of a three-ticket chain** names the
     deposit by its OWN start time, so its key matches nothing; it
     is paired by register and transaction number instead (2
-    deposits, $149.67).
+    deposits).
 
   A deposit followed by nothing still counts, as before.
 * Change back to the customer appears as a negative cash tender

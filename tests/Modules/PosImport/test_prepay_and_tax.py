@@ -182,13 +182,13 @@ def _completion(*, tag="SaleEvent", start=f"{D} 13:02:10",
     )
 
 
-# A pump sale with a $2.06 promotion and a taxed $10 item, paid by
-# card: Gross 60.73 is before the promotion, the lines (58.67) after.
+# A pump sale with a $2.00 promotion and a taxed $10 item, paid by
+# card: Gross 50.00 is before the promotion, the lines (48.00) after.
 PROMO_SALE = _event(
     "SaleEvent", txn="3001", start=f"{D} 09:15:00", business_date=D,
-    lines=_item("10.00") + _fuel("48.67", "17.388", promotion="-2.06")
-    + _tax("10.00", "0.83") + _tender("59.50", code="creditCards"),
-    gross="60.73", net="59.50", tax="0.83",
+    lines=_item("10.00") + _fuel("38.00", "13.576", promotion="-2.00")
+    + _tax("10.00", "0.83") + _tender("48.83", code="creditCards"),
+    gross="50.00", net="48.83", tax="0.83",
 )
 
 
@@ -253,14 +253,14 @@ def test_net_amount_carries_tax_so_sales_take_it_off():
     lines, so departments add up to gross_sales and tenders to
     gross_sales + tax."""
     ev = parse_pjr(PROMO_SALE)
-    assert ev.net_cents == ev.grand_total_cents == 5950
-    assert ev.sales_cents == 5867
+    assert ev.net_cents == ev.grand_total_cents == 4883
+    assert ev.sales_cents == 4800
     assert sum(i.amount_cents for i in ev.items) == ev.sales_cents
     # Gross is before the promotion — the wrong pre-tax figure.
-    assert ev.gross_cents == 6073
+    assert ev.gross_cents == 5000
 
     agg = aggregate_events([ev])[0]
-    assert agg.net_sales_cents == 5867
+    assert agg.net_sales_cents == 4800
     assert agg.tax_cents == 83
     assert sum(agg.departments.values()) == agg.net_sales_cents
     assert agg.card_cents == agg.net_sales_cents + agg.tax_cents
@@ -276,12 +276,12 @@ def test_commit_books_pre_tax_gross_sales_and_balances_tenders():
         )
         db.session.commit()
         close = _close(sid, DAY)
-        assert close.gross_sales_cents == 5867
+        assert close.gross_sales_cents == 4800
         assert close.sales_tax_cents == 83
         # Tenders − (gross + tax): the tax used to land here twice.
         assert close.tender_variance_cents == 0
         # The hourly chart is on the same pre-tax basis.
-        assert _hourly(sid, DAY) == {9: 5867}
+        assert _hourly(sid, DAY) == {9: 4800}
 
 
 def test_refund_magnitude_is_pre_tax_too():

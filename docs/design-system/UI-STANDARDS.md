@@ -625,7 +625,7 @@ month" button, and the copies inside `EditDailyBook.tsx`). Owner,
 Where a machine reported a figure for a line a person can also type
 (the store daily book's register day close), the machine's figure
 sits under the box, right-aligned with it, in mono 0.75rem:
-"Register $1,031.07". While the box still holds it: the accent colour
+"Register $1,025.50". While the box still holds it: the accent colour
 and a tick. Once the box differs: the negative colour, a "not equal"
 mark and a "Use" button that takes the figure back. The mark is an
 `<svg role="img">` with a name ("Matches the register." / "Different
@@ -641,7 +641,7 @@ too (`MoneyInput` `zeroTyped` / `onZeroTyped` tell a 0 from an empty box)
 (`api/Modules/StoreBook/CLAUDE.md`).
 
 It is one component, `components/RegisterFigure.tsx`: the daily book
-and the fuel book (gallons sold and the amount, "Register 508.114
+and the fuel book (gallons sold and the amount, "Register 512.375
 gal") both render it, and the caller only places it. A new page with
 a register figure under a typed box uses it, never its own caption.
 
